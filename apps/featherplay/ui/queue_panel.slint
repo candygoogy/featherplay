@@ -66,6 +66,7 @@ component TextButton inherits Rectangle {
 // One upcoming track: click plays it, drag reorders it, the × on hover removes it.
 component QueueRow inherits Rectangle {
     in property <TrackRow> track;
+    in property <bool> can-play-next: false;
     // The autoplay divider sits above this row.
     in property <bool> divider;
     // Being dragged: the row stays in place, dimmed, and a raised copy follows the pointer.
@@ -86,6 +87,7 @@ component QueueRow inherits Rectangle {
     callback cancel();
     callback clicked();
     callback remove();
+    callback play-next();
     property <length> top: root.divider ? Theme.queue-divider-h : 0px;
     // Lit (hover tile, ×) while the pointer is on this row and moved onto this track. The
     // touch area's own hover isn't enough: it stays with the element, so a row that slides
@@ -165,7 +167,8 @@ component QueueRow inherits Rectangle {
             }
             VerticalLayout {
                 x: Theme.s2 + Theme.row-cover + Theme.s3;
-                width: parent.width - self.x - 56px;
+                width: parent.width - self.x
+                    - (root.hot && !root.drag-active && root.can-play-next ? 88px : 56px);
                 alignment: center;
                 spacing: 1px;
                 Body {
@@ -187,6 +190,15 @@ component QueueRow inherits Rectangle {
                 color: Theme.text3;
                 vertical-alignment: center;
             }
+        }
+        IconButton {
+            visible: root.hot && !root.drag-active && root.can-play-next;
+            x: parent.width - 2 * self.width - 2 * Theme.s1;
+            y: (parent.height - self.height) / 2;
+            icon: Icons.play-next;
+            glyph: 16px;
+            label: @tr("Play next");
+            clicked => { root.play-next(); }
         }
         IconButton {
             visible: root.hot && !root.drag-active;
@@ -352,6 +364,7 @@ export component UpNext inherits Rectangle {
         height: parent.height - self.y - Theme.bar-clear;
         for t[i] in QueueData.upcoming: QueueRow {
             track: t;
+            can-play-next: i > 0;
             gutter: root.gutter;
             divider: i == root.at;
             lifted: i == root.drag-from;
@@ -392,6 +405,11 @@ export component UpNext inherits Rectangle {
                 QueueData.play(i);
             }
             remove => { QueueData.remove(i); }
+            play-next => {
+                if i > 0 {
+                    QueueData.move(i, 0);
+                }
+            }
         }
     }
 

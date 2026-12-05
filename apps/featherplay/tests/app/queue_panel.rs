@@ -100,6 +100,16 @@ fn drag_reorders_click_plays_hover_removes_and_follows_the_pointer() {
     release(w, wobble);
     assert_eq!(*log.borrow(), ["play 1"], "a wobble is a click");
 
+    // The Play next button moves an upcoming track to the front.
+    log.borrow_mut().clear();
+    click(w, at(1280.0 - 16.0 - 8.0 - 54.0, row_y(3)));
+    assert_eq!(
+        *log.borrow(),
+        ["move 3 0"],
+        "Play next moves the selected track to the front"
+    );
+    point(w, at(300.0, 400.0));
+
     // Hovering shows the × at the row's right end; it removes the row.
     log.borrow_mut().clear();
     click(w, at(1280.0 - 16.0 - 4.0 - 18.0, row_y(4)));
