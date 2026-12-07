@@ -246,6 +246,28 @@ fn autoplay_starts_at_the_first_continued_track() {
     assert_eq!(q.autoplay_start(), None);
 }
 
+#[test]
+fn moving_an_autoplay_track_above_the_divider_promotes_it() {
+    let mut q = Queue::new();
+    q.replace(tracks(&["a", "b", "c"]), 0, true);
+    q.append_continuation(tracks(&["d", "e"]));
+    assert_eq!(ids(q.upcoming()), ["b", "c", "d", "e"]);
+    assert_eq!(q.autoplay_start(), Some(2));
+
+    // Moving an autoplay track above the user's queue keeps the divider above the rest.
+    q.move_item(2, 0);
+    assert_eq!(ids(q.upcoming()), ["d", "b", "c", "e"]);
+    assert_eq!(q.autoplay_start(), Some(3));
+
+    // Moving within autoplay when everything upcoming is autoplay keeps the divider at 0.
+    q.replace(tracks(&["a"]), 0, true);
+    q.append_continuation(tracks(&["d", "e"]));
+    assert_eq!(q.autoplay_start(), Some(0));
+    q.move_item(1, 0);
+    assert_eq!(ids(q.upcoming()), ["e", "d"]);
+    assert_eq!(q.autoplay_start(), Some(0));
+}
+
 /// The entries to come swap to their other version whole, and back, as
 /// `Track::into_video_version` and `into_song_version` make them; a video that learns its
 /// song version becomes the song.

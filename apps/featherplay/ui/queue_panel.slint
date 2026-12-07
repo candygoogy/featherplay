@@ -63,7 +63,7 @@ component TextButton inherits Rectangle {
     }
 }
 
-// One upcoming track: click plays it, drag reorders it, the × on hover removes it.
+// One upcoming track: click plays it, drag reorders it, hover shows Play next and × to remove.
 component QueueRow inherits Rectangle {
     in property <TrackRow> track;
     in property <bool> can-play-next: false;
@@ -167,8 +167,8 @@ component QueueRow inherits Rectangle {
             }
             VerticalLayout {
                 x: Theme.s2 + Theme.row-cover + Theme.s3;
-                width: parent.width - self.x
-                    - (root.hot && !root.drag-active && root.can-play-next ? 88px : 56px);
+                width: max(0px, parent.width - self.x
+                    - (root.hot && !root.drag-active && root.can-play-next ? 88px : 56px));
                 alignment: center;
                 spacing: 1px;
                 Body {

@@ -309,9 +309,15 @@ impl Queue {
         if from >= len || to >= len {
             return;
         }
+        let promote = self
+            .autoplay_start()
+            .is_some_and(|at| from >= at && to < at);
         let base = self.index + 1;
         let track = self.tracks.remove(base + from);
         let key = self.keys.remove(base + from);
+        if promote {
+            self.continued.remove(&key);
+        }
         self.tracks.insert(base + to, track);
         self.keys.insert(base + to, key);
     }
