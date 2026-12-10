@@ -210,6 +210,9 @@ pub struct Artist {
     /// The count as the button words it ("7.2M subscribers"), if it says one.
     #[serde(default)]
     pub subscribers: Option<String>,
+    /// A podcast channel's page: its top songs are its latest episodes.
+    #[serde(default)]
+    pub podcast: bool,
 }
 
 impl Artist {

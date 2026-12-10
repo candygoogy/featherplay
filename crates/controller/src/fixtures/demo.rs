@@ -379,6 +379,7 @@ impl Demo {
             channel: None,
             subscribed: false,
             subscribers: None,
+            podcast: false,
         }
     }
 

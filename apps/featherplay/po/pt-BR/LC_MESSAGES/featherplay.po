@@ -3071,7 +3071,11 @@ msgstr "Rádio"
 msgid "More"
 msgstr "Mais"
 
-#: ui/pages/artist.slint:331 ui/pages/stats.slint:736
+#: ui/pages/artist.slint:333
+msgid "Episodes"
+msgstr "Episódios"
+
+#: ui/pages/artist.slint:333 ui/pages/stats.slint:736
 msgid "Top songs"
 msgstr "Músicas mais ouvidas"
 
@@ -5755,3 +5759,7 @@ msgstr "Nenhum resultado"
 #: ui/pages/library.slint:355
 msgid "Nothing here has that in its title."
 msgstr "Nenhum título aqui tem isso."
+
+#: src/pages/artist.rs:416
+msgid "Podcast"
+msgstr "Podcast"

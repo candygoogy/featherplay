@@ -1,7 +1,7 @@
 //! Album and artist pages
 
 use featherplay_core::model::{
-    AlbumId, AlbumRef, ArtistId, ArtistRef, PlaylistId, Track, TrackId, VideoType,
+    AlbumId, AlbumRef, ArtistId, ArtistRef, LikeStatus, PlaylistId, Track, TrackId, VideoType,
 };
 use serde_json::Value;
 use ytmapi_rs::common::{ArtistChannelID, YoutubeID};
@@ -18,7 +18,8 @@ use super::radio::{PAGE_TYPE, browse_target};
 use super::{
     Extra, MUSIC_VIDEO_TYPE, PLAY_WATCH_ENDPOINT, ROW_THUMBNAILS, SINGLE, Skipped, album_ref,
     artist_ref, available, bare_playlist_id, best, best_raw, check_error, layout, like,
-    log_left_out, merge_skipped, non_empty, process_lenient_value, video_type,
+    log_left_out, merge_skipped, non_empty, parse_spoken_duration, process_lenient_value,
+    video_type,
 };
 use crate::{
     Album, AlbumSummary, ApiError, Artist, ArtistSummary, ArtistVideo, BrowseRef, HomeItem,
@@ -30,6 +31,11 @@ const ARTIST_SECTIONS: &str = "/contents/singleColumnBrowseResultsRenderer/tabs/
 /// The page's own id. The header's subscribe button names the artist's channel, which is
 /// often another id (its YouTube channel), one that songs and the library never link to.
 const ARTIST_PAGE_ID: &str = "/contents/singleColumnBrowseResultsRenderer/tabs/0/tabRenderer/endpoint/browseEndpoint/browseId";
+/// A channel's header that isn't an artist's (a podcast channel's): its banner over its
+/// round picture.
+const CHANNEL_HEADER: &str = "/header/musicVisualHeaderRenderer";
+const CHANNEL_BANNER: &str = "/thumbnail/musicThumbnailRenderer/thumbnail/thumbnails";
+const CHANNEL_PICTURE: &str = "/foregroundThumbnail/musicThumbnailRenderer/thumbnail/thumbnails";
 const CAROUSEL_TITLE_RUN: &str =
     "/musicCarouselShelfRenderer/header/musicCarouselShelfBasicHeaderRenderer/title/runs/0";
 /// Where a shelf goes on, the first found: a carousel's title link, then its "More" button;
@@ -196,6 +202,9 @@ fn audio_playlist(h: &Value) -> Option<PlaylistId> {
 /// ytmapi-rs parses it: one parsed page at a time.
 pub fn artist(raw: &str) -> Result<Artist, ApiError> {
     let v = available(raw)?;
+    if let Some(h) = v.pointer(CHANNEL_HEADER) {
+        return channel(&v, h);
+    }
     let extra = Extra::of(&v)?;
     // The page's one list of rows is the top songs.
     let songs_all = v
@@ -289,7 +298,15 @@ pub fn artist(raw: &str) -> Result<Artist, ApiError> {
         channel,
         subscribed: subscription.as_ref().is_some_and(|s| s.subscribed),
         subscribers: subscription.and_then(|s| s.subscribers),
+        podcast: false,
     };
+    shelves_into(&mut artist, shelves, &me);
+    Ok(artist)
+}
+
+/// The carousels' cards and where they go on, each in its place on `artist`, the page of
+/// `me`.
+fn shelves_into(artist: &mut Artist, shelves: Vec<(Kind, Cards, Option<Goes>)>, me: &ArtistRef) {
     let typed_albums = !artist.albums.is_empty();
     for (kind, items, more) in shelves {
         let shelf = kind.of(&me.name);
@@ -307,9 +324,9 @@ pub fn artist(raw: &str) -> Result<Artist, ApiError> {
             let video = |track| ArtistVideo { track, views };
             match (shelf, item) {
                 (Shelf::Albums, HomeItem::Album(a)) if !typed_albums => {
-                    release(&mut artist, a, &me, false);
+                    release(artist, a, me, false);
                 }
-                (Shelf::Singles, HomeItem::Album(a)) => release(&mut artist, a, &me, true),
+                (Shelf::Singles, HomeItem::Album(a)) => release(artist, a, me, true),
                 (Shelf::Videos, HomeItem::Track(t)) => artist.videos.push(video(t)),
                 (Shelf::Live, HomeItem::Track(t)) => artist.live.push(video(t)),
                 (Shelf::Playlists, HomeItem::Playlist(p)) => artist.playlists.push(p),
@@ -319,7 +336,108 @@ pub fn artist(raw: &str) -> Result<Artist, ApiError> {
             }
         }
     }
+}
+
+/// A channel page with a picture header (`CHANNEL_HEADER`), as a podcast channel's, which
+/// ytmapi-rs can't read (it wants an artist's header): read from the raw JSON. Its name, its
+/// banner (else its round picture), Subscribe as the header offers it, its episode shelves
+/// ("Latest episodes", in the page's order) as the top songs, and any card shelves as an
+/// artist's. A podcast's own page (`MPSP…`, the "Podcasts" shelf) is left out: the playlist
+/// page can't read it yet.
+fn channel(v: &Value, h: &Value) -> Result<Artist, ApiError> {
+    let name = first_run_text(h.get("title"))
+        .ok_or_else(|| ApiError::Parse("channel has no name".into()))?;
+    let subscription = subscription(v);
+    let id = v
+        .pointer(ARTIST_PAGE_ID)
+        .and_then(Value::as_str)
+        .map(|id| ArtistId(id.to_string()))
+        .or_else(|| subscription.as_ref().map(|s| s.channel.clone()))
+        .ok_or_else(|| ApiError::Parse("channel has no id".into()))?;
+    let thumbnail = [CHANNEL_BANNER, CHANNEL_PICTURE]
+        .iter()
+        .find_map(|p| best_raw(h.pointer(p)));
+    let me = ArtistRef {
+        id: Some(id.clone()),
+        name: name.clone(),
+    };
+    let mut top_songs: Vec<Track> = Vec::new();
+    for row in v
+        .pointer(ARTIST_SECTIONS)
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|s| s.pointer("/musicCarouselShelfRenderer/contents"))
+        .filter_map(Value::as_array)
+        .flatten()
+        .filter_map(|c| c.get("musicMultiRowListItemRenderer"))
+    {
+        if let Some(t) = episode(row, &me)
+            && !top_songs.iter().any(|s| s.id == t.id)
+        {
+            top_songs.push(t);
+        }
+    }
+    let channel = subscription
+        .as_ref()
+        .map(|s| s.channel.clone())
+        .filter(|c| *c != id);
+    let mut artist = Artist {
+        summary: ArtistSummary {
+            id,
+            name,
+            thumbnail,
+        },
+        podcast: !top_songs.is_empty(),
+        top_songs,
+        albums: Vec::new(),
+        singles: Vec::new(),
+        videos: Vec::new(),
+        live: Vec::new(),
+        playlists: Vec::new(),
+        featured_on: Vec::new(),
+        related: Vec::new(),
+        songs_all: None,
+        albums_all: None,
+        singles_all: None,
+        videos_all: None,
+        channel,
+        subscribed: subscription.as_ref().is_some_and(|s| s.subscribed),
+        subscribers: subscription.and_then(|s| s.subscribers),
+    };
+    shelves_into(&mut artist, artist_shelves(v), &me);
     Ok(artist)
+}
+
+/// A podcast episode's row on its channel's page: its title, length (in words), picture
+/// and the channel as its artist. `None` for a row that doesn't play.
+fn episode(r: &Value, me: &ArtistRef) -> Option<Track> {
+    let watch = r
+        .pointer("/onTap/watchEndpoint")
+        .or_else(|| r.pointer(PLAY_WATCH_ENDPOINT))?;
+    let id = watch
+        .get("videoId")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())?;
+    let length = runs_of(r.pointer("/playbackProgress/musicPlaybackProgressRenderer/durationText"))
+        .iter()
+        .filter_map(|run| run.get("text").and_then(Value::as_str))
+        .find_map(parse_spoken_duration);
+    Some(Track {
+        id: TrackId(id.to_string()),
+        title: first_run_text(r.get("title"))?,
+        artists: vec![me.clone()],
+        album: None,
+        duration: length,
+        video_type: watch
+            .pointer(MUSIC_VIDEO_TYPE)
+            .and_then(Value::as_str)
+            .map_or(VideoType::Episode, video_type),
+        thumbnail: best_raw(r.pointer(ROW_THUMBNAILS)),
+        like: LikeStatus::Indifferent,
+        counterpart: None,
+        library: None,
+    })
 }
 
 /// Adds a release to the albums, or with `single` to the singles, unless either has it

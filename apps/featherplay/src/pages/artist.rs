@@ -15,6 +15,9 @@
 //!
 //! The header's Subscribe subscribes to the header's channel (`saves::toggle_subscribe`), and
 //! the meta line carries the count the page gives ("Artist · 7.2M subscribers").
+//!
+//! A podcast channel (an episode's byline links one) opens here too: its latest episodes
+//! are the top songs, titled "Episodes", and its meta line says "Podcast".
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -354,6 +357,7 @@ pub fn open(ctx: &Rc<Ctx>, id: &ArtistId) {
     data.set_photo(Default::default());
     data.set_banner(Default::default());
     data.set_has_photo(false);
+    data.set_podcast(false);
     data.set_subscribed(false);
     SUBSCRIBE.with_borrow_mut(|s| *s = None);
     BANNER.with_borrow_mut(|b| {
@@ -407,9 +411,15 @@ pub fn open(ctx: &Rc<Ctx>, id: &ArtistId) {
             data.set_more(slint::ModelRc::new(VecModel::from(links)));
             MORE.with_borrow_mut(|m| *m = Some(more));
             data.set_name(shown(&artist.summary.name));
+            data.set_podcast(artist.podcast);
+            let kind = if artist.podcast {
+                tr!("Podcast")
+            } else {
+                tr!("Artist")
+            };
             let meta = match &artist.subscribers {
-                Some(count) => format!("{} · {count}", tr!("Artist")),
-                None => tr!("Artist").to_string(),
+                Some(count) => format!("{kind} · {count}"),
+                None => kind.to_string(),
             };
             data.set_meta(meta.as_str().into());
             data.set_subscribed(crate::saves::subscribed(

@@ -26,6 +26,8 @@ export global ArtistData {
     in property <bool> has-photo;
     // The account subscribes to the artist.
     in property <bool> subscribed;
+    // A podcast channel's page: the top songs are its latest episodes.
+    in property <bool> podcast;
     in property <[TrackRow]> top-songs;
     in property <[CardItem]> albums;
     in property <[CardItem]> singles;
@@ -328,7 +330,7 @@ export component ArtistPage inherits Rectangle {
                 x: root.pad;
                 y: root.songs-y;
                 width: root.inner - (songs-all.visible ? songs-all.width + Theme.s4 : 0px);
-                text: @tr("Top songs");
+                text: ArtistData.podcast ? @tr("Episodes") : @tr("Top songs");
             }
             songs-all := RowsShowAll {
                 shelf: 0;

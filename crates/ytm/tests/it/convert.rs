@@ -1622,3 +1622,82 @@ fn a_playlist_edit_is_taken_only_when_its_status_succeeded() {
     let denied = json!({ "error": { "code": 403, "status": "PERMISSION_DENIED" } }).to_string();
     assert!(convert::edit_outcome(&denied, "move").is_err());
 }
+
+/// A podcast channel (linked from an episode as its "artist") has a picture header that
+/// ytmapi-rs can't read: it opens as an artist page, its latest episodes as the rows.
+#[test]
+fn a_podcast_channel_opens_with_its_episodes() {
+    let channel = convert::artist(&fixture("podcast_channel")).expect("parse");
+    let id = ArtistId("UCibHcQBBHXXatExFS6DHrhA".into());
+    assert_eq!(channel.summary.id, id);
+    assert_eq!(channel.summary.name, "The Group Chat");
+    // The banner, as an artist's photo is.
+    assert!(
+        channel
+            .summary
+            .thumbnail
+            .as_deref()
+            .is_some_and(|u| u.contains("w2560"))
+    );
+    assert!(channel.podcast);
+    assert_eq!(channel.channel, None);
+    assert_eq!(channel.subscribers.as_deref(), Some("215K subscribers"));
+    assert_eq!(channel.top_songs.len(), 10);
+    let first = &channel.top_songs[0];
+    assert_eq!(first.id, TrackId("jzzV1Hcj2b4".into()));
+    assert_eq!(
+        first.title,
+        "WE WENT TO ANOTHER HAUNTED HOUSE!! | The Group Chat Podcast #176"
+    );
+    assert_eq!(first.video_type, VideoType::Episode);
+    assert_eq!(first.duration, Some(Duration::from_secs(72 * 60)));
+    assert!(first.thumbnail.is_some());
+    assert_eq!(first.artists[0].id, Some(id));
+    // The podcasts' own pages (`MPSP…`) aren't read.
+    assert!(channel.playlists.is_empty() && channel.featured_on.is_empty());
+}
+
+#[test]
+fn an_artist_page_is_not_a_podcast() {
+    let artist = convert::artist(&fixture("artist")).expect("parse");
+    assert!(!artist.podcast);
+}
+
+#[test]
+fn spoken_durations() {
+    let d = |s| convert::parse_spoken_duration(s).map(|d| d.as_secs());
+    assert_eq!(d("1 hr 12 min"), Some(4320));
+    assert_eq!(d(" 45 min"), Some(2700));
+    assert_eq!(d("2 hrs"), Some(7200));
+    assert_eq!(d("30 sec"), Some(30));
+    assert_eq!(d("•"), None);
+    assert_eq!(d(""), None);
+    assert_eq!(d("12 min left"), None);
+}
+
+proptest::proptest! {
+    /// Any length worded as an episode words it reads back as that length.
+    #[test]
+    fn spoken_durations_read_back(h in 0u64..100, m in 0u64..60, s in 0u64..60, form in 0usize..3) {
+        let worded = match form {
+            0 => format!("{h} hr {m} min"),
+            1 => format!("{m} min {s} sec"),
+            _ => format!("{h} hours {m} minutes {s} seconds"),
+        };
+        let want = match form {
+            0 => h * 3600 + m * 60,
+            1 => m * 60 + s,
+            _ => h * 3600 + m * 60 + s,
+        };
+        proptest::prop_assert_eq!(
+            convert::parse_spoken_duration(&worded),
+            Some(Duration::from_secs(want))
+        );
+    }
+
+    /// Whatever the text, it reads without panicking.
+    #[test]
+    fn spoken_durations_never_panic(text in r"\PC{0,40}") {
+        let _ = convert::parse_spoken_duration(&text);
+    }
+}

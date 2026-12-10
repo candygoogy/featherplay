@@ -53,6 +53,9 @@ Notable changes to featherplay, newest first. The format follows
 
 ### Fixed
 
+- **A podcast's channel opens**: the channel an episode names (a pasted episode link's, for
+  one) no longer fails to load. It opens like an artist's page, with its banner, Subscribe and
+  its latest episodes, each with its length and picture, under "Episodes".
 - **Romanized Japanese lyrics** no longer come out as Chinese pinyin on lines written mostly in
   kanji.
 - **Lyrics lookups for titles with "ft"** (no dot) find the song without the guest credit, and

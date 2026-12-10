@@ -90,6 +90,26 @@ pub fn parse_duration(s: &str) -> Option<Duration> {
     (parts <= 3).then(|| Duration::from_secs(secs))
 }
 
+/// A length in words, as a podcast episode gives it (`"1 hr 12 min"`, `"45 min"`,
+/// `"30 sec"`): the requests ask in English. `None` for anything else.
+pub fn parse_spoken_duration(s: &str) -> Option<Duration> {
+    let mut words = s.split_whitespace();
+    let mut secs: u64 = 0;
+    let mut any = false;
+    while let Some(n) = words.next() {
+        let n: u64 = n.parse().ok()?;
+        let unit = match words.next()? {
+            "hr" | "hrs" | "hour" | "hours" => 3600,
+            "min" | "mins" | "minute" | "minutes" => 60,
+            "sec" | "secs" | "second" | "seconds" => 1,
+            _ => return None,
+        };
+        secs = secs.checked_add(n.checked_mul(unit)?)?;
+        any = true;
+    }
+    any.then(|| Duration::from_secs(secs))
+}
+
 /// `MUSIC_VIDEO_TYPE_ATV` and friends, with or without the prefix.
 pub fn video_type(s: &str) -> VideoType {
     match s.trim_start_matches("MUSIC_VIDEO_TYPE_") {

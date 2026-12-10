@@ -72,8 +72,8 @@ msgstr "[Couldn't reach Last.fm. Check the connection and try again.]"
 msgid "Last.fm said: {0} ({1})"
 msgstr "[Last.fm said: {0} ({1})]"
 
-#: ../../crates/controller/src/controller/account/settings.rs:486
-#: ../../crates/controller/src/controller/account/settings.rs:486
+#: ../../crates/controller/src/controller/account/settings.rs:489
+#: ../../crates/controller/src/controller/account/settings.rs:489
 msgid ""
 "Proxy credentials couldn't be saved to the system credential store; they "
 "will only last for this run."
@@ -256,10 +256,10 @@ msgstr "[Lock desktop lyrics]"
 #: ../../crates/platform/src/common/tray.rs:197
 #: ../../crates/platform/src/common/tray.rs:197
 #: ../../crates/platform/src/common/tray.rs:197 ui/bottom_bar.slint:521
-#: ../../crates/platform/src/common/tray.rs:197 ui/bottom_bar.slint:521 ui/pages/artist.slint:174
-#: ../../crates/platform/src/common/tray.rs:197 ui/bottom_bar.slint:521 ui/pages/artist.slint:174 ui/pages/home/hero.slint:1022
-#: ../../crates/platform/src/common/tray.rs:197 ui/bottom_bar.slint:521 ui/pages/artist.slint:174 ui/pages/home/hero.slint:1022 ui/parts/buttons.slint:23
-#: ../../crates/platform/src/common/tray.rs:197 ui/bottom_bar.slint:521 ui/pages/artist.slint:174 ui/pages/home/hero.slint:1022 ui/parts/buttons.slint:23
+#: ../../crates/platform/src/common/tray.rs:197 ui/bottom_bar.slint:521 ui/pages/artist.slint:176
+#: ../../crates/platform/src/common/tray.rs:197 ui/bottom_bar.slint:521 ui/pages/artist.slint:176 ui/pages/home/hero.slint:1022
+#: ../../crates/platform/src/common/tray.rs:197 ui/bottom_bar.slint:521 ui/pages/artist.slint:176 ui/pages/home/hero.slint:1022 ui/parts/buttons.slint:23
+#: ../../crates/platform/src/common/tray.rs:197 ui/bottom_bar.slint:521 ui/pages/artist.slint:176 ui/pages/home/hero.slint:1022 ui/parts/buttons.slint:23
 msgid "Play"
 msgstr "[Play]"
 
@@ -277,7 +277,7 @@ msgstr "[Like]"
 msgid "Pause"
 msgstr "[Pause]"
 
-#: ../../crates/platform/src/common/tray.rs:207 ui/pages/library.slint:269
+#: ../../crates/platform/src/common/tray.rs:207 ui/pages/library.slint:271
 msgid "Liked"
 msgstr "[Liked]"
 
@@ -614,9 +614,9 @@ msgstr "[Undo]"
 msgid "System ({})"
 msgstr "[System ({})]"
 
-#: src/library_list.rs:305 src/pages/artist.rs:411 src/pages/artist.rs:412
-#: src/library_list.rs:305 src/pages/artist.rs:411 src/pages/artist.rs:412 src/quick_search.rs:759
-#: src/library_list.rs:305 src/pages/artist.rs:411 src/pages/artist.rs:412 src/quick_search.rs:759
+#: src/library_list.rs:305 src/pages/artist.rs:418
+#: src/library_list.rs:305 src/pages/artist.rs:418 src/quick_search.rs:759
+#: src/library_list.rs:305 src/pages/artist.rs:418 src/quick_search.rs:759
 msgid "Artist"
 msgstr "[Artist]"
 
@@ -810,6 +810,10 @@ msgstr "[Command copied]"
 msgid "Diagnostics copied"
 msgstr "[Diagnostics copied]"
 
+#: src/pages/artist.rs:416
+msgid "Podcast"
+msgstr "[Podcast]"
+
 #. Two or more say how many.
 #: src/pages/content.rs:689 ui/pages/playlist.slint:368
 msgid "{n} song"
@@ -849,12 +853,12 @@ msgstr "[This isn't available.]"
 msgid "The music service sent something unexpected."
 msgstr "[The music service sent something unexpected.]"
 
-#: src/pages/discography.rs:129 ui/pages/artist.slint:358
-#: src/pages/discography.rs:129 ui/pages/artist.slint:358 ui/pages/search.slint:58 ui/sidebar.slint:500
+#: src/pages/discography.rs:129 ui/pages/artist.slint:360
+#: src/pages/discography.rs:129 ui/pages/artist.slint:360 ui/pages/search.slint:58 ui/sidebar.slint:500
 msgid "Albums"
 msgstr "[Albums]"
 
-#: src/pages/discography.rs:131 ui/pages/artist.slint:382
+#: src/pages/discography.rs:131 ui/pages/artist.slint:384
 msgid "Singles & EPs"
 msgstr "[Singles & EPs]"
 
@@ -862,7 +866,7 @@ msgstr "[Singles & EPs]"
 msgid "EP"
 msgstr "[EP]"
 
-#: src/pages/discography.rs:254 ui/pages/library.slint:289
+#: src/pages/discography.rs:254 ui/pages/library.slint:291
 msgid "Default"
 msgstr "[Default]"
 
@@ -874,7 +878,7 @@ msgstr "[Newest]"
 msgid "Most popular"
 msgstr "[Most popular]"
 
-#: src/pages/discography.rs:257 ui/pages/library.slint:289
+#: src/pages/discography.rs:257 ui/pages/library.slint:291
 msgid "A to Z"
 msgstr "[A to Z]"
 
@@ -899,7 +903,7 @@ msgstr "[Similar to]"
 msgid "Couldn't load related tracks"
 msgstr "[Couldn't load related tracks]"
 
-#: src/pages/playlist.rs:249 ui/pages/artist.slint:406
+#: src/pages/playlist.rs:249 ui/pages/artist.slint:408
 msgid "Videos"
 msgstr "[Videos]"
 
@@ -919,20 +923,20 @@ msgstr "[No songs yet]"
 msgid "Couldn't reorder the playlist."
 msgstr "[Couldn't reorder the playlist.]"
 
-#: src/pages/settings.rs:288
+#: src/pages/settings.rs:303
 msgid "Same as the app ({})"
 msgstr "[Same as the app ({})]"
 
-#: src/pages/settings.rs:542
+#: src/pages/settings.rs:557
 msgid "Shortcuts forgot what you played"
 msgstr "[Shortcuts forgot what you played]"
 
-#: src/pages/settings.rs:960
+#: src/pages/settings.rs:977
 msgid ""
 "Enter a 17 to 20 digit Discord application ID, or leave blank for default."
 msgstr "[Enter a 17 to 20 digit Discord application ID, or leave blank for default.]"
 
-#: src/pages/settings.rs:1061
+#: src/pages/settings.rs:1078
 msgid ""
 "Enter a username or password, or click Remove to clear saved credentials."
 msgstr "[Enter a username or password, or click Remove to clear saved credentials.]"
@@ -2793,8 +2797,8 @@ msgstr "[Listened]"
 msgid "Plays"
 msgstr "[Plays]"
 
-#: src/pages/stats.rs:479 ui/pages/library.slint:269 ui/pages/search.slint:58
-#: src/pages/stats.rs:479 ui/pages/library.slint:269 ui/pages/search.slint:58
+#: src/pages/stats.rs:479 ui/pages/library.slint:271 ui/pages/search.slint:58
+#: src/pages/stats.rs:479 ui/pages/library.slint:271 ui/pages/search.slint:58
 msgid "Artists"
 msgstr "[Artists]"
 
@@ -3351,7 +3355,7 @@ msgstr "[Saved {} to your library]"
 msgid "Couldn't save {}."
 msgstr "[Couldn't save {}.]"
 
-#: src/sidebar.rs:774 ui/pages/library.slint:356
+#: src/sidebar.rs:774 ui/pages/library.slint:358
 msgid "Playlists you make or save show up here."
 msgstr "[Playlists you make or save show up here.]"
 
@@ -4089,29 +4093,33 @@ msgstr "[This album has no tracks to play]"
 msgid "They may not be available where you are."
 msgstr "[They may not be available where you are.]"
 
-#: ui/pages/artist.slint:70 ui/parts/cards.slint:216
+#: ui/pages/artist.slint:72 ui/parts/cards.slint:216
 msgid "Show all"
 msgstr "[Show all]"
 
-#: ui/pages/artist.slint:181 ui/pages/artist.slint:315
+#: ui/pages/artist.slint:183 ui/pages/artist.slint:317
 msgid "Radio"
 msgstr "[Radio]"
 
-#: ui/pages/artist.slint:195 ui/pages/content.slint:407
-#: ui/pages/artist.slint:195 ui/pages/content.slint:407 ui/pages/now_playing.slint:1284
-#: ui/pages/artist.slint:195 ui/pages/content.slint:407 ui/pages/now_playing.slint:1284 ui/parts/rows.slint:89 ui/parts/rows.slint:242
+#: ui/pages/artist.slint:197 ui/pages/content.slint:407
+#: ui/pages/artist.slint:197 ui/pages/content.slint:407 ui/pages/now_playing.slint:1284
+#: ui/pages/artist.slint:197 ui/pages/content.slint:407 ui/pages/now_playing.slint:1284 ui/parts/rows.slint:89 ui/parts/rows.slint:242
 msgid "More"
 msgstr "[More]"
 
-#: ui/pages/artist.slint:331 ui/pages/stats.slint:736
+#: ui/pages/artist.slint:333
+msgid "Episodes"
+msgstr "[Episodes]"
+
+#: ui/pages/artist.slint:333 ui/pages/stats.slint:736
 msgid "Top songs"
 msgstr "[Top songs]"
 
-#: ui/pages/artist.slint:427
+#: ui/pages/artist.slint:429
 msgid "Featured on"
 msgstr "[Featured on]"
 
-#: ui/pages/artist.slint:449
+#: ui/pages/artist.slint:451
 msgid "Fans might also like"
 msgstr "[Fans might also like]"
 
@@ -4351,100 +4359,100 @@ msgctxt "library view"
 msgid "List"
 msgstr "[List]"
 
-#: ui/pages/library.slint:177 ui/pages/library.slint:357
+#: ui/pages/library.slint:177 ui/pages/library.slint:359
 msgid "Clear filter"
 msgstr "[Clear filter]"
 
-#: ui/pages/library.slint:248 ui/sidebar.slint:408
+#: ui/pages/library.slint:250 ui/sidebar.slint:408
 msgid "Library"
 msgstr "[Library]"
 
-#: ui/pages/library.slint:259 ui/pages/library.slint:299
-#: ui/pages/library.slint:259 ui/pages/library.slint:299 ui/playlist_menu_layer.slint:337
-#: ui/pages/library.slint:259 ui/pages/library.slint:299 ui/playlist_menu_layer.slint:337 ui/sidebar.slint:542
+#: ui/pages/library.slint:261 ui/pages/library.slint:301
+#: ui/pages/library.slint:261 ui/pages/library.slint:301 ui/playlist_menu_layer.slint:337
+#: ui/pages/library.slint:261 ui/pages/library.slint:301 ui/playlist_menu_layer.slint:337 ui/sidebar.slint:542
 msgid "New playlist"
 msgstr "[New playlist]"
 
-#: ui/pages/library.slint:269 ui/pages/search.slint:58
+#: ui/pages/library.slint:271 ui/pages/search.slint:58
 msgid "Songs"
 msgstr "[Songs]"
 
-#: ui/pages/library.slint:269 ui/pages/search.slint:58 ui/sidebar.slint:500
+#: ui/pages/library.slint:271 ui/pages/search.slint:58 ui/sidebar.slint:500
 msgid "Playlists"
 msgstr "[Playlists]"
 
-#: ui/pages/library.slint:278
+#: ui/pages/library.slint:280
 msgid "Filter songs by title"
 msgstr "[Filter songs by title]"
 
-#: ui/pages/library.slint:279
+#: ui/pages/library.slint:281
 msgid "Filter playlists by title"
 msgstr "[Filter playlists by title]"
 
-#: ui/pages/library.slint:280
+#: ui/pages/library.slint:282
 msgid "Filter albums by title"
 msgstr "[Filter albums by title]"
 
-#: ui/pages/library.slint:281
+#: ui/pages/library.slint:283
 msgid "Filter artists by name"
 msgstr "[Filter artists by name]"
 
-#: ui/pages/library.slint:289
+#: ui/pages/library.slint:291
 msgid "Z to A"
 msgstr "[Z to A]"
 
-#: ui/pages/library.slint:324
+#: ui/pages/library.slint:326
 msgid "Sign in to see your library"
 msgstr "[Sign in to see your library]"
 
-#: ui/pages/library.slint:325
+#: ui/pages/library.slint:327
 msgid ""
 "Your playlists, saved albums and artists come with your account. Search, "
 "Explore and radio work without one."
 msgstr "[Your playlists, saved albums and artists come with your account. Search, Explore and radio work without one.]"
 
-#: ui/pages/library.slint:355
+#: ui/pages/library.slint:357
 msgid "No matches"
 msgstr "[No matches]"
 
-#: ui/pages/library.slint:355 ui/pages/playlist.slint:190
+#: ui/pages/library.slint:357 ui/pages/playlist.slint:190
 msgid "Songs you like show up here"
 msgstr "[Songs you like show up here]"
 
-#: ui/pages/library.slint:355
+#: ui/pages/library.slint:357
 msgid "Songs you save show up here"
 msgstr "[Songs you save show up here]"
 
-#: ui/pages/library.slint:355 ui/song_menu.slint:456
+#: ui/pages/library.slint:357 ui/song_menu.slint:456
 msgid "No playlists yet"
 msgstr "[No playlists yet]"
 
-#: ui/pages/library.slint:355
+#: ui/pages/library.slint:357
 msgid "Albums you save show up here"
 msgstr "[Albums you save show up here]"
 
-#: ui/pages/library.slint:355
+#: ui/pages/library.slint:357
 msgid "Artists you follow show up here"
 msgstr "[Artists you follow show up here]"
 
-#: ui/pages/library.slint:356
+#: ui/pages/library.slint:358
 msgid "Nothing here has that in its title."
 msgstr "[Nothing here has that in its title.]"
 
-#: ui/pages/library.slint:356 ui/pages/playlist.slint:191
+#: ui/pages/library.slint:358 ui/pages/playlist.slint:191
 msgid "Like a song with its heart to keep it here."
 msgstr "[Like a song with its heart to keep it here.]"
 
-#: ui/pages/library.slint:356
+#: ui/pages/library.slint:358
 msgid "Save a song from its menu to keep it here."
 msgstr "[Save a song from its menu to keep it here.]"
 
-#: ui/pages/library.slint:356
+#: ui/pages/library.slint:358
 msgid "Find music on Home or with Search."
 msgstr "[Find music on Home or with Search.]"
 
-#: ui/pages/library.slint:357 ui/pages/playlist.slint:192
-#: ui/pages/library.slint:357 ui/pages/playlist.slint:192
+#: ui/pages/library.slint:359 ui/pages/playlist.slint:192
+#: ui/pages/library.slint:359 ui/pages/playlist.slint:192
 msgid "Go to Home"
 msgstr "[Go to Home]"
 
