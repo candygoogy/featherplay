@@ -164,8 +164,10 @@ component FilterField inherits Rectangle {
             }
             edited => { LibraryData.filter-changed(); }
         }
-        // Clears the field and keeps the cursor in it.
-        if root.has-text: Rectangle {
+        // Clears the field and keeps the cursor in it. Hidden rather than an `if`, as the top
+        // bar's is: each `if` is code of its own.
+        Rectangle {
+            visible: root.has-text;
             x: parent.width - self.width - 4px;
             y: (parent.height - self.height) / 2;
             width: 28px;
@@ -270,7 +272,8 @@ export component LibraryPage inherits Rectangle {
         active: LibraryData.tab;
         selected(i) => { Nav.open-library(i); }
     }
-    if root.account: FilterField {
+    FilterField {
+        visible: root.account;
         x: root.pad;
         y: root.tools-y;
         width: sort.x - Theme.s2 - self.x;
