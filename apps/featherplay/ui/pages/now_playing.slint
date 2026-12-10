@@ -1123,17 +1123,16 @@ export component NowPlayingPage inherits Rectangle {
             font-weight: 600;
             accessible-role: none;
         }
-        if stage.source-shown: SourceButton {
+        // Hidden rather than made and dropped: an `if` costs the exe a component of its own.
+        source := SourceButton {
             x: (root.stage-w - self.width) / 2;
             y: root.head-y + root.head-control / 2 - self.height / 2;
-            init => { root.source-w = self.width; }
-            changed width => { root.source-w = self.width; }
             room: stage.source-room;
             source: QueueData.playing-from;
             ink: root.ink1;
             quiet: root.ink2;
             on-panel: root.tint > 0.5;
-            visible: root.chrome > 0;
+            visible: stage.source-shown && root.chrome > 0;
             opacity: root.chrome;
             clicked => { QueueData.open-source(); }
         }
@@ -1258,26 +1257,27 @@ export component NowPlayingPage inherits Rectangle {
             width: self.preferred-width;
             height: self.preferred-height;
             spacing: Theme.s1;
-            // Shown together: one `if` for the three.
-            if Player.has-track: HorizontalLayout {
+            // Shown together, with a song: hidden rather than made and dropped (an `if` costs
+            // the exe a component of its own), their room counted only with a song.
+            HorizontalLayout {
                 spacing: Theme.s1;
                 NotForMeButton {
                     size: 40px;
-                    visible: stage.buttons-fade > 0;
+                    visible: Player.has-track && stage.buttons-fade > 0;
                     fade: stage.buttons-fade;
                     ink: root.ink1;
                     quiet: root.ink2;
                 }
                 LikeButton {
                     size: 40px;
-                    visible: stage.buttons-fade > 0;
+                    visible: Player.has-track && stage.buttons-fade > 0;
                     fade: stage.buttons-fade;
                     tint: Player.liked ? root.ink1 : root.ink2;
                 }
                 IconButton {
                     width: 40px;
                     height: 40px;
-                    visible: stage.buttons-fade > 0;
+                    visible: Player.has-track && stage.buttons-fade > 0;
                     fade: stage.buttons-fade;
                     tint: root.ink2;
                     icon: Icons.more;
@@ -1456,10 +1456,9 @@ export component NowPlayingPage inherits Rectangle {
     }
     // Where the header's controls are, for the window's hit test while they're in its top row:
     // the pill with the buttons left of it (status indicator too), and "Playing from".
-    property <length> source-w;
     property <length> controls-x: root.full ? lyrics-actions.x - (stage.status-shown ? stage.status-w : 0px) : lyrics-pill.x;
     property <length> controls-w: lyrics-pill.visible ? lyrics-pill.x + lyrics-pill.width - root.controls-x : 0px;
-    property <length> source-hit-w: stage.source-shown ? root.source-w : 0px;
+    property <length> source-hit-w: stage.source-shown ? source.width : 0px;
     function tell-row() {
         Frame.np-controls-x = root.controls-x;
         Frame.np-controls-w = root.controls-w;
