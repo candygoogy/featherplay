@@ -430,7 +430,8 @@ times, gaps, wheel messages and the UI thread's CPU time inside the paints (`src
   continuously except the playing mark (`PlayingMark`, a wave: one stroked `Path`, so a step
   dirties one small rectangle per mark): one 30 fps `Timer` in `AppWindow` steps `Mark.frame`
   while sound plays and the window shows a mark (the playing song's row on screen, told by
-  `RowsShown` and `src/prepare.rs` as `Mark.rows`, or Up next), never a per-frame tick. A new
+  `RowsShown` and `src/prepare.rs` as `Mark.rows`, or Up next while its tab shows), never a
+  per-frame tick. A new
   page or panel with a `PlayingMark` joins `marks-shown` there, or reports its rows. Paused, loading or
   with motion off the wave rests, still. Nothing redraws while paused, minimized or hidden in
   the tray.

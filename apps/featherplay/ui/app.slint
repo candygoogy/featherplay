@@ -21,7 +21,7 @@ import { PlaylistPage, PlaylistData, ReorderKey } from "pages/playlist.slint";
 import { ArtistPage } from "pages/artist.slint";
 import { DiscographyPage } from "pages/discography.slint";
 import { SearchPage } from "pages/search.slint";
-import { NowPlayingPage, SideTabs, LyricsWatch } from "pages/now_playing.slint";
+import { NowPlayingPage, NowPlayingData, SideTabs, LyricsWatch } from "pages/now_playing.slint";
 import { LyricsData } from "pages/lyrics.slint";
 import { SettingsPage, SettingsData, SettingsDialog, SettingsDialogLayer, SettingKey } from "pages/settings.slint";
 import { AboutPage } from "pages/about.slint";
@@ -442,12 +442,18 @@ export component AppWindow inherits Window {
         }
     }
     // The playing mark's one clock (`Mark`): steps only while sound plays, the window is on
-    // screen and something on it shows a mark: Up next in the panel or the sheet, a song row
-    // on screen marked playing (`Mark.rows`, from src/prepare.rs), or what the rows don't
-    // tell: History, Now playing, Home's tile for where the song plays from. Paused,
-    // stopped, loading, minimized, hidden in the tray, with reduced motion, on Explore, a
-    // mood, Settings, About or Sign in, or with the song's row off screen, it isn't armed.
-    property <bool> marks-shown: root.panel-shown || root.sheet-shown || ((Nav.page != PageKind.explore && Nav.page != PageKind.mood && Nav.page != PageKind.settings && Nav.page != PageKind.about && Nav.page != PageKind.sign-in) && (Mark.rows || Nav.page == PageKind.history || Nav.page == PageKind.now-playing || (Nav.page == PageKind.home && HomeData.playing-id != "")));
+    // screen and something on it shows a mark: Up next's current row in the panel, the sheet
+    // or Now playing's side card, a song row on screen marked playing (`Mark.rows`, from
+    // src/prepare.rs), or what the rows don't tell: History, Home's tile for where the song
+    // plays from. Paused, stopped, loading, minimized, hidden in the tray, with reduced motion,
+    // on Explore, a mood, Settings, About or Sign in, with the song's row off screen, or with
+    // the tabs on Related or Lyrics (or closed on Now playing), it isn't armed: it woke 30 times
+    // a second for no frame there (2026-12-10).
+    // Up next is the tab shown: picked, or in the Lyrics tab's place while the full view shows
+    // the lyrics or they're off (`SideTabs.tab`).
+    property <bool> up-next-tab: NowPlayingData.tab == 0 || (NowPlayingData.tab == 2 && (LyricsData.shown || !LyricsData.on));
+    property <bool> up-next-shown: root.up-next-tab && (root.panel-shown || root.sheet-shown || (Nav.page == PageKind.now-playing && Frame.side-shown && !Immersive.active));
+    property <bool> marks-shown: root.up-next-shown || ((Nav.page != PageKind.explore && Nav.page != PageKind.mood && Nav.page != PageKind.settings && Nav.page != PageKind.about && Nav.page != PageKind.sign-in) && (Mark.rows || Nav.page == PageKind.history || (Nav.page == PageKind.home && HomeData.playing-id != "")));
     Timer {
         interval: Mark.step;
         running: Player.playing && !Player.loading && Theme.moving && !root.minimized && !Frame.hidden && root.marks-shown;
