@@ -62,6 +62,12 @@ Notable changes to featherplay, newest first. The format follows
   [#35](https://github.com/candygoogy/featherplay/issues/35)): deleting one from its page goes
   back to the page you opened it from, such as Library › Playlists, instead of Home, so you can
   go on clearing out playlists, and Back no longer leads to the deleted playlist.
+- **Videos with dubbed audio play in their original language** (reported by
+  [Chronia-bitch](https://github.com/Chronia-bitch) in
+  [#37](https://github.com/candygoogy/featherplay/issues/37)): a podcast or video that YouTube
+  dubs automatically into other languages could play one of the dubs, such as Chinese voices on
+  an English podcast. featherplay now always plays the original voices, whatever language your
+  account or the app is in.
 
 ## [0.9.2] - 2026-12-07
 

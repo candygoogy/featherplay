@@ -47,9 +47,10 @@ struct YtDlpInfo {
     tags: Option<String>,
 }
 
-/// Reads the `-J` output of `yt-dlp -f 251/140` (or `-f 140`): yt-dlp copies the selected
-/// format's fields to the top level. Format 251 is Opus in WebM, which the `opus-decoder`
-/// crate in crates/audio decodes; 140 is AAC in m4a.
+/// Reads the `-J` output of `yt-dlp -f` for formats 251 then 140 (or 140 only,
+/// `Quality::ytdlp_formats`): yt-dlp copies the selected format's fields to the top level.
+/// Format 251 is Opus in WebM, which the `opus-decoder` crate in crates/audio decodes; 140
+/// is AAC in m4a. One of a video's several audio tracks is named `251-<n>`.
 pub fn parse_ytdlp_json(json: &str, now: SystemTime) -> Result<ResolvedStream, ResolveError> {
     let Some(lenient::ObjectOnly(v)) =
         serde_json::from_str::<Option<lenient::ObjectOnly<YtDlpInfo>>>(json).map_err(|e| {
@@ -75,7 +76,7 @@ pub fn parse_ytdlp_json(json: &str, now: SystemTime) -> Result<ResolvedStream, R
     let itag = v
         .format_id
         .as_deref()
-        .and_then(|s| s.parse().ok())
+        .and_then(|s| s.split('-').next()?.parse().ok())
         .or_else(|| query_param(&url, "itag")?.parse().ok())
         .ok_or_else(|| ResolveError::Unavailable("the selected format has no itag".into()))?;
     let mime = query_param(&url, "mime")
@@ -463,7 +464,7 @@ impl YtDlpResolver {
     ) -> tokio::process::Command {
         let mut cmd = self.sidecars.command(&self.sidecars.ytdlp());
         cmd.args(["--ignore-config", "--no-playlist", "-J", "-f"])
-            .arg(quality.formats("/"))
+            .arg(quality.ytdlp_formats())
             .arg("--cache-dir")
             .arg(self.sidecars.home().join("yt-dlp-cache"))
             .arg("--js-runtimes")
@@ -765,7 +766,7 @@ mod proptests {
         let itag = obj
             .get("format_id")
             .and_then(Value::as_str)
-            .and_then(|s| s.parse().ok())
+            .and_then(|s| s.split('-').next()?.parse().ok())
             .or_else(|| query_param(&url, "itag")?.parse().ok())
             .ok_or_else(|| ResolveError::Unavailable("the selected format has no itag".into()))?;
         let mime = query_param(&url, "mime")
@@ -896,6 +897,9 @@ mod proptests {
             prop_oneof![
                 Just(Value::String("251".into())),
                 Just(Value::String("140".into())),
+                Just(Value::String("251-12".into())),
+                Just(Value::String("140-drc".into())),
+                Just(Value::String("-3".into())),
                 any::<u32>().prop_map(|n| Value::String(n.to_string())),
                 arb_tricky_string().prop_map(Value::String),
             ]

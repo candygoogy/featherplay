@@ -99,7 +99,10 @@ yt-dlp and Deno (which yt-dlp needs) are downloaded on the first run. See
 
 The answer is a `ResolvedStream` (`crates/streams/src/lib.rs`): the URL, the format (itag
 251 Opus/WebM or 140 AAC/MP4), its length, expiry and loudness. It returns to the
-controller as `Msg::Resolved`, and on to the player as `Input::Resolved`.
+controller as `Msg::Resolved`, and on to the player as `Input::Resolved`. A video with
+several audio tracks (its original voices and YouTube's dubs) has each format once per
+track; every step takes the original's (`AdaptiveFormat::track_rank` natively,
+`Quality::ytdlp_formats` for yt-dlp), even when a dub is listed first or is the default.
 
 ### 4. The download
 

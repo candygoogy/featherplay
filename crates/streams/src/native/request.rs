@@ -165,6 +165,52 @@ struct AdaptiveFormat {
     approx_duration_ms: Option<u64>,
     #[serde(deserialize_with = "lenient::opt_f64")]
     loudness_db: Option<f64>,
+    #[serde(deserialize_with = "lenient::opt_map")]
+    audio_track: Option<AudioTrack>,
+}
+
+/// One of a video's audio tracks, when it has several (its original voices and dubs, YouTube's
+/// automatic ones too): each comes as its own format of the same itag.
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct AudioTrack {
+    #[serde(deserialize_with = "lenient::opt_string")]
+    display_name: Option<String>,
+    #[serde(deserialize_with = "lenient::opt_bool")]
+    audio_is_default: Option<bool>,
+}
+
+impl AdaptiveFormat {
+    /// How this format's audio track ranks, best first: the original voices, then the track
+    /// YouTube plays by default (which can be a dub in the listener's language), then any
+    /// other. The original is what the stream URL's `xtags` call `acont=original` (dubs say
+    /// `dubbed-auto` or `dubbed`), else a track named "original", as yt-dlp reads it (the
+    /// requests ask in English). A format without a track (most videos) ranks last, so
+    /// the first one wanted plays, as before there were tracks.
+    fn track_rank(&self) -> u8 {
+        let Some(track) = &self.audio_track else {
+            return 2;
+        };
+        let url = match (&self.url, &self.signature_cipher) {
+            (Some(u), _) => Some(u.clone()),
+            (None, Some(sc)) => form_value(sc, "url"),
+            (None, None) => None,
+        };
+        let tagged = url
+            .and_then(|u| query_param(&u, "xtags"))
+            .is_some_and(|x| x.split(':').any(|t| t == "acont=original"));
+        let named = track
+            .display_name
+            .as_deref()
+            .is_some_and(|n| n.to_ascii_lowercase().contains("original"));
+        if tagged || named {
+            0
+        } else if track.audio_is_default == Some(true) {
+            1
+        } else {
+            2
+        }
+    }
 }
 
 #[derive(Default, Deserialize)]
@@ -288,7 +334,9 @@ struct InstreamAd {
 }
 
 /// Reads a player API answer: the URL and challenges of the first format in `wanted` that
-/// it has (and isn't DRM-protected), and the metadata.
+/// it has (and isn't DRM-protected), and the metadata. Of a format a video has once per
+/// audio track, the original track's (`AdaptiveFormat::track_rank`): the answer may list a
+/// dub first, or make one the default, whatever language the request is in (issue #37).
 pub(crate) fn parse_player_response(
     body: &str,
     video: &str,
@@ -332,7 +380,10 @@ pub(crate) fn parse_player_response(
     let there: Vec<(u32, &AdaptiveFormat)> = wanted
         .iter()
         .filter_map(|&itag| {
-            let f = formats.iter().find(|f| f.itag == Some(u64::from(itag)))?;
+            let f = formats
+                .iter()
+                .filter(|f| f.itag == Some(u64::from(itag)))
+                .min_by_key(|f| f.track_rank())?;
             Some((itag, f))
         })
         .collect();
@@ -711,6 +762,94 @@ mod tests {
         assert_eq!(p.itag, 140);
     }
 
+    /// A recorded visionOS answer (2026-12-10, `hl=en`) for `_ArzSEWJVcE`, an English podcast
+    /// YouTube dubs automatically (issue #37): formats 140 and 251, each once per track, cut to
+    /// two dubs listed before the original, the URLs scrubbed down to their `xtags`.
+    const DUBBED: &str = include_str!("../../tests/fixtures/native/player-dubbed.json");
+    const DUBBED_VIDEO: &str = "_ArzSEWJVcE";
+
+    /// `DUBBED` with `edit` applied to each format's `audioTrack` and URL.
+    fn dubbed(edit: impl Fn(&mut serde_json::Map<String, Value>, &mut String)) -> String {
+        let mut v: Value = serde_json::from_str(DUBBED).unwrap();
+        for f in v["streamingData"]["adaptiveFormats"]
+            .as_array_mut()
+            .unwrap()
+        {
+            let mut url = f["url"].as_str().unwrap().to_string();
+            edit(f["audioTrack"].as_object_mut().unwrap(), &mut url);
+            f["url"] = url.into();
+        }
+        v.to_string()
+    }
+
+    /// The itag and track (its URL's `xtags`) of the format picked from `body`.
+    fn picked(body: &str, q: Quality) -> (u32, String) {
+        let p = parse_player_response(body, DUBBED_VIDEO, q.itags()).unwrap();
+        let track = query_param(&p.url, "xtags").unwrap_or_default();
+        (p.itag, track)
+    }
+
+    #[test]
+    fn a_dubbed_video_plays_its_original_track() {
+        let original = "acont=original:lang=en-US".to_string();
+        assert_eq!(picked(DUBBED, Quality::High), (251, original.clone()));
+        assert_eq!(picked(DUBBED, Quality::Standard), (140, original));
+    }
+
+    /// A request in another language names the tracks in it, and the listener's dub can be
+    /// the default: the URL's `xtags` still say which is the original.
+    #[test]
+    fn the_original_plays_when_a_dub_is_the_default() {
+        let body = dubbed(|t, _| {
+            let korean = t["id"] == "ko.10";
+            t.insert("audioIsDefault".into(), korean.into());
+            if t["displayName"] == "English (US) original" {
+                t.insert("displayName".into(), "英文 (US) (原文)".into());
+            }
+        });
+        assert_eq!(
+            picked(&body, Quality::High),
+            (251, "acont=original:lang=en-US".into())
+        );
+    }
+
+    /// Without `xtags`: the track named "original", else the default, else the first listed.
+    #[test]
+    fn without_xtags_the_name_then_the_default_then_the_first() {
+        // Each URL names its track in place of its `xtags`, so the pick can be told apart.
+        let untag = |t: &serde_json::Map<String, Value>, url: &mut String| {
+            let (head, rest) = url.split_once("&xtags=").unwrap();
+            let tail = rest.split_once('&').map_or("", |(_, t)| t);
+            *url = format!("{head}&track={}&{tail}", t["id"].as_str().unwrap());
+        };
+        let track = |body: &str| {
+            let p = parse_player_response(body, DUBBED_VIDEO, Quality::High.itags()).unwrap();
+            assert!(query_param(&p.url, "xtags").is_none());
+            query_param(&p.url, "track").unwrap()
+        };
+        let body = dubbed(|t, url| {
+            untag(t, url);
+            t.insert("audioIsDefault".into(), (t["id"] == "ko.10").into());
+        });
+        assert_eq!(track(&body), "en-US.4", "named original");
+        let body = dubbed(|t, url| {
+            untag(t, url);
+            t.insert("audioIsDefault".into(), (t["id"] == "ko.10").into());
+            if t["id"] == "en-US.4" {
+                t.insert("displayName".into(), "English (US)".into());
+            }
+        });
+        assert_eq!(track(&body), "ko.10", "the default");
+        let body = dubbed(|t, url| {
+            untag(t, url);
+            t.insert("audioIsDefault".into(), false.into());
+            if t["id"] == "en-US.4" {
+                t.insert("displayName".into(), "English (US)".into());
+            }
+        });
+        assert_eq!(track(&body), "bn.10", "the first listed");
+    }
+
     #[test]
     fn a_missing_format_names_the_ones_wanted() {
         let skip = |body: &str, q: Quality| match parse_player_response(body, VIDEO, q.itags()) {
@@ -885,6 +1024,7 @@ mod proptests {
         "contentLength",
         "approxDurationMs",
         "loudnessDb",
+        "audioTrack",
     ];
 
     fn f64_value(x: f64) -> Value {
@@ -955,7 +1095,8 @@ mod proptests {
                 let f = formats
                     .iter()
                     .copied()
-                    .find(|f| f.get("itag").and_then(Value::as_u64) == Some(u64::from(itag)))?;
+                    .filter(|f| f.get("itag").and_then(Value::as_u64) == Some(u64::from(itag)))
+                    .min_by_key(|f| oracle_track_rank(f))?;
                 Some((itag, f))
             })
             .collect();
@@ -1037,6 +1178,33 @@ mod proptests {
             loudness_db: fmt_loudness.or(player_loudness).map(|db| db as f32),
             gate,
         })
+    }
+
+    fn oracle_track_rank(f: &Map<String, Value>) -> u8 {
+        let Some(track) = f.get("audioTrack").and_then(Value::as_object) else {
+            return 2;
+        };
+        let url = match f.get("url").and_then(Value::as_str) {
+            Some(u) => Some(u.to_string()),
+            None => f
+                .get("signatureCipher")
+                .and_then(Value::as_str)
+                .and_then(|sc| form_value(sc, "url")),
+        };
+        let tagged = url
+            .and_then(|u| query_param(&u, "xtags"))
+            .is_some_and(|x| x.split(':').any(|t| t == "acont=original"));
+        let named = track
+            .get("displayName")
+            .and_then(Value::as_str)
+            .is_some_and(|n| n.to_ascii_lowercase().contains("original"));
+        if tagged || named {
+            0
+        } else if track.get("audioIsDefault").and_then(Value::as_bool) == Some(true) {
+            1
+        } else {
+            2
+        }
     }
 
     fn oracle_preroll_gate(root: &Map<String, Value>) -> Result<Option<Duration>, NativeError> {
@@ -1162,14 +1330,24 @@ mod proptests {
             "broken",
         ]));
         let opt_n = prop::option::of(prop::sample::select(vec!["", "nTok123", "abc-XYZ_9"]));
-        (opt_mime, opt_n)
-            .prop_map(|(mime, n)| {
+        let opt_xtags = prop::option::of(prop::sample::select(vec![
+            "acont%3Doriginal%3Alang%3Den-US",
+            "acont%3Doriginal%3Adrc%3D1%3Alang%3Den-US",
+            "acont%3Ddubbed-auto%3Alang%3Dzh-TW",
+            "acont%3Ddubbed%3Alang%3Dfr",
+            "acont%3Doriginalish",
+        ]));
+        (opt_mime, opt_n, opt_xtags)
+            .prop_map(|(mime, n, xtags)| {
                 let mut params = vec!["expire=1800000000".to_string()];
                 if let Some(m) = mime {
                     params.push(format!("mime={m}"));
                 }
                 if let Some(nv) = n {
                     params.push(format!("n={nv}"));
+                }
+                if let Some(x) = xtags {
+                    params.push(format!("xtags={x}"));
                 }
                 format!(
                     "https://rr1.googlevideo.com/videoplayback?{}",
@@ -1305,6 +1483,32 @@ mod proptests {
             "audio/mp4; codecs=\"mp4a.40.2\"",
             "audio/ogg",
         ]));
+        let track = prop_oneof![
+            3 => Just(None),
+            3 => (
+                prop::option::of(prop::sample::select(vec![
+                    "English (US) original",
+                    "ORIGINAL",
+                    "英文 (US) (原文)",
+                    "Chinese (Taiwan)",
+                ])),
+                prop::option::of(prop_oneof![
+                    any::<bool>().prop_map(Value::Bool),
+                    Just(Value::String("true".into())),
+                ]),
+            )
+                .prop_map(|(name, default)| {
+                    let mut t = Map::new();
+                    if let Some(n) = name {
+                        t.insert("displayName".into(), Value::String(n.into()));
+                    }
+                    if let Some(d) = default {
+                        t.insert("audioIsDefault".into(), d);
+                    }
+                    Some(Value::Object(t))
+                }),
+            1 => arb_json_value().prop_map(Some),
+        ];
         (
             itag,
             drm,
@@ -1315,6 +1519,7 @@ mod proptests {
             prop::option::of(arb_u64_or_str_value()),
             prop::option::of(arb_u64_or_str_value()),
             prop::option::of(arb_finite_f64()),
+            track,
             arb_extra_entries(FORMAT_KEYS, 3),
         )
             .prop_map(
@@ -1328,6 +1533,7 @@ mod proptests {
                     clen,
                     approx_ms,
                     loudness,
+                    track,
                     extra,
                 )| {
                     let mut m = Map::new();
@@ -1358,6 +1564,9 @@ mod proptests {
                     }
                     if let Some(l) = loudness {
                         m.insert("loudnessDb".into(), f64_value(l));
+                    }
+                    if let Some(t) = track {
+                        m.insert("audioTrack".into(), t);
                     }
                     for (k, v) in extra {
                         m.insert(k, v);
@@ -1661,6 +1870,54 @@ mod proptests {
             } else {
                 prop_assert!(matches!(got, Err(NativeError::Failed(_))));
             }
+        }
+
+        /// Of a format the answer has once per audio track, the original track's is picked
+        /// wherever it's listed and whichever track is the default; with no track marked
+        /// original, the default's; with neither, the first listed.
+        #[test]
+        fn the_original_track_is_picked_wherever_it_is_listed(
+            dubs in 1_usize..6,
+            at in any::<prop::sample::Index>(),
+            defaults in prop::collection::vec(any::<bool>(), 6),
+            marked in prop::sample::select(vec!["xtags", "name", "none"]),
+        ) {
+            let n = dubs + 1;
+            let original = at.index(n);
+            let formats: Vec<Value> = (0..n)
+                .map(|i| {
+                    let mine = i == original;
+                    let xtags = match (mine, marked) {
+                        (true, "xtags") => "acont%3Doriginal%3Alang%3Den-US",
+                        (true, _) => "lang%3Den-US",
+                        (false, _) => "acont%3Ddubbed-auto%3Alang%3Dzh-TW",
+                    };
+                    let name = if mine && marked == "name" {
+                        "English (US) original"
+                    } else {
+                        "Chinese (Taiwan)"
+                    };
+                    serde_json::json!({
+                        "itag": 251,
+                        "url": format!("https://rr1.googlevideo.com/videoplayback?track={i}&xtags={xtags}"),
+                        "audioTrack": { "displayName": name, "audioIsDefault": defaults[i] },
+                    })
+                })
+                .collect();
+            let body = serde_json::json!({
+                "playabilityStatus": { "status": "OK" },
+                "videoDetails": { "videoId": "vid12345678" },
+                "streamingData": { "adaptiveFormats": formats },
+            })
+            .to_string();
+            let p = parse_player_response(&body, "vid12345678", &[251, 140]).unwrap();
+            let got: usize = query_param(&p.url, "track").unwrap().parse().unwrap();
+            let want = if marked == "none" {
+                (0..n).find(|&i| defaults[i]).unwrap_or(0)
+            } else {
+                original
+            };
+            prop_assert_eq!(got, want);
         }
 
         /// Arbitrary Unicode strings never panic `parse_player_response`.

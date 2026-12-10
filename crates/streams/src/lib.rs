@@ -255,10 +255,17 @@ impl Quality {
         }
     }
 
-    /// The wanted formats as text, joined by `sep`: `251/140` is yt-dlp's `-f` for High.
-    pub(crate) fn formats(self, sep: &str) -> String {
-        let itags: Vec<String> = self.itags().iter().map(u32::to_string).collect();
-        itags.join(sep)
+    /// yt-dlp's `-f` for the wanted formats. A video with several audio tracks (its original
+    /// voices and dubs) has each format once per track, which yt-dlp names `251-0`, `251-1`
+    /// and so on (a plain `-f 251` then finds none, issue #37). Of those, its format sort puts
+    /// the original track first (`language_preference`: original, then default, then the
+    /// rest), ahead of bitrate and size. So each format is the best of `251` or `251-<n>`:
+    /// the one `251` of most videos, else the original track's; never a `251-drc`
+    /// (compressed loudness) one. Checked with yt-dlp 2026.12.06.
+    pub(crate) fn ytdlp_formats(self) -> String {
+        let one = |itag: &u32| format!("ba[format_id~='^{itag}(-[0-9]+)?$']");
+        let each: Vec<String> = self.itags().iter().map(one).collect();
+        each.join("/")
     }
 }
 

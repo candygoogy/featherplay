@@ -93,7 +93,8 @@ fn a_run_keeps_yt_dlps_warnings_for_the_failure_log() {
     );
     let args = command_args(&cmd);
     assert!(!args.iter().any(|a| a == "--no-warnings"), "{args:?}");
-    assert!(args.windows(2).any(|w| w == ["-f", "140"]), "{args:?}");
+    let f = "ba[format_id~='^140(-[0-9]+)?$']";
+    assert!(args.windows(2).any(|w| w == ["-f", f]), "{args:?}");
     assert_eq!(
         args.last().map(String::as_str),
         Some("https://music.youtube.com/watch?v=kXbeLiZY6jc")
@@ -461,7 +462,8 @@ fn a_proxy_is_handed_to_yt_dlp() {
     );
 }
 
-/// High asks yt-dlp for Opus (251), else AAC (140); Standard for AAC only.
+/// High asks yt-dlp for Opus (251), else AAC (140); Standard for AAC only. Each also as one
+/// of several audio tracks (`251-3`), whose best yt-dlp ranks the original (issue #37).
 #[test]
 fn the_quality_setting_picks_the_format_yt_dlp_is_asked_for() {
     let r = YtDlpResolver::with_native(
@@ -476,11 +478,12 @@ fn the_quality_setting_picks_the_format_yt_dlp_is_asked_for() {
         let i = args.iter().position(|a| a == "-f").expect("-f");
         args[i + 1].clone()
     };
-    assert_eq!(format(&r), "251/140", "High by default");
+    let high = "ba[format_id~='^251(-[0-9]+)?$']/ba[format_id~='^140(-[0-9]+)?$']";
+    assert_eq!(format(&r), high, "High by default");
     r.set_quality(Quality::Standard);
-    assert_eq!(format(&r), "140");
+    assert_eq!(format(&r), "ba[format_id~='^140(-[0-9]+)?$']");
     r.set_quality(Quality::High);
-    assert_eq!(format(&r), "251/140");
+    assert_eq!(format(&r), high);
 }
 
 fn command_args(cmd: &tokio::process::Command) -> Vec<String> {
