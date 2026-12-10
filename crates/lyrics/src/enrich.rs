@@ -373,27 +373,40 @@ fn most_common(languages: Vec<String>) -> Option<String> {
 }
 
 /// Infers an unambiguous source language from song-wide script markers so Google Translate
-/// doesn't mis-detect kanji-heavy Japanese lines as Chinese (`zh`) and emit pinyin.
+/// doesn't mis-detect kanji-heavy Japanese lines as Chinese (`zh`) and emit pinyin. A script
+/// pins the song only when at least a quarter of its lines in other scripts than Latin carry
+/// it: one Japanese word in a Chinese song, or one Korean line in a Japanese one, doesn't.
+/// Only real kana count: the middle dot (U+30FB) and the long-vowel mark (U+30FC) turn up in
+/// Chinese text too.
 fn infer_script_language(lines: &[String]) -> &'static str {
-    let (mut kana, mut hangul) = (0usize, 0usize);
-    for line in lines {
-        for c in line.chars() {
-            match u32::from(c) {
-                // Hiragana, Katakana, and halfwidth Katakana.
-                0x3040..=0x30FF | 0xFF66..=0xFF9F => kana += 1,
-                // Hangul Syllables, Jamo, and Compatibility Jamo.
-                0xAC00..=0xD7AF | 0x1100..=0x11FF | 0x3130..=0x318F => hangul += 1,
-                _ => {}
-            }
-        }
+    let (mut other, mut kana, mut hangul) = (0usize, 0usize, 0usize);
+    for line in lines.iter().filter(|line| has_non_latin(line)) {
+        other += 1;
+        kana += usize::from(line.chars().any(is_kana));
+        hangul += usize::from(line.chars().any(is_hangul));
     }
-    if kana > 0 && kana >= hangul {
+    let pins = |n: usize| n > 0 && n * 4 >= other;
+    if pins(kana) && kana >= hangul {
         "ja"
-    } else if hangul > 0 {
+    } else if pins(hangul) {
         "ko"
     } else {
         "auto"
     }
+}
+
+/// Hiragana and Katakana letters (full and halfwidth), without the marks Chinese text shares.
+fn is_kana(c: char) -> bool {
+    matches!(
+        u32::from(c),
+        0x3041..=0x3096 | 0x309D..=0x309F | 0x30A1..=0x30FA | 0x30FD..=0x30FF
+            | 0xFF66..=0xFF6F | 0xFF71..=0xFF9D
+    )
+}
+
+/// Hangul Syllables, Jamo, and Compatibility Jamo.
+fn is_hangul(c: char) -> bool {
+    matches!(u32::from(c), 0xAC00..=0xD7AF | 0x1100..=0x11FF | 0x3130..=0x318F)
 }
 
 /// Whether `text` contains a letter outside the Latin writing-system blocks. Combining
@@ -548,6 +561,29 @@ mod tests {
         );
         assert_eq!(infer_script_language(&owned(&["世界真美丽"])), "auto");
         assert_eq!(infer_script_language(&owned(&["Ночь", "Hello"])), "auto");
+    }
+
+    #[test]
+    fn a_stray_kana_word_or_mark_does_not_pin_a_chinese_song() {
+        let mut chinese = vec!["世界真美丽"; 7];
+        // A katakana word on one line of eight.
+        chinese.push("我爱你 ラブ");
+        assert_eq!(infer_script_language(&owned(&chinese)), "auto");
+        // The middle dot and the long-vowel mark are not kana.
+        assert_eq!(
+            infer_script_language(&owned(&["约翰・列侬", "咖啡ー杯"])),
+            "auto"
+        );
+        // A Japanese song with one Korean line stays Japanese; a Korean song with one
+        // Japanese line, Korean.
+        assert_eq!(
+            infer_script_language(&owned(&["夜空の星", "君を想う", "사랑해"])),
+            "ja"
+        );
+        assert_eq!(
+            infer_script_language(&owned(&["밤하늘", "별빛", "사랑해", "그대", "愛してる"])),
+            "ko"
+        );
     }
 
     proptest! {
