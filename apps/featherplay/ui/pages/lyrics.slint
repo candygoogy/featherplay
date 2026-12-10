@@ -1750,8 +1750,18 @@ export component LyricsView inherits Rectangle {
 
     // Side panel shows the unified status strip ("Timed by line", "Not synced", "Synced
     // unavailable") in one consistent top row of the card; the full view puts it in its header.
-    property <bool> card-status: root.card && root.active && LyricsData.has-status;
+    // As there, its room is kept from the moment it may come (`may-have-status`), while
+    // Lyrictified and Unison may still answer, and it fades in once it's known: the lines
+    // never jump down mid-song. Timing by the word arriving instead takes the room away, and
+    // the lines ease up into it with the lines' glide.
+    property <bool> card-status: root.card && root.active && LyricsData.may-have-status;
+    property <float> status-k: LyricsData.has-status ? 1 : 0;
+    animate status-k { duration: Theme.t-fast; easing: Curves.ease-out; }
     property <length> list-y: root.card-status ? 36px : 0px;
+    animate list-y {
+        duration: root.shown && LyricsData.word-lines.length > 0 ? Theme.t-follow : 0ms;
+        easing: Curves.lyric;
+    }
 
     body := Rectangle {
         x: root.box-x - root.bleed;
@@ -1765,7 +1775,8 @@ export component LyricsView inherits Rectangle {
             x: root.bleed;
             y: 0;
             width: root.box-w;
-            reveal: root.reveal;
+            visible: root.status-k > 0;
+            reveal: root.reveal * root.status-k;
         }
 
         // Plain lyrics: calm editorial rhythm with a clear main / romaji / translation hierarchy;
