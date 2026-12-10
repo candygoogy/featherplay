@@ -1702,6 +1702,28 @@ export component SyncedLines inherits Rectangle {
     }
 }
 
+// The lines' loading skeleton, light on the panel. In the main views it's shaped like the
+// lines that replace it: one bar per line, at the lines' `size` and spacing. In the mini player
+// (`mini`), five set bars on the stage's left spine. Shared, so its bars are one repeated
+// component in the exe.
+export component LinesSkeleton inherits Skeleton {
+    in property <bool> mini;
+    in property <length> size;
+    for i in (root.mini ? 5 : 8): SkeletonBar {
+        x: root.mini ? Theme.s4 : 0px;
+        y: root.mini ? (i == 0 ? 12px : 16px + i * 27px) : i * root.size * 1.6 + root.size * 0.2;
+        width: root.mini
+            ? (i == 0 ? 268px : (i == 1 ? 224px : (i == 2 ? 248px : (i == 3 ? 196px : 172px))))
+            : root.width * (mod(i, 3) == 0 ? 0.82 : (mod(i, 3) == 1 ? 0.64 : 0.74));
+        height: root.mini ? (i == 0 ? 18px : 14px) : root.size * 0.75;
+        border-radius: root.mini ? (i == 0 ? 6px : 5px) : Theme.r-m;
+        tone: Theme.panel-skeleton;
+        tone-hi: Theme.panel-skeleton-hi;
+        sweep: root.sweep;
+        fade: root.fade;
+    }
+}
+
 // Where the lines run out at the top or bottom of the view: a short fade into the panel, so
 // a line half scrolled away dissolves instead of being cut. A small strip (`lyric-edge`
 // tall), so the glide's frames stay cheap.
@@ -1907,25 +1929,13 @@ export component LyricsView inherits Rectangle {
         }
         // Last, over the list kept empty under it: going, it moves no item after it in the
         // stacking order, and a moved one repaints whole (the list's scroller: the panel).
-        if LyricsData.looking && root.shown && root.reveal > 0: sk := Skeleton {
+        if LyricsData.looking && root.shown && root.reveal > 0: LinesSkeleton {
             x: root.pad-x + root.bleed;
             y: Theme.s5;
             width: root.box-w - 2 * root.pad-x;
             // As tall as its bars, not the panel: going, it repaints only where they were.
             height: min(parent.height - self.y, 8 * root.size * 1.6);
-            // Shaped like the lines that replace it: one bar per line, at the lines' height
-            // and spacing, light on the panel.
-            for i in 8: SkeletonBar {
-                x: 0;
-                y: i * root.size * 1.6 + root.size * 0.2;
-                height: root.size * 0.75;
-                width: parent.width * (mod(i, 3) == 0 ? 0.82 : (mod(i, 3) == 1 ? 0.64 : 0.74));
-                border-radius: Theme.r-m;
-                tone: Theme.panel-skeleton;
-                tone-hi: Theme.panel-skeleton-hi;
-                sweep: sk.sweep;
-                fade: sk.fade;
-            }
+            size: root.size;
         }
     }
 

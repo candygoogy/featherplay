@@ -21,8 +21,7 @@ import { Theme, Icons, Curves } from "theme.slint";
 import { Body, Cover, Display, IconButton, PlayButton } from "parts.slint";
 import { Player } from "player.slint";
 import { SeekLine } from "bottom_bar.slint";
-import { LyricsData, LyricsState, PlainLines, SyncedLines } from "pages/lyrics.slint";
-import { Skeleton, SkeletonBar } from "pages/content/skeletons.slint";
+import { LinesSkeleton, LyricsData, LyricsState, PlainLines, SyncedLines } from "pages/lyrics.slint";
 
 export global MiniData {
     // The cover the mini player loads for itself (`mini::COVER`).
@@ -323,26 +322,10 @@ export component MiniPlayer inherits Window {
         }
 
         // 3. Loading: 5 calm skeleton bars aligned to the left spine (delayed by t-skeleton-delay).
-        if root.stage-loading: skel := Skeleton {
+        if root.stage-loading: LinesSkeleton {
             width: parent.width;
             height: parent.height;
-            VerticalLayout {
-                x: Theme.s4;
-                width: parent.width - 2 * Theme.s4;
-                height: parent.height;
-                alignment: start;
-                padding-top: 12px;
-                spacing: 13px;
-                for i in 5: SkeletonBar {
-                    width: i == 0 ? 268px : (i == 1 ? 224px : (i == 2 ? 248px : (i == 3 ? 196px : 172px)));
-                    height: i == 0 ? 18px : 14px;
-                    border-radius: i == 0 ? 6px : 5px;
-                    sweep: skel.sweep;
-                    fade: skel.fade;
-                    tone: Theme.panel-skeleton;
-                    tone-hi: Theme.panel-skeleton-hi;
-                }
-            }
+            mini: true;
         }
 
         // 4. No lyrics, error, or nothing playing.
