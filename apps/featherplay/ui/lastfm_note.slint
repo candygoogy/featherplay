@@ -1,7 +1,5 @@
 // Last.fm refused featherplay's built-in key while connected with it: once, in Settings'
 // dialog card over the whole window (`src/lastfm_note.rs`), the fact and the two ways on.
-import { Theme } from "theme.slint";
-import { Body } from "parts.slint";
 import { Dialog } from "pages/settings/dialog.slint";
 
 export global LastfmNote {
@@ -22,6 +20,7 @@ export component LastfmNoteLayer inherits Rectangle {
         // A dialog's title: Last.fm refused featherplay's built-in API key.
         title: @tr("Last.fm isn't taking scrobbles");
         detail: @tr("Last.fm refused featherplay's key, so your scrobbles are kept here for now.");
+        note: @tr("You can add your own API key in Last.fm's settings, or send them to ListenBrainz.");
         // Opens Last.fm's API settings, to enter the user's own key.
         extra: @tr("Add my key");
         ok-label: @tr("Use ListenBrainz");
@@ -40,11 +39,6 @@ export component LastfmNoteLayer inherits Rectangle {
         cancel => {
             LastfmNote.open = false;
             root.closed();
-        }
-        Body {
-            text: @tr("You can add your own API key in Last.fm's settings, or send them to ListenBrainz.");
-            color: Theme.text2;
-            wrap: word-wrap;
         }
     }
 }

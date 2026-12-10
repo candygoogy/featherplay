@@ -82,6 +82,7 @@ export component DialogField inherits VerticalLayout {
 component DialogHead inherits VerticalLayout {
     in property <string> title;
     in property <string> detail;
+    in property <string> note;
     spacing: Theme.s4;
     Display {
         text: root.title;
@@ -91,6 +92,11 @@ component DialogHead inherits VerticalLayout {
     }
     if root.detail != "": Body {
         text: root.detail;
+        color: Theme.text2;
+        wrap: word-wrap;
+    }
+    if root.note != "": Body {
+        text: root.note;
         color: Theme.text2;
         wrap: word-wrap;
     }
@@ -144,6 +150,9 @@ component DialogFoot inherits VerticalLayout {
 export component Dialog inherits Rectangle {
     in property <string> title;
     in property <string> detail;
+    // A second paragraph under the detail, as quiet: a property rather than a child, so the
+    // dialog stays one shared component (Last.fm's note).
+    in property <string> note;
     in property <string> error;
     // A quiet button on the left ("Remove …"), shown when not empty.
     in property <string> extra;
@@ -228,6 +237,7 @@ export component Dialog inherits Rectangle {
                     DialogHead {
                         title: root.title;
                         detail: root.detail;
+                        note: root.note;
                     }
                     if root.field-label != "": DialogField {
                         init => {

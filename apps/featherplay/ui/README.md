@@ -479,8 +479,9 @@ times, gaps, wheel messages and the UI thread's CPU time inside the paints (`src
   child the root's size (`IconButton`, `Pill`, `Field`, `Switch`); keep a component that takes
   children (`SettingRow`, `Topic`, `ExpanderBody`, `Dialog`) thin, its fixed parts in their own
   components. Each copy of a button or a row cost the release exe 10 to 20 KB (2026-11-08).
-  `Dialog` takes up to two fields as properties (`field-*`, `second-*`), so a dialog with
-  fields, as Settings' Last.fm and ListenBrainz ones, needn't give it children.
+  `Dialog` takes up to two fields as properties (`field-*`, `second-*`) and a second
+  paragraph (`note`), so a dialog with fields, as Settings' Last.fm and ListenBrainz ones, or
+  with more to say, as the Last.fm note, needn't give it children.
 - Each `if` is a component of its own, about 9 to 11 KB of the release exe (2026-11-20). A
   small part that only comes and goes (a focus ring, a hover line, a hairline, a placeholder,
   an icon in place of another, a click catcher) is an element with `visible:` instead. Keep
