@@ -181,7 +181,8 @@ component Banner inherits Rectangle {
             enabled: ArtistData.top-songs.length > 0;
             clicked => { ArtistData.play(0); }
         }
-        Pill {
+        // A podcast has no radio: one from an episode is unrelated music.
+        if !ArtistData.podcast: Pill {
             label: @tr("Radio");
             icon: Icons.radio;
             icon-filled: false;
@@ -316,7 +317,7 @@ export component ArtistPage inherits Rectangle {
                 round: true;
                 title: ArtistData.name;
                 meta: ArtistData.meta;
-                secondary: @tr("Radio");
+                secondary: ArtistData.podcast ? "" : @tr("Radio");
                 secondary-icon: Icons.radio;
                 enabled: ArtistData.top-songs.length > 0;
                 subscribe: !ArtistData.no-subscribe;

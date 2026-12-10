@@ -8,7 +8,7 @@ msgstr ""
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 "X-Language-Name: Test language [qps-ploc]\n"
 
-#: ../../crates/controller/src/controller.rs:749
+#: ../../crates/controller/src/controller.rs:752
 msgid "No sound output found. Connect speakers or headphones."
 msgstr "[No sound output found. Connect speakers or headphones.]"
 
@@ -853,12 +853,12 @@ msgstr "[This isn't available.]"
 msgid "The music service sent something unexpected."
 msgstr "[The music service sent something unexpected.]"
 
-#: src/pages/discography.rs:129 ui/pages/artist.slint:362
-#: src/pages/discography.rs:129 ui/pages/artist.slint:362 ui/pages/search.slint:58 ui/sidebar.slint:500
+#: src/pages/discography.rs:129 ui/pages/artist.slint:363
+#: src/pages/discography.rs:129 ui/pages/artist.slint:363 ui/pages/search.slint:58 ui/sidebar.slint:500
 msgid "Albums"
 msgstr "[Albums]"
 
-#: src/pages/discography.rs:131 ui/pages/artist.slint:386
+#: src/pages/discography.rs:131 ui/pages/artist.slint:387
 msgid "Singles & EPs"
 msgstr "[Singles & EPs]"
 
@@ -886,12 +886,12 @@ msgstr "[A to Z]"
 msgid "History"
 msgstr "[History]"
 
-#: src/pages/home.rs:451 src/pages/playlist.rs:147 ui/sidebar.slint:480
-#: src/pages/home.rs:451 src/pages/playlist.rs:147 ui/sidebar.slint:480
+#: src/pages/home.rs:452 src/pages/playlist.rs:147 ui/sidebar.slint:480
+#: src/pages/home.rs:452 src/pages/playlist.rs:147 ui/sidebar.slint:480
 msgid "Liked songs"
 msgstr "[Liked songs]"
 
-#: src/pages/home.rs:452
+#: src/pages/home.rs:453
 msgid "Everything you liked"
 msgstr "[Everything you liked]"
 
@@ -903,7 +903,7 @@ msgstr "[Similar to]"
 msgid "Couldn't load related tracks"
 msgstr "[Couldn't load related tracks]"
 
-#: src/pages/playlist.rs:249 ui/pages/artist.slint:410
+#: src/pages/playlist.rs:249 ui/pages/artist.slint:411
 msgid "Videos"
 msgstr "[Videos]"
 
@@ -3533,7 +3533,7 @@ msgstr "[Pin]"
 msgid "Copy link"
 msgstr "[Copy link]"
 
-#: ui/app.slint:1124
+#: ui/app.slint:1131
 msgid "Close Up next"
 msgstr "[Close Up next]"
 
@@ -4097,33 +4097,33 @@ msgstr "[They may not be available where you are.]"
 msgid "Show all"
 msgstr "[Show all]"
 
-#: ui/pages/artist.slint:185 ui/pages/artist.slint:319
+#: ui/pages/artist.slint:186 ui/pages/artist.slint:320
 msgid "Radio"
 msgstr "[Radio]"
 
-#: ui/pages/artist.slint:199 ui/pages/content.slint:407
-#: ui/pages/artist.slint:199 ui/pages/content.slint:407 ui/pages/now_playing.slint:1284
-#: ui/pages/artist.slint:199 ui/pages/content.slint:407 ui/pages/now_playing.slint:1284 ui/parts/rows.slint:89 ui/parts/rows.slint:242
+#: ui/pages/artist.slint:200 ui/pages/content.slint:407
+#: ui/pages/artist.slint:200 ui/pages/content.slint:407 ui/pages/now_playing.slint:1284
+#: ui/pages/artist.slint:200 ui/pages/content.slint:407 ui/pages/now_playing.slint:1284 ui/parts/rows.slint:89 ui/parts/rows.slint:242
 msgid "More"
 msgstr "[More]"
 
-#: ui/pages/artist.slint:335
+#: ui/pages/artist.slint:336
 msgid "Episodes"
 msgstr "[Episodes]"
 
-#: ui/pages/artist.slint:335 ui/pages/stats.slint:736
+#: ui/pages/artist.slint:336 ui/pages/stats.slint:736
 msgid "Top songs"
 msgstr "[Top songs]"
 
-#: ui/pages/artist.slint:431
+#: ui/pages/artist.slint:432
 msgid "Podcasts"
 msgstr "[Podcasts]"
 
-#: ui/pages/artist.slint:431
+#: ui/pages/artist.slint:432
 msgid "Featured on"
 msgstr "[Featured on]"
 
-#: ui/pages/artist.slint:453
+#: ui/pages/artist.slint:454
 msgid "Fans might also like"
 msgstr "[Fans might also like]"
 

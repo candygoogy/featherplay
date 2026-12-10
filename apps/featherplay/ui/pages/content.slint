@@ -880,7 +880,8 @@ export component CollectionHeader inherits Rectangle {
                 enabled: root.enabled;
                 clicked => { root.primary-clicked(); }
             }
-            Pill {
+            // No secondary button where it's empty (a podcast's page has no radio).
+            if root.secondary != "": Pill {
                 label: root.secondary;
                 icon: root.secondary-icon;
                 icon-filled: false;
