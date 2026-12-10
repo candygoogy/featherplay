@@ -1500,6 +1500,7 @@ dependencies = [
  "i-slint-core",
  "i-slint-renderer-skia",
  "image",
+ "log",
  "proptest",
  "raw-window-handle",
  "reqwest",
