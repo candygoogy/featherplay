@@ -171,7 +171,10 @@ pub fn init(ctx: &Rc<Ctx>) {
         if matches!(c.current_page(), Page::NowPlaying)
             && let Some(url) = track.as_ref().and_then(|t| t.thumbnail.as_deref())
         {
-            crate::pages::now_playing::prefetch_cover(&c, url);
+            // At the bar's size: small, it shows on Now playing until the page's size
+            // arrives (`landing`), and a page-size copy per row rested on would push the
+            // covers on screen out of the memory cache.
+            crate::bar::prefetch_cover(&c, url);
         }
         c.send(Action::WakeOutput);
         c.send(Action::Prefetch {
