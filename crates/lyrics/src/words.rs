@@ -83,60 +83,26 @@ impl Item {
     }
 }
 
-/// The pieces of one line as they are read, and the spaces between them.
+/// The pieces of one line as they are read, timed or not, in document order, and the spaces
+/// between them. Enhanced LRC gives only timed ones.
 #[derive(Default)]
 struct Pieces {
-    parts: Vec<Raw>,
+    items: Vec<Item>,
+    has_timed: bool,
     pending_space: bool,
 }
 
 impl Pieces {
     /// Whitespace was seen between pieces (or in one's text): the next starts a word.
     fn space(&mut self) {
-        if !self.parts.is_empty() {
-            self.pending_space = true;
-        }
-    }
-
-    /// A piece whose text is `raw`, as written: spaces at its ends are the gaps to its
-    /// neighbours.
-    fn part(&mut self, raw: &str, start: Duration, end: Option<Duration>) {
-        let lead = raw.starts_with(char::is_whitespace);
-        let trail = raw.ends_with(char::is_whitespace);
-        let text = collapse(std::iter::once(raw));
-        if text.is_empty() {
-            if lead || trail {
-                self.space();
-            }
-            return;
-        }
-        let spaced = !self.parts.is_empty() && (self.pending_space || lead);
-        self.parts.push(Raw {
-            start,
-            end,
-            text,
-            spaced,
-        });
-        self.pending_space = trail;
-    }
-}
-
-/// Timed and untimed pieces of one TTML `<p>` line in document order.
-#[derive(Default)]
-struct TtmlPieces {
-    items: Vec<Item>,
-    has_timed: bool,
-    pending_space: bool,
-}
-
-impl TtmlPieces {
-    fn space(&mut self) {
         if !self.items.is_empty() {
             self.pending_space = true;
         }
     }
 
-    fn push_text(&mut self, raw: &str) -> Option<(String, bool)> {
+    /// A piece's text as written: spaces at its ends are the gaps to its neighbours. `None`
+    /// for whitespace only (a gap).
+    fn text(&mut self, raw: &str) -> Option<(String, bool)> {
         let lead = raw.starts_with(char::is_whitespace);
         let trail = raw.ends_with(char::is_whitespace);
         let text = collapse(std::iter::once(raw));
@@ -151,8 +117,9 @@ impl TtmlPieces {
         Some((text, spaced))
     }
 
+    /// A timed piece whose text is `raw`, as written.
     fn timed(&mut self, raw: &str, start: Duration, end: Option<Duration>) {
-        if let Some((text, spaced)) = self.push_text(raw) {
+        if let Some((text, spaced)) = self.text(raw) {
             self.items.push(Item::Timed(Raw {
                 start,
                 end,
@@ -163,13 +130,14 @@ impl TtmlPieces {
         }
     }
 
+    /// Text outside any timed element, with the timing of the element around it.
     fn untimed(
         &mut self,
         raw: &str,
         inherited_begin: Option<Duration>,
         inherited_end: Option<Duration>,
     ) {
-        if let Some((text, spaced)) = self.push_text(raw) {
+        if let Some((text, spaced)) = self.text(raw) {
             self.items.push(Item::Untimed {
                 text,
                 spaced,
@@ -191,84 +159,98 @@ impl TtmlPieces {
         text
     }
 
-    /// Gives every untimed item a timing derived from its neighbouring timed pieces (or the
-    /// enclosing element's timing), so prefixes, suffixes, punctuation, and untimed words are
-    /// preserved in document order. Requires `self.has_timed`.
-    fn resolve(self, line_end: Option<Duration>) -> Vec<Raw> {
+    /// The timing of the untimed item at `i`, from its neighbouring timed pieces (or the
+    /// enclosing element's timing), so prefixes, suffixes, punctuation, and untimed words keep
+    /// their place in document order.
+    fn untimed_timing(
+        &self,
+        i: usize,
+        inherited_begin: Option<Duration>,
+        inherited_end: Option<Duration>,
+        line_end: Option<Duration>,
+    ) -> (Duration, Option<Duration>) {
         let timed_at = |idx: usize| -> Option<&Raw> {
             match &self.items[idx] {
                 Item::Timed(r) => Some(r),
                 Item::Untimed { .. } => None,
             }
         };
-        let mut out = Vec::with_capacity(self.items.len());
-        for (i, item) in self.items.iter().enumerate() {
-            match item {
-                Item::Timed(r) => out.push(r.clone()),
-                Item::Untimed {
-                    text,
-                    spaced,
-                    inherited_begin,
-                    inherited_end,
-                } => {
-                    let prev = (0..i).rev().find_map(|j| timed_at(j).map(|r| (j, r)));
-                    let next = (i + 1..self.items.len()).find_map(|k| timed_at(k).map(|r| (k, r)));
-                    let glued_to_prev = prev
-                        .is_some_and(|(j, _)| self.items[j + 1..=i].iter().all(|it| !it.spaced()));
-                    let glued_to_next = next
-                        .is_some_and(|(k, _)| self.items[i + 1..=k].iter().all(|it| !it.spaced()));
-                    let (start, end) = match (prev, next) {
-                        (None, Some((_, n))) => {
-                            let start = inherited_begin.map_or(n.start, |b| b.min(n.start));
-                            (start, Some(n.start))
-                        }
-                        (Some((_, p)), next) if glued_to_prev => {
-                            let anchor = p
-                                .end
-                                .filter(|e| *e >= p.start)
-                                .or_else(|| next.map(|(_, n)| n.start).filter(|s| *s >= p.start))
-                                .or_else(|| line_end.filter(|e| *e >= p.start))
-                                .unwrap_or_else(|| p.start.saturating_add(FALLBACK_LEN));
-                            let end = if glued_to_next {
-                                next.map(|(_, n)| n.start)
-                                    .filter(|s| *s >= anchor)
-                                    .unwrap_or(anchor)
-                            } else {
-                                anchor
-                            };
-                            (anchor, Some(end))
-                        }
-                        (Some(_), Some((_, n))) if glued_to_next => (n.start, Some(n.start)),
-                        (Some((_, p)), next) => {
-                            let start = p
-                                .end
-                                .filter(|e| *e >= p.start)
-                                .or_else(|| next.map(|(_, n)| n.start).filter(|s| *s >= p.start))
-                                .or_else(|| line_end.filter(|e| *e >= p.start))
-                                .unwrap_or_else(|| p.start.saturating_add(FALLBACK_LEN));
-                            let end = next
-                                .map(|(_, n)| n.start)
-                                .filter(|s| *s >= start)
-                                .or_else(|| inherited_end.filter(|e| *e >= start))
-                                .or_else(|| line_end.filter(|e| *e >= start));
-                            (start, end)
-                        }
-                        // Unreachable when `self.has_timed` is true; keep a safe fallback.
-                        (None, None) => {
-                            let start = inherited_begin.unwrap_or(Duration::ZERO);
-                            (start, inherited_end.or(line_end).filter(|e| *e >= start))
-                        }
-                    };
-                    out.push(Raw {
-                        start,
-                        end,
-                        text: text.clone(),
-                        spaced: *spaced,
-                    });
-                }
+        let prev = (0..i).rev().find_map(|j| timed_at(j).map(|r| (j, r)));
+        let next = (i + 1..self.items.len()).find_map(|k| timed_at(k).map(|r| (k, r)));
+        let glued_to_prev =
+            prev.is_some_and(|(j, _)| self.items[j + 1..=i].iter().all(|it| !it.spaced()));
+        let glued_to_next =
+            next.is_some_and(|(k, _)| self.items[i + 1..=k].iter().all(|it| !it.spaced()));
+        let next_start = next.map(|(_, n)| n.start);
+        // Where the timed piece before ends: its own end, else the next one's start, else
+        // the line's end, else a moment after it starts.
+        let after = |p: &Raw| {
+            p.end
+                .filter(|e| *e >= p.start)
+                .or_else(|| next_start.filter(|s| *s >= p.start))
+                .or_else(|| line_end.filter(|e| *e >= p.start))
+                .unwrap_or_else(|| p.start.saturating_add(FALLBACK_LEN))
+        };
+        match (prev, next) {
+            (None, Some((_, n))) => {
+                let start = inherited_begin.map_or(n.start, |b| b.min(n.start));
+                (start, Some(n.start))
+            }
+            (Some((_, p)), _) if glued_to_prev => {
+                let anchor = after(p);
+                let end = if glued_to_next {
+                    next_start.filter(|s| *s >= anchor).unwrap_or(anchor)
+                } else {
+                    anchor
+                };
+                (anchor, Some(end))
+            }
+            (Some(_), Some((_, n))) if glued_to_next => (n.start, Some(n.start)),
+            (Some((_, p)), _) => {
+                let start = after(p);
+                let end = next_start
+                    .filter(|s| *s >= start)
+                    .or_else(|| inherited_end.filter(|e| *e >= start))
+                    .or_else(|| line_end.filter(|e| *e >= start));
+                (start, end)
+            }
+            // Unreachable with a timed piece in the line; keep a safe fallback.
+            (None, None) => {
+                let start = inherited_begin.unwrap_or(Duration::ZERO);
+                (start, inherited_end.or(line_end).filter(|e| *e >= start))
             }
         }
-        out
+    }
+
+    /// Every piece timed: untimed ones by `untimed_timing`. For a line with a timed piece.
+    fn resolve(self, line_end: Option<Duration>) -> Vec<Raw> {
+        let timings: Vec<Option<(Duration, Option<Duration>)>> = (0..self.items.len())
+            .map(|i| match &self.items[i] {
+                Item::Timed(_) => None,
+                Item::Untimed {
+                    inherited_begin,
+                    inherited_end,
+                    ..
+                } => Some(self.untimed_timing(i, *inherited_begin, *inherited_end, line_end)),
+            })
+            .collect();
+        self.items
+            .into_iter()
+            .zip(timings)
+            .map(|(item, timing)| match item {
+                Item::Timed(r) => r,
+                Item::Untimed { text, spaced, .. } => {
+                    // Always set for an untimed item.
+                    let (start, end) = timing.unwrap_or_default();
+                    Raw {
+                        start,
+                        end,
+                        text,
+                        spaced,
+                    }
+                }
+            })
+            .collect()
     }
 }
 
@@ -425,7 +407,7 @@ fn collect_sung_text(node: Node, out: &mut String, depth: usize) {
 /// is kept in document order, and `x-translation` / `x-roman` subtrees are ignored.
 fn walk(
     node: Node,
-    out: &mut TtmlPieces,
+    out: &mut Pieces,
     depth: usize,
     inherited_begin: Option<Duration>,
     inherited_end: Option<Duration>,
@@ -485,7 +467,7 @@ pub fn parse_ttml_lines(xml: &str) -> Option<Vec<WordLine>> {
     {
         let begin = p.attribute("begin").and_then(clock);
         let line_end = p.attribute("end").and_then(clock);
-        let mut pieces = TtmlPieces::default();
+        let mut pieces = Pieces::default();
         walk(p, &mut pieces, 0, begin, line_end);
         if !pieces.has_timed {
             let text = pieces.joined_plain();
@@ -625,7 +607,7 @@ fn scan_stamped(text: &str, line_start_ms: i64) -> Vec<Raw> {
             Some((stamp, close)) => {
                 buf.push_str(before);
                 if !buf.trim().is_empty() {
-                    pieces.part(&buf, ms(from), Some(ms(stamp)));
+                    pieces.timed(&buf, ms(from), Some(ms(stamp)));
                 } else if !buf.is_empty() {
                     pieces.space();
                 }
@@ -643,9 +625,9 @@ fn scan_stamped(text: &str, line_start_ms: i64) -> Vec<Raw> {
     }
     buf.push_str(rest);
     if tagged && !buf.trim().is_empty() {
-        pieces.part(&buf, ms(from), None);
+        pieces.timed(&buf, ms(from), None);
     }
-    pieces.parts
+    pieces.resolve(None)
 }
 #[cfg(test)]
 mod tests {
