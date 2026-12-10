@@ -262,16 +262,12 @@ export component QuickKeyRows inherits VerticalLayout {
                     y: (parent.height - self.height) / 2;
                 }
             }
-            if QuickKeyData.listening && QuickKeyData.error == "": Body {
-                text: @tr("Press the new keys. Esc cancels.");
+            // Why the keys were refused, or else the hint while it listens: one line, so
+            // one `if` (each is a component of its own in the exe).
+            if QuickKeyData.listening || QuickKeyData.error != "": Body {
+                text: QuickKeyData.error != "" ? QuickKeyData.error : @tr("Press the new keys. Esc cancels.");
                 font-size: Theme.t-meta;
-                color: Theme.text3;
-                wrap: word-wrap;
-            }
-            if QuickKeyData.error != "": Body {
-                text: QuickKeyData.error;
-                font-size: Theme.t-meta;
-                color: Theme.text1;
+                color: QuickKeyData.error != "" ? Theme.text1 : Theme.text3;
                 wrap: word-wrap;
             }
         }

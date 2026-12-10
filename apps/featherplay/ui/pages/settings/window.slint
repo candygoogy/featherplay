@@ -427,16 +427,12 @@ component CustomPicker inherits VerticalLayout {
             committed(t) => { SettingsData.custom-hex-entered(t); }
         }
     }
-    if SettingsData.custom-error != "": Body {
-        text: SettingsData.custom-error;
+    // The refusal, or else the note: one line, so one `if` (each is a component of its own in
+    // the exe).
+    if SettingsData.custom-error != "" || root.note != "": Body {
+        text: SettingsData.custom-error != "" ? SettingsData.custom-error : root.note;
         font-size: Theme.t-meta;
-        color: Theme.error;
-        wrap: word-wrap;
-    }
-    if SettingsData.custom-error == "" && root.note != "": Body {
-        text: root.note;
-        font-size: Theme.t-meta;
-        color: Theme.text2;
+        color: SettingsData.custom-error != "" ? Theme.error : Theme.text2;
         wrap: word-wrap;
     }
 }
