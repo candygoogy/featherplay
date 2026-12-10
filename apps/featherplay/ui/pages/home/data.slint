@@ -68,6 +68,8 @@ export global HomeData {
     // mark on its art's corner, and the card's pill opens it. `song` and "" for none (a radio).
     in property <ItemKind> playing-kind: ItemKind.song;
     in property <string> playing-id;
+    // A Shortcuts tile is that page's, so it shows the mark (`home.rs::mark_tile`).
+    in property <bool> playing-tile;
     in property <[HomeShelfRow]> shelves;
     in property <MoreState> more;
     // How many rows the page has: the top, the shelves, then the next page's row while it

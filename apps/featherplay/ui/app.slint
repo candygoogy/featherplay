@@ -444,16 +444,17 @@ export component AppWindow inherits Window {
     // The playing mark's one clock (`Mark`): steps only while sound plays, the window is on
     // screen and something on it shows a mark: Up next's current row in the panel, the sheet
     // or Now playing's side card, a song row on screen marked playing (`Mark.rows`, from
-    // src/prepare.rs), or what the rows don't tell: History, Home's tile for where the song
-    // plays from. Paused, stopped, loading, minimized, hidden in the tray, with reduced motion,
-    // on Explore, a mood, Settings, About or Sign in, with the song's row off screen, or with
-    // the tabs on Related or Lyrics (or closed on Now playing), it isn't armed: it woke 30 times
-    // a second for no frame there (2026-12-10).
+    // src/prepare.rs), or what the rows don't tell: History, Home's Shortcuts tile for where
+    // the song plays from, if there is one. Paused, stopped, loading, minimized, hidden in the
+    // tray, with reduced motion, on Explore, a mood, Settings, About or Sign in, with the
+    // song's row off screen, with no tile for the song's page on Home, or with the tabs on
+    // Related or Lyrics (or closed on Now playing), it isn't armed: it woke 30 times a second
+    // for no frame there (2026-12-10).
     // Up next is the tab shown: picked, or in the Lyrics tab's place while the full view shows
     // the lyrics or they're off (`SideTabs.tab`).
     property <bool> up-next-tab: NowPlayingData.tab == 0 || (NowPlayingData.tab == 2 && (LyricsData.shown || !LyricsData.on));
     property <bool> up-next-shown: root.up-next-tab && (root.panel-shown || root.sheet-shown || (Nav.page == PageKind.now-playing && Frame.side-shown && !Immersive.active));
-    property <bool> marks-shown: root.up-next-shown || ((Nav.page != PageKind.explore && Nav.page != PageKind.mood && Nav.page != PageKind.settings && Nav.page != PageKind.about && Nav.page != PageKind.sign-in) && (Mark.rows || Nav.page == PageKind.history || (Nav.page == PageKind.home && HomeData.playing-id != "")));
+    property <bool> marks-shown: root.up-next-shown || ((Nav.page != PageKind.explore && Nav.page != PageKind.mood && Nav.page != PageKind.settings && Nav.page != PageKind.about && Nav.page != PageKind.sign-in) && (Mark.rows || Nav.page == PageKind.history || (Nav.page == PageKind.home && HomeData.playing-tile)));
     Timer {
         interval: Mark.step;
         running: Player.playing && !Player.loading && Theme.moving && !root.minimized && !Frame.hidden && root.marks-shown;

@@ -441,6 +441,7 @@ fn show_shortcuts(ctx: &Ctx, visit: bool) {
     if !on {
         data.set_shortcuts(Default::default());
         data.set_shortcut_pins(Default::default());
+        mark_tile(&data);
         STATE.with(|s| s.borrow_mut().shortcut_wait = None);
         return;
     }
@@ -473,6 +474,7 @@ fn show_shortcuts(ctx: &Ctx, visit: bool) {
     let (rows, items) = model(cards);
     let count = rows.row_count();
     data.set_shortcuts(items);
+    mark_tile(&data);
     let px = STATE.with(|s| {
         let mut s = s.borrow_mut();
         s.shortcut_cards = Rc::downgrade(&rows);
@@ -556,6 +558,22 @@ pub fn playing_from_changed(ctx: &Ctx, state: &PlayerState) {
     if data.get_playing_id() != id || data.get_playing_kind() != kind {
         data.set_playing_kind(kind);
         data.set_playing_id(id.into());
+        mark_tile(&data);
+    }
+}
+
+/// Whether a Shortcuts tile is where what plays came from (`HomeData.playing-tile`): only
+/// then does Home keep the playing mark's clock for it (app.slint's `marks-shown`). Played
+/// from a page with no tile, or with the row off, nothing on Home shows the mark.
+fn mark_tile(data: &HomeData) {
+    let (kind, id) = (data.get_playing_kind(), data.get_playing_id());
+    let tile = !id.is_empty()
+        && data
+            .get_shortcuts()
+            .iter()
+            .any(|it| it.kind == kind && it.id == id);
+    if data.get_playing_tile() != tile {
+        data.set_playing_tile(tile);
     }
 }
 
