@@ -7,7 +7,9 @@ use std::time::Duration;
 
 use rodio::{ChannelCount, Sample, SampleRate, Source};
 
-use super::{Controls, DECLICK, FULL, LEVEL_RAMP, NO_SKIP, SILENCE_FRAMES, TAKE, VoiceShared};
+use super::{
+    Controls, DECLICK, FULL, LEVEL_RAMP, NO_END, NO_SKIP, SILENCE_FRAMES, TAKE, VoiceShared,
+};
 use crate::engine::Msg;
 use crate::stretch::Stretch;
 
@@ -442,8 +444,12 @@ impl RingSource {
             v.played_frame.store(front, Ordering::Relaxed);
         }
         v.front_frame.store(front + n / ch, Ordering::Relaxed);
-        // Below three quarters full: the decoder tops it up (`RING`).
-        if write - (read + n) < slots.len() / 4 * 3 {
+        // Below three quarters full: the decoder tops it up (`RING`). Not once it has
+        // reached the stream's end (`mark_end`): it then waits only for a seek or a stop,
+        // which wake it themselves: a wake per refill over the ring's last ~1.1 s was ~50
+        // for nothing per song. A seek resets `end` before its `seek_seq`, which this refill
+        // read first.
+        if write - (read + n) < slots.len() / 4 * 3 && v.end.load(Ordering::Relaxed) == NO_END {
             v.cv.notify_one();
         }
         if !v.started.swap(true, Ordering::Relaxed) {
