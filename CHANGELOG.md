@@ -56,6 +56,8 @@ Notable changes to featherplay, newest first. The format follows
 
 ### Fixed
 
+- **On Linux (Wayland), closing the window to the tray now hides it properly**, so logging out
+  of KDE no longer waits for featherplay.
 - **A podcast's channel opens**: the channel an episode names (a pasted episode link's, for
   one) no longer fails to load. It opens like an artist's page, with its banner, Subscribe
   (when the channel offers it), its latest episodes, each with its length and picture, under
