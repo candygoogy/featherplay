@@ -278,9 +278,7 @@ async fn write_bytes(file: &Arc<NamedTempFile>, data: Bytes, offset: u64) -> io:
         return Ok(());
     }
     let file = Arc::clone(file);
-    tokio::task::spawn_blocking(move || write_all_at(file.as_file(), &data, offset))
-        .await
-        .map_err(|e| io::Error::other(format!("write task: {e}")))?
+    crate::task::on_disk(move || write_all_at(file.as_file(), &data, offset)).await
 }
 
 /// Writes `data` at `cursor`, then publishes the range in `have` and wakes waiting readers.
@@ -319,12 +317,11 @@ async fn flush_buf(
     let n = buf.len() as u64;
     let data = std::mem::take(buf);
     let file = Arc::clone(file);
-    let mut returned = tokio::task::spawn_blocking(move || {
+    let mut returned = crate::task::on_disk(move || {
         write_all_at(file.as_file(), &data, offset)?;
-        Ok::<Vec<u8>, io::Error>(data)
+        Ok(data)
     })
-    .await
-    .map_err(|e| io::Error::other(format!("write task: {e}")))??;
+    .await?;
     returned.clear();
     *buf = returned;
     let next = offset + n;
