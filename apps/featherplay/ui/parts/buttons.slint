@@ -199,11 +199,13 @@ export component Pill inherits Rectangle {
         lay := HorizontalLayout {
             padding-left: root.round ? 0px : root.compact ? 14px : root.icon == "" ? 20px : 16px;
             padding-right: root.round ? 0px : root.compact ? 14px : 20px;
-            spacing: root.round ? 0px : 8px;
+            // No icon: no room and no gap for it, as if it weren't there (kept rather than an
+            // `if`, which costs the exe a component of its own).
+            spacing: root.round || root.icon == "" ? 0px : 8px;
             alignment: center;
-            if root.icon != "": Icon {
+            Icon {
                 y: (parent.height - self.height) / 2;
-                width: 18px;
+                width: root.icon == "" ? 0px : 18px;
                 height: 18px;
                 commands: root.icon;
                 fill: (root.icon-filled ? (root.solid ? Theme.on-solid : Theme.text1) : transparent).transparentize(1 - root.alpha);
