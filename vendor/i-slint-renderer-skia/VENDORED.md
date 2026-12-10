@@ -1,7 +1,7 @@
 # Vendored: i-slint-renderer-skia 1.19.1
 
-This is the crate as published on crates.io, with sixty-five changes. They keep the numbers they
-had on 1.18.1 (26, 27 and 28 are new with 1.19, 29 to 71 came after); 1, 2, 3, 20, 21 and 23
+This is the crate as published on crates.io, with sixty-six changes. They keep the numbers they
+had on 1.18.1 (26, 27 and 28 are new with 1.19, 29 to 72 came after); 1, 2, 3, 20, 21 and 23
 went with 1.19 (see the end). The workspace `Cargo.toml` swaps it in with `[patch.crates-io]`.
 
 4. `software_surface.rs`: `PRESENTED_PIXELS`, a process-wide count of the physical pixels the
@@ -1048,7 +1048,7 @@ Change 70 removes the snap in group text blur fades (2026-12-08):
     continuously from crisp instead of jumping at `0.5 px` (1.0 px physical at 200% DPI), and
     raises the non-glow half-resolution threshold from `sigma >= 2.0` to `sigma >= 4.0` so
     distance-1/2 lines stay full resolution across their entire `0 <-> 1.4 px` transition.
-    Test: `lyrics_view.rs`.
+    Test: `lyrics_view.rs`. The second half (the `4.0` threshold) went with change 72.
 
 Change 71 lets go of a hidden window on Wayland (2026-12-10):
 
@@ -1058,6 +1058,32 @@ Change 71 lets go of a hidden window on Wayland (2026-12-10):
     window: kept alive, it stayed on screen. Closing to the tray left the window up, and KDE's
     log-out, which closes every window and waits for it to go, waited and then offered "Log Out
     Anyway". `set_window_handle` (a new window) brings new handles. Test: `tests/suspend.rs`.
+
+Change 72 blurs the lyrics' text at half resolution again, its text drawn whole (2026-12-10):
+
+72. `itemrenderer.rs` (`render_group_blur_image`, `blur_at_half_resolution`), `lib.rs`
+    (`group_blur_images`), marked `featherplay patch (change 72)`: a text group blur (a lyrics
+    line's depth of field) of `sigma >= 2.0` physical px draws its children into a surface of
+    its whole size, then shrinks and blurs them into one of half its size per axis (bilinear in,
+    `sigma` less `0.75 px^2` of variance for the two resamplings, `TileMode::Decal`); the cached
+    half-size image is drawn back bilinear as before. Glows keep drawing their children at half
+    size. Before change 70 a text blur drew its children at half size from `sigma 2`: text drawn
+    small comes out heavier and sharper (7 % more light than the same text drawn whole and
+    shrunk), so an easing blur jumped where it crossed 2 px (4x the change of the frames beside
+    it, at 100 %). Change 70 kept text blurs whole up to `sigma 4`, which still jumped there (at
+    150 % and 200 %, 3-4x) and made the line changes' blurs 2.3 times the pixels of 0.9.2's,
+    the full-resolution Gaussian being the costly pass: the 4K lyrics view painted 104 -> 127.5
+    ms/s while a synced song played (`measurements/quiet-1210`). Now a frame changes a blurred
+    line at most about twice as much as the frames beside it, as the blur's own ease does
+    (offscreen on the GPU, 100/150/200 %), and the half-size blurs are 0.9.2's: at 4K 150 %
+    over eight line changes the blur passes cover 31 Mpx whole (the fades' tail under 2 px)
+    and 33 Mpx at half, against change 70's 96 and 17 and 0.9.2's 15 and 33; the surfaces the
+    text is drawn into come to 164 Mpx against 0.9.2's 49 (glyphs only, no kernel). (Counted
+    before `LyricLine.heavy-set`, which leaves out a third of those redraws.) `group_blur_images` lists the kept
+    blurs for tests. Test: `lyrics_blur.rs` (`the_depth_blur_eases_without_a_jump_and_rests_at_half_resolution`:
+    each kept text blur of 2 px or more is half its size, and no 4 ms frame of a line change
+    changes the third to fifth lines more than 2.5 times both frames beside it; change 70
+    fails it).
 
 ## Dropped on the move to 1.19 (2026-11-25)
 

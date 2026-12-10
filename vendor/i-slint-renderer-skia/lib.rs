@@ -495,6 +495,18 @@ pub struct SkiaSharedContext(#[allow(dead_code)] Rc<SkiaSharedContextInner>);
 pub static BAR_BLUR_RECOMPUTES: core::sync::atomic::AtomicU64 =
     core::sync::atomic::AtomicU64::new(0);
 
+/// featherplay patch (change 72): a group blur the renderer keeps (`group_blur_images`): its
+/// size and its image's in physical pixels, its sigma in physical pixels, and whether it's a
+/// glow. For featherplay's tests.
+#[doc(hidden)]
+#[derive(Clone, Copy, Debug)]
+pub struct GroupBlurImage {
+    pub size: (i32, i32),
+    pub image: (i32, i32),
+    pub sigma: f32,
+    pub glow: bool,
+}
+
 /// featherplay patch (GPU, changes 65 and 67): how many frames after a compaction let go of the
 /// textures the renderer kept from before it (and moved the covers'); for featherplay's tests.
 #[doc(hidden)]
@@ -1537,6 +1549,23 @@ impl SkiaRenderer {
             }
         });
         (layers, bytes)
+    }
+
+    /// featherplay patch (change 72): the group blurs this renderer keeps. For tests.
+    #[doc(hidden)]
+    pub fn group_blur_images(&self) -> Vec<GroupBlurImage> {
+        let mut out = Vec::new();
+        self.group_blur_cache.for_each_mut(|slot| {
+            if let Some(c) = slot {
+                out.push(GroupBlurImage {
+                    size: (c.size.width, c.size.height),
+                    image: (c.image.width(), c.image.height()),
+                    sigma: f32::from_bits(c.sigma_bits),
+                    glow: c.is_glow,
+                });
+            }
+        });
+        out
     }
 
     /// featherplay patch (GPU, change 43): the bytes of the resources Skia's GPU cache holds

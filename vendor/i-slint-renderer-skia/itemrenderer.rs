@@ -1286,13 +1286,16 @@ impl<'a> SkiaItemRenderer<'a> {
         }
     }
 
-    /// featherplay patch (change 55 & 58): renders `item_rc`'s children into a tight offscreen
+    /// featherplay patch (change 55, 58 & 72): renders `item_rc`'s children into a tight offscreen
     /// surface at full alpha and produces a single pre-blurred image (for `is_glow`, compositing
     /// the wide ambient aura and optional tight core pass together) ready for cached blitting.
-    /// For `sigma >= 2.0` (glows) or `sigma >= 4.0` (text DoF blurs), allocates the offscreen and
-    /// blur targets at half resolution per axis (4x fewer pixels) and scales the Gaussian kernel
-    /// to match, cutting memory and software blur cost by ~4x while keeping distance-1/2 DoF
-    /// transitions full-res with no mid-fade resolution snap.
+    /// A glow at `sigma >= 2.0` draws its children and blurs at half resolution per axis (4x
+    /// fewer pixels, the Gaussian scaled to match). A text blur (depth of field) at
+    /// `sigma >= 2.0` draws its children at full resolution and only blurs at half
+    /// (`blur_at_half`): text drawn at half size comes out heavier and sharper than the same
+    /// text drawn whole and shrunk, which showed as a jump where an easing blur crossed the
+    /// threshold (change 70 then kept such lines whole up to `sigma 4`, at 4K a fifth more
+    /// painting while a song played).
     fn render_group_blur_image(
         &self,
         item_rc: &ItemRc,
@@ -1304,8 +1307,8 @@ impl<'a> SkiaItemRenderer<'a> {
             skia_safe::ColorType::Unknown => skia_safe::ColorType::RGBA8888,
             ct => ct,
         };
-        let half_res_at = if is_glow { 2.0 } else { 4.0 };
-        let (buf_w, buf_h, scale_x, scale_y) = if sigma >= half_res_at {
+        let blur_at_half = !is_glow && sigma >= 2.0;
+        let (buf_w, buf_h, scale_x, scale_y) = if is_glow && sigma >= 2.0 {
             let w = ((size.width + 1) / 2).max(1);
             let h = ((size.height + 1) / 2).max(1);
             (w, h, w as f32 / size.width.max(1) as f32, h as f32 / size.height.max(1) as f32)
@@ -1340,6 +1343,9 @@ impl<'a> SkiaItemRenderer<'a> {
         let img = layer_surface.image_snapshot();
         drop(layer_surface);
 
+        if blur_at_half {
+            return blur_at_half_resolution(self.canvas, img, size, sigma, color_type);
+        }
         let blur_sigma_x = sigma * scale_x;
         let blur_sigma_y = sigma * scale_y;
         if !is_glow {
@@ -2787,6 +2793,46 @@ impl<'a> LayerRenderer<'a> for SkiaItemRenderer<'a> {
 
         opaque_layer_image(&mut surface).unwrap_or_else(|| surface.image_snapshot())
     }
+}
+
+/// featherplay patch (change 72, VENDORED.md): blurs `img` (a text group drawn whole at
+/// `size`) on a surface of half its size per axis, shrinking it with bilinear sampling (2x2
+/// averaged) on the way in; the blit draws the result back at `size`, bilinear again. The two
+/// resamplings soften it as a Gaussian of about 0.75 px^2 of variance would (measured against
+/// the whole-resolution blur, offscreen, 2026-12-10), so the blur takes that much less: at the
+/// `sigma 2` threshold the half-size image and the whole one differ by less than one frame of
+/// the blur easing does.
+fn blur_at_half_resolution(
+    canvas: &skia_safe::Canvas,
+    img: skia_safe::Image,
+    size: skia_safe::ISize,
+    sigma: f32,
+    color_type: skia_safe::ColorType,
+) -> Option<skia_safe::Image> {
+    const RESAMPLING_VARIANCE: f32 = 0.75;
+    let w = ((size.width + 1) / 2).max(1);
+    let h = ((size.height + 1) / 2).max(1);
+    let (scale_x, scale_y) =
+        (w as f32 / size.width.max(1) as f32, h as f32 / size.height.max(1) as f32);
+    let info = crate::image_info((w, h), color_type, skia_safe::AlphaType::Premul);
+    let mut surface = canvas.new_surface(&info, None)?;
+    surface.canvas().clear(skia_safe::Color::TRANSPARENT);
+    let shrunk = skia_safe::image_filters::image(
+        img,
+        Some(&skia_safe::Rect::from_wh(size.width as f32, size.height as f32)),
+        Some(&skia_safe::Rect::from_wh(w as f32, h as f32)),
+        Some(skia_safe::FilterMode::Linear.into()),
+    );
+    let s = (sigma * sigma - RESAMPLING_VARIANCE).max(0.0).sqrt();
+    let mut paint = skia_safe::Paint::default();
+    paint.set_image_filter(skia_safe::image_filters::blur(
+        (s * scale_x, s * scale_y),
+        TileMode::Decal,
+        shrunk,
+        None,
+    )?);
+    surface.canvas().draw_paint(&paint);
+    Some(surface.image_snapshot())
 }
 
 /// featherplay patch (change 55 & 70, VENDORED.md): checks whether `item_rc`'s first child

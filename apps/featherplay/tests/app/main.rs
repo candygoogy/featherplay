@@ -124,6 +124,7 @@ mod list_text_measure;
 mod live_resize;
 mod lyrics_arrive;
 mod lyrics_backdrop;
+mod lyrics_blur;
 mod lyrics_button;
 mod lyrics_cover;
 mod lyrics_debounce;

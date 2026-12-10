@@ -29,7 +29,7 @@ use i_slint_renderer_skia::skia_safe::ColorType;
 use i_slint_renderer_skia::software_surface::{
     self, LIVE_RESIZE, RenderBuffer, SoftwareSurface, coalesce_damage,
 };
-use i_slint_renderer_skia::{SkiaRenderer, SkiaSharedContext};
+use i_slint_renderer_skia::{GroupBlurImage, SkiaRenderer, SkiaSharedContext};
 use image::ImageEncoder;
 use image::codecs::png::PngEncoder;
 use slint::platform::{Clipboard, EventLoopProxy, Platform, Renderer, WindowAdapter, WindowEvent};
@@ -469,6 +469,11 @@ pub fn gpu_cache_bytes(window: &Window) -> Option<usize> {
 /// The layers the renderer keeps for `window` (`cache-rendering-hint`) and their bytes.
 pub fn layer_cache_bytes(window: &Window) -> Result<(usize, usize), String> {
     Ok(presenting(window)?.renderer.layer_cache_bytes())
+}
+
+/// The group blurs (the lyrics' depth of field and glow) the renderer keeps for `window`.
+pub fn group_blur_images(window: &Window) -> Result<Vec<GroupBlurImage>, String> {
+    Ok(presenting(window)?.renderer.group_blur_images())
 }
 
 /// Windows drops what the window showed (its surface is reallocated: minimized and
