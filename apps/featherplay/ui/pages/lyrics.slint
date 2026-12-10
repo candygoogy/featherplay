@@ -1431,6 +1431,7 @@ export component SyncedLines inherits Rectangle {
         root.line-h = h;
         root.follow(glide);
     }
+    // The main views just follow the line (`line-is`); the mini player settles its extras first.
     function line-became-current(idx: int, y: length, cur-h: length, cur-ext: length, full-ext: length, glide: bool) {
         if !root.mini {
             root.line-is(y, cur-h, glide);
@@ -1547,20 +1548,12 @@ export component SyncedLines inherits Rectangle {
                 }
                 init => {
                     if self.current-line {
-                        if root.mini {
-                            root.line-became-current(i, self.y, self.height, self.extras-now-h, self.show-extras ? self.extras-full-h : 0px, false);
-                        } else {
-                            root.line-is(self.y, self.height, false);
-                        }
+                        root.line-became-current(i, self.y, self.height, self.extras-now-h, self.show-extras ? self.extras-full-h : 0px, false);
                     }
                 }
                 changed current-line => {
                     if self.current-line {
-                        if root.mini {
-                            root.line-became-current(i, self.y, self.height, self.extras-now-h, self.show-extras ? self.extras-full-h : 0px, true);
-                        } else {
-                            root.line-is(self.y, self.height, true);
-                        }
+                        root.line-became-current(i, self.y, self.height, self.extras-now-h, self.show-extras ? self.extras-full-h : 0px, true);
                     }
                 }
                 // The layout settled or the panel was resized: stay on the line, at once.
