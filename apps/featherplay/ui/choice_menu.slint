@@ -55,15 +55,11 @@ export global ChoiceMenu {
         self.by-key = by-key;
         self.open = true;
     }
-    // The discography's sort orders, under its pill.
-    public function show-sort(label: string, choices: [string], selected: int, x: length, y: length, w: length, h: length, by-key: bool) {
-        self.show(SettingId.none, label, choices, [], selected, x, y, w, h, by-key);
-        self.sort = true;
-    }
-    // The library's order choices, under its filter controls.
-    public function show-library-sort(label: string, choices: [string], selected: int, x: length, y: length, w: length, h: length, by-key: bool) {
-        self.show(SettingId.none, label, choices, [], selected, x, y, w, h, by-key);
-        self.library-sort = true;
+    // Sort orders under their pill (`SortPill`): the library's (`library`) or the discography's.
+    public function show-sort(library: bool, choices: [string], selected: int, x: length, y: length, w: length, h: length, by-key: bool) {
+        self.show(SettingId.none, @tr("Sort by"), choices, [], selected, x, y, w, h, by-key);
+        self.sort = !library;
+        self.library-sort = library;
     }
     public function close(by-key: bool) {
         self.by-key = by-key;
@@ -301,11 +297,7 @@ export component SortPill inherits Rectangle {
     // Its width with the order's name, whether it shows it or not.
     out property <length> whole-width: lay.preferred-width;
     function show(by-key: bool) {
-        if root.library {
-            ChoiceMenu.show-library-sort(@tr("Sort by"), root.sorts, root.sort, self.absolute-position.x, self.absolute-position.y, self.width, self.height, by-key);
-        } else {
-            ChoiceMenu.show-sort(@tr("Sort by"), root.sorts, root.sort, self.absolute-position.x, self.absolute-position.y, self.width, self.height, by-key);
-        }
+        ChoiceMenu.show-sort(root.library, root.sorts, root.sort, self.absolute-position.x, self.absolute-position.y, self.width, self.height, by-key);
     }
     // Its menu closed: the keys come back.
     changed open => {
@@ -317,8 +309,10 @@ export component SortPill inherits Rectangle {
     width: root.compact ? self.height : lay.preferred-width;
     height: 36px;
     border-radius: self.height / 2;
-    background: root.open ? Theme.selected : Theme.tonal(ta.pressed, ta.has-hover);
-    animate background { duration: Theme.t-hover; }
+    // Animated as a private property: a root animating `background` is copied into each use.
+    property <brush> ground: root.open ? Theme.selected : Theme.tonal(ta.pressed, ta.has-hover);
+    animate ground { duration: Theme.t-hover; }
+    background: root.ground;
     accessible-role: combobox;
     accessible-label: @tr("Sort by");
     accessible-value: root.sorts[root.sort];
@@ -345,8 +339,10 @@ export component SortPill inherits Rectangle {
             root.show(false);
         }
     }
-    if root.compact: Icon {
-        x: (parent.width - self.width) / 2;
+    // The glyph: alone in the middle when compact, else in its place at the row's start
+    // (`lay` keeps its room). One element, not an `if`: each is code of its own.
+    Icon {
+        x: root.compact ? (parent.width - self.width) / 2 : Theme.s3;
         y: (parent.height - self.height) / 2;
         width: 18px;
         height: 18px;
@@ -359,13 +355,7 @@ export component SortPill inherits Rectangle {
         padding-right: Theme.s3;
         spacing: Theme.s2;
         alignment: center;
-        Icon {
-            y: (parent.height - self.height) / 2;
-            width: 18px;
-            height: 18px;
-            commands: Icons.sort;
-            stroke: Theme.text1;
-        }
+        Rectangle { width: 18px; }
         Body {
             text: root.sorts[root.sort];
             font-weight: 600;
