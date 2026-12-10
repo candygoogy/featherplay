@@ -165,7 +165,10 @@ impl Download {
             len,
             jump_ahead: AtomicU64::new(JUMP_AHEAD),
         });
-        let task = rt.spawn(run(shared.clone(), file.clone(), client, url, first, error));
+        let task = crate::task::spawn_boxed(
+            rt,
+            run(shared.clone(), file.clone(), client, url, first, error),
+        );
         Ok(Download { shared, file, task })
     }
 

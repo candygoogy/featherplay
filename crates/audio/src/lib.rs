@@ -56,6 +56,7 @@ mod silence;
 mod stream_tests;
 mod stretch;
 mod tail;
+mod task;
 #[cfg(test)]
 mod timing;
 mod tmp;

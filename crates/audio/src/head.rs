@@ -169,7 +169,7 @@ pub(crate) fn prefetch(
         rx
     };
     let (cache, client) = (cache.clone(), client.clone());
-    rt.spawn(async move {
+    crate::task::spawn_boxed(rt, async move {
         match fetch(&client, &url, claim).await {
             Fetched::Whole(head, claim) => {
                 let head = Arc::new(head);

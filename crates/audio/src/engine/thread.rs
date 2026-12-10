@@ -275,7 +275,7 @@ impl Engine {
                     return;
                 }
                 let client = self.http.client();
-                self.connecting = Some(self.rt.handle().spawn(async move {
+                self.connecting = Some(crate::task::spawn_boxed(self.rt.handle(), async move {
                     let t = Instant::now();
                     match crate::http::connect(&client, &url).await {
                         Ok(()) => log::info!(
