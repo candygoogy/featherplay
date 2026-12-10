@@ -2,7 +2,9 @@
 // Generic building blocks stay in parts.slint; these are the page-level ones.
 // The skeletons are in `content/skeletons.slint` and the card grid in `content/grid.slint`.
 import { Theme, Curves, Icons } from "../theme.slint";
-import { TrackRow, CardItem, ItemKind, Icon, Display, Body, Cover, CoverPlay, IconButton, Pill, HoverIntent, Bands, Refused } from "../parts.slint";
+import { TrackRow, CardItem, ItemKind, Icon, Display, Body, Cover, CoverPlay, IconButton, Pill, HoverIntent, Bands, Refused, RowsShown, ShownRows, SongList } from "../parts.slint";
+import { ListView } from "../list_view.slint";
+import { SongMenu } from "../song_menu.slint";
 import { Nav, PageKind } from "../nav.slint";
 import { BarTip } from "../bar_tip.slint";
 
@@ -466,6 +468,44 @@ export component SongListRow inherits Rectangle {
             color: Theme.text2.transparentize(1 - root.alpha);
             horizontal-alignment: right;
             vertical-alignment: center;
+        }
+    }
+}
+
+// A page's song rows (Library's Liked and Songs, Search's songs), in a list that fills its
+// parent: `top` above the first row, room after the last to scroll past the floating bar,
+// the rows on screen told to `ShownRows` as `list`. A row's click plays from it, its heart
+// likes it, its menu is the song menu. One component for every such page, not a copy each.
+export component SongRows inherits Rectangle {
+    in property <[TrackRow]> rows;
+    in property <SongList> list;
+    in property <length> top;
+    in property <bool> show-liked: true;
+    property <length> pad: Theme.pad-for(root.width);
+    // Plays the rows from `i`.
+    callback play(int);
+    callback like(int);
+    // Row `i` was made (Library asks for its cover then).
+    callback made(int);
+    RowsShown {
+        list: root.list;
+        first: ShownRows.first(-songs.content-y, root.top, Theme.row-h);
+        last: ShownRows.last(-songs.content-y, root.top, Theme.row-h, songs.visible-height - Theme.bar-clear, root.rows.length);
+    }
+    songs := ListView {
+        for t[i] in root.rows: Rectangle {
+            height: Theme.row-h + (i == 0 ? root.top : 0px) + (i == root.rows.length - 1 ? Theme.page-end : 0px);
+            init => { root.made(i); }
+            SongListRow {
+                x: root.pad - 8px;
+                y: i == 0 ? root.top : 0px;
+                width: parent.width - 2 * root.pad + 16px;
+                track: t;
+                show-liked: root.show-liked;
+                activated => { root.play(i); }
+                like-clicked => { root.like(i); }
+                menu-requested(x, y, top) => { SongMenu.show(t, x, y, top); }
+            }
         }
     }
 }

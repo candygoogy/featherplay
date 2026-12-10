@@ -2,11 +2,9 @@
 // Playlists), then song rows or a card grid. The query comes from the top bar's field
 // (`Nav.search`); data from `src/pages/search.rs`. A song link pasted there shows that one
 // song, without the chips.
-import { ListView } from "../list_view.slint";
 import { Theme, Icons } from "../theme.slint";
-import { TrackRow, CardItem, Body, PageTitle, RowsShown, ShownRows, SongList } from "../parts.slint";
-import { SongMenu } from "../song_menu.slint";
-import { SongListRow, CardGrid, SkeletonList, SkeletonGrid, ErrorState, EmptyState, FadeIn, Chips, Open } from "content.slint";
+import { TrackRow, CardItem, Body, PageTitle, SongList } from "../parts.slint";
+import { SongRows, CardGrid, SkeletonList, SkeletonGrid, ErrorState, EmptyState, FadeIn, Chips, Open } from "content.slint";
 
 export global SearchData {
     in property <bool> loading;
@@ -92,24 +90,12 @@ export component SearchPage inherits Rectangle {
             }
         }
         if !SearchData.loading && SearchData.filter == 0 && SearchData.songs.length > 0: FadeIn {
-            RowsShown {
+            SongRows {
+                rows: SearchData.songs;
                 list: SongList.search;
-                first: ShownRows.first(-songs.content-y, Theme.s2, Theme.row-h);
-                last: ShownRows.last(-songs.content-y, Theme.s2, Theme.row-h, songs.visible-height - Theme.bar-clear, SearchData.songs.length);
-            }
-            songs := ListView {
-                for t[i] in SearchData.songs: Rectangle {
-                    height: Theme.row-h + (i == 0 ? Theme.s2 : 0px) + (i == SearchData.songs.length - 1 ? Theme.page-end : 0px);
-                    SongListRow {
-                        x: root.pad - 8px;
-                        y: i == 0 ? Theme.s2 : 0px;
-                        width: parent.width - 2 * root.pad + 16px;
-                        track: t;
-                        activated => { SearchData.play(i); }
-                        like-clicked => { SearchData.like(i); }
-                        menu-requested(x, y, top) => { SongMenu.show(t, x, y, top); }
-                    }
-                }
+                top: Theme.s2;
+                play(i) => { SearchData.play(i); }
+                like(i) => { SearchData.like(i); }
             }
         }
         if !SearchData.loading && SearchData.filter != 0 && SearchData.cards.length > 0: FadeIn {
