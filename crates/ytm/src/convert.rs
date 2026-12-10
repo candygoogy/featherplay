@@ -310,6 +310,24 @@ fn process_lenient_value<Q: Query<BrowserToken>>(
     v: Value,
     q: &Q,
 ) -> Result<(Q::Output, Vec<Skipped>), ApiError> {
+    let mut out = None;
+    let skipped = without_unreadable_items(raw, v, &mut |attempt| match parse_value(attempt, q) {
+        Ok(read) => {
+            out = Some(read);
+            None
+        }
+        Err(e) => Some(e.into_kind()),
+    })?;
+    Ok((out.expect("read when no error is left"), skipped))
+}
+
+/// `process_lenient_value`'s loop, compiled once for every query: `parse` reads an attempt
+/// (keeping what it read) or gives ytmapi-rs's error. Returns the items taken out.
+fn without_unreadable_items(
+    raw: &str,
+    v: Value,
+    parse: &mut dyn FnMut(Value) -> Option<ErrorKind>,
+) -> Result<Vec<Skipped>, ApiError> {
     check_error(&v)?;
     let mut skipped = Vec::new();
     let mut first = Some(v);
@@ -322,9 +340,8 @@ fn process_lenient_value<Q: Query<BrowserToken>>(
             Some(v) => v,
             None => page.as_ref().expect("set after first failure").clone(),
         };
-        let kind = match parse_value(attempt, q) {
-            Ok(out) => return Ok((out, skipped)),
-            Err(e) => e.into_kind(),
+        let Some(kind) = parse(attempt) else {
+            return Ok(skipped);
         };
         let at = match &kind {
             ErrorKind::JsonParsing(j) => j.get_json_and_key().1.clone(),
@@ -413,11 +430,12 @@ fn log_left_out(what: &str, skipped: &[Skipped]) {
 /// `kept` (what ytmapi-rs read, one per item it didn't skip, in order) with each skipped
 /// item read by `read` back in its place, or left out when `read` can't either. Every
 /// skipped item must be from the list `kept` came from. Logs one line per skipped item.
+/// `read` is a plain function, so the rows' readers share one copy of this per item type.
 fn merge_skipped<T>(
     what: &str,
     kept: Vec<T>,
     mut skipped: Vec<Skipped>,
-    read: impl Fn(&Value) -> Option<T>,
+    read: fn(&Value) -> Option<T>,
 ) -> Vec<T> {
     skipped.sort_by_key(|s| s.index);
     let mut out = Vec::with_capacity(kept.len() + skipped.len());
