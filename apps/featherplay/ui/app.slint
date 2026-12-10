@@ -6,7 +6,6 @@ import { Theme, Curves, Icons } from "theme.slint";
 import { Nav, PageKind, Frame, PageTop } from "nav.slint";
 import { Mark, Bands, Icon } from "parts.slint";
 import { Player } from "player.slint";
-import { Probe, ProbeRegion } from "probe.slint";
 import { Sidebar } from "sidebar.slint";
 import { TopBar, TopBarData, CaptionButtons } from "top_bar.slint";
 import { BottomBar, SpeedLayer, VolumeLayer, VolumeRow } from "bottom_bar.slint";
@@ -48,7 +47,6 @@ import { ChoiceMenu, ChoiceMenuLayer } from "choice_menu.slint";
 export { Theme, Icons, Appearance, ThemePalette } from "theme.slint";
 export { TrackRow, CardItem, ItemKind, RowHover, Refused, PageHover, Mark, ShownRows, SongList } from "parts.slint";
 export { Nav, PageKind, Frame } from "nav.slint";
-export { Probe } from "probe.slint";
 export { Player, Repeat, SilenceSpan } from "player.slint";
 export { SidebarData } from "sidebar.slint";
 export { TopBarData, Suggestion, SuggestionKind } from "top_bar.slint";
@@ -1489,11 +1487,6 @@ export component AppWindow inherits Window {
         if Frame.own-bar && !Immersive.active: CaptionButtons {
             x: root.width - self.width;
             y: 0;
-        }
-
-        if Probe.region: ProbeRegion {
-            x: Probe.region-x;
-            y: Probe.region-y;
         }
 
         // While the wheel scrolls under a still pointer, this holds the hover, so the rows
