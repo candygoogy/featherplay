@@ -50,6 +50,9 @@ Notable changes to featherplay, newest first. The format follows
 - **The album stays in the lyrics view** (by [Sfielks](https://github.com/Sfielks),
   [#32](https://github.com/candygoogy/featherplay/pull/32)): Now playing keeps the album and
   year under the artists while the lyrics show, and the album link works there.
+- **Less work while a song plays**: the playing mark's little wave no longer wakes featherplay
+  30 times a second where no mark shows, as on Now playing with Up next closed or on Related
+  or Lyrics, and on Home when the song plays from a page that has no Shortcuts tile there.
 
 ### Fixed
 
