@@ -9,7 +9,7 @@ use featherplay::router::Page;
 use featherplay::snapshot::Scene;
 use featherplay::ui::{LyricsData, LyricsState, NowPlayingData, Player, Theme};
 use slint::platform::WindowEvent;
-use slint::{ComponentHandle, LogicalPosition};
+use slint::{ComponentHandle, LogicalPosition, ModelRc};
 
 use crate::support::{self, FRAME_60, frame, own_home};
 
@@ -729,32 +729,72 @@ fn slow_motion_transitions_seek_while_paused_intro_reset_and_idle_skeleton() {
     );
     advance_ms(&scene, 400);
 
-    // 5. `Idle + has-track` renders the skeleton rather than a blank card.
+    // 5. `Idle + has-track` draws the skeleton, as `Loading` does, rather than a blank pane.
+    // The blank pane to compare with: the same view with no line, no credit and no skeleton.
+    let full_area = (420, 120, 820, 500);
+    data.set_credit("".into());
+    data.set_lines(ModelRc::default());
+    advance_ms(&scene, 32);
+    let blank_frame = frame(&scene);
+    // Past the skeleton's delay (`t-skeleton-delay`) and its fade in.
     data.set_state(LyricsState::Idle);
-    advance_ms(&scene, 32);
+    advance_ms(&scene, 400);
     let idle_frame = frame(&scene);
-    data.set_state(LyricsState::None);
-    advance_ms(&scene, 32);
-    // Switch back to `Loading` to compare with `Idle` while `held` keeps the full view open:
-    // both `Idle + has-track` and `Loading` must draw the skeleton bars.
+    // `held` keeps the full view open through the lookup.
     data.set_state(LyricsState::Loading);
-    advance_ms(&scene, 32);
+    advance_ms(&scene, 400);
     let loading_frame = frame(&scene);
-    let full_area = (420, 120, 820, 620);
-    // Compare `idle_frame` against an empty background (with `reveal` or by checking non-uniform
-    // pixels in `full_area`): skeleton bars create contrast against the panel ground.
-    let bg = *idle_frame.get_pixel(425, 125);
-    let idle_bars = (120..500)
-        .flat_map(|y| (420..820).map(move |x| (x, y)))
-        .filter(|&(x, y)| *idle_frame.get_pixel(x, y) != bg)
-        .count();
-    let loading_bars = (120..500)
-        .flat_map(|y| (420..820).map(move |x| (x, y)))
-        .filter(|&(x, y)| *loading_frame.get_pixel(x, y) != bg)
-        .count();
+    let idle_bars = diff_pixels(&blank_frame, &idle_frame, full_area);
+    let loading_bars = diff_pixels(&blank_frame, &loading_frame, full_area);
     assert!(
-        idle_bars > 500 && loading_bars > 500,
-        "Idle + has-track rendered a blank pane ({idle_bars} px vs Loading {loading_bars} px)"
+        idle_bars > 2000 && loading_bars > 2000,
+        "Idle + has-track drew {idle_bars} px of skeleton over the blank pane, Loading {loading_bars} px"
     );
-    let _ = full_area;
+}
+
+/// In the side tab, "Timed by line" keeps its room in the card's top row from the moment it
+/// may come, while Lyrictified and Unison may still answer: once they have, with no timing by
+/// the word, it fades in and the lines stay where they are.
+#[test]
+fn the_side_cards_status_never_moves_the_lines() {
+    let scene = Scene::new(W, H, false, true).expect("scene");
+    scene.sound(false).expect("player paused");
+    scene.open("now-playing").expect("now playing");
+    scene.ui.show().expect("show");
+    scene.settle();
+    let data = scene.ui.global::<LyricsData>();
+    let np = scene.ui.global::<NowPlayingData>();
+    np.set_tab(2);
+    np.invoke_tab_selected(2);
+    scene.settle();
+    assert_eq!(data.get_state(), LyricsState::Synced);
+    offscreen::freeze_clock();
+
+    data.set_word_timed(true);
+    data.set_words_pending(true);
+    advance_ms(&scene, 600);
+    let lines = featherplay::lyrics::synced_lines();
+    let current = usize::try_from(data.get_current()).expect("a line plays at 2:41");
+    let text = lines[current].text.trim().to_owned();
+    // In the side tab, right of the stage (the full view, out of sight, keeps its lines too).
+    let at = |what: &str| {
+        support::label::rects(&scene, &text)
+            .into_iter()
+            .filter(|r| r.origin.x > W as f32 * 0.6)
+            .map(|r| r.origin.y)
+            .next()
+            .unwrap_or_else(|| panic!("{what}: the side tab doesn't show the line playing"))
+    };
+    let pending = at("pending");
+    assert!(!support::label::shows(&scene, "Timed by line"));
+
+    data.set_words_pending(false);
+    advance_ms(&scene, 600);
+    assert!(data.get_timed_by_line());
+    assert!(support::label::shows(&scene, "Timed by line"));
+    assert_eq!(
+        at("answered"),
+        pending,
+        "the lines moved when the status came"
+    );
 }

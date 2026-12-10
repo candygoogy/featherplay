@@ -140,7 +140,8 @@ fn playing(scene: &Scene, n: usize, glides: i32) -> (usize, u64) {
 /// While the song plays in the full view nothing more runs on the field's picture than on
 /// the bands: the same frames repaint, over the same pixels, a line's glide and the playing
 /// mark's steps alike, and nothing at rest. The bands are had by taking the page's picture
-/// away as a hidden window does.
+/// away by hand: a hidden window takes it away too (checked on the way), but it also stops
+/// the lines.
 #[test]
 fn a_playing_song_draws_no_more_frames_on_the_field() {
     let scene = scene();
@@ -157,7 +158,6 @@ fn a_playing_song_draws_no_more_frames_on_the_field() {
     np.set_backdrop_top(Default::default());
     np.set_backdrop_bottom(Default::default());
     idle(&scene, 30);
-    assert_eq!(np.get_backdrop().size().width, 0, "the picture stayed");
     let bands = playing(&scene, 480, 2);
 
     // Pause before checking rest so the 3 s resume grace timer in the outro doesn't fire

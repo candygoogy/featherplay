@@ -1405,6 +1405,13 @@ pub enum SnapshotLyrics {
     Failed,
 }
 
+/// Tests: after `show_for_snapshot`, the lines and the words' clock run as in the app again.
+#[doc(hidden)]
+pub fn run_after_snapshot(ctx: &Rc<Ctx>) {
+    SNAPSHOT.with(|s| s.set(false));
+    sync(ctx);
+}
+
 /// `--snapshot`: the tab open on the current track with `kind`, no timer armed.
 pub fn show_for_snapshot(ctx: &Rc<Ctx>, kind: SnapshotLyrics) {
     SNAPSHOT.with(|s| s.set(true));

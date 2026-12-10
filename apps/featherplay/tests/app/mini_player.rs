@@ -923,10 +923,25 @@ fn mini_player_applies_word_timing_romanization_translation_and_effects() {
     assert!(data.get_translation_on(), "translation-on not mirrored");
     assert!(data.get_effects(), "lyrics effects not mirrored");
 
-    // 60 Hz word progress reaches the open expanded mini player.
-    let next_ms = data.get_progress() + 1234;
-    mini::progress_changed(next_ms);
-    assert_eq!(data.get_progress(), next_ms);
+    // With the sound on, the words' clock ticks for the mini player alone (the main window
+    // shows Home) and its progress reaches the mini player's line being sung.
+    lyrics::run_after_snapshot(&scene.ctx);
+    scene.sound(true).expect("playing");
+    scene.settle();
+    offscreen::freeze_clock();
+    let before = data.get_progress();
+    for _ in 0..30 {
+        offscreen::advance(Duration::from_millis(16));
+        scene.settle_once();
+    }
+    let after = data.get_progress();
+    assert!(
+        after > before + 300,
+        "the words' clock didn't move the mini player's progress ({before} to {after} ms)"
+    );
+    assert_eq!(after, main_lyrics.get_progress());
+    scene.sound(false).expect("paused");
+    scene.settle();
 
     // Toggling LyricsData.effects updates the open mini player live via backdrop_changed.
     main_lyrics.set_effects(false);
@@ -1037,5 +1052,48 @@ fn enriched_mini_player_advancing_lines_glides_smoothly_without_snapping() {
     assert!(
         mid_vs_after > 300,
         "enriched mini-player line snapped instead of gliding smoothly ({mid_vs_after} px diff from settled)"
+    );
+}
+
+/// A new line in the mini player's lyrics lands in the same place with motion off as after its
+/// glide with motion on, whichever of the two lines' change handlers runs first.
+#[test]
+fn a_mini_lyrics_line_lands_in_one_place_with_or_without_motion() {
+    let scene = Scene::new(1280, 800, false, false).expect("scene");
+    scene.play(false).expect("player");
+    scene.open("home").expect("home");
+    scene.theme(true);
+    lyrics::show_for_snapshot(&scene.ctx, SnapshotLyrics::Enriched);
+    scene.settle();
+    let mini = mini::create_for_snapshot(&scene.ctx, true).expect("mini enriched");
+    mini.show().expect("show");
+    mini.window()
+        .dispatch_event(WindowEvent::WindowActiveChanged(true));
+    scene.settle();
+    offscreen::freeze_clock();
+    let main_lyrics = scene.ui.global::<LyricsData>();
+    let landed = |n: usize| {
+        main_lyrics.set_current(n as i32);
+        mini::lyrics_changed(&scene.ctx);
+        settle_animations(&mini, 900);
+        let text = mini
+            .global::<LyricsData>()
+            .get_lines()
+            .row_data(n)
+            .expect("the line");
+        label::rects(mini.window(), &text)
+            .first()
+            .unwrap_or_else(|| panic!("line {n} doesn't show"))
+            .origin
+            .y
+    };
+    landed(3);
+    let glided = landed(4);
+    mini.global::<Theme>().set_motion(false);
+    landed(3);
+    let at_once = landed(4);
+    assert!(
+        (glided - at_once).abs() < 0.5,
+        "line 4 landed at {glided} after its glide, at {at_once} without motion"
     );
 }
