@@ -1679,6 +1679,10 @@ export component LyricsView inherits Rectangle {
     // Room kept free at the bottom: the floating bar, in the side panel.
     in property <length> bottom: Theme.bar-clear;
     in property <bool> card: true;
+    // The full view's header has room for the status ("Not synced", "Synced unavailable"):
+    // without it (a narrow stage, or "Playing from" taking the room), plain lyrics say it
+    // above their lines.
+    in property <bool> header-status: true;
     // The view is on screen (the side tabs keep it alive while another tab shows): the
     // loading skeleton, which moves by itself, exists only then.
     in property <bool> shown: true;
@@ -1778,6 +1782,13 @@ export component LyricsView inherits Rectangle {
                 padding-top: root.card-status ? Theme.s4 : Theme.s5;
                 padding-bottom: Theme.s6;
                 spacing: LyricsData.extras ? 16px : 10px;
+                if !root.card && !root.header-status: VerticalLayout {
+                    padding-bottom: Theme.s3;
+                    LyricsNote {
+                        text: LyricsData.status-why;
+                        reveal: root.reveal;
+                    }
+                }
                 for line[i] in LyricsData.plain-lines: LyricLine {
                     text: line;
                     romanization: LyricsData.romanization-on ? LyricsData.decorations[i].romanization : "";
