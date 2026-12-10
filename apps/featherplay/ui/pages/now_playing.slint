@@ -1416,25 +1416,24 @@ export component NowPlayingPage inherits Rectangle {
             spacing: Theme.s2;
             visible: (root.full || root.immersive) && root.chrome > 0;
             opacity: root.chrome;
-            if LyricsData.has-lines: LyricsExtraButton {
+            // Translate (0) with lines, then Romanize (1) when a line is in another script: one
+            // repeated component for both rather than an `if` each. A count, not an array, so a
+            // Romanize coming or going keeps Translate's instance (as its own `if` did).
+            for i in LyricsData.has-lines ? (LyricsData.has-non-latin ? 2 : 1) : 0: LyricsExtraButton {
                 width: root.head-control;
                 height: root.head-control;
-                icon: LyricsDecorationIcons.translation;
-                label: @tr("Translate to {}", LyricsData.translation-language);
-                hint: LyricsData.translation-on && LyricsData.translation-needless ? @tr("· This song is already in {}", LyricsData.translation-language) : @tr("· A line in {} under each line", LyricsData.translation-language);
-                on: LyricsData.translation-on;
-                loading: LyricsData.translation-loading;
-                clicked => { LyricsData.set-translation(!LyricsData.translation-on); }
-            }
-            if LyricsData.has-lines && LyricsData.has-non-latin: LyricsExtraButton {
-                width: root.head-control;
-                height: root.head-control;
-                icon: LyricsDecorationIcons.romanization;
-                label: @tr("Romanize");
-                hint: @tr("· The lines in Latin letters");
-                on: LyricsData.romanization-on;
-                loading: LyricsData.romanization-loading;
-                clicked => { LyricsData.set-romanization(!LyricsData.romanization-on); }
+                icon: i == 0 ? LyricsDecorationIcons.translation : LyricsDecorationIcons.romanization;
+                label: i == 0 ? @tr("Translate to {}", LyricsData.translation-language) : @tr("Romanize");
+                hint: i == 0 ? (LyricsData.translation-on && LyricsData.translation-needless ? @tr("· This song is already in {}", LyricsData.translation-language) : @tr("· A line in {} under each line", LyricsData.translation-language)) : @tr("· The lines in Latin letters");
+                on: i == 0 ? LyricsData.translation-on : LyricsData.romanization-on;
+                loading: i == 0 ? LyricsData.translation-loading : LyricsData.romanization-loading;
+                clicked => {
+                    if i == 0 {
+                        LyricsData.set-translation(!LyricsData.translation-on);
+                    } else {
+                        LyricsData.set-romanization(!LyricsData.romanization-on);
+                    }
+                }
             }
             // Immersive mode, as the menu's row has it; while on, the way out. It fades with
             // the rest of the header and comes back with it on a pointer move.
