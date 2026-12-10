@@ -79,11 +79,11 @@ pub async fn bring_in(
 }
 
 /// `work` on tokio's blocking pool: rewriting the record and reading all of it takes a while
-/// for a long history, and the runtime has only a few workers.
+/// for a long history, and the runtime has only a few workers. Boxed (`task::blocking`).
 async fn off_worker<T: Send + 'static>(
     work: impl FnOnce() -> std::io::Result<T> + Send + 'static,
 ) -> Result<T, String> {
-    match tokio::task::spawn_blocking(work).await {
+    match crate::task::blocking(work).await {
         Ok(done) => done.map_err(|e| e.to_string()),
         Err(e) => Err(e.to_string()),
     }
