@@ -236,11 +236,9 @@ fn report(copy: &SessionCopy, result: &io::Result<()>) {
             session.index,
             session.position_ms as f64 / 1000.0
         ),
-        (SessionCopy::Position(p, _), Ok(())) => log!(
-            "session position saved: index {}, at {:.1}s",
-            p.index,
-            p.position_ms as f64 / 1000.0
-        ),
+        // Every 10 s while playing: logged, it was a fifth of a day's log and pushed the
+        // lines worth reading out of it sooner. A failure still is.
+        (SessionCopy::Position(..), Ok(())) => {}
         (_, Err(e)) => log!("saving the session failed: {e}"),
     }
 }
