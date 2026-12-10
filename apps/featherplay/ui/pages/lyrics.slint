@@ -122,7 +122,6 @@ export global LyricsData {
     // and the 60 Hz word-timing clock run only then, because the strip does not show them.
     in-out property <bool> decorations-on-screen;
     callback decorations-live-changed(bool);
-    callback main-live-changed(bool);
     // Bumped whenever a new track's lines replace the model (not on an in-place upgrade for
     // the same track), so `SyncedLines` resets scroll/follow only for a new song.
     in property <int> track-gen: 0;
@@ -641,12 +640,14 @@ export component LyricLine inherits Rectangle {
         }
         // Active empty spacer row (e.g. instrumental intro/interlude between verses): show a
         // quiet inline cue instead of an empty chasm so synced playback never looks stuck.
+        // At most as tall as the row and the padding of the lines on either side of it: the
+        // side tab's Small size has rows of 10 px.
         if root.gap && root.current-line && !root.plain && !root.mini && root.reveal > 0: Rectangle {
             x: Theme.s3;
             y: (parent.height - self.height) / 2;
             width: gap-cue.preferred-width;
-            height: 20px;
-            border-radius: 10px;
+            height: min(20px, parent.height + root.size / 3);
+            border-radius: self.height / 2;
             background: Theme.panel-hover.transparentize(1 - root.reveal);
             gap-cue := HorizontalLayout {
                 padding-left: 10px;

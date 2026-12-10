@@ -1313,9 +1313,9 @@ fn toggled(ctx: &Rc<Ctx>, key: SettingKey, on: bool) {
         SettingKey::Lyrics => {
             data.set_lyrics(on);
             commit(ctx, Change::Lyrics(on));
+            // Which tells the mini player too.
             lyrics::on_changed(ctx, on);
             desktop_lyrics::apply(ctx);
-            crate::mini::lyrics_setting_changed(ctx, on);
             return;
         }
         SettingKey::DesktopLyrics => {

@@ -240,7 +240,6 @@ pub fn init(ctx: &Rc<Ctx>) {
     data.on_reset(move || settings::reset_lyrics(&c));
     let c = ctx.clone();
     data.on_open_page(move |url| lookup::open_page(&c, &url));
-    // Enrich callbacks are wired above (`enrich::init` + `on_decorations_live_changed`).
     choose::init(ctx, &ui);
     let c = ctx.clone();
     data.on_retry(move || {
@@ -1155,8 +1154,8 @@ fn seek_line(ctx: &Rc<Ctx>, i: i32) {
     let to = (nudged(line.start, nudge_ms) + LATE).min(duration);
     // The bar's seek: it moves the clock at once and tells the controller.
     let fraction = to.as_secs_f64() / duration.as_secs_f64();
+    // The bar's seek tells `seeked` too.
     ui.global::<Player>().invoke_seek(fraction as f32);
-    seeked(ctx);
 }
 
 /// The lookup for `id`, on screen, found nothing: the view says why, and if LRCLIB was down

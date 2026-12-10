@@ -327,7 +327,6 @@ export component LyricsWatch {
         if (self.main-live && root.back) {
             LyricsData.catching-up = true;
         }
-        LyricsData.main-live-changed(self.main-live);
     }
     changed decorations-live => {
         LyricsData.decorations-on-screen = self.decorations-live;

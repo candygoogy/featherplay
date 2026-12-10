@@ -155,7 +155,8 @@ pub fn show_at<C: ComponentHandle + 'static>(
 /// Resizes an open popup from `old_size` to `new_size` (logical pixels). Where the popup
 /// places itself (`placed`), keeps its bottom-right corner anchored in physical pixels and
 /// clamped inside the current monitor's work area, so expanding grows upward and leftward
-/// above the taskbar.
+/// above the taskbar. Growing, it moves first and then grows; shrinking, the other way round:
+/// the frame between the two steps never reaches past the work area.
 pub fn resize_anchored(window: &slint::Window, old_size: (f32, f32), new_size: (f32, f32)) {
     let scale = window.scale_factor();
     let pos = window
@@ -186,20 +187,30 @@ pub fn resize_anchored(window: &slint::Window, old_size: (f32, f32), new_size: (
         (new_size.0 * scale).round() as i32,
         (new_size.1 * scale).round() as i32,
     );
-    window.set_size(slint::LogicalSize::new(new_size.0, new_size.1));
+    let size = slint::LogicalSize::new(new_size.0, new_size.1);
     if !placed() {
+        window.set_size(size);
         return;
     }
     let anchor = (pos.0 + old_phys.0, pos.1 + old_phys.1);
     let monitor = window::work_area_at(anchor.0 - 1, anchor.1 - 1)
         .or_else(|| window::work_area_at(pos.0 + old_phys.0 / 2, pos.1 + old_phys.1 / 2));
-    if let Some((mut work, mon_scale)) = monitor {
-        if let Some(t) = window::taskbar() {
-            work = clear_of(work, t);
-        }
-        let gap = (GAP * mon_scale).round() as i32;
-        let (left, top) = reanchor_bottom_right(pos, old_phys, new_phys, work, gap);
-        window.set_position(PhysicalPosition::new(left, top));
+    let Some((mut work, mon_scale)) = monitor else {
+        window.set_size(size);
+        return;
+    };
+    if let Some(t) = window::taskbar() {
+        work = clear_of(work, t);
+    }
+    let gap = (GAP * mon_scale).round() as i32;
+    let (left, top) = reanchor_bottom_right(pos, old_phys, new_phys, work, gap);
+    let growing = new_phys.0 > old_phys.0 || new_phys.1 > old_phys.1;
+    if !growing {
+        window.set_size(size);
+    }
+    window.set_position(PhysicalPosition::new(left, top));
+    if growing {
+        window.set_size(size);
     }
 }
 

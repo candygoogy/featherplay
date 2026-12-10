@@ -420,7 +420,7 @@ export component MiniPlayer inherits Window {
         x: MiniData.lyrics-open ? Theme.s4 + 44px + 10px : root.text-x;
         y: MiniData.lyrics-open ? root.footer-y + 44px : root.pad;
         width: MiniData.lyrics-open
-            ? max(0px, (root.width - Theme.s4 - 142px) - Theme.s2 - self.x)
+            ? max(0px, controls.x - Theme.s2 - self.x)
             : max(0px, utils.x - Theme.s2 - self.x);
         height: MiniData.lyrics-open ? 44px : root.cover-size;
         alignment: center;
@@ -445,7 +445,7 @@ export component MiniPlayer inherits Window {
         }
     }
 
-    HorizontalLayout {
+    controls := HorizontalLayout {
         x: MiniData.lyrics-open ? root.width - Theme.s4 - self.width : (root.width - self.width) / 2;
         y: MiniData.lyrics-open ? root.footer-y + 44px : root.controls-y;
         width: self.preferred-width;
