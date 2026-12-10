@@ -105,6 +105,11 @@ path = "tests/wgpu_snapshot.rs"
 name = "gpu_warm"
 path = "tests/gpu_warm.rs"
 
+# featherplay patch (change 71): `suspend` lets go of the window.
+[[test]]
+name = "suspend"
+path = "tests/suspend.rs"
+
 [dependencies.bytemuck]
 version = "1.13.1"
 

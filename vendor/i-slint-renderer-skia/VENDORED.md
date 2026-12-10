@@ -1,7 +1,7 @@
 # Vendored: i-slint-renderer-skia 1.19.1
 
-This is the crate as published on crates.io, with sixty-three changes. They keep the numbers they
-had on 1.18.1 (26, 27 and 28 are new with 1.19, 29 to 69 came after); 1, 2, 3, 20, 21 and 23
+This is the crate as published on crates.io, with sixty-five changes. They keep the numbers they
+had on 1.18.1 (26, 27 and 28 are new with 1.19, 29 to 71 came after); 1, 2, 3, 20, 21 and 23
 went with 1.19 (see the end). The workspace `Cargo.toml` swaps it in with `[patch.crates-io]`.
 
 4. `software_surface.rs`: `PRESENTED_PIXELS`, a process-wide count of the physical pixels the
@@ -1050,6 +1050,15 @@ Change 70 removes the snap in group text blur fades (2026-12-08):
     distance-1/2 lines stay full resolution across their entire `0 <-> 1.4 px` transition.
     Test: `lyrics_view.rs`.
 
+Change 71 lets go of a hidden window on Wayland (2026-12-10):
+
+71. `lib.rs`, `suspend`, marked `featherplay patch (change 71)`: also drops `window_handles`,
+    the handles the GPU patches keep so `resize` can make a surface again. They hold the winit
+    window, and on Wayland Slint hides a window by suspending the renderer and dropping that
+    window: kept alive, it stayed on screen. Closing to the tray left the window up, and KDE's
+    log-out, which closes every window and waits for it to go, waited and then offered "Log Out
+    Anyway". `set_window_handle` (a new window) brings new handles. Test: `tests/suspend.rs`.
+
 ## Dropped on the move to 1.19 (2026-11-25)
 
 - **1.** `wgpu-30` out of the default features: featherplay's `slint` feature is now
@@ -1136,6 +1145,7 @@ featherplay uses.
 | 68 layers cleared on a new scale factor | Neutral | No | Slint's item caches, the same everywhere. |
 | 69 typefaces of unused font files let go of | Neutral | No | Skia's typefaces and fontique's blobs; on Linux FreeType's structures instead of DirectWrite's. |
 | 70 smooth group-blur cutoff (0.05 px) and DoF half-res threshold (4.0 px) | Neutral | No | Pure Skia blur rendering thresholds, identical on GPU and software canvases. |
+| 71 `suspend` drops the window handles | Neutral | No | Only Wayland (or `SLINT_DESTROY_WINDOW_ON_HIDE`) hides through `suspend`; elsewhere it runs when a window goes for good. |
 
 ## Why
 

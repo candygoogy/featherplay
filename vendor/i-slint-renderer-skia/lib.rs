@@ -1474,6 +1474,10 @@ impl SkiaRenderer {
         // the vivante drivers using zwp_linux_explicit_synchronization_v1 and
         // trying to create a second synchronization object and that's not allowed.
         self.clear_surface();
+        // featherplay patch (change 71): the window is gone (on Wayland a hidden window is
+        // destroyed this way), so its handles go too. They hold the winit window, which kept
+        // it on screen. A new window brings its own (`set_window_handle`).
+        self.window_handles.borrow_mut().take();
         Ok(())
     }
 
