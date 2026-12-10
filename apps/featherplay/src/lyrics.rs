@@ -114,6 +114,9 @@ struct State {
     /// Slint-clock deadline until which an instrumental break stays visible (`LeadIn`) after a
     /// resume or seek.
     grace_until: Option<Duration>,
+    /// The break playing now is held back by that grace: the views keep their lines, and so
+    /// does the desktop lyrics' strip (`strip_in_break`).
+    grace_held: bool,
 }
 
 /// The lookup whose sources of timing by the word (Lyrictified, Unison) may still answer,
@@ -843,6 +846,13 @@ pub(crate) fn seeked(ctx: &Rc<Ctx>) {
     sync(ctx);
 }
 
+/// Whether the desktop lyrics' strip shows the ♪ of an instrumental break: in the break and
+/// its lead-in, as the views fade, but not while the resume grace holds the break back and
+/// the views keep their lines.
+pub(crate) fn strip_in_break(data: &LyricsData) -> bool {
+    data.get_in_instrumental() || (data.get_in_gap() && !STATE.with(|s| s.borrow().grace_held))
+}
+
 /// The synced lines shown now (empty for plain lyrics, none, or while looking).
 pub fn synced_lines() -> Rc<[Line]> {
     STATE.with(|s| s.borrow().lines.clone())
@@ -1073,6 +1083,8 @@ fn time_lines(ctx: &Rc<Ctx>) {
     } else {
         (Instrumental::Active, None)
     };
+    let held = mode == Instrumental::Break && grace_rem.is_some();
+    STATE.with(|s| s.borrow_mut().grace_held = held);
     if mode == Instrumental::Break
         && let Some(rem) = grace_rem
     {

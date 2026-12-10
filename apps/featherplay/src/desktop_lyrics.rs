@@ -542,7 +542,7 @@ pub fn refresh(ctx: &Ctx) {
         state: lyrics.get_state(),
         lines: &lines,
         current: lyrics.get_current(),
-        in_break: lyrics.get_in_instrumental() || lyrics.get_in_gap(),
+        in_break: crate::lyrics::strip_in_break(&lyrics),
         failed: &message,
     });
     let at = if shown.quiet {
@@ -596,8 +596,8 @@ pub struct Now<'a> {
     pub lines: &'a [Line],
     /// The line playing, -1 before the first.
     pub current: i32,
-    /// Inside an instrumental break or its lead-in (`LyricsData.in-instrumental || in-gap`):
-    /// shows ♪ with the next non-empty line under it instead of freezing on the last sung line.
+    /// Inside an instrumental break or its lead-in (`lyrics::strip_in_break`): shows ♪ with the
+    /// next non-empty line under it instead of freezing on the last sung line.
     pub in_break: bool,
     /// What the lyrics views say for a failed lookup.
     pub failed: &'a str,
