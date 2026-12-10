@@ -487,6 +487,10 @@ times, gaps, wheel messages and the UI thread's CPU time inside the paints (`src
   the `if` where it does what `visible` can't: in a layout (a hidden element keeps its space
   and the spacing round it), or where it keeps something out of the tree on purpose (a
   page, a layer, an image, a timer or an `animation-tick()`, work each frame, rows in a list).
+  In a layout, buttons that come and go can share one item whose width counts theirs, gaps
+  included, so a gone one takes its room with it (the bar's extra buttons, Not for me and
+  like); siblings that are the same component are one `for` over a count, not an `if` each
+  (Now playing's Translate and Romanize): a count keeps the instances it had as it grows.
 - Wheel and touchpad scrolling is handled once, in `src/wheel.rs`, for every scroll view: no
   page adds its own. The same window filter sends the mouse's side buttons (4 and 5) to
   `Nav.back` and `Nav.forward` (`src/mouse_nav.rs`).

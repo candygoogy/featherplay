@@ -173,7 +173,9 @@ export component SeekLine inherits Rectangle {
             cut: root.cut;
             dash: root.dash-ahead;
         }
-        if Player.silences.length > 0: Rectangle {
+        // Kept rather than made with the marks (an `if` costs the exe a component of its
+        // own): without marks its parent is hidden, and the empty list makes no dashes.
+        Rectangle {
             visible: root.shown > 0;
             x: 0;
             y: 0;
@@ -1447,35 +1449,50 @@ export component BottomBar inherits Rectangle {
         y: root.actions-y;
         height: 36px;
         width: self.preferred-width;
-        spacing: 4px;
         // The tooltips end `s2` above the bar (the buttons sit centred in it).
-        // Only without a tray (`if`: a hidden element keeps its room). It, the sleep timer's
-        // button and Lyrics, the extra buttons, show only while the bar has room for them.
-        if !SettingsData.has-tray && root.show-extras: MiniPlayerButton {
-            above: (Theme.bar-h - 36px) / 2 + Theme.s2;
-            clicked => { root.toggle-mini(); }
-        }
-        // Only with its setting on; it grows to the left, so the buttons after it stay put.
-        if SettingsData.sleep-timer && root.show-extras: SleepButton {
-            ink: BarField.text1;
-            quiet: BarField.text2;
-            width: root.sleep-w;
-            text: root.sleep-text;
-            above: (Theme.bar-h - 36px) / 2 + Theme.s2;
+        // The mini player's button, only without a tray, and the sleep timer's, only with its
+        // setting on, each with the 4 px gap after it: these and Lyrics, the extra buttons,
+        // show only while the bar has room for them. Gone, a button takes its room and its
+        // gap with it. Hidden rather than made and dropped (each `if` costs the exe a
+        // component of its own).
+        Rectangle {
+            property <bool> mini: !SettingsData.has-tray && root.show-extras;
+            property <bool> sleep: SettingsData.sleep-timer && root.show-extras;
+            property <length> mini-w: self.mini ? 40px : 0px;
+            width: self.mini-w + (self.sleep ? root.sleep-w + 4px : 0px);
+            MiniPlayerButton {
+                x: 0;
+                visible: parent.mini;
+                above: (Theme.bar-h - 36px) / 2 + Theme.s2;
+                clicked => { root.toggle-mini(); }
+            }
+            // It grows to the left, so the buttons after it stay put.
+            SleepButton {
+                x: parent.mini-w;
+                visible: parent.sleep;
+                ink: BarField.text1;
+                quiet: BarField.text2;
+                width: root.sleep-w;
+                text: root.sleep-text;
+                above: (Theme.bar-h - 36px) / 2 + Theme.s2;
+            }
         }
         // The rest, in a layout of its own, so the sleep timer's room is measured without
         // the sleep timer.
         tail := HorizontalLayout {
             spacing: 4px;
-            // Not there with lyrics off in Settings.
-            if LyricsData.on && root.show-extras: LyricsButton {
-                above: (Theme.bar-h - 36px) / 2 + Theme.s2;
-            }
-            // Not for me and like, 4 px apart; gone, Not for me takes its gap with it.
+            // Lyrics (not there with lyrics off in Settings), Not for me and like, 4 px apart;
+            // gone, Lyrics or Not for me takes its gap with it.
             Rectangle {
-                width: root.show-dislike ? 76px : 36px;
-                Rectangle {
+                property <length> lyrics-w: LyricsData.on && root.show-extras ? 40px : 0px;
+                width: self.lyrics-w + (root.show-dislike ? 76px : 36px);
+                LyricsButton {
                     x: 0;
+                    visible: parent.lyrics-w > 0;
+                    above: (Theme.bar-h - 36px) / 2 + Theme.s2;
+                }
+                Rectangle {
+                    x: parent.lyrics-w;
                     width: 36px;
                     visible: root.show-dislike;
                     NotForMeButton {
