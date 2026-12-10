@@ -49,6 +49,9 @@ thread_local! {
     /// the rows and the song menu share (`song_menu::share`): pointers, not a second list.
     static LIKED_ALL: RefCell<Vec<Rc<Track>>> = const { RefCell::new(Vec::new()) };
     static SONGS_ALL: RefCell<Vec<Rc<Track>>> = const { RefCell::new(Vec::new()) };
+    /// The filter and the sort each tab's list was last shown through, by tab: a list kept
+    /// from before shows again only when they changed since (`reshow`).
+    static SHOWN_WITH: RefCell<[View; 5]> = RefCell::default();
     /// The card tab `LibraryData.cards` holds, and its cards.
     static CARDS: RefCell<Option<Cards>> = const { RefCell::new(None) };
     /// How many cards the grid last said were near with its top in view (`cards_near`).
@@ -115,11 +118,27 @@ struct Cards {
     all: Vec<(CardItem, Option<String>)>,
 }
 
+/// A filter and a sort (`LibraryData.filter`, `order`).
+type View = (slint::SharedString, i32);
+
+/// The filter and the sort on the page now, noted as the ones `tab`'s list shows through.
+fn shown_with(data: &LibraryData, tab: LibraryTab) -> View {
+    let view = (data.get_filter(), data.get_order());
+    SHOWN_WITH.with_borrow_mut(|w| w[tab.index() as usize] = view.clone());
+    view
+}
+
 /// The filter or the sort changed: the tab shown shows its list through them again, from the
-/// list last read (no request).
+/// list last read (no request). A list kept from before that shows through them already is
+/// left as it is: a tab opened again doesn't rebuild its rows.
 fn reshow(ctx: &Rc<Ctx>) {
     let Some(ui) = ctx.window() else { return };
-    let tab = LibraryTab::from_index(ui.global::<LibraryData>().get_tab());
+    let data = ui.global::<LibraryData>();
+    let tab = LibraryTab::from_index(data.get_tab());
+    let now = (data.get_filter(), data.get_order());
+    if SHOWN_WITH.with_borrow(|w| w[tab.index() as usize] == now) {
+        return;
+    }
     if let (Some(cell), Some(all)) = (cell(tab), all_of(tab)) {
         // Not before the tab's first list: that comes from the cache or a refresh.
         if cell.with_borrow(Option::is_some) {
@@ -642,11 +661,8 @@ fn show_songs(ctx: &Rc<Ctx>, ui: &AppWindow, tab: LibraryTab, all: Vec<Rc<Track>
         return;
     };
     let data = ui.global::<LibraryData>();
-    let order = shown_order(
-        all.iter().map(|t| t.display_title()),
-        &data.get_filter(),
-        data.get_order(),
-    );
+    let (filter, order) = shown_with(&data, tab);
+    let order = shown_order(all.iter().map(|t| t.display_title()), &filter, order);
     let tracks: Vec<Rc<Track>> = order.into_iter().map(|i| all[i].clone()).collect();
     all_cell.set(all);
     let Some(tracks) = cell.with(|l| content::refill(&mut l.borrow_mut(), tracks, ctx)) else {
@@ -669,14 +685,12 @@ fn show_cards(
     all: Vec<(CardItem, Option<String>)>,
 ) {
     let data = ui.global::<LibraryData>();
-    let items: Vec<(CardItem, Option<String>)> = shown_order(
-        all.iter().map(|(c, _)| c.title.as_str()),
-        &data.get_filter(),
-        data.get_order(),
-    )
-    .into_iter()
-    .map(|i| all[i].clone())
-    .collect();
+    let (filter, order) = shown_with(&data, tab);
+    let items: Vec<(CardItem, Option<String>)> =
+        shown_order(all.iter().map(|(c, _)| c.title.as_str()), &filter, order)
+            .into_iter()
+            .map(|i| all[i].clone())
+            .collect();
     let existing = CARDS.with(|c| {
         c.borrow()
             .as_ref()
