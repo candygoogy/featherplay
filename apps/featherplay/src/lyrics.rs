@@ -566,7 +566,6 @@ fn fill_with(
                 .into_iter()
                 .map(|line| line.to_string())
                 .collect();
-            data.set_plain(text.as_str().into());
             data.set_plain_lines(ModelRc::from(feed(
                 source.iter().map(|line| line.as_str().into()).collect(),
                 at_once,

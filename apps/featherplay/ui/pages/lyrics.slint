@@ -83,8 +83,7 @@ export global LyricsData {
     in property <[LyricDecoration]> decorations;
     // The line playing, or -1 before the first.
     in property <int> current: -1;
-    // Plain: the whole text, and the same as lines ("" between verses).
-    in property <string> plain;
+    // Plain: the lines ("" between verses).
     in property <[string]> plain-lines;
     // The Translate and Romanize buttons beside ⋯ share their switches with Settings > Lyrics,
     // where the translation language is chosen. These preferences are kept between starts.
