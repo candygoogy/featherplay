@@ -1021,14 +1021,13 @@ component LyricsCreditPart inherits Rectangle {
     }
 }
 
-// The credit under the lines, as `LyricsNote` puts it, with `extra` after it: one wrapping
-// line, or its pieces when some are links (`LyricsData.credit-pieces`), wrapping between them.
+// The credit under the lines, as `LyricsNote` puts it: one wrapping line, or its pieces when
+// some are links (`LyricsData.credit-pieces`), wrapping between them.
 component LyricsCredit inherits VerticalLayout {
     in property <float> reveal: 1;
-    in property <string> extra;
     padding-top: Theme.s5;
     if LyricsData.credit-pieces.length == 0: LyricsNote {
-        text: LyricsData.credit == "" ? root.extra : root.extra == "" ? LyricsData.credit : LyricsData.credit + " · " + root.extra;
+        text: LyricsData.credit;
         reveal: root.reveal;
     }
     if LyricsData.credit-pieces.length > 0: HorizontalLayout {
@@ -1039,10 +1038,6 @@ component LyricsCredit inherits VerticalLayout {
             for piece in LyricsData.credit-pieces: LyricsCreditPart {
                 text: piece.text;
                 url: piece.url;
-                reveal: root.reveal;
-            }
-            if root.extra != "": LyricsCreditPart {
-                text: " · " + root.extra;
                 reveal: root.reveal;
             }
         }
