@@ -546,6 +546,7 @@ export component LyricLine inherits Rectangle {
     init => {
         root.lit = root.level;
         root.dof-set = root.target-dof;
+        root.heavy-set = root.heavy ? 1 : 0;
     }
     // Its changes ease: on screen, and not catching up (`LyricsData.catching-up`).
     property <bool> easing: root.on-screen && !LyricsData.catching-up;
@@ -559,7 +560,13 @@ export component LyricLine inherits Rectangle {
     property <color> quiet: root.lit < 0 ? root.c-past : root.c-next;
     animate quiet { duration: root.easing ? Theme.t-line : 0ms; easing: Curves.ease-out; }
     property <bool> heavy: root.lit == 0 && root.live && !Theme.dark;
-    property <float> heavy-k: root.heavy ? 1 : 0;
+    // Set through `changed`, as `lit` and `dof-set` are: read straight, every line's `heavy` was
+    // marked dirty in a line change's first two frames, and with it the line text's stroke, so
+    // every blurred line was blurred again twice, unchanged (a third of the blurs at 4K,
+    // 2026-12-10).
+    property <float> heavy-set: 0;
+    changed heavy => { root.heavy-set = root.heavy ? 1 : 0; }
+    property <float> heavy-k: root.heavy-set;
     animate heavy-k { duration: root.easing ? Theme.t-line : 0ms; easing: Curves.ease-out; }
     min-height: root.gap ? root.gap-h : lay.min-height;
     preferred-height: root.gap ? root.gap-h : lay.preferred-height;
