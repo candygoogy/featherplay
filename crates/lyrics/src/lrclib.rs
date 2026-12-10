@@ -204,8 +204,11 @@ fn normalise(name: &str) -> String {
 
 /// How a guest artist is introduced, after a space or an opening bracket.
 const FEAT: [&str; 5] = ["feat.", "feat ", "ft.", "ft ", "featuring "];
+/// The same without a bracket: "ft" without its dot is only taken in brackets, as a bare
+/// one is often a real word ("Six Ft Under").
+const BARE_FEAT: [&str; 4] = ["feat.", "feat ", "ft.", "featuring "];
 
-/// `lower` without its "feat." part: bracketed ones ("(feat. X)", "[ft. X]") are cut out first
+/// `lower` without its "feat." part: bracketed ones ("(feat. X)", "[ft X]") are cut out first
 /// (so a title ending in a word like "2000 ft (feat. X)" keeps "2000 ft"), then a bare one
 /// ("feat. X") runs to the end.
 fn without_feat(lower: &str) -> String {
@@ -218,7 +221,7 @@ fn without_feat(lower: &str) -> String {
         let end = s[at..].find(close).map_or(s.len(), |i| at + i + 1);
         s.replace_range(open_at..end, " ");
     }
-    if let Some(at) = FEAT.iter().filter_map(|f| find_word(&s, f)).min() {
+    if let Some(at) = BARE_FEAT.iter().filter_map(|f| find_word(&s, f)).min() {
         s.truncate(at);
     }
     s
@@ -440,10 +443,16 @@ mod tests {
     fn ft_without_dot_should_strip_guest_without_hitting_real_words() {
         assert!(same_title("Stay (ft Justin Bieber)", "Stay"));
         assert!(same_title("Stay [ft Justin Bieber]", "Stay"));
-        assert!(same_title("Stay ft Justin Bieber", "Stay"));
-        assert!(same_artist("Rihanna", "Rihanna ft Jay-Z"));
+        assert!(same_title("Stay ft. Justin Bieber", "Stay"));
+        assert!(same_artist("Rihanna", "Rihanna ft. Jay-Z"));
         assert!(!same_title("Left Alone", "Le"));
         assert!(!same_title("Ft Worth", "Worth"));
+        // Bare, without its dot, "ft" is a word of the title.
+        assert!(!same_title("Six Ft Under", "Six"));
+        assert!(!same_title(
+            "Six Feet Under (2000 Ft Mix)",
+            "Six Feet Under"
+        ));
     }
 
     #[test]
@@ -497,8 +506,8 @@ mod tests {
     }
 
     proptest! {
-        /// Every supported guest marker (including `ft `) strips the guest credit so the
-        /// titled song matches its bare title, both ways.
+        /// Every supported guest marker strips the guest credit so the titled song matches its
+        /// bare title, both ways; `ft ` without its dot only in brackets.
         #[test]
         fn guest_credits_in_title_should_match_the_bare_title(
             base in "[A-Za-z][a-z]{1,6}( [A-Za-z][a-z]{1,6}){0,2}",
@@ -523,7 +532,7 @@ mod tests {
                 .split_whitespace()
                 .skip(1)
                 .any(|w| matches!(w.to_ascii_lowercase().as_str(), "ft" | "feat" | "featuring"));
-            prop_assume!(style < 2 || !base_has_marker_word);
+            prop_assume!(style < 2 || (marker != "ft " && !base_has_marker_word));
             prop_assert!(same_title(&with_guest, &base), "{with_guest:?} vs {base:?}");
             prop_assert!(same_title(&base, &with_guest), "{base:?} vs {with_guest:?}");
         }
