@@ -97,9 +97,10 @@ pub fn open(ctx: &Rc<Ctx>) {
                     let (tracks, heads) = flatten(days);
                     let heads: Vec<SharedString> = heads.into_iter().map(Into::into).collect();
                     data.set_days(ModelRc::new(VecModel::from(heads)));
+                    let tracks = crate::song_menu::share(tracks);
                     if let Some(tracks) = LIST.with_borrow_mut(|l| content::refill(l, tracks, ctx))
                     {
-                        let (mut list, rows) = TrackList::new(tracks, ctx);
+                        let (mut list, rows) = TrackList::new_shared(tracks, ctx);
                         list.from = PlayingFrom::on_page(tr!("History"), Place::History);
                         data.set_tracks(rows);
                         LIST.with_borrow_mut(|l| *l = Some(list));

@@ -10,6 +10,13 @@
 //! cache; a failed refresh keeps the list on screen. Saves and subscriptions made here this
 //! run are laid over each list read (`saves::lay_over_*`), so a change shows before the
 //! service lists it.
+//!
+//! Each tab shows its list through the filter field (a title holding what's typed, in any
+//! case) and the sort (the service's order, or by title A to Z or Z to A): a view over the
+//! list last read (`LIKED_ALL`, `SONGS_ALL`, `Cards::all`), rebuilt as either changes, so
+//! rows and a play from them follow what shows. A refresh, a like or a save keeps both. The
+//! filter starts empty on another tab; the sort stays for every tab. Both reset when the
+//! account or identity changes (`forget`).
 
 use std::cell::{Cell, RefCell};
 use std::io;
@@ -17,6 +24,7 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use featherplay_core::model::{LikeStatus, Track};
+use featherplay_core::text::plain_char;
 use featherplay_store::{LibraryCache, LibraryList, Paths, Settings};
 use featherplay_ytm::{AlbumSummary, ApiError, ArtistSummary, PlaylistSummary};
 
@@ -36,9 +44,11 @@ use crate::ui_bridge::{album_card, artist_card, model, playlist_card};
 thread_local! {
     static LIKED: RefCell<Option<TrackList>> = const { RefCell::new(None) };
     static SONGS: RefCell<Option<TrackList>> = const { RefCell::new(None) };
-    /// Full service lists; filtering and sorting only change the view and never the cache.
-    static LIKED_SOURCE: RefCell<Vec<Track>> = const { RefCell::new(Vec::new()) };
-    static SONGS_SOURCE: RefCell<Vec<Track>> = const { RefCell::new(Vec::new()) };
+    /// Liked's and Songs' whole lists as last read, in the service's order; their rows show
+    /// those the filter keeps, in the sort's order (`show_songs`). The tracks are the copies
+    /// the rows and the song menu share (`song_menu::share`): pointers, not a second list.
+    static LIKED_ALL: RefCell<Vec<Rc<Track>>> = const { RefCell::new(Vec::new()) };
+    static SONGS_ALL: RefCell<Vec<Rc<Track>>> = const { RefCell::new(Vec::new()) };
     /// The card tab `LibraryData.cards` holds, and its cards.
     static CARDS: RefCell<Option<Cards>> = const { RefCell::new(None) };
     /// How many cards the grid last said were near with its top in view (`cards_near`).
@@ -54,16 +64,15 @@ pub fn init(ctx: &Rc<Ctx>) {
     let Some(ui) = ctx.window() else { return };
     let data = ui.global::<LibraryData>();
     let c = ctx.clone();
-    data.on_filter_changed(move || refresh_filter(&c));
+    data.on_filter_changed(move || reshow(&c));
     let c = ctx.clone();
-    data.on_order_changed(move || refresh_filter(&c));
-    let c = ctx.clone();
-    ui.global::<ChoiceMenu>().on_library_sort_picked(move |order| {
-        if let Some(ui) = c.window() {
-            ui.global::<LibraryData>().set_order(order);
-            refresh_filter(&c);
-        }
-    });
+    ui.global::<ChoiceMenu>()
+        .on_library_sort_picked(move |order| {
+            if let Some(ui) = c.window() {
+                ui.global::<LibraryData>().set_order(order);
+                reshow(&c);
+            }
+        });
     let c = ctx.clone();
     data.on_play(move |i| with_shown(&c, |l| l.play(&c, i.max(0) as usize, false)));
     let c = ctx.clone();
@@ -101,72 +110,68 @@ struct Cards {
     tab: LibraryTab,
     near: NearCards,
     shown: Option<(usize, usize)>,
-    /// Unfiltered service order, so changing the query or sort can be applied without a
-    /// network request or changing the account's stored library order.
-    source: Vec<(CardItem, Option<String>)>,
+    /// The tab's whole list as last read, in the service's order, each card with its cover's
+    /// URL; the grid shows those the filter keeps, in the sort's order (`show_cards`).
+    all: Vec<(CardItem, Option<String>)>,
 }
 
-/// Rebuilds the visible card model after its query or order changes.
-fn refresh_filter(ctx: &Rc<Ctx>) {
+/// The filter or the sort changed: the tab shown shows its list through them again, from the
+/// list last read (no request).
+fn reshow(ctx: &Rc<Ctx>) {
     let Some(ui) = ctx.window() else { return };
-    let data = ui.global::<LibraryData>();
-    match LibraryTab::from_index(data.get_tab()) {
-        LibraryTab::Liked => {
-            let tracks = LIKED_SOURCE.with_borrow(|tracks| tracks.clone());
-            show_songs(ctx, &ui, LibraryTab::Liked, tracks);
-            return;
+    let tab = LibraryTab::from_index(ui.global::<LibraryData>().get_tab());
+    if let (Some(cell), Some(all)) = (cell(tab), all_of(tab)) {
+        // Not before the tab's first list: that comes from the cache or a refresh.
+        if cell.with_borrow(Option::is_some) {
+            show_songs(ctx, &ui, tab, all.take());
         }
-        LibraryTab::Songs => {
-            let tracks = SONGS_SOURCE.with_borrow(|tracks| tracks.clone());
-            show_songs(ctx, &ui, LibraryTab::Songs, tracks);
-            return;
-        }
-        _ => {}
+        return;
     }
-    let source = CARDS.with_borrow(|cards| {
-        cards
-            .as_ref()
-            .map(|cards| (cards.tab, cards.source.clone()))
+    let cards = CARDS.with_borrow_mut(|c| {
+        c.as_mut()
+            .filter(|c| c.tab == tab)
+            .map(|c| std::mem::take(&mut c.all))
     });
-    if let Some((tab, items)) = source {
+    if let Some(items) = cards {
         show_cards(ctx, &ui, tab, items);
     }
 }
 
-/// The query matches a track title only. The sort changes only the displayed
-/// order, so playing from the filtered list follows what the user sees.
-fn visible_tracks(mut tracks: Vec<Track>, query: &str, order: i32) -> Vec<Track> {
-    let query = query.trim().to_lowercase();
-    if !query.is_empty() {
-        tracks.retain(|track| track.display_title().to_lowercase().contains(&query));
-    }
-    if order == 1 || order == 2 {
-        tracks.sort_by_cached_key(|track| track.display_title().to_lowercase());
-        if order == 2 {
-            tracks.reverse();
-        }
-    }
-    tracks
-}
-
-/// The query matches only a card's title. `order` is 0 service order,
-/// 1 title A-Z, or 2 title Z-A.
-fn visible_cards(
-    mut items: Vec<(CardItem, Option<String>)>,
+/// The items of a list that show, as indices into it: those whose title holds `query` (in any
+/// case, its ends trimmed), in the list's order (`order` 0) or by title, A to Z (1) or Z to A
+/// (2), titles alike keeping the list's order. Titles are read as they show (`text::plain`).
+/// No track or card is copied, and no title: a few thousand songs filter as they're typed.
+fn shown_order<S: AsRef<str>>(
+    titles: impl Iterator<Item = S>,
     query: &str,
     order: i32,
-) -> Vec<(CardItem, Option<String>)> {
-    let query = query.trim().to_lowercase();
-    if !query.is_empty() {
-        items.retain(|(item, _)| item.title.to_lowercase().contains(&query));
+) -> Vec<usize> {
+    let query: Vec<char> = folded(query.trim()).collect();
+    let mut kept: Vec<(usize, S)> = titles
+        .enumerate()
+        .filter(|(_, title)| holds(title.as_ref(), &query))
+        .collect();
+    let by_title = |a: &S, b: &S| folded(a.as_ref()).cmp(folded(b.as_ref()));
+    match order {
+        1 => kept.sort_by(|(_, a), (_, b)| by_title(a, b)),
+        2 => kept.sort_by(|(_, a), (_, b)| by_title(b, a)),
+        _ => {}
     }
-    if order == 1 || order == 2 {
-        items.sort_by_cached_key(|(item, _)| item.title.to_lowercase());
-        if order == 2 {
-            items.reverse();
-        }
-    }
-    items
+    kept.into_iter().map(|(i, _)| i).collect()
+}
+
+/// `s` as compared: as it shows, in lowercase.
+fn folded(s: &str) -> impl Iterator<Item = char> + '_ {
+    s.chars().map(plain_char).flat_map(char::to_lowercase)
+}
+
+/// Whether `title` holds `query` (`folded`).
+fn holds(title: &str, query: &[char]) -> bool {
+    query.is_empty()
+        || title.char_indices().any(|(at, _)| {
+            let mut rest = folded(&title[at..]);
+            query.iter().all(|q| rest.next() == Some(*q))
+        })
 }
 
 /// The grid's cards `first` to `last` are within a screen of the view: their covers come,
@@ -214,6 +219,18 @@ fn cell(tab: LibraryTab) -> Option<&'static ListCell> {
         _ => None,
     }
 }
+
+/// The whole list of `tab`, Liked's or Songs' (`LIKED_ALL`).
+fn all_of(tab: LibraryTab) -> Option<&'static AllCell> {
+    match tab {
+        LibraryTab::Liked => Some(&LIKED_ALL),
+        LibraryTab::Songs => Some(&SONGS_ALL),
+        _ => None,
+    }
+}
+
+/// A song list's whole list, as last read.
+type AllCell = std::thread::LocalKey<RefCell<Vec<Rc<Track>>>>;
 
 /// The song list the page shows (`LibraryData.liked`), if it shows one.
 fn shown_cell(ctx: &Ctx) -> Option<&'static ListCell> {
@@ -280,15 +297,19 @@ pub fn set_liked(rows: &slint::ModelRc<crate::ui::TrackRow>, id: &str, liked: bo
     if !done {
         content::set_liked(rows, id, liked);
     }
-    let status = if liked {
+    // The whole lists too, so a filter or sort after it shows the heart as it is now: the
+    // song's copy there is replaced (the rows keep theirs, whose heart they set above).
+    let like = if liked {
         LikeStatus::Like
     } else {
         LikeStatus::Indifferent
     };
-    for source in [&LIKED_SOURCE, &SONGS_SOURCE] {
-        source.with_borrow_mut(|tracks| {
-            if let Some(track) = tracks.iter_mut().find(|track| track.id.0 == id) {
-                track.like = status;
+    for all in [&LIKED_ALL, &SONGS_ALL] {
+        all.with(|all| {
+            if let Ok(mut all) = all.try_borrow_mut() {
+                for t in all.iter_mut().filter(|t| t.id.0 == id && t.like != like) {
+                    Rc::make_mut(t).like = like;
+                }
             }
         });
     }
@@ -310,8 +331,14 @@ fn showing(tab: LibraryTab) -> bool {
 pub fn open(ctx: &Rc<Ctx>, tab: LibraryTab) {
     let Some(ui) = ctx.window() else { return };
     let data = ui.global::<LibraryData>();
+    // The filter names the tab's things: another tab starts without it.
+    if data.get_tab() != tab.index() {
+        data.set_filter("".into());
+    }
     data.set_tab(tab.index());
     data.set_error("".into());
+    // A list kept from before shows through the filter and sort as they are now.
+    reshow(ctx);
     // Another grid tab's cards go; the song lists' rows stay for when they're shown again,
     // but their decoded row covers are let go while another tab is active.
     release_covers();
@@ -342,13 +369,15 @@ pub fn forget(ctx: &Ctx) {
     GENERATION.with(|g| g.set(g.get() + 1));
     LIKED.with(|l| *l.borrow_mut() = None);
     SONGS.with(|l| *l.borrow_mut() = None);
-    LIKED_SOURCE.with(|l| l.borrow_mut().clear());
-    SONGS_SOURCE.with(|l| l.borrow_mut().clear());
+    LIKED_ALL.take();
+    SONGS_ALL.take();
     CARDS.with(|c| *c.borrow_mut() = None);
     if let Some(ui) = ctx.window() {
         let data = ui.global::<LibraryData>();
         data.set_liked(Default::default());
         data.set_cards(Default::default());
+        data.set_filter("".into());
+        data.set_order(0);
     }
 }
 
@@ -579,8 +608,12 @@ fn show(ctx: &Rc<Ctx>, ui: &AppWindow, tab: LibraryTab, lists: Lists) {
         _ => {}
     }
     match lists {
-        Lists::Liked(tracks) => show_songs(ctx, ui, LibraryTab::Liked, tracks),
-        Lists::Songs(tracks) => show_songs(ctx, ui, LibraryTab::Songs, tracks),
+        Lists::Liked(tracks) => {
+            show_songs(ctx, ui, LibraryTab::Liked, crate::song_menu::share(tracks));
+        }
+        Lists::Songs(tracks) => {
+            show_songs(ctx, ui, LibraryTab::Songs, crate::song_menu::share(tracks));
+        }
         Lists::Playlists(mut list) => cards({
             sidebar::with_made(&mut list);
             list.into_iter()
@@ -602,42 +635,48 @@ fn show(ctx: &Rc<Ctx>, ui: &AppWindow, tab: LibraryTab, lists: Lists) {
     }
 }
 
-/// The first list builds the rows; later ones update them in place.
-fn show_songs(ctx: &Rc<Ctx>, ui: &AppWindow, tab: LibraryTab, tracks: Vec<Track>) {
-    let cell = match tab {
-        LibraryTab::Liked => &LIKED,
-        LibraryTab::Songs => &SONGS,
-        _ => return,
+/// `tab`'s whole list (`all`, kept for the filter and sort) shows those the filter keeps, in
+/// the sort's order. The first list builds the rows; later ones update them in place.
+fn show_songs(ctx: &Rc<Ctx>, ui: &AppWindow, tab: LibraryTab, all: Vec<Rc<Track>>) {
+    let (Some(cell), Some(all_cell)) = (cell(tab), all_of(tab)) else {
+        return;
     };
-    match tab {
-        LibraryTab::Liked => LIKED_SOURCE.with_borrow_mut(|stored| *stored = tracks.clone()),
-        LibraryTab::Songs => SONGS_SOURCE.with_borrow_mut(|stored| *stored = tracks.clone()),
-        _ => unreachable!(),
-    }
     let data = ui.global::<LibraryData>();
-    let tracks = visible_tracks(tracks, &data.get_filter(), data.get_order());
+    let order = shown_order(
+        all.iter().map(|t| t.display_title()),
+        &data.get_filter(),
+        data.get_order(),
+    );
+    let tracks: Vec<Rc<Track>> = order.into_iter().map(|i| all[i].clone()).collect();
+    all_cell.set(all);
     let Some(tracks) = cell.with(|l| content::refill(&mut l.borrow_mut(), tracks, ctx)) else {
         return;
     };
-    let (list, model) = TrackList::new(tracks, ctx);
+    let (list, model) = TrackList::new_shared(tracks, ctx);
     list.hint_first(ctx);
     cell.with(|l| *l.borrow_mut() = Some(list));
-    ui.global::<LibraryData>().set_liked(model);
+    data.set_liked(model);
 }
 
-/// Cards for a grid tab: a new model for a new tab, else the rows updated in place. A card
-/// still in the list keeps its loaded cover. Covers come as the grid says its cards are near
-/// (`cards_near`): a library of hundreds of albums decoded every one as it arrived, and kept
-/// them all.
+/// Cards for a grid tab, from its whole list (`all`, kept for the filter and sort): a new
+/// model for a new tab, else the rows updated in place. A card still in the list keeps its
+/// loaded cover. Covers come as the grid says its cards are near (`cards_near`): a library
+/// of hundreds of albums decoded every one as it arrived, and kept them all.
 fn show_cards(
     ctx: &Rc<Ctx>,
     ui: &AppWindow,
     tab: LibraryTab,
-    items: Vec<(CardItem, Option<String>)>,
+    all: Vec<(CardItem, Option<String>)>,
 ) {
-    let source = items;
     let data = ui.global::<LibraryData>();
-    let items = visible_cards(source.clone(), &data.get_filter(), data.get_order());
+    let items: Vec<(CardItem, Option<String>)> = shown_order(
+        all.iter().map(|(c, _)| c.title.as_str()),
+        &data.get_filter(),
+        data.get_order(),
+    )
+    .into_iter()
+    .map(|i| all[i].clone())
+    .collect();
     let existing = CARDS.with(|c| {
         c.borrow()
             .as_ref()
@@ -658,10 +697,10 @@ fn show_cards(
                 tab,
                 near,
                 shown: None,
-                source,
+                all,
             })
         });
-        ui.global::<LibraryData>().set_cards(model);
+        data.set_cards(model);
         return;
     };
     let loaded: std::collections::HashMap<slint::SharedString, slint::Image> = rows
@@ -689,7 +728,7 @@ fn show_cards(
     }
     CARDS.with_borrow_mut(|c| {
         let Some(c) = c.as_mut() else { return };
-        c.source = source;
+        c.all = all;
         c.near.renew(urls);
         // The grid says again only if its range moved: the cards near it now come at once.
         ask_near(ctx, c);
@@ -735,6 +774,38 @@ mod tests {
     use super::*;
     use crate::ui::TrackRow;
     use slint::VecModel;
+
+    fn shown(titles: &[&str], query: &str, order: i32) -> Vec<usize> {
+        shown_order(titles.iter(), query, order)
+    }
+
+    #[test]
+    fn the_filter_keeps_titles_holding_the_query_in_any_case() {
+        let titles = [
+            "Around the World",
+            "Digital Love",
+            "One More Time",
+            "AROUND",
+        ];
+        assert_eq!(shown(&titles, "", 0), [0, 1, 2, 3]);
+        assert_eq!(shown(&titles, "  around ", 0), [0, 3]);
+        assert_eq!(shown(&titles, "e T", 0), [2]);
+        assert!(shown(&titles, "aerodynamic", 0).is_empty());
+        // As the titles show: styled maths letters as plain ones, and non-ASCII case.
+        assert_eq!(shown(&["𝙡𝙪𝙪", "Ébène", "x"], "LUU", 0), [0]);
+        assert_eq!(shown(&["𝙡𝙪𝙪", "Ébène", "x"], "éB", 0), [1]);
+    }
+
+    #[test]
+    fn the_sort_orders_by_title_and_keeps_the_list_order_for_ties() {
+        let titles = ["b", "A", "c", "a", "B"];
+        assert_eq!(shown(&titles, "", 1), [1, 3, 0, 4, 2]);
+        assert_eq!(shown(&titles, "", 2), [2, 0, 4, 1, 3]);
+        // Filtered, then sorted.
+        assert_eq!(shown(&titles, "b", 2), [0, 4]);
+        // Anything else is the list's order.
+        assert_eq!(shown(&titles, "", 7), [0, 1, 2, 3, 4]);
+    }
 
     #[test]
     fn a_like_while_a_song_list_is_borrowed_updates_the_rows_shown() {

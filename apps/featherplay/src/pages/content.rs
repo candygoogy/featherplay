@@ -151,7 +151,12 @@ impl TrackList {
     /// Builds the rows (numbered from 1), marks the playing one and lets the song menu
     /// find the tracks. Returns the model to hand to Slint.
     pub fn new(tracks: Vec<Track>, ctx: &Ctx) -> (TrackList, ModelRc<TrackRow>) {
-        let tracks = song_menu::share(tracks);
+        TrackList::new_shared(song_menu::share(tracks), ctx)
+    }
+
+    /// `new` for tracks shared already (`song_menu::share`): Library's filtered view of its
+    /// lists holds the same copies.
+    pub fn new_shared(tracks: Vec<Rc<Track>>, ctx: &Ctx) -> (TrackList, ModelRc<TrackRow>) {
         let asked = vec![false; tracks.len()];
         let rows = Rc::new(ListRows::new(tracks));
         let model = ModelRc::from(rows.clone());
@@ -188,9 +193,8 @@ impl TrackList {
     ///
     /// Returns the rows to load a cover for now (`need_cover`): a row Slint has already made
     /// asks only once (`init`), so a new song in its place (the newest at History's top)
-    /// would otherwise stay without one.
-    pub fn replace(&mut self, tracks: Vec<Track>, state: Option<&PlayerState>) -> Vec<usize> {
-        let tracks = song_menu::share(tracks);
+    /// would otherwise stay without one. The tracks are shared already (`song_menu::share`).
+    pub fn replace(&mut self, tracks: Vec<Rc<Track>>, state: Option<&PlayerState>) -> Vec<usize> {
         // Only the rows asked for can have one.
         let mut by_id: HashMap<&str, Image> = HashMap::new();
         let old = self.rows.tracks().clone();
@@ -644,7 +648,11 @@ pub fn set_liked_with_list(
 
 /// Shows `tracks` in the list `slot` holds, in place (`TrackList::replace`), asking for the
 /// covers that leaves out; with no list there yet, hands `tracks` back to make one.
-pub fn refill(slot: &mut Option<TrackList>, tracks: Vec<Track>, ctx: &Ctx) -> Option<Vec<Track>> {
+pub fn refill(
+    slot: &mut Option<TrackList>,
+    tracks: Vec<Rc<Track>>,
+    ctx: &Ctx,
+) -> Option<Vec<Rc<Track>>> {
     let Some(list) = slot.as_mut() else {
         return Some(tracks);
     };
@@ -1017,7 +1025,11 @@ mod tests {
         // A new song at the top: the others move down a row. The top row, made already,
         // asks for the new song's cover; the row added under them asks when it's made.
         let ask = list.replace(
-            vec![track("c", &[], 1), track("a", &[], 1), track("b", &[], 1)],
+            song_menu::share(vec![
+                track("c", &[], 1),
+                track("a", &[], 1),
+                track("b", &[], 1),
+            ]),
             None,
         );
         assert_eq!(ask, [0]);
@@ -1033,7 +1045,10 @@ mod tests {
         assert_eq!(list.asked, [false, true, true]);
 
         // Fewer songs: the extra rows go.
-        assert!(list.replace(vec![track("a", &[], 1)], None).is_empty());
+        assert!(
+            list.replace(song_menu::share(vec![track("a", &[], 1)]), None)
+                .is_empty()
+        );
         assert_eq!(model.row_count(), 1);
         assert_eq!(size(0).width, 2);
     }

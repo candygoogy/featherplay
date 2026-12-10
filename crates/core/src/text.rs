@@ -54,6 +54,11 @@ pub fn plain(s: &str) -> Cow<'_, str> {
     Cow::Owned(out)
 }
 
+/// One character as `plain` shows it: a styled maths letter or digit as the plain one.
+pub fn plain_char(c: char) -> char {
+    fold(c).unwrap_or(c)
+}
+
 fn fold(c: char) -> Option<char> {
     let u = u32::from(c);
     let ascii = |base: u8, i: u32| u8::try_from(i).ok().map(|i| char::from(base + i));
