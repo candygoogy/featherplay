@@ -877,14 +877,16 @@ fn sync(ctx: &Rc<Ctx>, mini: &Mini, main: &AppWindow) {
     let (from, to) = (main.global::<Player>(), mini.ui.global::<Player>());
     popup::sync_player(&from, &to);
 
+    // Compared as it comes: a copy only when the cover changed, not on every player event.
     let url = if from.get_has_track() {
-        from.get_cover_url().to_string()
+        from.get_cover_url()
     } else {
-        String::new()
+        SharedString::new()
     };
-    if *mini.cover_url.borrow() == url {
+    if mini.cover_url.borrow().as_str() == url.as_str() {
         return;
     }
+    let url = url.to_string();
     mini.cover_url.replace(url.clone());
     if url.is_empty() {
         mini.ui.global::<MiniData>().set_cover(Default::default());
