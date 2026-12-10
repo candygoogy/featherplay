@@ -3829,8 +3829,8 @@ msgstr "[Soft glow on sung words and blurred background lines]"
 msgid "The line being sung, over other apps"
 msgstr "[The line being sung, over other apps]"
 
-#: ui/lyrics_menu.slint:479 ui/pages/lyrics.slint:1138
-#: ui/lyrics_menu.slint:479 ui/pages/lyrics.slint:1138
+#: ui/lyrics_menu.slint:479 ui/pages/lyrics.slint:1145
+#: ui/lyrics_menu.slint:479 ui/pages/lyrics.slint:1145
 msgid "Choose other lyrics…"
 msgstr "[Choose other lyrics…]"
 
@@ -3910,8 +3910,8 @@ msgstr "[Synced unavailable]"
 msgid "Not synced"
 msgstr "[Not synced]"
 
-#: ui/mini_player.slint:152 ui/pages/lyrics.slint:668
-#: ui/mini_player.slint:152 ui/pages/lyrics.slint:668
+#: ui/mini_player.slint:152 ui/pages/lyrics.slint:675
+#: ui/mini_player.slint:152 ui/pages/lyrics.slint:675
 msgid "Instrumental"
 msgstr "[Instrumental]"
 
@@ -4515,19 +4515,19 @@ msgstr "[Searched LRCLIB and YouTube Music.]"
 msgid "Searched YouTube Music. LRCLIB is off in Settings."
 msgstr "[Searched YouTube Music. LRCLIB is off in Settings.]"
 
-#: ui/pages/lyrics.slint:629
+#: ui/pages/lyrics.slint:636
 msgid "Plays from this line"
 msgstr "[Plays from this line]"
 
-#: ui/pages/lyrics.slint:1143 ui/pages/lyrics.slint:1160
+#: ui/pages/lyrics.slint:1150 ui/pages/lyrics.slint:1167
 msgid "Use the automatic match"
 msgstr "[Use the automatic match]"
 
-#: ui/pages/lyrics.slint:1170
+#: ui/pages/lyrics.slint:1177
 msgid "Search LRCLIB yourself"
 msgstr "[Search LRCLIB yourself]"
 
-#: ui/pages/lyrics.slint:1637 ui/pages/lyrics.slint:1657
+#: ui/pages/lyrics.slint:1644 ui/pages/lyrics.slint:1664
 msgid "Next: {}"
 msgstr "[Next: {}]"
 

@@ -3829,8 +3829,8 @@ msgstr ""
 msgid "The line being sung, over other apps"
 msgstr ""
 
-#: ui/lyrics_menu.slint:479 ui/pages/lyrics.slint:1138
-#: ui/lyrics_menu.slint:479 ui/pages/lyrics.slint:1138
+#: ui/lyrics_menu.slint:479 ui/pages/lyrics.slint:1145
+#: ui/lyrics_menu.slint:479 ui/pages/lyrics.slint:1145
 msgid "Choose other lyrics…"
 msgstr ""
 
@@ -3910,8 +3910,8 @@ msgstr ""
 msgid "Not synced"
 msgstr ""
 
-#: ui/mini_player.slint:152 ui/pages/lyrics.slint:668
-#: ui/mini_player.slint:152 ui/pages/lyrics.slint:668
+#: ui/mini_player.slint:152 ui/pages/lyrics.slint:675
+#: ui/mini_player.slint:152 ui/pages/lyrics.slint:675
 msgid "Instrumental"
 msgstr ""
 
@@ -4515,19 +4515,19 @@ msgstr ""
 msgid "Searched YouTube Music. LRCLIB is off in Settings."
 msgstr ""
 
-#: ui/pages/lyrics.slint:629
+#: ui/pages/lyrics.slint:636
 msgid "Plays from this line"
 msgstr ""
 
-#: ui/pages/lyrics.slint:1143 ui/pages/lyrics.slint:1160
+#: ui/pages/lyrics.slint:1150 ui/pages/lyrics.slint:1167
 msgid "Use the automatic match"
 msgstr ""
 
-#: ui/pages/lyrics.slint:1170
+#: ui/pages/lyrics.slint:1177
 msgid "Search LRCLIB yourself"
 msgstr ""
 
-#: ui/pages/lyrics.slint:1637 ui/pages/lyrics.slint:1657
+#: ui/pages/lyrics.slint:1644 ui/pages/lyrics.slint:1664
 msgid "Next: {}"
 msgstr ""
 
