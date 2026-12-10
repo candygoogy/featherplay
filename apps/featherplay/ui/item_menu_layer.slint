@@ -115,12 +115,15 @@ export component ItemMenuLayer inherits Rectangle {
             width: parent.width - self.x - Theme.s4;
             height: root.head-h;
             alignment: center;
-            spacing: 1px;
+            // No line, no gap: the title alone in the middle. Not an `if`: each is code of its own.
+            spacing: ItemMenu.item.subtitle != "" ? 1px : 0px;
             Body {
                 text: ItemMenu.item.title;
                 font-weight: 600;
             }
-            if ItemMenu.item.subtitle != "": Body {
+            Body {
+                visible: ItemMenu.item.subtitle != "";
+                height: ItemMenu.item.subtitle != "" ? self.preferred-height : 0px;
                 text: ItemMenu.item.subtitle;
                 font-size: Theme.t-meta;
                 color: Theme.text2;
