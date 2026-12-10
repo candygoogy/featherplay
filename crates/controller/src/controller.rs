@@ -510,9 +510,12 @@ impl Controller {
         head.position
     }
 
+    /// `first`, then the inputs its effects give, in order. The queue is only allocated when
+    /// an effect gives one: a tick (4 a second while playing) usually gives none.
     fn feed(&mut self, first: Input) {
-        let mut inputs = VecDeque::from([first]);
-        while let Some(input) = inputs.pop_front() {
+        let mut inputs = VecDeque::new();
+        let mut next = Some(first);
+        while let Some(input) = next.take().or_else(|| inputs.pop_front()) {
             let input = if self.settings.prefer_song_versions {
                 let now = SystemTime::now();
                 song_versions::with_song_versions(
