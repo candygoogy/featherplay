@@ -228,9 +228,18 @@ tab of `SideTabs` and in Now playing's full lyrics view.
   back when it closes. With nothing to show, the tab keeps its place and shows an empty state
   (`NoLyrics`: the microphone's tile, what happened, where featherplay looked, and Try again
   after a failure).
-- Nothing is looked up until a lyrics view is on screen; the desktop lyrics' strip counts as
-  one (`LyricsData.desktop`), whatever the window shows. With Settings' "Show lyrics" off
+- Nothing is looked up until a lyrics view is on screen; the desktop lyrics' strip
+  (`LyricsData.desktop`) and the mini player expanded to its lyrics (`LyricsData.mini`) count
+  as one, whatever the window shows (`LyricsWatch.live`). Translations, romanizations and the
+  words' clock run only for the views that show them: the main window's and the mini player's,
+  not the strip (`LyricsData.decorations-on-screen`). With Settings' "Show lyrics" off
   (`LyricsData.on`), the toggles and the tab are gone and nothing is looked up at all.
+- Lines that aren't timed by the word say so in one status ("Timed by line", "Not synced",
+  "Synced unavailable": `LyricsData.status-label`): in the full view's header, left of the
+  tools, and in the side card's top row (`LyricsCardStatus`). Both keep its room from the
+  moment it may come (`may-have-status`), so its late arrival moves nothing. Where the header
+  has no room for it (a narrow stage, or "Playing from" taking the room), plain lyrics say it
+  in a line above their first (`LyricsView.header-status`).
 - The lines follow the song only while a view is on screen: minimised or in the tray they
   stop. With the window back on screen, they catch up to the line playing at once, with no
   glide or fade from the line left behind, for a second (`LyricsData.catching-up`, set and
