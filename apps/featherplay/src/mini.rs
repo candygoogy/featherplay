@@ -371,10 +371,7 @@ pub fn progress_changed(progress: i32) {
         if let Some(mini) = m
             && mini.ui.global::<MiniData>().get_lyrics_open()
         {
-            let lyrics = mini.ui.global::<LyricsData>();
-            if lyrics.get_progress() != progress {
-                lyrics.set_progress(progress);
-            }
+            mini.ui.global::<LyricsData>().set_progress(progress);
         }
     });
 }
@@ -566,7 +563,8 @@ fn apply_lyrics_open(ctx: &Rc<Ctx>, mini: &Mini, open: bool) {
 }
 
 /// Clears all mirrored lyrics models and transient state so compact or closed mini players
-/// hold zero models and trigger no work.
+/// hold zero models and trigger no work. A property set to the value it holds notifies
+/// nothing (Slint compares), so only the models are checked: an empty one stays as it is.
 fn clear_lyrics(data: &LyricsData) {
     if data.get_lines().row_count() > 0 {
         data.set_lines(ModelRc::default());
@@ -580,155 +578,68 @@ fn clear_lyrics(data: &LyricsData) {
     if data.get_plain_lines().row_count() > 0 {
         data.set_plain_lines(ModelRc::default());
     }
-    if data.get_current() != -1 {
-        data.set_current(-1);
-    }
-    if data.get_progress() != 0 {
-        data.set_progress(0);
-    }
-    if data.get_instrumental() {
-        data.set_instrumental(false);
-    }
-    if data.get_instrumental_gap() {
-        data.set_instrumental_gap(false);
-    }
-    if data.get_instrumental_line() != -2 {
-        data.set_instrumental_line(-2);
-    }
-    if !data.get_next_peek().is_empty() {
-        data.set_next_peek(SharedString::new());
-    }
-    if data.get_next_peek_index() != -1 {
-        data.set_next_peek_index(-1);
-    }
+    clear_timing(data);
+}
+
+/// The synced lines' clock and instrumental break, as with no synced lines.
+fn clear_timing(data: &LyricsData) {
+    data.set_current(-1);
+    data.set_progress(0);
+    data.set_instrumental(false);
+    data.set_instrumental_gap(false);
+    data.set_instrumental_line(-2);
+    data.set_next_peek(SharedString::new());
+    data.set_next_peek_index(-1);
 }
 
 /// Pushes the main window's lyrics state, shared models and Settings > Lyrics parity flags
-/// into the open expanded mini player's own `LyricsData` global.
+/// into the open expanded mini player's own `LyricsData` global. Each set notifies only on a
+/// change (Slint compares the values; a model by identity).
 fn sync_lyrics(mini: &Mini, main: &AppWindow) {
     let player = main.global::<Player>();
     let lyrics = main.global::<LyricsData>();
     let data = mini.ui.global::<LyricsData>();
 
-    let has_track = player.get_has_track();
-    let state = if has_track {
+    let state = if player.get_has_track() {
         lyrics.get_state()
     } else {
         LyricsState::Idle
     };
-
-    if data.get_state() != state {
-        data.set_state(state);
-    }
-    let picked = lyrics.get_picked();
-    if data.get_picked() != picked {
-        data.set_picked(picked);
-    }
-    let unavailable = lyrics.get_unavailable();
-    if data.get_unavailable() != unavailable {
-        data.set_unavailable(unavailable);
-    }
-    let lrclib = lyrics.get_lrclib();
-    if data.get_lrclib() != lrclib {
-        data.set_lrclib(lrclib);
-    }
-    let word_timed = lyrics.get_word_timed();
-    if data.get_word_timed() != word_timed {
-        data.set_word_timed(word_timed);
-    }
-    let words_pending = lyrics.get_words_pending();
-    if data.get_words_pending() != words_pending {
-        data.set_words_pending(words_pending);
-    }
+    data.set_state(state);
+    data.set_picked(lyrics.get_picked());
+    data.set_unavailable(lyrics.get_unavailable());
+    data.set_lrclib(lyrics.get_lrclib());
+    data.set_word_timed(lyrics.get_word_timed());
+    data.set_words_pending(lyrics.get_words_pending());
 
     // Mirror Settings > Lyrics parity flags.
-    let translation_on = lyrics.get_translation_on();
-    if data.get_translation_on() != translation_on {
-        data.set_translation_on(translation_on);
-    }
-    let romanization_on = lyrics.get_romanization_on();
-    if data.get_romanization_on() != romanization_on {
-        data.set_romanization_on(romanization_on);
-    }
-    let has_non_latin = lyrics.get_has_non_latin();
-    if data.get_has_non_latin() != has_non_latin {
-        data.set_has_non_latin(has_non_latin);
-    }
-    let has_translation = lyrics.get_has_translation();
-    if data.get_has_translation() != has_translation {
-        data.set_has_translation(has_translation);
-    }
-    let has_romanization = lyrics.get_has_romanization();
-    if data.get_has_romanization() != has_romanization {
-        data.set_has_romanization(has_romanization);
-    }
-    let translation_loading = lyrics.get_translation_loading();
-    if data.get_translation_loading() != translation_loading {
-        data.set_translation_loading(translation_loading);
-    }
-    let romanization_loading = lyrics.get_romanization_loading();
-    if data.get_romanization_loading() != romanization_loading {
-        data.set_romanization_loading(romanization_loading);
-    }
-    let effects = lyrics.get_effects();
-    if data.get_effects() != effects {
-        data.set_effects(effects);
-    }
-    let synced_unavailable = lyrics.get_synced_unavailable();
-    if data.get_synced_unavailable() != synced_unavailable {
-        data.set_synced_unavailable(synced_unavailable);
-    }
+    data.set_translation_on(lyrics.get_translation_on());
+    data.set_romanization_on(lyrics.get_romanization_on());
+    data.set_has_non_latin(lyrics.get_has_non_latin());
+    data.set_has_translation(lyrics.get_has_translation());
+    data.set_has_romanization(lyrics.get_has_romanization());
+    data.set_translation_loading(lyrics.get_translation_loading());
+    data.set_romanization_loading(lyrics.get_romanization_loading());
+    data.set_effects(lyrics.get_effects());
+    data.set_synced_unavailable(lyrics.get_synced_unavailable());
 
     match state {
         LyricsState::Synced => {
             // Update `track-gen` before `lines` so `SyncedLines`'s `changed lines` sees it.
-            let track_gen = lyrics.get_track_gen();
-            if data.get_track_gen() != track_gen {
-                data.set_track_gen(track_gen);
-            }
-            let lines_model = lyrics.get_lines();
-            if data.get_lines() != lines_model {
-                data.set_lines(lines_model);
-            }
-            let words_model = lyrics.get_word_lines();
-            if data.get_word_lines() != words_model {
-                data.set_word_lines(words_model);
-            }
-            let dec_model = lyrics.get_decorations();
-            if data.get_decorations() != dec_model {
-                data.set_decorations(dec_model);
-            }
+            data.set_track_gen(lyrics.get_track_gen());
+            data.set_lines(lyrics.get_lines());
+            data.set_word_lines(lyrics.get_word_lines());
+            data.set_decorations(lyrics.get_decorations());
             if data.get_plain_lines().row_count() > 0 {
                 data.set_plain_lines(ModelRc::default());
             }
-            let current = lyrics.get_current();
-            if data.get_current() != current {
-                data.set_current(current);
-            }
-            let progress = lyrics.get_progress();
-            if data.get_progress() != progress {
-                data.set_progress(progress);
-            }
-            let inst_line = lyrics.get_instrumental_line();
-            if data.get_instrumental_line() != inst_line {
-                data.set_instrumental_line(inst_line);
-            }
-            let inst_gap = lyrics.get_instrumental_gap();
-            if data.get_instrumental_gap() != inst_gap {
-                data.set_instrumental_gap(inst_gap);
-            }
-            let inst = lyrics.get_instrumental();
-            if data.get_instrumental() != inst {
-                data.set_instrumental(inst);
-            }
-            let peek_text = lyrics.get_next_peek();
-            if data.get_next_peek() != peek_text {
-                data.set_next_peek(peek_text);
-            }
-            let peek_idx = lyrics.get_next_peek_index();
-            if data.get_next_peek_index() != peek_idx {
-                data.set_next_peek_index(peek_idx);
-            }
+            data.set_current(lyrics.get_current());
+            data.set_progress(lyrics.get_progress());
+            data.set_instrumental_line(lyrics.get_instrumental_line());
+            data.set_instrumental_gap(lyrics.get_instrumental_gap());
+            data.set_instrumental(lyrics.get_instrumental());
+            data.set_next_peek(lyrics.get_next_peek());
+            data.set_next_peek_index(lyrics.get_next_peek_index());
         }
         LyricsState::Plain => {
             if data.get_lines().row_count() > 0 {
@@ -737,35 +648,9 @@ fn sync_lyrics(mini: &Mini, main: &AppWindow) {
             if data.get_word_lines().row_count() > 0 {
                 data.set_word_lines(ModelRc::default());
             }
-            if data.get_current() != -1 {
-                data.set_current(-1);
-            }
-            if data.get_progress() != 0 {
-                data.set_progress(0);
-            }
-            if data.get_instrumental() {
-                data.set_instrumental(false);
-            }
-            if data.get_instrumental_gap() {
-                data.set_instrumental_gap(false);
-            }
-            if data.get_instrumental_line() != -2 {
-                data.set_instrumental_line(-2);
-            }
-            if !data.get_next_peek().is_empty() {
-                data.set_next_peek(SharedString::new());
-            }
-            if data.get_next_peek_index() != -1 {
-                data.set_next_peek_index(-1);
-            }
-            let plain_model = lyrics.get_plain_lines();
-            if data.get_plain_lines() != plain_model {
-                data.set_plain_lines(plain_model);
-            }
-            let dec_model = lyrics.get_decorations();
-            if data.get_decorations() != dec_model {
-                data.set_decorations(dec_model);
-            }
+            clear_timing(&data);
+            data.set_plain_lines(lyrics.get_plain_lines());
+            data.set_decorations(lyrics.get_decorations());
         }
         _ => {
             clear_lyrics(&data);
