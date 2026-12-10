@@ -73,7 +73,7 @@ pub fn parse(text: &str) -> Option<Link> {
         (_, ["shorts", id]) => video(id),
         (_, ["playlist"]) => playlist(&param("list")?),
         (Site::Music, ["channel", id]) => artist(id),
-        (Site::Music, ["browse", id]) => album(id),
+        (Site::Music, ["browse", id]) => album(id).or_else(|| show(id)),
         _ => None,
     }
 }
@@ -111,6 +111,14 @@ fn album(id: &str) -> Option<Link> {
         .then(|| Link::Album(AlbumId(id.into())))
 }
 
+/// A podcast show's browse id: `MPSP` and its playlist's id. It opens as a playlist.
+fn show(id: &str) -> Option<Link> {
+    match playlist(id.strip_prefix("MPSP")?)? {
+        Link::Playlist(_) => Some(Link::Playlist(PlaylistId(id.into()))),
+        _ => None,
+    }
+}
+
 /// The song's link as the Search page shows it: just the id.
 pub fn track_link(id: &TrackId) -> String {
     format!("https://music.youtube.com/watch?v={}", id.0)
@@ -119,10 +127,13 @@ pub fn track_link(id: &TrackId) -> String {
 /// What Copy link puts on the clipboard for `to`, on the music site, the way `parse` reads
 /// it back: a song's `watch?v=`, a playlist's `playlist?list=` with the bare id (an album's
 /// audio playlist too, `OLAK5uy_…`, as YouTube Music's own Share gives it), an album's
-/// `browse/` page where its playlist isn't known, an artist's `channel/`.
+/// `browse/` page where its playlist isn't known (a podcast show's too), an artist's `channel/`.
 pub fn share_link(to: &Link) -> String {
     match to {
         Link::Track(id) => track_link(id),
+        Link::Playlist(id) if id.0.starts_with("MPSP") => {
+            format!("https://music.youtube.com/browse/{}", id.0)
+        }
         Link::Playlist(id) => format!(
             "https://music.youtube.com/playlist?list={}",
             featherplay_ytm::convert::bare_playlist_id(&id.0)
@@ -240,6 +251,16 @@ mod tests {
         assert_eq!(
             parse("music.youtube.com/browse/MPREb_dMHztPsrDgN"),
             Some(Link::Album(AlbumId("MPREb_dMHztPsrDgN".into())))
+        );
+        // A podcast show opens as a playlist, and is shared as it was pasted.
+        let show = Link::Playlist(PlaylistId("MPSPPLLIpuogIsAZQ".into()));
+        assert_eq!(
+            parse("https://music.youtube.com/browse/MPSPPLLIpuogIsAZQ"),
+            Some(show.clone())
+        );
+        assert_eq!(
+            share_link(&show),
+            "https://music.youtube.com/browse/MPSPPLLIpuogIsAZQ"
         );
     }
 

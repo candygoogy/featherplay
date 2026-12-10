@@ -28,6 +28,8 @@ export global ArtistData {
     in property <bool> subscribed;
     // A podcast channel's page: the top songs are its latest episodes.
     in property <bool> podcast;
+    // The page offers no Subscribe (a channel's page without the button).
+    in property <bool> no-subscribe;
     in property <[TrackRow]> top-songs;
     in property <[CardItem]> albums;
     in property <[CardItem]> singles;
@@ -186,7 +188,7 @@ component Banner inherits Rectangle {
             enabled: ArtistData.top-songs.length > 0;
             clicked => { ArtistData.radio(); }
         }
-        SubscribePill {
+        if !ArtistData.no-subscribe: SubscribePill {
             subscribed: ArtistData.subscribed;
             clicked => { ArtistData.subscribe(); }
         }
@@ -317,7 +319,7 @@ export component ArtistPage inherits Rectangle {
                 secondary: @tr("Radio");
                 secondary-icon: Icons.radio;
                 enabled: ArtistData.top-songs.length > 0;
-                subscribe: true;
+                subscribe: !ArtistData.no-subscribe;
                 subscribed: ArtistData.subscribed;
                 subscribe-clicked => { ArtistData.subscribe(); }
                 more: true;
@@ -426,7 +428,7 @@ export component ArtistPage inherits Rectangle {
                 x: root.pad;
                 y: root.featured-y;
                 width: root.inner;
-                title: @tr("Featured on");
+                title: ArtistData.podcast ? @tr("Podcasts") : @tr("Featured on");
                 items: ArtistData.featured;
                 per-row: root.per-row;
                 playable: true;

@@ -1653,8 +1653,71 @@ fn a_podcast_channel_opens_with_its_episodes() {
     assert_eq!(first.duration, Some(Duration::from_secs(72 * 60)));
     assert!(first.thumbnail.is_some());
     assert_eq!(first.artists[0].id, Some(id));
-    // The podcasts' own pages (`MPSP…`) aren't read.
-    assert!(channel.playlists.is_empty() && channel.featured_on.is_empty());
+    assert!(!channel.no_subscribe);
+    // Its shows, as playlists that open on the show's page.
+    assert_eq!(channel.playlists.len(), 3);
+    assert_eq!(
+        channel.playlists[0].id,
+        PlaylistId("MPSPPLLIpuogIsAZQ".into())
+    );
+    assert_eq!(
+        channel.playlists[0].title,
+        "THE GROUP CHAT PODCAST SEASON 4"
+    );
+    assert!(channel.featured_on.is_empty());
+}
+
+/// Subscribe is offered only when the channel's header has the button.
+#[test]
+fn a_channel_without_the_button_offers_no_subscribe() {
+    let mut v: Value = serde_json::from_str(&fixture("podcast_channel")).expect("json");
+    v["header"]["musicVisualHeaderRenderer"]
+        .as_object_mut()
+        .expect("header")
+        .remove("subscriptionButton");
+    let channel = convert::artist(&v.to_string()).expect("parse");
+    assert!(channel.no_subscribe);
+    // The page's own id stands in for the button's channel.
+    assert_eq!(
+        channel.summary.id,
+        ArtistId("UCibHcQBBHXXatExFS6DHrhA".into())
+    );
+}
+
+/// A podcast show's page (`MPSP…`) reads as a playlist: its header, and its episodes as
+/// rows, each its channel's.
+#[test]
+fn a_podcast_show_reads_as_a_playlist() {
+    let id = PlaylistId("MPSPPLLIpuogIsAZQ".into());
+    assert_eq!(convert::browse_playlist_id(&id.0), "MPSPPLLIpuogIsAZQ");
+    let (show, rest) = convert::playlist_first(&fixture("podcast_show"), &id).expect("show");
+    assert!(rest.is_none());
+    assert_eq!(show.summary.id, id);
+    assert_eq!(show.summary.title, "THE GROUP CHAT PODCAST SEASON 4");
+    assert_eq!(show.summary.author.as_deref(), Some("The Group Chat"));
+    assert_eq!(show.tracks.len(), 8);
+    let first = &show.tracks[0];
+    assert_eq!(first.video_type, VideoType::Episode);
+    assert!(first.duration.is_some() && first.thumbnail.is_some());
+    assert_eq!(
+        first.artists[0].id,
+        Some(ArtistId("UCibHcQBBHXXatExFS6DHrhA".into()))
+    );
+}
+
+/// A podcast's list asked for by its `PL…` id (a pasted link) has no header on its `VL`
+/// page: it fails as a playlist, and names its show page to ask instead. Other playlists
+/// don't.
+#[test]
+fn a_podcasts_list_goes_to_its_show_page() {
+    let vl = fixture("podcast_show_vl");
+    assert!(convert::playlist_first(&vl, &PlaylistId("PLLIpuogIsAZQ".into())).is_err());
+    assert_eq!(
+        convert::podcast_show(&vl, "PLLIpuogIsAZQ").as_deref(),
+        Some("MPSPPLLIpuogIsAZQ")
+    );
+    assert_eq!(convert::podcast_show(&fixture("playlist"), "PLx"), None);
+    assert_eq!(convert::browse_playlist_id("PLx"), "VLPLx");
 }
 
 #[test]

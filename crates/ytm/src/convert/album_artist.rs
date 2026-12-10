@@ -1,7 +1,7 @@
 //! Album and artist pages
 
 use featherplay_core::model::{
-    AlbumId, AlbumRef, ArtistId, ArtistRef, LikeStatus, PlaylistId, Track, TrackId, VideoType,
+    AlbumId, AlbumRef, ArtistId, ArtistRef, PlaylistId, Track, TrackId, VideoType,
 };
 use serde_json::Value;
 use ytmapi_rs::common::{ArtistChannelID, YoutubeID};
@@ -9,17 +9,16 @@ use ytmapi_rs::parse::{AlbumResult, GetArtist};
 use ytmapi_rs::query::GetArtistQuery;
 
 use super::explore::base64;
-use super::home::{card_views, home_item, home_shelf};
+use super::home::{card_views, channel_item, shelf_of};
 use super::library::{header_save, row_library, subscription};
 use super::playlists::{
-    first_run_text, flex_column, greyed_out, playlist_row, row_duration, row_like, runs_of,
+    episode, first_run_text, flex_column, greyed_out, playlist_row, row_duration, row_like, runs_of,
 };
 use super::radio::{PAGE_TYPE, browse_target};
 use super::{
     Extra, MUSIC_VIDEO_TYPE, PLAY_WATCH_ENDPOINT, ROW_THUMBNAILS, SINGLE, Skipped, album_ref,
     artist_ref, available, bare_playlist_id, best, best_raw, check_error, layout, like,
-    log_left_out, merge_skipped, non_empty, parse_spoken_duration, process_lenient_value,
-    video_type,
+    log_left_out, merge_skipped, non_empty, process_lenient_value, video_type,
 };
 use crate::{
     Album, AlbumSummary, ApiError, Artist, ArtistSummary, ArtistVideo, BrowseRef, HomeItem,
@@ -299,6 +298,7 @@ pub fn artist(raw: &str) -> Result<Artist, ApiError> {
         subscribed: subscription.as_ref().is_some_and(|s| s.subscribed),
         subscribers: subscription.and_then(|s| s.subscribers),
         podcast: false,
+        no_subscribe: false,
     };
     shelves_into(&mut artist, shelves, &me);
     Ok(artist)
@@ -340,10 +340,9 @@ fn shelves_into(artist: &mut Artist, shelves: Vec<(Kind, Cards, Option<Goes>)>, 
 
 /// A channel page with a picture header (`CHANNEL_HEADER`), as a podcast channel's, which
 /// ytmapi-rs can't read (it wants an artist's header): read from the raw JSON. Its name, its
-/// banner (else its round picture), Subscribe as the header offers it, its episode shelves
+/// banner (else its round picture), Subscribe only if the header offers it, its episode shelves
 /// ("Latest episodes", in the page's order) as the top songs, and any card shelves as an
-/// artist's. A podcast's own page (`MPSP…`, the "Podcasts" shelf) is left out: the playlist
-/// page can't read it yet.
+/// artist's. Its "Podcasts" (`MPSP…` shows, read as playlists) are its own playlists.
 fn channel(v: &Value, h: &Value) -> Result<Artist, ApiError> {
     let name = first_run_text(h.get("title"))
         .ok_or_else(|| ApiError::Parse("channel has no name".into()))?;
@@ -372,7 +371,7 @@ fn channel(v: &Value, h: &Value) -> Result<Artist, ApiError> {
         .flatten()
         .filter_map(|c| c.get("musicMultiRowListItemRenderer"))
     {
-        if let Some(t) = episode(row, &me)
+        if let Some(t) = episode(row, vec![me.clone()])
             && !top_songs.iter().any(|s| s.id == t.id)
         {
             top_songs.push(t);
@@ -402,42 +401,12 @@ fn channel(v: &Value, h: &Value) -> Result<Artist, ApiError> {
         singles_all: None,
         videos_all: None,
         channel,
+        no_subscribe: subscription.is_none(),
         subscribed: subscription.as_ref().is_some_and(|s| s.subscribed),
         subscribers: subscription.and_then(|s| s.subscribers),
     };
     shelves_into(&mut artist, artist_shelves(v), &me);
     Ok(artist)
-}
-
-/// A podcast episode's row on its channel's page: its title, length (in words), picture
-/// and the channel as its artist. `None` for a row that doesn't play.
-fn episode(r: &Value, me: &ArtistRef) -> Option<Track> {
-    let watch = r
-        .pointer("/onTap/watchEndpoint")
-        .or_else(|| r.pointer(PLAY_WATCH_ENDPOINT))?;
-    let id = watch
-        .get("videoId")
-        .and_then(Value::as_str)
-        .filter(|s| !s.is_empty())?;
-    let length = runs_of(r.pointer("/playbackProgress/musicPlaybackProgressRenderer/durationText"))
-        .iter()
-        .filter_map(|run| run.get("text").and_then(Value::as_str))
-        .find_map(parse_spoken_duration);
-    Some(Track {
-        id: TrackId(id.to_string()),
-        title: first_run_text(r.get("title"))?,
-        artists: vec![me.clone()],
-        album: None,
-        duration: length,
-        video_type: watch
-            .pointer(MUSIC_VIDEO_TYPE)
-            .and_then(Value::as_str)
-            .map_or(VideoType::Episode, video_type),
-        thumbnail: best_raw(r.pointer(ROW_THUMBNAILS)),
-        like: LikeStatus::Indifferent,
-        counterpart: None,
-        library: None,
-    })
 }
 
 /// Adds a release to the albums, or with `single` to the singles, unless either has it
@@ -511,7 +480,7 @@ enum Shelf {
     FeaturedOn,
     /// "Fans might also like".
     Related,
-    /// What the page has besides ("From your library", a channel's podcasts), or a shelf
+    /// What the page has besides ("From your library", a channel's episodes), or a shelf
     /// not known.
     Other,
 }
@@ -547,7 +516,7 @@ fn artist_shelves(v: &Value) -> Vec<(Kind, Cards, Option<Goes>)> {
         .into_iter()
         .flatten()
         .filter_map(|section| {
-            let shelf = home_shelf(section)?;
+            let shelf = shelf_of(section, channel_item)?;
             let kind = english_shelf(&shelf.title)
                 .map_or_else(|| shelf_by_shape(section, &shelf), Kind::Is);
             let cards = section
@@ -561,7 +530,7 @@ fn artist_shelves(v: &Value) -> Vec<(Kind, Cards, Option<Goes>)> {
                         .and_then(Value::as_array)
                         .map(Vec::as_slice)
                         .unwrap_or_default();
-                    Some((home_item(card)?, card_views(runs)))
+                    Some((channel_item(card)?, card_views(runs)))
                 })
                 .collect();
             let more = section
@@ -583,7 +552,9 @@ fn english_shelf(title: &str) -> Option<Shelf> {
         "live performances" => Shelf::Live,
         "featured on" => Shelf::FeaturedOn,
         "fans might also like" => Shelf::Related,
-        "from your library" | "latest episodes" | "podcasts" => Shelf::Other,
+        "from your library" | "latest episodes" => Shelf::Other,
+        // A podcast channel's shows: its own playlists.
+        "podcasts" => Shelf::Playlists,
         _ if t.starts_with("playlists") => Shelf::Playlists,
         _ => return None,
     })

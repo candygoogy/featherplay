@@ -54,8 +54,12 @@ Notable changes to featherplay, newest first. The format follows
 ### Fixed
 
 - **A podcast's channel opens**: the channel an episode names (a pasted episode link's, for
-  one) no longer fails to load. It opens like an artist's page, with its banner, Subscribe and
-  its latest episodes, each with its length and picture, under "Episodes".
+  one) no longer fails to load. It opens like an artist's page, with its banner, Subscribe
+  (when the channel offers it), its latest episodes, each with its length and picture, under
+  "Episodes", and its shows under "Podcasts".
+- **Podcast shows open as playlists**: a show from a podcast's channel, its pasted link
+  (`browse/MPSP…`) or its playlist link (`playlist?list=PL…`, which failed to load) opens on
+  the playlist page with its episodes.
 - **Romanized Japanese lyrics** no longer come out as Chinese pinyin on lines written mostly in
   kanji.
 - **Lyrics lookups for titles with "ft"** (no dot) find the song without the guest credit, and

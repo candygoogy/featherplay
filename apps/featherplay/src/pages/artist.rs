@@ -17,7 +17,8 @@
 //! the meta line carries the count the page gives ("Artist · 7.2M subscribers").
 //!
 //! A podcast channel (an episode's byline links one) opens here too: its latest episodes
-//! are the top songs, titled "Episodes", and its meta line says "Podcast".
+//! are the top songs, titled "Episodes", its shows (playlists) take Featured on's place as
+//! "Podcasts", its meta line says "Podcast", and Subscribe shows only if the page offers it.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -358,6 +359,7 @@ pub fn open(ctx: &Rc<Ctx>, id: &ArtistId) {
     data.set_banner(Default::default());
     data.set_has_photo(false);
     data.set_podcast(false);
+    data.set_no_subscribe(false);
     data.set_subscribed(false);
     SUBSCRIBE.with_borrow_mut(|s| *s = None);
     BANNER.with_borrow_mut(|b| {
@@ -412,6 +414,7 @@ pub fn open(ctx: &Rc<Ctx>, id: &ArtistId) {
             MORE.with_borrow_mut(|m| *m = Some(more));
             data.set_name(shown(&artist.summary.name));
             data.set_podcast(artist.podcast);
+            data.set_no_subscribe(artist.no_subscribe);
             let kind = if artist.podcast {
                 tr!("Podcast")
             } else {
@@ -482,7 +485,12 @@ pub fn open(ctx: &Rc<Ctx>, id: &ArtistId) {
             let (videos, model) = video_list(ctx, &artist.videos, from);
             data.set_videos(model);
             VIDEOS.with(|l| *l.borrow_mut() = Some(videos));
-            data.set_featured(playlist_cards(&artist.featured_on));
+            // A podcast channel's shows take the place of "Featured on".
+            data.set_featured(playlist_cards(if artist.podcast {
+                &artist.playlists
+            } else {
+                &artist.featured_on
+            }));
             data.set_related(artist_cards(&artist.related));
         },
     );

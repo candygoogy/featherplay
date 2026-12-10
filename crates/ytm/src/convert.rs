@@ -146,9 +146,44 @@ pub fn bare_playlist_id(id: &str) -> &str {
     id.strip_prefix("VL").unwrap_or(id)
 }
 
-/// The browse id of a playlist: `VL` + the bare id.
+/// The browse id of a playlist: `VL` + the bare id. A podcast show (`MPSP…`) is its own
+/// browse id: its `VL` page has no header.
 pub fn browse_playlist_id(id: &str) -> String {
+    if id.starts_with(SHOW) {
+        return id.to_string();
+    }
     format!("VL{}", bare_playlist_id(id))
+}
+
+/// A podcast show's page: `MPSP` + its playlist's id (`PL…`).
+const SHOW: &str = "MPSP";
+
+/// The show page of the playlist `id` (`MPSP` + its bare id), when its first page `raw` is a
+/// podcast's: no header (its `VL` page leaves it out) and episodes for rows. Only read once
+/// the page failed to read as a playlist.
+pub fn podcast_show(raw: &str, id: &str) -> Option<String> {
+    let bare = bare_playlist_id(id);
+    if !bare.starts_with("PL") {
+        return None;
+    }
+    let v = json(raw).ok()?;
+    let columns = v.pointer("/contents/twoColumnBrowseResultsRenderer")?;
+    let no_header = columns
+        .pointer("/tabs/0/tabRenderer/content/sectionListRenderer/contents")
+        .is_none();
+    let episodes = columns
+        .pointer(
+            "/secondaryContents/sectionListRenderer/contents/0/musicPlaylistShelfRenderer/contents",
+        )
+        .and_then(Value::as_array)?
+        .iter()
+        .filter_map(|r| {
+            r.pointer(&format!(
+                "/musicResponsiveListItemRenderer{PLAY_WATCH_ENDPOINT}{MUSIC_VIDEO_TYPE}"
+            ))
+        })
+        .any(|t| t.as_str() == Some("MUSIC_VIDEO_TYPE_PODCAST_EPISODE"));
+    (no_header && episodes).then(|| format!("{SHOW}{bare}"))
 }
 
 /// The watch playlist of a playlist's radio: `RDAMPL` + the bare id, as ytmusicapi's

@@ -256,10 +256,10 @@ msgstr "[Lock desktop lyrics]"
 #: ../../crates/platform/src/common/tray.rs:197
 #: ../../crates/platform/src/common/tray.rs:197
 #: ../../crates/platform/src/common/tray.rs:197 ui/bottom_bar.slint:521
-#: ../../crates/platform/src/common/tray.rs:197 ui/bottom_bar.slint:521 ui/pages/artist.slint:176
-#: ../../crates/platform/src/common/tray.rs:197 ui/bottom_bar.slint:521 ui/pages/artist.slint:176 ui/pages/home/hero.slint:1022
-#: ../../crates/platform/src/common/tray.rs:197 ui/bottom_bar.slint:521 ui/pages/artist.slint:176 ui/pages/home/hero.slint:1022 ui/parts/buttons.slint:23
-#: ../../crates/platform/src/common/tray.rs:197 ui/bottom_bar.slint:521 ui/pages/artist.slint:176 ui/pages/home/hero.slint:1022 ui/parts/buttons.slint:23
+#: ../../crates/platform/src/common/tray.rs:197 ui/bottom_bar.slint:521 ui/pages/artist.slint:178
+#: ../../crates/platform/src/common/tray.rs:197 ui/bottom_bar.slint:521 ui/pages/artist.slint:178 ui/pages/home/hero.slint:1022
+#: ../../crates/platform/src/common/tray.rs:197 ui/bottom_bar.slint:521 ui/pages/artist.slint:178 ui/pages/home/hero.slint:1022 ui/parts/buttons.slint:23
+#: ../../crates/platform/src/common/tray.rs:197 ui/bottom_bar.slint:521 ui/pages/artist.slint:178 ui/pages/home/hero.slint:1022 ui/parts/buttons.slint:23
 msgid "Play"
 msgstr "[Play]"
 
@@ -614,9 +614,9 @@ msgstr "[Undo]"
 msgid "System ({})"
 msgstr "[System ({})]"
 
-#: src/library_list.rs:305 src/pages/artist.rs:418
-#: src/library_list.rs:305 src/pages/artist.rs:418 src/quick_search.rs:759
-#: src/library_list.rs:305 src/pages/artist.rs:418 src/quick_search.rs:759
+#: src/library_list.rs:305 src/pages/artist.rs:421
+#: src/library_list.rs:305 src/pages/artist.rs:421 src/quick_search.rs:759
+#: src/library_list.rs:305 src/pages/artist.rs:421 src/quick_search.rs:759
 msgid "Artist"
 msgstr "[Artist]"
 
@@ -810,7 +810,7 @@ msgstr "[Command copied]"
 msgid "Diagnostics copied"
 msgstr "[Diagnostics copied]"
 
-#: src/pages/artist.rs:416
+#: src/pages/artist.rs:419
 msgid "Podcast"
 msgstr "[Podcast]"
 
@@ -853,12 +853,12 @@ msgstr "[This isn't available.]"
 msgid "The music service sent something unexpected."
 msgstr "[The music service sent something unexpected.]"
 
-#: src/pages/discography.rs:129 ui/pages/artist.slint:360
-#: src/pages/discography.rs:129 ui/pages/artist.slint:360 ui/pages/search.slint:58 ui/sidebar.slint:500
+#: src/pages/discography.rs:129 ui/pages/artist.slint:362
+#: src/pages/discography.rs:129 ui/pages/artist.slint:362 ui/pages/search.slint:58 ui/sidebar.slint:500
 msgid "Albums"
 msgstr "[Albums]"
 
-#: src/pages/discography.rs:131 ui/pages/artist.slint:384
+#: src/pages/discography.rs:131 ui/pages/artist.slint:386
 msgid "Singles & EPs"
 msgstr "[Singles & EPs]"
 
@@ -903,7 +903,7 @@ msgstr "[Similar to]"
 msgid "Couldn't load related tracks"
 msgstr "[Couldn't load related tracks]"
 
-#: src/pages/playlist.rs:249 ui/pages/artist.slint:408
+#: src/pages/playlist.rs:249 ui/pages/artist.slint:410
 msgid "Videos"
 msgstr "[Videos]"
 
@@ -4093,33 +4093,37 @@ msgstr "[This album has no tracks to play]"
 msgid "They may not be available where you are."
 msgstr "[They may not be available where you are.]"
 
-#: ui/pages/artist.slint:72 ui/parts/cards.slint:216
+#: ui/pages/artist.slint:74 ui/parts/cards.slint:216
 msgid "Show all"
 msgstr "[Show all]"
 
-#: ui/pages/artist.slint:183 ui/pages/artist.slint:317
+#: ui/pages/artist.slint:185 ui/pages/artist.slint:319
 msgid "Radio"
 msgstr "[Radio]"
 
-#: ui/pages/artist.slint:197 ui/pages/content.slint:407
-#: ui/pages/artist.slint:197 ui/pages/content.slint:407 ui/pages/now_playing.slint:1284
-#: ui/pages/artist.slint:197 ui/pages/content.slint:407 ui/pages/now_playing.slint:1284 ui/parts/rows.slint:89 ui/parts/rows.slint:242
+#: ui/pages/artist.slint:199 ui/pages/content.slint:407
+#: ui/pages/artist.slint:199 ui/pages/content.slint:407 ui/pages/now_playing.slint:1284
+#: ui/pages/artist.slint:199 ui/pages/content.slint:407 ui/pages/now_playing.slint:1284 ui/parts/rows.slint:89 ui/parts/rows.slint:242
 msgid "More"
 msgstr "[More]"
 
-#: ui/pages/artist.slint:333
+#: ui/pages/artist.slint:335
 msgid "Episodes"
 msgstr "[Episodes]"
 
-#: ui/pages/artist.slint:333 ui/pages/stats.slint:736
+#: ui/pages/artist.slint:335 ui/pages/stats.slint:736
 msgid "Top songs"
 msgstr "[Top songs]"
 
-#: ui/pages/artist.slint:429
+#: ui/pages/artist.slint:431
+msgid "Podcasts"
+msgstr "[Podcasts]"
+
+#: ui/pages/artist.slint:431
 msgid "Featured on"
 msgstr "[Featured on]"
 
-#: ui/pages/artist.slint:451
+#: ui/pages/artist.slint:453
 msgid "Fans might also like"
 msgstr "[Fans might also like]"
 

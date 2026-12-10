@@ -213,6 +213,9 @@ pub struct Artist {
     /// A podcast channel's page: its top songs are its latest episodes.
     #[serde(default)]
     pub podcast: bool,
+    /// The page offers no Subscribe: a channel's page without the button.
+    #[serde(default)]
+    pub no_subscribe: bool,
 }
 
 impl Artist {

@@ -3079,6 +3079,10 @@ msgstr "Episódios"
 msgid "Top songs"
 msgstr "Músicas mais ouvidas"
 
+#: ui/pages/artist.slint:431
+msgid "Podcasts"
+msgstr "Podcasts"
+
 #: ui/pages/artist.slint:427
 msgid "Featured on"
 msgstr "Participações"

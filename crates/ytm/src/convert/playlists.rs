@@ -15,7 +15,7 @@ use super::radio::{browse_target, byline};
 use super::{
     MUSIC_VIDEO_TYPE, PLAY_WATCH_ENDPOINT, Page, ROW_THUMBNAILS, bare_playlist_id, best, best_raw,
     check_error, json, layout, logged_in_of, no_contents, non_empty, parse_count, parse_duration,
-    process_value, text, video_type, walk,
+    parse_spoken_duration, process_value, text, video_type, walk,
 };
 use crate::{AlbumSummary, ApiError, ArtistSummary, EntryId, Playlist, PlaylistSummary};
 
@@ -25,6 +25,10 @@ const PLAYLIST_HEADER_ITEM: &str = "/contents/twoColumnBrowseResultsRenderer/tab
 const PLAYLIST_COLUMNS: &str = "/contents/twoColumnBrowseResultsRenderer";
 const PLAYLIST_SHELF: &str = "/contents/twoColumnBrowseResultsRenderer/secondaryContents/sectionListRenderer/contents/0/musicPlaylistShelfRenderer";
 const PLAYLIST_SHELF_ROWS: &str = "/contents/twoColumnBrowseResultsRenderer/secondaryContents/sectionListRenderer/contents/0/musicPlaylistShelfRenderer/contents";
+/// A podcast show's page (`MPSP…`): its episodes, in a plain shelf.
+const SHOW_ROWS: &str = "/contents/twoColumnBrowseResultsRenderer/secondaryContents/sectionListRenderer/contents/0/musicShelfRenderer/contents";
+/// The show's channel, under its title.
+const SHOW_CHANNEL: &str = "/musicResponsiveHeaderRenderer/straplineTextOne/runs/0";
 const APPENDED_ROWS: &str =
     "/onResponseReceivedActions/0/appendContinuationItemsAction/continuationItems";
 const CONTINUATION_TOKEN: &str =
@@ -169,7 +173,10 @@ impl PlaylistPaging {
         };
         let (new, again): (Vec<_>, Vec<_>) = rows
             .iter()
-            .filter(|row| row.get("musicResponsiveListItemRenderer").is_some())
+            .filter(|row| {
+                row.get("musicResponsiveListItemRenderer").is_some()
+                    || row.get("musicMultiRowListItemRenderer").is_some()
+            })
             .partition(|row| self.listed.add(row));
         let token = if new.is_empty() && !again.is_empty() {
             None
@@ -230,12 +237,19 @@ pub(crate) fn first_page(
     let editable = editable(&v);
     let saved = saved(&v);
     let header = page_header(&v, &bare, rows.as_ref().ok().map(|r| r.tracks.as_slice()));
+    let channel = show_channel(&v);
     let summary = summary_or(v, bare, header)?;
     let PageRows {
-        tracks,
+        mut tracks,
         entries,
         token,
     } = rows?;
+    // A show's episodes are its channel's.
+    if let Some(channel) = channel {
+        for t in tracks.iter_mut().filter(|t| t.artists.is_empty()) {
+            t.artists.push(channel.clone());
+        }
+    }
     let rest = token.map(|token| PlaylistRest {
         id: id.clone(),
         paging,
@@ -338,6 +352,7 @@ impl std::fmt::Debug for PlaylistRest {
 fn playlist_rows(v: &Value) -> Option<&[Value]> {
     v.pointer(PLAYLIST_SHELF_ROWS)
         .or_else(|| v.pointer(APPENDED_ROWS))
+        .or_else(|| v.pointer(SHOW_ROWS))
         .and_then(Value::as_array)
         .map(Vec::as_slice)
 }
@@ -345,6 +360,9 @@ fn playlist_rows(v: &Value) -> Option<&[Value]> {
 /// One playlist row: a song, video or episode. `None` for anything else (the
 /// continuation item), and for rows that can't play.
 pub(super) fn playlist_row(item: &Value) -> Option<Track> {
+    if let Some(r) = item.get("musicMultiRowListItemRenderer") {
+        return episode(r, Vec::new());
+    }
     let r = item.get("musicResponsiveListItemRenderer")?;
     if greyed_out(r) {
         return None;
@@ -402,6 +420,55 @@ pub(super) fn playlist_row(item: &Value) -> Option<Track> {
         like: row_like(r),
         counterpart: None,
         library: super::library::row_library(r),
+    })
+}
+
+/// A podcast show's channel, as its header names it under its title: its episodes' artist.
+fn show_channel(first_page: &Value) -> Option<ArtistRef> {
+    let run = first_page
+        .pointer(PLAYLIST_HEADER_ITEM)?
+        .pointer(SHOW_CHANNEL)?;
+    let (id, page) = browse_target(run)?;
+    (page == "MUSIC_PAGE_TYPE_USER_CHANNEL" || page == "MUSIC_PAGE_TYPE_ARTIST").then(|| {
+        ArtistRef {
+            id: Some(ArtistId(id.to_string())),
+            name: run
+                .get("text")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string(),
+        }
+    })
+}
+
+/// A podcast episode's row (a show's page, its channel's page): its title, length (in
+/// words), picture, and `artists`. `None` for a row that doesn't play.
+pub(super) fn episode(r: &Value, artists: Vec<ArtistRef>) -> Option<Track> {
+    let watch = r
+        .pointer("/onTap/watchEndpoint")
+        .or_else(|| r.pointer(PLAY_WATCH_ENDPOINT))?;
+    let id = watch
+        .get("videoId")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())?;
+    let length = runs_of(r.pointer("/playbackProgress/musicPlaybackProgressRenderer/durationText"))
+        .iter()
+        .filter_map(|run| run.get("text").and_then(Value::as_str))
+        .find_map(parse_spoken_duration);
+    Some(Track {
+        id: TrackId(id.to_string()),
+        title: first_run_text(r.get("title"))?,
+        artists,
+        album: None,
+        duration: length,
+        video_type: watch
+            .pointer(MUSIC_VIDEO_TYPE)
+            .and_then(Value::as_str)
+            .map_or(VideoType::Episode, video_type),
+        thumbnail: best_raw(r.pointer(ROW_THUMBNAILS)),
+        like: LikeStatus::Indifferent,
+        counterpart: None,
+        library: None,
     })
 }
 

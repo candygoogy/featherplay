@@ -380,6 +380,7 @@ impl Demo {
             subscribed: false,
             subscribers: None,
             podcast: false,
+            no_subscribe: false,
         }
     }
 

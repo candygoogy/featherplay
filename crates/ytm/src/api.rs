@@ -546,7 +546,19 @@ impl YtMusic {
         if signed_in {
             self.account()?;
         }
-        convert::first_page(&self.raw(&playlist_query(id)).await?, id, signed_in)
+        let raw = self.raw(&playlist_query(id)).await?;
+        match convert::first_page(&raw, id, signed_in) {
+            // A podcast's list (a pasted `playlist?list=PL…`) has no header there: its show
+            // page has, one more request.
+            Err(e) => match convert::podcast_show(&raw, &id.0) {
+                Some(show) => {
+                    let show = PlaylistId(show);
+                    convert::first_page(&self.raw(&playlist_query(&show)).await?, &show, false)
+                }
+                None => Err(e),
+            },
+            ok => ok,
+        }
     }
 
     /// The rest of a playlist from where `playlist_first` stopped, a page at a time as
