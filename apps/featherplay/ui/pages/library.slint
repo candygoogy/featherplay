@@ -205,8 +205,10 @@ export global LibraryData {
     in property <[TrackRow]> liked;
     // The current grid tab's cards.
     in property <[CardItem]> cards;
-    // The card tabs show 0 the card grid or 1 a list (`CardView`), for this run.
+    // The card tabs show 0 the card grid or 1 a list (`CardView`), kept between runs
+    // (`Settings::library_list_view`, saved through `view-picked`).
     in-out property <int> view;
+    callback view-picked(bool);
     // The tab's filter, as typed: the tab shows the items whose title holds it, in any case
     // (`src/pages/library.rs`), told by `filter-changed`. Another tab starts without it.
     in-out property <string> filter;
@@ -402,6 +404,7 @@ export component LibraryPage inherits Rectangle {
         active: LibraryData.view == 1 ? 0 : Theme.card-size + 1;
         selected(i) => {
             LibraryData.view = i == 0 ? 1 : 0;
+            LibraryData.view-picked(i == 0);
             if i > 0 {
                 SettingsData.pick-card-size(i - 1);
             }

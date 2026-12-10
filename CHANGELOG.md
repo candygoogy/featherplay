@@ -26,7 +26,8 @@ Notable changes to featherplay, newest first. The format follows
 - **Filter, sort and a list view in Library** (by [Sfielks](https://github.com/Sfielks),
   [#33](https://github.com/candygoogy/featherplay/pull/33)): a field under the chips filters
   the tab by title as you type, the sort pill orders it by default, A to Z or Z to A, and
-  Playlists, Albums and Artists can show as a list as well as a grid at each card size. Playing
+  Playlists, Albums and Artists can show as a list as well as a grid at each card size (the
+  choice is kept for the next start). Playing
   from a filtered or sorted list plays the songs in the order shown.
 
 ### Changed

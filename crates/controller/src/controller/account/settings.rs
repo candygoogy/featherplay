@@ -69,6 +69,8 @@ pub enum Change {
     DesktopLyrics(DesktopLyrics),
     /// The mini player opens expanded to its synced-lyrics view.
     MiniLyrics(bool),
+    /// Library's card tabs show a list (on) or the card grid (off).
+    LibraryListView(bool),
     /// A list that runs out plays on with similar songs (on) or restarts (off).
     Autoplay(bool),
     /// What an identity (its key) pinned to the top of the sidebar's list, newest first.
@@ -199,6 +201,7 @@ impl Change {
             Change::LyricsRomanization(v) => s.lyrics_romanization = v,
             Change::DesktopLyrics(v) => s.desktop_lyrics = v,
             Change::MiniLyrics(v) => s.mini_lyrics = v,
+            Change::LibraryListView(v) => s.library_list_view = v,
             Change::Autoplay(v) => s.autoplay = v,
             Change::PlayHistory(v) => s.play_history = v,
             Change::CheckForUpdates(v) => s.check_for_updates = v,

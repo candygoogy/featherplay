@@ -247,6 +247,33 @@ fn saved_card_size_applies_at_startup_before_settings_is_opened() {
     assert_eq!(first_row_cards(&scene).len(), 6);
 }
 
+#[test]
+fn the_list_view_is_kept_between_runs() {
+    let paths = Paths::resolve();
+    let saved = Settings {
+        library_list_view: true,
+        ..Settings::default()
+    };
+    saved.save(&paths).expect("save settings");
+
+    let scene = Scene::new(1280, 800, true, false).expect("scene");
+    scene.open("library-playlists").expect("library playlists");
+    resize(&scene, 1280, 800);
+    assert_eq!(scene.ui.global::<LibraryData>().get_view(), 1);
+    let list = tab_by_label(&scene, "List");
+    assert_eq!(list.len(), 1);
+    assert!(is_selected(&list[0]));
+
+    // A card size goes back to the grid, and that is saved too.
+    tab_by_label(&scene, "Standard")[0].accessible_action(&AccessibilityAction::Default);
+    scene.settle();
+    assert_eq!(scene.ui.global::<LibraryData>().get_view(), 0);
+    assert!(!featherplay::pages::settings::library_list_view());
+    list[0].accessible_action(&AccessibilityAction::Default);
+    scene.settle();
+    assert!(featherplay::pages::settings::library_list_view());
+}
+
 /// Library's shown tabs: its five chips, and the view capsule's four when it shows.
 fn shown_tabs(scene: &Scene) -> usize {
     label::shown_where(scene, |item, _| {

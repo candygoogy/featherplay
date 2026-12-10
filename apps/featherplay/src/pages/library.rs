@@ -69,6 +69,8 @@ pub fn init(ctx: &Rc<Ctx>) {
     let c = ctx.clone();
     data.on_filter_changed(move || reshow(&c));
     let c = ctx.clone();
+    data.on_view_picked(move |list| crate::pages::settings::set_library_list_view(&c, list));
+    let c = ctx.clone();
     ui.global::<ChoiceMenu>()
         .on_library_sort_picked(move |order| {
             if let Some(ui) = c.window() {

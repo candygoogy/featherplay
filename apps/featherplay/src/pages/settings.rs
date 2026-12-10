@@ -35,8 +35,8 @@ use crate::controller::{
 };
 use crate::router::Page;
 use crate::ui::{
-    Frame, LyricsData, Player, SettingKey, SettingsData, SettingsDialog, SidebarData, Theme,
-    Tooltips,
+    Frame, LibraryData, LyricsData, Player, SettingKey, SettingsData, SettingsDialog, SidebarData,
+    Theme, Tooltips,
 };
 use crate::{desktop_lyrics, follow, language, lyrics, shell, updates};
 
@@ -183,6 +183,21 @@ pub fn mini_lyrics() -> bool {
 pub fn set_mini_lyrics(ctx: &Ctx, on: bool) {
     if mini_lyrics() != on {
         let change = Change::MiniLyrics(on);
+        SETTINGS.with(|s| change.apply(&mut s.borrow_mut()));
+        ctx.send(Action::Account(AccountAction::Set(change)));
+    }
+}
+
+/// Whether Library's card tabs show a list rather than the card grid.
+pub fn library_list_view() -> bool {
+    SETTINGS.with(|s| s.borrow().library_list_view)
+}
+
+/// Saves whether Library's card tabs show a list or the card grid (`LibraryData.view`). Not
+/// a row of Settings, so its search stays as it is.
+pub fn set_library_list_view(ctx: &Ctx, on: bool) {
+    if library_list_view() != on {
+        let change = Change::LibraryListView(on);
         SETTINGS.with(|s| change.apply(&mut s.borrow_mut()));
         ctx.send(Action::Account(AccountAction::Set(change)));
     }
@@ -794,6 +809,8 @@ fn show_shell(ctx: &Ctx) {
     show_translation_targets(ctx);
     show_lyrics_size(ctx, s.lyrics_size);
     show_card_size(ctx, s.card_size);
+    ui.global::<LibraryData>()
+        .set_view(i32::from(s.library_list_view));
     data.set_bar_visualizer(bar_visualizer_index(s.bar_visualizer));
     data.set_sleep_timer(s.sleep_timer);
     data.set_crossfade(crossfade_index(s.crossfade));

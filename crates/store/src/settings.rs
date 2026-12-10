@@ -132,6 +132,10 @@ pub struct Settings {
     /// The mini player opens expanded to its synced-lyrics view (off by default).
     #[serde(deserialize_with = "lenient")]
     pub mini_lyrics: bool,
+    /// Library's card tabs (Playlists, Albums, Artists) show a list instead of the card grid
+    /// (off by default).
+    #[serde(deserialize_with = "lenient")]
+    pub library_list_view: bool,
     /// When a list (not a radio) runs out with Repeat off, play on with a radio of its last
     /// track (on by default); off, the list restarts from the top.
     pub autoplay: bool,
@@ -638,6 +642,7 @@ impl Default for Settings {
             lyrics_romanization: false,
             desktop_lyrics: DesktopLyrics::default(),
             mini_lyrics: false,
+            library_list_view: false,
             autoplay: true,
             pins: BTreeMap::new(),
             check_for_updates: true,
@@ -1125,6 +1130,30 @@ mod tests {
             assert_eq!(s.card_size, CardSize::Standard, "{bad}");
             assert_eq!(s.volume, 0.5);
         }
+    }
+
+    #[test]
+    fn library_list_view_defaults_off_and_falls_back_leniently() {
+        assert!(!Settings::default().library_list_view);
+        let s: Settings = toml::from_str(
+            "library_list_view = true
+",
+        )
+        .unwrap();
+        assert!(s.library_list_view);
+        assert!(
+            toml::to_string(&s)
+                .unwrap()
+                .contains("library_list_view = true")
+        );
+        let s: Settings = toml::from_str(
+            "volume = 0.5
+library_list_view = \"yes\"
+",
+        )
+        .unwrap();
+        assert!(!s.library_list_view);
+        assert_eq!(s.volume, 0.5);
     }
 
     #[test]
