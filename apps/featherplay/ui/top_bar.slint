@@ -164,12 +164,16 @@ component SuggestionRow inherits Rectangle {
             x: 60px;
             width: parent.width - self.x - Theme.s3;
             alignment: center;
-            spacing: 2px;
+            // No second line: hidden at no height, and no spacing over it, so the title sits as it
+            // would alone; not an `if` (a component of its own in the exe).
+            spacing: root.item.subtitle != "" ? 2px : 0px;
             Body {
                 text: root.item.title;
                 font-weight: 600;
             }
-            if root.item.subtitle != "": Body {
+            Body {
+                visible: root.item.subtitle != "";
+                height: self.visible ? self.preferred-height : 0px;
                 text: root.item.subtitle;
                 font-size: Theme.t-meta;
                 color: Theme.text3;

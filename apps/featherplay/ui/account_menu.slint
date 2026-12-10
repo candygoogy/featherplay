@@ -173,12 +173,16 @@ component IdentityRow inherits Rectangle {
         x: 52px;
         width: parent.width - 52px - root.trail;
         alignment: center;
-        spacing: 1px;
+        // No second line: hidden at no height, and no spacing over it, so the name sits as it
+        // would alone; not an `if` (a component of its own in the exe).
+        spacing: root.item.detail != "" ? 1px : 0px;
         Body {
             text: root.item.name;
             font-weight: 600;
         }
-        if root.item.detail != "": Body {
+        Body {
+            visible: root.item.detail != "";
+            height: self.visible ? self.preferred-height : 0px;
             text: root.item.detail;
             font-size: Theme.t-meta;
             color: Theme.text3;
