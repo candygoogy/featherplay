@@ -243,7 +243,7 @@ export component MiniPlayer inherits Window {
         visible: MiniData.lyrics-open;
         x: Theme.s4;
         y: 8px;
-        width: max(0px, utils.x - Theme.s2 - self.x);
+        width: max(0px, root.utils-x - Theme.s2 - self.x);
         height: root.slot;
         text: root.header-text;
         font-size: 11.5px;
@@ -398,7 +398,7 @@ export component MiniPlayer inherits Window {
         y: MiniData.lyrics-open ? root.footer-y + 44px : root.pad;
         width: MiniData.lyrics-open
             ? max(0px, controls.x - Theme.s2 - self.x)
-            : max(0px, utils.x - Theme.s2 - self.x);
+            : max(0px, root.utils-x - Theme.s2 - self.x);
         height: MiniData.lyrics-open ? 44px : root.cover-size;
         alignment: center;
         spacing: MiniData.lyrics-open ? 1px : 2px;
@@ -423,7 +423,7 @@ export component MiniPlayer inherits Window {
     }
 
     controls := HorizontalLayout {
-        x: MiniData.lyrics-open ? root.width - Theme.s4 - self.width : (root.width - self.width) / 2;
+        x: MiniData.lyrics-open ? root.width - Theme.s4 - self.width + 2px : (root.width - self.width) / 2;
         y: MiniData.lyrics-open ? root.footer-y + 44px : root.controls-y;
         width: self.preferred-width;
         height: 44px;
@@ -481,8 +481,12 @@ export component MiniPlayer inherits Window {
             clicked => { Player.next(); }
         }
         Rectangle { width: MiniData.lyrics-open ? 0px : Theme.s1; }
-        if !MiniData.lyrics-open: IconButton {
+        // Hidden, not made and dropped: an `if` costs the exe a component of its own. Its
+        // room shrinks to nothing, and `x` takes its spacing back off.
+        IconButton {
+            visible: !MiniData.lyrics-open;
             y: 4px;
+            width: MiniData.lyrics-open ? 0px : 36px;
             icon: Player.disliked ? Icons.dislike-filled : Icons.dislike;
             filled: Player.disliked;
             label: Player.disliked ? @tr("Remove dislike") : @tr("Not for me");
@@ -496,58 +500,70 @@ export component MiniPlayer inherits Window {
     // =========================================================================
     // TOP-RIGHT UTILITY CLUSTER & SEEK LINE WITH TIMESTAMPS
     // =========================================================================
-    utils := HorizontalLayout {
-        x: root.width - (MiniData.lyrics-open ? 10px : Theme.s2) - self.width;
-        y: MiniData.lyrics-open ? 8px : root.pad - (root.slot - 16px) / 2;
-        width: self.preferred-width;
+    // Placed by hand rather than by a layout, so the buttons that come and go (Lyrics with
+    // Settings' "Show lyrics", Close while pinned) can hide instead of being made and dropped:
+    // a hidden element keeps its room in a layout, and an `if` costs the exe a component of
+    // its own. `utils-x` is the cluster's left edge.
+    property <length> utils-gap: MiniData.lyrics-open ? 4px : 2px;
+    property <int> utils-count: (MiniData.lyrics-offered ? 1 : 0) + 2 + (MiniData.pinned ? 1 : 0);
+    property <length> utils-x: root.width - (MiniData.lyrics-open ? 10px : Theme.s2)
+        - root.utils-count * root.slot - (root.utils-count - 1) * root.utils-gap;
+    property <length> utils-y: MiniData.lyrics-open ? 8px : root.pad - (root.slot - 16px) / 2;
+    // Lyrics toggle: rounded lyrics quote/speech bubble with two clean text lines.
+    IconButton {
+        visible: MiniData.lyrics-offered;
+        x: root.utils-x;
+        y: root.utils-y;
+        width: root.slot;
         height: root.slot;
-        spacing: MiniData.lyrics-open ? 4px : 2px;
-        // Lyrics toggle: rounded lyrics quote/speech bubble with two clean text lines.
-        if MiniData.lyrics-offered: IconButton {
-            width: root.slot;
-            height: root.slot;
-            glyph: 16px;
-            icon: "M6.5 4.5 H17.5 A2 2 0 0 1 19.5 6.5 V13.5 A2 2 0 0 1 17.5 15.5 H10.2 L6.5 19.5 V15.5 A2 2 0 0 1 4.5 13.5 V6.5 A2 2 0 0 1 6.5 4.5 Z M8.2 8.2 H15.8 M8.2 11.8 H13.2";
-            label: MiniData.lyrics-open ? @tr("Hide lyrics") : @tr("Show lyrics");
-            description: @tr("Shows synced lyrics inside the mini player");
-            active: MiniData.lyrics-open;
-            tint: Theme.text2;
-            clicked => { MiniData.toggle-lyrics(); }
-        }
-        // Opens the main window as it was left; unpinned, the mini player closes.
-        IconButton {
-            width: root.slot;
-            height: root.slot;
-            glyph: 16px;
-            // A window with an arrow out of its corner.
-            icon: "M13.5 4.5 H19.5 V10.5 M19.5 4.5 L12 12 M17.5 14 V18 A1.5 1.5 0 0 1 16 19.5 H6 A1.5 1.5 0 0 1 4.5 18 V8 A1.5 1.5 0 0 1 6 6.5 H10";
-            label: @tr("Open featherplay");
-            tint: Theme.text2;
-            clicked => { MiniData.open-app(); }
-        }
-        // Keeps the mini player open and on top.
-        IconButton {
-            width: root.slot;
-            height: root.slot;
-            glyph: 16px;
-            // A push pin: its head, its body widening to the rim, the needle.
-            icon: "M8.5 4.5 H15.5 M10 4.5 V9.5 L7 13.5 H17 L14 9.5 V4.5 M12 13.5 V19.5";
-            label: MiniData.pinned ? @tr("Unpin") : @tr("Keep on top");
-            description: @tr("Keeps the mini player open and above other windows");
-            active: MiniData.pinned;
-            tint: Theme.text2;
-            clicked => { MiniData.toggle-pin(); }
-        }
-        // Pinned, the corner closes it.
-        if MiniData.pinned: IconButton {
-            width: root.slot;
-            height: root.slot;
-            glyph: 16px;
-            icon: Icons.close;
-            label: @tr("Close");
-            tint: Theme.text2;
-            clicked => { MiniData.dismiss(); }
-        }
+        glyph: 16px;
+        icon: "M6.5 4.5 H17.5 A2 2 0 0 1 19.5 6.5 V13.5 A2 2 0 0 1 17.5 15.5 H10.2 L6.5 19.5 V15.5 A2 2 0 0 1 4.5 13.5 V6.5 A2 2 0 0 1 6.5 4.5 Z M8.2 8.2 H15.8 M8.2 11.8 H13.2";
+        label: MiniData.lyrics-open ? @tr("Hide lyrics") : @tr("Show lyrics");
+        description: @tr("Shows synced lyrics inside the mini player");
+        active: MiniData.lyrics-open;
+        tint: Theme.text2;
+        clicked => { MiniData.toggle-lyrics(); }
+    }
+    // Opens the main window as it was left; unpinned, the mini player closes.
+    open := IconButton {
+        x: root.utils-x + (MiniData.lyrics-offered ? root.slot + root.utils-gap : 0px);
+        y: root.utils-y;
+        width: root.slot;
+        height: root.slot;
+        glyph: 16px;
+        // A window with an arrow out of its corner.
+        icon: "M13.5 4.5 H19.5 V10.5 M19.5 4.5 L12 12 M17.5 14 V18 A1.5 1.5 0 0 1 16 19.5 H6 A1.5 1.5 0 0 1 4.5 18 V8 A1.5 1.5 0 0 1 6 6.5 H10";
+        label: @tr("Open featherplay");
+        tint: Theme.text2;
+        clicked => { MiniData.open-app(); }
+    }
+    // Keeps the mini player open and on top.
+    pin := IconButton {
+        x: open.x + root.slot + root.utils-gap;
+        y: root.utils-y;
+        width: root.slot;
+        height: root.slot;
+        glyph: 16px;
+        // A push pin: its head, its body widening to the rim, the needle.
+        icon: "M8.5 4.5 H15.5 M10 4.5 V9.5 L7 13.5 H17 L14 9.5 V4.5 M12 13.5 V19.5";
+        label: MiniData.pinned ? @tr("Unpin") : @tr("Keep on top");
+        description: @tr("Keeps the mini player open and above other windows");
+        active: MiniData.pinned;
+        tint: Theme.text2;
+        clicked => { MiniData.toggle-pin(); }
+    }
+    // Pinned, the corner closes it.
+    IconButton {
+        visible: MiniData.pinned;
+        x: pin.x + root.slot + root.utils-gap;
+        y: root.utils-y;
+        width: root.slot;
+        height: root.slot;
+        glyph: 16px;
+        icon: Icons.close;
+        label: @tr("Close");
+        tint: Theme.text2;
+        clicked => { MiniData.dismiss(); }
     }
 
     // The seek line across the window's padding, the accent up to the time played; its 4 px
