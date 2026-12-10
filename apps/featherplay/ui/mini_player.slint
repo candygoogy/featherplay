@@ -9,7 +9,7 @@
 //
 // Expanded (368 x 332, `MiniData.lyrics-open`): a quiet header with the same top-right
 // utility cluster, the shared scrolling/gliding synced lyrics stage (`SyncedLines` with
-// `mini: true` and full Settings > Lyrics parity), plain-lyrics preview (`LyricLine`), 5-bar
+// `mini: true` and full Settings > Lyrics parity), plain-lyrics preview (`PlainLines`), 5-bar
 // loading skeleton, and empty/error states, above a seamless footer separated by a 1 px
 // hairline holding the seek line, 44 px cover + title/artist, and Like / Prev / Play / Next.
 //
@@ -21,7 +21,7 @@ import { Theme, Icons, Curves } from "theme.slint";
 import { Body, Cover, Display, IconButton, PlayButton } from "parts.slint";
 import { Player } from "player.slint";
 import { SeekLine } from "bottom_bar.slint";
-import { LyricsData, LyricsState, LyricLine, SyncedLines } from "pages/lyrics.slint";
+import { LyricsData, LyricsState, PlainLines, SyncedLines } from "pages/lyrics.slint";
 import { Skeleton, SkeletonBar } from "pages/content/skeletons.slint";
 
 export global MiniData {
@@ -277,38 +277,27 @@ export component MiniPlayer inherits Window {
             animate opacity { duration: Theme.t-page; easing: Curves.ease-out; }
         }
 
-        // 2. Plain (unsynced) lyrics: scrollable preview using shared `LyricLine` + action pill.
+        // 2. Plain (unsynced) lyrics: the shared scrolling `PlainLines` + action pill.
         Rectangle {
             width: parent.width;
             height: parent.height;
             opacity: root.stage-plain ? 1 : 0;
             visible: self.opacity > 0;
             animate opacity { duration: Theme.t-page; easing: Curves.ease-out; }
-            Flickable {
+            PlainLines {
                 visible: root.stage-plain;
                 x: 0;
                 y: 0;
                 width: parent.width;
                 height: max(0px, parent.height - 44px);
-                content-width: parent.width;
-                content-height: plain-col.preferred-height;
-                plain-col := VerticalLayout {
-                    width: parent.width;
-                    padding-left: Theme.s4;
-                    padding-right: Theme.s4;
-                    padding-top: 8px;
-                    padding-bottom: 12px;
-                    spacing: LyricsData.extras ? 12px : 6px;
-                    for line[i] in (root.stage-plain ? LyricsData.plain-lines : []): LyricLine {
-                        text: line;
-                        romanization: LyricsData.romanization-on ? LyricsData.decorations[i].romanization : "";
-                        translation: LyricsData.translation-on ? LyricsData.decorations[i].translation : "";
-                        waiting: root.waiting;
-                        size: 16.5px;
-                        plain: true;
-                        mini: true;
-                    }
-                }
+                shown: root.stage-plain;
+                size: 16.5px;
+                mini: true;
+                waiting: root.waiting;
+                pad-x: Theme.s4;
+                pad-top: 8px;
+                pad-bottom: 12px;
+                gap: LyricsData.extras ? 12px : 6px;
             }
             Rectangle {
                 visible: root.stage-plain;

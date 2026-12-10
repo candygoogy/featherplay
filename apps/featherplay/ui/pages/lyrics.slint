@@ -1182,6 +1182,59 @@ component NoLyrics inherits Rectangle {
     }
 }
 
+// Plain lyrics, scrolled by hand: a calm editorial column with a clear main / romaji /
+// translation hierarchy. Shared by the main window's views and the mini player (`mini: true`),
+// so their lines are one repeated component in the exe; a Flickable root would be copied into
+// each use, hence the Rectangle around it.
+export component PlainLines inherits Rectangle {
+    // Whether to make the lines (the view shows plain lyrics).
+    in property <bool> shown: true;
+    in property <length> size;
+    in property <bool> mini;
+    in property <float> reveal: 1;
+    // The translation is on its way (`LyricsView.waiting`).
+    in property <bool> waiting;
+    in property <length> pad-x;
+    in property <length> pad-top;
+    in property <length> pad-bottom;
+    in property <length> gap;
+    // The status note above the lines ("These lyrics aren't synced…"), and the credit under them.
+    in property <bool> note;
+    in property <bool> credit;
+    Flickable {
+        // The mini player's column is its width; the main views' grows to what its lines need.
+        content-width: root.mini ? root.width : max(root.width, lay.min-width);
+        content-height: lay.preferred-height;
+        lay := VerticalLayout {
+            padding-left: root.pad-x;
+            padding-right: root.pad-x;
+            padding-top: root.pad-top;
+            padding-bottom: root.pad-bottom;
+            spacing: root.gap;
+            if root.note: VerticalLayout {
+                padding-bottom: Theme.s3;
+                LyricsNote {
+                    text: LyricsData.status-why;
+                    reveal: root.reveal;
+                }
+            }
+            for line[i] in (root.shown ? LyricsData.plain-lines : []): LyricLine {
+                text: line;
+                romanization: LyricsData.romanization-on ? LyricsData.decorations[i].romanization : "";
+                translation: LyricsData.translation-on ? LyricsData.decorations[i].translation : "";
+                waiting: root.waiting;
+                size: root.size;
+                plain: true;
+                mini: root.mini;
+                reveal: root.reveal;
+            }
+            if root.credit && LyricsData.credit != "": LyricsCredit {
+                reveal: root.reveal;
+            }
+        }
+    }
+}
+
 // The synced lines, following the song. Shared by the main window and the mini player (`mini: true`).
 export component SyncedLines inherits Rectangle {
     in property <length> size;
@@ -1788,38 +1841,20 @@ export component LyricsView inherits Rectangle {
 
         // Plain lyrics: calm editorial rhythm with a clear main / romaji / translation hierarchy;
         // status ("Not synced" / "Synced unavailable") lives in the header (or card top row).
-        if root.active && LyricsData.state == LyricsState.plain: Flickable {
+        if root.active && LyricsData.state == LyricsState.plain: PlainLines {
             x: 0;
             y: root.list-y;
             width: parent.width;
             height: max(0px, parent.height - self.y);
-            content-height: plain-lay.preferred-height;
-            plain-lay := VerticalLayout {
-                padding-left: root.pad-x + root.bleed - Theme.s3;
-                padding-right: root.pad-x + root.bleed - Theme.s3;
-                padding-top: root.card-status ? Theme.s4 : Theme.s5;
-                padding-bottom: Theme.s6;
-                spacing: LyricsData.extras ? 16px : 10px;
-                if !root.card && !root.header-status: VerticalLayout {
-                    padding-bottom: Theme.s3;
-                    LyricsNote {
-                        text: LyricsData.status-why;
-                        reveal: root.reveal;
-                    }
-                }
-                for line[i] in LyricsData.plain-lines: LyricLine {
-                    text: line;
-                    romanization: LyricsData.romanization-on ? LyricsData.decorations[i].romanization : "";
-                    translation: LyricsData.translation-on ? LyricsData.decorations[i].translation : "";
-                    waiting: root.waiting;
-                    size: root.size;
-                    plain: true;
-                    reveal: root.reveal;
-                }
-                if LyricsData.credit != "": LyricsCredit {
-                    reveal: root.reveal;
-                }
-            }
+            size: root.size;
+            reveal: root.reveal;
+            waiting: root.waiting;
+            pad-x: root.pad-x + root.bleed - Theme.s3;
+            pad-top: root.card-status ? Theme.s4 : Theme.s5;
+            pad-bottom: Theme.s6;
+            gap: LyricsData.extras ? 16px : 10px;
+            note: !root.card && !root.header-status;
+            credit: true;
         }
 
         // Kept through a lookup (empty, under the skeleton): made when the lines came, the
