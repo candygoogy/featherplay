@@ -1172,7 +1172,7 @@ impl Player {
     /// the right one.
     fn audio_joined(&mut self, out: &mut Vec<Effect>) {
         let asked = self.join.take();
-        if asked.is_none() || asked != self.joins_next() {
+        if asked.is_none() || asked.as_ref() != self.joins_next() {
             self.audio_ended(out);
             if !out.iter().any(|e| matches!(e, Effect::Load { .. })) {
                 out.push(Effect::Pause);
@@ -1214,7 +1214,7 @@ impl Player {
     /// The next track to follow the current one with no gap, if any: the album's next song
     /// in the queue, straight after it (none passed over, no wrap), its stream preloaded, and
     /// no shuffle, Repeat One or pause at the end.
-    fn joins_next(&self) -> Option<TrackId> {
+    fn joins_next(&self) -> Option<&TrackId> {
         if self.shuffle
             || self.repeat == RepeatMode::One
             || self.pause_at_end
@@ -1235,14 +1235,16 @@ impl Player {
             && played_as(self.prefs, next) == id
             && same_album(current, next)
             && self.fresh(info))
-        .then(|| id.clone())
+        .then_some(id)
     }
 
-    /// Tells the engine when the track to join on with no gap changed.
+    /// Tells the engine when the track to join on with no gap changed. Run after every input
+    /// (each tick too): the id is copied only when it changed.
     fn tell_join(&mut self, out: &mut Vec<Effect>) {
         let join = self.joins_next();
-        if join != self.join {
-            self.join = join.clone();
+        if join != self.join.as_ref() {
+            let join = join.cloned();
+            self.join.clone_from(&join);
             out.push(Effect::JoinNext(join));
         }
     }
