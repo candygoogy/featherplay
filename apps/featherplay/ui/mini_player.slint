@@ -397,7 +397,7 @@ export component MiniPlayer inherits Window {
         x: MiniData.lyrics-open ? Theme.s4 + 44px + 10px : root.text-x;
         y: MiniData.lyrics-open ? root.footer-y + 44px : root.pad;
         width: MiniData.lyrics-open
-            ? max(0px, controls.x - Theme.s2 - self.x)
+            ? max(0px, root.ctl-x - Theme.s2 - self.x)
             : max(0px, root.utils-x - Theme.s2 - self.x);
         height: MiniData.lyrics-open ? 44px : root.cover-size;
         alignment: center;
@@ -422,79 +422,83 @@ export component MiniPlayer inherits Window {
         }
     }
 
-    controls := HorizontalLayout {
-        x: MiniData.lyrics-open ? root.width - Theme.s4 - self.width + 2px : (root.width - self.width) / 2;
-        y: MiniData.lyrics-open ? root.footer-y + 44px : root.controls-y;
-        width: self.preferred-width;
-        height: 44px;
-        alignment: center;
-        spacing: MiniData.lyrics-open ? 2px : Theme.s2;
-        IconButton {
-            y: MiniData.lyrics-open ? 6px : 4px;
-            width: MiniData.lyrics-open ? 32px : 36px;
-            height: MiniData.lyrics-open ? 32px : 36px;
-            glyph: MiniData.lyrics-open ? 18px : 20px;
-            icon: Icons.heart;
-            label: Player.liked ? @tr("Remove like") : @tr("Like");
-            filled: Player.liked;
-            tint: Player.liked ? Theme.text1 : Theme.text2;
-            enabled: Player.has-track;
-            glyph-scale: root.heart-pop && Theme.moving ? 0.8 : 1.0;
-            clicked => {
-                if !Player.liked {
-                    root.heart-pop = true;
-                    pop-end.running = true;
-                }
-                Player.toggle-like();
+    // The controls, placed by hand as the corner cluster is, so Not for me (compact only) can
+    // hide rather than be made and dropped. Compact, the row is centred, Like and Not for me a
+    // little apart (`ctl-apart`); expanded, it sits right, past Next the room of a gap.
+    property <length> ctl: MiniData.lyrics-open ? 32px : 36px;
+    property <length> ctl-play: MiniData.lyrics-open ? 40px : 44px;
+    property <length> ctl-gap: MiniData.lyrics-open ? 2px : Theme.s2;
+    property <length> ctl-apart: (MiniData.lyrics-open ? 0px : Theme.s1) + 2 * root.ctl-gap;
+    property <length> ctl-w: 3 * root.ctl + root.ctl-play + 2 * root.ctl-gap + root.ctl-apart
+        + (MiniData.lyrics-open ? root.ctl-gap : root.ctl-apart + root.ctl);
+    property <length> ctl-x: MiniData.lyrics-open ? root.width - Theme.s4 - root.ctl-w : (root.width - root.ctl-w) / 2;
+    property <length> ctl-y: MiniData.lyrics-open ? root.footer-y + 44px : root.controls-y;
+    property <length> ctl-glyph: MiniData.lyrics-open ? 18px : 20px;
+    IconButton {
+        x: root.ctl-x;
+        y: root.ctl-y + (MiniData.lyrics-open ? 6px : 4px);
+        width: root.ctl;
+        height: root.ctl;
+        glyph: root.ctl-glyph;
+        icon: Icons.heart;
+        label: Player.liked ? @tr("Remove like") : @tr("Like");
+        filled: Player.liked;
+        tint: Player.liked ? Theme.text1 : Theme.text2;
+        enabled: Player.has-track;
+        glyph-scale: root.heart-pop && Theme.moving ? 0.8 : 1.0;
+        clicked => {
+            if !Player.liked {
+                root.heart-pop = true;
+                pop-end.running = true;
             }
+            Player.toggle-like();
         }
-        Rectangle { width: MiniData.lyrics-open ? 0px : Theme.s1; }
-        IconButton {
-            y: MiniData.lyrics-open ? 6px : 4px;
-            width: MiniData.lyrics-open ? 32px : 36px;
-            height: MiniData.lyrics-open ? 32px : 36px;
-            glyph: MiniData.lyrics-open ? 18px : 20px;
-            icon: Icons.prev;
-            label: @tr("Previous");
-            filled: true;
-            tint: Theme.text1;
-            enabled: Player.has-track;
-            clicked => { Player.previous(); }
-        }
-        // The bar's play button, smaller: the same morph, round paused and a rounded square
-        // playing.
-        PlayButton {
-            y: MiniData.lyrics-open ? 2px : 0px;
-            size: MiniData.lyrics-open ? 40px : 44px;
-            glyph: MiniData.lyrics-open ? 20px : 22px;
-        }
-        IconButton {
-            y: MiniData.lyrics-open ? 6px : 4px;
-            width: MiniData.lyrics-open ? 32px : 36px;
-            height: MiniData.lyrics-open ? 32px : 36px;
-            glyph: MiniData.lyrics-open ? 18px : 20px;
-            icon: Icons.next;
-            label: @tr("Next");
-            filled: true;
-            tint: Theme.text1;
-            enabled: Player.has-track;
-            clicked => { Player.next(); }
-        }
-        Rectangle { width: MiniData.lyrics-open ? 0px : Theme.s1; }
-        // Hidden, not made and dropped: an `if` costs the exe a component of its own. Its
-        // room shrinks to nothing, and `x` takes its spacing back off.
-        IconButton {
-            visible: !MiniData.lyrics-open;
-            y: 4px;
-            width: MiniData.lyrics-open ? 0px : 36px;
-            icon: Player.disliked ? Icons.dislike-filled : Icons.dislike;
-            filled: Player.disliked;
-            label: Player.disliked ? @tr("Remove dislike") : @tr("Not for me");
-            description: Player.disliked ? @tr("Tells YouTube Music you no longer dislike the song") : @tr("Skips the song and tells YouTube Music you dislike it");
-            tint: Player.disliked ? Theme.text1 : Theme.text2;
-            enabled: Player.has-track;
-            clicked => { Player.not-for-me(); }
-        }
+    }
+    prev := IconButton {
+        x: root.ctl-x + root.ctl + root.ctl-apart;
+        y: root.ctl-y + (MiniData.lyrics-open ? 6px : 4px);
+        width: root.ctl;
+        height: root.ctl;
+        glyph: root.ctl-glyph;
+        icon: Icons.prev;
+        label: @tr("Previous");
+        filled: true;
+        tint: Theme.text1;
+        enabled: Player.has-track;
+        clicked => { Player.previous(); }
+    }
+    // The bar's play button, smaller: the same morph, round paused and a rounded square
+    // playing.
+    play := PlayButton {
+        x: prev.x + root.ctl + root.ctl-gap;
+        y: root.ctl-y + (MiniData.lyrics-open ? 2px : 0px);
+        size: root.ctl-play;
+        glyph: MiniData.lyrics-open ? 20px : 22px;
+    }
+    next := IconButton {
+        x: play.x + root.ctl-play + root.ctl-gap;
+        y: root.ctl-y + (MiniData.lyrics-open ? 6px : 4px);
+        width: root.ctl;
+        height: root.ctl;
+        glyph: root.ctl-glyph;
+        icon: Icons.next;
+        label: @tr("Next");
+        filled: true;
+        tint: Theme.text1;
+        enabled: Player.has-track;
+        clicked => { Player.next(); }
+    }
+    IconButton {
+        visible: !MiniData.lyrics-open;
+        x: next.x + root.ctl + root.ctl-apart;
+        y: root.ctl-y + 4px;
+        icon: Player.disliked ? Icons.dislike-filled : Icons.dislike;
+        filled: Player.disliked;
+        label: Player.disliked ? @tr("Remove dislike") : @tr("Not for me");
+        description: Player.disliked ? @tr("Tells YouTube Music you no longer dislike the song") : @tr("Skips the song and tells YouTube Music you dislike it");
+        tint: Player.disliked ? Theme.text1 : Theme.text2;
+        enabled: Player.has-track;
+        clicked => { Player.not-for-me(); }
     }
 
     // =========================================================================
