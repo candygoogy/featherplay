@@ -84,3 +84,11 @@ slow-timeout = { period = "30s", terminate-after = 2 }
 [[profile.default.overrides]]
 filter = 'package(featherplay) & ((binary(app) & test(/^sign_in_page::/)) | test(/^pages::sign_in::frame::/))'
 slow-timeout = { period = "30s", terminate-after = 2 }
+
+# Restoring a hidden window with desktop lyrics open must snap the lyrics, not glide them. The
+# check needs the line to stay the same for the 1.5 s after the restore, and the playing
+# position runs on the real clock: under a full parallel run (the GPU suite) the line has
+# moved on once in about 20 runs (2026-12-10), never alone (5 of 5). A retry keeps the check.
+[[profile.default.overrides]]
+filter = 'package(featherplay) & binary(app) & test(=lyrics_restore::hidden_window_with_desktop_lyrics_marks_main_away_and_snaps_on_restore)'
+retries = 2
