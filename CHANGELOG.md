@@ -23,6 +23,11 @@ Notable changes to featherplay, newest first. The format follows
   [#32](https://github.com/candygoogy/featherplay/pull/32)): right-click an upcoming song for
   the same menu as elsewhere. Its Play next moves the song to the front, with the usual
   "Playing next" toast, instead of adding it a second time.
+- **Filter, sort and a list view in Library** (by [Sfielks](https://github.com/Sfielks),
+  [#33](https://github.com/candygoogy/featherplay/pull/33)): a field under the chips filters
+  the tab by title as you type, the sort pill orders it by default, A to Z or Z to A, and
+  Playlists, Albums and Artists can show as a list as well as a grid at each card size. Playing
+  from a filtered or sorted list plays the songs in the order shown.
 
 ### Changed
 

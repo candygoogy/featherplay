@@ -153,7 +153,7 @@ fn responsive_grid_formula_and_card_widths_follow_window_width_and_card_size() {
 }
 
 #[test]
-fn library_and_settings_controls_stay_in_sync_and_hide_on_liked_and_narrow_windows() {
+fn library_and_settings_controls_stay_in_sync_and_hide_on_liked() {
     let scene = Scene::new(1280, 800, true, false).expect("scene");
     scene.open("library").expect("library liked");
     resize(&scene, 1280, 800);
@@ -161,7 +161,7 @@ fn library_and_settings_controls_stay_in_sync_and_hide_on_liked_and_narrow_windo
     // Liked tab (song list): no density control.
     assert!(tab_by_label(&scene, "Compact").is_empty());
 
-    // Playlists tab (card grid): density control shown to the left of New playlist.
+    // Playlists tab (card grid): the view capsule, its sizes under New playlist's row.
     scene.open("library-playlists").expect("library playlists");
     scene.settle();
     let compact_tabs = tab_by_label(&scene, "Compact");
@@ -174,8 +174,8 @@ fn library_and_settings_controls_stay_in_sync_and_hide_on_liked_and_narrow_windo
 
     let new_playlist = label::find(&scene, "New playlist").expect("New playlist pill");
     assert!(
-        label::rect(&large_tabs[0]).max_x() < label::rect(&new_playlist).min_x(),
-        "density capsule overlaps New playlist"
+        label::rect(&large_tabs[0]).min_y() >= label::rect(&new_playlist).max_y(),
+        "the view capsule shares New playlist's row"
     );
 
     // Clicking Compact on Library updates Theme, SettingsData and the saved setting.
@@ -185,9 +185,17 @@ fn library_and_settings_controls_stay_in_sync_and_hide_on_liked_and_narrow_windo
     assert_eq!(scene.ui.global::<SettingsData>().get_card_size(), 0);
     assert_eq!(featherplay::pages::settings::card_size(), CardSize::Compact);
 
-    // Narrow window hides the density capsule so chips and New playlist never crowd.
+    // A narrow window keeps it, on the filter's row, beside the sort.
     resize(&scene, 480, 800);
-    assert!(tab_by_label(&scene, "Compact").is_empty());
+    let compact = tab_by_label(&scene, "Compact");
+    assert_eq!(compact.len(), 1, "the view capsule went at 480 px");
+    let sort = label::find(&scene, "Sort by").expect("the sort");
+    let list = tab_by_label(&scene, "List");
+    assert_eq!(list.len(), 1);
+    assert!(
+        label::rect(&sort).max_x() <= label::rect(&list[0]).min_x(),
+        "the sort overlaps the view capsule at 480 px"
+    );
     resize(&scene, 1280, 800);
 
     // Opening Settings > Window reflects Compact, and searching "density" finds Card size.
@@ -239,7 +247,7 @@ fn saved_card_size_applies_at_startup_before_settings_is_opened() {
     assert_eq!(first_row_cards(&scene).len(), 6);
 }
 
-/// Library's shown tabs: its five chips, and the card size capsule's three when it shows.
+/// Library's shown tabs: its five chips, and the view capsule's four when it shows.
 fn shown_tabs(scene: &Scene) -> usize {
     label::shown_where(scene, |item, _| {
         item.accessible_role() == AccessibleRole::Tab
@@ -248,23 +256,34 @@ fn shown_tabs(scene: &Scene) -> usize {
 }
 
 #[test]
-fn the_card_size_capsule_makes_way_before_the_chips_shorten_their_labels() {
+fn the_view_capsule_leaves_the_chips_their_row() {
     let scene = Scene::new(480, 900, true, false).expect("scene");
     scene.open("library-artists").expect("library artists");
     resize(&scene, 480, 900);
-    // English: the five chips and the capsule fit side by side in Segoe UI. Inter (Linux) is
-    // wider, and there the capsule makes way in English too.
-    if cfg!(windows) {
-        assert_eq!(shown_tabs(&scene), 8, "the capsule went with room for it");
+    // The capsule is on the filter's row, so it stays in a narrow window in a longer
+    // translation too, and the chips keep their row to themselves.
+    for language in ["en", "pt-BR"] {
+        featherplay::language::apply(language);
+        resize(&scene, 480, 900);
+        assert_eq!(
+            shown_tabs(&scene),
+            9,
+            "{language}: chips and capsule at 480 px"
+        );
+        let chips = tab_by_label(
+            &scene,
+            if language == "en" {
+                "Artists"
+            } else {
+                "Artistas"
+            },
+        );
+        let large = tab_by_label(&scene, if language == "en" { "Large" } else { "Grande" });
+        assert!(
+            label::rect(&large[0]).min_y() >= label::rect(&chips[0]).max_y(),
+            "{language}: the capsule shares the chips' row"
+        );
     }
-    // A longer translation: the capsule goes, so the chips keep their labels whole.
-    featherplay::language::apply("pt-BR");
-    resize(&scene, 480, 900);
-    assert_eq!(
-        shown_tabs(&scene),
-        5,
-        "the capsule stayed and the chips shortened their labels"
-    );
     featherplay::language::apply("en");
 }
 

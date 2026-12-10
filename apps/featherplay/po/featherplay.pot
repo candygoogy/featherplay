@@ -111,12 +111,12 @@ msgstr ""
 msgid "featherplay couldn't listen on port {} for Amuse."
 msgstr ""
 
-#: ../../crates/controller/src/controller/queue.rs:249
-#: ../../crates/controller/src/controller/queue.rs:249 src/playlist_menu.rs:298
+#: ../../crates/controller/src/controller/queue.rs:251
+#: ../../crates/controller/src/controller/queue.rs:251 src/playlist_menu.rs:298
 msgid "{} radio"
 msgstr ""
 
-#: ../../crates/controller/src/controller/queue.rs:355
+#: ../../crates/controller/src/controller/queue.rs:358
 msgid "Autoplay"
 msgstr ""
 
@@ -226,8 +226,8 @@ msgstr ""
 #: ../../crates/integrations/src/tooltip.rs:21
 #: ../../crates/integrations/src/tooltip.rs:21 src/desktop_lyrics.rs:630
 #: ../../crates/integrations/src/tooltip.rs:21 src/desktop_lyrics.rs:630 ui/bottom_bar.slint:1213 ui/mini_player.slint:429
-#: ../../crates/integrations/src/tooltip.rs:21 src/desktop_lyrics.rs:630 ui/bottom_bar.slint:1213 ui/mini_player.slint:429 ui/pages/now_playing.slint:1240
-#: ../../crates/integrations/src/tooltip.rs:21 src/desktop_lyrics.rs:630 ui/bottom_bar.slint:1213 ui/mini_player.slint:429 ui/pages/now_playing.slint:1240 ui/queue_panel.slint:338
+#: ../../crates/integrations/src/tooltip.rs:21 src/desktop_lyrics.rs:630 ui/bottom_bar.slint:1213 ui/mini_player.slint:429 ui/pages/now_playing.slint:1244
+#: ../../crates/integrations/src/tooltip.rs:21 src/desktop_lyrics.rs:630 ui/bottom_bar.slint:1213 ui/mini_player.slint:429 ui/pages/now_playing.slint:1244 ui/queue_panel.slint:348
 msgid "Nothing playing"
 msgstr ""
 
@@ -266,7 +266,7 @@ msgstr ""
 #: ../../crates/platform/src/common/tray.rs:198
 #: ../../crates/platform/src/common/tray.rs:198 src/album_actions.rs:289
 #: ../../crates/platform/src/common/tray.rs:198 src/album_actions.rs:289 ui/not_for_me.slint:33 ui/pages/content.slint:394
-#: ../../crates/platform/src/common/tray.rs:198 src/album_actions.rs:289 ui/not_for_me.slint:33 ui/pages/content.slint:394 ui/parts/rows.slint:229 ui/song_menu.slint:302
+#: ../../crates/platform/src/common/tray.rs:198 src/album_actions.rs:289 ui/not_for_me.slint:33 ui/pages/content.slint:394 ui/parts/rows.slint:229 ui/song_menu.slint:309
 msgid "Like"
 msgstr ""
 
@@ -277,7 +277,7 @@ msgstr ""
 msgid "Pause"
 msgstr ""
 
-#: ../../crates/platform/src/common/tray.rs:207 ui/pages/library.slint:151
+#: ../../crates/platform/src/common/tray.rs:207 ui/pages/library.slint:269
 msgid "Liked"
 msgstr ""
 
@@ -448,7 +448,7 @@ msgstr[1] ""
 msgid "Remove likes"
 msgstr ""
 
-#: src/album_actions.rs:291 ui/song_menu.slint:311
+#: src/album_actions.rs:291 ui/song_menu.slint:318
 msgid "Dislike"
 msgstr ""
 
@@ -556,7 +556,7 @@ msgstr ""
 msgid "Copy diagnostics"
 msgstr ""
 
-#: src/bar.rs:149 src/song_menu.rs:288
+#: src/bar.rs:149 src/song_menu.rs:304
 msgid "Sign in to like songs"
 msgstr ""
 
@@ -593,11 +593,12 @@ msgstr ""
 msgid "Finding lyrics…"
 msgstr ""
 
-#: src/item_menu.rs:79 src/playlist_menu.rs:165 src/song_menu.rs:221
+#: src/item_menu.rs:79 src/playlist_menu.rs:165 src/song_menu.rs:231
+#: src/item_menu.rs:79 src/playlist_menu.rs:165 src/song_menu.rs:231
 msgid "Playing next: {}"
 msgstr ""
 
-#: src/item_menu.rs:88 src/playlist_menu.rs:172 src/song_menu.rs:229
+#: src/item_menu.rs:88 src/playlist_menu.rs:172 src/song_menu.rs:245
 msgid "Added to queue: {}"
 msgstr ""
 
@@ -620,7 +621,7 @@ msgid "Artist"
 msgstr ""
 
 #: src/library_list.rs:306 src/pages/discography.rs:243
-#: src/library_list.rs:306 src/pages/discography.rs:243 ui/pages/now_playing.slint:1336
+#: src/library_list.rs:306 src/pages/discography.rs:243 ui/pages/now_playing.slint:1343
 msgid "Single"
 msgstr ""
 
@@ -810,41 +811,41 @@ msgid "Diagnostics copied"
 msgstr ""
 
 #. Two or more say how many.
-#: src/pages/content.rs:681 ui/pages/playlist.slint:368
+#: src/pages/content.rs:689 ui/pages/playlist.slint:368
 msgid "{n} song"
 msgid_plural "{n} songs"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/pages/content.rs:693
+#: src/pages/content.rs:701
 msgid "{n} hour"
 msgid_plural "{n} hours"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/pages/content.rs:694
+#: src/pages/content.rs:702
 msgid "{n} minute"
 msgid_plural "{n} minutes"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/pages/content.rs:751
+#: src/pages/content.rs:759
 msgid "Your session has ended. Sign in to see this."
 msgstr ""
 
-#: src/pages/content.rs:752
+#: src/pages/content.rs:760
 msgid "Sign in to see this."
 msgstr ""
 
-#: src/pages/content.rs:754
+#: src/pages/content.rs:762
 msgid "Can't reach the music service. Check the connection, then try again."
 msgstr ""
 
-#: src/pages/content.rs:756
+#: src/pages/content.rs:764
 msgid "This isn't available."
 msgstr ""
 
-#: src/pages/content.rs:757
+#: src/pages/content.rs:765
 msgid "The music service sent something unexpected."
 msgstr ""
 
@@ -861,7 +862,7 @@ msgstr ""
 msgid "EP"
 msgstr ""
 
-#: src/pages/discography.rs:254
+#: src/pages/discography.rs:254 ui/pages/library.slint:288
 msgid "Default"
 msgstr ""
 
@@ -873,11 +874,11 @@ msgstr ""
 msgid "Most popular"
 msgstr ""
 
-#: src/pages/discography.rs:257
+#: src/pages/discography.rs:257 ui/pages/library.slint:288
 msgid "A to Z"
 msgstr ""
 
-#: src/pages/history.rs:103 ui/pages/history.slint:38 ui/sidebar.slint:434
+#: src/pages/history.rs:104 ui/pages/history.slint:38 ui/sidebar.slint:434
 msgid "History"
 msgstr ""
 
@@ -1284,8 +1285,8 @@ msgctxt "search keywords"
 msgid "lyrics, translation, language, target"
 msgstr ""
 
-#: src/pages/settings/search.rs:344 ui/pages/now_playing.slint:1426
-#: src/pages/settings/search.rs:344 ui/pages/now_playing.slint:1426
+#: src/pages/settings/search.rs:344 ui/pages/now_playing.slint:1433
+#: src/pages/settings/search.rs:344 ui/pages/now_playing.slint:1433
 msgid "Romanize"
 msgstr ""
 
@@ -1737,20 +1738,20 @@ msgstr ""
 msgid "Card size"
 msgstr ""
 
-#: src/pages/settings/search.rs:663 ui/pages/library.slint:45
-#: src/pages/settings/search.rs:663 ui/pages/library.slint:45
+#: src/pages/settings/search.rs:663 ui/pages/library.slint:49
+#: src/pages/settings/search.rs:663 ui/pages/library.slint:49
 msgctxt "card size"
 msgid "Compact"
 msgstr ""
 
-#: src/pages/settings/search.rs:664 ui/pages/library.slint:45
-#: src/pages/settings/search.rs:664 ui/pages/library.slint:45
+#: src/pages/settings/search.rs:664 ui/pages/library.slint:49
+#: src/pages/settings/search.rs:664 ui/pages/library.slint:49
 msgctxt "card size"
 msgid "Standard"
 msgstr ""
 
-#: src/pages/settings/search.rs:665 ui/pages/library.slint:45
-#: src/pages/settings/search.rs:665 ui/pages/library.slint:45
+#: src/pages/settings/search.rs:665 ui/pages/library.slint:49
+#: src/pages/settings/search.rs:665 ui/pages/library.slint:49
 msgctxt "card size"
 msgid "Large"
 msgstr ""
@@ -1948,8 +1949,8 @@ msgstr ""
 
 #: src/pages/settings/search.rs:801 ui/bottom_bar.slint:460
 #: src/pages/settings/search.rs:801 ui/bottom_bar.slint:460 ui/mini_player.slint:144 ui/mini_player.slint:151
-#: src/pages/settings/search.rs:801 ui/bottom_bar.slint:460 ui/mini_player.slint:144 ui/mini_player.slint:151 ui/pages/now_playing.slint:411
-#: src/pages/settings/search.rs:801 ui/bottom_bar.slint:460 ui/mini_player.slint:144 ui/mini_player.slint:151 ui/pages/now_playing.slint:411 ui/pages/settings/lyrics.slint:12
+#: src/pages/settings/search.rs:801 ui/bottom_bar.slint:460 ui/mini_player.slint:144 ui/mini_player.slint:151 ui/pages/now_playing.slint:415
+#: src/pages/settings/search.rs:801 ui/bottom_bar.slint:460 ui/mini_player.slint:144 ui/mini_player.slint:151 ui/pages/now_playing.slint:415 ui/pages/settings/lyrics.slint:12
 msgid "Lyrics"
 msgstr ""
 
@@ -2792,8 +2793,8 @@ msgstr ""
 msgid "Plays"
 msgstr ""
 
-#: src/pages/stats.rs:479 ui/pages/library.slint:151 ui/pages/search.slint:60
-#: src/pages/stats.rs:479 ui/pages/library.slint:151 ui/pages/search.slint:60
+#: src/pages/stats.rs:479 ui/pages/library.slint:269 ui/pages/search.slint:60
+#: src/pages/stats.rs:479 ui/pages/library.slint:269 ui/pages/search.slint:60
 msgid "Artists"
 msgstr ""
 
@@ -3239,12 +3240,12 @@ msgstr ""
 msgid "Couldn't rename {}."
 msgstr ""
 
-#: src/playlist_menu.rs:395 src/song_menu.rs:262
+#: src/playlist_menu.rs:395 src/song_menu.rs:278
 msgid "Saved to {}"
 msgstr ""
 
-#: src/playlist_menu.rs:396 src/song_menu.rs:262 src/updates.rs:180
-#: src/playlist_menu.rs:396 src/song_menu.rs:262 src/updates.rs:180
+#: src/playlist_menu.rs:396 src/song_menu.rs:278 src/updates.rs:180
+#: src/playlist_menu.rs:396 src/song_menu.rs:278 src/updates.rs:180
 msgid "View"
 msgstr ""
 
@@ -3350,7 +3351,7 @@ msgstr ""
 msgid "Couldn't save {}."
 msgstr ""
 
-#: src/sidebar.rs:774 ui/pages/library.slint:219
+#: src/sidebar.rs:774 ui/pages/library.slint:355
 msgid "Playlists you make or save show up here."
 msgstr ""
 
@@ -3397,15 +3398,15 @@ msgstr ""
 msgid "Pauses when this playlist ends (in {} min)"
 msgstr ""
 
-#: src/song_menu.rs:244
+#: src/song_menu.rs:260
 msgid "Sign in to add songs to your playlists"
 msgstr ""
 
-#: src/song_menu.rs:298
+#: src/song_menu.rs:314
 msgid "Added to Liked songs"
 msgstr ""
 
-#: src/song_menu.rs:300
+#: src/song_menu.rs:316
 msgid "Removed from Liked songs"
 msgstr ""
 
@@ -3524,7 +3525,7 @@ msgid "Pin"
 msgstr ""
 
 #: ui/album_menu.slint:175 ui/item_menu_layer.slint:201
-#: ui/album_menu.slint:175 ui/item_menu_layer.slint:201 ui/song_menu.slint:357
+#: ui/album_menu.slint:175 ui/item_menu_layer.slint:201 ui/song_menu.slint:364
 msgid "Copy link"
 msgstr ""
 
@@ -3561,11 +3562,11 @@ msgstr ""
 msgid "Hide lyrics"
 msgstr ""
 
-#: ui/bottom_bar.slint:474 ui/pages/now_playing.slint:411
+#: ui/bottom_bar.slint:474 ui/pages/now_playing.slint:415
 msgid "No lyrics"
 msgstr ""
 
-#: ui/bottom_bar.slint:474 ui/pages/now_playing.slint:411
+#: ui/bottom_bar.slint:474 ui/pages/now_playing.slint:415
 msgid "Retry lyrics"
 msgstr ""
 
@@ -3610,11 +3611,11 @@ msgstr ""
 msgid "Now playing: {}"
 msgstr ""
 
-#: ui/bottom_bar.slint:1261 ui/queue_panel.slint:288
+#: ui/bottom_bar.slint:1261 ui/queue_panel.slint:298
 msgid "Shuffle on"
 msgstr ""
 
-#: ui/bottom_bar.slint:1261 ui/queue_panel.slint:288
+#: ui/bottom_bar.slint:1261 ui/queue_panel.slint:298
 msgid "Shuffle off"
 msgstr ""
 
@@ -3622,15 +3623,15 @@ msgstr ""
 msgid "Ctrl+S"
 msgstr ""
 
-#: ui/bottom_bar.slint:1277 ui/queue_panel.slint:296
+#: ui/bottom_bar.slint:1277 ui/queue_panel.slint:306
 msgid "Repeat one"
 msgstr ""
 
-#: ui/bottom_bar.slint:1277 ui/queue_panel.slint:296
+#: ui/bottom_bar.slint:1277 ui/queue_panel.slint:306
 msgid "Repeat all"
 msgstr ""
 
-#: ui/bottom_bar.slint:1277 ui/queue_panel.slint:296
+#: ui/bottom_bar.slint:1277 ui/queue_panel.slint:306
 msgid "Repeat off"
 msgstr ""
 
@@ -3653,6 +3654,10 @@ msgstr ""
 
 #: ui/bottom_bar.slint:1540
 msgid "Shuffle or repeat is on"
+msgstr ""
+
+#: ui/choice_menu.slint:305 ui/choice_menu.slint:307 ui/choice_menu.slint:323
+msgid "Sort by"
 msgstr ""
 
 #: ui/close_dialog.slint:176 ui/close_dialog.slint:193
@@ -3721,7 +3726,7 @@ msgid "Shuffle"
 msgstr ""
 
 #: ui/item_menu_layer.slint:164 ui/playlist_menu_layer.slint:215
-#: ui/item_menu_layer.slint:164 ui/playlist_menu_layer.slint:215 ui/quick_search.slint:699 ui/song_menu.slint:282
+#: ui/item_menu_layer.slint:164 ui/playlist_menu_layer.slint:215 ui/quick_search.slint:699 ui/song_menu.slint:289
 msgid "Play next"
 msgstr ""
 
@@ -3796,11 +3801,11 @@ msgstr ""
 msgid "Lines half a second later"
 msgstr ""
 
-#: ui/lyrics_menu.slint:422 ui/pages/now_playing.slint:1438
+#: ui/lyrics_menu.slint:422 ui/pages/now_playing.slint:1445
 msgid "Exit immersive mode"
 msgstr ""
 
-#: ui/lyrics_menu.slint:422 ui/pages/now_playing.slint:1438
+#: ui/lyrics_menu.slint:422 ui/pages/now_playing.slint:1445
 msgid "Immersive mode"
 msgstr ""
 
@@ -3931,7 +3936,7 @@ msgid "Collapse to compact"
 msgstr ""
 
 #: ui/mini_player.slint:461 ui/not_for_me.slint:33 ui/pages/content.slint:394
-#: ui/mini_player.slint:461 ui/not_for_me.slint:33 ui/pages/content.slint:394 ui/parts/rows.slint:229 ui/song_menu.slint:302
+#: ui/mini_player.slint:461 ui/not_for_me.slint:33 ui/pages/content.slint:394 ui/parts/rows.slint:229 ui/song_menu.slint:309
 msgid "Remove like"
 msgstr ""
 
@@ -4093,8 +4098,8 @@ msgid "Radio"
 msgstr ""
 
 #: ui/pages/artist.slint:195 ui/pages/content.slint:405
-#: ui/pages/artist.slint:195 ui/pages/content.slint:405 ui/pages/now_playing.slint:1281
-#: ui/pages/artist.slint:195 ui/pages/content.slint:405 ui/pages/now_playing.slint:1281 ui/parts/rows.slint:89 ui/parts/rows.slint:242
+#: ui/pages/artist.slint:195 ui/pages/content.slint:405 ui/pages/now_playing.slint:1285
+#: ui/pages/artist.slint:195 ui/pages/content.slint:405 ui/pages/now_playing.slint:1285 ui/parts/rows.slint:89 ui/parts/rows.slint:242
 msgid "More"
 msgstr ""
 
@@ -4133,7 +4138,7 @@ msgstr ""
 msgid "Remove from library"
 msgstr ""
 
-#: ui/pages/content.slint:585 ui/song_menu.slint:348
+#: ui/pages/content.slint:585 ui/song_menu.slint:355
 msgid "Save to library"
 msgstr ""
 
@@ -4153,19 +4158,15 @@ msgstr ""
 msgid "Loading"
 msgstr ""
 
-#: ui/pages/discography.slint:85 ui/pages/discography.slint:100
-msgid "Sort by"
-msgstr ""
-
-#: ui/pages/discography.slint:218
+#: ui/pages/discography.slint:136
 msgid "No albums yet"
 msgstr ""
 
-#: ui/pages/discography.slint:218
+#: ui/pages/discography.slint:136
 msgid "No singles or EPs yet"
 msgstr ""
 
-#: ui/pages/discography.slint:219
+#: ui/pages/discography.slint:137
 msgid "Back to {}"
 msgstr ""
 
@@ -4324,7 +4325,7 @@ msgstr ""
 msgid "Open playlist"
 msgstr ""
 
-#: ui/pages/home/hero.slint:1070 ui/song_menu.slint:321 ui/song_menu.slint:400
+#: ui/pages/home/hero.slint:1070 ui/song_menu.slint:328 ui/song_menu.slint:407
 msgid "Add to playlist"
 msgstr ""
 
@@ -4345,68 +4346,105 @@ msgstr ""
 msgid "More shortcuts"
 msgstr ""
 
-#: ui/pages/library.slint:124 ui/sidebar.slint:408
+#: ui/pages/library.slint:49
+msgctxt "library view"
+msgid "List"
+msgstr ""
+
+#: ui/pages/library.slint:177 ui/pages/library.slint:356
+msgid "Clear filter"
+msgstr ""
+
+#: ui/pages/library.slint:248 ui/sidebar.slint:408
 msgid "Library"
 msgstr ""
 
-#: ui/pages/library.slint:135 ui/pages/library.slint:162
-#: ui/pages/library.slint:135 ui/pages/library.slint:162 ui/playlist_menu_layer.slint:334
-#: ui/pages/library.slint:135 ui/pages/library.slint:162 ui/playlist_menu_layer.slint:334 ui/sidebar.slint:542
+#: ui/pages/library.slint:259 ui/pages/library.slint:298
+#: ui/pages/library.slint:259 ui/pages/library.slint:298 ui/playlist_menu_layer.slint:334
+#: ui/pages/library.slint:259 ui/pages/library.slint:298 ui/playlist_menu_layer.slint:334 ui/sidebar.slint:542
 msgid "New playlist"
 msgstr ""
 
-#: ui/pages/library.slint:151 ui/pages/search.slint:60
+#: ui/pages/library.slint:269 ui/pages/search.slint:60
 msgid "Songs"
 msgstr ""
 
-#: ui/pages/library.slint:151 ui/pages/search.slint:60 ui/sidebar.slint:500
+#: ui/pages/library.slint:269 ui/pages/search.slint:60 ui/sidebar.slint:500
 msgid "Playlists"
 msgstr ""
 
-#: ui/pages/library.slint:187
+#: ui/pages/library.slint:277
+msgid "Filter songs by title"
+msgstr ""
+
+#: ui/pages/library.slint:278
+msgid "Filter playlists by title"
+msgstr ""
+
+#: ui/pages/library.slint:279
+msgid "Filter albums by title"
+msgstr ""
+
+#: ui/pages/library.slint:280
+msgid "Filter artists by name"
+msgstr ""
+
+#: ui/pages/library.slint:288
+msgid "Z to A"
+msgstr ""
+
+#: ui/pages/library.slint:323
 msgid "Sign in to see your library"
 msgstr ""
 
-#: ui/pages/library.slint:188
+#: ui/pages/library.slint:324
 msgid ""
 "Your playlists, saved albums and artists come with your account. Search, "
 "Explore and radio work without one."
 msgstr ""
 
-#: ui/pages/library.slint:218 ui/pages/playlist.slint:190
+#: ui/pages/library.slint:354
+msgid "No matches"
+msgstr ""
+
+#: ui/pages/library.slint:354 ui/pages/playlist.slint:190
 msgid "Songs you like show up here"
 msgstr ""
 
-#: ui/pages/library.slint:218
+#: ui/pages/library.slint:354
 msgid "Songs you save show up here"
 msgstr ""
 
-#: ui/pages/library.slint:218 ui/song_menu.slint:449
+#: ui/pages/library.slint:354 ui/song_menu.slint:456
 msgid "No playlists yet"
 msgstr ""
 
-#: ui/pages/library.slint:218
+#: ui/pages/library.slint:354
 msgid "Albums you save show up here"
 msgstr ""
 
-#: ui/pages/library.slint:218
+#: ui/pages/library.slint:354
 msgid "Artists you follow show up here"
 msgstr ""
 
-#: ui/pages/library.slint:219 ui/pages/playlist.slint:191
+#: ui/pages/library.slint:355
+msgid "Nothing here has that in its title."
+msgstr ""
+
+#: ui/pages/library.slint:355 ui/pages/playlist.slint:191
 msgid "Like a song with its heart to keep it here."
 msgstr ""
 
-#: ui/pages/library.slint:219
+#: ui/pages/library.slint:355
 msgid "Save a song from its menu to keep it here."
 msgstr ""
 
-#: ui/pages/library.slint:219
+#: ui/pages/library.slint:355
 msgid "Find music on Home or with Search."
 msgstr ""
 
-#: ui/pages/library.slint:220 ui/pages/playlist.slint:192
-#: ui/pages/library.slint:220 ui/pages/playlist.slint:192
+#: ui/pages/library.slint:356 ui/pages/playlist.slint:192
+#: ui/pages/library.slint:356 ui/pages/playlist.slint:192
 msgid "Go to Home"
 msgstr ""
 
@@ -4481,52 +4519,52 @@ msgstr ""
 msgid "Next: {}"
 msgstr ""
 
-#: ui/pages/now_playing.slint:191
+#: ui/pages/now_playing.slint:195
 msgid "Related"
 msgstr ""
 
-#: ui/pages/now_playing.slint:225
+#: ui/pages/now_playing.slint:229
 msgid "Similar to {}"
 msgstr ""
 
-#: ui/pages/now_playing.slint:245
+#: ui/pages/now_playing.slint:249
 msgid "Nothing related found"
 msgstr ""
 
-#: ui/pages/now_playing.slint:675
+#: ui/pages/now_playing.slint:679
 msgid "Playing from {}"
 msgstr ""
 
-#: ui/pages/now_playing.slint:686 ui/queue_panel.slint:262
+#: ui/pages/now_playing.slint:690 ui/queue_panel.slint:272
 msgid "Playing from"
 msgstr ""
 
-#: ui/pages/now_playing.slint:1097 ui/shortcuts.slint:57 ui/shortcuts.slint:71
-#: ui/pages/now_playing.slint:1097 ui/shortcuts.slint:57 ui/shortcuts.slint:71 ui/top_bar.slint:865
+#: ui/pages/now_playing.slint:1101 ui/shortcuts.slint:57 ui/shortcuts.slint:71
+#: ui/pages/now_playing.slint:1101 ui/shortcuts.slint:57 ui/shortcuts.slint:71 ui/top_bar.slint:865
 msgid "Back"
 msgstr ""
 
-#: ui/pages/now_playing.slint:1416
+#: ui/pages/now_playing.slint:1423
 msgid "Translate to {}"
 msgstr ""
 
-#: ui/pages/now_playing.slint:1417
+#: ui/pages/now_playing.slint:1424
 msgid "· This song is already in {}"
 msgstr ""
 
-#: ui/pages/now_playing.slint:1417
+#: ui/pages/now_playing.slint:1424
 msgid "· A line in {} under each line"
 msgstr ""
 
-#: ui/pages/now_playing.slint:1427
+#: ui/pages/now_playing.slint:1434
 msgid "· The lines in Latin letters"
 msgstr ""
 
-#: ui/pages/now_playing.slint:1439
+#: ui/pages/now_playing.slint:1446
 msgid "· Esc"
 msgstr ""
 
-#: ui/pages/now_playing.slint:1439
+#: ui/pages/now_playing.slint:1446
 msgid "· Full screen, just the song and lyrics"
 msgstr ""
 
@@ -5671,15 +5709,15 @@ msgstr ""
 msgid "Delete"
 msgstr ""
 
-#: ui/queue_panel.slint:111
+#: ui/queue_panel.slint:116
 msgid "Autoplay: similar tracks"
 msgstr ""
 
-#: ui/queue_panel.slint:209
+#: ui/queue_panel.slint:219
 msgid "Remove from queue"
 msgstr ""
 
-#: ui/queue_panel.slint:347
+#: ui/queue_panel.slint:357
 msgid "Nothing up next"
 msgstr ""
 
@@ -5884,15 +5922,15 @@ msgstr ""
 msgid "+15 min"
 msgstr ""
 
-#: ui/song_menu.slint:202
+#: ui/song_menu.slint:209
 msgid "Song menu"
 msgstr ""
 
-#: ui/song_menu.slint:263
+#: ui/song_menu.slint:270
 msgid "Search for this song"
 msgstr ""
 
-#: ui/song_menu.slint:411 ui/song_menu.slint:435
+#: ui/song_menu.slint:418 ui/song_menu.slint:442
 msgid "New playlist…"
 msgstr ""
 

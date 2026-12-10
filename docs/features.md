@@ -37,7 +37,9 @@ Every feature, with its keys and where its setting is. The
   artist's Subscribe sits after Radio, with their subscriber count beside "Artist";
   Unsubscribe asks nothing, and its toast has Undo. Library lists what you saved: Liked,
   Songs (the songs saved to your library), Playlists, Albums, and Artists (the ones you
-  subscribe to).
+  subscribe to). Each tab filters by title as you type and sorts by the default order, A to Z
+  or Z to A; Playlists, Albums and Artists show as a grid or a list (by
+  [Sfielks](https://github.com/Sfielks), [#33](https://github.com/candygoogy/featherplay/pull/33)).
 - Copy link, in a song's menu and in the ⋯ of an album, an artist, a playlist or any card,
   puts its music.youtube.com link on the clipboard: a song's, an album's (its playlist link,
   as YouTube Music's own Share gives it, once its page has been open), an artist's or a
@@ -209,8 +211,8 @@ All off until you turn them on, except Match song volumes.
   and follow the sound after the equalizer but not the volume. With Windows' animation effects
   off it draws nothing (the choice is kept), and it stops while immersive mode hides the bar.
   It reads the sound only while it draws: a song plays and the window shows.
-- **Card size** (Compact, Standard or Large, in Settings > Window and on Library's Playlists,
-  Albums and Artists tabs) sets card density across Library, Search and artist discographies,
+- **Card size** (Compact, Standard or Large, in Settings > Window and in the view switch on
+  Library's Playlists, Albums and Artists tabs) sets card density across Library, Search and artist discographies,
   adjusting column count to the window width.
 - **Themes** (Settings > Window > Theme; by [babaruh](https://github.com/babaruh),
   [#28](https://github.com/candygoogy/featherplay/pull/28)): Default, Catppuccin Mocha and

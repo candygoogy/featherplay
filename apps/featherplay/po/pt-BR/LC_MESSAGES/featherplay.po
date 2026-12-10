@@ -5719,41 +5719,39 @@ msgstr "Sincronizada indisponível"
 msgid "These lyrics aren't synced to the song."
 msgstr "Esta letra não está sincronizada com a música."
 
-msgid "Filter by title or artist"
-msgstr "Filtrar por título ou artista"
+#: ui/pages/library.slint:49
+msgctxt "library view"
+msgid "List"
+msgstr "Lista"
 
-msgid "Filter library by title or artist"
-msgstr "Filtrar biblioteca por título ou artista"
-
-msgid "Order: default"
-msgstr "Padrão"
-
-msgid "Title: A–Z"
-msgstr "Título: A–Z"
-
-msgid "Title: Z–A"
-msgstr "Título: Z–A"
-
-msgid "No matches"
-msgstr "Nenhum resultado"
-
-msgid "Try a different title or artist."
-msgstr "Tente outro título ou artista."
-
-msgid "Filter by title, artist or album"
-msgstr "Filtrar por título, artista ou álbum"
-
-msgid "Filter library by title, artist or album"
-msgstr "Filtrar biblioteca por título, artista ou álbum"
-
-msgid "Try a different title, artist or album."
-msgstr "Tente outro título, artista ou álbum."
-
+#: ui/pages/library.slint:177 ui/pages/library.slint:356
 msgid "Clear filter"
 msgstr "Limpar filtro"
 
-msgid "Grid view"
-msgstr "Visualização em grade"
+#: ui/pages/library.slint:277
+msgid "Filter songs by title"
+msgstr "Filtrar músicas pelo título"
 
-msgid "List view"
-msgstr "Visualização em lista"
+#: ui/pages/library.slint:278
+msgid "Filter playlists by title"
+msgstr "Filtrar playlists pelo título"
+
+#: ui/pages/library.slint:279
+msgid "Filter albums by title"
+msgstr "Filtrar álbuns pelo título"
+
+#: ui/pages/library.slint:280
+msgid "Filter artists by name"
+msgstr "Filtrar artistas pelo nome"
+
+#: ui/pages/library.slint:288
+msgid "Z to A"
+msgstr "De Z a A"
+
+#: ui/pages/library.slint:354
+msgid "No matches"
+msgstr "Nenhum resultado"
+
+#: ui/pages/library.slint:355
+msgid "Nothing here has that in its title."
+msgstr "Nenhum título aqui tem isso."
