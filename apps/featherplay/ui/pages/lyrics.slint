@@ -1388,6 +1388,15 @@ export component SyncedLines inherits Rectangle {
             root.line-is(y, cur-h, glide);
             return;
         }
+        // Extras that don't ease (motion off, out of sight, catching up) already have their
+        // new heights in `y` and `cur-h`, whichever line's change handler ran first: the line
+        // is where it lands.
+        if !(root.live && !LyricsData.catching-up && Theme.moving) {
+            root.active-index = idx;
+            root.active-extras-h = full-ext;
+            root.line-is(y, cur-h, glide);
+            return;
+        }
         let old-idx = root.active-index;
         let old-ext = old-idx >= 0 && old-idx != idx ? root.active-extras-h : 0px;
         let above-collapse = (old-idx >= 0 && old-idx < idx) ? old-ext : 0px;
@@ -1518,13 +1527,16 @@ export component SyncedLines inherits Rectangle {
                         root.line-is(self.y, self.height, false);
                     }
                 }
+                // Only once `line-became-current` has taken this line as the active one: run
+                // before it, the new line's first step of its extras overwrote the old line's
+                // height it reads, and the glide landed that much too high.
                 changed extras-full-h => {
-                    if root.mini && self.current-line && self.show-extras && !root.gliding {
+                    if root.mini && root.active-index == i && self.show-extras && !root.gliding {
                         root.active-extras-h = self.extras-full-h;
                     }
                 }
                 changed extras-now-h => {
-                    if root.mini && self.current-line {
+                    if root.mini && root.active-index == i {
                         root.active-extras-h = self.extras-now-h;
                     }
                 }
