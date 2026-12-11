@@ -160,12 +160,31 @@ pub fn held(last: &PlayerState, new: &PlayerState, elapsed: Duration) -> PlayerS
     }
 }
 
+/// The new song's state `elapsed` after the controller sent it, as it shows at the crossing:
+/// the controller sends a song's state on a change only, and its clocks (the bar's, the
+/// lyrics') run on from the position shown, so the time the state was held is added on (at
+/// the speed, to its end at most) while its sound plays.
+fn ran_on(new: &PlayerState, elapsed: Duration) -> PlayerState {
+    let mut state = new.clone();
+    if new.audible {
+        let end = new
+            .current
+            .as_ref()
+            .and_then(|t| t.duration)
+            .unwrap_or(Duration::MAX);
+        state.position = (new.position + elapsed.mul_f32(new.speed.max(0.0))).min(end);
+    }
+    state
+}
+
 /// A crossfade on its way.
 struct Hold {
     /// The last song's state, as it was when the crossfade started.
     last: PlayerState,
     /// The new song's, as the controller sent it last.
     new: PlayerState,
+    /// When it sent that, on the animation clock.
+    new_at: Instant,
     plan: Plan,
     /// When the crossfade started, on the animation clock (which the offscreen tests step).
     began: Instant,
@@ -229,6 +248,7 @@ pub fn arrived(ctx: &Rc<Ctx>, state: PlayerState) -> Option<PlayerState> {
                 *h.borrow_mut() = Some(Hold {
                     last: last.clone(),
                     new: state.clone(),
+                    new_at: began,
                     plan,
                     began,
                     begun: false,
@@ -243,6 +263,7 @@ pub fn arrived(ctx: &Rc<Ctx>, state: PlayerState) -> Option<PlayerState> {
             let mut h = h.borrow_mut();
             let hold = h.as_mut()?;
             hold.new = state;
+            hold.new_at = now();
             // Once the new song shows, its own state does.
             Some(if hold.shown_new {
                 hold.new.clone()
@@ -356,7 +377,7 @@ fn show_new(ctx: &Rc<Ctx>) {
         let mut h = h.borrow_mut();
         let h = h.as_mut()?;
         h.shown_new = true;
-        Some(h.new.clone())
+        Some(ran_on(&h.new, now() - h.new_at))
     });
     if let Some(new) = new {
         crate::app::show_player(ctx, new);
@@ -369,7 +390,7 @@ fn finish(ctx: &Rc<Ctx>) {
     let hold = HOLD.with(|h| h.borrow_mut().take());
     let Some(hold) = hold else { return };
     if !hold.shown_new {
-        crate::app::show_player(ctx, hold.new);
+        crate::app::show_player(ctx, ran_on(&hold.new, now() - hold.new_at));
     }
     turning(ctx, None);
     crate::follow::turn_end(ctx);

@@ -20,6 +20,9 @@ Notable changes to featherplay, newest first. The format follows
 
 - **A song first played as a dub before updating to 0.10.0 plays its original voices**: the
   dubbed stream saved for it is no longer reused after the update; the song is looked up again.
+- **Lyrics keep time after a crossfade**: a song that came in by a crossfade showed its lyrics
+  and its time half the crossfade late (a second with a two-second crossfade), in the main
+  window and the mini player alike, until it was paused or sought.
 
 ## [0.10.0] - 2026-12-11
 

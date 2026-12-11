@@ -144,6 +144,7 @@ mod memory;
 mod menu_frames;
 mod menu_motion_off;
 mod mini_follow;
+mod mini_lyrics_crossfade;
 mod mini_player;
 mod motion_idle;
 mod narrow_pages;

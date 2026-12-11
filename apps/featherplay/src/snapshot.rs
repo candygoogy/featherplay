@@ -280,9 +280,10 @@ impl Scene {
     }
 
     /// The radio's `track`th track coming in by a crossfade of `fade`, as the controller
-    /// reports one: playing, the crossfade on.
+    /// reports one: playing from its start, the crossfade on.
     pub fn crossfade_to(&self, track: usize, fade: std::time::Duration) -> Result<(), String> {
         let mut state = player_state(&self.fixtures, track)?;
+        state.position = std::time::Duration::ZERO;
         state.playing = true;
         state.audible = true;
         state.crossfade = Some(fade);
