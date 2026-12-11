@@ -6,6 +6,8 @@ Notable changes to featherplay, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-11
+
 ### Added
 
 - **Synced lyrics in the mini player**: a Lyrics button on the tray's mini player expands it
@@ -62,6 +64,7 @@ Notable changes to featherplay, newest first. The format follows
   one) no longer fails to load. It opens like an artist's page, with its banner, Subscribe
   (when the channel offers it), its latest episodes, each with its length and picture, under
   "Episodes", and its shows under "Podcasts".
+  Podcast pages no longer show a Radio button.
 - **Podcast shows open as playlists**: a show from a podcast's channel, its pasted link
   (`browse/MPSP…`) or its playlist link (`playlist?list=PL…`, which failed to load) opens on
   the playlist page with its episodes.
@@ -1521,7 +1524,8 @@ as a per-user installer or a portable exe.
 - A Language setting. featherplay ships in English and is ready for translations
   (CONTRIBUTING.md says how to add one).
 
-[Unreleased]: https://github.com/candygoogy/featherplay/compare/v0.9.2...HEAD
+[Unreleased]: https://github.com/candygoogy/featherplay/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/candygoogy/featherplay/compare/v0.9.2...v0.10.0
 [0.9.2]: https://github.com/candygoogy/featherplay/compare/v0.9.1...v0.9.2
 [0.9.1]: https://github.com/candygoogy/featherplay/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/candygoogy/featherplay/compare/v0.8.1...v0.9.0
