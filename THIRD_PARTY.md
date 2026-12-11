@@ -1599,7 +1599,7 @@ Builds says which builds compile the crate in: all four, Windows (x64 and ARM64)
 | ordered-float | 5.5.1 | MIT | Windows |
 | ordered-stream | 0.2.0 | MIT OR Apache-2.0 | Linux |
 | os_pipe | 1.2.3 | MIT | Linux |
-| owned_ttf_parser | 0.25.1 | Apache-2.0 | Linux |
+| owned_ttf_parser | 0.25.3 | Apache-2.0 | Linux |
 | parking | 2.2.1 | Apache-2.0 OR MIT | Linux |
 | parking_lot | 0.12.5 | MIT OR Apache-2.0 | all |
 | parking_lot_core | 0.9.12 | MIT OR Apache-2.0 | all |
@@ -2682,7 +2682,7 @@ Apache License
 
 ### Apache License 2.0
 
-Used by: ab_glyph 0.2.32, ab_glyph_rasterizer 0.1.10, aws-lc-sys 0.47.0, owned_ttf_parser 0.25.1, ryu 1.0.23, sync_wrapper 1.0.2
+Used by: ab_glyph 0.2.32, ab_glyph_rasterizer 0.1.10, aws-lc-sys 0.47.0, owned_ttf_parser 0.25.3, ryu 1.0.23, sync_wrapper 1.0.2
 
 ```
 Apache License
