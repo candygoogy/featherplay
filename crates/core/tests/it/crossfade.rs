@@ -286,6 +286,23 @@ fn a_crossfaded_song_is_scrobbled_from_when_it_is_heard() {
     assert_eq!(scrobbled_at, Some(101));
 }
 
+/// What the lyrics and the bar follow: a song a crossfade brings in is at its own start when
+/// the fade begins (its sound fades in from its first sample), then at what the engine says,
+/// never the old song's time or the fade's length on.
+#[test]
+fn a_crossfaded_song_starts_at_its_beginning_and_follows_the_engine() {
+    let mut p = playing(2);
+    let fx = run(&mut p, tick(secs(198)));
+    assert!(fx.contains(&crossfade("b", secs(2))), "{fx:?}");
+    assert_eq!(current(&p).as_deref(), Some("b"));
+    assert_eq!(p.position(), Duration::ZERO);
+    run(&mut p, tick(ms(250)));
+    assert_eq!(p.position(), ms(250));
+    run(&mut p, Input::AudioStarted);
+    run(&mut p, tick(ms(46_916)));
+    assert_eq!(p.position(), ms(46_916));
+}
+
 #[test]
 fn the_old_songs_end_after_a_crossfade_does_not_move_on_again() {
     let mut p = playing(5);
