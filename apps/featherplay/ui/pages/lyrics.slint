@@ -524,6 +524,20 @@ export component LyricLine inherits Rectangle {
         duration: root.mini && !root.plain && root.easing && Theme.moving ? Theme.t-follow : 0ms;
         easing: Curves.lyric;
     }
+    // Its romanization or translation fades in as it lands (the answer comes a few rows a
+    // frame), through its colour; one there when the line is made shows at once. An eased
+    // count set by the change handler, which reads its start: bound straight, the value was
+    // first read by the row made in the same frame, and started at its end.
+    property <bool> has-words-under: root.romanization != "" || root.translation != "";
+    property <float> extras-to;
+    property <float> extras-at: root.extras-to;
+    animate extras-at { duration: Theme.t-page; easing: Curves.ease-out; }
+    property <float> extras-in: clamp(1 - (root.extras-to - root.extras-at), 0, 1);
+    changed has-words-under => {
+        if self.has-words-under && root.easing {
+            root.extras-to = root.extras-at + 1;
+        }
+    }
     out property <length> extras-full-h: root.has-extras ? extras-col.preferred-height : 0px;
     out property <length> extras-now-h: extras-box.height;
     property <length> pad-side: root.mini ? (root.plain ? 0px : 8px) : Theme.s3;
@@ -903,7 +917,7 @@ export component LyricLine inherits Rectangle {
                             text: root.romanization;
                             font-size: root.extra-font;
                             font-weight: 400;
-                            color: root.romaji-ink.transparentize(1 - root.text-reveal);
+                            color: root.romaji-ink.transparentize(1 - root.text-reveal * root.extras-in);
                             wrap: word-wrap;
                             overflow: clip;
                         }
@@ -911,7 +925,7 @@ export component LyricLine inherits Rectangle {
                             text: root.translation;
                             font-size: root.extra-font;
                             font-weight: 500;
-                            color: root.trans-ink.transparentize(1 - root.text-reveal);
+                            color: root.trans-ink.transparentize(1 - root.text-reveal * root.extras-in);
                             wrap: word-wrap;
                             overflow: clip;
                         }

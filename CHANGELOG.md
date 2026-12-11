@@ -30,6 +30,8 @@ Notable changes to featherplay, newest first. The format follows
   song's lyrics are looked up, and the new lines (or the note that there are none) fade in
   as they come, over the loading bars fading out, where they used to vanish and appear in
   one frame. In the full lyrics view and the side panel's Lyrics tab.
+- **Translations and romanizations fade in** under their lines as they arrive, instead of
+  appearing in one frame.
 
 ## [0.10.0] - 2026-12-11
 

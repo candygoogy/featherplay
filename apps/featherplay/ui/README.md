@@ -334,7 +334,8 @@ tab of `SideTabs` and in Now playing's full lyrics view.
   While on, `src/lyrics/enrich.rs` batches the displayed lines through `featherplay-lyrics`.
   The session cache keeps translations per target and shares romanization across targets.
   Each `LyricDecoration` arrives a few rows per frame. Under a line, plain text in its ink
-  lights up with it. Romanization uses weight 400 and translation 600, at `t-body-l`
+  lights up with it, and fades in as it lands (`LyricLine.extras-in`, `t-page`).
+  Romanization uses weight 400 and translation 600, at `t-body-l`
   (`t-display-xs` for Large text, `LyricsData.extra-size`), and the lines stand `s4` apart.
   While the translation is on its way for lyrics in another script, a bar holds each line's
   place. Latin-script lyrics stay as they are until the translation lands. A failure shows
