@@ -635,7 +635,9 @@ export component LyricLine inherits Rectangle {
         duration: root.easing && Theme.fading ? 260ms : 0ms;
         easing: Curves.ease-out;
     }
-    property <float> glow-k: root.on-screen ? root.glow-active * root.reveal : 0;
+    // `reveal` read only on a line that glows: the others' glow `if`s aren't checked again in
+    // every frame of a fade (the full view's toggle, an instrumental break).
+    property <float> glow-k: root.glow-active > 0 && root.on-screen ? root.glow-active * root.reveal : 0;
     property <color> glow-color: Theme.lyric-glow;
     property <length> glow-sigma: root.mini ? (Theme.dark ? 6.0px : 3.5px) : (Theme.dark ? 8.5px : 5.0px);
     property <length> halo: LyricsData.effects ? (root.mini ? 8px : 12px) : 0px;
