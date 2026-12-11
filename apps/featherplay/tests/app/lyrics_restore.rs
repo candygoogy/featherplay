@@ -61,6 +61,9 @@ fn the_lyrics_show_the_line_playing_in_the_first_frame_back() {
     scene.settle();
     assert_eq!(data.get_state(), LyricsState::Synced);
     offscreen::freeze_clock();
+    // The song back at 2:41 on the frozen clock: the setup above ran on the real one, and a
+    // slow setup under load would move where the lines below fall.
+    scene.sound(true).expect("player");
     shown_for(&scene, 1500);
     let w = scene.ui.window();
 
