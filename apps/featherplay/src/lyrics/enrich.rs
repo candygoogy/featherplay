@@ -588,15 +588,25 @@ fn blank() -> LyricDecoration {
 
 /// Hands `rows` over a few per frame (all `at_once`). Until its turn, a row keeps what the
 /// views show for it (the same lines' rows, fewer answers), so a line never loses its text.
+/// Rows the views show already aren't handed over again, and when every row shows, the model
+/// stays: with Translate and Romanize off, as by default, a song's rows are all blank.
 fn feed(data: &LyricsData, rows: Vec<LyricDecoration>, at_once: bool) {
     FEED.with(Timer::stop);
+    let showing = data.get_decorations();
+    let same_lines = showing.row_count() == rows.len();
+    if same_lines
+        && rows
+            .iter()
+            .enumerate()
+            .all(|(index, row)| showing.row_data(index).as_ref() == Some(row))
+    {
+        return;
+    }
     let first = if at_once {
         rows.len()
     } else {
         rows.len().min(FEED_ROWS)
     };
-    let showing = data.get_decorations();
-    let same_lines = showing.row_count() == rows.len();
     let shown: Vec<LyricDecoration> = rows
         .iter()
         .enumerate()
@@ -606,13 +616,19 @@ fn feed(data: &LyricsData, rows: Vec<LyricDecoration>, at_once: bool) {
             false => blank(),
         })
         .collect();
+    let pending: Vec<(usize, LyricDecoration)> = rows
+        .into_iter()
+        .enumerate()
+        .skip(first)
+        .filter(|(index, row)| shown[*index] != *row)
+        .collect();
     let model = Rc::new(VecModel::from(shown));
     data.set_decorations(ModelRc::from(model.clone()));
-    if first == rows.len() {
+    if pending.is_empty() {
         return;
     }
     let weak = Rc::downgrade(&model);
-    let pending = RefCell::new(rows.into_iter().enumerate().skip(first));
+    let pending = RefCell::new(pending.into_iter());
     FEED.with(|timer| {
         timer.start(TimerMode::Repeated, FEED_EVERY, move || {
             let Some(model) = weak.upgrade() else {
