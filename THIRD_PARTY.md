@@ -1344,7 +1344,7 @@ Builds says which builds compile the crate in: all four, Windows (x64 and ARM64)
 
 | Crate | Version | Licence | Builds |
 |---|---|---|---|
-| ab_glyph | 0.2.32 | Apache-2.0 | Linux |
+| ab_glyph | 0.2.33 | Apache-2.0 | Linux |
 | ab_glyph_rasterizer | 0.1.10 | Apache-2.0 | Linux |
 | adler2 | 2.0.1 | 0BSD OR MIT OR Apache-2.0 | all |
 | aes | 0.9.4 | MIT OR Apache-2.0 | Linux |
@@ -2682,7 +2682,7 @@ Apache License
 
 ### Apache License 2.0
 
-Used by: ab_glyph 0.2.32, ab_glyph_rasterizer 0.1.10, aws-lc-sys 0.47.0, owned_ttf_parser 0.25.3, ryu 1.0.23, sync_wrapper 1.0.2
+Used by: ab_glyph 0.2.33, ab_glyph_rasterizer 0.1.10, aws-lc-sys 0.47.0, owned_ttf_parser 0.25.3, ryu 1.0.23, sync_wrapper 1.0.2
 
 ```
 Apache License
