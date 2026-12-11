@@ -498,29 +498,30 @@ pub(crate) fn parse_enhanced_lrc_lines(text: &str) -> Option<Vec<WordLine>> {
     let mut stamps: Vec<i64> = Vec::new();
     for raw in text.lines() {
         let rest = lrc::stamped(raw, &mut stamps, &mut offset_ms);
-        let Some(&first) = stamps.first() else {
+        let Some((&first, again)) = stamps.split_first() else {
             continue;
         };
         let pieces = scan_stamped(rest, first);
-        if pieces.is_empty() {
-            let words = collapse(std::iter::once(rest));
-            found.extend(stamps.iter().map(|&ms| (ms, Vec::new(), words.clone())));
+        let plain = if pieces.is_empty() {
+            collapse(std::iter::once(rest))
         } else {
-            // A line sung more than once (`[00:10.00][01:10.00]<00:10.00>…`): its words are
-            // timed for the first stamp and move with each of the others.
-            for &ms in &stamps {
-                let by = ms.saturating_sub(first);
-                let moved = pieces
-                    .iter()
-                    .map(|p| Raw {
-                        start: shift(p.start, by),
-                        end: p.end.map(|e| shift(e, by)),
-                        ..p.clone()
-                    })
-                    .collect();
-                found.push((ms, moved, String::new()));
-            }
+            String::new()
+        };
+        // A line sung more than once (`[00:10.00][01:10.00]<00:10.00>…`): its words are timed
+        // for the first stamp, and a copy of them moves with each of the others.
+        for &ms in again {
+            let by = ms.saturating_sub(first);
+            let moved = pieces
+                .iter()
+                .map(|p| Raw {
+                    start: shift(p.start, by),
+                    end: p.end.map(|e| shift(e, by)),
+                    ..p.clone()
+                })
+                .collect();
+            found.push((ms, moved, plain.clone()));
         }
+        found.push((first, pieces, plain));
     }
     if found.is_empty() {
         return None;
