@@ -149,6 +149,8 @@ mod menu_motion_off;
 mod mini_follow;
 mod mini_lyrics_crossfade;
 mod mini_player;
+// The cloak is DWM's: elsewhere the resize isn't cloaked.
+#[cfg(windows)]
 mod mini_resize_cloak;
 mod motion_idle;
 mod narrow_pages;
