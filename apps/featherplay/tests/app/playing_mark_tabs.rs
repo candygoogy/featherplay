@@ -2,16 +2,17 @@
 //! shown: on Now playing's side card, not with the card closed or on Related or Lyrics, but
 //! again with the full lyrics view taking the Lyrics tab's place; in the frame's panel, not on
 //! its Related or Lyrics tab. On Home it steps for the Shortcuts tile of the page the song
-//! plays from, and not for a page with no tile there. The song plays with sound, the clock
-//! frozen; no window is shown.
+//! plays from, and not for a page with no tile there. On History it steps only with the
+//! song's row on screen. The song plays with sound, the clock frozen; no window is shown.
 
 use crate::support::{idle, long_lyrics, scene_at};
 use featherplay::controller::PlayingFrom;
+use featherplay::offscreen;
 use featherplay::snapshot::Scene;
-use featherplay::ui::{Frame, HomeData, LyricsData, Mark, NowPlayingData};
+use featherplay::ui::{Frame, HistoryData, HomeData, LyricsData, Mark, NowPlayingData};
 use featherplay_controller::place::Place;
 use featherplay_core::model::{AlbumId, PlaylistId};
-use slint::ComponentHandle;
+use slint::{ComponentHandle, LogicalPosition, Model};
 
 /// The mark's steps over half a second of frames.
 fn steps(scene: &Scene) -> i32 {
@@ -88,4 +89,30 @@ fn home_steps_only_for_the_tile_of_where_the_song_plays_from() {
     from("Liked songs", Place::Playlist(PlaylistId("LM".into())));
     assert!(scene.ui.global::<HomeData>().get_playing_tile());
     assert!(steps(&scene) >= 10, "the tile's mark doesn't step");
+}
+
+#[test]
+fn history_steps_only_with_the_songs_row_on_screen() {
+    let scene = scene_at(1280, 800, 1.0, "history", true);
+    scene.ui.global::<Frame>().set_queue_open(false);
+    idle(&scene, 200);
+    let mark = scene.ui.global::<Mark>();
+    // The radio's song isn't in the history: no row there wears the mark.
+    assert!(!mark.get_rows());
+    assert_eq!(steps(&scene), 0, "stepped with the song not in the history");
+
+    // Its first row the playing song, under Today's heading.
+    let tracks = scene.ui.global::<HistoryData>().get_tracks();
+    let mut row = tracks.row_data(0).expect("row");
+    row.playing = true;
+    tracks.set_row_data(0, row);
+    featherplay::prepare::marks(&scene.ctx);
+    assert!(steps(&scene) >= 10, "the playing row's mark doesn't step");
+
+    // Scrolled down past it: the clock rests.
+    let w = scene.ui.window();
+    offscreen::wheel(w, LogicalPosition::new(700.0, 500.0), -8.0);
+    idle(&scene, 100);
+    assert!(!mark.get_rows(), "the row scrolled off counts as shown");
+    assert_eq!(steps(&scene), 0, "stepped with the row scrolled off");
 }

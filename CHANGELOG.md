@@ -6,6 +6,11 @@ Notable changes to featherplay, newest first. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Less work on History while a song plays**: the playing mark's little wave no longer wakes
+  featherplay 30 times a second there unless the song's row is on screen.
+
 ### Fixed
 
 - **A song first played as a dub before updating to 0.10.0 plays its original voices**: the
