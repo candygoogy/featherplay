@@ -320,7 +320,9 @@ tab of `SideTabs` and in Now playing's full lyrics view.
   `t-fast`, kept that long with their extras and the room for them (`held`); the next song's,
   or the note that there are none, fade in over `t-page` as they come, from the lookup or at
   once from the cache, over the lookup's skeleton fading out (`arrived`). Each is an eased
-  count that rests at its end; out of sight or catching up, they change at once.
+  count that rests at its end; out of sight or catching up, they change at once. The mini
+  player's stage keeps the song left's lines (`held`) while their layer fades out over
+  `t-page`, as its states crossfade; `src/mini.rs` keeps them through the lookup.
 - The text size (`LyricsData.size`: Small, Medium, Large) sets the lines in the tab and in
   the full view; Settings > Lyrics, the lyrics menu and Ctrl+= / Ctrl+- change it.
 - Translate and Romanize are two round tonal buttons left of the full view's ⋯, built as it

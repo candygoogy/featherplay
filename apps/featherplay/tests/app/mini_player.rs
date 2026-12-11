@@ -8,7 +8,8 @@
 //! from is in front (the poll reads an injected foreground). A click or a drag on its
 //! progress line seeks, and never drags the window. It opens once its window exists: the
 //! chrome first, then the lyrics, or with a plain fade without motion; it closes at once to
-//! the rest of the app, its content fading out in place before its window hides.
+//! the rest of the app, its content fading out in place before its window hides. At a song
+//! change, its lines stay while they fade out.
 
 use std::cell::{Cell, RefCell};
 use std::path::Path;
@@ -25,7 +26,7 @@ use featherplay::ui::{LyricsData, LyricsState, MiniData, MiniPlayer, Player, The
 use slint::platform::{Key, PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, Model, Rgba8Pixel, SharedPixelBuffer};
 
-use crate::support::{click, label};
+use crate::support::{click, far, label, run_for};
 
 fn rgba(c: slint::Color) -> Rgba8Pixel {
     Rgba8Pixel::new(c.red(), c.green(), c.blue(), c.alpha())
@@ -1100,6 +1101,64 @@ fn a_mini_lyrics_line_lands_in_one_place_with_or_without_motion() {
     assert!(
         (glided - at_once).abs() < 0.5,
         "line 4 landed at {glided} after its glide, at {at_once} without motion"
+    );
+}
+
+/// The pixels inside `r` that are another colour altogether in `b` than in `a`.
+fn changed_in(
+    a: &SharedPixelBuffer<Rgba8Pixel>,
+    b: &SharedPixelBuffer<Rgba8Pixel>,
+    r: label::LogicalRect,
+) -> usize {
+    let (x0, y0) = (r.min_x().max(0.0) as u32, r.min_y().max(0.0) as u32);
+    let x1 = (r.max_x() as u32).min(a.width());
+    let y1 = (r.max_y() as u32).min(a.height());
+    (y0..y1)
+        .flat_map(|y| (x0..x1).map(move |x| (x, y)))
+        .filter(|&(x, y)| {
+            let (p, q) = (pixel(a, x, y), pixel(b, x, y));
+            far([p.r, p.g, p.b, p.a], [q.r, q.g, q.b, q.a])
+        })
+        .count()
+}
+
+/// At a song change, the mini player's lines stay drawn while their layer fades out, as the
+/// next song's lookup starts: they were dropped in its first frame.
+#[test]
+fn at_a_song_change_the_mini_players_lines_fade_out() {
+    let scene = Scene::new(1280, 800, false, false).expect("scene");
+    scene.play(false).expect("player");
+    scene.open("home").expect("home");
+    lyrics::show_for_snapshot(&scene.ctx, SnapshotLyrics::Synced);
+    scene.settle();
+    let mini = mini::create_for_snapshot(&scene.ctx, true).expect("mini lyrics");
+    mini.show().expect("show");
+    mini.window()
+        .dispatch_event(WindowEvent::WindowActiveChanged(true));
+    scene.settle();
+    offscreen::freeze_clock();
+    let rest = settle_animations(&mini, 900);
+    let (line, _) = sung_and_play(&mini);
+    let r = label::rects(mini.window(), &line)[0];
+
+    scene
+        .ui
+        .global::<LyricsData>()
+        .set_state(LyricsState::Loading);
+    mini::lyrics_changed(&scene.ctx);
+    run_for(mini.window(), 48);
+    let partway = mini.window().take_snapshot().expect("partway");
+    assert!(
+        !label::rects(mini.window(), &line).is_empty(),
+        "the sung line went in the fade's first frames"
+    );
+    let gone = settle_animations(&mini, 600);
+    let ink = changed_in(&gone, &rest, r);
+    let left = changed_in(&gone, &partway, r);
+    assert!(ink > 50, "the sung line didn't go ({ink} px)");
+    assert!(
+        left * 4 > ink,
+        "the sung line popped out: {left} of its {ink} px drawn partway through the fade"
     );
 }
 

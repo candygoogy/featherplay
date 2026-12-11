@@ -12,7 +12,8 @@
 // `mini: true` and full Settings > Lyrics parity, its lines fading out at the stage's top and
 // bottom), plain-lyrics preview (`PlainLines`), 5-bar loading skeleton, and empty/error
 // states, above a two-row footer: the seek line with the times at its ends, then the 44 px
-// cover + title/artist and Like / Prev / Play / Next.
+// cover + title/artist and Like / Prev / Play / Next. The states crossfade over `t-page`; as
+// the next song's lookup starts, the song left's lines stay while theirs fades out (`held`).
 //
 // It opens in two beats once its window exists (`MiniData.entered`): the chrome settles
 // (a fade and a `nudge` up over `t-menu`), then the stage rises `rise` into place over
@@ -158,6 +159,19 @@ export component MiniPlayer inherits Window {
     property <bool> stage-synced: Player.has-track && LyricsData.state == LyricsState.synced;
     property <bool> stage-plain: Player.has-track && LyricsData.state == LyricsState.plain;
     property <bool> stage-empty: !Player.has-track || LyricsData.state == LyricsState.none || LyricsData.state == LyricsState.error;
+    // As the next song's lookup starts, the song left's lines stay while their layer fades out
+    // (`held`; `mini::sync_lyrics` keeps them), with the room for their extras: kept from
+    // before the lookup's start, which clears it.
+    property <bool> extras-now: LyricsData.extras;
+    property <bool> extras-kept;
+    init => {
+        root.extras-kept = self.extras-now;
+    }
+    changed extras-now => {
+        if !LyricsData.looking {
+            root.extras-kept = self.extras-now;
+        }
+    }
 
     // Delay translation placeholder bars by `t-skeleton-delay` so fast answers never flash.
     property <bool> translating: MiniData.lyrics-open && LyricsData.awaiting-translation;
@@ -275,7 +289,9 @@ export component MiniPlayer inherits Window {
             pad-x: Theme.s4;
             mini: true;
             waiting: root.waiting;
-            active: MiniData.lyrics-open && root.stage-synced;
+            held: root.stage-loading && self.opacity > 0;
+            active: MiniData.lyrics-open && (root.stage-synced || self.held);
+            extras: self.held ? root.extras-kept : LyricsData.extras;
             live: true;
             opacity: root.stage-synced ? 1 : 0;
             visible: self.opacity > 0;
@@ -283,29 +299,30 @@ export component MiniPlayer inherits Window {
         }
 
         // 2. Plain (unsynced) lyrics: the shared scrolling `PlainLines` + action pill.
-        Rectangle {
+        plain := Rectangle {
+            property <bool> held: root.stage-loading && self.opacity > 0;
             width: parent.width;
             height: parent.height;
             opacity: root.stage-plain ? 1 : 0;
             visible: self.opacity > 0;
             animate opacity { duration: Theme.t-page; easing: Curves.ease-out; }
             PlainLines {
-                visible: root.stage-plain;
+                visible: root.stage-plain || plain.held;
                 x: 0;
                 y: 0;
                 width: parent.width;
                 height: max(0px, parent.height - 44px);
-                shown: root.stage-plain;
+                shown: root.stage-plain || plain.held;
                 size: 16.5px;
                 mini: true;
                 waiting: root.waiting;
                 pad-x: Theme.s4;
                 pad-top: 8px;
                 pad-bottom: 12px;
-                gap: LyricsData.extras ? 12px : 6px;
+                gap: (plain.held ? root.extras-kept : LyricsData.extras) ? 12px : 6px;
             }
             Rectangle {
-                visible: root.stage-plain;
+                visible: root.stage-plain || plain.held;
                 x: 0;
                 y: parent.height - 44px;
                 width: parent.width;

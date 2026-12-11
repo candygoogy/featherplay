@@ -711,6 +711,9 @@ fn sync_lyrics(mini: &Mini, main: &AppWindow) {
             data.set_plain_lines(lyrics.get_plain_lines());
             data.set_decorations(lyrics.get_decorations());
         }
+        // The next song's lookup: the stage keeps the song left's lines and their clock while
+        // they fade out (`MiniPlayer`'s `held`), as the main window's views do.
+        LyricsState::Loading | LyricsState::Idle if player.get_has_track() => {}
         _ => {
             clear_lyrics(&data);
         }
