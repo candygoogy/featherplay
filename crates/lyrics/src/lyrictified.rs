@@ -42,7 +42,7 @@ pub struct Query {
 /// One file in a search's answer.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
-pub struct Hit {
+pub(crate) struct Hit {
     /// The server's id for the file: 16 hex digits.
     pub id: String,
     pub title: String,
@@ -93,7 +93,7 @@ impl fmt::Display for Lookup {
 }
 
 /// The matches in a search's answer, in the server's order.
-pub fn parse_search(json: &str) -> Result<Vec<Hit>, Error> {
+pub(crate) fn parse_search(json: &str) -> Result<Vec<Hit>, Error> {
     serde_json::from_str::<SearchReply>(json)
         .map(|r| r.results)
         .map_err(|e| Error::Parse(e.to_string()))
@@ -161,7 +161,7 @@ fn same_artist(file_artist: &str, artists: &[String]) -> bool {
 /// the server matches a title's words anywhere in a file's title, artist and tags) by one of
 /// the track's artists (`same_artist`), the best score the server gave, and of those, timed by
 /// the word (`elrc`, `ttml`) before `lrc`; the server's order after that.
-pub fn best_hit(hits: Vec<Hit>, song: &str, artists: &[String]) -> Option<Hit> {
+pub(crate) fn best_hit(hits: Vec<Hit>, song: &str, artists: &[String]) -> Option<Hit> {
     let titles: Vec<String> = title::lookup_titles(song)
         .iter()
         .map(|t| title_key(t))
@@ -182,7 +182,7 @@ pub fn best_hit(hits: Vec<Hit>, song: &str, artists: &[String]) -> Option<Hit> {
 
 /// A file's lines, by its format. Lines without word timing (a plain `.lrc`) have no `parts`.
 /// `None` if there's nothing timed to show.
-pub fn parse_lyrics(format: &str, body: &str) -> Option<Vec<WordLine>> {
+pub(crate) fn parse_lyrics(format: &str, body: &str) -> Option<Vec<WordLine>> {
     let lines = match format {
         "ttml" => words::parse_ttml_lines(body),
         // Plain LRC is enhanced LRC with no word stamps.

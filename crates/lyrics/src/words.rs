@@ -437,7 +437,7 @@ fn walk(
 ///
 /// `None` if the document isn't XML, or no line has word timing (`parse_ttml_lines` keeps
 /// those): lyrics timed by the line are another source's kind of lookup.
-pub fn parse_ttml(xml: &str) -> Option<Vec<WordLine>> {
+pub(crate) fn parse_ttml(xml: &str) -> Option<Vec<WordLine>> {
     parse_ttml_lines(xml).filter(|lines| has_words(lines))
 }
 
@@ -448,7 +448,7 @@ pub fn has_words(lines: &[WordLine]) -> bool {
 
 /// `parse_ttml`, for any timed lines: those with word timing have their `parts`, the rest are
 /// lines as `lrc::parse` gives them. `None` if the document isn't XML or has no timed line.
-pub fn parse_ttml_lines(xml: &str) -> Option<Vec<WordLine>> {
+pub(crate) fn parse_ttml_lines(xml: &str) -> Option<Vec<WordLine>> {
     let doc = Document::parse(xml).ok()?;
     let mut lines: Vec<WordLine> = Vec::new();
     for p in doc
@@ -490,13 +490,13 @@ pub fn parse_ttml_lines(xml: &str) -> Option<Vec<WordLine>> {
 /// `[offset:±ms]` moves everything, as in `lrc::parse`.
 ///
 /// `None` if no line has word timing (`parse_enhanced_lrc_lines` keeps those).
-pub fn parse_enhanced_lrc(text: &str) -> Option<Vec<WordLine>> {
+pub(crate) fn parse_enhanced_lrc(text: &str) -> Option<Vec<WordLine>> {
     parse_enhanced_lrc_lines(text).filter(|lines| has_words(lines))
 }
 
 /// `parse_enhanced_lrc`, for any timed lines: those with `<>` stamps have their `parts`, the
 /// rest are lines as `lrc::parse` gives them. `None` if there is no timed line.
-pub fn parse_enhanced_lrc_lines(text: &str) -> Option<Vec<WordLine>> {
+pub(crate) fn parse_enhanced_lrc_lines(text: &str) -> Option<Vec<WordLine>> {
     let mut offset_ms: i64 = 0;
     let mut found: Vec<(i64, Vec<Raw>, String)> = Vec::new();
     let mut stamps: Vec<i64> = Vec::new();

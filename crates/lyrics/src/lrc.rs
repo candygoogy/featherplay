@@ -47,7 +47,7 @@ pub fn parse(text: &str) -> Option<Vec<Line>> {
 }
 
 /// Whether `parse` gives lines: some line carries a time stamp.
-pub fn has_timed_line(text: &str) -> bool {
+pub(crate) fn has_timed_line(text: &str) -> bool {
     let (mut stamps, mut offset_ms) = (Vec::new(), 0);
     text.lines().any(|raw| {
         stamped(raw, &mut stamps, &mut offset_ms);
@@ -58,7 +58,7 @@ pub fn has_timed_line(text: &str) -> bool {
 /// The text of the first line `parse` gives that has words, without parsing the rest: the
 /// earliest stamped line with text, the file's first of those sharing its stamp. `None` if
 /// no stamped line has text.
-pub fn first_words(text: &str) -> Option<&str> {
+pub(crate) fn first_words(text: &str) -> Option<&str> {
     let (mut stamps, mut offset_ms) = (Vec::new(), 0);
     let mut first: Option<(i64, &str)> = None;
     for raw in text.lines() {
