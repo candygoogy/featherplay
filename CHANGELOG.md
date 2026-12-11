@@ -8,6 +8,11 @@ Notable changes to featherplay, newest first. The format follows
 
 ### Changed
 
+- **The lyrics mini player opens with a short animation, and a tidier footer**: its controls
+  settle in first and the lyrics rise into place just after, in a quarter of a second (a
+  plain fade with Windows' animation effects off). The times now sit at the ends of the
+  progress line, which leaves room for the lines to fade out softly at the top and bottom,
+  and the controls line up with the right edge.
 - **Less work on History while a song plays**: the playing mark's little wave no longer wakes
   featherplay 30 times a second there unless the song's row is on screen.
 

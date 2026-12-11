@@ -585,6 +585,13 @@ export component LyricLine inherits Rectangle {
         easing: Curves.lyric;
     }
     property <length> shift: root.lagged - root.scroll;
+    // The height of the view whose top and bottom the line fades out at (the mini player's
+    // stage, over glass, where a fade into a solid colour can't work), or 0 for none: within
+    // 18 px of an edge, the distance of the line's drawn centre to it sets its opacity.
+    // It follows the line's place, so it changes only while the lines move.
+    in property <length> fade-view: 0px;
+    property <length> centre: root.y + root.lagged + root.height / 2;
+    property <float> edge-k: root.fade-view > 0px ? clamp(min(root.centre, root.fade-view - root.centre) / 18px, 0, 1) : 1;
     // Animated as a private property: a root animating a public one is copied into each use.
     property <brush> ground: !root.live || root.reveal <= 0 ? transparent : (root.mini ? Theme.state(ta.pressed, ta.has-hover && root.hot) : Theme.panel-state(ta.pressed, ta.has-hover && root.hot));
     animate ground { duration: Theme.t-hover; }
@@ -635,9 +642,10 @@ export component LyricLine inherits Rectangle {
         + (root.translation != "" ? ". " + root.translation : "");
     accessible-description: root.live ? @tr("Plays from this line") : "";
     accessible-action-default => { root.clicked(); }
-    // The line's look, as one block: moved by `shift` and scaled by `zoom`.
+    // The line's look, as one block: moved by `shift`, scaled by `zoom`, faded at the edges.
     Rectangle {
         y: root.shift;
+        opacity: root.edge-k;
         transform-origin: { x: root.pad-side, y: self.height / 2 };
         transform-scale: root.zoom;
         Rectangle {
@@ -1546,6 +1554,7 @@ export component SyncedLines inherits Rectangle {
                 on-screen: root.live;
                 scroll: flick.content-y;
                 glide: root.gliding;
+                fade-view: root.mini ? root.height : 0px;
                 space: max(0px, space-with.preferred-width - space-without.preferred-width);
                 // The line sung and those ahead of it in the glide's direction move first; each
                 // one behind starts a little after the one before, up to `ripple` lines.

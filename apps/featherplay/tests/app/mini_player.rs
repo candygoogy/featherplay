@@ -6,7 +6,8 @@
 //! unpinned from behind another window, it closes. Unpinned, it closes once another app
 //! comes to the front, but not while the taskbar or the hidden icons' flyout it was opened
 //! from is in front (the poll reads an injected foreground). A click or a drag on its
-//! progress line seeks, and never drags the window.
+//! progress line seeks, and never drags the window. It opens once its window exists: the
+//! chrome first, then the lyrics, or with a plain fade without motion.
 
 use std::cell::{Cell, RefCell};
 use std::path::Path;
@@ -35,6 +36,8 @@ fn pixel(shot: &SharedPixelBuffer<Rgba8Pixel>, x: u32, y: u32) -> Rgba8Pixel {
 
 fn open(scene: &Scene) -> MiniPlayer {
     let mini = mini::create(&scene.ctx).expect("mini player");
+    // Opened as if its window were already there: settled, no opening to wait for.
+    mini.global::<MiniData>().set_entered(true);
     mini.show().expect("show");
     // The offscreen platform has no window handles: a stand-in, as Windows gives one later.
     mini::own_window_for_tests(featherplay::shell::stand_in_handle(0x1));
@@ -374,6 +377,7 @@ fn mini_player_mirrors_the_player_and_closes_on_escape_or_lost_activation() {
     scene.settle();
 
     let mini = mini::create(&scene.ctx).expect("mini player");
+    mini.global::<MiniData>().set_entered(true);
     mini.show().expect("show");
     mini.window().take_snapshot().expect("first frame");
     mini.window()
@@ -1096,4 +1100,118 @@ fn a_mini_lyrics_line_lands_in_one_place_with_or_without_motion() {
         (glided - at_once).abs() < 0.5,
         "line 4 landed at {glided} after its glide, at {at_once} without motion"
     );
+}
+
+/// The expanded mini player as the tray opens it, before its window exists: created and
+/// shown, not entered yet, on the frozen clock.
+fn opening_expanded(motion: bool) -> (Scene, MiniPlayer) {
+    // Not still: motion plays.
+    let scene = Scene::new(1280, 800, false, false).expect("scene");
+    scene.play(false).expect("player");
+    scene.open("home").expect("home");
+    scene.ui.global::<Theme>().set_motion(motion);
+    lyrics::show_for_snapshot(&scene.ctx, SnapshotLyrics::Synced);
+    settings::set_mini_lyrics(&scene.ctx, true);
+    scene.settle();
+    let mini = mini::create(&scene.ctx).expect("mini player");
+    mini.global::<Theme>().set_motion(motion);
+    mini.show().expect("show");
+    scene.settle();
+    offscreen::freeze_clock();
+    mini.window().take_snapshot().expect("layout");
+    assert!(!mini.global::<MiniData>().get_entered());
+    (scene, mini)
+}
+
+/// The top of the first element labelled `name`, in the window.
+fn top_of(mini: &MiniPlayer, name: &str) -> f32 {
+    label::rects(mini.window(), name)
+        .first()
+        .unwrap_or_else(|| panic!("nothing says {name:?}"))
+        .origin
+        .y
+}
+
+/// The line being sung, and the play button's label.
+fn sung_and_play(mini: &MiniPlayer) -> (String, &'static str) {
+    let data = mini.global::<LyricsData>();
+    let current = usize::try_from(data.get_current()).expect("a line is sung");
+    let line = data.get_lines().row_data(current).expect("the line");
+    let play = if mini.global::<Player>().get_playing() {
+        "Pause"
+    } else {
+        "Play"
+    };
+    (line.to_string(), play)
+}
+
+/// Whether the play button's middle shows anything but the window's ground.
+fn play_drawn(mini: &MiniPlayer, play: &str) -> bool {
+    let shot = mini.window().take_snapshot().expect("snapshot");
+    let c = label::centre(mini.window(), play);
+    pixel(&shot, c.x as u32, c.y as u32) != pixel(&shot, 4, 300)
+}
+
+#[test]
+fn the_mini_player_opens_its_chrome_then_its_lyrics_once_the_window_exists() {
+    let (_scene, mini) = opening_expanded(true);
+    let (line, play) = sung_and_play(&mini);
+    assert!(
+        !play_drawn(&mini, play),
+        "the controls showed before the window existed"
+    );
+    let next_from = top_of(&mini, "Next");
+    let line_from = top_of(&mini, &line);
+
+    mini.global::<MiniData>().set_entered(true);
+    mini.window().take_snapshot().expect("entered");
+    assert!(mini.window().has_active_animations(), "nothing opened");
+    // 50 ms in: the chrome is on its way, the stage waits its 60 ms.
+    offscreen::advance(Duration::from_millis(50));
+    mini.window().take_snapshot().expect("50 ms");
+    let next_mid = top_of(&mini, "Next");
+    assert!(
+        next_mid < next_from && next_mid > next_from - 4.0,
+        "the chrome was at {next_mid} 50 ms in, from {next_from}"
+    );
+    assert_eq!(
+        top_of(&mini, &line),
+        line_from,
+        "the lyrics moved before the chrome's head start"
+    );
+
+    settle_animations(&mini, 400);
+    assert!(
+        !mini.window().has_active_animations(),
+        "the opening still ran when settled"
+    );
+    assert!(play_drawn(&mini, play), "the controls never showed");
+    let nudge = next_from - top_of(&mini, "Next");
+    let rise = line_from - top_of(&mini, &line);
+    assert!((nudge - 4.0).abs() < 0.01, "the chrome came up {nudge} px");
+    assert!((rise - 8.0).abs() < 0.01, "the lyrics came up {rise} px");
+}
+
+#[test]
+fn without_motion_the_mini_player_opens_with_a_plain_fade() {
+    let (_scene, mini) = opening_expanded(false);
+    let (line, play) = sung_and_play(&mini);
+    let next_from = top_of(&mini, "Next");
+    let line_from = top_of(&mini, &line);
+
+    mini.global::<MiniData>().set_entered(true);
+    mini.window().take_snapshot().expect("entered");
+    offscreen::advance(Duration::from_millis(60));
+    mini.window().take_snapshot().expect("60 ms");
+    assert!(mini.window().has_active_animations(), "nothing faded in");
+    assert_eq!(top_of(&mini, "Next"), next_from, "the chrome moved");
+    assert_eq!(top_of(&mini, &line), line_from, "the lyrics moved");
+
+    settle_animations(&mini, 200);
+    assert!(
+        !mini.window().has_active_animations(),
+        "the fade still ran at 200 ms"
+    );
+    assert!(play_drawn(&mini, play), "the controls never showed");
+    assert_eq!(top_of(&mini, "Next"), next_from, "the chrome moved");
 }

@@ -176,7 +176,10 @@ pub fn create(ctx: &Rc<Ctx>) -> Result<MiniPlayer, String> {
 /// `--snapshot`: builds the mini player explicitly in compact or expanded lyrics mode.
 pub fn create_for_snapshot(ctx: &Rc<Ctx>, lyrics_open: bool) -> Result<MiniPlayer, String> {
     let offered = settings::lyrics_shown();
-    create_with(ctx, offered, offered && lyrics_open)
+    let ui = create_with(ctx, offered, offered && lyrics_open)?;
+    // Drawn settled: no opening to wait for.
+    ui.global::<MiniData>().set_entered(true);
+    Ok(ui)
 }
 
 fn create_with(ctx: &Rc<Ctx>, offered: bool, lyrics_open: bool) -> Result<MiniPlayer, String> {
@@ -278,12 +281,18 @@ pub fn open(ctx: &Rc<Ctx>, x: i32, y: i32) -> Result<(), String> {
             if cfg!(not(windows)) {
                 ui.window().with_winit_window(|w| w.focus_window());
             }
+            // The window is there: its content opens (the chrome, then the stage).
+            ui.global::<MiniData>().set_entered(true);
             window_ready(handle);
             if let Err(e) = window::when_pressed(handle, pressed) {
                 log!("mini player: presses: {e}");
             }
         },
-        |_| log!("mini player: its window never came"),
+        |ui| {
+            log!("mini player: its window never came");
+            // Should it show after all, it isn't left empty.
+            ui.global::<MiniData>().set_entered(true);
+        },
     );
     log!(
         "mini player opened {at} ({:.1} ms)",
