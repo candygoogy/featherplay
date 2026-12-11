@@ -56,15 +56,16 @@ fn found(lines: &[Line], reference: &[Line]) -> (usize, usize) {
         })
         .filter(|(_, _, w)| !w.is_empty())
         .collect();
+    // The other lyrics' text near a reference line, one buffer for all of them.
+    let mut near = String::new();
     let found = theirs
         .iter()
         .filter(|(start, end, words)| {
             let (from, to) = (start.saturating_sub(DRIFT), *end + DRIFT);
-            let near: String = mine
-                .iter()
-                .filter(|(s, e, _)| *s <= to && *e >= from)
-                .map(|(_, _, text)| text.as_str())
-                .collect();
+            near.clear();
+            for (_, _, text) in mine.iter().filter(|(s, e, _)| *s <= to && *e >= from) {
+                near.push_str(text);
+            }
             let hits = words.iter().filter(|w| sung_in(w, &near)).count();
             2 * hits >= words.len()
         })
