@@ -172,15 +172,8 @@ impl Pieces {
         let glued_to_next =
             next.is_some_and(|(k, _)| self.items[i + 1..=k].iter().all(|it| !it.spaced()));
         let next_start = next.map(|(_, n)| n.start);
-        // Where the timed piece before ends: its own end, else the next one's start, else
-        // the line's end, else a moment after it starts.
-        let after = |p: &Raw| {
-            p.end
-                .filter(|e| *e >= p.start)
-                .or_else(|| next_start.filter(|s| *s >= p.start))
-                .or_else(|| line_end.filter(|e| *e >= p.start))
-                .unwrap_or_else(|| p.start.saturating_add(FALLBACK_LEN))
-        };
+        // Where the timed piece before ends, the next timed one being the piece after it.
+        let after = |p: &Raw| settled_end(p, next_start, line_end);
         match (prev, next) {
             (None, Some((_, n))) => {
                 let start = inherited_begin.map_or(n.start, |b| b.min(n.start));
@@ -256,27 +249,30 @@ pub(crate) fn collapse<'a>(texts: impl Iterator<Item = &'a str>) -> String {
     out
 }
 
-/// Settles the ends: a piece with none (or one before its start) ends where the next starts,
-/// the last at `line_end`, else a moment after it starts.
+/// Where `p` ends: its own end, else where the piece after it starts (`next`), else the line's
+/// end, else a moment after it starts; the first of them not before its start.
+fn settled_end(p: &Raw, next: Option<Duration>, line_end: Option<Duration>) -> Duration {
+    [p.end, next, line_end]
+        .into_iter()
+        .flatten()
+        .find(|e| *e >= p.start)
+        .unwrap_or_else(|| p.start.saturating_add(FALLBACK_LEN))
+}
+
+/// Settles the ends (`settled_end`), the last piece's at `line_end`.
 fn finish(raw: Vec<Raw>, line_end: Option<Duration>) -> Vec<Part> {
-    let starts: Vec<Duration> = raw.iter().map(|p| p.start).collect();
-    raw.into_iter()
-        .enumerate()
-        .map(|(i, p)| {
-            let end = p
-                .end
-                .filter(|e| *e >= p.start)
-                .or_else(|| starts.get(i + 1).copied().filter(|e| *e >= p.start))
-                .or_else(|| line_end.filter(|e| *e >= p.start))
-                .unwrap_or_else(|| p.start.saturating_add(FALLBACK_LEN));
-            Part {
-                start: p.start,
-                end,
-                text: p.text,
-                spaced: p.spaced,
-            }
-        })
-        .collect()
+    let mut raw = raw.into_iter().peekable();
+    let mut parts = Vec::with_capacity(raw.len());
+    while let Some(p) = raw.next() {
+        let end = settled_end(&p, raw.peek().map(|n| n.start), line_end);
+        parts.push(Part {
+            start: p.start,
+            end,
+            text: p.text,
+            spaced: p.spaced,
+        });
+    }
+    parts
 }
 
 /// The pieces joined as sung.
