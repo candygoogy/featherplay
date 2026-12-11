@@ -842,7 +842,29 @@ export component LyricLine inherits Rectangle {
                 }
                 if !root.gap && root.words.length == 0: Rectangle {
                     height: main-line.preferred-height;
+                    // The line's text, measured for the line's height: without a stroke, as
+                    // measuring reads it. A stroke that eases made every frame of its ease mark
+                    // the height, and with it the layout of every line, to be worked out again,
+                    // and each line's text was drawn again: in the light theme, every frame of a
+                    // line change repainted the whole view (2026-12-11). While the hairline shows
+                    // (`heavy-k`), the copy after it draws the line instead.
                     main-line := Display {
+                        x: 0;
+                        y: 0;
+                        width: parent.width;
+                        height: parent.height;
+                        text: root.text;
+                        font-size: root.main-size;
+                        font-weight: root.main-weight;
+                        color: root.heavy-k > 0 ? transparent : root.ink.transparentize(1 - root.text-reveal);
+                        wrap: word-wrap;
+                        overflow: clip;
+                    }
+                    // On the light tint the line playing is a touch heavier too, dark text on a light
+                    // ground reading thinner than light on deep: a hairline of its own colour round
+                    // its glyphs, which changes no metrics, so it never re-wraps. It eases with `ink`
+                    // (`heavy-k`); on the other lines and in the dark theme there's none.
+                    if root.heavy-k > 0: Display {
                         x: 0;
                         y: 0;
                         width: parent.width;
@@ -853,12 +875,7 @@ export component LyricLine inherits Rectangle {
                         color: root.ink.transparentize(1 - root.text-reveal);
                         wrap: word-wrap;
                         overflow: clip;
-                        // On the light tint the line playing is a touch heavier too, dark text on a light
-                        // ground reading thinner than light on deep: a hairline of its own colour round
-                        // its glyphs, which changes no metrics, so it never re-wraps. It eases with `ink`
-                        // (`heavy-k`); transparent, on the other lines and in the dark theme, it isn't
-                        // drawn.
-                        stroke: root.heavy-k > 0 ? self.color.transparentize(1 - root.heavy-k) : transparent;
+                        stroke: self.color.transparentize(1 - root.heavy-k);
                         stroke-width: 0.35px;
                     }
                 }
