@@ -158,6 +158,9 @@ fn hidden_window_with_desktop_lyrics_marks_main_away_and_snaps_on_restore() {
     // Keep `LyricsData.desktop = true` so `LyricsWatch.live` stays true while hidden.
     data.set_desktop(true);
     offscreen::freeze_clock();
+    // The song back at 2:41 on the frozen clock: the setup above ran on the real one, and
+    // under load it took long enough to bring a line change into the 1.5 s after the restore.
+    scene.sound(true).expect("player");
     shown_for(&scene, 200);
 
     // Hide main window in the tray: `window-away` flips true and `decorations-on-screen` flips
