@@ -562,14 +562,9 @@ fn fill_with(
             enrich::lines_changed(ctx, data, id, source);
         }
         Some(Lyrics::Plain(text)) => {
-            let source: Vec<String> = plain_lines(text)
-                .into_iter()
-                .map(|line| line.to_string())
-                .collect();
-            data.set_plain_lines(ModelRc::from(feed(
-                source.iter().map(|line| line.as_str().into()).collect(),
-                at_once,
-            )));
+            let texts = plain_lines(text);
+            let source: Vec<String> = texts.iter().map(SharedString::to_string).collect();
+            data.set_plain_lines(ModelRc::from(feed(texts, at_once)));
             set_instrumental(data, Instrumental::Active, -2);
             data.set_state(LyricsState::Plain);
             enrich::lines_changed(ctx, data, id, source);
