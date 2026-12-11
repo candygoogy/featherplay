@@ -328,14 +328,14 @@ fn clock(value: &str) -> Option<Duration> {
     } else if let Some(s) = value.strip_suffix('s') {
         decimal_ns(s, NS)?
     } else {
-        let fields: Vec<&str> = value.split(':').collect();
-        if fields.len() > 3 {
-            return None;
-        }
-        let (last, whole) = fields.split_last()?;
+        // Hours and minutes before the seconds: two fields at most.
+        let (whole, last) = match value.rsplit_once(':') {
+            Some((whole, last)) => (Some(whole), last),
+            None => (None, value),
+        };
         let mut minutes: u64 = 0;
-        for field in whole {
-            if field.is_empty() || !field.bytes().all(|b| b.is_ascii_digit()) {
+        for (n, field) in whole.into_iter().flat_map(|w| w.split(':')).enumerate() {
+            if n > 1 || field.is_empty() || !field.bytes().all(|b| b.is_ascii_digit()) {
                 return None;
             }
             minutes = minutes.checked_mul(60)?.checked_add(field.parse().ok()?)?;
