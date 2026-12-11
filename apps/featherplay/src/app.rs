@@ -339,6 +339,8 @@ impl Ctx {
     /// the event loop. With no controller left, the event loop ends here.
     pub fn quit(&self) {
         closing();
+        // A mini player fading out goes at once.
+        crate::mini::finish_closing();
         // Where the window was left, before the controller's last save.
         crate::window_place::quitting(self);
         if self.actions.send(Action::Quit).is_err() {

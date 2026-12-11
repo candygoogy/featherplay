@@ -16,7 +16,9 @@
 //
 // It opens in two beats once its window exists (`MiniData.entered`): the chrome settles
 // (a fade and a `nudge` up over `t-menu`), then the stage rises `rise` into place over
-// `t-page`, 60 ms later. Without motion both just fade, over 120 ms.
+// `t-page`, 60 ms later. Without motion both just fade, over 120 ms. It closes in one
+// (`MiniData.closing`): chrome and stage fade out together in place over `t-fast`, then
+// `src/mini.rs` hides the window.
 //
 // It has its own `Player`, `Theme`, and `LyricsData` globals (globals belong to their window):
 // Rust copies the main window's into them. Nothing in it runs a timer at rest; the position
@@ -52,6 +54,9 @@ export global MiniData {
     // The window exists and shows (`mini::open`, once its handle comes; at once for a
     // snapshot): the content opens. False at creation, so the first frame is empty glass.
     in-out property <bool> entered: false;
+    // It has closed (`mini::close`): the content fades out, and takes no more presses, until
+    // the window hides `t-fast` later.
+    in property <bool> closing: false;
 
     // Settings > Show lyrics is on: the lyrics toggle button is offered.
     in-out property <bool> lyrics-offered: true;
@@ -144,6 +149,9 @@ export component MiniPlayer inherits Window {
         duration: Theme.t-page;
         easing: Curves.ease-out;
     }
+    // The closing: chrome and stage fade out together, in place (`MiniData.closing`).
+    property <float> leave-k: MiniData.closing ? 0 : 1;
+    animate leave-k { duration: Theme.t-fast; easing: Curves.ease-out; }
 
     // Effective stage states for expanded mode.
     property <bool> stage-loading: Player.has-track && (LyricsData.state == LyricsState.loading || LyricsData.state == LyricsState.idle);
@@ -229,9 +237,9 @@ export component MiniPlayer inherits Window {
             reject
         }
         // Another window took the activation (a click elsewhere, Alt+Tab): close, as a flyout
-        // does, unless it's pinned.
+        // does, unless it's pinned. Closed already (fading out), it has nothing more to do.
         focus-lost(reason) => {
-            if reason == FocusReason.window-activation {
+            if reason == FocusReason.window-activation && !MiniData.closing {
                 MiniData.activation-lost();
             }
         }
@@ -257,7 +265,7 @@ export component MiniPlayer inherits Window {
         width: root.width;
         height: root.footer-y - root.header-h;
         clip: true;
-        opacity: root.stage-fade;
+        opacity: root.stage-fade * root.leave-k;
 
         // 1. Shared synced scrolling/gliding lyrics (includes calm instrumental break overlay).
         SyncedLines {
@@ -401,7 +409,7 @@ export component MiniPlayer inherits Window {
         y: Theme.nudge * (1 - root.chrome-k);
         width: root.width;
         height: root.height;
-        opacity: root.chrome-k;
+        opacity: root.chrome-k * root.leave-k;
 
         Body {
             visible: MiniData.lyrics-open;
@@ -636,4 +644,7 @@ export component MiniPlayer inherits Window {
         border-width: 1px;
         border-color: @linear-gradient(180deg, Theme.glass-spec-top 0%, transparent 28%, transparent 100%);
     }
+
+    // Closed and fading out: a press on what's going does nothing.
+    if MiniData.closing: TouchArea {}
 }

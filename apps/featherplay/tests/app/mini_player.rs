@@ -7,7 +7,8 @@
 //! comes to the front, but not while the taskbar or the hidden icons' flyout it was opened
 //! from is in front (the poll reads an injected foreground). A click or a drag on its
 //! progress line seeks, and never drags the window. It opens once its window exists: the
-//! chrome first, then the lyrics, or with a plain fade without motion.
+//! chrome first, then the lyrics, or with a plain fade without motion; it closes at once to
+//! the rest of the app, its content fading out in place before its window hides.
 
 use std::cell::{Cell, RefCell};
 use std::path::Path;
@@ -1214,4 +1215,93 @@ fn without_motion_the_mini_player_opens_with_a_plain_fade() {
     );
     assert!(play_drawn(&mini, play), "the controls never showed");
     assert_eq!(top_of(&mini, "Next"), next_from, "the chrome moved");
+}
+
+/// The expanded mini player, opened and settled, with the play button's middle, its colour
+/// there and the window's ground at rest.
+fn opened_expanded(motion: bool) -> (Scene, MiniPlayer, LogicalPosition, Rgba8Pixel, Rgba8Pixel) {
+    let (scene, mini) = opening_expanded(motion);
+    mini.global::<MiniData>().set_entered(true);
+    let shot = settle_animations(&mini, 400);
+    let (_, play) = sung_and_play(&mini);
+    let c = label::centre(mini.window(), play);
+    let drawn = pixel(&shot, c.x as u32, c.y as u32);
+    let ground = pixel(&shot, 4, 300);
+    assert_ne!(drawn, ground, "the controls never showed");
+    (scene, mini, c, drawn, ground)
+}
+
+/// The colour at the play button's middle `c`, `ms` on (its label and the lyrics go as the
+/// mini player closes).
+fn play_after(mini: &MiniPlayer, c: LogicalPosition, ms: u64) -> Rgba8Pixel {
+    offscreen::advance(Duration::from_millis(ms));
+    let shot = mini.window().take_snapshot().expect("snapshot");
+    pixel(&shot, c.x as u32, c.y as u32)
+}
+
+#[test]
+fn the_mini_player_fades_out_in_place_as_it_closes_then_its_window_hides() {
+    let (_scene, mini, play, drawn, ground) = opened_expanded(true);
+    let next_at = top_of(&mini, "Next");
+
+    mini::close();
+    assert!(!mini::is_open(), "closed, it still counted as open");
+    assert!(
+        mini.window().is_visible(),
+        "the window hid before its content faded"
+    );
+    mini.window().take_snapshot().expect("closing");
+    let mid = play_after(&mini, play, 20);
+    assert!(
+        mid != drawn && mid != ground,
+        "20 ms in, the controls weren't fading ({mid:?}, from {drawn:?} to {ground:?})"
+    );
+    assert_eq!(
+        top_of(&mini, "Next"),
+        next_at,
+        "the chrome moved as it faded"
+    );
+
+    // `t-fast` is 140 ms with motion: 130 ms in, then 150.
+    run_timers_for(110);
+    assert!(
+        mini.window().is_visible(),
+        "the window hid before the fade ended"
+    );
+    run_timers_for(20);
+    assert!(
+        !mini.window().is_visible(),
+        "the window still showed after the fade"
+    );
+}
+
+#[test]
+fn a_mini_player_opened_while_the_last_fades_out_leaves_one_window() {
+    // Without motion the fade stays, shorter (100 ms).
+    let (scene, old, play, drawn, _) = opened_expanded(false);
+    mini::close();
+    old.window().take_snapshot().expect("closing");
+    assert_ne!(
+        play_after(&old, play, 20),
+        drawn,
+        "without motion, nothing faded"
+    );
+
+    let new = mini::create(&scene.ctx).expect("mini player");
+    assert!(
+        !old.window().is_visible(),
+        "the last mini player still showed"
+    );
+    new.show().expect("show");
+    assert!(mini::is_open());
+    // The old fade's end touches nothing of the new one's.
+    run_timers_for(200);
+    assert!(
+        mini::is_open(),
+        "the old fade's end closed the new mini player"
+    );
+    assert!(
+        new.window().is_visible(),
+        "the old fade's end hid the new mini player"
+    );
 }

@@ -19,12 +19,13 @@
 //! frame, wherever the desktop puts it (`popup::placed`).
 //!
 //! The window exists only while it shows: `open` creates it (a few milliseconds) and `close`
-//! drops it, so a closed mini player costs nothing, no window and no timer. While open it
-//! mirrors the main window's `Player` and `Theme` globals (each window has its own) on every
-//! state change and on the bar's tick (`bar::next_step`), the cover colours on every step of a
-//! song change's crossfade (`follow_changed`), and its buttons go through the main
-//! window's `Player` callbacks, the same path as the bar's (`popup`). It never touches the
-//! main window's visibility, page or size; only "Open featherplay" shows it.
+//! drops it once its content has faded out (`t-fast`), so a closed mini player costs nothing,
+//! no window and no timer. While open it mirrors the main window's `Player` and `Theme`
+//! globals (each window has its own) on every state change and on the bar's tick
+//! (`bar::next_step`), the cover colours on every step of a song change's crossfade
+//! (`follow_changed`), and its buttons go through the main window's `Player` callbacks, the
+//! same path as the bar's (`popup`). It never touches the main window's visibility, page or
+//! size; only "Open featherplay" shows it.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -95,8 +96,18 @@ struct Mini {
     presses: RefCell<Option<window::PressWatch>>,
 }
 
+/// A closed mini player whose content still fades out (`MiniData.closing`), until `timer`
+/// hides and drops it (`finish_closing`); dropped with it, the timer stops.
+struct Fading {
+    ui: MiniPlayer,
+    _timer: slint::Timer,
+}
+
 thread_local! {
     static MINI: RefCell<Option<Rc<Mini>>> = const { RefCell::new(None) };
+    /// The mini player last closed, while its content fades out: no longer open to the rest
+    /// of the app, only still on screen.
+    static FADING: RefCell<Option<Fading>> = const { RefCell::new(None) };
     /// When the mini player last closed on its own (lost activation, Escape, the poll).
     static DISMISSED: Cell<Option<Instant>> = const { Cell::new(None) };
     /// What the poll reads the window in front with: Windows', or a test's.
@@ -184,6 +195,8 @@ pub fn create_for_snapshot(ctx: &Rc<Ctx>, lyrics_open: bool) -> Result<MiniPlaye
 
 fn create_with(ctx: &Rc<Ctx>, offered: bool, lyrics_open: bool) -> Result<MiniPlayer, String> {
     let main = ctx.window().ok_or("no main window")?;
+    // One mini player on screen: the last one, still fading out, goes now.
+    finish_closing();
     let size = if lyrics_open { SIZE_LYRICS } else { SIZE };
     let ui = popup::creating(|| {
         MiniPlayer::new().inspect(|ui| {
@@ -325,7 +338,8 @@ pub fn own_window_for_tests(handle: Handle) {
     });
 }
 
-/// Closes and drops the mini player, if it shows.
+/// Closes the mini player, if it shows: closed to the rest of the app at once, its content
+/// fades out before its window hides and drops (`fade_out`).
 pub fn close() {
     let Some(mini) = MINI.with_borrow_mut(Option::take) else {
         return;
@@ -334,8 +348,40 @@ pub fn close() {
     if let Some(main) = Ctx::get().and_then(|ctx| ctx.window()) {
         main.global::<LyricsData>().set_mini(false);
     }
-    let _ = mini.ui.hide();
+    fade_out(&mini.ui);
     crate::bar::stop_timer_if_hidden();
+}
+
+/// The closed mini player `ui`'s content fades out (`MiniData.closing`, over `t-fast`), then
+/// its window hides. At once without a fade (`t-fast` is zero), with no content shown yet
+/// (its window hadn't come), or while featherplay quits.
+fn fade_out(ui: &MiniPlayer) {
+    finish_closing();
+    let data = ui.global::<MiniData>();
+    // Closed either way: its window losing the activation is no longer its to judge.
+    data.set_closing(true);
+    let fade = Duration::from_millis(ui.global::<Theme>().get_t_fast().max(0) as u64);
+    if fade.is_zero() || !data.get_entered() || !ui.window().is_visible() || app::is_closing() {
+        let _ = ui.hide();
+        return;
+    }
+    let timer = slint::Timer::default();
+    timer.start(slint::TimerMode::SingleShot, fade, finish_closing);
+    FADING.with_borrow_mut(|f| {
+        *f = Some(Fading {
+            ui: ui.clone_strong(),
+            _timer: timer,
+        });
+    });
+}
+
+/// Hides and drops the closed mini player still fading out, if one is: its fade is over, a
+/// new one opens, or featherplay quits.
+pub fn finish_closing() {
+    // Taken out first: hiding can send its window's events, which may look here again.
+    if let Some(fading) = FADING.with_borrow_mut(Option::take) {
+        let _ = fading.ui.hide();
+    }
 }
 
 /// Closes the mini player unless it's pinned: the tray icon's menu opens, or the main window
@@ -514,9 +560,13 @@ fn wire(ui: &MiniPlayer, main: &AppWindow) {
             }
             winit::event::WindowEvent::Focused(false) if had_focus.get() => {
                 if let Some(ui) = weak.upgrade() {
-                    ui.global::<MiniData>().set_active(false);
+                    let data = ui.global::<MiniData>();
+                    data.set_active(false);
+                    // Closed (hiding, or fading out): a mini player opened since isn't its to close.
+                    if !data.get_closing() {
+                        activation_lost();
+                    }
                 }
-                activation_lost();
             }
             _ => {}
         }
