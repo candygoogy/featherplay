@@ -349,7 +349,9 @@ backend out of a build without the GPU renderer, change 29 for the Windows build
 feature (drawing the main window on Direct3D 12 through wgpu, or in software by the setting
 or when the GPU can't make a surface, releasing the GPU surface 30 s after the window hides;
 a window back after that stays DWM-cloaked until its first GPU frame, 250 ms at most:
-`memory::restore_starts`),
+`memory::restore_starts`; the mini player, always drawn in software, is cloaked the same way
+while it moves and resizes between compact and its lyrics, until its first frame at the new
+size: `popup::resize_anchored`),
 and changes 46–59 adding a direct DXGI `FLIP_SEQUENTIAL` swapchain with buffer age 2,
 empty-dirty-region frame skipping, cached quarter-res frosted bar backdrop, single-pass cached
 group blur/glow, downscaled `BackdropBlur` and A8 drop shadows, bounded frosted-popover

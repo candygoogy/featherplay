@@ -18,6 +18,10 @@ Notable changes to featherplay, newest first. The format follows
 
 ### Fixed
 
+- **No jumpy frame when the mini player switches to its lyrics and back** (Windows): for a
+  moment the old layout showed at the new place, in a window grown around it or cut off,
+  before the new one was drawn. The mini player now stays out of sight until it's drawn at its
+  new size, a frame or two, and then appears whole.
 - **No white or dark flash when the window comes back after a while minimised** (Windows,
   drawn on the graphics card): the window now stays out of sight until its first frame is
   drawn, a tenth of a second or so, and then appears whole. If that frame takes longer than a

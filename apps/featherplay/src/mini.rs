@@ -618,7 +618,7 @@ fn apply_lyrics_open(ctx: &Rc<Ctx>, mini: &Mini, open: bool) {
             sync_lyrics(mini, &main);
         }
     }
-    popup::resize_anchored(mini.ui.window(), old_size, new_size);
+    popup::resize_anchored(mini.ui.window(), mini.handle.get(), old_size, new_size);
 }
 
 /// Clears all mirrored lyrics models and transient state so compact or closed mini players

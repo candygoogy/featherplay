@@ -5,6 +5,7 @@
 //! through the main window's `Player` callbacks.
 
 use std::cell::Cell;
+use std::time::Instant;
 
 use featherplay_platform::window::{self, Edge, Handle, ScreenRect, Taskbar};
 use featherplay_platform::{Feature, supports};
@@ -12,8 +13,9 @@ use slint::winit_030::WinitWindowAccessor;
 #[cfg(windows)]
 use slint::winit_030::winit::platform::windows::{CornerPreference, WindowAttributesExtWindows};
 use slint::winit_030::winit::window::WindowAttributes;
-use slint::{ComponentHandle, PhysicalPosition};
+use slint::{ComponentHandle, PhysicalPosition, Timer, TimerMode};
 
+use crate::memory::FIRST_FRAME_WAIT;
 use crate::ui::{AppWindow, Appearance, Player, Theme};
 use crate::ui_bridge::shown_duration;
 use crate::{bar, chrome, shell};
@@ -27,6 +29,26 @@ thread_local! {
     /// Set while one is created that mustn't take the activation as it shows (the desktop
     /// lyrics' strip, over whatever app is in use).
     static QUIET: Cell<bool> = const { Cell::new(false) };
+    /// The popup cloaked for a resize until its first frame at the new size (`resize_anchored`),
+    /// `None` when none is.
+    static RESIZE_CLOAK: Cell<Option<ResizeCloak>> = const { Cell::new(None) };
+    /// Shows the popup cloaked for its resize `FIRST_FRAME_WAIT` after the resize, framed or not.
+    static UNCLOAK_TIMER: Timer = Timer::default();
+    /// What cloaks a popup's window and shows it again: DWM's cloak (`window::cloak`), or a
+    /// test's stand-in (`cloak_with`).
+    static CLOAK: Cell<Cloak> = const { Cell::new(window::cloak) };
+}
+
+/// Cloaks a popup's window (`true`) or shows it again.
+type Cloak = fn(Handle, bool) -> Result<(), String>;
+
+/// A popup's window cloaked for its resize: which, the size (physical pixels) its first frame
+/// after the resize has, and since when.
+#[derive(Clone, Copy)]
+struct ResizeCloak {
+    handle: Handle,
+    size: (u32, u32),
+    since: Instant,
 }
 
 /// Runs `f`, which creates a popup's window, with `window_attributes` on for it. The window
@@ -135,7 +157,8 @@ pub fn show_at<C: ComponentHandle + 'static>(
     // Slint's own size can still be the one at 100 %.
     shell::when_handle(
         ui,
-        move |ui, _| {
+        move |ui, handle| {
+            watch_paints(ui, handle);
             let real = ui.window().with_winit_window(|w| {
                 let s = w.inner_size();
                 (s.width as i32, s.height as i32)
@@ -157,7 +180,19 @@ pub fn show_at<C: ComponentHandle + 'static>(
 /// clamped inside the current monitor's work area, so expanding grows upward and leftward
 /// above the taskbar. Growing, it moves first and then grows; shrinking, the other way round:
 /// the frame between the two steps never reaches past the work area.
-pub fn resize_anchored(window: &slint::Window, old_size: (f32, f32), new_size: (f32, f32)) {
+///
+/// Windows shows each step at once, with the window's old frame in it, before the frame at the
+/// new size is drawn: for a moment the old layout jumps to the new place, in a window grown
+/// around it or cut off. So the window, `handle` once it shows, is cloaked (DWM) from just
+/// before the first step until its first frame at the new size (`painting`), at most
+/// `FIRST_FRAME_WAIT`. Elsewhere it isn't cloaked, and where the desktop places the popup
+/// (Wayland) it isn't moved either.
+pub fn resize_anchored(
+    window: &slint::Window,
+    handle: Option<Handle>,
+    old_size: (f32, f32),
+    new_size: (f32, f32),
+) {
     let scale = window.scale_factor();
     let pos = window
         .with_winit_window(|w| w.outer_position().ok().map(|p| (p.x, p.y)))
@@ -192,6 +227,12 @@ pub fn resize_anchored(window: &slint::Window, old_size: (f32, f32), new_size: (
         window.set_size(size);
         return;
     }
+    // Only Windows has the cloak, and the paints that end it (`watch_paints`).
+    if cfg!(windows)
+        && let Some(handle) = handle
+    {
+        cloak_until_drawn(handle, new_phys);
+    }
     let anchor = (pos.0 + old_phys.0, pos.1 + old_phys.1);
     let monitor = window::work_area_at(anchor.0 - 1, anchor.1 - 1)
         .or_else(|| window::work_area_at(pos.0 + old_phys.0 / 2, pos.1 + old_phys.1 / 2));
@@ -211,6 +252,91 @@ pub fn resize_anchored(window: &slint::Window, old_size: (f32, f32), new_size: (
     window.set_position(PhysicalPosition::new(left, top));
     if growing {
         window.set_size(size);
+    }
+}
+
+/// Has a popup's window cloaked and shown again with `cloak` from now on: the offscreen
+/// platform has no DWM, and tests record the calls instead.
+#[doc(hidden)]
+pub fn cloak_with(cloak: Cloak) {
+    CLOAK.set(cloak);
+}
+
+/// Cloaks the popup's window `handle` until it paints at `size` (physical pixels), or
+/// `FIRST_FRAME_WAIT` has passed. Resized again while still cloaked, it waits for the new size,
+/// the wait starting over.
+fn cloak_until_drawn(handle: Handle, size: (i32, i32)) {
+    let size = (size.0.max(0) as u32, size.1.max(0) as u32);
+    match RESIZE_CLOAK.get() {
+        Some(cloaked) if cloaked.handle == handle => {
+            RESIZE_CLOAK.set(Some(ResizeCloak { size, ..cloaked }));
+        }
+        _ => {
+            uncloak(false);
+            if let Err(e) = CLOAK.get()(handle, true) {
+                log!("popup resized: cloak: {e}");
+                return;
+            }
+            RESIZE_CLOAK.set(Some(ResizeCloak {
+                handle,
+                size,
+                since: Instant::now(),
+            }));
+        }
+    }
+    UNCLOAK_TIMER.with(|t| {
+        t.start(TimerMode::SingleShot, FIRST_FRAME_WAIT, || uncloak(false));
+    });
+}
+
+/// Watches the popup `ui`'s paints (its WM_PAINT, where the renderer draws and presents), for
+/// a window cloaked for its resize (`painting`).
+fn watch_paints<C: ComponentHandle + 'static>(ui: &C, handle: Handle) {
+    let weak = ui.as_weak();
+    let watched = window::repaint_when_invalidated(
+        handle,
+        || {},
+        move |_, paint: &mut dyn FnMut()| match weak.upgrade() {
+            Some(ui) => painting(ui.window(), handle, paint),
+            None => paint(),
+        },
+        |_| {},
+    );
+    if let Err(e) = watched {
+        log!("popup: paints: {e}");
+    }
+}
+
+/// Runs a paint of the popup's window `handle`, `paint`. A paint that drew the window at the
+/// size it was resized to while cloaked for that (`resize_anchored`) shows it with that frame:
+/// the window's size changes in Slint before its next frame, which redraws it whole.
+pub fn painting(window: &slint::Window, handle: Handle, paint: &mut dyn FnMut()) {
+    paint();
+    let Some(cloaked) = RESIZE_CLOAK.get().filter(|c| c.handle == handle) else {
+        return;
+    };
+    // Within a pixel: the windowing library rounds the logical size its own way.
+    let now = window.size();
+    if now.width.abs_diff(cloaked.size.0) <= 1 && now.height.abs_diff(cloaked.size.1) <= 1 {
+        uncloak(true);
+    }
+}
+
+/// The popup cloaked for its resize shows again: with its first frame at the new size
+/// (`framed`), or once `FIRST_FRAME_WAIT` has passed without one.
+fn uncloak(framed: bool) {
+    let Some(cloaked) = RESIZE_CLOAK.take() else {
+        return;
+    };
+    UNCLOAK_TIMER.with(Timer::stop);
+    if let Err(e) = CLOAK.get()(cloaked.handle, false) {
+        log!("popup resized: uncloak: {e}");
+    }
+    let ms = cloaked.since.elapsed().as_secs_f64() * 1000.0;
+    if framed {
+        log!("popup resized: shown with its first frame at the new size, {ms:.0} ms after");
+    } else {
+        log!("popup resized: no frame at the new size {ms:.0} ms after, shown as it is");
     }
 }
 
