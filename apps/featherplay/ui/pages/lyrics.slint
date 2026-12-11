@@ -884,11 +884,13 @@ export component LyricLine inherits Rectangle {
                         stroke-width: 0.35px;
                     }
                 }
+                // Without extras it holds nothing; folded away in the mini player, it's no
+                // taller than nothing, clipped, and see-through: a `visible` would only add an
+                // element to every line.
                 extras-box := Rectangle {
                     height: root.has-extras ? extras-col.preferred-height * root.extras-k : 0px;
                     clip: root.mini && !root.plain;
                     opacity: root.mini && !root.plain ? root.extras-k : 1.0;
-                    visible: root.has-extras && root.extras-k > 0;
                     extras-col := VerticalLayout {
                         x: 0;
                         y: 0;
