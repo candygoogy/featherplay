@@ -449,10 +449,10 @@ fn better_answer(
     id: &TrackId,
     answer: Answer,
 ) -> ControlFlow<()> {
-    let playing = ctx
-        .player()
-        .and_then(|s| s.current)
-        .is_some_and(|t| t.id == *id);
+    let playing = ctx.with_player(|s| {
+        s.and_then(|s| s.current.as_ref())
+            .is_some_and(|t| t.id == *id)
+    });
     let Ok(found) = answer.map(Rc::new) else {
         return ControlFlow::Continue(());
     };

@@ -442,10 +442,15 @@ pub fn setting_changed(ctx: &Rc<Ctx>) {
 fn show(ctx: &Rc<Ctx>, wait: bool) {
     let Some(ui) = ctx.window() else { return };
     let data = ui.global::<LyricsData>();
-    let track = ctx.with_player(|s| s.and_then(|s| s.current.clone()));
-    let id = track.as_ref().map(|t| t.id.clone());
-    let changed = STATE.with(|s| s.borrow().shown != id);
-    if changed {
+    // The current track when it isn't the one shown: copied only then, as this runs on every
+    // player event while lyrics are on screen.
+    let changed = ctx.with_player(|player| {
+        let track = player.and_then(|p| p.current.as_ref());
+        let shown = STATE.with(|s| s.borrow().shown.as_ref() == track.map(|t| &t.id));
+        (!shown).then(|| track.cloned())
+    });
+    if let Some(track) = changed {
+        let id = track.as_ref().map(|t| t.id.clone());
         RESYNC.with(Timer::stop);
         stop_wait();
         stop_feed();
