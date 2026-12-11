@@ -102,7 +102,8 @@ Every feature, with its keys and where its setting is. The
   bar and the tray menu: pause in 15, 30 or 45 minutes or an hour, or at the end of the song,
   album or playlist, with the music fading out first.
 - Songs play YouTube Music's Opus stream, which sounds better than AAC at about the same data
-  use (Settings > Sound > Streaming quality switches to AAC).
+  use (Settings > Sound > Streaming quality switches to AAC). A video YouTube dubs into other
+  languages plays its original audio, whatever language your account or the app is in.
 - A music video with a song version plays as the song, so there are no skits or intros; radio
   leaves out user uploads and podcast episodes, and SponsorBlock skips the talking in the
   music videos that remain.

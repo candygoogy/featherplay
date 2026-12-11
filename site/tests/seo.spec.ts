@@ -17,7 +17,7 @@ test("index has title, description, canonical, og:image and SoftwareApplication 
   expect(ld.operatingSystem).toMatch(/Windows/);
   expect(ld.operatingSystem).toMatch(/Linux/);
   expect(ld.offers.price).toBe("0");
-  expect(ld.softwareVersion).toBe("0.9.2");
+  expect(ld.softwareVersion).toBe("0.10.0");
   expect(ld.fileSize).toBe("13.31 MB");
   expect(ld.aggregateRating).toBeUndefined();
 });

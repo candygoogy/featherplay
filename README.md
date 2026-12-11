@@ -74,7 +74,7 @@ Measured on one Windows PC with 16 logical processors, each app playing a song o
      the same afternoon is in the note. The PC: 16 logical processors, a 3840 x 2160 display at
      150 % scaling, 240 Hz. Pear's and Edge's of 1 November, and the sound-features
      run (0.2.0, 9 November), not repeated. The version in the table's head is 0.8.0, as in
-     site/src/data/numbers.ts. The Download row is 0.9.2's files.
+     site/src/data/numbers.ts. The Download row is 0.10.0's files.
      Write-ups outside the repo; site/src/data/numbers.ts holds the same figures. -->
 
 | | featherplay 0.8.0 | Pear Desktop 3.12.0 | YouTube Music in Edge 156 |
@@ -86,9 +86,9 @@ Measured on one Windows PC with 16 logical processors, each app playing a song o
 | Processes | **1** | 6 to 7 | 9 to 11 |
 | Start to music playing | **0.31 s** (0.31 to 0.33 s) | not measured | not measured |
 | Click to sound | **0.026 s** (0.001 to 0.37 s) | not measured | not measured |
-| Download | **13.31 MB** installer (37.74 MB portable exe) | 274 MB installer | nothing (Edge comes with Windows) |
+| Download | **13.31 MB** installer (37.72 MB portable exe) | 274 MB installer | nothing (Edge comes with Windows) |
 
-<sub>featherplay's figures are 0.8.0's, of 27 November 2026: the median of three runs of a release build made on that PC, in its default mode, drawing with the graphics card. The Download row is 0.9.2's files. The PC has 16 logical processors and a 3840 × 2160 display at 150 % scaling. 30 seconds after its window is minimised, featherplay lets go of the graphics card's memory and plays on in about 45 MB; the playing figure includes that half-minute. With the processor drawing the window instead (Settings > Window > Performance), it played in 30 MB, at 0.048 % CPU. Pear Desktop and Edge were measured on 1 November. Memory is the private memory of all the app's processes, and CPU a share of the whole machine. Start to music playing runs from starting featherplay to the first sound of the song it resumes; click to sound from clicking a song's play button to its first sound, and the shortest clicks were on a song the pointer already rested on, which featherplay fetches ahead. [How these were measured](https://featherplay.candygoogy.dev/method) has the method, every run, both modes, and the figures with the sound features on.</sub>
+<sub>featherplay's figures are 0.8.0's, of 27 November 2026: the median of three runs of a release build made on that PC, in its default mode, drawing with the graphics card. The Download row is 0.10.0's files. The PC has 16 logical processors and a 3840 × 2160 display at 150 % scaling. 30 seconds after its window is minimised, featherplay lets go of the graphics card's memory and plays on in about 45 MB; the playing figure includes that half-minute. With the processor drawing the window instead (Settings > Window > Performance), it played in 30 MB, at 0.048 % CPU. Pear Desktop and Edge were measured on 1 November. Memory is the private memory of all the app's processes, and CPU a share of the whole machine. Start to music playing runs from starting featherplay to the first sound of the song it resumes; click to sound from clicking a song's play button to its first sound, and the shortest clicks were on a song the pointer already rested on, which featherplay fetches ahead. [How these were measured](https://featherplay.candygoogy.dev/method) has the method, every run, both modes, and the figures with the sound features on.</sub>
 
 The Linux build's figures, measured in WSL, are in
 [featherplay on Linux](docs/linux.md#how-light-on-linux).
@@ -108,7 +108,8 @@ The Linux build's figures, measured in WSL, are in
   lyrics. Signed in: your library, likes and History, with what you played on other devices.
 - Home opens on the song you left off on, beside your Shortcuts, then your shelves and your
   mixes. The sidebar holds your liked songs, playlists, albums and artists; pin any of them to
-  the top, or fold it to its icons (`Ctrl+B`).
+  the top, or fold it to its icons (`Ctrl+B`). Library filters as you type, sorts A to Z, and
+  shows playlists, albums and artists as a grid or a list.
 - Make playlists, rename and delete them, and drag their songs into a new order. An artist's
   page has their singles and EPs, videos, the albums they're featured on and similar artists,
   and Show all opens their whole discography.
@@ -123,7 +124,8 @@ The Linux build's figures, measured in WSL, are in
 - A click usually plays at once: the song under the pointer, the next one in the queue and the
   one you left off on are fetched ahead.
 - Radio from any song, and similar songs (or the list again) when a list ends. Up next
-  reorders, removes and clears; Related shows songs like the one playing.
+  reorders, removes and clears, and songs you add play before Autoplay's; Related shows songs
+  like the one playing.
 - Synced lyrics, from LRCLIB or YouTube Music, follow the song in its cover's colour; click a
   line to jump there. Set their size, move a song's timing, or find other lyrics when the
   match is wrong.
@@ -158,8 +160,9 @@ All off until you turn them on, except Match song volumes.
 
 - Media keys and the Windows media overlay work, with the cover, title and artist, and the
   taskbar thumbnail has Previous, Play and Next.
-- A left click on the tray icon opens a mini player, a right click Windows' own menu. Closing
-  the window asks whether to quit or keep playing there, until you tell it to remember.
+- A left click on the tray icon opens a mini player, with synced lyrics a click away; a right
+  click opens Windows' own menu. Closing the window asks whether to quit or keep playing
+  there, until you tell it to remember.
 - The window opens where you left it, and narrows to 480 px, enough to sit beside other work.
   **Start when you sign in to Windows**, off by default, opens it paused, in the tray if you
   like.
@@ -227,7 +230,7 @@ ARM64 PC, such as a Snapdragon laptop, takes the files with `arm64` in their nam
 
 | | The installer, the one to choose | The portable exe |
 |---|---|---|
-| Download | [`featherplay-setup-0.9.2.exe`](https://github.com/candygoogy/featherplay/releases/download/v0.9.2/featherplay-setup-0.9.2.exe) | [`featherplay.exe`](https://github.com/candygoogy/featherplay/releases/latest/download/featherplay.exe) |
+| Download | [`featherplay-setup-0.10.0.exe`](https://github.com/candygoogy/featherplay/releases/download/v0.10.0/featherplay-setup-0.10.0.exe) | [`featherplay.exe`](https://github.com/candygoogy/featherplay/releases/latest/download/featherplay.exe) |
 | Where it goes | Your Windows user only, with no admin prompt. It adds featherplay to the Start menu and to Settings > Apps. | Any folder. Settings go in `%APPDATA%\featherplay`, the cache in `%LOCALAPPDATA%\featherplay`. |
 | Updates | Downloads a new version in the background and installs it when you click **Restart to update**. | Tells you when a new version is out, but doesn't install it. |
 | Visual C++ runtime | Brings its own copy. | Needs the [Visual C++ Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) (x64, or ARM64 for `featherplay-arm64.exe`), which most PCs already have. |
@@ -250,7 +253,7 @@ Arch, or newer. See [Linux (experimental)](#linux-experimental) for the steps an
 
 featherplay isn't code-signed yet, so Windows SmartScreen may warn you the first time you run
 it. Choose **More info**, then **Run anyway**. To check the file first, run
-`Get-FileHash featherplay-setup-0.9.2.exe` (or `Get-FileHash featherplay.exe`) in PowerShell
+`Get-FileHash featherplay-setup-0.10.0.exe` (or `Get-FileHash featherplay.exe`) in PowerShell
 and compare the hash with the one on the release page, or
 [build it yourself](#build-from-source).
 
@@ -303,7 +306,7 @@ Most of Pear's plugins are settings in featherplay. Plugin by plugin, as of toda
 | Shortcuts | **Built in.** Media keys and the system's media controls always; your own global hotkeys in Settings > Window (off by default; not on Wayland), and a shortcut for quick search from any app. |
 | SponsorBlock | **Built in**, on by default: skips non-music segments in music videos. |
 | Discord Rich Presence | **Built in**, off by default, with Pear's options: status text, time display, links, the Play song button, clear after a pause, reconnect automatically, and an optional custom app ID. |
-| Synced Lyrics | **Built in.** LRCLIB and YouTube Music's own timed lyrics, plus optional word-timed lyrics (Lyrictified and Unison), with plain lyrics as the fallback; click a line to jump to it. Three text sizes, glow and depth on Windows with the graphics card, the timing moved per song, other lyrics chosen from LRCLIB, and desktop lyrics in a strip above other apps; translation into the app's language (or another of its languages) and romanization of lyrics in another script, both off by default. A setting turns lyrics off completely. |
+| Synced Lyrics | **Built in.** LRCLIB and YouTube Music's own timed lyrics, plus optional word-timed lyrics (Lyrictified and Unison), with plain lyrics as the fallback; click a line to jump to it. Three text sizes, glow and depth on Windows with the graphics card, the timing moved per song, other lyrics chosen from LRCLIB, desktop lyrics in a strip above other apps, and lyrics in the tray's mini player; translation into the app's language (or another of its languages) and romanization of lyrics in another script, both off by default. A setting turns lyrics off completely. |
 | Notifications | **Built in.** Track-change notifications, off by default (Settings > Window). |
 | Custom Output Device | **Built in.** Pick the device in Settings > Sound; if it disappears, playback pauses and moves to the default one. |
 | Exponential Volume | **Built in.** The volume slider follows a perceptual curve. |

@@ -157,7 +157,7 @@ describe("figures", () => {
       for (const m of metrics) {
         if (f[m as keyof typeof f] === null) expect(f.sources[m], `${f.app} ${m}`).toBeNull();
         // featherplay's download is the current release's file, not a measurement.
-        else if (f.app === "featherplay" && m === "downloadMB") expect(f.sources[m]).toBe("The v0.9.2 release's files");
+        else if (f.app === "featherplay" && m === "downloadMB") expect(f.sources[m]).toBe("The v0.10.0 release's files");
         else expect(f.sources[m], `${f.app} ${m}`).toMatch(/^measurements\/[^/]*final/);
       }
     }
@@ -270,19 +270,19 @@ describe("the download's options", () => {
     expect(o).toHaveLength(1);
     expect(o[0]).toMatchObject({ id: "portable", primary: true, action: "Download the exe" });
   });
-  it("offers the per-user installer and the exe by name, with the v0.9.2 release's sizes and direct links", async () => {
+  it("offers the per-user installer and the exe by name, with the v0.10.0 release's sizes and direct links", async () => {
     const { release, sizeLabel } = await import("../../src/data/release");
     expect(release.installer?.name).toBe(`featherplay-setup-${release.version}.exe`);
-    expect(release.version).toBe("0.9.2");
-    expect(release.installer?.bytes).toBe(13_957_024);
-    expect(release.portable?.bytes).toBe(39_572_992);
+    expect(release.version).toBe("0.10.0");
+    expect(release.installer?.bytes).toBe(13_957_678);
+    expect(release.portable?.bytes).toBe(39_554_560);
     expect(release.installer?.url).toBe(
-      "https://github.com/candygoogy/featherplay/releases/download/v0.9.2/featherplay-setup-0.9.2.exe",
+      "https://github.com/candygoogy/featherplay/releases/download/v0.10.0/featherplay-setup-0.10.0.exe",
     );
-    expect(release.portable?.url).toBe("https://github.com/candygoogy/featherplay/releases/download/v0.9.2/featherplay.exe");
+    expect(release.portable?.url).toBe("https://github.com/candygoogy/featherplay/releases/download/v0.10.0/featherplay.exe");
     // MB as Windows counts them (1,048,576 bytes).
     expect(release.installer && sizeLabel(release.installer)).toBe("13.31 MB");
-    expect(release.portable && sizeLabel(release.portable)).toBe("37.74 MB");
+    expect(release.portable && sizeLabel(release.portable)).toBe("37.72 MB");
     // Search engines get the first size that's known: the installer's.
     expect(release.sizeMB).toBe(13.31);
   });
