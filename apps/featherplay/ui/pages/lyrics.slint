@@ -390,24 +390,29 @@ component LyricSyllable inherits Rectangle {
     // Keep the clipped split while actively playing, or while a partially-sung syllable's `ink`
     // and `quiet` are still converging during line exit.
     property <bool> split: root.playing || (root.fill > 0 && root.fill < 1 && root.ink != root.quiet);
+    // A sung piece of a line that has just stopped playing, its hairline easing out (`heavy`):
+    // the sung copy draws it whole, with the hairline, in the piece's place. The piece's own
+    // text has no stroke: measuring it reads the stroke, so one that changed made the piece's
+    // size, and with it the layout of every line, to be worked out again, and each line's text
+    // was drawn again: a line change repainted the whole view, in every frame of the ease in
+    // the light theme (2026-12-11).
+    property <bool> hairline: !root.split && root.fill > 0 && root.heavy > 0;
     width: base.preferred-width;
     height: base.preferred-height;
     base := Display {
         text: root.text;
         font-size: root.size;
         font-weight: Theme.lyric-weight;
-        color: (root.split || root.fill <= 0 ? root.quiet : root.ink).transparentize(1 - root.reveal);
+        color: root.hairline ? transparent : (root.split || root.fill <= 0 ? root.quiet : root.ink).transparentize(1 - root.reveal);
         wrap: no-wrap;
         overflow: clip;
-        stroke: !root.split && root.fill > 0 && root.heavy > 0 ? self.color.transparentize(1 - root.heavy) : transparent;
-        stroke-width: 0.35px;
     }
-    if root.split: Rectangle {
+    if root.split || root.hairline: Rectangle {
         visible: root.fill > 0;
         x: 0;
-        width: root.width * root.fill;
+        width: root.hairline ? root.width : root.width * root.fill;
         height: root.height;
-        clip: true;
+        clip: !root.hairline;
         Display {
             x: 0;
             y: 0;
