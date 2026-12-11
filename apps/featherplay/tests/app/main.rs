@@ -180,6 +180,7 @@ mod quick_search;
 mod refused_rows;
 mod render_surface;
 mod resize_frames;
+mod restore_cloak;
 mod restore_frames;
 mod row_covers_kept;
 mod row_menus;

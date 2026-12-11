@@ -18,6 +18,10 @@ Notable changes to featherplay, newest first. The format follows
 
 ### Fixed
 
+- **No white or dark flash when the window comes back after a while minimised** (Windows,
+  drawn on the graphics card): the window now stays out of sight until its first frame is
+  drawn, a tenth of a second or so, and then appears whole. If that frame takes longer than a
+  quarter of a second, the window shows its background colour until it's ready, as before.
 - **A song first played as a dub before updating to 0.10.0 plays its original voices**: the
   dubbed stream saved for it is no longer reused after the update; the song is looked up again.
 - **Lyrics keep time after a crossfade**: a song that came in by a crossfade showed its lyrics

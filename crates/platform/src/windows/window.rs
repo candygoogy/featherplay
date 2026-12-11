@@ -560,6 +560,47 @@ unsafe extern "system" fn minimised_proc(
     result
 }
 
+/// The subclass that hears a minimised window start coming back (`when_restoring`).
+const RESTORING_SUBCLASS: usize = 0xfea7_0014;
+
+type Restoring = Box<dyn Fn()>;
+
+/// Calls `restoring` when a minimised window starts coming back, restored or maximised, by
+/// any way (its taskbar button, Alt+Tab, `bring_forward`): Windows asks it first
+/// (WM_QUERYOPEN), before it moves the window out of the taskbar button and shows it at its
+/// size, with its old pixels dropped. The answer stays Windows' default, yes.
+pub fn when_restoring(h: Handle, restoring: impl Fn() + 'static) -> Result<(), String> {
+    let data = Box::new(restoring) as Restoring;
+    // SAFETY: a live HWND on this thread; `restoring_proc` reads its data as this and frees
+    // it at WM_NCDESTROY.
+    unsafe { subclass(h.hwnd(), Some(restoring_proc), RESTORING_SUBCLASS, data) }?;
+    Ok(())
+}
+
+unsafe extern "system" fn restoring_proc(
+    hwnd: HWND,
+    msg: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+    _id: usize,
+    data: usize,
+) -> LRESULT {
+    use windows::Win32::UI::WindowsAndMessaging::WM_QUERYOPEN;
+    if msg == WM_NCDESTROY {
+        // SAFETY: the window is going; nothing calls this subclass with `data` again.
+        unsafe {
+            let _ = RemoveWindowSubclass(hwnd, Some(restoring_proc), RESTORING_SUBCLASS);
+            drop(Box::from_raw(data as *mut Restoring));
+        }
+    } else if msg == WM_QUERYOPEN {
+        // SAFETY: `data` is the box from `when_restoring`, alive until WM_NCDESTROY.
+        let restoring = unsafe { &*(data as *const Restoring) };
+        restoring();
+    }
+    // SAFETY: the arguments this subclass was called with.
+    unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) }
+}
+
 /// The subclass that watches the displays (`when_displays_change`).
 const DISPLAYS_SUBCLASS: usize = 0xfea7_0004;
 

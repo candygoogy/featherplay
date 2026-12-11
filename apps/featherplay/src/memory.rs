@@ -16,10 +16,11 @@
 //! they're read back into pixels, a few MB, and drawn in the first frame back; the others are
 //! decoded again after it), and the GPU surface with its device, most of a GPU window's
 //! memory. Keeping the device instead held 190-205 MB hidden against 145-175 (offscreen at
-//! 2970x1836, 2026-11-28). Back on screen after that, the window would show black until the new
-//! surface's first frame (some 0.25 s at 4K): its device starts on the renderer's thread at the
-//! first sign of the restore (`restoring`), and the window is painted its ground meanwhile
-//! (`restored`).
+//! 2970x1836, 2026-11-28). Back on screen after that, the window would show an empty bitmap
+//! until the new surface's first frame (some 0.1 s at 4K in a release build): its device starts
+//! on the renderer's thread at the first sign of the restore (`restoring`), the window stays
+//! cloaked until that frame (`restore_starts`, at most `FIRST_FRAME_WAIT`), and it's painted its
+//! ground meanwhile, which shows if the frame is late (`restored`).
 //!
 //! While sound plays, the private bytes go to the log once a minute (`tick`, on a timer of its
 //! own that runs only while sound plays, so nothing runs for it while paused).
@@ -48,6 +49,12 @@ pub const KEEP_FOR_RESTORE: Duration = Duration::from_secs(30);
 /// Delay after dropping the GPU surface before running a follow-up heap compaction: the D3D12
 /// driver releases its private heaps asynchronously ~7-10 s after device teardown.
 const COMPACT_AFTER_GPU_DROP: Duration = Duration::from_secs(12);
+/// How long a window back after its GPU surface went stays cloaked waiting for its first frame,
+/// at most (`restore_starts`); then it shows its ground until the frame. A release build drew
+/// that frame 44-88 ms after the restore's WM_SIZE (1100x760 to 4K, 2026-12-04), a debug one in
+/// 200-250 ms at 2970x1836: past this the device is unusually slow, and a restore that waits
+/// longer than this, with nothing on screen, would feel slow itself.
+pub const FIRST_FRAME_WAIT: Duration = Duration::from_millis(250);
 /// Delay after `let_go_of_kept` in software mode before running a follow-up heap compaction:
 /// gives `Action::TrimMemory` on the controller thread and idle cover-decode workers time to
 /// drop their allocations before returning freed heap pages to the OS.
@@ -69,6 +76,11 @@ thread_local! {
     static DEVICE_GONE: Cell<bool> = const { Cell::new(false) };
     /// The same, and the window back on screen hasn't been painted its ground yet (`restored`).
     static GROUND_DUE: Cell<bool> = const { Cell::new(false) };
+    /// When the window, on its way back after its GPU surface went, was cloaked until its first
+    /// frame (`restore_starts`); `None` when it isn't.
+    static CLOAKED_SINCE: Cell<Option<Instant>> = const { Cell::new(None) };
+    /// Shows a cloaked window `FIRST_FRAME_WAIT` after its restore started, framed or not.
+    static UNCLOAK_TIMER: Timer = Timer::default();
 }
 
 fn mb(bytes: u64) -> f64 {
@@ -243,10 +255,81 @@ pub fn restoring() {
     }
 }
 
+/// A minimised window starts coming back, from its taskbar button, Alt+Tab or the tray
+/// (WM_QUERYOPEN), before Windows shows it at its size. If its GPU surface went while it was
+/// hidden, Windows would show it as an empty bitmap, then its ground (`restored`), until the
+/// new surface's first frame: it's cloaked instead until the GPU presents that frame in it
+/// (`painting`), or `FIRST_FRAME_WAIT` has passed, when its ground shows until the frame. A
+/// surface kept draws at once, and the processor's frame is drawn at the restore: neither is
+/// cloaked.
+pub fn restore_starts(ctx: &Ctx) {
+    if !GROUND_DUE.get() || CLOAKED_SINCE.get().is_some() {
+        return;
+    }
+    let Some(native) = ctx.native() else { return };
+    if let Err(e) = native.cloak(true) {
+        log!("window back after its GPU surface went: cloak: {e}");
+        return;
+    }
+    CLOAKED_SINCE.set(Some(Instant::now()));
+    UNCLOAK_TIMER.with(|t| {
+        t.start(TimerMode::SingleShot, FIRST_FRAME_WAIT, || uncloak(false));
+    });
+}
+
+/// Runs a paint of the main window, `paint` (its WM_PAINT, where the renderer draws and
+/// presents). A paint that presented a GPU frame while the window waits cloaked for its first
+/// one (`restore_starts`) shows the window with it.
+pub fn painting(paint: &mut dyn FnMut()) {
+    if CLOAKED_SINCE.get().is_none() {
+        paint();
+        return;
+    }
+    let before = gpu_presents();
+    paint();
+    if gpu_presents() > before {
+        uncloak(true);
+    }
+}
+
+/// The frames the GPU has presented so far, in any window.
+fn gpu_presents() -> u64 {
+    #[cfg(feature = "gpu")]
+    return i_slint_renderer_skia::wgpu_30_surface::GPU_PRESENTS
+        .load(std::sync::atomic::Ordering::Relaxed);
+    #[cfg(not(feature = "gpu"))]
+    0
+}
+
+/// The window cloaked for its restore shows again: with its first frame (`framed`), or with its
+/// ground once `FIRST_FRAME_WAIT` has passed without one.
+fn uncloak(framed: bool) {
+    let Some(since) = CLOAKED_SINCE.take() else {
+        return;
+    };
+    UNCLOAK_TIMER.with(Timer::stop);
+    if let Some(native) = Ctx::get().and_then(|ctx| ctx.native())
+        && let Err(e) = native.cloak(false)
+    {
+        log!("window back after its GPU surface went: uncloak: {e}");
+    }
+    let ms = since.elapsed().as_secs_f64() * 1000.0;
+    if framed {
+        log!(
+            "window back after its GPU surface went: shown with its first frame, {ms:.0} ms after the restore started"
+        );
+    } else {
+        log!(
+            "window back after its GPU surface went: no frame yet {ms:.0} ms after the restore started, shown with its ground"
+        );
+    }
+}
+
 /// The window is back on screen, restored from the taskbar or the tray (its WM_SIZE), before
 /// its first frame. If its GPU surface went while it was hidden, Windows would show the window
 /// black until the new surface's first frame: it's painted the theme's ground for that, once,
-/// and the device starts (`restoring`). A surface kept draws at once and needs neither. On a
+/// and the device starts (`restoring`). Cloaked meanwhile (`restore_starts`), the ground shows
+/// only if that frame is late. A surface kept draws at once and needs neither. On a
 /// system backdrop it's cleared instead: the GPU's frames are see-through there, composed over
 /// what's painted (`backdrop::clear_under`), so a ground would stay under every frame after.
 pub fn restored(ctx: &Ctx) {

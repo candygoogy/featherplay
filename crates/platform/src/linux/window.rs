@@ -187,6 +187,11 @@ pub fn when_minimised(_h: Handle, _changed: impl Fn(bool) + 'static) -> Result<(
 }
 
 /// Never calls back yet.
+pub fn when_restoring(_h: Handle, _restoring: impl Fn() + 'static) -> Result<(), String> {
+    Ok(())
+}
+
+/// Never calls back yet.
 pub fn when_displays_change(_h: Handle, _changed: impl Fn() + 'static) -> Result<(), String> {
     Ok(())
 }

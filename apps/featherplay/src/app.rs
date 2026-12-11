@@ -117,6 +117,13 @@ pub trait NativeWindow {
         let _ = ground;
         Ok(())
     }
+    /// Hides it from the screen while Windows still counts it shown (DWM's cloak), or shows
+    /// it again (`window::cloak`): a window back after its GPU surface went stays so until its
+    /// first frame (`memory::restore_starts`).
+    fn cloak(&self, cloaked: bool) -> Result<(), String> {
+        let _ = cloaked;
+        Ok(())
+    }
     /// Makes DWM ignore the client area's alpha but where a system backdrop shows
     /// (`window::opaque`).
     fn opaque(&self) -> Result<(), String> {
@@ -167,6 +174,10 @@ impl NativeWindow for Win32 {
 
     fn paint(&self, ground: Option<slint::Color>) -> Result<(), String> {
         chrome::fill(self.0, ground)
+    }
+
+    fn cloak(&self, cloaked: bool) -> Result<(), String> {
+        window::cloak(self.0, cloaked)
     }
 
     fn opaque(&self) -> Result<(), String> {
@@ -1449,6 +1460,17 @@ fn run_window(
         if let Err(e) = watched {
             log!("memory on minimise: {e}");
         }
+        // On its way back, before Windows shows it: cloaked until its first frame if its GPU
+        // surface went (`memory::restore_starts`).
+        let starting = Rc::downgrade(&c);
+        let watched = window::when_restoring(handle, move || {
+            if let Some(ctx) = starting.upgrade() {
+                memory::restore_starts(&ctx);
+            }
+        });
+        if let Err(e) = watched {
+            log!("cloak on restore: {e}");
+        }
         // Dragging the window's edge: the renderer keeps its buffer until the drag ends.
         let sizing = weak.clone();
         let watched = window::when_sizing(handle, move |live| {
@@ -1467,7 +1489,9 @@ fn run_window(
                     repaint::all(ui.window());
                 }
             },
-            frame_log::around_paint,
+            |whole, paint: &mut dyn FnMut()| {
+                memory::painting(&mut || frame_log::around_paint(whole, paint));
+            },
             frame_log::wheel,
         );
         if let Err(e) = watched {

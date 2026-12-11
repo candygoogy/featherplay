@@ -347,7 +347,9 @@ menu-event handler for Slint's menus and the tray's), `vendor/i-slint-renderer-s
 changes for the software surface, no SVG renderer, changes 16 and 22 keeping Skia's GPU
 backend out of a build without the GPU renderer, change 29 for the Windows build's `gpu`
 feature (drawing the main window on Direct3D 12 through wgpu, or in software by the setting
-or when the GPU can't make a surface, releasing the GPU surface 30 s after the window hides),
+or when the GPU can't make a surface, releasing the GPU surface 30 s after the window hides;
+a window back after that stays DWM-cloaked until its first GPU frame, 250 ms at most:
+`memory::restore_starts`),
 and changes 46–59 adding a direct DXGI `FLIP_SEQUENTIAL` swapchain with buffer age 2,
 empty-dirty-region frame skipping, cached quarter-res frosted bar backdrop, single-pass cached
 group blur/glow, downscaled `BackdropBlur` and A8 drop shadows, bounded frosted-popover
