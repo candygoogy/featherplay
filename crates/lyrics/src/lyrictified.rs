@@ -47,7 +47,6 @@ pub(crate) struct Hit {
     pub id: String,
     pub title: String,
     pub artist: String,
-    pub album: String,
     /// `lrc`, `elrc` or `ttml`.
     pub format: String,
     /// How well it fits the request, plus the admin's rating of it.
