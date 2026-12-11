@@ -633,18 +633,13 @@ pub fn shown(now: &Now) -> Shown {
     }
     match now.state {
         LyricsState::Synced => {
-            let at = usize::try_from(now.current).ok();
-            let next = now
-                .lines
-                .iter()
-                .skip(at.map_or(0, |i| i + 1))
-                .map(|l| l.text.trim())
-                .find(|t| !t.is_empty())
-                .unwrap_or_default()
+            let next = crate::lyrics::next_non_empty(now.lines, now.current)
+                .0
                 .to_string();
             if now.in_break {
                 return note("♪", next);
             }
+            let at = usize::try_from(now.current).ok();
             match at.and_then(|i| now.lines.get(i)).map(|l| l.text.trim()) {
                 Some(line) if !line.is_empty() => Shown {
                     line: line.into(),

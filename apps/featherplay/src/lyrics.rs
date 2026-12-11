@@ -989,8 +989,9 @@ fn set_instrumental(data: &LyricsData, mode: Instrumental, line: i32) {
     }
 }
 
-/// First non-empty synced line after `current`, for the instrumental break overlay's "Next" cue.
-fn next_non_empty(lines: &[Line], current: i32) -> (&str, i32) {
+/// First non-empty synced line after `current` (-1 before the first), trimmed, and its
+/// index: the instrumental break overlay's "Next" cue, and the desktop lyrics' second line.
+pub(crate) fn next_non_empty(lines: &[Line], current: i32) -> (&str, i32) {
     let start = usize::try_from(current + 1).unwrap_or(0);
     for (i, line) in lines.iter().enumerate().skip(start) {
         let trimmed = line.text.trim();
