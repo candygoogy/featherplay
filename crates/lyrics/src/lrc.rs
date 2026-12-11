@@ -126,18 +126,6 @@ pub(crate) fn stamp_ms(tag: &str) -> Option<i64> {
         .checked_add(frac_ms)
 }
 
-/// The line playing at `at`: the last one that has started. `None` before the first.
-pub fn line_at(lines: &[Line], at: Duration) -> Option<usize> {
-    lines.partition_point(|l| l.start <= at).checked_sub(1)
-}
-
-/// When the line after the one playing at `at` starts, if there is one.
-pub fn next_start(lines: &[Line], at: Duration) -> Option<Duration> {
-    lines
-        .get(lines.partition_point(|l| l.start <= at))
-        .map(|l| l.start)
-}
-
 #[cfg(test)]
 pub(crate) mod tests {
     use proptest::prelude::*;
@@ -194,19 +182,6 @@ pub(crate) mod tests {
             parse("[offset:-9223372036854775808]\n[153722867280912:00]Last"),
             Some(vec![line(i64::MAX as u64, "Last")])
         );
-    }
-
-    #[test]
-    fn line_at_should_pick_the_last_started_line_and_next_start_the_one_after() {
-        let lines = vec![line(1_000, "a"), line(4_000, "b"), line(9_000, "c")];
-        assert_eq!(line_at(&lines, ms(500)), None);
-        assert_eq!(line_at(&lines, ms(1_000)), Some(0));
-        assert_eq!(line_at(&lines, ms(5_000)), Some(1));
-        assert_eq!(line_at(&lines, ms(60_000)), Some(2));
-        assert_eq!(line_at(&[], ms(5_000)), None);
-        assert_eq!(next_start(&lines, ms(500)), Some(ms(1_000)));
-        assert_eq!(next_start(&lines, ms(4_000)), Some(ms(9_000)));
-        assert_eq!(next_start(&lines, ms(9_500)), None);
     }
 
     /// Text made of LRC's own pieces (brackets, colons, digit runs of any length, offsets,

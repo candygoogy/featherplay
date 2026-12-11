@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use roxmltree::{Document, Node};
 
-use crate::lrc::{self, Line};
+use crate::lrc;
 
 /// How deep the TTML is followed into nested spans.
 const MAX_DEPTH: usize = 16;
@@ -35,16 +35,6 @@ pub struct WordLine {
     pub text: String,
     /// Empty for a line with no word timing: it is shown as any timed line is.
     pub parts: Vec<Part>,
-}
-
-impl WordLine {
-    /// The line as the rest of the app knows it.
-    pub fn line(&self) -> Line {
-        Line {
-            start: self.start,
-            text: self.text.clone(),
-        }
-    }
 }
 
 /// A piece before its end is settled.
@@ -578,7 +568,7 @@ pub fn parse_enhanced_lrc_lines(text: &str) -> Option<Vec<WordLine>> {
         });
     }
     // A line's first word may be stamped before the line itself: sorted again by where
-    // each line now starts, since the lines are looked up by time (`lrc::line_at`).
+    // each line now starts, since the lines are looked up by time.
     lines.sort_by_key(|l| l.start);
     Some(lines)
 }
