@@ -1062,23 +1062,44 @@ component LyricsCreditPart inherits Rectangle {
 }
 
 // The credit under the lines, as `LyricsNote` puts it: one wrapping line, or its pieces when
-// some are links (`LyricsData.credit-pieces`), wrapping between them.
-component LyricsCredit inherits VerticalLayout {
+// some are links (`LyricsData.credit-pieces`), wrapping between them. In the synced lines it
+// lags with them (`shift`, from `SyncedLines`' scroll and glide): the look is drawn off its
+// slot, the slot keeps its place, and so the list's height.
+component LyricsCredit inherits Rectangle {
     in property <float> reveal: 1;
-    padding-top: Theme.s5;
-    if LyricsData.credit-pieces.length == 0: LyricsNote {
-        text: LyricsData.credit;
-        reveal: root.reveal;
+    // The list's scroll, whether it is gliding, and this credit's stagger, as a line's
+    // (`LyricLine.lag`): the plain lyrics have no glide and leave them at their defaults.
+    in property <length> scroll: 0px;
+    in property <bool> glide: false;
+    in property <duration> lag: 0ms;
+    property <length> lagged: root.scroll;
+    animate lagged {
+        duration: root.glide ? Theme.t-follow : 0ms;
+        delay: root.glide ? root.lag : 0ms;
+        easing: Curves.lyric;
     }
-    if LyricsData.credit-pieces.length > 0: HorizontalLayout {
-        padding-left: Theme.s3;
-        FlexboxLayout {
-            spacing-horizontal: 0px;
-            spacing-vertical: 0px;
-            for piece in LyricsData.credit-pieces: LyricsCreditPart {
-                text: piece.text;
-                url: piece.url;
-                reveal: root.reveal;
+    property <length> shift: root.lagged - root.scroll;
+    preferred-height: look.preferred-height;
+    min-height: look.preferred-height;
+    look := VerticalLayout {
+        y: root.shift;
+        width: parent.width;
+        height: self.preferred-height;
+        padding-top: Theme.s5;
+        if LyricsData.credit-pieces.length == 0: LyricsNote {
+            text: LyricsData.credit;
+            reveal: root.reveal;
+        }
+        if LyricsData.credit-pieces.length > 0: HorizontalLayout {
+            padding-left: Theme.s3;
+            FlexboxLayout {
+                spacing-horizontal: 0px;
+                spacing-vertical: 0px;
+                for piece in LyricsData.credit-pieces: LyricsCreditPart {
+                    text: piece.text;
+                    url: piece.url;
+                    reveal: root.reveal;
+                }
             }
         }
     }
@@ -1467,6 +1488,13 @@ export component SyncedLines inherits Rectangle {
     function follow(glide: bool) {
         root.follow-with(flick.content-height, glide, false);
     }
+    // How late entry `index` of the list starts its glide: the line sung and those ahead of it
+    // in the glide's direction move first; each one behind starts a little after the one
+    // before, up to `ripple` lines. The credit is the entry after the last line, so it gets
+    // the same formula, and the same delay as the last line when that one is at the cap.
+    function lag-at(index: int) -> duration {
+        return Theme.t-lyric-stagger * clamp(root.back ? LyricsData.current - index : index - LyricsData.current, 0, root.ripple);
+    }
     function line-is(y: length, h: length, glide: bool) {
         root.line-y = y;
         root.line-h = h;
@@ -1582,9 +1610,7 @@ export component SyncedLines inherits Rectangle {
                 glide: root.gliding;
                 fade-view: root.mini ? root.height : 0px;
                 space: max(0px, space-with.preferred-width - space-without.preferred-width);
-                // The line sung and those ahead of it in the glide's direction move first; each
-                // one behind starts a little after the one before, up to `ripple` lines.
-                lag: Theme.t-lyric-stagger * clamp(root.back ? LyricsData.current - i : i - LyricsData.current, 0, root.ripple);
+                lag: root.lag-at(i);
                 hovered-changed(over) => {
                     root.hover-count = max(0, root.hover-count + (over ? 1 : -1));
                 }
@@ -1635,6 +1661,9 @@ export component SyncedLines inherits Rectangle {
             }
             if !root.mini && root.active && LyricsData.credit != "" && LyricsData.state == LyricsState.synced: LyricsCredit {
                 reveal: root.line-reveal;
+                scroll: flick.content-y;
+                glide: root.gliding;
+                lag: root.lag-at(root.shown-lines.length);
             }
         }
     }
