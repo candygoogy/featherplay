@@ -409,9 +409,7 @@ pub fn player_changed(ctx: &Rc<Ctx>) {
     });
     if let Some(ui) = ctx.window() {
         let data = ui.global::<LyricsData>();
-        if data.get_state() != LyricsState::Idle {
-            data.set_state(LyricsState::Idle);
-        }
+        data.set_state(LyricsState::Idle);
         set_instrumental(&data, Instrumental::Active, -2);
         enrich::clear(&data);
     }
@@ -554,9 +552,7 @@ fn fill_with(
                 .and_then(|at| nudged_line_at(lines, at, nudge_ms).0)
                 .map_or(-1, |i| i32::try_from(i).unwrap_or(-1));
             STATE.with(|s| s.borrow_mut().lines = Rc::from(lines.as_slice()));
-            if data.get_current() != current {
-                data.set_current(current);
-            }
+            data.set_current(current);
             data.set_lines(ModelRc::from(feed(texts, at_once)));
             data.set_state(LyricsState::Synced);
             enrich::lines_changed(ctx, data, id, source);
@@ -707,9 +703,7 @@ fn time_words(
         return;
     }
     let progress = progress_ms(at, nudge_ms);
-    if data.get_progress() != progress {
-        data.set_progress(progress);
-    }
+    data.set_progress(progress);
     crate::mini::progress_changed(progress);
     let sung_until = current
         .and_then(|i| words.get(i))
@@ -986,35 +980,25 @@ fn set_instrumental(data: &LyricsData, mode: Instrumental, line: i32) {
     let faded = mode == Instrumental::Break;
     let gap = mode != Instrumental::Active;
     let tag = if gap { line } else { -2 };
-    if data.get_instrumental_line() != tag {
-        data.set_instrumental_line(tag);
-    }
-    if data.get_instrumental_gap() != gap {
-        data.set_instrumental_gap(gap);
-    }
-    if data.get_instrumental() != faded {
-        data.set_instrumental(faded);
-    }
+    data.set_instrumental_line(tag);
+    data.set_instrumental_gap(gap);
+    data.set_instrumental(faded);
     if !gap {
-        if !data.get_next_peek().is_empty() {
-            data.set_next_peek(SharedString::new());
-        }
-        if data.get_next_peek_index() != -1 {
-            data.set_next_peek_index(-1);
-        }
+        data.set_next_peek(SharedString::new());
+        data.set_next_peek_index(-1);
     }
 }
 
 /// First non-empty synced line after `current`, for the instrumental break overlay's "Next" cue.
-fn next_non_empty(lines: &[Line], current: i32) -> (String, i32) {
+fn next_non_empty(lines: &[Line], current: i32) -> (&str, i32) {
     let start = usize::try_from(current + 1).unwrap_or(0);
     for (i, line) in lines.iter().enumerate().skip(start) {
         let trimmed = line.text.trim();
         if !trimmed.is_empty() {
-            return (trimmed.to_owned(), i32::try_from(i).unwrap_or(-1));
+            return (trimmed, i32::try_from(i).unwrap_or(-1));
         }
     }
-    (String::new(), -1)
+    ("", -1)
 }
 
 /// Marks the line playing now and arms the timer for the next one, while sound plays and
@@ -1068,9 +1052,7 @@ fn time_lines(ctx: &Rc<Ctx>) {
     };
     let (line, next_line) = nudged_line_at(&lines, at, nudge_ms);
     let current = line.map_or(-1, |i| i32::try_from(i).unwrap_or(-1));
-    if data.get_current() != current {
-        data.set_current(current);
-    }
+    data.set_current(current);
     let (mut mode, mut next_gap) = if live && audible {
         instrumental_at(&lines, &line_ends, nudge_ms, duration, at)
     } else {
@@ -1093,12 +1075,8 @@ fn time_lines(ctx: &Rc<Ctx>) {
     set_instrumental(&data, mode, current);
     if mode != Instrumental::Active {
         let (peek_text, peek_idx) = next_non_empty(&lines, current);
-        if data.get_next_peek().as_str() != peek_text {
-            data.set_next_peek(peek_text.into());
-        }
-        if data.get_next_peek_index() != peek_idx {
-            data.set_next_peek_index(peek_idx);
-        }
+        data.set_next_peek(peek_text.into());
+        data.set_next_peek_index(peek_idx);
     }
     time_words(
         ctx,
@@ -1902,9 +1880,9 @@ mod tests {
             line(11_000, "Third line"),
         ];
 
-        assert_eq!(next_non_empty(&lines, -1), ("First line".into(), 0));
-        assert_eq!(next_non_empty(&lines, 0), ("Second line".into(), 2));
-        assert_eq!(next_non_empty(&lines, 2), ("Third line".into(), 4));
-        assert_eq!(next_non_empty(&lines, 4), (String::new(), -1));
+        assert_eq!(next_non_empty(&lines, -1), ("First line", 0));
+        assert_eq!(next_non_empty(&lines, 0), ("Second line", 2));
+        assert_eq!(next_non_empty(&lines, 2), ("Third line", 4));
+        assert_eq!(next_non_empty(&lines, 4), ("", -1));
     }
 }
