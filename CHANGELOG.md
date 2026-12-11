@@ -6,6 +6,8 @@ Notable changes to featherplay, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-11
+
 ### Changed
 
 - **The lyrics mini player opens with a short animation, and a tidier footer**: its controls
@@ -34,7 +36,8 @@ Notable changes to featherplay, newest first. The format follows
 - **The song a crossfade ends no longer jumps back**: in the crossfade's first half, its time
   and its lyrics went back to where the song was at its last pause, seek or start, often half a
   minute or more, before the next song's showed.
-- **The lyrics credit glides with the lines**: at a line change, "Lyrics from …" under the
+- **The lyrics credit glides with the lines** (by [ios7jbpro](https://github.com/ios7jbpro),
+  [#38](https://github.com/candygoogy/featherplay/pull/38)): at a line change, "Lyrics from …" under the
   last line jumped to its new place at once and was drawn over the last line until the lines
   caught up; it now moves with them.
 - **Lyrics fade between songs**: the lines of the song that ended fade out as the next
@@ -1562,7 +1565,8 @@ as a per-user installer or a portable exe.
 - A Language setting. featherplay ships in English and is ready for translations
   (CONTRIBUTING.md says how to add one).
 
-[Unreleased]: https://github.com/candygoogy/featherplay/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/candygoogy/featherplay/compare/v0.10.1...HEAD
+[0.10.1]: https://github.com/candygoogy/featherplay/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/candygoogy/featherplay/compare/v0.9.2...v0.10.0
 [0.9.2]: https://github.com/candygoogy/featherplay/compare/v0.9.1...v0.9.2
 [0.9.1]: https://github.com/candygoogy/featherplay/compare/v0.9.0...v0.9.1
