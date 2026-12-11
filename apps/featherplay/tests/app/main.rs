@@ -130,6 +130,7 @@ mod lyrics_cover;
 mod lyrics_credit_follow;
 mod lyrics_debounce;
 mod lyrics_enrich;
+mod lyrics_fades;
 mod lyrics_follow;
 mod lyrics_frames;
 mod lyrics_lines;

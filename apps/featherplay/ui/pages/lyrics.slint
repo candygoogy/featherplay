@@ -1256,6 +1256,9 @@ export component PlainLines inherits Rectangle {
     in property <float> reveal: 1;
     // The translation is on its way (`LyricsView.waiting`).
     in property <bool> waiting;
+    // The lines' romanizations and translations: `LyricsView` keeps the song left's while its
+    // lines fade out.
+    in property <[LyricDecoration]> decorations: LyricsData.decorations;
     in property <length> pad-x;
     in property <length> pad-top;
     in property <length> pad-bottom;
@@ -1282,8 +1285,8 @@ export component PlainLines inherits Rectangle {
             }
             for line[i] in (root.shown ? LyricsData.plain-lines : []): LyricLine {
                 text: line;
-                romanization: LyricsData.romanization-on ? LyricsData.decorations[i].romanization : "";
-                translation: LyricsData.translation-on ? LyricsData.decorations[i].translation : "";
+                romanization: LyricsData.romanization-on ? root.decorations[i].romanization : "";
+                translation: LyricsData.translation-on ? root.decorations[i].translation : "";
                 waiting: root.waiting;
                 size: root.size;
                 plain: true;
@@ -1316,6 +1319,11 @@ export component SyncedLines inherits Rectangle {
     // Compact mini-player layout: active-line extras only with smooth animated height, 34%
     // vertical anchor, tighter spacing, and `Theme.text1`/`Theme.text2` inks.
     in property <bool> mini: false;
+    // The song left's lines, kept as they fade out while the next one's are looked up
+    // (`LyricsView.held`), with their romanizations, translations and the room for them.
+    in property <bool> held;
+    in property <[LyricDecoration]> decorations: LyricsData.decorations;
+    in property <bool> extras: LyricsData.extras;
     // Following the song, or held still by a manual scroll.
     property <bool> following: true;
     // The glide is running: only then do the lines follow the scroll late, so the user's own
@@ -1359,7 +1367,7 @@ export component SyncedLines inherits Rectangle {
     property <bool> peek: false;
     // The lines shown: none while inactive or while the next song's are looked up (`LyricsView`
     // keeps this list mounted through the lookup, under the skeleton).
-    property <[string]> shown-lines: root.active && LyricsData.state == LyricsState.synced ? LyricsData.lines : [];
+    property <[string]> shown-lines: root.active && (LyricsData.state == LyricsState.synced || root.held) ? LyricsData.lines : [];
     // No line is actively sung right now (before the first line, on an empty gap line, or
     // during a >= 10 s instrumental break and its lead-in): nothing should blur or glow.
     property <bool> no-focus: !root.active
@@ -1375,7 +1383,15 @@ export component SyncedLines inherits Rectangle {
         duration: root.live && Theme.fading && !LyricsData.catching-up ? (root.instrumental-hidden ? 500ms : (root.peek ? 200ms : 450ms)) : 0ms;
         easing: root.instrumental-hidden ? Curves.ease-in-out : Curves.ease-out;
     }
-    property <float> line-reveal: root.reveal * root.instrumental-fade;
+    // Held, the lines keep the break's fade they had: the lookup's start ends the break, and
+    // they'd come back in as they go.
+    property <float> held-fade: 1;
+    changed held => {
+        if self.held {
+            root.held-fade = root.instrumental-fade;
+        }
+    }
+    property <float> line-reveal: root.reveal * (root.held ? root.held-fade : root.instrumental-fade);
     property <bool> inst: LyricsData.in-instrumental;
     changed inst => {
         if !self.inst {
@@ -1589,12 +1605,12 @@ export component SyncedLines inherits Rectangle {
             padding-bottom: root.height / 2;
             padding-left: root.mini ? 8px : root.pad-x - Theme.s3;
             padding-right: root.mini ? 8px : root.pad-x - Theme.s3;
-            spacing: root.mini ? (LyricsData.extras ? 8px : 4px) : (LyricsData.extras ? 18px : root.size * 0.18);
+            spacing: root.mini ? (root.extras ? 8px : 4px) : (root.extras ? 18px : root.size * 0.18);
             for line[i] in root.shown-lines: LyricLine {
                 text: line;
                 words: LyricsData.word-lines[i].words;
-                romanization: LyricsData.romanization-on ? LyricsData.decorations[i].romanization : "";
-                translation: LyricsData.translation-on ? LyricsData.decorations[i].translation : "";
+                romanization: LyricsData.romanization-on ? root.decorations[i].romanization : "";
+                translation: LyricsData.translation-on ? root.decorations[i].translation : "";
                 waiting: root.waiting;
                 mini: root.mini;
                 show-extras: !root.mini || (i == LyricsData.current && !root.no-focus);
@@ -1659,7 +1675,7 @@ export component SyncedLines inherits Rectangle {
                     LyricsData.seek-line(i);
                 }
             }
-            if !root.mini && root.active && LyricsData.credit != "" && LyricsData.state == LyricsState.synced: LyricsCredit {
+            if !root.mini && root.active && LyricsData.credit != "" && (LyricsData.state == LyricsState.synced || root.held): LyricsCredit {
                 reveal: root.line-reveal;
                 scroll: flick.content-y;
                 glide: root.gliding;
@@ -1773,6 +1789,8 @@ export component SyncedLines inherits Rectangle {
 export component LinesSkeleton inherits Skeleton {
     in property <bool> mini;
     in property <length> size;
+    // How far it has gone, as the lines it stood for fade in over it (`LyricsView.arrived`).
+    in property <float> going: 0;
     for i in (root.mini ? 5 : 8): SkeletonBar {
         x: root.mini ? Theme.s4 : 0px;
         y: root.mini ? (i == 0 ? 12px : 16px + i * 27px) : i * root.size * 1.6 + root.size * 0.2;
@@ -1784,7 +1802,7 @@ export component LinesSkeleton inherits Skeleton {
         tone: Theme.panel-skeleton;
         tone-hi: Theme.panel-skeleton-hi;
         sweep: root.sweep;
-        fade: root.fade;
+        fade: root.fade * (1 - root.going);
     }
 }
 
@@ -1877,11 +1895,99 @@ export component LyricsView inherits Rectangle {
     // never clips against `body` while text stays at the exact same X coordinate. Only with
     // the effects on: there's no glow without them, and it widened the view's repaints.
     property <length> bleed: root.card || !LyricsData.effects ? 0px : 32px;
-    property <bool> moving: LyricsData.has-lines;
+    property <bool> moving: LyricsData.has-lines || root.held;
     // No lines to show (none found, a failed lookup, nothing playing): the side tab says why
     // (`NoLyrics`); the full view shows then only for a song the user chose no lyrics for
     // (`LyricsData.showing`), saying so on its panel.
     property <bool> empty: LyricsData.missing || (LyricsData.state == LyricsState.idle && !Player.has-track);
+
+    // A song's lines come and go with a fade, through their colours (`reveal`), as the full
+    // view's toggle fades them. As the next song's lookup starts, the song left's lines fade
+    // out over `t-fast`, kept for that long (`held`); the next one's, or the note that there
+    // are none, fade in over `t-page` as they come (`arrived`), from the lookup or at once from
+    // the cache, over the lookup's skeleton fading out. Each is an eased count that rests at
+    // its end, as the desktop lyrics' `glide` does: nothing runs between songs. Out of sight
+    // or catching up, they change at once.
+    property <bool> easing: root.shown && root.reveal > 0 && !LyricsData.catching-up;
+    // What showed before the lookup, with its extras and its status's room: kept from before
+    // the lookup's start, which clears them.
+    property <LyricsState> state-now: LyricsData.state;
+    property <[LyricDecoration]> decorations-now: LyricsData.decorations;
+    property <bool> extras-now: LyricsData.extras;
+    property <bool> status-now: LyricsData.may-have-status;
+    property <LyricsState> settled;
+    property <[LyricDecoration]> decorations-kept;
+    property <bool> extras-kept;
+    property <bool> status-kept;
+    init => {
+        root.settled = self.state-now;
+        root.decorations-kept = self.decorations-now;
+        root.extras-kept = self.extras-now;
+        root.status-kept = self.status-now;
+    }
+    changed state-now => {
+        if !LyricsData.looking {
+            root.settled = self.state-now;
+        }
+    }
+    changed decorations-now => {
+        if !LyricsData.looking {
+            root.decorations-kept = self.decorations-now;
+        }
+    }
+    changed extras-now => {
+        if !LyricsData.looking {
+            root.extras-kept = self.extras-now;
+        }
+    }
+    changed status-now => {
+        if !LyricsData.looking {
+            root.status-kept = self.status-now;
+        }
+    }
+    property <float> leave-to;
+    property <float> leave-at: root.leave-to;
+    animate leave-at { duration: Theme.t-fast; easing: Curves.ease-out; }
+    // 1 as the lookup starts, down to 0 as the lines left have faded out.
+    property <float> left: clamp(root.leave-to - root.leave-at, 0, 1);
+    property <bool> looking: LyricsData.looking;
+    // A lookup just ended, its skeleton to fade out under the lines coming (none to fade for
+    // lines from the cache).
+    property <bool> after-lookup;
+    changed looking => {
+        root.after-lookup = !self.looking;
+        if self.looking && root.easing && (root.settled == LyricsState.synced || root.settled == LyricsState.plain) {
+            root.leave-to = root.leave-at + 1;
+        }
+    }
+    property <bool> held: LyricsData.looking && root.left > 0;
+    property <float> arrive-to;
+    property <float> arrive-at: root.arrive-to;
+    animate arrive-at { duration: Theme.t-page; easing: Curves.ease-out; }
+    // 0 as a song's lines come, up to 1 as they've faded in.
+    property <float> arrived: clamp(1 - (root.arrive-to - root.arrive-at), 0, 1);
+    changed arrived => {
+        if self.arrived >= 1 {
+            root.after-lookup = false;
+        }
+    }
+    function arrive() {
+        if root.easing {
+            root.arrive-to = root.arrive-at + 1;
+        }
+    }
+    property <int> gen: LyricsData.track-gen;
+    changed gen => { root.arrive(); }
+    property <bool> missing: LyricsData.missing;
+    changed missing => {
+        if self.missing {
+            root.arrive();
+        }
+    }
+    // The lines' fade: going, or coming.
+    property <float> flow: root.held ? root.left : root.arrived;
+    property <[LyricDecoration]> decorations: root.held ? root.decorations-kept : LyricsData.decorations;
+    property <bool> extras: root.held ? root.extras-kept : LyricsData.extras;
 
     // The panel, as a card in the side tab, for lyrics only.
     Rectangle {
@@ -1900,7 +2006,7 @@ export component LyricsView inherits Rectangle {
     // Lyrictified and Unison may still answer, and it fades in once it's known: the lines
     // never jump down mid-song. Timing by the word arriving instead takes the room away, and
     // the lines ease up into it with the lines' glide.
-    property <bool> card-status: root.card && root.active && LyricsData.may-have-status;
+    property <bool> card-status: root.card && root.active && (root.held ? root.status-kept : LyricsData.may-have-status);
     property <float> status-k: LyricsData.has-status ? 1 : 0;
     animate status-k { duration: Theme.t-fast; easing: Curves.ease-out; }
     property <length> list-y: root.card-status ? 36px : 0px;
@@ -1927,18 +2033,19 @@ export component LyricsView inherits Rectangle {
 
         // Plain lyrics: calm editorial rhythm with a clear main / romaji / translation hierarchy;
         // status ("Not synced" / "Synced unavailable") lives in the header (or card top row).
-        if root.active && LyricsData.state == LyricsState.plain: PlainLines {
+        if root.active && (LyricsData.state == LyricsState.plain || (root.held && root.settled == LyricsState.plain)): PlainLines {
             x: 0;
             y: root.list-y;
             width: parent.width;
             height: max(0px, parent.height - self.y);
             size: root.size;
-            reveal: root.reveal;
+            reveal: root.reveal * root.flow;
             waiting: root.waiting;
+            decorations: root.decorations;
             pad-x: root.pad-x + root.bleed - Theme.s3;
             pad-top: root.card-status ? Theme.s4 : Theme.s5;
             pad-bottom: Theme.s6;
-            gap: LyricsData.extras ? 16px : 10px;
+            gap: root.extras ? 16px : 10px;
             note: !root.card && !root.header-status;
             credit: true;
         }
@@ -1954,10 +2061,13 @@ export component LyricsView inherits Rectangle {
             size: root.size;
             waiting: root.waiting;
             pad-x: root.pad-x + root.bleed;
-            reveal: root.reveal;
+            reveal: root.reveal * root.flow;
             live: root.shown;
             active: root.active;
             side: root.card;
+            held: root.held && root.settled == LyricsState.synced;
+            decorations: root.decorations;
+            extras: root.extras;
         }
 
         // The lines dissolve into the panel at its edges, or into the picture under them.
@@ -1993,13 +2103,15 @@ export component LyricsView inherits Rectangle {
         }
         // Last, over the list kept empty under it: going, it moves no item after it in the
         // stacking order, and a moved one repaints whole (the list's scroller: the panel).
-        if LyricsData.looking && root.shown && root.reveal > 0: LinesSkeleton {
+        // Kept as the lines fade in over it, going as they come.
+        if (LyricsData.looking || (root.after-lookup && root.arrived < 1)) && root.shown && root.reveal > 0: LinesSkeleton {
             x: root.pad-x + root.bleed;
             y: Theme.s5;
             width: root.box-w - 2 * root.pad-x;
             // As tall as its bars, not the panel: going, it repaints only where they were.
             height: min(parent.height - self.y, 8 * root.size * 1.6);
             size: root.size;
+            going: LyricsData.looking ? 0 : 1 - root.arrived;
         }
     }
 
@@ -2007,6 +2119,7 @@ export component LyricsView inherits Rectangle {
         x: Theme.s5;
         y: Theme.s5;
         width: min(root.width - 2 * Theme.s5, 460px);
+        opacity: root.arrived;
     }
     // The full view, where the lines would start.
     if !root.card && LyricsData.chose-none && root.reveal > 0: NoLyrics {

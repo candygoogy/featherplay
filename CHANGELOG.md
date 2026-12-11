@@ -26,6 +26,10 @@ Notable changes to featherplay, newest first. The format follows
 - **The lyrics credit glides with the lines**: at a line change, "Lyrics from …" under the
   last line jumped to its new place at once and was drawn over the last line until the lines
   caught up; it now moves with them.
+- **Lyrics fade between songs**: the lines of the song that ended fade out as the next
+  song's lyrics are looked up, and the new lines (or the note that there are none) fade in
+  as they come, over the loading bars fading out, where they used to vanish and appear in
+  one frame. In the full lyrics view and the side panel's Lyrics tab.
 
 ## [0.10.0] - 2026-12-11
 

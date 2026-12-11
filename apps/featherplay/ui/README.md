@@ -315,6 +315,12 @@ tab of `SideTabs` and in Now playing's full lyrics view.
   movement or 1.2 s before vocals return. A break follows a sung line: the intro before the
   first one keeps its lines on screen, none lit. The credit under the synced lines glides
   with them, as a line after the last one would.
+- Between songs the lines fade, through their colours (`reveal`), in the main window's views
+  (`LyricsView`): as the next song's lookup starts, the song left's lines fade out over
+  `t-fast`, kept that long with their extras and the room for them (`held`); the next song's,
+  or the note that there are none, fade in over `t-page` as they come, from the lookup or at
+  once from the cache, over the lookup's skeleton fading out (`arrived`). Each is an eased
+  count that rests at its end; out of sight or catching up, they change at once.
 - The text size (`LyricsData.size`: Small, Medium, Large) sets the lines in the tab and in
   the full view; Settings > Lyrics, the lyrics menu and Ctrl+= / Ctrl+- change it.
 - Translate and Romanize are two round tonal buttons left of the full view's ⋯, built as it
