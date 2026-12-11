@@ -11,6 +11,7 @@ use std::time::Duration;
 use serde::Deserialize;
 
 use crate::lrc::{self, Lyrics};
+use crate::title::GUEST;
 
 const BASE: &str = "https://lrclib.net/api/";
 const TIMEOUT: Duration = Duration::from_secs(10);
@@ -202,10 +203,8 @@ fn normalise(name: &str) -> String {
     out
 }
 
-/// How a guest artist is introduced, after a space or an opening bracket.
-const FEAT: [&str; 5] = ["feat.", "feat ", "ft.", "ft ", "featuring "];
-/// The same without a bracket: "ft" without its dot is only taken in brackets, as a bare
-/// one is often a real word ("Six Ft Under").
+/// `GUEST` without a bracket: "ft" without its dot is only taken in brackets, as a bare one
+/// is often a real word ("Six Ft Under").
 const BARE_FEAT: [&str; 4] = ["feat.", "feat ", "ft.", "featuring "];
 
 /// `lower` without its "feat." part: bracketed ones ("(feat. X)", "[ft X]") are cut out first
@@ -214,7 +213,10 @@ const BARE_FEAT: [&str; 4] = ["feat.", "feat ", "ft.", "featuring "];
 fn without_feat(lower: &str) -> String {
     let mut s = lower.to_string();
     loop {
-        let bracketed = FEAT.iter().filter_map(|f| find_bracketed_word(&s, f)).min();
+        let bracketed = GUEST
+            .iter()
+            .filter_map(|f| find_bracketed_word(&s, f))
+            .min();
         let Some((open_at, at, close)) = bracketed else {
             break;
         };
