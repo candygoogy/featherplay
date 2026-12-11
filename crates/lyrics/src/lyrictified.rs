@@ -142,17 +142,15 @@ fn title_key(title: &str) -> String {
         .collect()
 }
 
-/// Whether a file's artist names one of the track's: they share a word. A track with no artist
-/// known matches any file.
-fn same_artist(file_artist: &str, artists: &[String]) -> bool {
-    if artists.iter().all(|a| name_words(a).is_empty()) {
-        return true;
-    }
-    let file = name_words(file_artist);
-    artists
-        .iter()
-        .flat_map(|a| name_words(a))
-        .any(|w| file.contains(&w))
+/// The words of all the track's artists' names (`name_words`), for `same_artist`.
+fn artist_words(artists: &[String]) -> Vec<String> {
+    artists.iter().flat_map(|a| name_words(a)).collect()
+}
+
+/// Whether a file's artist names one of the track's (`track`: their `artist_words`): they
+/// share a word. A track with no artist known matches any file.
+fn same_artist(file_artist: &str, track: &[String]) -> bool {
+    track.is_empty() || name_words(file_artist).iter().any(|w| track.contains(w))
 }
 
 /// The file to fetch: among those in a format read here with one of the track's own titles
@@ -166,11 +164,13 @@ pub(crate) fn best_hit(hits: Vec<Hit>, song: &str, artists: &[String]) -> Option
         .map(|t| title_key(t))
         .filter(|t| !t.is_empty())
         .collect();
+    // The track's side of `same_artist`, once for all the files.
+    let artists = artist_words(artists);
     let usable: Vec<Hit> = hits
         .into_iter()
         .filter(|h| id_ok(&h.id) && matches!(h.format.as_str(), "lrc" | "elrc" | "ttml"))
         .filter(|h| titles.contains(&title_key(&title::without_guests(&h.title))))
-        .filter(|h| same_artist(&h.artist, artists))
+        .filter(|h| same_artist(&h.artist, &artists))
         .collect();
     let top = usable.iter().map(|h| h.score).max()?;
     usable
@@ -349,17 +349,18 @@ mod tests {
         let artists = vec!["The Paper Kites".to_string()];
         let other = vec![by("aa", "Hello Goodbye", "The Beatles", 900)];
         assert_eq!(best_hit(other, "Hello", &artists), None);
-        assert!(!same_artist("The Beatles", &artists));
+        assert!(!same_artist("The Beatles", &artist_words(&artists)));
         let same = vec![by("aa", "hello!", "The Paper Kites", 100)];
         assert_eq!(
             best_hit(same, "Hello", &artists).map(|h| h.id),
             Some("aa".into())
         );
         // No shared name, no match; an unknown artist (or a name with no word in it) matches any.
-        assert!(!same_artist("Someone", &["Else".to_string()]));
-        assert!(same_artist("Anyone", &[]));
-        assert!(same_artist("Anyone", &["?".to_string()]));
-        assert!(same_artist("YOASOBI", &["Yoasobi".to_string()]));
+        let same = |file: &str, track: &str| same_artist(file, &artist_words(&[track.into()]));
+        assert!(!same("Someone", "Else"));
+        assert!(same_artist("Anyone", &artist_words(&[])));
+        assert!(same("Anyone", "?"));
+        assert!(same("YOASOBI", "Yoasobi"));
     }
 
     #[test]
