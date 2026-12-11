@@ -21,6 +21,8 @@ use std::time::Duration;
 
 use serde_json::Value;
 
+use crate::http::BodyError;
+
 const BASE: &str = "https://translate.googleapis.com/translate_a";
 const USER_AGENT: &str = concat!("featherplay/", env!("CARGO_PKG_VERSION"));
 const TIMEOUT: Duration = Duration::from_secs(15);
@@ -193,7 +195,7 @@ impl Client {
         params: &[(&str, &str)],
         form: &[(&str, &str)],
     ) -> Result<String, Error> {
-        let mut response = featherplay_proxy::shared_api_client()
+        let response = featherplay_proxy::shared_api_client()
             .post(format!("{}/{path}", self.base))
             .header(reqwest::header::USER_AGENT, USER_AGENT)
             .timeout(TIMEOUT)
@@ -208,20 +210,12 @@ impl Client {
                 "Google Translate answered {status}"
             )));
         }
-        let too_large = || Error::response("Google Translate's answer is too large");
-        if response
-            .content_length()
-            .is_some_and(|n| n > MAX_RESPONSE as u64)
-        {
-            return Err(too_large());
-        }
-        let mut body = Vec::new();
-        while let Some(chunk) = response.chunk().await.map_err(|e| Error::request(&e))? {
-            if body.len() + chunk.len() > MAX_RESPONSE {
-                return Err(too_large());
-            }
-            body.extend_from_slice(&chunk);
-        }
+        let body = crate::http::capped_body(response, MAX_RESPONSE)
+            .await
+            .map_err(|e| match e {
+                BodyError::TooLarge => Error::response("Google Translate's answer is too large"),
+                BodyError::Read(e) => Error::request(&e),
+            })?;
         String::from_utf8(body).map_err(|_| Error::response("Google Translate's answer isn't text"))
     }
 }
