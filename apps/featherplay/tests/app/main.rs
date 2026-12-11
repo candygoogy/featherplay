@@ -128,6 +128,7 @@ mod lyrics_blur;
 mod lyrics_button;
 mod lyrics_cover;
 mod lyrics_credit_follow;
+mod lyrics_crossfade_hold;
 mod lyrics_debounce;
 mod lyrics_enrich;
 mod lyrics_fades;

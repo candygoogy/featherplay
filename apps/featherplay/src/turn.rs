@@ -226,9 +226,14 @@ pub fn arrived(ctx: &Rc<Ctx>, state: PlayerState) -> Option<PlayerState> {
         Arrival::Show => Some(state),
         Arrival::Hold if !on_screen => Some(state),
         Arrival::Hold => {
-            let (Some(last), Some(fade)) = (shown, state.crossfade) else {
+            let (Some(mut last), Some(fade)) = (shown, state.crossfade) else {
                 return Some(state);
             };
+            // The state shown has the position its song was at when it came, maybe minutes
+            // ago: the song held runs on from where the bar's clock has it now.
+            if let Some(at) = crate::bar::position() {
+                last.position = at;
+            }
             let plan = plan(fade);
             if let Some(url) = cover_url(&state) {
                 crate::follow::prepare(ctx, &url);

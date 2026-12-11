@@ -27,6 +27,9 @@ Notable changes to featherplay, newest first. The format follows
 - **Lyrics keep time after a crossfade**: a song that came in by a crossfade showed its lyrics
   and its time half the crossfade late (a second with a two-second crossfade), in the main
   window and the mini player alike, until it was paused or sought.
+- **The song a crossfade ends no longer jumps back**: in the crossfade's first half, its time
+  and its lyrics went back to where the song was at its last pause, seek or start, often half a
+  minute or more, before the next song's showed.
 - **The lyrics credit glides with the lines**: at a line change, "Lyrics from …" under the
   last line jumped to its new place at once and was drawn over the last line until the lines
   caught up; it now moves with them.
