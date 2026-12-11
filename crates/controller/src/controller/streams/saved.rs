@@ -185,8 +185,9 @@ impl Streams {
     }
 
     /// Keeps the streams `saved` gave in the last session that stay valid for `FRESH_FOR`
-    /// from `now`, up to `KEEP`. They answer until a resolve shows that this session's URLs
-    /// are for another address (their `ip=`): the network may have changed since.
+    /// from `now`, up to `KEEP`, except dubs (`dubbed`). They answer until a resolve shows
+    /// that this session's URLs are for another address (their `ip=`): the network may have
+    /// changed since.
     pub fn restore(&mut self, text: &str, now: SystemTime) {
         let Ok(file) = serde_json::from_str::<LoadedFile>(text) else {
             return;
@@ -199,7 +200,10 @@ impl Streams {
             ) else {
                 continue;
             };
-            if expires_at <= now + FRESH_FOR || address(&url).is_none() || self.cache.len() >= KEEP
+            if expires_at <= now + FRESH_FOR
+                || address(&url).is_none()
+                || dubbed(&url)
+                || self.cache.len() >= KEEP
             {
                 continue;
             }
@@ -248,6 +252,25 @@ impl Streams {
 fn too_old(at: SystemTime, now: SystemTime) -> bool {
     now.duration_since(at)
         .is_ok_and(|age| age >= REFUSED_KEPT_FOR)
+}
+
+/// Whether a stream URL plays one of YouTube's dubs: its `xtags` (`acont%3Ddubbed-auto%3A...`)
+/// say `acont=dubbed...`. 0.9.2 saved such streams; since 0.10.0 the resolve picks the original
+/// voices, so a saved dub isn't restored and the song is resolved again.
+fn dubbed(url: &str) -> bool {
+    let Some((_, query)) = url.split_once('?') else {
+        return false;
+    };
+    query
+        .split('&')
+        .filter_map(|kv| kv.strip_prefix("xtags="))
+        .any(|x| {
+            let x = x
+                .to_ascii_lowercase()
+                .replace("%3d", "=")
+                .replace("%3a", ":");
+            x.split(':').any(|t| t.starts_with("acont=dubbed"))
+        })
 }
 
 impl Controller {
@@ -462,6 +485,34 @@ mod tests {
         s.restore(&before.saved(now), now);
         let db = |t: &str| s.get(&id(t)).map(|x| x.loudness_db);
         assert_eq!((db("loud"), db("ytdlp")), (Some(Some(7.17)), Some(None)));
+    }
+
+    /// A dub saved by 0.9.2 isn't restored, so the song is resolved again for its original
+    /// voices; the original and a stream without tracks are restored as before.
+    #[test]
+    fn a_saved_dub_is_not_restored() {
+        let now = SystemTime::now();
+        let at = |xtags: &str| ResolvedStream {
+            url: format!("https://rr1.example.invalid/videoplayback?ip=1.2.3.4&xtags={xtags}"),
+            ..stream(HOURS)
+        };
+        let mut before = Streams::default();
+        before.done(
+            &id("dub"),
+            Some(&at("acont%3Ddubbed-auto%3Alang%3Dbn")),
+            &[],
+        );
+        before.done(
+            &id("original"),
+            Some(&at("acont%3Doriginal%3Alang%3Den-US")),
+            &[],
+        );
+        before.done(&id("plain"), Some(&from("1.2.3.4", HOURS)), &[]);
+        let mut s = Streams::default();
+        s.restore(&before.saved(now), now);
+        assert!(s.get(&id("dub")).is_none());
+        assert!(s.get(&id("original")).is_some());
+        assert!(s.get(&id("plain")).is_some());
     }
 
     /// A saved file with times past what the clock can hold (written by hand, or damaged)

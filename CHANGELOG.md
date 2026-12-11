@@ -6,6 +6,11 @@ Notable changes to featherplay, newest first. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **A song first played as a dub before updating to 0.10.0 plays its original voices**: the
+  dubbed stream saved for it is no longer reused after the update; the song is looked up again.
+
 ## [0.10.0] - 2026-12-11
 
 ### Added
