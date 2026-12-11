@@ -62,8 +62,11 @@ fn resolve(home: &Path, out: &Path, id: &str, xargs: Option<&str>, label: &str) 
         .unwrap_or_else(|| home.join("sidecars"));
     let deno = sidecars.join(format!("deno{}", std::env::consts::EXE_SUFFIX));
     let mut cmd = Command::new(sidecars.join(format!("yt-dlp{}", std::env::consts::EXE_SUFFIX)));
+    // As the app asks for 140 (`ytdlp_formats` in the streams crate): a video with several audio tracks names it
+    // `140-N`, and `ba` takes the original track among them.
     cmd.env("DENO_DIR", home.join("deno-dir"))
-        .args(["--ignore-config", "--no-playlist", "-v", "-J", "-f", "140"])
+        .args(["--ignore-config", "--no-playlist", "-v", "-J", "-f"])
+        .arg("ba[format_id~='^140(-[0-9]+)?$']")
         .arg("--cache-dir")
         .arg(home.join("yt-dlp-cache"))
         .arg("--js-runtimes")
