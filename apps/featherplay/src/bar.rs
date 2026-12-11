@@ -222,6 +222,11 @@ pub fn apply(ctx: &Rc<Ctx>, state: &PlayerState) {
         return;
     };
     p.set_has_track(true);
+    // Where the running clock had the same song when the player's state came.
+    let ran_to = (clock.has_track.get()
+        && clock.since.get().is_some()
+        && clock.shown.borrow().as_ref().map(|t| &t.id) == Some(&track.id))
+    .then(|| clock.now());
     if clock.shown.borrow().as_ref() != Some(track) {
         if clock.shown.borrow().as_ref().map(|t| &t.id) != Some(&track.id) {
             clock.secs.set(None);
@@ -251,6 +256,9 @@ pub fn apply(ctx: &Rc<Ctx>, state: &PlayerState) {
     prefetch_next(ctx, &ui, state);
 
     clock.has_track.set(true);
+    if let Some(ran_to) = ran_to {
+        log_drift(ran_to, state.position);
+    }
     clock.at.set(state.position);
     clock.speed.set(state.speed);
     clock.since.set(state.audible.then(slint_now));
@@ -478,6 +486,23 @@ pub fn silence_end(spans: impl IntoIterator<Item = Mark>, at: f32, min: f32) -> 
 /// to play.
 pub fn position() -> Option<Duration> {
     CLOCK.with(|k| k.has_track.get().then(|| k.now()))
+}
+
+/// How far the bar's clock may run from the player's position before a state that corrects it
+/// is logged (`log_drift`).
+const DRIFT_LOGGED: Duration = Duration::from_millis(250);
+
+/// The player's state for the song playing put the running clock, at `ran_to`, back on
+/// `position`: logged when they're more than `DRIFT_LOGGED` apart, as the lyrics, which follow
+/// the clock, were that far off the sound.
+fn log_drift(ran_to: Duration, position: Duration) {
+    let off = ran_to.as_secs_f64() - position.as_secs_f64();
+    if off.abs() > DRIFT_LOGGED.as_secs_f64() {
+        log!(
+            "bar clock: {off:+.2}s off the player's {:.2}s, set back on it",
+            position.as_secs_f64()
+        );
+    }
 }
 
 /// Sets the position properties (one redraw), skipping `set_elapsed` when the whole second

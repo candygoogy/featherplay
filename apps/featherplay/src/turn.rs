@@ -185,6 +185,8 @@ struct Hold {
     new: PlayerState,
     /// When it sent that, on the animation clock.
     new_at: Instant,
+    /// The same on the bar's clock (`bar::slint_now`), for the log at the crossing.
+    new_clock: Duration,
     plan: Plan,
     /// When the crossfade started, on the animation clock (which the offscreen tests step).
     began: Instant,
@@ -254,6 +256,7 @@ pub fn arrived(ctx: &Rc<Ctx>, state: PlayerState) -> Option<PlayerState> {
                     last: last.clone(),
                     new: state.clone(),
                     new_at: began,
+                    new_clock: crate::bar::slint_now(),
                     plan,
                     began,
                     begun: false,
@@ -269,6 +272,7 @@ pub fn arrived(ctx: &Rc<Ctx>, state: PlayerState) -> Option<PlayerState> {
             let hold = h.as_mut()?;
             hold.new = state;
             hold.new_at = now();
+            hold.new_clock = crate::bar::slint_now();
             // Once the new song shows, its own state does.
             Some(if hold.shown_new {
                 hold.new.clone()
@@ -382,11 +386,26 @@ fn show_new(ctx: &Rc<Ctx>) {
         let mut h = h.borrow_mut();
         let h = h.as_mut()?;
         h.shown_new = true;
-        Some(ran_on(&h.new, now() - h.new_at))
+        let state = ran_on(&h.new, now() - h.new_at);
+        log_crossing(h, &state);
+        Some(state)
     });
     if let Some(new) = new {
         crate::app::show_player(ctx, new);
     }
+}
+
+/// Logs where the new song shows at the crossing, and how long its state was held on the
+/// animation clock (what `ran_on` adds) and on the bar's: apart, the lyrics start that far off.
+fn log_crossing(hold: &Hold, state: &PlayerState) {
+    let by_tick = now() - hold.new_at;
+    let by_clock = crate::bar::slint_now().saturating_sub(hold.new_clock);
+    log!(
+        "crossfade: the new song shows at {:.2}s, its state held {} ms on the animation clock, {} ms on the bar's",
+        state.position.as_secs_f64(),
+        by_tick.as_millis(),
+        by_clock.as_millis()
+    );
 }
 
 /// The turn is over: everything is the new song's.
@@ -395,7 +414,9 @@ fn finish(ctx: &Rc<Ctx>) {
     let hold = HOLD.with(|h| h.borrow_mut().take());
     let Some(hold) = hold else { return };
     if !hold.shown_new {
-        crate::app::show_player(ctx, ran_on(&hold.new, now() - hold.new_at));
+        let state = ran_on(&hold.new, now() - hold.new_at);
+        log_crossing(&hold, &state);
+        crate::app::show_player(ctx, state);
     }
     turning(ctx, None);
     crate::follow::turn_end(ctx);
