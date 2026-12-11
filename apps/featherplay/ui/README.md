@@ -492,6 +492,13 @@ times, gaps, wheel messages and the UI thread's CPU time inside the paints (`src
   included, so a gone one takes its room with it (the bar's extra buttons, Not for me and
   like); siblings that are the same component are one `for` over a count, not an `if` each
   (Now playing's Translate and Romanize): a count keeps the instances it had as it grows.
+- Measuring a text reads its `stroke` (and `stroke-width`, `stroke-style`): a stroke bound to
+  something that changes makes the text's measured size, and every layout above it, to be
+  worked out again whenever that changes, and each element whose size comes from those layouts
+  is drawn again even when nothing moved. A text that sizes a layout keeps a fixed stroke;
+  one that comes and goes, or eases, goes on a copy that the layout doesn't measure, drawn in
+  its place while it shows (the lyrics' hairline, `LyricLine` and `LyricSyllable`: with it
+  on the measured text, a line change repainted the whole lyrics view, 2026-12-11).
 - Wheel and touchpad scrolling is handled once, in `src/wheel.rs`, for every scroll view: no
   page adds its own. The same window filter sends the mouse's side buttons (4 and 5) to
   `Nav.back` and `Nav.forward` (`src/mouse_nav.rs`).
