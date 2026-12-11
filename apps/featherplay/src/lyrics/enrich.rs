@@ -139,10 +139,10 @@ struct Job {
     kind: Kind,
 }
 
+/// The lines showing: their song and generation. Their text is the song's `Cached::source`.
 #[derive(Clone, Debug)]
 struct Current {
     id: TrackId,
-    source: Vec<String>,
     generation: u64,
 }
 
@@ -289,24 +289,24 @@ pub(super) fn lines_changed(ctx: &Rc<Ctx>, data: &LyricsData, id: &TrackId, sour
     // with what is kept for them, so no line loses its added text for a moment.
     let swapped = STATE.with(|state| {
         let mut state = state.borrow_mut();
-        let (swapped, same) = state.current.as_ref().map_or((false, false), |current| {
-            (
-                current.id == *id,
-                current.id == *id && current.source == source,
-            )
-        });
-        if !same {
+        let swapped = state
+            .current
+            .as_ref()
+            .is_some_and(|current| current.id == *id);
+        let old = state.cache.remove(id);
+        let kept = old.as_ref().is_some_and(|c| c.source == source);
+        // The current song's entry is always there, with the lines it was made with.
+        if !(swapped && kept) {
             state.generation = state.generation.wrapping_add(1);
             let generation = state.generation;
             state.current = Some(Current {
                 id: id.clone(),
-                source: source.clone(),
                 generation,
             });
         }
         // Lines whose text stays keep what was found for them.
-        let cached = match state.cache.remove(id) {
-            Some(mut cached) if cached.source == source => {
+        let cached = match old {
+            Some(mut cached) if kept => {
                 cached.generation = state.generation;
                 cached
             }
@@ -826,16 +826,15 @@ mod tests {
 
     #[test]
     fn switching_targets_reuses_pending_and_completed_work_in_any_order() {
+        let source = lines(&["朝"]);
         let current = Current {
             id: TrackId("test".into()),
-            source: lines(&["朝"]),
             generation: 1,
         };
         let mut state = State::default();
-        state.cache.insert(
-            current.id.clone(),
-            Cached::new(current.source.clone(), 1, None),
-        );
+        state
+            .cache
+            .insert(current.id.clone(), Cached::new(source.clone(), 1, None));
         assert!(state.begin(&current, EN, true).is_none(), "hidden lyrics");
         state.live = true;
         assert!(
@@ -845,10 +844,7 @@ mod tests {
         assert!(state.jobs.is_empty());
 
         for kind in [EN, Kind::Romanization, PT_BR] {
-            assert_eq!(
-                state.begin(&current, kind, true),
-                Some(current.source.clone())
-            );
+            assert_eq!(state.begin(&current, kind, true), Some(source.clone()));
         }
         assert!(
             state.begin(&current, EN, true).is_none(),
@@ -884,7 +880,7 @@ mod tests {
         };
         state
             .cache
-            .insert(next.id.clone(), Cached::new(next.source.clone(), 2, None));
+            .insert(next.id.clone(), Cached::new(source.clone(), 2, None));
         assert!(state.begin(&next, EN, true).is_some());
         assert!(state.finish(current.job(EN), reply("Stale")).is_none());
         assert_eq!(state.cache[&next.id].answers[&EN][0], None);
@@ -895,7 +891,6 @@ mod tests {
     fn a_mixed_answer_keeps_the_romanization_and_drops_the_old_targets_error() {
         let current = Current {
             id: TrackId("test".into()),
-            source: lines(&["朝"]),
             generation: 1,
         };
         let mut state = State {
@@ -905,7 +900,7 @@ mod tests {
         };
         state.cache.insert(
             current.id.clone(),
-            Cached::new(current.source.clone(), current.generation, None),
+            Cached::new(lines(&["朝"]), current.generation, None),
         );
         for kind in [EN, Kind::Romanization] {
             assert!(state.begin(&current, kind, true).is_some());
@@ -946,11 +941,12 @@ mod tests {
         data.invoke_set_translation(true);
         // The fixture suppresses network work. Queue the two jobs and deliver their
         // answers through the normal UI completion path, newest first.
-        let current = STATE.with(|state| {
+        let (current, source) = STATE.with(|state| {
             let mut state = state.borrow_mut();
             let current = state.current.clone().unwrap();
+            let source = state.cache[&current.id].source.clone();
             assert!(state.begin(&current, EN, true).is_some());
-            current
+            (current, source)
         });
         // The list: Same as the app (English here), English, Português (Brasil).
         data.invoke_pick_translation_target(2);
@@ -963,15 +959,14 @@ mod tests {
                     current: current.clone(),
                     target,
                     translation: Some(Ok(Batch {
-                        lines: vec![Some(text.into()); current.source.len()],
+                        lines: vec![Some(text.into()); source.len()],
                         detected_language: None,
                     })),
                     romanization: None,
                 },
             );
         };
-        let first = current
-            .source
+        let first = source
             .iter()
             .position(|line| !line.trim().is_empty())
             .unwrap();
