@@ -121,7 +121,7 @@ fn lyrics_are_an_optional_view_that_lasts_the_session() {
 }
 
 /// Counts pixels in `area` (`x0, y0, x1, y1`) that differ between two rendered frames.
-fn diff_pixels(
+pub(crate) fn diff_pixels(
     a: &image::RgbaImage,
     b: &image::RgbaImage,
     (x0, y0, x1, y1): (u32, u32, u32, u32),
@@ -134,7 +134,7 @@ fn diff_pixels(
 
 /// Advances the frozen clock by `total_ms` in 16 ms frames (presenting each frame so timers
 /// and Slint animations step deterministically).
-fn advance_ms(scene: &Scene, total_ms: u64) {
+pub(crate) fn advance_ms(scene: &Scene, total_ms: u64) {
     let w = scene.ui.window();
     for _ in 0..total_ms.div_ceil(16) {
         offscreen::advance(FRAME_60);

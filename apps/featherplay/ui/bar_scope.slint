@@ -51,18 +51,31 @@ export global BarScope {
 export component BarScopeView inherits Rectangle {
     in property <length> radius;
     in property <color> mark;
+    // Whether this view sets the span Rust fits the bars to. Two views exist (the bar's and
+    // the immersive one at the window's foot): only the one on screen does.
+    in property <bool> take-span: true;
 
     clip: true;
     border-radius: root.radius;
 
     property <length> span: root.width;
     changed span => {
-        BarScope.span = self.span / 1px;
-        BarScope.span-changed();
+        if root.take-span {
+            BarScope.span = self.span / 1px;
+            BarScope.span-changed();
+        }
+    }
+    changed take-span => {
+        if self.take-span {
+            BarScope.span = self.span / 1px;
+            BarScope.span-changed();
+        }
     }
     init => {
-        BarScope.span = self.span / 1px;
-        BarScope.span-changed();
+        if root.take-span {
+            BarScope.span = self.span / 1px;
+            BarScope.span-changed();
+        }
     }
 
     // Harmonious +28 deg analogous colour sweep from `mark` (warm-hue guarded so reds and

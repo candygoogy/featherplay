@@ -20,6 +20,7 @@
 // the cover view: the Lyrics pill says so, with a note under it saying why. It reads the `Player` global; the
 // rest comes from `src/pages/now_playing.rs` through `NowPlayingData`.
 import { ListView } from "../list_view.slint";
+import { BarScopeView } from "../bar_scope.slint";
 import { Theme, Curves, Icons } from "../theme.slint";
 import { TrackRow, Body, Display, Cover, IconButton, SongRow, Tabs, Icon, RowsShown, ShownRows, SongList } from "../parts.slint";
 import { Nav, PageKind, Frame } from "../nav.slint";
@@ -29,7 +30,7 @@ import { SkeletonList, FadeIn } from "content.slint";
 import { LyricsData, LyricsState, LyricsStatusIcons, LyricsView } from "lyrics.slint";
 import { SettingsData } from "settings/data.slint";
 import { NotForMeButton, LikeButton } from "../not_for_me.slint";
-import { Immersive, LyricsIcons, LyricsMenu, LyricsMoreButton } from "../lyrics_menu.slint";
+import { Immersive, ImmersiveMenu, ImmersiveMode, LyricsIcons, LyricsMenu, LyricsMoreButton } from "../lyrics_menu.slint";
 import { BarTip } from "../bar_tip.slint";
 
 // The bands of Now playing's page down its height: the cover's field at the top, 55 % down
@@ -767,6 +768,23 @@ export component NowPlayingPage inherits Rectangle {
     // fades until the pointer moves. Up next stays away so revealing controls never relayouts
     // the song and lines.
     property <bool> immersive: Immersive.active;
+    // Karaoke draws one synced line at a time, centred, without the cover. It needs timed
+    // lines: losing them (a plain song, none found) falls back to Regular Fullscreen without
+    // leaving immersive mode, and stays there when they come back (`Immersive.mode` is set
+    // back, so it doesn't switch on its own).
+    property <bool> karaoke-ready: LyricsData.state == LyricsState.synced && LyricsData.lines.length > 0;
+    property <bool> karaoke: root.immersive && Immersive.mode == ImmersiveMode.karaoke && root.karaoke-ready;
+    property <ImmersiveMode> immersive-mode: Immersive.mode;
+    changed immersive-mode => {
+        if self.immersive-mode == ImmersiveMode.karaoke && !root.karaoke-ready {
+            Immersive.mode = ImmersiveMode.regular;
+        }
+    }
+    changed karaoke-ready => {
+        if !root.karaoke-ready && Immersive.mode == ImmersiveMode.karaoke {
+            Immersive.mode = ImmersiveMode.regular;
+        }
+    }
     property <float> chrome: !root.immersive || Immersive.controls ? 1 : 0;
     animate chrome { duration: Theme.t-fast; easing: Curves.ease-out; }
     // The side panel's width, and the room it takes from the stage. The bar's Up next button
@@ -921,11 +939,12 @@ export component NowPlayingPage inherits Rectangle {
     property <length> hd-text-x: root.pad + root.hd-cover + Theme.s4 + Theme.s1;
     property <length> hd-text-w: root.layout-stage-w - root.pad - root.hd-text-x;
     property <length> hd-lines-y: root.hd-top + root.hd-cover + Theme.s5 + Theme.s1;
-    // The lyrics view's box in the stage: beside the cover's column, or stacked under the header.
-    property <length> lines-x: (root.stack ? root.pad : root.fl-lyrics-x) - Theme.s3;
-    property <length> target-lines-x: (root.stack ? root.pad : root.target-fl-x + root.fl-cover + Theme.s9) - Theme.s3;
-    property <length> lines-y: root.stack ? root.hd-lines-y : root.fl-top;
-    property <length> lines-w: (root.stack ? root.layout-stage-w - 2 * root.pad : root.fl-lyrics-w) + 2 * Theme.s3;
+    // The lyrics view's box in the stage: beside the cover's column, stacked under the header,
+    // or in karaoke the whole stage, the line centred in it.
+    property <length> lines-x: root.karaoke ? 0px : ((root.stack ? root.pad : root.fl-lyrics-x) - Theme.s3);
+    property <length> target-lines-x: root.karaoke ? 0px : ((root.stack ? root.pad : root.target-fl-x + root.fl-cover + Theme.s9) - Theme.s3);
+    property <length> lines-y: root.karaoke ? 0px : (root.stack ? root.hd-lines-y : root.fl-top);
+    property <length> lines-w: root.karaoke ? root.layout-stage-w : ((root.stack ? root.layout-stage-w - 2 * root.pad : root.fl-lyrics-w) + 2 * Theme.s3);
     property <length> hd-lyric: (LyricsData.size == 0 ? 17px : (LyricsData.size == 2 ? 24px : Theme.t-lyric-side)) + (root.small ? 0px : 2px);
     // Where the cover glides to, and its size and corners there: the column's or the header's.
     property <length> to-x: root.stack ? root.pad : root.fl-x;
@@ -988,10 +1007,10 @@ export component NowPlayingPage inherits Rectangle {
     property <StageBox> stage-box: {
         w: root.width,
         h: root.height,
-        x: root.target-lines-x,
-        y: root.lines-y,
-        lw: root.lines-w,
-        lh: root.stage-h - root.lines-y,
+        x: root.karaoke ? 0px : root.target-lines-x,
+        y: root.karaoke ? 0px : root.lines-y,
+        lw: root.karaoke ? root.layout-stage-w : root.lines-w,
+        lh: root.karaoke ? root.stage-h : root.stage-h - root.lines-y,
         edge: Theme.lyric-edge,
     };
     changed stage-box => { root.tell-backdrop(); }
@@ -1149,6 +1168,7 @@ export component NowPlayingPage inherits Rectangle {
             y: root.art-y + 1px * root.art-size / root.cover-size;
             width: root.cover-size - 2px;
             height: root.cover-size - 2px;
+            visible: !root.karaoke;
             transform-origin: { x: 0, y: 0 };
             transform-scale: root.art-scale;
             border-radius: max(Theme.r-xl, root.to-radius * root.cover-size / root.to-size);
@@ -1167,6 +1187,7 @@ export component NowPlayingPage inherits Rectangle {
             y: root.art-y + stage.glow-in * root.art-size / root.cover-size;
             width: root.cover-size - 2 * stage.glow-in;
             height: root.cover-size - 2 * stage.glow-in;
+            visible: !root.karaoke;
             transform-origin: { x: 0, y: 0 };
             transform-scale: root.art-scale;
             border-radius: Theme.r-xl;
@@ -1180,6 +1201,7 @@ export component NowPlayingPage inherits Rectangle {
             y: root.art-y;
             width: root.cover-size;
             height: root.cover-size;
+            visible: !root.karaoke;
             transform-origin: { x: 0, y: 0 };
             transform-scale: root.art-scale;
             // The corners as they look: r-xl in the cover view, r-l in the lyrics' column (r-m
@@ -1238,7 +1260,7 @@ export component NowPlayingPage inherits Rectangle {
             y: root.title-y;
             width: stage.title-w;
             height: self.preferred-height;
-            visible: root.lyr < 1;
+            visible: !root.karaoke && root.lyr < 1;
             text: Player.has-track ? Player.title : @tr("Nothing playing");
             font-size: root.title-size;
             wrap: word-wrap;
@@ -1256,6 +1278,7 @@ export component NowPlayingPage inherits Rectangle {
             y: root.stack ? root.cover-y + root.visual-cover-size + root.cover-gap + (root.title-line - self.preferred-height) / 2 + (root.hd-top + root.hd-cover - self.preferred-height - root.cover-y - root.visual-cover-size - root.cover-gap - (root.title-line - self.preferred-height) / 2) * root.lyr : stage.buttons-y0;
             width: self.preferred-width;
             height: self.preferred-height;
+            visible: !root.karaoke;
             spacing: Theme.s1;
             // Shown together, with a song: hidden rather than made and dropped (an `if` costs
             // the exe a component of its own), their room counted only with a song.
@@ -1295,7 +1318,7 @@ export component NowPlayingPage inherits Rectangle {
             x: root.text-x;
             y: root.title-y;
             width: root.stack ? stage.text-w : root.fl-cover;
-            visible: root.lyr > 0;
+            visible: !root.karaoke && root.lyr > 0;
             text: Player.has-track ? Player.title : @tr("Nothing playing");
             font-size: root.title-size;
             color: LyricsData.ink.current.transparentize(1 - root.lyr);
@@ -1310,6 +1333,7 @@ export component NowPlayingPage inherits Rectangle {
             x: root.text-x;
             y: stage.artists-y;
             height: root.artists-h + 2px * root.lyr;
+            visible: !root.karaoke;
             room: stage.text-w;
             text: Player.artist;
             tint: root.ink1.mix(root.ink2, 1 - root.lyr);
@@ -1329,7 +1353,7 @@ export component NowPlayingPage inherits Rectangle {
         property <bool> album-stub: !stage.album-repeats && album.full-width > album.room
             && album.room < 4 * Theme.t-body;
         Rectangle {
-            visible: Player.album != "" && !stage.album-stub;
+            visible: Player.album != "" && !stage.album-stub && !root.karaoke;
             x: root.text-x;
             y: stage.album-y;
             width: stage.text-w;
@@ -1371,8 +1395,9 @@ export component NowPlayingPage inherits Rectangle {
             y: root.lines-y;
             width: root.lines-w;
             height: root.stage-h - self.y;
-            size: root.stack ? root.hd-lyric : LyricsData.full-size(root.layout-stage-w >= Theme.lyric-wide-min);
-            pad-x: Theme.s3;
+            size: root.karaoke ? LyricsData.full-size(root.layout-stage-w >= Theme.lyric-wide-min) : (root.stack ? root.hd-lyric : LyricsData.full-size(root.layout-stage-w >= Theme.lyric-wide-min));
+            pad-x: root.karaoke ? Theme.s5 : Theme.s3;
+            karaoke: root.karaoke;
             bottom: 0;
             card: false;
             header-status: stage.status-room;
@@ -1435,16 +1460,25 @@ export component NowPlayingPage inherits Rectangle {
                     }
                 }
             }
-            // Immersive mode, as the menu's row has it; while on, the way out. It fades with
-            // the rest of the header and comes back with it on a pointer move.
-            LyricsExtraButton {
+            // Immersive mode, as the menu's row has it: this opens the modes' menu under it
+            // (Regular Fullscreen or Karaoke, and the way out while on). It fades with the
+            // rest of the header and comes back with it on a pointer move.
+            immersive-button := LyricsExtraButton {
                 width: root.head-control;
                 height: root.head-control;
-                icon: root.immersive ? LyricsDecorationIcons.immersive-exit : LyricsIcons.immersive;
-                label: root.immersive ? @tr("Exit immersive mode") : @tr("Immersive mode");
-                hint: root.immersive ? @tr("· Esc") : @tr("· Full screen, just the song and lyrics");
+                icon: Immersive.mode == ImmersiveMode.karaoke ? Icons.lyrics : LyricsIcons.immersive;
+                label: !root.immersive
+                    ? @tr("Immersive mode")
+                    : (Immersive.mode == ImmersiveMode.karaoke ? @tr("Immersive: Karaoke") : @tr("Immersive: Regular Fullscreen"));
+                hint: root.immersive ? @tr("· Choose a mode, or exit") : @tr("· Full screen, just the song and lyrics");
                 on: root.immersive;
-                clicked => { Immersive.toggle(); }
+                clicked => {
+                    if ImmersiveMenu.open {
+                        ImmersiveMenu.close();
+                    } else {
+                        ImmersiveMenu.show(self.absolute-position.x + self.width, self.absolute-position.y + self.height + Theme.s2);
+                    }
+                }
             }
             if root.full: LyricsMoreButton {
                 width: root.head-control;
@@ -1452,6 +1486,16 @@ export component NowPlayingPage inherits Rectangle {
                 asked: LyricsMenu.open-asked;
                 clicked => { root.open-lyrics-menu(); }
             }
+        }
+        // Immersive mode keeps the player bar's visualizer at the window's foot, without the
+        // bar's controls, in both modes. The bar's own view gives up the span while hidden.
+        if root.immersive && SettingsData.bar-visualizer != 0: BarScopeView {
+            x: 0;
+            y: root.stage-h - self.height - Theme.bar-inset;
+            width: root.stage-w;
+            height: Theme.bar-h;
+            radius: 0px;
+            mark: Theme.accent;
         }
     }
     // Where the header's controls are, for the window's hit test while they're in its top row:

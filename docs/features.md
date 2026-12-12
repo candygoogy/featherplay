@@ -93,8 +93,10 @@ Every feature, with its keys and where its setting is. The
   lyrics on LRCLIB when the match is wrong. What you choose for a song is kept for it.
 - Immersive mode, the button beside Translate and Romanize (or the same ⋯ menu), fills the
   screen with the song and its lyrics: the controls fade away and the pointer hides, and both
-  come back for a few seconds when you move the mouse. The same button, `Esc`, or leaving the
-  lyrics or Now playing ends it.
+  come back for a few seconds when you move the mouse. The button opens its modes: Regular
+  Fullscreen, with the cover and every line, or Karaoke, one synced line at a time centred on
+  the stage without the cover (its translation or romanization under it). Switching modes
+  stays full screen; the menu's exit row, `Esc`, or leaving the lyrics or Now playing ends it.
 - Desktop lyrics (Settings > Lyrics, the tray menu or `Ctrl+Shift+L`; off by default) show
   the line being sung, and the next, in a small strip above other apps. Drag it where you
   want it, then lock it to let clicks through.

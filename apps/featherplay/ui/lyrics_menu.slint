@@ -37,10 +37,18 @@ export global LyricsMenu {
     }
 }
 
+// How immersive mode draws the lyrics: the cover and every line, or one line at a time,
+// centred, without the cover.
+export enum ImmersiveMode { regular, karaoke }
+
 // Full-screen lyrics without the app's chrome. The controls return on pointer movement and
-// leave again after `AppWindow`'s short timer. It is passing view state, never a setting.
+// leave again after `AppWindow`'s short timer. It is passing view state, never a setting; the
+// mode is too (the next start is in Regular Fullscreen).
 export global Immersive {
     in-out property <bool> active;
+    // The mode shown, or the one entering will show. Kept while active: switching it never
+    // touches `active`, so the window stays full screen.
+    in-out property <ImmersiveMode> mode: ImmersiveMode.regular;
     out property <bool> controls: true;
     // Every move bumps this even while the controls already show, so their timer starts over.
     out property <int> revealed;
@@ -48,6 +56,16 @@ export global Immersive {
     // movement that reveals the controls reaches Slint.
     callback pointer-visible(bool);
 
+    // Enters immersive mode in `mode`, or switches to it while already in: `active` is only
+    // ever set true here, never turned off and on, so the window neither leaves nor re-enters
+    // full screen.
+    public function enter(mode: ImmersiveMode) {
+        self.mode = mode;
+        self.active = true;
+        self.controls = true;
+        self.revealed += 1;
+        self.pointer-visible(true);
+    }
     public function toggle() {
         self.active = !self.active;
         self.controls = true;
@@ -76,7 +94,25 @@ export global Immersive {
     }
 }
 
-// The menu's glyphs, on the 24 px grid of `Icons` (Now playing's header takes `immersive`).
+// The immersive mode menu, opened from the header's button: the modes, and the way out while
+// immersive mode is on. `ImmersiveMenuLayer` in app.slint draws it over everything.
+export global ImmersiveMenu {
+    out property <bool> open;
+    // The menu's right edge and top (window coordinates), under the button.
+    out property <length> anchor-right;
+    out property <length> anchor-y;
+
+    public function show(right: length, y: length) {
+        self.anchor-right = right;
+        self.anchor-y = y;
+        self.open = true;
+    }
+    public function close() {
+        self.open = false;
+    }
+}
+
+// The menu's glyphs, on the 24 px grid of `Icons`.
 export global LyricsIcons {
     out property <string> text-size: "M3.5 18 L8 6 L12.5 18 M5.2 13.8 H10.8 M14 18 L17 10.5 L20 18 M15 15.6 H19";
     out property <string> clock: "M12 4 a8 8 0 1 0 0.01 0 Z M12 8 V12 L15 14";
@@ -88,6 +124,8 @@ export global LyricsIcons {
     out property <string> strip: "M3.5 6.5 H20.5 V17.5 H3.5 Z M7 10.5 H17 M9 13.5 H15";
     out property <string> unlock: "M7 10.5 H17 A1.5 1.5 0 0 1 18.5 12 V18 A1.5 1.5 0 0 1 17 19.5 H7 A1.5 1.5 0 0 1 5.5 18 V12 A1.5 1.5 0 0 1 7 10.5 Z M8.5 10.5 V8 A3.5 3.5 0 0 1 15.2 6.6";
     out property <string> immersive: "M4 9 V4 H9 M15 4 H20 V9 M20 15 V20 H15 M9 20 H4 V15";
+    // Leaving immersive mode: the same corners pointing in.
+    out property <string> immersive-exit: "M9 4 V9 H4 M20 9 H15 V4 M15 20 V15 H20 M4 15 H9 V20";
     out property <string> words: "M4 7.5 H8.5 M11 7.5 H20 M4 12 H12 M14.5 12 H20 M4 16.5 H10";
     out property <string> glow: "M12 3.5 L14 9.5 L20.5 12 L14 14.5 L12 20.5 L10 14.5 L3.5 12 L10 9.5 Z";
 }
@@ -182,25 +220,32 @@ component RowText inherits VerticalLayout {
     }
 }
 
-// A row that does something, pressed as a whole: its glyph, name and quiet line, and a
-// chevron where it opens something else.
+// A row that does something, pressed as a whole: its glyph, name and quiet line, a check
+// where it is the chosen one, and a chevron where it opens something else.
 component ActionRow inherits Rectangle {
-    in property <bool> enabled;
+    in property <bool> enabled: true;
     in property <string> icon;
     in property <string> label;
     in property <string> detail;
     in property <string> description;
-    in property <bool> chevron;
+    in property <bool> chevron: false;
+    // A choice among rows: a check at its right, and its state to a screen reader.
+    in property <bool> checkable: false;
+    in property <bool> checked: false;
+    // The keyboard is on it (the immersive mode's menu).
+    in property <bool> selected: false;
     callback clicked();
     min-height: 56px;
     border-radius: Theme.r-s;
     // Animated as a private property: a root animating a public one is copied into each use.
-    property <brush> ground: Theme.state(ta.pressed, ta.has-hover);
+    property <brush> ground: Theme.state-on(root.selected, ta.pressed, ta.has-hover);
     animate ground { duration: Theme.t-hover; }
     background: root.ground;
     accessible-role: button;
     accessible-label: root.label;
     accessible-description: root.description;
+    accessible-checkable: root.checkable;
+    accessible-checked: root.checkable && root.checked;
     accessible-action-default => { root.clicked(); }
     ta := TouchArea {
         enabled: root.enabled;
@@ -217,6 +262,16 @@ component ActionRow inherits Rectangle {
             horizontal-stretch: 1;
             label: root.label;
             detail: root.detail;
+        }
+        if root.checked: Rectangle {
+            width: 18px;
+            Icon {
+                width: 18px;
+                height: 18px;
+                commands: LyricsIcons.check;
+                stroke: Theme.text1;
+                stroke-width: 2px;
+            }
         }
         if root.chevron: Rectangle {
             width: 18px;
@@ -414,13 +469,16 @@ export component LyricsMenuLayer inherits Rectangle {
                 }
             }
             // Full-screen, distraction-free lyrics. The row remains in the menu while it is
-            // on, as another way out besides Escape.
+            // on, as another way out besides Escape; its quiet line names the mode, as the
+            // header's menu does.
             Divider { }
             ActionRow {
                 enabled: root.open;
-                icon: LyricsIcons.immersive;
+                icon: Immersive.mode == ImmersiveMode.karaoke ? Icons.lyrics : LyricsIcons.immersive;
                 label: Immersive.active ? @tr("Exit immersive mode") : @tr("Immersive mode");
-                detail: @tr("Full screen, just the song and lyrics");
+                detail: Immersive.mode == ImmersiveMode.karaoke
+                    ? @tr("Karaoke: one line at a time, no cover")
+                    : @tr("Regular Fullscreen: the cover and all the lines");
                 description: self.detail;
                 clicked => { root.immersive(); }
             }
@@ -484,16 +542,173 @@ export component LyricsMenuLayer inherits Rectangle {
         }
     }
 
-    // Immersive mode closes the menu, as it goes on or off.
+    // Immersive mode closes the menu; the same enter/exit path as the header's menu.
     function immersive() {
         root.close();
-        Immersive.toggle();
+        if Immersive.active {
+            Immersive.leave();
+        } else {
+            Immersive.enter(Immersive.mode);
+        }
     }
 
     // Choose closes the menu; the dialog takes the keys.
     function pick-other() {
         LyricsMenu.close();
         LyricsData.choose();
+    }
+}
+
+// The immersive mode menu (board 2026-12-12): under the header's button, in the lyrics menu's
+// style. Regular Fullscreen is today's immersive mode, the cover and every line; Karaoke is
+// one line at a time, centred, without the cover, for synced lyrics. While immersive mode is
+// on there is a way out at its foot. Picking the mode already on just closes it; picking
+// another while on switches at once, the window staying full screen (`Immersive.enter`).
+export component ImmersiveMenuLayer inherits Rectangle {
+    callback closed();
+    property <length> w: 320px;
+    property <length> pad: Theme.s2;
+    // Karaoke draws one timed line after another: only with synced lines.
+    property <bool> karaoke-ready: LyricsData.state == LyricsState.synced && LyricsData.lines.length > 0;
+    property <bool> open: ImmersiveMenu.open;
+    property <bool> quick: false;
+    // The keyboard's row: the mode on at first, or the first one.
+    property <int> selected: Immersive.mode == ImmersiveMode.karaoke ? 1 : 0;
+    property <int> rows: Immersive.active ? 3 : 2;
+    changed rows => { root.selected = min(root.selected, root.rows - 1); }
+    changed open => {
+        if root.open {
+            root.quick = false;
+            root.selected = Immersive.active ? (Immersive.mode == ImmersiveMode.karaoke ? 1 : 0) : 0;
+            keys.focus();
+        }
+    }
+
+    function close() {
+        ImmersiveMenu.close();
+        root.closed();
+    }
+    function pick(mode: ImmersiveMode) {
+        if mode == ImmersiveMode.karaoke && !root.karaoke-ready {
+            return;
+        }
+        root.close();
+        if Immersive.active && Immersive.mode == mode {
+            return;
+        }
+        Immersive.enter(mode);
+    }
+    function exit() {
+        root.close();
+        Immersive.leave();
+    }
+    function activate(i: int) {
+        if Immersive.active && i == 2 {
+            root.exit();
+        } else if i == 1 {
+            root.pick(ImmersiveMode.karaoke);
+        } else {
+            root.pick(ImmersiveMode.regular);
+        }
+    }
+
+    TouchArea {
+        visible: root.open;
+        width: root.width;
+        height: root.height;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down {
+                root.close();
+            }
+        }
+        scroll-event(e) => {
+            root.close();
+            accept
+        }
+    }
+    panel := MenuPanel {
+        open: root.open;
+        up: false;
+        quick: root.quick;
+        full-h: lay.preferred-height + 2 * root.pad;
+        x: max(8px, ImmersiveMenu.anchor-right - root.w);
+        y: ImmersiveMenu.anchor-y;
+        width: root.w;
+        accessible-role: list;
+        accessible-label: @tr("Immersive mode menu");
+
+        TouchArea { enabled: root.open; }
+        keys := FocusScope {
+            enabled: root.open;
+            key-pressed(e) => {
+                if e.text == Key.Escape {
+                    root.quick = true;
+                    root.close();
+                    return accept;
+                }
+                if e.text == Key.UpArrow {
+                    root.selected = max(0, root.selected - 1);
+                    return accept;
+                }
+                if e.text == Key.DownArrow {
+                    root.selected = min(root.rows - 1, root.selected + 1);
+                    return accept;
+                }
+                if e.text == Key.Home {
+                    root.selected = 0;
+                    return accept;
+                }
+                if e.text == Key.End {
+                    root.selected = root.rows - 1;
+                    return accept;
+                }
+                if e.text == Key.Return {
+                    root.activate(root.selected);
+                    return accept;
+                }
+                reject
+            }
+        }
+
+        lay := VerticalLayout {
+            x: root.pad;
+            y: root.pad;
+            width: parent.width - 2 * root.pad;
+            height: self.preferred-height;
+            ActionRow {
+                enabled: root.open;
+                icon: LyricsIcons.immersive;
+                label: @tr("Regular Fullscreen");
+                detail: @tr("The cover, and all the lines");
+                checkable: true;
+                checked: Immersive.mode == ImmersiveMode.regular;
+                selected: root.selected == 0;
+                clicked => { root.pick(ImmersiveMode.regular); }
+            }
+            ActionRow {
+                enabled: root.open && root.karaoke-ready;
+                icon: Icons.lyrics;
+                label: @tr("Karaoke");
+                detail: root.karaoke-ready
+                    ? @tr("One line at a time, centred, no cover")
+                    : @tr("Needs synced lyrics");
+                description: self.detail;
+                checkable: true;
+                checked: Immersive.mode == ImmersiveMode.karaoke;
+                selected: root.selected == 1;
+                opacity: root.karaoke-ready ? 1 : 0.55;
+                clicked => { root.pick(ImmersiveMode.karaoke); }
+            }
+            if Immersive.active: Divider { }
+            if Immersive.active: ActionRow {
+                enabled: root.open;
+                icon: LyricsIcons.immersive-exit;
+                label: @tr("Exit immersive mode");
+                detail: @tr("Back to the window");
+                selected: root.selected == 2;
+                clicked => { root.exit(); }
+            }
+        }
     }
 }
 

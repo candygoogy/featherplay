@@ -39,7 +39,7 @@ import { AgeNote, AgeNoteLayer } from "age_note.slint";
 import { LastfmNote, LastfmNoteLayer } from "lastfm_note.slint";
 import { Shortcuts, ShortcutKind } from "shortcuts.slint";
 import { SideTipLayer } from "bar_tip.slint";
-import { Immersive, LyricsMenu, LyricsMenuLayer, LyricsChoose, LyricsChooseLayer, LyricsResetLayer } from "lyrics_menu.slint";
+import { Immersive, ImmersiveMenu, ImmersiveMenuLayer, LyricsMenu, LyricsMenuLayer, LyricsChoose, LyricsChooseLayer, LyricsResetLayer } from "lyrics_menu.slint";
 import { ChoiceMenu, ChoiceMenuLayer } from "choice_menu.slint";
 
 // What Rust can reach. Shared pieces first, then one line per page: a page's owner adds its
@@ -91,7 +91,7 @@ export { SearchData } from "pages/search.slint";
 export { NowPlayingData, StageBox } from "pages/now_playing.slint";
 
 export { LyricDecoration, LyricsData, LyricsState, LyricInk, LyricPart, LyricWord, LyricWordLine } from "pages/lyrics.slint";
-export { Immersive, LyricsMenu, LyricsChoose, LyricsMatch, ChooseState } from "lyrics_menu.slint";
+export { Immersive, ImmersiveMode, ImmersiveMenu, LyricsMenu, LyricsChoose, LyricsMatch, ChooseState } from "lyrics_menu.slint";
 
 export { SettingsData, SettingKey, LastfmState, DiscordState, ListenBrainzState, SettingsDialog, AccentSwatch, DiscordPreview, DiscordPart, SettingId, SettingsSearch, TextMark, RowHit } from "pages/settings.slint";
 
@@ -490,7 +490,7 @@ export component AppWindow inherits Window {
     }
 
     // A menu, a popup or a dialog is open over the window: the transport keys and Ctrl+/ wait.
-    property <bool> overlay-open: CloseChoice.open || AgeNote.open || LastfmNote.open || SettingsData.dialog != SettingsDialog.none || AlbumMenu.open || AlbumMenu.dialog || SongMenu.open || PlaylistMenu.open || PlaylistMenu.dialog != PlaylistDialog.none || ItemMenu.open || AccountMenu.open || AccountPicker.open || Player.speed-open || Sleep.open || Frame.volume-open || root.drawer-shown || LyricsMenu.open || LyricsChoose.open || LyricsData.reset-asked || ChoiceMenu.open;
+    property <bool> overlay-open: CloseChoice.open || AgeNote.open || LastfmNote.open || SettingsData.dialog != SettingsDialog.none || AlbumMenu.open || AlbumMenu.dialog || SongMenu.open || PlaylistMenu.open || PlaylistMenu.dialog != PlaylistDialog.none || ItemMenu.open || AccountMenu.open || AccountPicker.open || Player.speed-open || Sleep.open || Frame.volume-open || root.drawer-shown || LyricsMenu.open || ImmersiveMenu.open || LyricsChoose.open || LyricsData.reset-asked || ChoiceMenu.open;
 
     // Full-screen controls behave like a video player's: entering and every real pointer move
     // gives them three seconds. A popup pauses the countdown, so it never loses its opener.
@@ -703,7 +703,13 @@ export component AppWindow inherits Window {
                     PlaylistData.dragging = false;
                     return accept;
                 }
-                // First Escape leaves immersive mode; a second one leaves Now playing.
+                // First Escape closes the immersive modes' menu; one more leaves immersive
+                // mode; another leaves Now playing.
+                if ImmersiveMenu.open {
+                    ImmersiveMenu.close();
+                    keys.focus();
+                    return accept;
+                }
                 if Immersive.active {
                     Immersive.leave();
                     keys.focus();
@@ -1238,6 +1244,7 @@ export component AppWindow inherits Window {
             page-w: root.width;
             page-h: root.height;
             card-k: Theme.see-through ? root.np-k : (root.full-page ? 1 : 0);
+            immersive: Immersive.active;
             visible: root.immersive-chrome > 0;
             opacity: root.immersive-chrome;
         }
@@ -1376,6 +1383,14 @@ export component AppWindow inherits Window {
         // Now playing's lyrics menu, from the ⋯ beside the Lyrics pill, and "Choose other
         // lyrics", centred in the stage (left of the side panel).
         LyricsMenuLayer {
+            x: 0;
+            y: 0;
+            width: root.width;
+            height: root.height;
+            closed => { keys.focus(); }
+        }
+        // The immersive modes' menu, under the header's button.
+        ImmersiveMenuLayer {
             x: 0;
             y: 0;
             width: root.width;

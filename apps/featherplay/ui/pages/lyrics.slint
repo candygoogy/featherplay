@@ -505,6 +505,11 @@ export component LyricLine inherits Rectangle {
     in property <bool> hot;
     // How far the line has faded in (the full view's toggle), through its colour.
     in property <float> reveal: 1;
+    // Karaoke draws one line at a time: the one being sung, fading out and the next in on a
+    // line change, so at rest only it shows.
+    in property <bool> karaoke: false;
+    // The line's text and its extras centred, as karaoke draws it.
+    in property <bool> centered: false;
     // The line is on screen: hidden, its colour steps at once (nothing animates out of sight).
     in property <bool> on-screen: true;
     // Line distance from the current line (0 while current or before the first line), and
@@ -569,6 +574,11 @@ export component LyricLine inherits Rectangle {
     }
     // Its changes ease: on screen, and not catching up (`LyricsData.catching-up`).
     property <bool> easing: root.on-screen && !LyricsData.catching-up;
+    // Karaoke: 1 on the line being sung, fading to 0 for the one it replaces; every other
+    // line stays at 0, so none shows dimly behind it.
+    property <float> karaoke-k: root.karaoke && root.current-line && !root.gap ? 1 : 0;
+    animate karaoke-k { duration: root.easing && Theme.moving ? Theme.t-line : 0ms; easing: Curves.ease-out; }
+    property <float> fade: root.reveal * (root.karaoke ? root.karaoke-k : 1);
     // The line's level eases on its own; the toggle's fade is applied over it, every frame.
     property <color> ink: root.plain || root.lit == 0 ? root.c-current : (root.lit < 0 ? root.c-past : root.c-next);
     animate ink { duration: root.easing ? Theme.t-line : 0ms; easing: Curves.ease-out; }
@@ -612,7 +622,7 @@ export component LyricLine inherits Rectangle {
     property <length> centre: root.y + root.lagged + root.height / 2;
     property <float> edge-k: root.fade-view > 0px ? clamp(min(root.centre, root.fade-view - root.centre) / 18px, 0, 1) : 1;
     // Animated as a private property: a root animating a public one is copied into each use.
-    property <brush> ground: !root.live || root.reveal <= 0 ? transparent : (root.mini ? Theme.state(ta.pressed, ta.has-hover && root.hot) : Theme.panel-state(ta.pressed, ta.has-hover && root.hot));
+    property <brush> ground: !root.live || root.fade <= 0 ? transparent : (root.mini ? Theme.state(ta.pressed, ta.has-hover && root.hot) : Theme.panel-state(ta.pressed, ta.has-hover && root.hot));
     animate ground { duration: Theme.t-hover; }
     // The line playing is drawn at full size (with a gentle lift when effects are on) and the
     // others a little smaller, eased with the scroll and rippling with it. It scales what is
@@ -641,7 +651,7 @@ export component LyricLine inherits Rectangle {
     }
     // While blurred, `reveal` is applied by the outer group-blur `Opacity`, keeping the cached
     // blurred line texture valid across reveal and instrumental fade-outs.
-    property <float> text-reveal: root.dof-blur > 0px ? 1.0 : root.reveal;
+    property <float> text-reveal: root.dof-blur > 0px ? 1.0 : root.fade;
     // Sung-word bloom strength (faded smoothly on line transition; tracks `reveal` directly
     // during toggle and instrumental fades without lagging behind it), colour, and Gaussian sigma.
     property <float> glow-active: (root.live && root.lit == 0 && LyricsData.effects) ? 1 : 0;
@@ -651,14 +661,14 @@ export component LyricLine inherits Rectangle {
     }
     // `reveal` read only on a line that glows: the others' glow `if`s aren't checked again in
     // every frame of a fade (the full view's toggle, an instrumental break).
-    property <float> glow-k: root.glow-active > 0 && root.on-screen ? root.glow-active * root.reveal : 0;
+    property <float> glow-k: root.glow-active > 0 && root.on-screen ? root.glow-active * root.fade : 0;
     property <color> glow-color: Theme.lyric-glow;
     property <length> glow-sigma: root.mini ? (Theme.dark ? 6.0px : 3.5px) : (Theme.dark ? 8.5px : 5.0px);
     property <length> halo: LyricsData.effects ? (root.mini ? 8px : 12px) : 0px;
     property <length> glow-pad: root.mini ? 24px : 32px;
     accessible-role: button;
-    accessible-enabled: root.live;
-    accessible-label: root.text
+    accessible-enabled: root.live && (!root.karaoke || root.karaoke-k > 0);
+    accessible-label: root.karaoke && root.karaoke-k <= 0 ? "" : root.text
         + (root.romanization != "" ? ". " + root.romanization : "")
         + (root.translation != "" ? ". " + root.translation : "");
     accessible-description: root.live ? @tr("Plays from this line") : "";
@@ -667,7 +677,7 @@ export component LyricLine inherits Rectangle {
     Rectangle {
         y: root.shift;
         opacity: root.edge-k;
-        transform-origin: { x: root.pad-side, y: self.height / 2 };
+        transform-origin: { x: root.centered ? self.width / 2 : root.pad-side, y: self.height / 2 };
         transform-scale: root.zoom;
         Rectangle {
             border-radius: root.mini ? 7px : Theme.r-m;
@@ -677,13 +687,13 @@ export component LyricLine inherits Rectangle {
         // quiet inline cue instead of an empty chasm so synced playback never looks stuck.
         // At most as tall as the row and the padding of the lines on either side of it: the
         // side tab's Small size has rows of 10 px.
-        if root.gap && root.current-line && !root.plain && !root.mini && root.reveal > 0: Rectangle {
+        if root.gap && root.current-line && !root.plain && !root.mini && root.fade > 0: Rectangle {
             x: Theme.s3;
             y: (parent.height - self.height) / 2;
             width: gap-cue.preferred-width;
             height: min(20px, parent.height + root.size / 3);
             border-radius: self.height / 2;
-            background: Theme.panel-hover.transparentize(1 - root.reveal);
+            background: Theme.panel-hover.transparentize(1 - root.fade);
             gap-cue := HorizontalLayout {
                 padding-left: 10px;
                 padding-right: 10px;
@@ -697,14 +707,14 @@ export component LyricLine inherits Rectangle {
                         height: 5px;
                         y: (parent.height - self.height) / 2;
                         border-radius: 2.5px;
-                        background: LyricsData.ink.next.transparentize(1 - root.reveal * (d == 0 ? 0.9 : (d == 1 ? 0.65 : 0.42)));
+                        background: LyricsData.ink.next.transparentize(1 - root.fade * (d == 0 ? 0.9 : (d == 1 ? 0.65 : 0.42)));
                     }
                 }
                 if LyricsData.in-gap: Body {
                     text: @tr("Instrumental");
                     font-size: 12px;
                     font-weight: 600;
-                    color: LyricsData.ink.next.transparentize(1 - root.reveal);
+                    color: LyricsData.ink.next.transparentize(1 - root.fade);
                     vertical-alignment: center;
                 }
             }
@@ -737,6 +747,7 @@ export component LyricLine inherits Rectangle {
                 FlexboxLayout {
                     spacing-horizontal: 0px;
                     spacing-vertical: 0px;
+                    alignment: root.centered ? center : start;
                     cross-axis-alignment: CrossAxisAlignment.start;
                     for word in root.words: HorizontalLayout {
                         padding-right: word.space ? root.space : 0px;
@@ -783,6 +794,7 @@ export component LyricLine inherits Rectangle {
                 font-size: root.size;
                 font-weight: Theme.lyric-weight;
                 color: root.glow-color;
+                horizontal-alignment: root.centered ? center : left;
                 wrap: word-wrap;
                 overflow: clip;
             }
@@ -796,7 +808,7 @@ export component LyricLine inherits Rectangle {
             y: -root.halo;
             width: parent.width + 2 * root.halo;
             height: parent.height + 2 * root.halo;
-            opacity: root.dof-blur > 0px ? root.reveal * 0.9999 : 1.0;
+            opacity: root.dof-blur > 0px ? root.fade * 0.9999 : 1.0;
             Rectangle {
                 width: 0px;
                 height: 0px;
@@ -841,6 +853,7 @@ export component LyricLine inherits Rectangle {
                     FlexboxLayout {
                         spacing-horizontal: 0px;
                         spacing-vertical: 0px;
+                        alignment: root.centered ? center : start;
                         cross-axis-alignment: CrossAxisAlignment.start;
                         for word[wi] in root.words: HorizontalLayout {
                             // The space after the word is its own room at its end, not an element.
@@ -878,6 +891,7 @@ export component LyricLine inherits Rectangle {
                         font-size: root.main-size;
                         font-weight: root.main-weight;
                         color: root.heavy-k > 0 ? transparent : root.ink.transparentize(1 - root.text-reveal);
+                        horizontal-alignment: root.centered ? center : left;
                         wrap: word-wrap;
                         overflow: clip;
                     }
@@ -894,6 +908,7 @@ export component LyricLine inherits Rectangle {
                         font-size: root.main-size;
                         font-weight: root.main-weight;
                         color: root.ink.transparentize(1 - root.text-reveal);
+                        horizontal-alignment: root.centered ? center : left;
                         wrap: word-wrap;
                         overflow: clip;
                         stroke: self.color.transparentize(1 - root.heavy-k);
@@ -918,6 +933,7 @@ export component LyricLine inherits Rectangle {
                             font-size: root.extra-font;
                             font-weight: 400;
                             color: root.romaji-ink.transparentize(1 - root.text-reveal * root.extras-in);
+                            horizontal-alignment: root.centered ? center : left;
                             wrap: word-wrap;
                             overflow: clip;
                         }
@@ -926,6 +942,7 @@ export component LyricLine inherits Rectangle {
                             font-size: root.extra-font;
                             font-weight: 500;
                             color: root.trans-ink.transparentize(1 - root.text-reveal * root.extras-in);
+                            horizontal-alignment: root.centered ? center : left;
                             wrap: word-wrap;
                             overflow: clip;
                         }
@@ -947,8 +964,8 @@ export component LyricLine inherits Rectangle {
     }
     ta := TouchArea {
         y: root.shift;
-        enabled: root.live && root.reveal > 0;
-        mouse-cursor: root.live && root.reveal > 0 ? pointer : default;
+        enabled: root.live && root.fade > 0;
+        mouse-cursor: root.live && root.fade > 0 ? pointer : default;
         clicked => { root.clicked(); }
         changed has-hover => { root.hovered-changed(self.has-hover); }
         pointer-event(e) => {
@@ -1333,6 +1350,8 @@ export component SyncedLines inherits Rectangle {
     // Compact mini-player layout: active-line extras only with smooth animated height, 34%
     // vertical anchor, tighter spacing, and `Theme.text1`/`Theme.text2` inks.
     in property <bool> mini: false;
+    // Karaoke: one line at a time, centred in the view, no other line showing.
+    in property <bool> karaoke: false;
     // The song left's lines, kept as they fade out while the next one's are looked up
     // (`LyricsView.held`), with their romanizations, translations and the room for them.
     in property <bool> held;
@@ -1481,6 +1500,12 @@ export component SyncedLines inherits Rectangle {
             root.follow(true);
         }
     }
+    // In or out of karaoke: the line is centred (or the list back at its top third), at once.
+    property <bool> karaoke-mode: root.karaoke;
+    changed karaoke-mode => {
+        root.following = true;
+        root.follow(false);
+    }
     function note-pointer(x: length, y: length) -> bool {
         let moved = x != root.pointer-x || y != root.pointer-y;
         root.pointer-x = x;
@@ -1497,7 +1522,7 @@ export component SyncedLines inherits Rectangle {
         if !root.active || !root.following {
             return;
         }
-        let anchor = root.mini ? root.height * 0.34 : root.height / 3;
+        let anchor = root.karaoke ? root.height / 2 : (root.mini ? root.height * 0.34 : root.height / 3);
         let target = LyricsData.current < 0
             ? 0px
             : clamp(anchor - root.line-y - root.line-h / 2, min(0px, flick.height - content-h), 0px);
@@ -1615,7 +1640,7 @@ export component SyncedLines inherits Rectangle {
             // The lines start at the top, where the plain lyrics do; the view never scrolls
             // above the first one (`follow` clamps at 0), so the glide only takes over once
             // the line playing passes a third of the way down.
-            padding-top: root.mini ? 8px : Theme.s5;
+            padding-top: root.karaoke ? root.height / 2 : (root.mini ? 8px : Theme.s5);
             padding-bottom: root.height / 2;
             padding-left: root.mini ? 8px : root.pad-x - Theme.s3;
             padding-right: root.mini ? 8px : root.pad-x - Theme.s3;
@@ -1627,12 +1652,14 @@ export component SyncedLines inherits Rectangle {
                 translation: LyricsData.translation-on ? root.decorations[i].translation : "";
                 waiting: root.waiting;
                 mini: root.mini;
-                show-extras: !root.mini || (i == LyricsData.current && !root.no-focus);
+                karaoke: root.karaoke;
+                centered: root.karaoke;
+                show-extras: root.karaoke || !root.mini || (i == LyricsData.current && !root.no-focus);
                 size: root.size;
                 level: root.no-focus ? (i <= LyricsData.current ? -1 : 1) : (i == LyricsData.current ? 0 : (i < LyricsData.current ? -1 : 1));
                 current-line: i == LyricsData.current;
-                distance: LyricsData.current < 0 || (root.no-focus && !root.instrumental-hidden) ? 0 : min(3, abs(i - LyricsData.current));
-                unblur: !root.following || root.hover-count > 0 || (root.no-focus && !root.instrumental-hidden);
+                distance: root.karaoke ? 0 : (LyricsData.current < 0 || (root.no-focus && !root.instrumental-hidden) ? 0 : min(3, abs(i - LyricsData.current)));
+                unblur: root.karaoke || !root.following || root.hover-count > 0 || (root.no-focus && !root.instrumental-hidden);
                 hot: i == root.hot;
                 reveal: root.line-reveal;
                 on-screen: root.live;
@@ -1689,7 +1716,7 @@ export component SyncedLines inherits Rectangle {
                     LyricsData.seek-line(i);
                 }
             }
-            if !root.mini && root.active && LyricsData.credit != "" && (LyricsData.state == LyricsState.synced || root.held): LyricsCredit {
+            if !root.mini && !root.karaoke && root.active && LyricsData.credit != "" && (LyricsData.state == LyricsState.synced || root.held): LyricsCredit {
                 reveal: root.line-reveal;
                 scroll: flick.content-y;
                 glide: root.gliding;
@@ -1871,6 +1898,8 @@ export component LyricsView inherits Rectangle {
     // half, once the stage is the panel's colour (now_playing.slint), through their colours.
     // Until then nothing of them shows.
     in property <float> reveal: 1;
+    // Karaoke: one synced line at a time, centred in the view, without the credit.
+    in property <bool> karaoke: false;
     // Now playing's picture shows under the full view: the lines fade into it at the top and
     // bottom, through strips cut from it (`edge-top`, `edge-bottom`) that Rust makes with the
     // fade in them; without them, into the bands' colour there.
@@ -2079,6 +2108,7 @@ export component LyricsView inherits Rectangle {
             live: root.shown;
             active: root.active;
             side: root.card;
+            karaoke: root.karaoke;
             held: root.held && root.settled == LyricsState.synced;
             decorations: root.decorations;
             extras: root.extras;

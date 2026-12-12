@@ -225,9 +225,9 @@ msgstr "[Unknown title]"
 #: ../../crates/integrations/src/tooltip.rs:21
 #: ../../crates/integrations/src/tooltip.rs:21
 #: ../../crates/integrations/src/tooltip.rs:21 src/desktop_lyrics.rs:630
-#: ../../crates/integrations/src/tooltip.rs:21 src/desktop_lyrics.rs:630 ui/bottom_bar.slint:1215 ui/mini_player.slint:406
-#: ../../crates/integrations/src/tooltip.rs:21 src/desktop_lyrics.rs:630 ui/bottom_bar.slint:1215 ui/mini_player.slint:406 ui/pages/now_playing.slint:1242
-#: ../../crates/integrations/src/tooltip.rs:21 src/desktop_lyrics.rs:630 ui/bottom_bar.slint:1215 ui/mini_player.slint:406 ui/pages/now_playing.slint:1242 ui/queue_panel.slint:348
+#: ../../crates/integrations/src/tooltip.rs:21 src/desktop_lyrics.rs:630 ui/bottom_bar.slint:1215 ui/mini_player.slint:467
+#: ../../crates/integrations/src/tooltip.rs:21 src/desktop_lyrics.rs:630 ui/bottom_bar.slint:1215 ui/mini_player.slint:467 ui/pages/now_playing.slint:1263
+#: ../../crates/integrations/src/tooltip.rs:21 src/desktop_lyrics.rs:630 ui/bottom_bar.slint:1215 ui/mini_player.slint:467 ui/pages/now_playing.slint:1263 ui/queue_panel.slint:348
 msgid "Nothing playing"
 msgstr "[Nothing playing]"
 
@@ -243,7 +243,7 @@ msgstr "[Paused at {}]"
 msgid "paused at {}"
 msgstr "[paused at {}]"
 
-#: ../../crates/platform/src/common/tray.rs:69 ui/lyrics_menu.slint:466
+#: ../../crates/platform/src/common/tray.rs:69 ui/lyrics_menu.slint:524
 msgid "Unlock desktop lyrics"
 msgstr "[Unlock desktop lyrics]"
 
@@ -337,9 +337,9 @@ msgstr "[Sleep timer]"
 #: ../../crates/platform/src/linux/tray.rs:190
 #: ../../crates/platform/src/linux/tray.rs:190
 #: ../../crates/platform/src/linux/tray.rs:190 src/pages/settings/window.rs:709
-#: ../../crates/platform/src/linux/tray.rs:190 src/pages/settings/window.rs:709 ui/mini_player.slint:464
-#: ../../crates/platform/src/linux/tray.rs:190 src/pages/settings/window.rs:709 ui/mini_player.slint:464 ui/pages/settings/window.slint:968
-#: ../../crates/platform/src/linux/tray.rs:190 src/pages/settings/window.rs:709 ui/mini_player.slint:464 ui/pages/settings/window.slint:968
+#: ../../crates/platform/src/linux/tray.rs:190 src/pages/settings/window.rs:709 ui/mini_player.slint:516
+#: ../../crates/platform/src/linux/tray.rs:190 src/pages/settings/window.rs:709 ui/mini_player.slint:516 ui/pages/settings/window.slint:968
+#: ../../crates/platform/src/linux/tray.rs:190 src/pages/settings/window.rs:709 ui/mini_player.slint:516 ui/pages/settings/window.slint:968
 msgid "Previous"
 msgstr "[Previous]"
 
@@ -350,9 +350,9 @@ msgstr "[Previous]"
 #: ../../crates/platform/src/linux/tray.rs:191
 #: ../../crates/platform/src/linux/tray.rs:191
 #: ../../crates/platform/src/linux/tray.rs:191 src/pages/settings/window.rs:708
-#: ../../crates/platform/src/linux/tray.rs:191 src/pages/settings/window.rs:708 ui/mini_player.slint:485
-#: ../../crates/platform/src/linux/tray.rs:191 src/pages/settings/window.rs:708 ui/mini_player.slint:485 ui/pages/settings/shortcuts.slint:133
-#: ../../crates/platform/src/linux/tray.rs:191 src/pages/settings/window.rs:708 ui/mini_player.slint:485 ui/pages/settings/shortcuts.slint:133 ui/shortcuts.slint:44
+#: ../../crates/platform/src/linux/tray.rs:191 src/pages/settings/window.rs:708 ui/mini_player.slint:537
+#: ../../crates/platform/src/linux/tray.rs:191 src/pages/settings/window.rs:708 ui/mini_player.slint:537 ui/pages/settings/shortcuts.slint:133
+#: ../../crates/platform/src/linux/tray.rs:191 src/pages/settings/window.rs:708 ui/mini_player.slint:537 ui/pages/settings/shortcuts.slint:133 ui/shortcuts.slint:44
 msgid "Next"
 msgstr "[Next]"
 
@@ -360,8 +360,8 @@ msgstr "[Next]"
 #: ../../crates/platform/src/linux/tray.rs:201
 #: ../../crates/platform/src/linux/tray.rs:201
 #: ../../crates/platform/src/linux/tray.rs:201
-#: ../../crates/platform/src/linux/tray.rs:201 ui/mini_player.slint:497
-#: ../../crates/platform/src/linux/tray.rs:201 ui/mini_player.slint:497
+#: ../../crates/platform/src/linux/tray.rs:201 ui/mini_player.slint:549
+#: ../../crates/platform/src/linux/tray.rs:201 ui/mini_player.slint:549
 msgid "Not for me"
 msgstr "[Not for me]"
 
@@ -370,8 +370,8 @@ msgstr "[Not for me]"
 #: ../../crates/platform/src/linux/tray.rs:211
 #: ../../crates/platform/src/linux/tray.rs:211
 #: ../../crates/platform/src/linux/tray.rs:211
-#: ../../crates/platform/src/linux/tray.rs:211 ui/lyrics_menu.slint:453
-#: ../../crates/platform/src/linux/tray.rs:211 ui/lyrics_menu.slint:453 ui/pages/settings/lyrics.slint:114
+#: ../../crates/platform/src/linux/tray.rs:211 ui/lyrics_menu.slint:511
+#: ../../crates/platform/src/linux/tray.rs:211 ui/lyrics_menu.slint:511 ui/pages/settings/lyrics.slint:114
 msgid "Desktop lyrics"
 msgstr "[Desktop lyrics]"
 
@@ -529,30 +529,30 @@ msgid "the music service said no"
 msgstr "[the music service said no]"
 
 #. Opens featherplay's sign-in page.
-#: src/app.rs:329 ui/age_note.slint:24 ui/pages/content.slint:245
-#: src/app.rs:329 ui/age_note.slint:24 ui/pages/content.slint:245 ui/pages/sign_in.slint:629
-#: src/app.rs:329 ui/age_note.slint:24 ui/pages/content.slint:245 ui/pages/sign_in.slint:629 ui/sidebar.slint:748 ui/sidebar.slint:755
-#: src/app.rs:329 ui/age_note.slint:24 ui/pages/content.slint:245 ui/pages/sign_in.slint:629 ui/sidebar.slint:748 ui/sidebar.slint:755
+#: src/app.rs:340 ui/age_note.slint:24 ui/pages/content.slint:245
+#: src/app.rs:340 ui/age_note.slint:24 ui/pages/content.slint:245 ui/pages/sign_in.slint:629
+#: src/app.rs:340 ui/age_note.slint:24 ui/pages/content.slint:245 ui/pages/sign_in.slint:629 ui/sidebar.slint:748 ui/sidebar.slint:755
+#: src/app.rs:340 ui/age_note.slint:24 ui/pages/content.slint:245 ui/pages/sign_in.slint:629 ui/sidebar.slint:748 ui/sidebar.slint:755
 msgid "Sign in"
 msgstr "[Sign in]"
 
-#: src/app.rs:781
+#: src/app.rs:794
 msgid "Signed in, but Windows couldn't save it for next time."
 msgstr "[Signed in, but Windows couldn't save it for next time.]"
 
-#: src/app.rs:783
+#: src/app.rs:796
 msgid "Signed in, but the login keychain didn't save it for next time."
 msgstr "[Signed in, but the login keychain didn't save it for next time.]"
 
-#: src/app.rs:785
+#: src/app.rs:798
 msgid "Signed in, but the keyring didn't save it for next time."
 msgstr "[Signed in, but the keyring didn't save it for next time.]"
 
-#: src/app.rs:787
+#: src/app.rs:800
 msgid "Signed in for now: no keyring is running to save it."
 msgstr "[Signed in for now: no keyring is running to save it.]"
 
-#: src/app.rs:831 ui/pages/about.slint:368
+#: src/app.rs:844 ui/pages/about.slint:368
 msgid "Copy diagnostics"
 msgstr "[Copy diagnostics]"
 
@@ -580,16 +580,16 @@ msgstr "[Drag to move it · lock it to let clicks through]"
 msgid "Play a song to see its lyrics here"
 msgstr "[Play a song to see its lyrics here]"
 
-#: src/desktop_lyrics.rs:657
+#: src/desktop_lyrics.rs:652
 msgid "Lines aren't synced for this song"
 msgstr "[Lines aren't synced for this song]"
 
-#: src/desktop_lyrics.rs:659 ui/pages/lyrics.slint:299
+#: src/desktop_lyrics.rs:654 ui/pages/lyrics.slint:299
 msgid "No lyrics for this song"
 msgstr "[No lyrics for this song]"
 
-#: src/desktop_lyrics.rs:668 ui/mini_player.slint:149
-#: src/desktop_lyrics.rs:668 ui/mini_player.slint:149
+#: src/desktop_lyrics.rs:663 ui/mini_player.slint:192
+#: src/desktop_lyrics.rs:663 ui/mini_player.slint:192
 msgid "Finding lyrics…"
 msgstr "[Finding lyrics…]"
 
@@ -621,7 +621,7 @@ msgid "Artist"
 msgstr "[Artist]"
 
 #: src/library_list.rs:306 src/pages/discography.rs:243
-#: src/library_list.rs:306 src/pages/discography.rs:243 ui/pages/now_playing.slint:1342
+#: src/library_list.rs:306 src/pages/discography.rs:243 ui/pages/now_playing.slint:1365
 msgid "Single"
 msgstr "[Single]"
 
@@ -661,27 +661,27 @@ msgid "Playlist · {}"
 msgstr "[Playlist · {}]"
 
 #. whether the lines were moved (Reset shows).
-#: src/lyrics.rs:1199 ui/pages/lyrics.slint:256
+#: src/lyrics.rs:1178 ui/pages/lyrics.slint:256
 msgid "On time"
 msgstr "[On time]"
 
-#: src/lyrics.rs:1200
+#: src/lyrics.rs:1179
 msgid "{} s later"
 msgstr "[{} s later]"
 
-#: src/lyrics.rs:1201
+#: src/lyrics.rs:1180
 msgid "{} s sooner"
 msgstr "[{} s sooner]"
 
-#: src/lyrics.rs:1220
+#: src/lyrics.rs:1199
 msgid "{} s later for this song"
 msgstr "[{} s later for this song]"
 
-#: src/lyrics.rs:1221
+#: src/lyrics.rs:1200
 msgid "{} s sooner for this song"
 msgstr "[{} s sooner for this song]"
 
-#: src/lyrics.rs:1475 src/lyrics/lookup.rs:32
+#: src/lyrics.rs:1454 src/lyrics/lookup.rs:32
 msgid "Lyrics from LRCLIB"
 msgstr "[Lyrics from LRCLIB]"
 
@@ -742,9 +742,9 @@ msgstr "[Listed with its licence in THIRD_PARTY.md in the source repository.]"
 msgid "Check for updates"
 msgstr "[Check for updates]"
 
-#: src/pages/about.rs:126 src/updates.rs:207 ui/mini_player.slint:368
-#: src/pages/about.rs:126 src/updates.rs:207 ui/mini_player.slint:368 ui/pages/content.slint:105 ui/pages/home.slint:956
-#: src/pages/about.rs:126 src/updates.rs:207 ui/mini_player.slint:368 ui/pages/content.slint:105 ui/pages/home.slint:956 ui/pages/sign_in.slint:373
+#: src/pages/about.rs:126 src/updates.rs:207 ui/mini_player.slint:391
+#: src/pages/about.rs:126 src/updates.rs:207 ui/mini_player.slint:391 ui/pages/content.slint:105 ui/pages/home.slint:956
+#: src/pages/about.rs:126 src/updates.rs:207 ui/mini_player.slint:391 ui/pages/content.slint:105 ui/pages/home.slint:956 ui/pages/sign_in.slint:373
 msgid "Try again"
 msgstr "[Try again]"
 
@@ -1242,8 +1242,8 @@ msgctxt "search keywords"
 msgid "speakers, headphones, sound card"
 msgstr "[speakers, headphones, sound card]"
 
-#: src/pages/settings/search.rs:309 ui/mini_player.slint:525
-#: src/pages/settings/search.rs:309 ui/mini_player.slint:525
+#: src/pages/settings/search.rs:309 ui/mini_player.slint:572
+#: src/pages/settings/search.rs:309 ui/mini_player.slint:572
 msgid "Show lyrics"
 msgstr "[Show lyrics]"
 
@@ -1261,8 +1261,8 @@ msgctxt "search keywords"
 msgid "karaoke, timed"
 msgstr "[karaoke, timed]"
 
-#: src/pages/settings/search.rs:323 ui/lyrics_menu.slint:431
-#: src/pages/settings/search.rs:323 ui/lyrics_menu.slint:431
+#: src/pages/settings/search.rs:323 ui/lyrics_menu.slint:489
+#: src/pages/settings/search.rs:323 ui/lyrics_menu.slint:489
 msgid "Lyrics timed by the word"
 msgstr "[Lyrics timed by the word]"
 
@@ -1289,8 +1289,8 @@ msgctxt "search keywords"
 msgid "lyrics, translation, language, target"
 msgstr "[lyrics, translation, language, target]"
 
-#: src/pages/settings/search.rs:344 ui/pages/now_playing.slint:1426
-#: src/pages/settings/search.rs:344 ui/pages/now_playing.slint:1426
+#: src/pages/settings/search.rs:344 ui/pages/now_playing.slint:1450
+#: src/pages/settings/search.rs:344 ui/pages/now_playing.slint:1450
 msgid "Romanize"
 msgstr "[Romanize]"
 
@@ -1299,23 +1299,23 @@ msgctxt "search keywords"
 msgid "romanization, romaji, pinyin, transliteration, Latin, lyrics"
 msgstr "[romanization, romaji, pinyin, transliteration, Latin, lyrics]"
 
-#: src/pages/settings/search.rs:351 ui/lyrics_menu.slint:342
-#: src/pages/settings/search.rs:351 ui/lyrics_menu.slint:342
+#: src/pages/settings/search.rs:351 ui/lyrics_menu.slint:397
+#: src/pages/settings/search.rs:351 ui/lyrics_menu.slint:397
 msgid "Text size"
 msgstr "[Text size]"
 
-#: src/pages/settings/search.rs:352 ui/lyrics_menu.slint:351
-#: src/pages/settings/search.rs:352 ui/lyrics_menu.slint:351
+#: src/pages/settings/search.rs:352 ui/lyrics_menu.slint:406
+#: src/pages/settings/search.rs:352 ui/lyrics_menu.slint:406
 msgid "Small"
 msgstr "[Small]"
 
-#: src/pages/settings/search.rs:352 ui/lyrics_menu.slint:351
-#: src/pages/settings/search.rs:352 ui/lyrics_menu.slint:351
+#: src/pages/settings/search.rs:352 ui/lyrics_menu.slint:406
+#: src/pages/settings/search.rs:352 ui/lyrics_menu.slint:406
 msgid "Medium"
 msgstr "[Medium]"
 
-#: src/pages/settings/search.rs:352 ui/lyrics_menu.slint:351
-#: src/pages/settings/search.rs:352 ui/lyrics_menu.slint:351
+#: src/pages/settings/search.rs:352 ui/lyrics_menu.slint:406
+#: src/pages/settings/search.rs:352 ui/lyrics_menu.slint:406
 msgid "Large"
 msgstr "[Large]"
 
@@ -1324,8 +1324,8 @@ msgctxt "search keywords"
 msgid "font, bigger, smaller, lyrics"
 msgstr "[font, bigger, smaller, lyrics]"
 
-#: src/pages/settings/search.rs:358 ui/lyrics_menu.slint:442
-#: src/pages/settings/search.rs:358 ui/lyrics_menu.slint:442
+#: src/pages/settings/search.rs:358 ui/lyrics_menu.slint:500
+#: src/pages/settings/search.rs:358 ui/lyrics_menu.slint:500
 msgid "Lyrics glow and depth"
 msgstr "[Lyrics glow and depth]"
 
@@ -1952,9 +1952,9 @@ msgid "Sound"
 msgstr "[Sound]"
 
 #: src/pages/settings/search.rs:801 ui/bottom_bar.slint:462
-#: src/pages/settings/search.rs:801 ui/bottom_bar.slint:462 ui/mini_player.slint:148 ui/mini_player.slint:155
-#: src/pages/settings/search.rs:801 ui/bottom_bar.slint:462 ui/mini_player.slint:148 ui/mini_player.slint:155 ui/pages/now_playing.slint:414
-#: src/pages/settings/search.rs:801 ui/bottom_bar.slint:462 ui/mini_player.slint:148 ui/mini_player.slint:155 ui/pages/now_playing.slint:414 ui/pages/settings/lyrics.slint:12
+#: src/pages/settings/search.rs:801 ui/bottom_bar.slint:462 ui/mini_player.slint:191 ui/mini_player.slint:198
+#: src/pages/settings/search.rs:801 ui/bottom_bar.slint:462 ui/mini_player.slint:191 ui/mini_player.slint:198 ui/pages/now_playing.slint:414
+#: src/pages/settings/search.rs:801 ui/bottom_bar.slint:462 ui/mini_player.slint:191 ui/mini_player.slint:198 ui/pages/now_playing.slint:414 ui/pages/settings/lyrics.slint:12
 msgid "Lyrics"
 msgstr "[Lyrics]"
 
@@ -3533,7 +3533,7 @@ msgstr "[Pin]"
 msgid "Copy link"
 msgstr "[Copy link]"
 
-#: ui/app.slint:1131
+#: ui/app.slint:1137
 msgid "Close Up next"
 msgstr "[Close Up next]"
 
@@ -3562,7 +3562,7 @@ msgstr "[Hides the lyrics, back to the cover]"
 msgid "Shows the lyrics on Now playing"
 msgstr "[Shows the lyrics on Now playing]"
 
-#: ui/bottom_bar.slint:476 ui/mini_player.slint:525
+#: ui/bottom_bar.slint:476 ui/mini_player.slint:572
 msgid "Hide lyrics"
 msgstr "[Hide lyrics]"
 
@@ -3708,7 +3708,7 @@ msgstr "[Larger]"
 msgid "Lock: let clicks through"
 msgstr "[Lock: let clicks through]"
 
-#: ui/desktop_lyrics.slint:322 ui/mini_player.slint:540
+#: ui/desktop_lyrics.slint:322 ui/mini_player.slint:587
 msgid "Open featherplay"
 msgstr "[Open featherplay]"
 
@@ -3776,195 +3776,228 @@ msgstr "[Add my key]"
 msgid "Use ListenBrainz"
 msgstr "[Use ListenBrainz]"
 
-#: ui/lyrics_menu.slint:312 ui/lyrics_menu.slint:872 ui/lyrics_menu.slint:901
+#: ui/lyrics_menu.slint:367 ui/lyrics_menu.slint:1087
+#: ui/lyrics_menu.slint:367 ui/lyrics_menu.slint:1087
 msgid "Lyrics menu"
 msgstr "[Lyrics menu]"
 
-#: ui/lyrics_menu.slint:368
+#: ui/lyrics_menu.slint:423
 msgid "Timing"
 msgstr "[Timing]"
 
-#: ui/lyrics_menu.slint:371
+#: ui/lyrics_menu.slint:426
 msgid "Lines early or late? Move them."
 msgstr "[Lines early or late? Move them.]"
 
-#: ui/lyrics_menu.slint:380
+#: ui/lyrics_menu.slint:435
 msgid "For this song ·"
 msgstr "[For this song ·]"
 
-#: ui/lyrics_menu.slint:386 ui/lyrics_menu.slint:917
-#: ui/lyrics_menu.slint:386 ui/lyrics_menu.slint:917 ui/pages/settings/quick_key.slint:257
+#: ui/lyrics_menu.slint:441 ui/lyrics_menu.slint:1132
+#: ui/lyrics_menu.slint:441 ui/lyrics_menu.slint:1132 ui/pages/settings/quick_key.slint:257
 msgid "Reset"
 msgstr "[Reset]"
 
-#: ui/lyrics_menu.slint:398
+#: ui/lyrics_menu.slint:453
 msgid "Lines half a second sooner"
 msgstr "[Lines half a second sooner]"
 
-#: ui/lyrics_menu.slint:411
+#: ui/lyrics_menu.slint:466
 msgid "Lines half a second later"
 msgstr "[Lines half a second later]"
 
-#: ui/lyrics_menu.slint:422 ui/pages/now_playing.slint:1444
+#: ui/lyrics_menu.slint:478 ui/lyrics_menu.slint:706
 msgid "Exit immersive mode"
 msgstr "[Exit immersive mode]"
 
-#: ui/lyrics_menu.slint:422 ui/pages/now_playing.slint:1444
+#: ui/lyrics_menu.slint:478 ui/pages/now_playing.slint:1470
 msgid "Immersive mode"
 msgstr "[Immersive mode]"
 
-#: ui/lyrics_menu.slint:423
-msgid "Full screen, just the song and lyrics"
-msgstr "[Full screen, just the song and lyrics]"
+#: ui/lyrics_menu.slint:480
+msgid "Karaoke: one line at a time, no cover"
+msgstr "[Karaoke: one line at a time, no cover]"
 
-#: ui/lyrics_menu.slint:432
+#: ui/lyrics_menu.slint:481
+msgid "Regular Fullscreen: the cover and all the lines"
+msgstr "[Regular Fullscreen: the cover and all the lines]"
+
+#: ui/lyrics_menu.slint:490
 msgid "Each word lights up as it's sung"
 msgstr "[Each word lights up as it's sung]"
 
-#: ui/lyrics_menu.slint:443
+#: ui/lyrics_menu.slint:501
 msgid "Soft glow on sung words and blurred background lines"
 msgstr "[Soft glow on sung words and blurred background lines]"
 
-#: ui/lyrics_menu.slint:454
+#: ui/lyrics_menu.slint:512
 msgid "The line being sung, over other apps"
 msgstr "[The line being sung, over other apps]"
 
-#: ui/lyrics_menu.slint:479 ui/pages/lyrics.slint:1145
-#: ui/lyrics_menu.slint:479 ui/pages/lyrics.slint:1145
+#: ui/lyrics_menu.slint:537 ui/pages/lyrics.slint:1231
+#: ui/lyrics_menu.slint:537 ui/pages/lyrics.slint:1231
 msgid "Choose other lyrics…"
 msgstr "[Choose other lyrics…]"
 
-#: ui/lyrics_menu.slint:480
+#: ui/lyrics_menu.slint:538
 msgid "If these are for another song"
 msgstr "[If these are for another song]"
 
-#: ui/lyrics_menu.slint:549 ui/lyrics_menu.slint:632
+#: ui/lyrics_menu.slint:638
+msgid "Immersive mode menu"
+msgstr "[Immersive mode menu]"
+
+#: ui/lyrics_menu.slint:681
+msgid "Regular Fullscreen"
+msgstr "[Regular Fullscreen]"
+
+#: ui/lyrics_menu.slint:682
+msgid "The cover, and all the lines"
+msgstr "[The cover, and all the lines]"
+
+#: ui/lyrics_menu.slint:691
+msgid "Karaoke"
+msgstr "[Karaoke]"
+
+#: ui/lyrics_menu.slint:693
+msgid "One line at a time, centred, no cover"
+msgstr "[One line at a time, centred, no cover]"
+
+#: ui/lyrics_menu.slint:694
+msgid "Needs synced lyrics"
+msgstr "[Needs synced lyrics]"
+
+#: ui/lyrics_menu.slint:707
+msgid "Back to the window"
+msgstr "[Back to the window]"
+
+#: ui/lyrics_menu.slint:764 ui/lyrics_menu.slint:847
 msgid "In use"
 msgstr "[In use]"
 
-#: ui/lyrics_menu.slint:600
+#: ui/lyrics_menu.slint:815
 msgid "Synced"
 msgstr "[Synced]"
 
-#: ui/lyrics_menu.slint:600
+#: ui/lyrics_menu.slint:815
 msgid "Plain"
 msgstr "[Plain]"
 
-#: ui/lyrics_menu.slint:680
+#: ui/lyrics_menu.slint:895
 msgid "Search LRCLIB"
 msgstr "[Search LRCLIB]"
 
-#: ui/lyrics_menu.slint:736 ui/lyrics_menu.slint:753
+#: ui/lyrics_menu.slint:951 ui/lyrics_menu.slint:968
 msgid "Choose other lyrics"
 msgstr "[Choose other lyrics]"
 
-#: ui/lyrics_menu.slint:758
+#: ui/lyrics_menu.slint:973
 msgid ""
 "Matches from LRCLIB. This song is {} long. What you pick is kept for this "
 "song."
 msgstr "[Matches from LRCLIB. This song is {} long. What you pick is kept for this song.]"
 
-#: ui/lyrics_menu.slint:759
+#: ui/lyrics_menu.slint:974
 msgid "Matches from LRCLIB. What you pick is kept for this song."
 msgstr "[Matches from LRCLIB. What you pick is kept for this song.]"
 
-#: ui/lyrics_menu.slint:820
+#: ui/lyrics_menu.slint:1035
 msgid "LRCLIB isn't answering. Try again later."
 msgstr "[LRCLIB isn't answering. Try again later.]"
 
-#: ui/lyrics_menu.slint:820
+#: ui/lyrics_menu.slint:1035
 msgid "No matches on LRCLIB. Try other words."
 msgstr "[No matches on LRCLIB. Try other words.]"
 
-#: ui/lyrics_menu.slint:832
+#: ui/lyrics_menu.slint:1047
 msgid "Back to the automatic match"
 msgstr "[Back to the automatic match]"
 
-#: ui/lyrics_menu.slint:832
+#: ui/lyrics_menu.slint:1047
 msgid "None of these: no lyrics for this song"
 msgstr "[None of these: no lyrics for this song]"
 
-#: ui/lyrics_menu.slint:845 ui/mini_player.slint:568 ui/top_bar.slint:1000
+#: ui/lyrics_menu.slint:1060 ui/mini_player.slint:615 ui/top_bar.slint:1000
 msgid "Close"
 msgstr "[Close]"
 
-#: ui/lyrics_menu.slint:902
+#: ui/lyrics_menu.slint:1117
 msgid "· Text size, timing, other lyrics"
 msgstr "[· Text size, timing, other lyrics]"
 
-#: ui/lyrics_menu.slint:915
+#: ui/lyrics_menu.slint:1130
 msgid "Reset lyrics settings?"
 msgstr "[Reset lyrics settings?]"
 
-#: ui/lyrics_menu.slint:916
+#: ui/lyrics_menu.slint:1131
 msgid ""
 "Text size, the desktop lyrics' size and place, and the timing and lyrics you "
 "chose for songs go back to how they were."
 msgstr "[Text size, the desktop lyrics' size and place, and the timing and lyrics you chose for songs go back to how they were.]"
 
-#: ui/mini_player.slint:150 ui/pages/lyrics.slint:181
+#: ui/mini_player.slint:193 ui/pages/lyrics.slint:181
 msgid "Synced unavailable"
 msgstr "[Synced unavailable]"
 
-#: ui/mini_player.slint:151 ui/pages/lyrics.slint:181
+#: ui/mini_player.slint:194 ui/pages/lyrics.slint:181
 msgid "Not synced"
 msgstr "[Not synced]"
 
-#: ui/mini_player.slint:152 ui/pages/lyrics.slint:675
-#: ui/mini_player.slint:152 ui/pages/lyrics.slint:675
+#: ui/mini_player.slint:195 ui/pages/lyrics.slint:714
+#: ui/mini_player.slint:195 ui/pages/lyrics.slint:714
 msgid "Instrumental"
 msgstr "[Instrumental]"
 
-#: ui/mini_player.slint:153 ui/pages/lyrics.slint:182
+#: ui/mini_player.slint:196 ui/pages/lyrics.slint:182
 msgid "Timed by line"
 msgstr "[Timed by line]"
 
-#: ui/mini_player.slint:154
+#: ui/mini_player.slint:197
 msgid "Synced lyrics"
 msgstr "[Synced lyrics]"
 
-#: ui/mini_player.slint:157
+#: ui/mini_player.slint:200
 msgid "featherplay mini player"
 msgstr "[featherplay mini player]"
 
-#: ui/mini_player.slint:310
+#: ui/mini_player.slint:333
 msgid "Scroll to read"
 msgstr "[Scroll to read]"
 
-#: ui/mini_player.slint:318
+#: ui/mini_player.slint:341
 msgid "Open in featherplay"
 msgstr "[Open in featherplay]"
 
-#: ui/mini_player.slint:369
+#: ui/mini_player.slint:392
 msgid "Collapse to compact"
 msgstr "[Collapse to compact]"
 
-#: ui/mini_player.slint:444 ui/not_for_me.slint:33 ui/pages/content.slint:396
-#: ui/mini_player.slint:444 ui/not_for_me.slint:33 ui/pages/content.slint:396 ui/parts/rows.slint:229 ui/song_menu.slint:309
+#: ui/mini_player.slint:496 ui/not_for_me.slint:33 ui/pages/content.slint:396
+#: ui/mini_player.slint:496 ui/not_for_me.slint:33 ui/pages/content.slint:396 ui/parts/rows.slint:229 ui/song_menu.slint:309
 msgid "Remove like"
 msgstr "[Remove like]"
 
-#: ui/mini_player.slint:497 ui/not_for_me.slint:77
+#: ui/mini_player.slint:549 ui/not_for_me.slint:77
 msgid "Remove dislike"
 msgstr "[Remove dislike]"
 
-#: ui/mini_player.slint:498 ui/not_for_me.slint:78
+#: ui/mini_player.slint:550 ui/not_for_me.slint:78
 msgid "Tells YouTube Music you no longer dislike the song"
 msgstr "[Tells YouTube Music you no longer dislike the song]"
 
-#: ui/mini_player.slint:498 ui/not_for_me.slint:78
+#: ui/mini_player.slint:550 ui/not_for_me.slint:78
 msgid "Skips the song and tells YouTube Music you dislike it"
 msgstr "[Skips the song and tells YouTube Music you dislike it]"
 
-#: ui/mini_player.slint:526
+#: ui/mini_player.slint:573
 msgid "Shows synced lyrics inside the mini player"
 msgstr "[Shows synced lyrics inside the mini player]"
 
-#: ui/mini_player.slint:553
+#: ui/mini_player.slint:600
 msgid "Keep on top"
 msgstr "[Keep on top]"
 
-#: ui/mini_player.slint:554
+#: ui/mini_player.slint:601
 msgid "Keeps the mini player open and above other windows"
 msgstr "[Keeps the mini player open and above other windows]"
 
@@ -4102,8 +4135,8 @@ msgid "Radio"
 msgstr "[Radio]"
 
 #: ui/pages/artist.slint:200 ui/pages/content.slint:407
-#: ui/pages/artist.slint:200 ui/pages/content.slint:407 ui/pages/now_playing.slint:1284
-#: ui/pages/artist.slint:200 ui/pages/content.slint:407 ui/pages/now_playing.slint:1284 ui/parts/rows.slint:89 ui/parts/rows.slint:242
+#: ui/pages/artist.slint:200 ui/pages/content.slint:407 ui/pages/now_playing.slint:1306
+#: ui/pages/artist.slint:200 ui/pages/content.slint:407 ui/pages/now_playing.slint:1306 ui/parts/rows.slint:89 ui/parts/rows.slint:242
 msgid "More"
 msgstr "[More]"
 
@@ -4515,19 +4548,19 @@ msgstr "[Searched LRCLIB and YouTube Music.]"
 msgid "Searched YouTube Music. LRCLIB is off in Settings."
 msgstr "[Searched YouTube Music. LRCLIB is off in Settings.]"
 
-#: ui/pages/lyrics.slint:636
+#: ui/pages/lyrics.slint:674
 msgid "Plays from this line"
 msgstr "[Plays from this line]"
 
-#: ui/pages/lyrics.slint:1150 ui/pages/lyrics.slint:1167
+#: ui/pages/lyrics.slint:1236 ui/pages/lyrics.slint:1253
 msgid "Use the automatic match"
 msgstr "[Use the automatic match]"
 
-#: ui/pages/lyrics.slint:1177
+#: ui/pages/lyrics.slint:1263
 msgid "Search LRCLIB yourself"
 msgstr "[Search LRCLIB yourself]"
 
-#: ui/pages/lyrics.slint:1644 ui/pages/lyrics.slint:1664
+#: ui/pages/lyrics.slint:1765 ui/pages/lyrics.slint:1785
 msgid "Next: {}"
 msgstr "[Next: {}]"
 
@@ -4551,32 +4584,40 @@ msgstr "[Playing from {}]"
 msgid "Playing from"
 msgstr "[Playing from]"
 
-#: ui/pages/now_playing.slint:1100 ui/shortcuts.slint:57 ui/shortcuts.slint:71
-#: ui/pages/now_playing.slint:1100 ui/shortcuts.slint:57 ui/shortcuts.slint:71 ui/top_bar.slint:869
+#: ui/pages/now_playing.slint:1118 ui/shortcuts.slint:57 ui/shortcuts.slint:71
+#: ui/pages/now_playing.slint:1118 ui/shortcuts.slint:57 ui/shortcuts.slint:71 ui/top_bar.slint:869
 msgid "Back"
 msgstr "[Back]"
 
-#: ui/pages/now_playing.slint:1426
+#: ui/pages/now_playing.slint:1450
 msgid "Translate to {}"
 msgstr "[Translate to {}]"
 
-#: ui/pages/now_playing.slint:1427
+#: ui/pages/now_playing.slint:1451
 msgid "· This song is already in {}"
 msgstr "[· This song is already in {}]"
 
-#: ui/pages/now_playing.slint:1427
+#: ui/pages/now_playing.slint:1451
 msgid "· A line in {} under each line"
 msgstr "[· A line in {} under each line]"
 
-#: ui/pages/now_playing.slint:1427
+#: ui/pages/now_playing.slint:1451
 msgid "· The lines in Latin letters"
 msgstr "[· The lines in Latin letters]"
 
-#: ui/pages/now_playing.slint:1445
-msgid "· Esc"
-msgstr "[· Esc]"
+#: ui/pages/now_playing.slint:1471
+msgid "Immersive: Karaoke"
+msgstr "[Immersive: Karaoke]"
 
-#: ui/pages/now_playing.slint:1445
+#: ui/pages/now_playing.slint:1471
+msgid "Immersive: Regular Fullscreen"
+msgstr "[Immersive: Regular Fullscreen]"
+
+#: ui/pages/now_playing.slint:1472
+msgid "· Choose a mode, or exit"
+msgstr "[· Choose a mode, or exit]"
+
+#: ui/pages/now_playing.slint:1472
 msgid "· Full screen, just the song and lyrics"
 msgstr "[· Full screen, just the song and lyrics]"
 

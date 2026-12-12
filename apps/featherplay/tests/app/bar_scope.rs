@@ -248,7 +248,7 @@ fn bars_and_line_draw_across_and_inside_the_player_bar() {
 }
 
 #[test]
-fn immersive_mode_hiding_the_bar_stops_it() {
+fn immersive_mode_keeps_the_visualizer_at_the_windows_foot() {
     let scene = Scene::new(1400, 800, true, false).expect("scene");
     search(&scene, "visualizer");
     pick(&scene, "Bars");
@@ -262,9 +262,18 @@ fn immersive_mode_hiding_the_bar_stops_it() {
     immersive.set_active(true);
     immersive.invoke_hide_controls();
     scene.settle();
-    assert!(!visualizer::runs(), "the bar is hidden, the clock runs");
-    assert!(!visualizer::analyses(), "the bar is hidden, it analyses");
+    assert!(
+        visualizer::runs(),
+        "immersive mode stopped the visualizer kept at the window's foot"
+    );
+    assert!(
+        visualizer::analyses(),
+        "immersive mode stopped the visualizer's analysis"
+    );
     immersive.invoke_reveal();
     scene.settle();
-    assert!(visualizer::runs(), "the bar is back, the clock doesn't run");
+    assert!(
+        visualizer::runs(),
+        "the controls are back, the clock doesn't run"
+    );
 }

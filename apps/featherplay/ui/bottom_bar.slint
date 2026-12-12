@@ -893,6 +893,8 @@ export component BottomBar inherits Rectangle {
     // The window's size: the page Now playing's field is drawn for (`BarField`).
     in property <length> page-w;
     in property <length> page-h;
+    // Immersive mode is on: the bar's controls hide, but its visualizer stays at the foot.
+    in property <bool> immersive: false;
     // Up or Down from the window's keys: the volume one step up or down.
     public function step-volume(up: bool) {
         volume.step(up);
@@ -949,8 +951,8 @@ export component BottomBar inherits Rectangle {
         BarScope.room = root.floor;
     }
     changed show-order => { Frame.order-in-sheet = !self.show-order; }
-    // The visualizer's room: the bar shows (immersive mode hides it).
-    property <bool> floor: root.visible;
+    // The visualizer's room: the bar shows, or immersive mode keeps it at the window's foot.
+    property <bool> floor: root.visible || (root.immersive && SettingsData.bar-visualizer != 0);
     changed floor => {
         BarScope.room = self.floor;
         BarScope.room-changed();
@@ -1144,6 +1146,7 @@ export component BottomBar inherits Rectangle {
         height: root.height;
         radius: root.border-radius;
         mark: Theme.accent;
+        take-span: root.visible;
     }
 
     // The wheel over the bar sets the volume, as over the slider, wherever nothing in the bar

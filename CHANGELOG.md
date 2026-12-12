@@ -6,6 +6,17 @@ Notable changes to featherplay, newest first. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Karaoke mode, and a menu of immersive modes**: the full-screen button in the lyrics header
+  now opens a menu with **Regular Fullscreen** (as before: the cover and every line) and
+  **Karaoke** (one synced line at a time, centred on the stage without the cover, its
+  translation or romanization under it, word timing, glow and instrumental breaks kept).
+  Switching modes stays in full screen, Up/Down/Home/End/Enter work in the menu, Escape closes
+  it before leaving immersive mode, and the ⋯ menu's row follows the same mode. Karaoke is
+  offered only for synced lyrics; a song that loses them falls back to Regular Fullscreen
+  without leaving full screen.
+
 ## [0.10.1] - 2026-12-11
 
 ### Changed
