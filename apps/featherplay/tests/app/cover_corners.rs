@@ -42,7 +42,10 @@ fn a_song_rows_art_leaves_its_rounded_corners_to_the_row() {
     let near = |a: slint::Rgba8Pixel, b: slint::Rgba8Pixel| {
         a.r.abs_diff(b.r) <= 12 && a.g.abs_diff(b.g) <= 12 && a.b.abs_diff(b.b) <= 12
     };
-    assert!(!near(art, row), "the art {art:?} can't be told from the row {row:?}");
+    assert!(
+        !near(art, row),
+        "the art {art:?} can't be told from the row {row:?}"
+    );
     for (x, y) in [(left, top), (right, top), (left, bottom), (right, bottom)] {
         let corner = at(x, y);
         assert!(
