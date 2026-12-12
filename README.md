@@ -113,8 +113,9 @@ The Linux build's figures, measured in WSL, are in
 - Make playlists, rename and delete them, and drag their songs into a new order. An artist's
   page has their singles and EPs, videos, the albums they're featured on and similar artists,
   and Show all opens their whole discography.
-- Search (`Ctrl+K`) filters by songs, albums, artists and playlists, and opens any YouTube or
-  YouTube Music link you paste. Quick search, once you turn it on, opens a small search box
+- Search (`Ctrl+K`) filters by songs, videos (with uploads that aren't catalogue songs, such
+  as many game soundtracks), albums, artists and playlists, and opens any YouTube or YouTube
+  Music link you paste. Quick search, once you turn it on, opens a small search box
   over whatever app you're in (`Ctrl+Alt+K` unless you pick another).
 
 <p align="center"><img width="300" src=".github/readme/feature-search.png" alt="Search results for creative commons: the Songs, Albums, Artists and Playlists filters over six songs with their covers"></p>

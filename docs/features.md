@@ -21,8 +21,9 @@ Every feature, with its keys and where its setting is. The
 - On playlists of your own, reorder songs by dragging them (click, `Ctrl`+click, `Shift`+click
   or `Ctrl+A` to move several together) or with `Alt+Up` and `Alt+Down` (`Alt+Home` and
   `Alt+End` to the top or end).
-- Search (`Ctrl+K`) filters by songs, albums, artists and playlists, and opens any YouTube or
-  YouTube Music link you paste.
+- Search (`Ctrl+K`) filters by songs, videos (with uploads that aren't catalogue songs, such
+  as many game soundtracks; they play as songs), albums, artists and playlists, and opens any
+  YouTube or YouTube Music link you paste.
 - Quick search from anywhere (off until you turn it on in Settings > Window): a shortcut,
   `Ctrl+Alt+K` unless you pick another, opens a small search box over whatever app you're
   in. `Enter` plays what you pick, `Shift+Enter` plays it next, `Ctrl+Enter` opens it in

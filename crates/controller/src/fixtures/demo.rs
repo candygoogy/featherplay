@@ -387,7 +387,7 @@ impl Demo {
     pub fn search(&self, filter: SearchFilter) -> SearchResults {
         let mut out = SearchResults::default();
         match filter {
-            SearchFilter::Songs => out.songs = self.radio(),
+            SearchFilter::Songs | SearchFilter::Videos => out.songs = self.radio(),
             SearchFilter::Albums => out.albums = self.library_albums(),
             SearchFilter::Artists => out.artists = self.library_artists(),
             SearchFilter::Playlists => out.playlists = self.library_playlists(),

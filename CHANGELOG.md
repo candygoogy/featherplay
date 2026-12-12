@@ -6,6 +6,12 @@ Notable changes to featherplay, newest first. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **A Videos filter in Search**, right after Songs: YouTube Music's own Videos results, which
+  include uploads that aren't catalogue songs (many game soundtracks exist only as those).
+  They show in the same song list, and play, like and open their menu as songs do.
+
 ## [0.10.1] - 2026-12-11
 
 ### Changed

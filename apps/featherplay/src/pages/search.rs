@@ -17,8 +17,10 @@ use crate::sidebar;
 use crate::ui::{PageKind, SearchData};
 use crate::ui_bridge::{album_card, artist_card, model, playlist_card};
 
-const FILTERS: [SearchFilter; 4] = [
+/// YouTube Music's order. Songs and Videos show as a song list, the rest as cards.
+const FILTERS: [SearchFilter; 5] = [
     SearchFilter::Songs,
+    SearchFilter::Videos,
     SearchFilter::Albums,
     SearchFilter::Artists,
     SearchFilter::Playlists,
@@ -29,7 +31,7 @@ struct State {
     query: String,
     filter: usize,
     /// Shared with `fill`, so showing them again copies nothing.
-    results: [Option<Rc<SearchResults>>; 4],
+    results: [Option<Rc<SearchResults>>; FILTERS.len()],
     songs: Option<TrackList>,
 }
 
@@ -192,7 +194,7 @@ fn fill(ctx: &Rc<Ctx>, filter: usize, r: &SearchResults) {
             .chain(r.playlists.iter().map(sidebar::playlist_entry)),
     );
     let cards: Vec<_> = match FILTERS[filter] {
-        SearchFilter::Songs => {
+        SearchFilter::Songs | SearchFilter::Videos => {
             let (mut list, model) = TrackList::new(r.songs.clone(), ctx);
             list.fill_covers(&ctx.covers);
             data.set_songs(model);

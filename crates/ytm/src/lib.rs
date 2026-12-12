@@ -19,12 +19,15 @@ pub use convert::PlaylistRest;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SearchFilter {
     Songs,
+    /// Videos, uploads that aren't catalog songs among them; read into `songs`.
+    Videos,
     Albums,
     Artists,
     Playlists,
 }
 
-/// Only the list matching the requested `SearchFilter` is filled.
+/// Only the list matching the requested `SearchFilter` is filled: `songs` for Songs and
+/// Videos alike.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct SearchResults {
     pub songs: Vec<Track>,

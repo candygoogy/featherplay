@@ -42,7 +42,7 @@ use ytmapi_rs::common::{
 };
 use ytmapi_rs::query::playlist::{DuplicateHandlingMode, PrivacyStatus};
 use ytmapi_rs::query::search::{
-    AlbumsFilter, ArtistsFilter, FilteredSearch, PlaylistsFilter, SongsFilter,
+    AlbumsFilter, ArtistsFilter, FilteredSearch, PlaylistsFilter, SongsFilter, VideosFilter,
 };
 use ytmapi_rs::query::{
     AddPlaylistItemsQuery, CreatePlaylistQuery, DeletePlaylistQuery, EditPlaylistQuery,
@@ -379,6 +379,10 @@ impl YtMusic {
                 let query: SearchQuery<FilteredSearch<SongsFilter>> = q.into();
                 out.songs = convert::search_songs(&self.raw(&query).await?)?;
             }
+            SearchFilter::Videos => {
+                let query: SearchQuery<FilteredSearch<VideosFilter>> = q.into();
+                out.songs = convert::search_videos(&self.raw(&query).await?)?;
+            }
             SearchFilter::Albums => {
                 let query: SearchQuery<FilteredSearch<AlbumsFilter>> = q.into();
                 out.albums = convert::search_albums(&self.raw(&query).await?)?;
@@ -401,6 +405,10 @@ impl YtMusic {
         match f {
             SearchFilter::Songs => {
                 let query: SearchQuery<FilteredSearch<SongsFilter>> = q.into();
+                self.raw(&query).await
+            }
+            SearchFilter::Videos => {
+                let query: SearchQuery<FilteredSearch<VideosFilter>> = q.into();
                 self.raw(&query).await
             }
             SearchFilter::Albums => {

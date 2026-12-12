@@ -62,6 +62,29 @@ pub fn search_songs(raw: &str) -> Result<Vec<Track>, ApiError> {
     ))
 }
 
+/// The Videos filter's rows, read from the raw JSON as `search_song_row` reads a song row:
+/// ytmapi-rs 0.3.3 reads a video's byline by position, which a second artist shifts. Each
+/// track keeps its own type: an upload that isn't a catalog song is a `UserVideo`.
+pub fn search_videos(raw: &str) -> Result<Vec<Track>, ApiError> {
+    let v = json(raw)?;
+    check_error(&v)?;
+    if no_results(&v) {
+        return Ok(Vec::new());
+    }
+    Ok(shelf_rows(&v).filter_map(search_song_row).collect())
+}
+
+/// The rows of a filtered search page's result shelves.
+fn shelf_rows(v: &Value) -> impl Iterator<Item = &Value> {
+    v.pointer("/contents/tabbedSearchResultsRenderer/tabs/0/tabRenderer/content/sectionListRenderer/contents")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|s| s.pointer("/musicShelfRenderer/contents"))
+        .filter_map(Value::as_array)
+        .flatten()
+}
+
 /// Parses a filtered search page once and reads what ytmapi-rs drops (`Extra`); `None` when
 /// the search found nothing (`no_results`).
 fn results_extra(raw: &str) -> Result<Option<(Value, Extra)>, ApiError> {

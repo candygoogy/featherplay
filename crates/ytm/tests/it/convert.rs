@@ -45,6 +45,35 @@ fn search_song_has_atv_and_duration() {
     assert!(song.thumbnail.is_some());
 }
 
+/// The Videos filter ("undertale ost", trimmed to 7 rows) lists uploads that aren't catalog
+/// songs; each keeps its own type, and the byline gives the channel and the length.
+#[test]
+fn search_videos_keep_their_type() {
+    let videos = convert::search_videos(&fixture("search_videos")).expect("parse");
+    let ids: Vec<&str> = videos.iter().map(|t| t.id.0.as_str()).collect();
+    assert_eq!(
+        ids,
+        [
+            "5p_RO6hPrho",
+            "lNQ0pQpNfLs",
+            "GKiz8SvAqsY",
+            "Lt7pB78SGbY",
+            "KtC-pl9P3kE",
+            "Y2Ow3eqFbLg",
+            "ma96pZTHJBE",
+        ]
+    );
+    let upload = &videos[1];
+    assert_eq!(upload.video_type, VideoType::UserVideo);
+    assert_eq!(upload.artists[0].name, "Taspell");
+    assert_eq!(upload.duration, Some(Duration::from_secs(8 * 60 + 11)));
+    assert_eq!(upload.album, None);
+    assert!(upload.thumbnail.is_some());
+    assert_eq!(videos[0].video_type, VideoType::MusicVideo);
+    // An hour-long upload: 1:09:18.
+    assert_eq!(videos[6].duration, Some(Duration::from_secs(4158)));
+}
+
 /// An artist page is known by its own id, the one songs link to, not by the channel its
 /// header's subscribe button names (here another id).
 #[test]

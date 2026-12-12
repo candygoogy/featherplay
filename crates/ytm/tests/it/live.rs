@@ -430,9 +430,9 @@ async fn live_record_timed_lyrics() {
 
 /// The search the v0.1.0 release failed on ("exciting" in Songs: one row it couldn't read
 /// failed the whole page), or `FEATHERPLAY_SEARCH`, raw, into `FEATHERPLAY_RECORD_DIR`.
-/// `FEATHERPLAY_SEARCH_FILTER` picks `albums`, `artists` or `playlists` instead of songs. With
-/// `FEATHERPLAY_IDENTITY` (a `key()`), as that identity, only if the cookie's account switcher
-/// lists it. One read, two with an identity. Prints sizes only. Scrub it before committing.
+/// `FEATHERPLAY_SEARCH_FILTER` picks `videos`, `albums`, `artists` or `playlists` instead of
+/// songs. With `FEATHERPLAY_IDENTITY` (a `key()`), as that identity, only if the cookie's
+/// account switcher lists it. One read, two with an identity. Prints sizes only. Scrub it before committing.
 #[tokio::test]
 #[ignore = "live: needs FEATHERPLAY_COOKIES_FILE; records into FEATHERPLAY_RECORD_DIR, skips without it"]
 async fn live_record_search() {
@@ -443,6 +443,7 @@ async fn live_record_search() {
     let filter = std::env::var("FEATHERPLAY_SEARCH_FILTER").unwrap_or_else(|_| "songs".into());
     let f = match filter.as_str() {
         "songs" => SearchFilter::Songs,
+        "videos" => SearchFilter::Videos,
         "albums" => SearchFilter::Albums,
         "artists" => SearchFilter::Artists,
         "playlists" => SearchFilter::Playlists,
