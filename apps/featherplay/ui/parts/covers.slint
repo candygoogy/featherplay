@@ -20,12 +20,17 @@ import { Icon } from "text.slint";
 // (`CoverArtBody`) or through a constant cached layer (`CoverArtCached`) in mutually exclusive
 // `if` branches inside `Cover` so `cache-rendering-hint` is never toggled dynamically on the
 // same item tree (which would leave child dirty trackers uncleared in Slint's PartialRenderer).
+// The radius comes in as `radius`, bound here: Slint gives `clip` the corners only of a
+// `border-radius` bound in the component itself, so one set on the instance left the art's
+// corners square, poking out from under a rounded veil.
 component CoverArtBody inherits Rectangle {
     in property <image> source;
     in property <image> under;
     in property <bool> crossfade;
     in property <bool> settled;
     in property <float> top-opacity;
+    in property <length> radius;
+    border-radius: root.radius;
     clip: true;
     // Under the new art only while that fades in. Left there after, it was drawn in every
     // frame the cover repaints, hidden by the art over it, and resampled when the two were
@@ -163,7 +168,7 @@ export component Cover inherits Rectangle {
     if root.want-layer: CoverArtCached {
         width: parent.width;
         height: parent.height;
-        border-radius: parent.border-radius;
+        radius: parent.border-radius;
         opacity: root.art-opacity;
         source: root.source;
         under: root.under;
@@ -174,7 +179,7 @@ export component Cover inherits Rectangle {
     if !root.want-layer && (root.source.width > 0 || (root.crossfade && root.under.width > 0)): CoverArtBody {
         width: parent.width;
         height: parent.height;
-        border-radius: parent.border-radius;
+        radius: parent.border-radius;
         opacity: root.art-opacity;
         source: root.source;
         under: root.under;
