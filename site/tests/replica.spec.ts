@@ -53,12 +53,15 @@ test("Home's first row: the card beside the Shortcuts, no label on its art, and 
   await wake(page);
 
   const r = replica(page);
-  await r.getByRole("button", { name: "Back", exact: true }).click();
-  // One row: the tiles start right of the card, on its top (once the page has risen in).
-  const row = async () => {
-    const [card, tiles] = [(await r.locator(".band").boundingBox())!, (await r.locator(".shortcuts").boundingBox())!];
-    return tiles.x > card.x + card.width && Math.abs(tiles.y - card.y) < 1;
-  };
+  // Both buttons are in view. Scrolling on a click retry can fold the demo away.
+  await r.getByRole("button", { name: "Back", exact: true }).click({ scroll: "none" });
+  // The card and tiles rise together. Measure them in the same frame.
+  const row = () =>
+    r.locator(".home-top").evaluate((el) => {
+      const card = el.querySelector(".band")!.getBoundingClientRect();
+      const tiles = el.querySelector(".shortcuts")!.getBoundingClientRect();
+      return tiles.left > card.right && Math.abs(tiles.top - card.top) < 1;
+    });
   await expect.poll(row).toBe(true);
   // No "Playing" or "Paused" on the art (the app dropped it in 0.6.1): paused shows through Resume.
   await expect(r.locator(".band-art")).toHaveText("");
@@ -72,7 +75,8 @@ test("Home's first row: the card beside the Shortcuts, no label on its art, and 
   // Its square is a pile of the first hidden ones' covers, three at most.
   await expect(r.locator(".sc-pile img:visible")).toHaveCount(Math.min(3, all - shown));
   // Playing: Resume steps aside.
-  await r.locator(".band-resume").click();
+  await r.locator(".band-resume").click({ scroll: "none" });
+  await expect(r).toHaveAttribute("data-playing", "true");
   await expect(r.locator(".band-resume")).toBeHidden();
 });
 
