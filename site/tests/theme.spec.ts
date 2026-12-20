@@ -169,128 +169,105 @@ test("a stored choice ignores the system", async ({ page }) => {
 // on its own clock.
 const rgb = (s: string) => (s.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
 const between = (s: string) => {
+  expect(rgb(s)).toHaveLength(3);
   for (const c of rgb(s)) {
     expect(c).toBeGreaterThan(40);
     expect(c).toBeLessThan(230);
   }
 };
 
-/** The switch eases only where frames keep up: where they run long, theme.ts ends it at once
- *  and remembers that for the visit (sessionStorage). Then there's no easing to measure, so a
- *  test of the easing calls this after its switch. On CI (a shared runner drawing in
- *  software, where the first frame of a switch can take over 50 ms) the test is skipped and
- *  says why; elsewhere it fails, as a fast machine should always ease. */
-async function needsEasing(page: import("@playwright/test").Page) {
-  const flag = await page.evaluate(() => sessionStorage.getItem("fp-theme-instant"));
-  if (flag !== "1") return;
-  const why = "this machine's frames ran long, so the switch ended at once by design (theme.ts)";
-  test.skip(!!process.env.CI, `${why}: no easing to measure here`);
-  expect(flag, why).toBeNull();
-}
-
-/** Clicks `selector` in the page and reports what moved over the next frames. */
-async function switchAndWatch(page: import("@playwright/test").Page, selector: string) {
-  return page.evaluate(async (selector) => {
+/** Read the real transitions before the first paint. A late frame can jump straight from
+ *  the start to the end of the switch, even when theme.ts never takes its slow-device path.
+ *  Seek to the middle in the same task, then let the transitions play from the start. */
+async function switchAndWatch(page: import("@playwright/test").Page, trigger: "toggle" | "system" = "toggle") {
+  await expect(page.locator("html")).not.toHaveClass(/\bbooting\b/);
+  const probe = await page.evaluateHandle(() => {
     const root = document.documentElement;
+    const button = document.querySelector<HTMLElement>("[data-theme-toggle]")!;
+    const opacity = (el: Element) => Number(getComputedStyle(el).opacity);
+    const read = () => ({
+      bg: getComputedStyle(root).getPropertyValue("--bg").trim(),
+      light: Number(getComputedStyle(root).getPropertyValue("--light")),
+      system: opacity(button.querySelector(".system")!),
+      sun: opacity(button.querySelector(".sun")!),
+      moon: opacity(button.querySelector(".moon")!),
+      art: [".only-dark", ".only-light"].map((s) => opacity(document.querySelector("header [data-tray] " + s)!)),
+    });
+
+    const start = read();
     let vt = 0;
     const real = document.startViewTransition?.bind(document);
     if (real) (document as any).startViewTransition = (cb: any) => (vt++, real(cb));
-    const frame = () => new Promise((r) => requestAnimationFrame(r));
-    document.querySelector<HTMLElement>(selector)!.click();
-    const t0 = performance.now();
-    let elementColour = 0;
-    let mid = "";
-    let midLight = NaN;
-    for (let i = 0; i < 60; i++) {
-      await frame();
-      elementColour = Math.max(
-        elementColour,
-        document
-          .getAnimations()
-          .filter(
-            (a) =>
-              a instanceof CSSTransition &&
-              (a.effect as KeyframeEffect).target !== root &&
-              a.playState === "running" &&
-              // Colours (a pen's stroke-dashoffset, a note writing itself in, is not one).
-              /color|background|border|shadow|fill|stroke(?!-dash)/.test(a.transitionProperty),
-          ).length,
-      );
-      // ~160 ms in by the switch's own clock (a slow machine can start it a frame or two late).
-      const t = root.getAnimations().find((a) => a instanceof CSSTransition);
-      if (!mid && (t ? Number(t.currentTime) >= 160 : performance.now() - t0 >= 160)) {
-        mid = getComputedStyle(root).getPropertyValue("--bg").trim();
-        midLight = Number(getComputedStyle(root).getPropertyValue("--light"));
-      }
-      if (performance.now() - t0 > 450) break;
-    }
-    return {
-      vt,
-      mid,
-      midLight,
-      after: getComputedStyle(root).getPropertyValue("--bg").trim(),
-      elementColour,
-      theme: root.dataset.theme,
-    };
-  }, selector);
+
+    // Arm the listener before changing the emulated OS setting: Playwright's next call
+    // can arrive after the whole switch has finished.
+    const changed = new Promise<void>((resolve) => {
+      window.addEventListener("themechange", () => resolve(), { once: true });
+    });
+    const result = changed.then(async () => {
+      const transitions = [...root.getAnimations(), ...button.getAnimations({ subtree: true })]
+        .filter((a) => a instanceof CSSTransition && a.playState === "running");
+      for (const t of transitions) t.currentTime = 160;
+      const mid = read();
+      for (const t of transitions) t.currentTime = 0;
+
+      // Watch the live switch too. No element should trail the root colours.
+      let elementColour = 0;
+      do {
+        const colours = document.getAnimations().filter(
+          (a) =>
+            a instanceof CSSTransition &&
+            (a.effect as KeyframeEffect).target !== root &&
+            a.playState === "running" &&
+            /color|background|border|shadow|fill|stroke(?!-dash)/.test(a.transitionProperty),
+        );
+        elementColour = Math.max(elementColour, colours.length);
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      } while (transitions.some((t) => t.playState === "running"));
+      if (real) document.startViewTransition = real;
+      return { vt, start, mid, end: read(), elementColour, theme: root.dataset.theme };
+    });
+    return { result };
+  });
+  try {
+    if (trigger === "system") await page.emulateMedia({ colorScheme: "light" });
+    else await page.locator(toggle).evaluate((b: HTMLElement) => b.click());
+    return await probe.evaluate((p) => p.result);
+  } finally {
+    await probe.dispose();
+  }
 }
 
-test("the header's toggle eases the page live, there and back, with nothing on a clock of its own", async ({ page }) => {
-  await page.emulateMedia({ colorScheme: "dark" });
-  await page.goto("/");
-  await page.waitForTimeout(400);
-  const light = await switchAndWatch(page, "[data-theme-toggle]");
-  await needsEasing(page);
-  expect(light.vt).toBe(0);
-  expect(light.theme).toBe("light");
-  expect(light.elementColour).toBe(0);
-  // ~160 ms in, the ground is between #0f0f0f and #ffffff, not at either end.
-  between(light.mid);
-  expect(light.midLight).toBeGreaterThan(0.1);
-  expect(light.midLight).toBeLessThan(0.9);
-  expect(rgb(light.after)).toEqual([255, 255, 255]);
-  const dark = await switchAndWatch(page, "[data-theme-toggle]");
-  await needsEasing(page);
-  expect(dark.vt).toBe(0);
-  expect(dark.theme).toBe("dark");
-  expect(dark.elementColour).toBe(0);
-  between(dark.mid);
-});
+// A slow first switch makes the rest of that visit instant. Start a fresh visit for each
+// direction so both midpoints are always checked. The slow-device test covers the next press.
+for (const from of ["dark", "light"] as const) {
+  test(`the header's toggle eases the page from ${from} with nothing on a clock of its own`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: from });
+    await page.goto("/");
+    const r = await switchAndWatch(page);
+    expect(r.vt).toBe(0);
+    expect(r.theme).toBe(from === "dark" ? "light" : "dark");
+    expect(r.elementColour).toBe(0);
+    between(r.mid.bg);
+    expect(r.mid.light).toBeGreaterThan(0.1);
+    expect(r.mid.light).toBeLessThan(0.9);
+    expect(rgb(r.end.bg)).toEqual(from === "dark" ? [255, 255, 255] : [15, 15, 15]);
+  });
+}
 
 test("the download outline and media controls follow the theme colours", async ({ page }) => {
   await page.goto("/#download");
   for (const id of ["download", "kept"]) {
     await page.locator("#" + id).evaluate((el) => el.scrollIntoView());
     await page.waitForTimeout(600);
-    const change = await switchAndWatch(page, "[data-theme-toggle]");
+    const change = await switchAndWatch(page);
     expect(change.elementColour, id).toBe(0);
   }
 });
 
 test("the header's toggle eases the page and turns its icon over with it", async ({ page }) => {
   await page.goto("/");
-  await page.waitForTimeout(400);
-  const r = await page.evaluate(async () => {
-    const root = document.documentElement;
-    const system = document.querySelector<SVGElement>("[data-theme-toggle] .system")!;
-    const sun = document.querySelector<SVGElement>("[data-theme-toggle] .sun")!;
-    const moon = document.querySelector<SVGElement>("[data-theme-toggle] .moon")!;
-    const o = (el: Element) => Number(getComputedStyle(el).opacity);
-    let vt = 0;
-    const real = document.startViewTransition?.bind(document);
-    if (real) (document as any).startViewTransition = (cb: any) => (vt++, real(cb));
-    document.querySelector<HTMLElement>("[data-theme-toggle]")!.click();
-    // The middle of the switch by its own clock (a busy machine starts it a frame or two late).
-    for (let i = 0; i < 120; i++) {
-      await new Promise((r) => requestAnimationFrame(r));
-      const t = root.getAnimations().find((a) => a instanceof CSSTransition);
-      if (t && Number(t.currentTime) >= 150) break;
-    }
-    const mid = { bg: getComputedStyle(root).getPropertyValue("--bg").trim(), system: o(system), sun: o(sun) };
-    await new Promise((r) => setTimeout(r, 400));
-    return { vt, mid, end: { system: o(system), sun: o(sun), moon: o(moon) } };
-  });
-  await needsEasing(page);
+  const r = await switchAndWatch(page);
   expect(r.vt).toBe(0);
   between(r.mid.bg);
   // System's monitor turns away as Light's sun turns in, with the colours.
@@ -298,63 +275,33 @@ test("the header's toggle eases the page and turns its icon over with it", async
   expect(r.mid.system).toBeLessThan(0.95);
   expect(r.mid.sun).toBeGreaterThan(0.05);
   expect(r.mid.sun).toBeLessThan(0.95);
-  expect(r.end).toEqual({ system: 0, sun: 1, moon: 0 });
+  expect(r.end).toMatchObject({ system: 0, sun: 1, moon: 0 });
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
 });
 
 test("a system change eases the page too", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("/");
-  await page.waitForTimeout(400);
-  await page.emulateMedia({ colorScheme: "light" });
-  const mid = await page.evaluate(async () => {
-    // The page hears of the change on a later frame (later still on a busy machine): time
-    // the middle from when the switch starts.
-    const root = document.documentElement;
-    while (root.dataset.theme !== "light") {
-      await new Promise((r) => requestAnimationFrame(r));
-    }
-    // ...and the middle by the switch's own clock, not the wall's: a slow machine's first
-    // frames can start it late or run a timer long past it.
-    for (let i = 0; i < 120; i++) {
-      const t = root.getAnimations().find((a) => a instanceof CSSTransition);
-      if (!t || Number(t.currentTime) >= 140) break;
-      await new Promise((r) => requestAnimationFrame(r));
-    }
-    return getComputedStyle(root).getPropertyValue("--bg").trim();
-  });
-  await needsEasing(page);
-  between(mid);
+  const r = await switchAndWatch(page, "system");
+  between(r.mid.bg);
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
 });
 
 test("the art drawn per theme cross-fades with the colours, both copies in one box", async ({ page }) => {
   await page.goto("/#app");
-  await page.waitForTimeout(400);
-  const r = await page.evaluate(async () => {
-    const dark = document.querySelector<HTMLElement>("header [data-tray] .only-dark")!;
-    const light = document.querySelector<HTMLElement>("header [data-tray] .only-light")!;
-    const o = (el: Element) => Number(getComputedStyle(el).opacity);
-    const start = [o(dark), o(light)];
-    document.querySelector<HTMLElement>("[data-theme-toggle]")!.click();
-    // The middle by the switch's own clock, not a timer's (a slow machine runs those long).
-    for (let i = 0; i < 120; i++) {
-      const t = document.documentElement.getAnimations().find((a) => a instanceof CSSTransition);
-      if (!t || Number(t.currentTime) >= 160) break;
-      await new Promise((r) => requestAnimationFrame(r));
-    }
-    const mid = [o(dark), o(light)];
-    await new Promise((r) => setTimeout(r, 400));
-    const a = dark.getBoundingClientRect();
-    const b = light.getBoundingClientRect();
-    return { start, mid, end: [o(dark), o(light)], same: a.width > 0 && a.x === b.x && a.y === b.y };
+  const r = await switchAndWatch(page);
+  expect(r.start.art).toEqual([1, 0]);
+  for (const opacity of r.mid.art) {
+    expect(opacity).toBeGreaterThan(0.05);
+    expect(opacity).toBeLessThan(0.95);
+  }
+  expect(r.end.art).toEqual([0, 1]);
+  const same = await page.evaluate(() => {
+    const a = document.querySelector("header [data-tray] .only-dark")!.getBoundingClientRect();
+    const b = document.querySelector("header [data-tray] .only-light")!.getBoundingClientRect();
+    return a.width > 0 && a.x === b.x && a.y === b.y;
   });
-  await needsEasing(page);
-  expect(r.start).toEqual([1, 0]);
-  expect(r.mid[0]).toBeGreaterThan(0.05);
-  expect(r.mid[0]).toBeLessThan(0.95);
-  expect(r.end).toEqual([0, 1]);
-  expect(r.same).toBe(true);
+  expect(same).toBe(true);
 });
 
 // A frame of the switch restyles only what's on screen: the blocks out of view sit it out
@@ -457,13 +404,42 @@ test("on a slow device the switch ends at once, and the visit's later switches a
 });
 
 test("at full speed the switch eases and nothing is remembered", async ({ page }) => {
+  // Give the slow-device detector regular frame timestamps. CSS transitions still run on
+  // the browser's own timeline, so check the colours at fixed points on that timeline.
+  const start = new Date("2026-01-01T00:00:00Z");
+  await page.clock.install({ time: start });
+  await page.clock.pauseAt(new Date(start.getTime() + 60_000));
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("/");
-  await page.waitForTimeout(400);
-  const r = await switchFrames(page, "[data-theme-toggle]");
-  await needsEasing(page);
-  expect(r.between).toBeGreaterThan(5);
-  expect(r.flag).toBeNull();
+  await page.clock.runFor(400);
+  const samples = await page.evaluate(() => {
+    const root = document.documentElement;
+    const bg = () => getComputedStyle(root).getPropertyValue("--bg").trim();
+    const first = bg();
+    document.querySelector<HTMLElement>("[data-theme-toggle]")!.click();
+    const t = root.getAnimations().find((a) => a instanceof CSSTransition && a.transitionProperty === "--bg");
+    if (!t || t.playState !== "running") throw new Error("The background didn't start easing");
+    const colours = [40, 80, 120, 160, 200, 240, 280].map((ms) => {
+      t.currentTime = ms;
+      return bg();
+    });
+    t.currentTime = 0;
+    return [first, ...colours];
+  });
+  await page.clock.runFor(400);
+  const end = await page.evaluate(async () => {
+    const root = document.documentElement;
+    await Promise.all(root.getAnimations().map((a) => a.finished));
+    return {
+      bg: getComputedStyle(root).getPropertyValue("--bg").trim(),
+      flag: sessionStorage.getItem("fp-theme-instant"),
+    };
+  });
+  const values = [...samples, end.bg].map((c) => rgb(c)[0]);
+  expect(values[0]).toBe(15);
+  expect(values.at(-1)).toBe(255);
+  for (let i = 1; i < values.length; i++) expect(values[i]).toBeGreaterThan(values[i - 1]);
+  expect(end.flag).toBeNull();
 });
 
 test.describe("reduced motion", () => {
