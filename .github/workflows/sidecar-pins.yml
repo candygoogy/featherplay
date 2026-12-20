@@ -15,8 +15,8 @@ name: Sidecar pins
 # and Deno from dl.deno.land (`deno_cdn_url`, whose zips have their own `deno_cdn_sha256`).
 # yt-dlp's Linux and macOS builds have none (`ytdlp_mirror: None`): they're over the site's
 # 25 MiB a file. This checks the second sources are at the pinned releases and serve files
-# that match their pins. After moving a yt-dlp pin, deploy the site, or the mirror check fails until
-# it's done.
+# that match their pins. After moving a yt-dlp pin the mirror check needs Site to finish
+# deploying the new files from main.
 
 on:
   schedule:
@@ -106,7 +106,7 @@ jobs:
 
           title="Sidecar pins are behind"
           body=$(printf '%s\n' "The weekly sidecar check on $(date -u +%Y-%m-%d) found:" "" "${stale[@]}" "" \
-            "Update the URL and SHA256 together in \`crates/streams/src/sidecars.rs\`, with the second sources (\`ytdlp_mirror\`, \`deno_cdn_url\` and \`deno_cdn_sha256\`, from dl.deno.land's zip), and the versions in THIRD_PARTY.md; then deploy the site. Run: $RUN_URL")
+            "Update the URL and SHA256 together in \`crates/streams/src/sidecars.rs\`, with the second sources (\`ytdlp_mirror\`, \`deno_cdn_url\` and \`deno_cdn_sha256\`, from dl.deno.land's zip), and the versions in THIRD_PARTY.md. Check the Site deployment on main. Run: $RUN_URL")
           existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" --json number --jq '.[0].number')
           if [ -n "$existing" ]; then
             gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body "$body"

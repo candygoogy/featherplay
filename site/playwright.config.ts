@@ -16,6 +16,8 @@ const engines = ["**/opening.spec.ts", "**/sections.spec.ts", "**/no-js.spec.ts"
 // On CI (a smaller, shared Linux runner, .github/workflows/site.yml): twice the waits, one
 // retry with a trace, and an HTML report the workflow uploads when a test fails.
 const ci = !!process.env.CI;
+// In Site both browser projects use the same files that passed the weight budget.
+const build = process.env.SITE_PREBUILT === "1" ? "" : "pnpm run build && ";
 
 export default defineConfig({
   testDir: "./tests",
@@ -46,7 +48,7 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: `pnpm run build && pnpm exec astro preview --ignore-lock --port ${port}`,
+      command: `${build}pnpm exec astro preview --ignore-lock --port ${port}`,
       url: `http://localhost:${port}/`,
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,

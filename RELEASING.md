@@ -250,13 +250,11 @@ pick up later releases from `featherplay.exe.sha256`.
 
 Commit the manifest changes here as well.
 
-## 7. Redeploy the site
+## 7. Check the site deployment
 
-```
-cd site
-pnpm build
-pnpm exec wrangler deploy
-```
+Wait for the Site workflow's deploy job on `main` after step 5. The site reads the version,
+sizes and measured figures from that commit. Publishing the release alone doesn't update
+them. If another site change lands during testing, check the newer Site run.
 
 Then open https://featherplay.candygoogy.dev/: the download buttons should fetch the new
 files and show their sizes.
@@ -296,7 +294,7 @@ The app's notice is a step you take by hand:
 3. When a yt-dlp release fixes it, move the pin in `crates/streams/src/sidecars.rs` so new
    installs start on the fix (the URL and SHA256 together, as the "Sidecar pins" workflow
    says, with `ytdlp_mirror`). Move the old pins to `site/scripts/helpers-kept.json` in the
-   same commit, so the site keeps the files released builds still fall back to, then deploy
-   the site: its build puts the pinned yt-dlp files under `/helpers/`, the app's second
+   same commit, so the site keeps the files released builds still fall back to. Check that
+   Site deployed the pinned yt-dlp files under `/helpers/`, the app's second
    source. Installed copies get the fix with their daily `yt-dlp -U`. Then close
    `Playback broken`.

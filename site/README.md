@@ -54,7 +54,20 @@ pnpm unit
 pnpm build && pnpm budget
 ```
 
-Deploy as usual (with the owner's yes): `pnpm build`, then `pnpm exec wrangler deploy`.
+## Deployment
+
+The Site workflow checks changes to `site/`, the helper pins in
+`crates/streams/src/sidecars.rs` and the workflow itself. Both Playwright runs use the same
+build and music Worker bundle. After a push or manual run on `main`, Site deploys the tested
+files to `featherplay-site` if the site inputs still match `main`. For a local packaging check,
+run `pnpm build` then `pnpm exec wrangler versions upload --dry-run`.
+
+Restrict the GitHub environment `site-production` to the `main` branch. Set its
+`CLOUDFLARE_ACCOUNT_ID` variable and `CLOUDFLARE_API_TOKEN` secret there. Scope the token
+to Individual Workers Editor for `featherplay-site`. The workflow leaves the existing
+custom domain and other triggers in place.
+
+## Music requests
 
 The site is static, with one exception: Cloudflare's static assets ignore `Range` and always send
 the whole file, so a song could neither open part-way nor seek. A small Worker
