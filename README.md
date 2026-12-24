@@ -77,7 +77,7 @@ every day and leaves the rest out.
   </tr>
   <tr>
     <td width="50%" valign="top"><b>No video</b><br><sub>A music video with a song version plays as the song.</sub></td>
-    <td width="50%" valign="top"><b>No telemetry</b><br><sub>No analytics, no tracking, no server of its own.</sub></td>
+    <td width="50%" valign="top"><b>No telemetry</b><br><sub>No analytics or tracking. Listening stats stay on your PC.</sub></td>
   </tr>
 </table>
 
@@ -307,7 +307,8 @@ Most of Pear's plugins are settings in featherplay: the scrobbler, taskbar contr
 SponsorBlock, Discord Rich Presence, synced lyrics, the equalizer, crossfade, skip silences,
 playback speed, album colours, the API server and Amuse, among others. Not there, or only in
 part: a full-window visualizer (featherplay has one in the player bar), Transparent Player
-beyond Mica, picture-in-picture, Clock and Music Together.
+beyond Mica, picture-in-picture and Clock. Listen together is featherplay's version of
+Music Together.
 [Coming from Pear](docs/coming-from-pear.md) goes through every plugin, row by row.
 
 ## Linux (experimental)
@@ -363,8 +364,9 @@ instead of text on Linux, and what to put in a bug report. Security problems:
 
 ## Privacy
 
-No telemetry and no server, only a static website. featherplay connects to YouTube Music and
-Google for your music and sign-in, and to GitHub for its helpers and updates. Other services
+featherplay sends no telemetry. It connects to YouTube Music and Google for your music and
+sign-in, and to GitHub for its helpers and updates. [Listen together](docs/privacy.md#listen-together)
+uses a relay to keep room members in sync. Other services
 hear from it only when a feature you use needs them: LRCLIB for lyrics, SponsorBlock (asked by
 a hash prefix, so it doesn't learn the video), and, once you turn them on, Last.fm,
 ListenBrainz, Discord, word-timed lyrics, Google Translate and DNS over HTTPS.

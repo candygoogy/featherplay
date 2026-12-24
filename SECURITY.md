@@ -93,8 +93,8 @@ it.
   a minisign signature (`SHA256SUMS.txt.minisig`) by one of the two public keys built into
   featherplay (`apps/featherplay/keys/`), with the trusted comment `featherplay vX.Y.Z` for
   that release. Then the setup must match its SHA256 in that file, and the version must be
-  newer than the one running. The private keys never reach GitHub: the maintainer signs
-  each release by hand on their own PC. A missing, invalid or mismatched signature means no
+  newer than the one running. The private keys never reach GitHub: releases are signed on
+  the maintainer's own PC. A missing, invalid or mismatched signature means no
   download, and About says the update couldn't be verified; there's no fallback to an
   unsigned file (`crates/controller/src/updates/install.rs`). A way to make featherplay
   install a file that's unsigned, signed for another release, or doesn't match its

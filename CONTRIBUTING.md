@@ -12,7 +12,8 @@ made:
 
 - Audio only. No video playback, video quality or captions.
 - No downloads. It streams; it doesn't save songs or videos.
-- No telemetry: no analytics, usage stats or crash uploads, and no server of its own.
+- No telemetry: no analytics, usage stats or crash uploads. Its only server is the small relay
+  for Listen together.
 - Windows and Linux, for now.
 - The name, the icon and the window title never carry the YouTube or YouTube Music name or
   Google's logos.
@@ -25,7 +26,7 @@ A Cargo workspace. The app is `apps/featherplay`; the rest are libraries it uses
 |---|---|
 | `crates/core` | The pure logic: the track model, the play queue, the player state machine, the scrobble rules and what a signed-in session's cookies look like. No I/O. |
 | `crates/ytm` | The music catalogue and library over ytmapi-rs, signed in with the session's cookies or signed out; `convert` turns raw responses into `core` types and is tested on recorded fixtures. |
-| `crates/streams` | Stream URLs for tracks: one InnerTube request of its own, else the yt-dlp sidecar. Also downloads and checks the yt-dlp and Deno sidecars. |
+| `crates/streams` | Stream URLs for tracks: InnerTube requests of its own, with YouTube's challenges solved in QuickJS, else the yt-dlp sidecar. Also downloads and checks the yt-dlp and Deno sidecars. |
 | `crates/audio` | The audio engine on its own thread: 1 MiB `Range` downloads into a temp file, AAC/MP4 decoding with Symphonia and Opus/WebM with opus-decoder, the sound processing (`dsp/`: equalizer, compressor, limiter; crossfade, speed and silence skipping beside it), output through rodio and cpal. |
 | `crates/store` | What's kept on disk and in the OS: paths, settings, the saved session, the lyrics chosen per song, secrets (Credential Manager on Windows, the Secret Service on Linux), the Library's cache and where songs are silent. |
 | `crates/proxy` | Which proxy a request goes through: a custom proxy from Settings (`http://`, `https://`, `socks4://`, `socks4a://`, `socks5://`, `socks5h://`), else the environment, else Windows' auto-detection, proxy script or manual proxy, looked up in the background (on Linux, custom proxy or the environment). Every HTTP client is built from its `client()` or `shared_api_client()`, with its TLS. Also the check whether the DNS sends YouTube's hosts away from Google (`dns`), and the DNS over HTTPS lookup behind "Look up YouTube directly" (`doh`). |

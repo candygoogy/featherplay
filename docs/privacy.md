@@ -1,8 +1,8 @@
 # Privacy
 
 featherplay sends no telemetry. Its only server is the small relay for
-[Listen together](#listen-together), which nothing connects to until you start or join a room;
-the rest is a static website. It connects to:
+[Listen together](#listen-together), which nothing connects to until you open an invite, type
+a room's code or start a room; the rest is a static website. It connects to:
 
 - **YouTube Music and Google**, for your music, covers, streams and sign-in. Streams are
   looked up without your account; only a song YouTube restricts by age, or a lookup that hits
@@ -46,8 +46,8 @@ the rest is a static website. It connects to:
   (those lookups would go around the proxy, so the system looks the names up instead);
 - **Last.fm and ListenBrainz**, only if you connect them;
 - **Discord**, only if you turn on the status, through the Discord app on your own PC;
-- **featherplay's relay** for Listen together, only while you're in a room you started or
-  joined;
+- **featherplay's relay** for Listen together, when you check an invitation, start a room
+  or join one. Opening an invite link looks up the room before you confirm joining;
 - **Speakers on your own network** (DLNA), for Play on speakers: a search for them on the
   local network (an SSDP multicast) only while the Play on menu is open (and never with
   Settings › Sound › Find speakers on the network off), and while playing on
@@ -55,7 +55,8 @@ the rest is a static website. It connects to:
   music as featherplay plays it, served on your local network only, at an address with a
   random part, and only while that speaker plays. Nothing about it leaves your network.
 
-The DNS check in Copy diagnostics asks only your system's own resolver, and the
+The DNS check, which runs shortly after featherplay starts and sometimes again when YouTube
+refuses songs, asks only your system's own resolver; Copy diagnostics shows what it found. The
 [local API](local-api.md), off by default, sends nothing anywhere: it listens on 127.0.0.1 for
 apps on your PC that have its token. The [Amuse](local-api.md#amuse) endpoint, off by default too, has no
 token: while it's on, any app on your PC, and the Amuse widget's page, can see what's playing.
