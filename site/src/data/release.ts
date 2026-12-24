@@ -1,0 +1,88 @@
+// The download: version 0.1.0, the release build of main 1ddc2f3 that was measured on
+// 1 November 2026 (source: measurements/final-2026-11-01.md).
+// The links are the repo's releases page until a release exists.
+//
+// Two ways to get it: the per-user installer (recommended: no admin prompt, a Start menu
+// entry, an uninstaller that removes everything) and the portable exe. A file's bytes are
+// null until it's measured, shown as a dash. Set a file to null to leave it out; the
+// download card (Download.astro) and every size on the page read from here.
+
+import { links } from "./links";
+
+export type ReleaseFile = {
+  /** The file's name on the release page. */
+  name: string;
+  /** Null until the file exists and is measured. */
+  bytes: number | null;
+  /** The same in MB as Windows counts them (1,048,576 bytes), to two decimals. */
+  sizeMB: number | null;
+  url: string;
+};
+
+export type Release = {
+  version: string;
+  /** The release page, for every file and the checksums. */
+  url: string;
+  installer: ReleaseFile | null;
+  portable: ReleaseFile | null;
+  /** The size of the first option offered whose size is known (for search engines). */
+  sizeMB: number;
+};
+
+const releases = links.releases;
+const version = "0.1.0";
+/** Bytes as MB the way Windows counts them (1,048,576 bytes), to two decimals. */
+export const toMB = (bytes: number): number => Math.round((bytes / 1_048_576) * 100) / 100;
+const file = (name: string, bytes: number | null): ReleaseFile => ({
+  name,
+  bytes,
+  sizeMB: bytes == null ? null : toMB(bytes),
+  url: releases,
+});
+const installer: ReleaseFile | null = file(`featherplay-setup-${version}.exe`, 10_332_375);
+const portable: ReleaseFile | null = file("featherplay.exe", 28_470_272);
+
+export const release: Release = {
+  version,
+  url: releases,
+  installer,
+  portable,
+  sizeMB: [installer, portable].find((f) => f?.sizeMB != null)?.sizeMB ?? 0,
+};
+
+/** A file's size as the card shows it: "9.85 MB", or a dash while it isn't known. */
+export const sizeLabel = (f: ReleaseFile): string => (f.sizeMB == null ? "\u2013" : `${f.sizeMB.toFixed(2)} MB`);
+
+export type DownloadOption = {
+  id: "installer" | "portable";
+  title: string;
+  note: string;
+  action: string;
+  file: ReleaseFile;
+  /** The one to press: the installer when there is one. */
+  primary: boolean;
+};
+
+/** What the download card offers, the recommended one first. */
+export function downloadOptions(r: Release = release): DownloadOption[] {
+  const out: DownloadOption[] = [];
+  if (r.installer)
+    out.push({
+      id: "installer",
+      title: "Installer",
+      note: "No admin prompt. Adds featherplay to Start, and its uninstaller leaves nothing behind.",
+      action: "Download the installer",
+      file: r.installer,
+      primary: true,
+    });
+  if (r.portable)
+    out.push({
+      id: "portable",
+      title: "Portable exe",
+      note: "One file, nothing to install. Keep it anywhere and run it.",
+      action: out.length ? "Download the exe" : "Download for Windows",
+      file: r.portable,
+      primary: out.length === 0,
+    });
+  return out;
+}
