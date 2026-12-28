@@ -228,10 +228,19 @@ If the file reaches 512 KiB, display details go first, then the oldest played
 marks and finally show speeds. Episodes with no saved mark appear unplayed.
 Version 0.12 can read the positions but drops played marks, display details and
 show speeds on its next save.
+If a row is damaged, featherplay keeps the other readable entries. If the
+whole list is broken or exceeds 512 KiB, it starts again with an empty file
+and keeps no damaged copy.
 
 Signing out of YouTube Music removes the session, the library pages and the
-podcast positions, marks, show speeds and details saved while signed in. The queue, the pins, the
-listening history, the unfinished imports (damaged ones too) and the older logs go only if you
+podcast positions, marks, show speeds and details saved while signed in.
+At sign-out and each start, featherplay also deletes damaged copies left by
+older versions, including any signed-out positions in those copies. If it
+can't finish, it warns you. Close any program using the files and restart
+featherplay before someone else uses this profile.
+
+The queue, the pins, the listening history, the
+unfinished imports (damaged ones too) and the older logs go only if you
 turn on **Also stop playback and clear the queue, pins, listening
 stats, unfinished imports and old logs** when it asks.
 Last.fm and ListenBrainz stay connected until you disconnect them in Settings.

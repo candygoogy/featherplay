@@ -267,7 +267,9 @@ pub fn save_session_position(
 /// couldn't read it, and the copies kept of damaged ones go now.
 pub fn replace_held_session(p: &Paths) {
     atomic::let_go(&file(p));
-    atomic::remove_aside(&file(p));
+    if let Err(e) = atomic::remove_aside(&file(p)) {
+        log::warn!("removing a damaged session failed: {}", e.kind());
+    }
 }
 
 fn version_file(p: &Paths) -> PathBuf {

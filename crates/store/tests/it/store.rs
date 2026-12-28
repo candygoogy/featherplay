@@ -70,6 +70,72 @@ fn damaged_episode_rows_and_cards_leave_other_positions_readable() {
 }
 
 #[test]
+fn signing_out_removes_damaged_episode_copies_even_without_a_current_file() {
+    use featherplay_store::episodes;
+    let home = TestHome::new("episodes-sign-out");
+    let p = home.paths();
+    fs::create_dir_all(&p.config).unwrap();
+    let file = p.config.join("episodes.json");
+    let copy = p.config.join("episodes.json.broken-20261228-100000");
+    let other = p.config.join("session.json.broken-20261228-100000");
+    fs::write(&other, "keep").unwrap();
+    for current in [true, false] {
+        fs::write(&copy, EPISODES_012).unwrap();
+        if current {
+            fs::write(&file, EPISODES_012).unwrap();
+        } else {
+            assert!(!file.exists());
+        }
+        episodes::invalidate(&p).unwrap();
+        assert!(home::named(&p.config, "episodes.json.broken-").is_empty());
+        assert_eq!(fs::read_to_string(&other).unwrap(), "keep");
+        if current {
+            let marks = episodes::load(&p);
+            let id = TrackId("audio000001".into());
+            assert_eq!(marks.progress("2").position(&id), None);
+            assert_eq!(
+                marks.progress("signed-out").position(&id),
+                Some(Duration::from_millis(32100))
+            );
+            assert_eq!(
+                fs::read(&file).unwrap(),
+                serde_json::to_vec(&marks).unwrap()
+            );
+            assert!(!p.config.join("episodes.invalid").exists());
+            fs::remove_file(&file).unwrap();
+        }
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn a_locked_episode_copy_is_reported_and_removed_on_the_next_load() {
+    use featherplay_store::episodes;
+    use std::os::windows::fs::OpenOptionsExt;
+
+    let home = TestHome::new("episodes-locked");
+    let p = home.paths();
+    fs::create_dir_all(&p.config).unwrap();
+    let copy = p.config.join("episodes.json.broken-20261228-010101");
+    fs::write(&copy, br#"[{"title":"Private episode"}"#).unwrap();
+    let held = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(1)
+        .open(&copy)
+        .unwrap();
+    let result = episodes::invalidate(&p);
+    episodes::save(&Default::default(), &p).unwrap();
+    assert!(copy.exists());
+    drop(held);
+    assert_eq!(episodes::load(&p), Default::default());
+    assert!(!copy.exists(), "an old copy survived the next load");
+    assert!(
+        result.is_err(),
+        "sign-out reported success while the file was in use"
+    );
+}
+
+#[test]
 fn episode_files_written_here_keep_offsets_for_012() {
     // v0.12.0's Mark and its position check. Unknown fields were ignored.
     #[derive(serde::Deserialize, serde::Serialize)]
@@ -157,20 +223,23 @@ fn escaped_episode_keys_fit_without_evicting_any_offsets() {
 }
 
 #[test]
-fn an_oversized_episode_file_is_set_aside_before_replacing_it() {
+fn unreadable_episode_data_is_replaced_without_keeping_a_private_copy() {
     let home = TestHome::new("episodes-bounds");
     let paths = home.paths();
     let file = paths.config.join("episodes.json");
     fs::create_dir_all(&paths.config).unwrap();
-    fs::File::create(&file)
-        .unwrap()
-        .set_len(512 * 1024 + 1)
-        .unwrap();
-    let marks = featherplay_store::episodes::load(&paths);
-    assert!(!file.exists());
-    assert!(!home::named(&paths.config, "episodes.json.broken-").is_empty());
-    featherplay_store::episodes::save(&marks, &paths).unwrap();
-    assert!(file.metadata().unwrap().len() < 512 * 1024);
+    for data in [
+        br#"[{"title":"Private episode"}"#.to_vec(),
+        vec![0; 512 * 1024 + 1],
+    ] {
+        fs::write(&file, data).unwrap();
+        let marks = featherplay_store::episodes::load(&paths);
+        assert_eq!(marks, Default::default());
+        assert!(home::named(&paths.config, "episodes.json.broken-").is_empty());
+        assert_eq!(fs::read(&file).unwrap(), b"[]");
+        featherplay_store::episodes::save(&marks, &paths).unwrap();
+        assert!(file.metadata().unwrap().len() < 512 * 1024);
+    }
 }
 
 #[test]

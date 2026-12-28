@@ -1662,9 +1662,11 @@ mod tests {
         assert_eq!(huge.lyric_offset_ms, DiscordOptions::MAX_LYRIC_OFFSET_MS);
         let neg: DiscordOptions = toml::from_str("lyric_offset_ms = -999999\n").unwrap();
         assert_eq!(neg.lyric_offset_ms, -DiscordOptions::MAX_LYRIC_OFFSET_MS);
-        let overflow: DiscordOptions =
-            toml::from_str("lyric_offset_ms = 9999999999999\n").unwrap();
-        assert_eq!(overflow.lyric_offset_ms, DiscordOptions::MAX_LYRIC_OFFSET_MS);
+        let overflow: DiscordOptions = toml::from_str("lyric_offset_ms = 9999999999999\n").unwrap();
+        assert_eq!(
+            overflow.lyric_offset_ms,
+            DiscordOptions::MAX_LYRIC_OFFSET_MS
+        );
         let underflow: DiscordOptions =
             toml::from_str("lyric_offset_ms = -9999999999999\n").unwrap();
         assert_eq!(

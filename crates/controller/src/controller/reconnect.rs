@@ -263,7 +263,8 @@ impl Controller {
                 // A dev override may have appeared while offline.
                 let stored = header.is_some();
                 if stored != self.session_file.persistent() {
-                    self.episode_file.set_login(stored, &mut self.player);
+                    self.ui
+                        .episode_cleanup(self.episode_file.set_login(stored, &mut self.player));
                 }
                 self.session_file.set_login(Some(&api), stored);
                 self.api = Some(api.clone());

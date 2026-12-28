@@ -368,6 +368,8 @@ pub enum FileProblem {
     DamagedSettings(std::path::PathBuf),
     HeldSettings,
     HeldFiles,
+    /// Old copies or the last signed-in episode marks could not be removed.
+    PodcastsLeft,
 }
 
 /// Sent to the UI thread through `UiLink::events`.

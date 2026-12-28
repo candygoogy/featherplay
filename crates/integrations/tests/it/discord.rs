@@ -615,10 +615,7 @@ fn discord_timeline_handles_extreme_speeds_and_durations_without_panicking() {
         -1.0,
         0.0,
     ] {
-        let np = NowPlaying {
-            speed,
-            ..playing()
-        };
+        let np = NowPlaying { speed, ..playing() };
         let _ = timeline(&np, read_at());
     }
     let huge = NowPlaying {

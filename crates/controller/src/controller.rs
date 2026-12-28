@@ -300,7 +300,8 @@ impl Controller {
             self.ask_scrobbler_user(service);
         }
         self.restore_streams();
-        self.episode_file.restore(&mut self.player);
+        self.ui
+            .episode_cleanup(self.episode_file.restore(&mut self.player));
         self.restore_filters();
         if self.scrobblers.untold() {
             self.refusal_notice();

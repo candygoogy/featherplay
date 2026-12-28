@@ -417,7 +417,7 @@ impl Rig {
 
     fn check_positions(&self, seconds: u64) {
         let mut player = Player::new(prefs(&self.c.settings));
-        self.c.episode_file.restore(&mut player);
+        self.c.episode_file.restore(&mut player).unwrap();
         for (owner, start) in [("", seconds), ("signed-out", 12)] {
             player.set_episode_owner(Some(owner));
             assert_eq!(
@@ -573,7 +573,7 @@ async fn login_replacement_keeps_local_files_until_sign_out() {
     let mut r = Rig::new("replace").await;
     r.sign_in("SAPISID=A").await;
     r.seed_library();
-    r.c.episode_file.restore(&mut r.c.player);
+    r.c.episode_file.restore(&mut r.c.player).unwrap();
     let catalog = r.c.ui.catalog.clone();
     let old = catalog.library_cache(&catalog.source()).unwrap();
     old.save("", LibraryList::Songs, &["a"]).unwrap();
@@ -593,6 +593,22 @@ async fn login_replacement_keeps_local_files_until_sign_out() {
     r.sign_out().await;
     assert!(!r.c.paths.cache.join("library").exists());
     r.check_positions(0);
+}
+
+#[tokio::test]
+async fn sign_out_reports_podcast_data_it_could_not_clear() {
+    let mut r = Rig::new("episodes-left").await;
+    r.seed_library();
+    r.c.episode_file.restore(&mut r.c.player).unwrap();
+    // A directory in the way makes the signed-out write fail on any platform.
+    let file = r.c.paths.config.join("episodes.json");
+    std::fs::rename(&file, file.with_extension("held")).unwrap();
+    std::fs::create_dir(&file).unwrap();
+    r.sign_out().await;
+    assert!(
+        r.last(|e| matches!(e, UiEvent::FilesHeld(FileProblem::PodcastsLeft)).then_some(()))
+            .is_some()
+    );
 }
 
 #[tokio::test]

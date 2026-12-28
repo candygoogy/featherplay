@@ -6609,6 +6609,14 @@ msgstr ""
 "seguros. As alterações feitas agora não serão salvas. Reinicie o featherplay "
 "para recuperar os itens salvos."
 
+#: src/preferences/recovery.rs:200
+msgid "Couldn't clear all podcast data"
+msgstr "Não foi possível apagar todos os dados de podcasts"
+
+#: src/preferences/recovery.rs:201
+msgid "Episode details may still be on this PC. Close apps using the files and restart featherplay."
+msgstr "Ainda pode haver detalhes de episódios neste PC. Feche os aplicativos que estiverem usando os arquivos e reinicie o featherplay."
+
 #: src/preferences/recovery.rs:161
 msgid "Verify on YouTube"
 msgstr "Verificar no YouTube"

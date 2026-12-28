@@ -5820,6 +5820,14 @@ msgstr "[Another program is using your files]"
 msgid "Your queue or other saved items may be missing, but your files are safe. Changes made now won't be saved. Restart featherplay to get your saved items back."
 msgstr "[Your queue or other saved items may be missing, but your files are safe. Changes made now won't be saved. Restart featherplay to get your saved items back.]"
 
+#: src/preferences/recovery.rs:200
+msgid "Couldn't clear all podcast data"
+msgstr "[Couldn't clear all podcast data]"
+
+#: src/preferences/recovery.rs:201
+msgid "Episode details may still be on this PC. Close apps using the files and restart featherplay."
+msgstr "[Episode details may still be on this PC. Close apps using the files and restart featherplay.]"
+
 #: src/preferences/recovery.rs:161
 msgid "Verify on YouTube"
 msgstr "[Verify on YouTube]"

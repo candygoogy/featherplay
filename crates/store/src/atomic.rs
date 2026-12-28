@@ -62,19 +62,26 @@ pub(crate) fn let_go(path: &Path) {
     HELD.lock_or_recover().files.retain(|f| f != path);
 }
 
-/// Removes what `set_aside` kept of the file at `path`, in this run and before.
-pub(crate) fn remove_aside(path: &Path) {
+/// Try every copy, even when another program has one open.
+pub(crate) fn remove_aside(path: &Path) -> io::Result<()> {
     let (Some(dir), Some(name)) = (path.parent(), path.file_name()) else {
-        return;
+        return Err(io::ErrorKind::InvalidInput.into());
     };
     let copies = format!("{}{BROKEN}", name.to_string_lossy());
-    for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
-        if entry.file_name().to_string_lossy().starts_with(&copies)
-            && let Err(e) = fs::remove_file(entry.path())
-        {
-            log::warn!("removing a damaged copy failed: {}", e.kind());
-        }
+    let entries = match fs::read_dir(dir) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+        entries => entries?,
+    };
+    let mut result = Ok(());
+    for entry in entries {
+        let removed = match entry {
+            Ok(e) if e.file_name().to_string_lossy().starts_with(&copies) => remove(&e.path()),
+            Ok(_) => continue,
+            Err(e) => Err(e),
+        };
+        result = result.and(removed);
     }
+    result
 }
 
 /// Calls `tell` once, when the first file can't be read: now, if one couldn't be already.
@@ -382,24 +389,7 @@ pub(crate) fn parse_or_set_aside<T>(
     read: impl Fn() -> io::Result<Vec<u8>>,
     parse: impl FnOnce(&[u8]) -> Result<T, String>,
 ) -> Option<T> {
-    if is_held(path) {
-        // A second load in this run goes the way of the first, even if the file is free by now.
-        return None;
-    }
-    let until = Instant::now() + patience;
-    let bytes = loop {
-        match read() {
-            Err(e) if e.kind() == io::ErrorKind::NotFound => return None,
-            Err(e) if leave(&e) => {
-                if Instant::now() >= until {
-                    hold(path, &e.to_string());
-                    return None;
-                }
-                std::thread::sleep(Duration::from_millis(50));
-            }
-            read => break read,
-        }
-    };
+    let bytes = read_with_patience(path, patience, leave, read)?;
     let why = match bytes {
         Ok(bytes) => match parse(&bytes) {
             Ok(value) => return Some(value),
@@ -412,6 +402,34 @@ pub(crate) fn parse_or_set_aside<T>(
         None => hold(path, &why),
     }
     None
+}
+
+/// A missing or held file has no value for this run. The caller decides
+/// what to do with damaged data, which may be too private to put aside.
+pub(crate) fn read_with_patience(
+    path: &Path,
+    patience: Duration,
+    leave: impl Fn(&io::Error) -> bool,
+    read: impl Fn() -> io::Result<Vec<u8>>,
+) -> Option<io::Result<Vec<u8>>> {
+    if is_held(path) {
+        // A second load in this run goes the way of the first, even if the file is free by now.
+        return None;
+    }
+    let until = Instant::now() + patience;
+    loop {
+        match read() {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return None,
+            Err(e) if leave(&e) => {
+                if Instant::now() >= until {
+                    hold(path, &e.to_string());
+                    return None;
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            read => return Some(read),
+        }
+    }
 }
 
 /// What `set_aside` adds to a file's name, before the date.

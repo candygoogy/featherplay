@@ -34,6 +34,8 @@ use featherplay_store::{
 use featherplay_ytm::YtMusic;
 use sha2::{Digest, Sha256};
 
+use super::{FileProblem, UiEvent, UiLink};
+
 /// One file written in the background, newest copy first (see the module docs).
 pub(super) struct Later<T>(Arc<Shared<T>>);
 
@@ -92,6 +94,15 @@ impl SessionFile {
     }
 }
 
+impl UiLink {
+    pub(super) fn episode_cleanup(&self, result: io::Result<()>) {
+        if let Err(e) = result {
+            log!("clearing podcast data failed: {}", e.kind());
+            (self.events)(UiEvent::FilesHeld(FileProblem::PodcastsLeft));
+        }
+    }
+}
+
 impl EpisodeFile {
     pub fn episodes(paths: Paths, persistent: bool) -> EpisodeFile {
         let saves = Later::new(
@@ -111,36 +122,40 @@ impl EpisodeFile {
         }
     }
 
-    pub fn restore(&self, player: &mut Player) {
-        let mut marks = featherplay_store::episodes::load(&self.saves.0.paths);
+    pub fn restore(&self, player: &mut Player) -> io::Result<()> {
+        let (mut marks, cleanup) =
+            featherplay_store::episodes::load_with_cleanup(&self.saves.0.paths);
         if !self.enabled {
             marks.forget_signed_in();
         }
         player.restore_episode_marks(marks);
+        cleanup
     }
 
     /// Keep a temporary session's changes in memory without replacing local positions.
-    pub fn set_login(&mut self, kept: bool, player: &mut Player) {
+    pub fn set_login(&mut self, kept: bool, player: &mut Player) -> io::Result<()> {
         player.set_episode_owner(None);
         if !kept {
             self.finish(player);
             player.forget_signed_in_episodes();
         } else if !self.enabled {
             self.enabled = true;
-            self.restore(player);
+            return self.restore(player);
         }
         self.enabled = kept;
+        Ok(())
     }
 
     /// Stop queued writes before invalidating the signed-in positions at sign-out.
-    pub fn invalidate(&self) -> io::Result<()> {
+    fn invalidate(&self) -> io::Result<()> {
         let file = &self.saves.0;
         let _writing = file.writing.lock_or_recover();
         file.waiting.lock_or_recover().take();
         featherplay_store::episodes::invalidate(&file.paths)
     }
 
-    pub fn signed_out(&mut self, player: &mut Player) {
+    pub fn signed_out(&mut self, player: &mut Player) -> io::Result<()> {
+        let invalidated = self.invalidate();
         self.enabled = true;
         player.forget_signed_in_episodes();
         if let Some(marks) = player.changed_episode_marks() {
@@ -148,6 +163,10 @@ impl EpisodeFile {
             let _ = self.saves.queue(marks);
             self.saves.flush();
         }
+        if self.saves.failed() {
+            return Err(io::Error::other("couldn't replace the podcast file"));
+        }
+        invalidated
     }
 
     pub fn save_later(&self, marks: EpisodeMarks) {
@@ -626,7 +645,7 @@ mod tests {
         let old = p.changed_episode_marks().unwrap();
         file.saves.save_now(&old);
         let stale = file.saves.queue(old).unwrap();
-        file.set_login(false, &mut p);
+        file.set_login(false, &mut p).unwrap();
         stale();
         p.set_episode_owner(Some(""));
         start_episode(&mut p);
@@ -638,7 +657,7 @@ mod tests {
         p.handle(episode());
         assert_eq!(p.position(), Duration::from_secs(47));
         file.finish(&mut p);
-        file.set_login(true, &mut p);
+        file.set_login(true, &mut p).unwrap();
         p.set_episode_owner(Some(""));
         start_episode(&mut p);
         assert_eq!(p.position(), Duration::from_secs(17));
@@ -661,7 +680,7 @@ mod tests {
 
         p.handle(Input::AudioEnded);
         file.save_later(p.changed_episode_marks().unwrap());
-        file.set_login(true, &mut p);
+        file.set_login(true, &mut p).unwrap();
         file.finish(&mut p);
         let saved = featherplay_store::episodes::load(&paths);
         let owner = featherplay_core::player::SIGNED_OUT;
@@ -693,7 +712,7 @@ mod tests {
         let held = paths.config.join("held");
         fs::rename(&path, &held).unwrap();
         fs::create_dir(&path).unwrap();
-        file.signed_out(&mut p);
+        assert!(file.signed_out(&mut p).is_err());
         assert!(file.saves.failed());
         fs::remove_dir(&path).unwrap();
         fs::rename(held, path).unwrap();

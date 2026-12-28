@@ -69,6 +69,10 @@ the question that follows. This also clears the library cache and the podcast po
 played marks, show speeds and episode details saved while signed in. Profiles under the
 same system account share one saved sign-in. Signing out removes it for all of them.
 
+If featherplay warns that podcast data may still be on this PC, close any program
+using those files and restart featherplay. At startup it tries again to clear
+the data and remove [damaged copies](privacy.md#where-it-keeps-things) left by older versions.
+
 If someone else will sign in here, turn on **Also stop playback and clear the
 queue, pins, listening stats, unfinished imports and old logs** before you confirm. This
 deletes them for good. Your other settings stay. Last.fm and ListenBrainz

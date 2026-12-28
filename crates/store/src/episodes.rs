@@ -4,45 +4,64 @@ use std::{fs, io};
 
 use featherplay_core::player::EpisodeMarks;
 
-use crate::{Paths, atomic, json_where};
+use crate::{Paths, atomic};
+
+const LIMIT: usize = 512 * 1024;
 
 pub fn load(paths: &Paths) -> EpisodeMarks {
+    load_with_cleanup(paths).0
+}
+
+/// Old versions could leave damaged copies with titles and account keys.
+/// A sign-out marker also means the last write may have been interrupted.
+pub fn load_with_cleanup(paths: &Paths) -> (EpisodeMarks, io::Result<()>) {
     let path = paths.config.join("episodes.json");
+    let cleanup = atomic::remove_aside(&path);
     // Even 256 entries of the longest accepted, fully escaped keys fit this limit.
-    let read = || atomic::read_cache(&path, 512 * 1024);
-    let mut marks: EpisodeMarks = atomic::parse_or_set_aside(
+    let bytes = atomic::read_with_patience(
         &path,
         atomic::PATIENCE,
-        atomic::held_by_another,
-        read,
-        |bytes| serde_json::from_slice(bytes).map_err(|e| json_where(&e)),
-    )
-    .unwrap_or_default();
-    if paths
-        .config
-        .join("episodes.invalid")
-        .try_exists()
-        .unwrap_or(true)
-    {
+        |e| e.kind() != io::ErrorKind::InvalidData,
+        || atomic::read_cache(&path, LIMIT),
+    );
+    // EpisodeMarks already skips bad rows and keeps positions with a bad card.
+    // Only an oversized file or a broken list loses the whole set.
+    let marks = match bytes {
+        None => Some(EpisodeMarks::default()),
+        Some(data) => data.ok().and_then(|b| serde_json::from_slice(&b).ok()),
+    };
+    let damaged = marks.is_none();
+    let mut marks = marks.unwrap_or_default();
+    let invalid = paths.config.join("episodes.invalid").try_exists();
+    if !matches!(invalid, Ok(false)) {
         marks.forget_signed_in();
     }
-    marks
+    let repaired = invalid.and_then(|signed_out| {
+        if damaged || signed_out {
+            save(&marks, paths)?;
+        }
+        Ok(())
+    });
+    (marks, cleanup.and(repaired))
 }
 
 pub fn save(marks: &EpisodeMarks, paths: &Paths) -> io::Result<()> {
     let path = paths.config.join("episodes.json");
     if atomic::is_held(&path) {
-        // The file keeps the marks it had, so a marker against them stays too.
+        // A held file keeps its marker. Sign-out must say what was left.
+        if paths.config.join("episodes.invalid").try_exists()? {
+            return Err(io::ErrorKind::WouldBlock.into());
+        }
         return Ok(());
     }
     let mut bytes = serde_json::to_vec(marks).map_err(io::Error::other)?;
-    if bytes.len() > 512 * 1024 {
+    if bytes.len() > LIMIT {
         let mut compact = marks.clone();
         let mut keep = 1_000;
         loop {
             compact.compact(keep);
             bytes = serde_json::to_vec(&compact).map_err(io::Error::other)?;
-            if bytes.len() <= 512 * 1024 {
+            if bytes.len() <= LIMIT {
                 break;
             }
             // Longest possible escaped offset keys fit even with all 256 slots full.
@@ -59,14 +78,13 @@ pub fn save(marks: &EpisodeMarks, paths: &Paths) -> io::Result<()> {
 /// On sign-out, ignore signed-in positions even if the next write is interrupted.
 pub fn invalidate(paths: &Paths) -> io::Result<()> {
     let path = paths.config.join("episodes.json");
-    if path.try_exists().is_ok_and(|exists| !exists) {
-        return Ok(());
-    }
     let marker = paths.config.join("episodes.invalid");
-    if marker.try_exists().unwrap_or(false) {
-        return Ok(());
-    }
-    atomic::write(&marker, b"").or_else(|_| remove(&path))
+    let result = if path.try_exists().unwrap_or(true) && !marker.try_exists().unwrap_or(false) {
+        atomic::write(&marker, b"").or_else(|_| remove(&path))
+    } else {
+        Ok(())
+    };
+    result.and(atomic::remove_aside(&path))
 }
 
 fn remove(path: &std::path::Path) -> io::Result<()> {

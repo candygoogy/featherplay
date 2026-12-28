@@ -105,7 +105,10 @@ mod tests {
             ..Default::default()
         };
         let (index, next) = sheet.sample(&np, base, 0, base + Duration::from_millis(100));
-        assert_eq!(sheet.line(index).as_ref().map(|l| l.text.as_str()), Some("first"));
+        assert_eq!(
+            sheet.line(index).as_ref().map(|l| l.text.as_str()),
+            Some("first")
+        );
         assert!(next.is_some_and(|t| t > base + Duration::from_millis(100)));
     }
 

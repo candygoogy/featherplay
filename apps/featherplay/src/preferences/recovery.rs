@@ -54,7 +54,15 @@ pub(crate) fn event(s: &mut State, event: &UiEvent) {
         }
         UiEvent::Stopped { text, help: None } => s.notice(*text),
         UiEvent::HelpersFailed(text) => r.playback = Some(Arc::new(Problem::Helpers(text))),
-        UiEvent::FilesHeld(problem) => r.held.push(Arc::new(Problem::Files(problem.clone()))),
+        UiEvent::FilesHeld(problem) => {
+            let card = Arc::new(Problem::Files(problem.clone()));
+            if *problem == FileProblem::PodcastsLeft {
+                // Other file warnings wait until the listener leaves Account.
+                r.held.insert(0, card);
+            } else {
+                r.held.push(card);
+            }
+        }
         UiEvent::RefusedByDns(text) if !s.settings.dns_over_https => {
             r.playback = Some(Arc::new(Problem::Dns(text)));
         }
@@ -98,7 +106,10 @@ fn visible(s: &State) -> Option<&Arc<Problem>> {
         || menus::visible(s)
         || account::pending(s)
         // Where the person may be after signing out.
-        || s.page == Page::Account && !matches!(**problem, Problem::LoginLeft(..))
+        || s.page == Page::Account && !matches!(
+            **problem,
+            Problem::LoginLeft(..) | Problem::Files(FileProblem::PodcastsLeft)
+        )
         || s.preferences.editing()
     {
         return None;
@@ -152,6 +163,15 @@ impl Problem {
                     tr!("Another program is using your files"),
                     tr!(
                         "Your queue or other saved items may be missing, but your files are safe. Changes made now won't be saved. Restart featherplay to get your saved items back."
+                    ),
+                ),
+                "",
+            ),
+            Self::Files(FileProblem::PodcastsLeft) => (
+                Message::of(
+                    tr!("Couldn't clear all podcast data"),
+                    tr!(
+                        "Episode details may still be on this PC. Close apps using the files and restart featherplay."
                     ),
                 ),
                 "",
@@ -446,6 +466,19 @@ mod tests {
         rt.update(|s, _| s.event(left(None, true)));
         rt.frame(0.02);
         assert!(rt.find("recovery-action").is_none());
+        rt.update(|s, _| {
+            s.event(UiEvent::FilesHeld(FileProblem::HeldFiles));
+            s.event(UiEvent::FilesHeld(FileProblem::PodcastsLeft));
+        });
+        rt.frame(60.);
+        assert!(rt.elements().iter().any(|e| {
+            e.text
+                .as_ref()
+                .is_some_and(|t| t.contains("Episode details"))
+                && !e.text_cut
+        }));
+        rt.click("recovery-close");
+        assert!(visible(&rt.state).is_none());
     }
 
     #[test]

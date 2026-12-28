@@ -386,7 +386,8 @@ impl Controller {
                 self.unreachable = None;
                 self.resumed = false;
                 // A new session starts as its own identity, and may be another account.
-                self.episode_file.set_login(kept, &mut self.player);
+                self.ui
+                    .episode_cleanup(self.episode_file.set_login(kept, &mut self.player));
                 if self.settings.identity.take().is_some() {
                     self.save_settings_now();
                 }

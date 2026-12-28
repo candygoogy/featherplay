@@ -222,13 +222,8 @@ impl Controller {
         log!("signing out");
         self.account.signing_in = None;
         self.delete_login(None);
-        if let Err(e) = self.episode_file.invalidate() {
-            log!(
-                "sign-out: couldn't invalidate episode positions: {}",
-                e.kind()
-            );
-        }
-        self.episode_file.signed_out(&mut self.player);
+        self.ui
+            .episode_cleanup(self.episode_file.signed_out(&mut self.player));
         self.plays_asked += 1;
         self.api = None;
         self.unreachable = None;
