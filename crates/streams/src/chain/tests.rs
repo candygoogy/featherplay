@@ -414,6 +414,21 @@ async fn a_yt_dlp_streams_host_is_looked_up_by_the_system() {
     assert!(!from_yt_dlp("r2.example"));
 }
 
+/// The HTTP endpoint, rather than one song, asked us to wait.
+#[tokio::test]
+async fn a_rate_limit_on_the_player_api_stops_the_remaining_steps() {
+    let limited = NativeError::Failed("player API answered 429 Too Many Requests".into());
+    let s = Script::default()
+        .native(Err(limited))
+        .embedded(Ok(NATIVE_URL));
+    let answer = within(Chain::default().resolve(&s, &id())).await;
+    assert_eq!(s.calls(), ["native"]);
+    assert!(
+        matches!(answer, Err(ResolveError::Network(_))),
+        "{answer:?}"
+    );
+}
+
 /// Both native clients refused the song: yt-dlp's clients would say the same ~4 s later,
 /// so the resolve ends there, ahead of a click too (rows on screen learn it this way).
 #[tokio::test]

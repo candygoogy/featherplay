@@ -40,6 +40,7 @@ pub(super) fn failure(e: &ResolveError) -> Failure {
             signed_in: *signed_in,
         },
         ResolveError::ToolFailed { .. } => FailKind::Broken,
+        e if e.is_rate_limit() => FailKind::RateLimited,
         ResolveError::Network(_) => FailKind::Network,
         ResolveError::Sidecar(e) => FailKind::Setup(e.fault),
         // Only a resolve ahead of a click ends so, and the player never gets it (`streams.rs`).

@@ -29,6 +29,8 @@ struct Log {
     sent: AtomicU64,
     /// Replies which advertise a nonempty range but send a complete empty body.
     empty: AtomicU32,
+    /// The server refuses requests with HTTP 429.
+    limited: std::sync::atomic::AtomicBool,
     /// Break off every range after the first byte.
     truncate: std::sync::atomic::AtomicBool,
     /// Requests left to refuse with a 403 (the ad gate).
@@ -133,6 +135,12 @@ fn answer(conn: TcpStream, data: &[u8], log: &Log, delivery: Delivery) {
         _ => (0, data.len() as u64 - 1),
     };
     log.starts.lock().unwrap().push(a);
+    if log.limited.load(Ordering::SeqCst) {
+        let _ = conn.write_all(
+            b"HTTP/1.1 429 Too Many Requests\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+        );
+        return;
+    }
     if log
         .empty
         .try_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1))

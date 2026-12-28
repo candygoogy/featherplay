@@ -9,8 +9,10 @@
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
 use bytes::{Bytes, BytesMut};
+use featherplay_core::failure::{FailKind, Failure, RECENT_RATE_LIMIT};
 use featherplay_core::sync::LockExt;
 use reqwest::StatusCode;
 use tokio::runtime::Handle;
@@ -32,6 +34,8 @@ pub(crate) struct Head {
 
 /// The start of a stream, as a head hands it over.
 pub(crate) enum Taken {
+    /// A response the waiting load must not immediately ask for again.
+    Stopped(Failure),
     /// The whole head, in memory.
     Whole(Arc<Head>),
     /// The head's request: the bytes of it read so far, and the response the rest of it is
@@ -77,9 +81,25 @@ struct Pending {
 struct Heads {
     done: VecDeque<(String, Arc<Head>)>,
     pending: Vec<Pending>,
+    limits: VecDeque<(String, Instant, Failure)>,
 }
 
 impl Heads {
+    fn limit_for(&self, url: &str) -> Option<usize> {
+        self.limits
+            .iter()
+            .position(|(u, at, _)| u == url && at.elapsed() < RECENT_RATE_LIMIT)
+    }
+
+    fn remember_limit(&mut self, url: String, failure: Failure) {
+        self.limits
+            .retain(|(u, at, _)| *u != url && at.elapsed() < RECENT_RATE_LIMIT);
+        self.limits.push_back((url, Instant::now(), failure));
+        if self.limits.len() > KEEP {
+            self.limits.pop_front();
+        }
+    }
+
     fn get(&self, url: &str) -> Option<Arc<Head>> {
         self.done
             .iter()
@@ -91,6 +111,7 @@ impl Heads {
         if self.pending.len() >= KEEP
             || self.pending.iter().any(|p| p.url == url)
             || self.done.iter().any(|(u, _)| u == url)
+            || self.limit_for(url).is_some()
         {
             return None;
         }
@@ -116,11 +137,21 @@ impl Heads {
 pub(crate) struct HeadCache(Arc<Mutex<Heads>>);
 
 impl HeadCache {
+    /// Leave the refusal for the load that can tell the listener about it.
+    pub fn limited(&self, url: &str) -> bool {
+        self.0.lock_or_recover().limit_for(url).is_some()
+    }
+
+    pub fn remember_limit(&self, url: String, failure: Failure) {
+        self.0.lock_or_recover().remember_limit(url, failure);
+    }
+
     /// Drops all cached stream heads (~2 MiB at most). In-flight prefetches stay in
     /// `pending` so any load claiming them still completes cleanly.
     pub fn clear(&self) {
         let mut heads = self.0.lock_or_recover();
         heads.done.clear();
+        heads.limits.clear();
         // A slow response mustn't fill the cache again after a memory trim.
         for p in &mut heads.pending {
             p.keep = false;
@@ -153,6 +184,11 @@ impl HeadCache {
     /// head on its way, claimed (no other load gets it). `None` if there's neither.
     pub fn take(&self, url: &str) -> Option<Start> {
         let mut heads = self.0.lock_or_recover();
+        // Consume once. A later Play can make its own request.
+        if let Some(i) = heads.limit_for(url) {
+            let (_, _, failure) = heads.limits.remove(i)?;
+            return Some(Start::Now(Taken::Stopped(failure)));
+        }
         if let Some(h) = heads.get(url) {
             return Some(Start::Now(Taken::Whole(h)));
         }
@@ -184,6 +220,18 @@ pub(crate) fn prefetch(
     crate::task::spawn_boxed(rt, async move {
         match fetch(&client, &url, claim).await {
             Fetched::Whole(head, claim) => cache.publish(url, head, claim),
+            Fetched::Stopped(failure, mut claim) => {
+                // Close the reservation before checking for a last-moment claim,
+                // just as when publishing a whole head.
+                let mut heads = cache.0.lock_or_recover();
+                let keep = heads.finish(&url);
+                if let Ok(tx) = claim.try_recv() {
+                    drop(heads);
+                    let _ = tx.send(Taken::Stopped(failure));
+                } else if keep && failure.kind == FailKind::RateLimited {
+                    heads.remember_limit(url, failure);
+                }
+            }
             Fetched::Taken => {
                 cache.0.lock_or_recover().finish(&url);
             }
@@ -201,6 +249,8 @@ pub(crate) fn prefetch(
 enum Fetched {
     /// In memory now; with the claim, if no load has asked yet.
     Whole(Head, oneshot::Receiver<Claim>),
+    /// The server asked us to wait or a proxy needs a login.
+    Stopped(Failure, oneshot::Receiver<Claim>),
     /// A load took the request over.
     Taken,
     Missed(Miss),
@@ -220,16 +270,15 @@ async fn fetch(
     url: &str,
     mut claim: oneshot::Receiver<Claim>,
 ) -> Fetched {
-    let r = get_range(client, url, 0, HEAD_BYTES).await.map_err(|e| {
-        if crate::http::refused_at(&e.detail).is_some() {
-            Miss::Refused
-        } else {
-            Miss::Other
-        }
-    });
-    let mut r = match r {
+    let mut r = match get_range(client, url, 0, HEAD_BYTES).await {
         Ok(r) => r,
-        Err(miss) => return Fetched::Missed(miss),
+        Err(e) if matches!(e.kind, FailKind::RateLimited | FailKind::ProxyLogin) => {
+            return Fetched::Stopped(e, claim);
+        }
+        Err(e) if crate::http::refused_at(&e.detail).is_some() => {
+            return Fetched::Missed(Miss::Refused);
+        }
+        Err(_) => return Fetched::Missed(Miss::Other),
     };
     if r.status() != StatusCode::PARTIAL_CONTENT {
         // A server that ignores Range would send the whole file.

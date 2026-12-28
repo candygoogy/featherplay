@@ -283,8 +283,8 @@ msgid "Check your connection, then press Play to try again."
 msgstr "[Check your connection, then press Play to try again.]"
 
 #: ../../crates/core/src/failure.rs:228
-msgid "YouTube is limiting requests, so try Play in a bit."
-msgstr "[YouTube is limiting requests, so try Play in a bit.]"
+msgid "YouTube is limiting requests. Wait, then press Play."
+msgstr "[YouTube is limiting requests. Wait, then press Play.]"
 
 #: ../../crates/core/src/failure.rs:237
 msgid "Free up some disk space, then press Play."

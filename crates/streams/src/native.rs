@@ -116,6 +116,15 @@ pub(crate) enum NativeError {
     NotAvailable(String),
 }
 
+impl NativeError {
+    pub(crate) fn rate_limit(&self) -> Option<&str> {
+        match self {
+            Self::Failed(m) if crate::rate_limited(&m.to_ascii_lowercase()) => Some(m),
+            _ => None,
+        }
+    }
+}
+
 impl std::fmt::Display for NativeError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
@@ -717,6 +726,7 @@ impl Inner {
             let (player, sts) = match self.player_for(client, &mut ready).await {
                 Ok(Some(with)) => with,
                 Ok(None) => continue,
+                Err(e) if e.rate_limit().is_some() => return (Err(e), Some(ready.page)),
                 Err(e) => {
                     // The player's doing, not the client's: not counted against it.
                     log::info!("resolve {video}: no player for {}: {e}", client.name);
@@ -741,6 +751,10 @@ impl Inner {
                     }
                     Err(e) => answer = Err(e),
                 }
+            }
+            // A rate limit applies to this address, across clients.
+            if answer.as_ref().is_err_and(|e| e.rate_limit().is_some()) {
+                return (answer, Some(ready.page));
             }
             self.clients.answered(client.name, video, &answer, counts);
             match answer {
@@ -1262,10 +1276,9 @@ impl Inner {
             .await
             .map_err(|e| network(format!("player API: {e}")))?;
         let status = resp.status();
-        let body = read_body(resp, "player API").await?;
         if !status.is_success() {
             return Err(failed(format!("player API answered {status}")));
         }
-        Ok(body)
+        read_body(resp, "player API").await
     }
 }

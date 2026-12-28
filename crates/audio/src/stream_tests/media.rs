@@ -195,6 +195,33 @@ fn a_fetched_head_starts_without_the_network() {
     assert_eq!(left, u32::MAX, "the server was asked again");
 }
 
+/// The listener pressed Play while the head was being fetched. A rate limit
+/// on that request should stop the load before it asks the same server again.
+#[tokio::test]
+async fn a_claimed_head_passes_its_rate_limit_on_to_the_load() {
+    let server = serve(vec![0], 1024, Duration::ZERO);
+    server.log.limited.store(true, Ordering::SeqCst);
+    let heads = head::HeadCache::default();
+    let client = crate::http::stream_client(crate::http::READ_TIMEOUT).unwrap();
+    head::prefetch(
+        &heads,
+        &tokio::runtime::Handle::current(),
+        &client,
+        server.url.clone(),
+        |_| {},
+    );
+    let source = src(&server.url);
+    let tmp = super::engine_tmp();
+    let open = super::Media::open(&source, &client, &tmp, &heads, Default::default(), None);
+    let error = tokio::time::timeout(Duration::from_secs(3), open)
+        .await
+        .expect("waiting for a rate limit")
+        .err()
+        .expect("HTTP 429 stopped the load");
+    assert_eq!(error.kind, featherplay_core::failure::FailKind::RateLimited);
+    assert_eq!(*server.log.starts.lock().unwrap(), [0]);
+}
+
 #[test]
 fn a_server_that_ignores_range_still_plays() {
     let data = fixture("tone-10s-frag.m4a");

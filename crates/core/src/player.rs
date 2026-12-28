@@ -15,7 +15,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
-use crate::failure::{FailKind, Failure, StopCause, stop_cause};
+use crate::failure::{FailKind, Failure, RECENT_RATE_LIMIT, StopCause, stop_cause};
 use crate::filters::ListenFilters;
 pub use crate::model::ListEnd;
 use crate::model::{LikeStatus, RepeatMode, Session, SessionPosition, Track, TrackId, VideoType};
@@ -387,6 +387,8 @@ enum Preload {
     NoNext,
     Requested(TrackId),
     Ready(TrackId, StreamInfo),
+    /// Avoid repeating the lookup if the queue reaches this song right away.
+    Limited(TrackId, Option<SystemTime>, Failure),
     /// Requested for this id and failed, or it's the current track (Repeat One). Not
     /// retried while that id stays next.
     Done(TrackId),
@@ -1172,7 +1174,10 @@ impl Player {
         let next = self.next_track().map(|t| self.play_id(t));
         let planned = match &self.preload {
             Preload::Idle | Preload::NoNext => None,
-            Preload::Requested(id) | Preload::Ready(id, _) | Preload::Done(id) => Some(id),
+            Preload::Requested(id)
+            | Preload::Ready(id, _)
+            | Preload::Limited(id, ..)
+            | Preload::Done(id) => Some(id),
         };
         if planned.is_some() && planned == next.as_ref() {
             return;
@@ -1403,6 +1408,14 @@ impl Player {
             .unwrap_or_default()
             .min(MAX_TICK_DELTA);
         self.music_end = music_end;
+        // A fast lookup can finish before the first tick.
+        if let Preload::Limited(id, at, _) = &mut self.preload
+            && now
+                .duration_since(*at.get_or_insert(now))
+                .map_or(true, |age| age >= RECENT_RATE_LIMIT)
+        {
+            self.preload = Preload::Done(id.clone());
+        }
         self.follow_position(position);
         if self.scrobble_start_pending {
             // The track started before the first tick: start counting from now.
@@ -1587,7 +1600,10 @@ impl Player {
                     }
                     self.preload = Preload::Ready(id, info);
                 }
-                // The track gets a normal resolve, and its failure counted, when it's reached.
+                Err(failure) if failure.kind == FailKind::RateLimited => {
+                    self.preload = Preload::Limited(id, self.now, failure);
+                }
+                // Other failures get a normal resolve when the track is reached.
                 Err(_) => self.preload = Preload::Done(id),
             }
         }
@@ -2024,6 +2040,15 @@ impl Player {
             matches!(&self.stream, Some((sid, _)) if *sid == id) && self.stream_fresh();
         match preload {
             Preload::Ready(pid, info) if pid == id => self.stream = Some((pid, info)),
+            Preload::Limited(pid, _, failure) if pid == id && !have_stream => {
+                self.position = start;
+                if self.play_intent {
+                    self.fail(failure, out);
+                } else {
+                    self.wait_for(Phase::Empty, out);
+                }
+                return;
+            }
             Preload::Requested(pid) if pid == id && !have_stream => {
                 // Its resolve is already running; wait for that answer.
                 self.position = start;

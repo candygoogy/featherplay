@@ -178,6 +178,7 @@ impl Controller {
                 return;
             }
             Msg::Resolved(id, resolve, result) => {
+                let rate_limited = result.as_ref().is_err_and(ResolveError::is_rate_limit);
                 if let Ok(stream) = &result
                     && self.answered_late(&id, stream)
                 {
@@ -211,13 +212,16 @@ impl Controller {
                         self.not_refused(&id);
                         self.streams.network_ok(&id);
                     }
+                    Err(_) if rate_limited => self.streams.network_ok(&id),
                     Err(_) => {}
                 }
                 let keep = self.in_use();
                 let (took, ahead) = self.streams.done(&id, result.as_ref().ok(), &keep);
                 let took = took.as_secs_f64();
-                // A slot for the next hint.
-                self.start_hints();
+                // Don't turn the released slot straight into another request on a 429.
+                if !rate_limited {
+                    self.start_hints();
+                }
                 if self.settings.prefer_song_versions
                     && self.song_versions.defers_stream(&self.player, &id)
                 {
@@ -265,7 +269,8 @@ impl Controller {
                         return;
                     }
                     Err(ResolveError::Network(why))
-                        if streams::waits_to_play(&self.player, &id)
+                        if !rate_limited
+                            && streams::waits_to_play(&self.player, &id)
                             && let Some(after) = self.streams.network_retry(&id, resolve) =>
                     {
                         // The song is likely fine: it stays, and is asked for again.

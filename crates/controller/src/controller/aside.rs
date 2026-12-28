@@ -9,8 +9,9 @@
 use std::time::{Duration, SystemTime};
 
 use featherplay_audio::{AudioEngine, AudioEvent, StreamSource};
+use featherplay_core::failure::{FailKind, Notice};
 use featherplay_core::model::Track;
-use featherplay_core::player::Input;
+use featherplay_core::player::{Input, Status};
 use featherplay_core::tr;
 use featherplay_streams::{ResolveError, ResolvedStream};
 use tokio::task::AbortHandle;
@@ -101,7 +102,8 @@ impl Controller {
     pub(super) fn listened_enough(&mut self) {
         if self.aside.as_ref().is_some_and(|aside| aside.goes_on) {
             self.aside_over();
-            if !self.player.wants_play() {
+            // The queue's own pending stream may have failed during the preview.
+            if self.player.status() == &Status::Paused {
                 self.input(Input::Toggle);
             }
         } else {
@@ -153,7 +155,7 @@ impl Controller {
             }
             Err(e) => {
                 log!("listen: no voice: {e}");
-                self.aside_output_failed(sound_output_failed());
+                self.aside_stopped(sound_output_failed());
             }
         }
     }
@@ -177,7 +179,8 @@ impl Controller {
         }
     }
 
-    fn aside_output_failed(&mut self, why: &'static str) {
+    /// The same failure would affect the queue. Leave it paused for Play.
+    fn aside_stopped(&mut self, why: &'static str) {
         self.aside_over();
         (self.ui.events)(UiEvent::ToastError(why));
     }
@@ -197,6 +200,7 @@ impl Controller {
                 aside.asked = None;
                 match *stream {
                     Ok(stream) => self.aside_plays(source(&stream)),
+                    Err(e) if e.is_rate_limit() => self.aside_stopped(Notice::RateLimited.text()),
                     Err(e) => {
                         log!("listen: no stream: {e}");
                         self.aside_failed(cannot());
@@ -218,12 +222,18 @@ impl Controller {
             AudioEvent::Ended => return self.listened_enough(),
             // The engine paused on purpose. Never resume the queue on another output.
             AudioEvent::DeviceLost | AudioEvent::OutputSwitched => {
-                return self.aside_output_failed(super::output_changed());
+                return self.aside_stopped(super::output_changed());
             }
-            AudioEvent::NoDevice => return self.aside_output_failed(no_sound_output()),
+            AudioEvent::NoDevice => return self.aside_stopped(no_sound_output()),
             AudioEvent::OutputFailed(e) => {
                 log!("listen: no output: {e}");
-                return self.aside_output_failed(sound_output_failed());
+                return self.aside_stopped(sound_output_failed());
+            }
+            AudioEvent::Error(f) if f.kind == FailKind::RateLimited => {
+                return self.aside_stopped(Notice::RateLimited.text());
+            }
+            AudioEvent::Error(f) if f.kind == FailKind::ProxyLogin => {
+                return self.aside_stopped(Notice::ProxyLogin.text());
             }
             AudioEvent::Refused { .. } | AudioEvent::Error(_) => {
                 log!("listen: the stream broke off");
@@ -255,6 +265,41 @@ mod tests {
         assert!(c.aside.is_some());
         c.session_file.flush();
         c
+    }
+
+    /// One song can still be resolving when the other starts. A rate limit
+    /// on either request must leave the queue waiting for Play.
+    #[tokio::test]
+    async fn a_rate_limit_during_an_import_preview_waits_for_play() {
+        for on_preview in [false, true] {
+            let home = crate::test_home("limited-preview");
+            let mut c = preview(&home).await;
+            let song = track("song").id;
+            let e = featherplay_streams::classify_failure(
+                1,
+                "ERROR: HTTP Error 429: Too Many Requests",
+            );
+            assert!(e.is_rate_limit());
+            if on_preview {
+                c.aside_news(c.asides, News::Resolved(Box::new(Err(e))));
+            } else {
+                let n = c.streams.resolve_of(&song).unwrap();
+                c.message(Msg::Resolved(song.clone(), n, Err(e)));
+                assert!(!c.player.wants_play());
+                c.listened_enough();
+                assert!(
+                    c.streams.resolve_of(&song).is_none(),
+                    "asked again after 429"
+                );
+            }
+            assert!(c.aside.is_none());
+            assert!(
+                !c.player.wants_play(),
+                "resumed after 429, preview={on_preview}"
+            );
+            assert_eq!(c.player.queue().current().unwrap().id, song);
+            c.session_file.flush();
+        }
     }
 
     #[tokio::test]

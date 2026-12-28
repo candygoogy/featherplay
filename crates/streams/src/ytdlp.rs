@@ -130,11 +130,6 @@ pub fn parse_ytdlp_json(json: &str, now: SystemTime) -> Result<ResolvedStream, R
 pub fn classify_failure(code: i32, stderr: &str) -> ResolveError {
     const ROUTE_SIDE: &[&str] = &[
         "try again later",
-        "rate-limited",
-        "rate limited",
-        "rate-limit",
-        "http error 429",
-        "too many requests",
         "timed out",
         "urlopen error",
         "connection reset",
@@ -160,7 +155,7 @@ pub fn classify_failure(code: i32, stderr: &str) -> ResolveError {
     ];
     if let Some(line) = stderr.lines().rev().find(|l| l.starts_with("ERROR:")) {
         let l = line.to_ascii_lowercase();
-        if ROUTE_SIDE.iter().any(|p| l.contains(p)) {
+        if crate::rate_limited(&l) || ROUTE_SIDE.iter().any(|p| l.contains(p)) {
             return ResolveError::Network(line.trim_start_matches("ERROR:").trim().to_string());
         }
         // A missing format (251 or 140) usually means signature solving broke, not that the

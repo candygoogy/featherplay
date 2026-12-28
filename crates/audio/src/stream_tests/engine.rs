@@ -389,6 +389,38 @@ fn engine_opens_no_second_connection_ahead() {
     assert_eq!(server.connections.load(Ordering::SeqCst), 1);
 }
 
+/// A 429 can arrive just before the song changes. The incoming voice
+/// reports it without issuing another request. A later Play can retry.
+#[test]
+fn a_rate_limit_just_before_a_fade_waits_for_play() {
+    use crate::AudioEvent;
+    use featherplay_core::failure::FailKind;
+
+    for ahead in [Ahead::Prefetch, Ahead::Preload] {
+        let server = serve(fixture("tone-10s-frag.m4a"), 1 << 20, Duration::ZERO);
+        let engine = crate::AudioEngine::new_null(engine_tmp());
+        let events = engine.events();
+        server.log.limited.store(true, Ordering::SeqCst);
+        ahead.fetch(&engine, &server.url);
+        let until = Instant::now() + Duration::from_secs(3);
+        while server.log.starts.lock().unwrap().is_empty() {
+            assert!(Instant::now() < until, "no {ahead:?} request");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        // Give the reply time to arrive before loading the song.
+        assert!(events.recv_timeout(Duration::from_millis(200)).is_err());
+        engine.crossfade_to(src(&server.url), Duration::from_millis(300));
+        let event = events.recv_timeout(Duration::from_secs(3)).unwrap();
+        assert!(matches!(event, AudioEvent::Error(e) if e.kind == FailKind::RateLimited));
+        assert_eq!(*server.log.starts.lock().unwrap(), [0], "{ahead:?}");
+        server.log.limited.store(false, Ordering::SeqCst);
+        engine.load(src(&server.url), Duration::ZERO);
+        engine.play();
+        wait_event(&events, Duration::from_secs(3), AudioEvent::Started);
+        assert_eq!(*server.log.starts.lock().unwrap(), [0, 0]);
+    }
+}
+
 /// A restored track's preload and a newly resolved track's prefetch both report
 /// an expired URL before the app tries to play it.
 #[test]

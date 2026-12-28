@@ -2,6 +2,9 @@
 //! Pure: the controller and engine classify failures, the player counts them, and `notice`
 //! picks the words.
 
+/// Carry a 429 across an imminent track change, not across the whole song.
+pub const RECENT_RATE_LIMIT: std::time::Duration = std::time::Duration::from_secs(5);
+
 /// Why a track couldn't be made playable.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FailKind {
@@ -23,11 +26,9 @@ pub enum FailKind {
     /// IP): every song on this network fails the same way until the user signs in or changes
     /// VPN/proxy, so the player stops on this one instead of skipping on.
     BotCheck { signed_in: bool },
-    /// The way to YouTube failed (no answer, or a rate limit) after the app asked again a
-    /// few times: the song is likely fine, and so would the next ones fail, so the player
-    /// stops on this one instead of skipping on.
+    /// YouTube didn't answer after several tries. Other songs need the same connection.
     Network,
-    /// The stream server asked us to wait (HTTP 429). Trying other songs would
+    /// YouTube asked us to wait (HTTP 429). Trying other songs would
     /// only send it more requests.
     RateLimited,
     /// The audio cache can't be created or written to.
@@ -235,7 +236,7 @@ impl Notice {
             Notice::CouldNotPlay => crate::tr!("Couldn't play this song. Check your connection."),
             Notice::Network => crate::tr!("Check your connection, then press Play to try again."),
             Notice::RateLimited => {
-                crate::tr!("YouTube is limiting requests, so try Play in a bit.")
+                crate::tr!("YouTube is limiting requests. Wait, then press Play.")
             }
             Notice::Cache { full: true } => {
                 crate::tr!("Free up some disk space, then press Play.")

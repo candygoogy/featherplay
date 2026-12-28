@@ -18,8 +18,12 @@ For 0.11.1, see [Troubleshooting for that version](https://github.com/candygoogy
 
 If the connection drops, featherplay retries the download. If it still can't reach
 YouTube or each reply cuts off after a few bytes, check your connection and
-press **Play**. If YouTube is limiting requests, wait a little first. The song
-and queue stay in place, even if you were seeking.
+press **Play**. The song and queue stay in place, even if you were seeking.
+
+If YouTube is limiting requests, wait a while before pressing **Play**.
+If this happens while finding or buffering the next song, the current
+song keeps playing. If the change is less than five seconds away,
+playback stops there until you press **Play**.
 
 If the disk is full, free some space. If featherplay can't write to the audio cache,
 check that you can create files in the [cache folder](privacy.md#where-it-keeps-things).

@@ -8,7 +8,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use featherplay_core::failure::Failure;
+use featherplay_core::failure::{FailKind, Failure};
 use featherplay_core::sync::LockExt;
 
 use super::{AudioRuntime, EventSink, FirstSound, Msg, Status};
@@ -545,21 +545,16 @@ impl Engine {
                 }
                 if self.is_current(voice) {
                     self.current_failed(msg, None);
-                } else if self
-                    .preloaded
-                    .as_ref()
-                    .is_some_and(|p| p.shared.id == voice)
-                {
-                    // Dropped; a later load of the URL tries again and reports. A refused
-                    // URL is told now, at any byte, so the app can resolve it again before
-                    // that load (one served only so far would stop mid-song).
-                    if let Some(p) = self.preloaded.take()
-                        && let Some(at_byte) = crate::http::refused_at(&msg.detail)
-                    {
+                } else if let Some(p) = self.preloaded.take_if(|p| p.shared.id == voice) {
+                    // Report an expired address now so the app can replace it.
+                    // A rate limit waits until the incoming song is current.
+                    if let Some(at_byte) = crate::http::refused_at(&msg.detail) {
                         self.emit(AudioEvent::PreloadRefused {
                             url: p.shared.url.clone(),
                             at_byte,
                         });
+                    } else if msg.kind == FailKind::RateLimited {
+                        self.heads.remember_limit(p.shared.url.clone(), msg);
                     }
                 }
             }
@@ -755,7 +750,9 @@ impl Engine {
         if let Some(old) = self.preloaded.take() {
             old.shared.stop();
         }
-        self.preloaded = Some(self.spawn_voice(src));
+        if !self.heads.limited(&src.url) {
+            self.preloaded = Some(self.spawn_voice(src));
+        }
     }
 
     /// `src` becomes current from its start, fading in over `fade`, while the current track

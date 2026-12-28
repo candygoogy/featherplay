@@ -448,6 +448,35 @@ fn preload_once_when_the_track_starts() {
 }
 
 #[test]
+fn a_rate_limit_just_before_the_next_song_waits_for_play() {
+    for (age, pause) in [(0, false), (0, true), (5, false)] {
+        let mut p = playing(&["a", "b"]);
+        // A fast reply can arrive before the first clock tick.
+        run(&mut p, failed("b", FailKind::RateLimited));
+        assert_eq!(p.status(), &Status::Playing);
+        if age > 0 {
+            run(&mut p, tick(Duration::ZERO, t0()));
+            run(&mut p, tick(secs(age), t0() + secs(age)));
+        }
+        run(&mut p, Input::PauseAtEnd(pause));
+        let fx = run(&mut p, Input::AudioEnded);
+        assert_eq!(current(&p).as_deref(), Some("b"));
+        if age > 0 {
+            assert_eq!(resolves(&fx), ["b"]);
+            continue;
+        }
+        assert!(resolves(&fx).is_empty());
+        if pause {
+            assert_eq!(p.status(), &Status::Paused);
+            assert!(stop_of(&fx).is_none());
+        } else {
+            assert_eq!(stop_of(&fx).map(|s| s.cause), Some(StopCause::RateLimited));
+        }
+        assert_eq!(resolves(&run(&mut p, Input::Toggle)), ["b"]);
+    }
+}
+
+#[test]
 fn preload_near_expiry_is_resolved_again() {
     let mut p = playing(&["a", "b"]);
     // "b" was preloaded at the start of "a" with a URL that's expiring by its turn.

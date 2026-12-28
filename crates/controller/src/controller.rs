@@ -1617,6 +1617,30 @@ mod tests {
         }
     }
 
+    /// Waiting for the connection to return would send more requests during the limit.
+    #[cfg(feature = "test-support")]
+    #[tokio::test]
+    async fn a_rate_limited_resolve_stops_without_a_retry_timer() {
+        let home = crate::test_home("limited-resolve");
+        let mut c = offline(Paths::from_home(&home)).await;
+        let (send, mut recv) = mpsc::unbounded_channel();
+        c.ui.events = Box::new(move |e| {
+            if let UiEvent::Stopped { text, .. } = e {
+                send.send(text).unwrap();
+            }
+        });
+        c.player.handle(Input::Enqueue(vec![track("a")]));
+        let why =
+            featherplay_streams::classify_failure(1, "ERROR: HTTP Error 429: Too Many Requests");
+        c.message(Msg::Resolved(id("a"), 0, Err(why)));
+        assert!(!c.streams.retry_due(&c.player, &id("a"), 0));
+        assert!(!c.player.wants_play());
+        assert_eq!(
+            recv.try_recv().unwrap(),
+            featherplay_core::failure::Notice::RateLimited.text()
+        );
+    }
+
     /// In the middle of a song the ticks come once a second: what is done between two of them
     /// finds the engine's position all the same.
     #[cfg(feature = "test-support")]

@@ -360,7 +360,26 @@ impl SidecarError {
     }
 }
 
+/// Lowercase words used by the native player API and yt-dlp for a rate limit.
+fn rate_limited(lower: &str) -> bool {
+    [
+        "answered 429",
+        "http error 429",
+        "http 429",
+        "too many requests",
+        "rate-limit",
+        "rate limited",
+    ]
+    .iter()
+    .any(|words| lower.contains(words))
+}
+
 impl ResolveError {
+    /// A network error that explicitly asks us to wait. Never start a retry timer for it.
+    pub fn is_rate_limit(&self) -> bool {
+        matches!(self, Self::Network(m) if rate_limited(&m.to_ascii_lowercase()))
+    }
+
     /// Whether YouTube said "This video is not available" (visionOS, then yt-dlp's default
     /// clients: "Video unavailable. This video is not available"): since 2026-11-11 its
     /// answer for some songs to every client but its music web player. Not a song that's

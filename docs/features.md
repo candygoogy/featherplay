@@ -122,8 +122,8 @@ If the app cannot confirm delivery, check the thread before sending again.
   In a narrow window both jumps move to **More**. In the main window, **Shuffle** and **Repeat** stay in
   **More** for episodes at every width.
 - Near the end of a show, the player loads one more page in the order you
-      chose. Editing the queue or changing the show filter stops automatic additions.
-      Playback stops after the last queued episode unless you select Repeat.
+  chose. Editing the queue or changing the show filter stops automatic additions.
+  Playback stops after the last queued episode unless you select Repeat.
   Choose **End of episode** in the sleep timer to stop before the next one.
   Lyrics and Related wait until you ask for them on an episode.
 - Choose **Episode details** on a row or in its menu to read notes and open links.
@@ -242,6 +242,8 @@ If the app cannot confirm delivery, check the thread before sending again.
    to read it in full. Previews don't count towards History, Stats or scrobbles.
    If you pause through the local API or lose the audio output, the preview
    stops and the queue stays paused.
+   If YouTube limits requests or your proxy asks for a login during a preview,
+   the queue waits for **Play**.
    If the file repeats a song with the same title, artist, album and length,
    your choice applies to every copy still waiting for an answer. Each copy
    keeps its place.

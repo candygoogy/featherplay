@@ -871,6 +871,9 @@ impl Chain {
                 None => Answer::Now(stream),
             },
             Err(e) => {
+                if let Some(m) = e.rate_limit() {
+                    return Answer::Done(One::Ends(ResolveError::Network(m.to_owned())));
+                }
                 if let Some(m) = age_check(&e) {
                     log::info!("resolve {} [native]: age-restricted", id.0);
                     return Answer::Done(One::AgeGated(m.to_string()));
@@ -1394,6 +1397,7 @@ fn too_long(gate: Duration) -> String {
 /// which the app would keep as gone and skip.
 fn signed_failed(what: &str, e: NativeError) -> ResolveError {
     match e {
+        e if e.rate_limit().is_some() => ResolveError::Network(format!("{what}: {e}")),
         NativeError::Network(m) => ResolveError::Network(format!("{what}: {m}")),
         NativeError::NotAvailable(m) => ResolveError::Unavailable(m),
         e => ResolveError::ToolFailed {

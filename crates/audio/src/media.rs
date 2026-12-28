@@ -98,7 +98,7 @@ impl Media {
         std::fs::create_dir_all(tmp_dir)
             .map_err(|e| crate::tmp::failure("creating the audio cache", e))?;
         let (first, len, at_hand) = match heads.take(&src.url) {
-            Some(Start::Now(t)) => from_head(t),
+            Some(Start::Now(t)) => from_head(t)?,
             Some(Start::Coming(c)) => head_or_own(c, client, src).await?,
             None => own(client, src).await?,
         };
@@ -216,10 +216,11 @@ impl Seek for Media {
 /// How a download begins, the stream's length, and whether that took no request of its own.
 type Begin = (First, u64, bool);
 
-fn from_head(t: Taken) -> Begin {
+fn from_head(t: Taken) -> Result<Begin, Failure> {
     match t {
-        Taken::Whole(h) => (First::Head(h.bytes.clone()), h.len, true),
-        Taken::Partial { read, rest, len } => (First::Partial(read, rest), len, true),
+        Taken::Stopped(failure) => Err(failure),
+        Taken::Whole(h) => Ok((First::Head(h.bytes.clone()), h.len, true)),
+        Taken::Partial { read, rest, len } => Ok((First::Partial(read, rest), len, true)),
     }
 }
 
@@ -238,12 +239,12 @@ async fn head_or_own(
     src: &StreamSource,
 ) -> Result<Begin, Failure> {
     match tokio::time::timeout(HEAD_WAIT, head.wait()).await {
-        Ok(Some(t)) => return Ok(from_head(t)),
+        Ok(Some(t)) => return from_head(t),
         Ok(None) => return own(client, src).await,
         Err(_) => {}
     }
     tokio::select! {
-        Some(t) = head.wait() => Ok(from_head(t)),
+        Some(t) = head.wait() => from_head(t),
         own = own(client, src) => own,
     }
 }
