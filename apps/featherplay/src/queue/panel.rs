@@ -114,8 +114,8 @@ fn up_next(s: &State, source: Arc<Source>, room: Room) -> El {
         .map(|track| song(s, Song::Current(s.queue.revision), track, &source));
     // In a short window the song that plays goes with the list, so that the
     // next ones stay in reach.
-    let tuning = super::tuning::view(s, room.width);
-    let above = TABS + HEAD + CURRENT + tuning.as_ref().map_or(0., |(_, height)| *height);
+    let (tuning, tuning_height) = super::tuning::view(s, room.width);
+    let above = TABS + HEAD + CURRENT + tuning_height;
     let pinned = room.height - room.end >= above + 3. * ROW;
     let mut list = scroll(travel::UP_NEXT)
         .w_full()
@@ -192,7 +192,7 @@ fn up_next(s: &State, source: Arc<Source>, room: Room) -> El {
         .grow(1.)
         .min_h(0.)
         .child(head)
-        .children(tuning.map(|(row, _)| row))
+        .child(tuning)
         .child(songs);
     pane.color(look.light.ink)
 }

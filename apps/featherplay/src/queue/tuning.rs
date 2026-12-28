@@ -38,7 +38,18 @@ fn edges(x: f32, end: f32) -> (bool, bool) {
     (x > 0.5, x + 0.5 < end)
 }
 
-pub(super) fn view(s: &State, width: f32) -> Option<(El, f32)> {
+pub(super) fn view(s: &State, width: f32) -> (El, f32) {
+    // Keep the height on the queue, even when the station and its
+    // controls are gone. The songs follow the same spring as a retry.
+    let still = s.wheel.reduced.get();
+    let choices = choices(s, width);
+    let height = choices.as_ref().map_or(0., |(_, height)| *height);
+    let space = col().key("queue-tuning").w_full().clip_y();
+    let space = space.children(choices.map(|(body, _)| motion::pane(body, still)));
+    (motion::fits(space, height, still), height)
+}
+
+fn choices(s: &State, width: f32) -> Option<(El, f32)> {
     if s.following() {
         return None;
     }
@@ -178,12 +189,15 @@ pub(super) fn view(s: &State, width: f32) -> Option<(El, f32)> {
         let text = say(&words, Type::SecondLine, look.ink2)
             .grow(1.)
             .min_w(0.)
+            .wrap()
+            .max_lines(2)
             .help_when_truncated(&words);
         body = body.child(motion::answers(
             row()
                 .key("tune-problem")
                 .w_full()
-                .h(TAB)
+                // Use four points of the lower gap for a second line.
+                .h(TAB + 4.)
                 .px(ROW_REACH)
                 .gap(8.)
                 .center_y()
@@ -192,8 +206,7 @@ pub(super) fn view(s: &State, width: f32) -> Option<(El, f32)> {
             still,
         ));
     }
-    let body = motion::fits(body.clip_y(), height, still);
-    Some((motion::answers(body, still), height))
+    Some((body, height))
 }
 
 #[cfg(all(test, feature = "probe"))]
@@ -226,6 +239,49 @@ fn a_narrower_radio_reveals_focus_then_selection_and_respects_manual_scroll() {
         rt.step_headless(0.2);
         assert!(rt.state.queue.tune_offset < 1., "undid a manual scroll");
     }
+}
+
+#[cfg(all(test, feature = "probe"))]
+#[test]
+fn losing_the_station_folds_its_space_without_leaving_live_choices() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let mut s = crate::probe::start("still-recorded-queue", true).unwrap();
+    s.settings.reduce_motion = featherplay_store::ReduceMotion::Off;
+    let mut rt = crate::probe::mount(s, (480., 640.));
+    crate::probe::ceilings::settle(&mut rt);
+    let top = |rt: &rune::Runtime<State>| rt.presented("queue-songs").unwrap().0[1];
+    let start = top(&rt);
+    rt.update(|s, _| s.player.as_mut().unwrap().queue.tuning = None);
+    rt.step_headless(0.05);
+    let between = top(&rt);
+    assert!(rt.find("tune-0").is_none());
+    crate::probe::ceilings::settle(&mut rt);
+    let end = top(&rt);
+    assert!(
+        start > between && between > end,
+        "{start}, {between}, {end}"
+    );
+}
+
+#[cfg(all(test, feature = "probe"))]
+#[test]
+fn the_tuning_error_and_retry_both_fit_at_full_zoom() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let mut s = crate::probe::start("still-recorded-queue", true).unwrap();
+    s.settings.zoom = 150;
+    s.settings.language = "pt-BR".into();
+    crate::i18n::Language::new(&s.settings);
+    s.player.as_mut().unwrap().queue.tuning_failed = Some(2);
+    let error = s.tr("Couldn't tune the radio");
+    let rt = crate::probe::reduced(s, (480., 600.));
+    let msg = rt
+        .elements()
+        .into_iter()
+        .find(|e| e.text.as_ref() == Some(&error))
+        .unwrap();
+    let retry = rt.presented("tune-retry").unwrap().0;
+    assert!(!msg.text_cut && msg.rect[0] + msg.rect[2] <= retry[0]);
+    assert!(rt.find("tune-retry").is_some());
 }
 
 #[cfg(all(test, feature = "probe"))]
