@@ -777,20 +777,21 @@ fn result(s: &State, index: usize, slot: usize) -> El {
             s.image(p.thumbnail.as_deref(), 40.),
         ),
     };
-    let label = if r.subtitle.is_empty() {
+    let subtitle = super::result_subtitle(r);
+    let label = if subtitle.is_empty() {
         name.to_string()
     } else {
-        format!("{name}, {}", r.subtitle)
+        format!("{name}, {subtitle}")
     };
     let mut details = col()
         .grow(1.)
         .min_w(0.)
         .child(result_title(s, &name).w_full());
-    if !r.subtitle.is_empty() {
+    if !subtitle.is_empty() {
         details = details.child(
-            say(&plain(&r.subtitle), Type::SecondLine, s.look.ink2)
+            say(&plain(&subtitle), Type::SecondLine, s.look.ink2)
                 .w_full()
-                .help_when_truncated(&r.subtitle),
+                .help_when_truncated(subtitle),
         );
     }
     let revision = s.search.revision;
@@ -1357,6 +1358,48 @@ fn a_setting_that_the_search_offers_opens_at_its_row() {
             let [_, y, _, h] = rt.presented(&format!("pref-row-{name}")).unwrap().0;
             assert!(y > 100. && y + h < 660., "{name} is at {y}");
         }
+    }
+}
+
+#[cfg(all(test, feature = "probe"))]
+#[test]
+fn the_suggestion_and_its_spoken_name_use_the_same_language() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let mut s = crate::probe::start("still-home", true).unwrap();
+    assert!(featherplay_core::i18n::select("pt-BR"));
+    assert!(super::bind(&mut s));
+    let mut rt = crate::probe::reduced(s, (800., 640.));
+    rt.click("search");
+    rt.key(Key::Text("josh".into()).into());
+    rt.frame(0.);
+    rt.update(|s, _| {
+        s.search.cancel();
+        let rows = s
+            .transport
+            .catalog
+            .fixtures()
+            .unwrap()
+            .search_suggestions("josh")
+            .unwrap();
+        super::show(s, rows);
+    });
+    rt.step_headless(0.1);
+    assert!(visible(&rt.state));
+    for line in ["Artista", "Música • Josh Woodward"] {
+        assert!(
+            rt.elements()
+                .iter()
+                .any(|e| e.text.as_deref() == Some(line)),
+            "{line}"
+        );
+        let spoken = format!(", {line}");
+        assert!(
+            rt.accessibility_tree()
+                .nodes
+                .iter()
+                .any(|(_, node)| node.label().is_some_and(|label| label.ends_with(&spoken))),
+            "{line} in the accessibility tree"
+        );
     }
 }
 

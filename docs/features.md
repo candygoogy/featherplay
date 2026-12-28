@@ -46,6 +46,7 @@ If the app cannot confirm delivery, check the thread before sending again.
   pages. **Move left** and **Move right** in a pin's menu can move it to another page.
 - In Search (`Ctrl+K`), press `Enter` to search for what you typed. Use `↓` to
   choose a result or suggestion and `Ctrl+K` again to return to your query.
+  Both search boxes use the app language for labels such as **Song** and **Artist**.
   Press `Ctrl+Enter` to play the top result or click **Play** on the cover of any
   result. With the field empty, select a recent search and press `Delete` to remove it.
   Search results open on **All**, with a top result when YouTube Music provides one.

@@ -419,6 +419,37 @@ pub(crate) fn playlists_changed(s: &mut State) {
     search.new_list();
 }
 
+/// The service puts an English kind before the byline. Translate only that
+/// part at display time, also for recent picks saved in another language.
+pub(crate) fn result_subtitle(
+    result: &featherplay_ytm::SuggestedResult,
+) -> std::borrow::Cow<'_, str> {
+    use featherplay_core::tr;
+    use featherplay_ytm::HomeItem;
+
+    let text = result.subtitle.as_str();
+    let kind = text
+        .split_once('•')
+        .map_or(text, |(part, _)| part.trim_end());
+    let label = match (&result.item, kind) {
+        (HomeItem::Track(_), "Song") => tr!("Song"),
+        (HomeItem::Track(_), "Video") => tr!("Video"),
+        (HomeItem::Album(_), "Album") => tr!("Album"),
+        (HomeItem::Album(_), "Single") => tr!("Single"),
+        (HomeItem::Album(_), "EP") => tr!("EP"),
+        (HomeItem::Artist(_), "Artist") => tr!("Artist"),
+        (HomeItem::Playlist(_), "Playlist") => tr!("Playlist"),
+        _ => return text.into(),
+    };
+    if label == kind {
+        text.into()
+    } else if kind == text {
+        label.into()
+    } else {
+        format!("{label}{}", &text[kind.len()..]).into()
+    }
+}
+
 fn show(s: &mut State, mut music: SearchSuggestions) {
     s.browse.saves.suggestions(&mut music.results);
     let settings = preferences::suggestions(s, &s.search.edit.text);

@@ -801,7 +801,7 @@ pub(super) fn render<T: Target>(
         let first = i == 0 && *status == Status::Results;
         let side = if first { 48. } else { 40. };
         let name = name(&result.item);
-        let subtitle = &result.subtitle;
+        let subtitle = crate::search::result_subtitle(result);
         let style = if first {
             manrope(18., 700., 23., -0.01)
         } else {
@@ -830,7 +830,7 @@ pub(super) fn render<T: Target>(
                     .gap(if first { 2. } else { 0. })
                     .child(title)
                     .child(
-                        parts::say(subtitle, Type::SecondLine, look.ink2)
+                        parts::say(&subtitle, Type::SecondLine, look.ink2)
                             .help_when_truncated(subtitle),
                     ),
             );
