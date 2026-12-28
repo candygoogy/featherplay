@@ -466,6 +466,7 @@ All off until you turn them on, except Match song volumes.
 - Playback speed from 0.5× to 2×, at the same pitch (**More** in the player bar, or
   Settings > Playback). In a Listen together room, speed and crossfade are off for everyone
   while someone listens along. Your own come back afterwards.
+  In the speed menu, use the arrow keys to reach **2×** and press `Enter` to choose it.
 - **Mono** plays both channels in each ear, for one earbud or hearing on one side.
   **Balance** moves the sound toward the left or right. Both are in Settings > Sound.
   **Volume step** (1%, 2%, 5% or 10%) is in Settings > Playback.

@@ -236,6 +236,7 @@ pub(crate) fn popup(s: &State, cx: &Cx<State>) -> Option<El> {
         Panel::Sleep => ("Sleep timer", menu::PANEL, sleep(s)),
         Panel::PlayOn => ("Play on", menu::PANEL, speakers::view(s)),
     };
+    let wide = wide.min(bar_w);
     let label = s.tr(label);
     // On its way out it is no longer the menu, which gives the focus back.
     let key = if live.is_some() {
@@ -450,6 +451,56 @@ fn pause_time_uses_the_exact_time_left_across_midnight() {
     let left = Duration::from_millis(22 * 60_000 + 200);
     assert_eq!(pause_time(now, left, ClockFormat::H12), "12:13 AM");
     assert_eq!(pause_time(now, left, ClockFormat::H24), "00:13");
+}
+
+#[cfg(all(test, feature = "probe"))]
+#[test]
+fn all_panels_from_more_fit_above_the_bar_at_full_zoom() {
+    use crate::probe::press;
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let mut s = crate::probe::start("still-home", true).unwrap();
+    assert!(featherplay_core::i18n::select("pt-BR"));
+    s.settings.sleep_timer = true;
+    s.settings.output_device = None;
+    s.settings.zoom = 150;
+    let mut rt = crate::probe::reduced(s, (480., 600.));
+    let _actions = rt.state.transport.capture_actions();
+    rt.update(|_, tx| tx.focus("more", true));
+    press(&mut rt, Key::Enter);
+    for (from, first) in [
+        ("more-play-on", "play-local"),
+        ("more-sleep", "sleep-15"),
+        ("more-speed", "speed-100"),
+    ] {
+        rt.update(move |_, tx| tx.focus(from, true));
+        rt.step_headless(0.1);
+        press(&mut rt, Key::Enter);
+        rt.step_headless(0.1);
+        assert_eq!(rt.presented_focus_key(), Some(first));
+        for zoom in [150, 100, 150] {
+            rt.update(move |s, _| s.settings.zoom = zoom);
+            rt.step_headless(0.25);
+            let [x, y, w, h] = rt.presented("bar-popup").unwrap().0;
+            let [left, top, width, _] = rt.presented("player-bar").unwrap().0;
+            assert!(
+                x >= left - 1. && x + w <= left + width + 1. && y >= 0. && y + h <= top,
+                "{from} at {x} + {w} over {left} + {width} at {zoom}%"
+            );
+        }
+        if first == "speed-100" {
+            for _ in 0..featherplay_store::Settings::SPEEDS.len() {
+                if rt.presented_focus_key() == Some("speed-200") {
+                    break;
+                }
+                press(&mut rt, Key::Down);
+            }
+            assert_eq!(rt.presented_focus_key(), Some("speed-200"));
+            assert!(rt.find("speed-200").is_some());
+        }
+        press(&mut rt, Key::Escape);
+        rt.step_headless(0.1);
+        assert_eq!(rt.presented_focus_key(), Some(from));
+    }
 }
 
 #[cfg(all(test, feature = "probe"))]
