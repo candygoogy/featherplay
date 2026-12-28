@@ -128,7 +128,7 @@ struct Running {
     hint: Option<Hint>,
     /// Told when the player asks for a hint's track while it runs.
     urgent: Arc<Notify>,
-    /// Stops a queue hint whose track is no longer ahead.
+    /// Stops a queue hint or superseded player resolve whose track is no longer wanted.
     task: Option<AbortHandle>,
     /// A row on screen's resolve waiting out an ad gate (`at_gate`).
     at_gate: bool,
@@ -137,6 +137,19 @@ struct Running {
     /// `Streams::health_epoch` when it started: an answer from a client turned off since
     /// is asked again (`late`).
     epoch: u64,
+}
+
+/// Remove a request and its gate and health state before its reply can be read.
+fn stop_where(running: &mut Vec<Running>, stop: impl Fn(&Running) -> bool) -> Vec<TrackId> {
+    running
+        .extract_if(.., |r| stop(r))
+        .map(|r| {
+            if let Some(task) = r.task {
+                task.abort();
+            }
+            r.id
+        })
+        .collect()
 }
 
 struct NetworkRetry {
@@ -166,6 +179,8 @@ pub(super) struct Streams {
     refused: VecDeque<(TrackId, SystemTime, String)>,
     /// The stream loaded last.
     loaded: Option<StreamSource>,
+    /// Whether `loaded` actually started producing sound (`AudioEvent::Started` or `Joined`).
+    loaded_heard: bool,
     /// The tracks whose refused preload was resolved again lately (`again_after_refusal`).
     refused_preloads: VecDeque<TrackId>,
     /// Streams of the last session (`restore`) not resolved again since.
@@ -302,6 +317,38 @@ impl Streams {
         self.running.iter().find(|r| r.id == *id).map(|r| r.resolve)
     }
 
+    /// A resolve has its own number even when the same song is requested again.
+    fn attach_task(&mut self, resolve: u64, task: AbortHandle) {
+        if let Some(r) = self.running.iter_mut().find(|r| r.resolve == resolve) {
+            r.task = Some(task);
+        }
+    }
+
+    /// The queue and the screen manage their own hints until the player takes over.
+    pub(super) fn prune_player(&mut self, player: &Player) {
+        for id in stop_where(&mut self.running, |r| {
+            r.hint.is_none() && !player.wants_resolve(&r.id)
+        }) {
+            log!("resolve {}: stopped, no longer needed", id.0);
+        }
+    }
+
+    pub(super) fn mark_heard(&mut self) {
+        self.loaded_heard = self.loaded.is_some();
+    }
+
+    /// Only a song that sounded is worth prefetching for Previous. Loading
+    /// the same stream again (Repeat One or a seek) preserves that flag.
+    fn replace_loaded(&mut self, src: StreamSource, heard: bool) -> Option<(StreamSource, bool)> {
+        let was_heard = std::mem::replace(&mut self.loaded_heard, heard);
+        let prev = self.loaded.replace(src)?;
+        if self.is_loaded(&prev.url) {
+            self.loaded_heard |= was_heard;
+            return None;
+        }
+        Some((prev, was_heard))
+    }
+
     /// Only a resolve the player has taken over survives stopping hints on pause.
     pub(super) fn requested_by_player(&self, id: &TrackId) -> bool {
         self.running.iter().any(|r| r.id == *id && r.hint.is_none())
@@ -316,7 +363,7 @@ impl Streams {
         }
     }
 
-    /// A stopped hint can answer even after its replacement finished. Neither its
+    /// A stopped resolve can answer even after its replacement finished. Neither its
     /// stream nor its failure belongs in the cache. Only fixtures use number zero.
     pub(super) fn stale_answer(
         &self,
@@ -603,6 +650,7 @@ impl Streams {
     /// A failed stream needs a fresh address. Reusing the cached one or
     /// fetching its head for Previous would hit the same server again.
     pub(super) fn forget_loaded(&mut self) {
+        self.loaded_heard = false;
         if let Some(stream) = self.loaded.take() {
             self.forget_url(&stream.url);
         }
@@ -704,26 +752,21 @@ impl Controller {
             .collect()
     }
 
-    /// `src` was just loaded: the stream it replaced gets its head fetched, for Previous.
+    /// `src` was just loaded: if the stream it replaced actually produced sound, fetch its
+    /// head for Previous (skipping unheard tracks passed over during rapid Next presses).
     /// One from a client turned off was kept only to play on (`Streams::sweep`): it goes now,
     /// and the player's spare with it (told on the next message, as this runs among the
     /// player's effects).
-    pub(super) fn loaded(&mut self, src: StreamSource) {
+    pub(super) fn loaded(&mut self, src: StreamSource, heard: bool) {
         self.streams.again_while_playing = None;
-        let Some(prev) = self.streams.loaded.replace(src) else {
+        let Some((prev, was_heard)) = self.streams.replace_loaded(src, heard) else {
             return;
         };
-        if self
-            .streams
-            .loaded
-            .as_ref()
-            .is_none_or(|s| s.url == prev.url)
-        {
-            return;
-        }
         if self.streams.usable(&prev.url) {
-            // After the load, so the engine no longer has a voice for it.
-            self.audio.prefetch(&prev);
+            if was_heard {
+                // After the load, so the engine no longer has a voice for it.
+                self.audio.prefetch(&prev);
+            }
         } else if let Some(id) = self.streams.forget_url(&prev.url) {
             log!("{}: its stream's client is off, dropped as it's left", id.0);
             let _ = self.tx.send(Msg::StreamsDropped(vec![id]));
@@ -820,6 +863,7 @@ impl Controller {
     /// known here, so a refusal it tells is taken as the current track's.
     pub(super) fn joined_unknown(&mut self) {
         self.streams.loaded = None;
+        self.streams.loaded_heard = false;
         self.streams.again_while_playing = None;
     }
 
@@ -1027,7 +1071,8 @@ impl Controller {
             Want::Start => {
                 log!("resolve {} ({})", id.0, self.time_left());
                 let resolve = self.streams.resolve_of(&id).unwrap_or_default();
-                self.spawn_resolve(id, resolve, None);
+                let task = self.spawn_resolve(id, resolve, None);
+                self.streams.attach_task(resolve, task);
                 None
             }
         }
@@ -1496,5 +1541,101 @@ mod tests {
         let mut player = clicked();
         player.handle(Input::Toggle);
         assert!(!waits_to_play(&player, &id("a")));
+    }
+
+    #[cfg(feature = "test-support")]
+    #[tokio::test]
+    async fn quick_skips_abort_old_lookups_but_pausing_keeps_the_last_one() {
+        let home = crate::test_home("quick-skips");
+        let mut c =
+            crate::controller::tests::offline(featherplay_store::Paths::from_home(&home)).await;
+        // The first lookup started on screen and is already waiting at a gate.
+        let now = SystemTime::now();
+        c.streams.on_screen(vec![id("a")], now);
+        c.streams.prepare_while(true, now);
+        c.start_hints();
+        c.message(Msg::GateWait(id("a")));
+        c.input(Input::Enqueue(
+            ["a", "b", "c", "d", "e", "f"].map(track).into(),
+        ));
+        for song in ["a", "b", "c", "d", "e"].map(id) {
+            let old = c.streams.resolve_of(&song).unwrap();
+            let task = c
+                .streams
+                .running
+                .iter()
+                .find(|r| r.resolve == old)
+                .unwrap()
+                .task
+                .clone()
+                .unwrap();
+            c.input(Input::Next);
+            assert!(c.streams.resolve_of(&song).is_none());
+            tokio::time::timeout(Duration::from_secs(1), async {
+                while !task.is_finished() {
+                    tokio::task::yield_now().await;
+                }
+            })
+            .await
+            .expect("skipped lookup still running");
+            c.message(Msg::Resolved(song.clone(), old, Ok(stream(HOURS))));
+            assert!(c.streams.get(&song).is_none(), "late answer was cached");
+        }
+        let last = c.streams.resolve_of(&id("f")).unwrap();
+        c.input(Input::Toggle);
+        assert_eq!(c.streams.resolve_of(&id("f")), Some(last));
+        c.session_file.flush();
+    }
+
+    /// The preload can wrap or pass over the first row. Keep its original
+    /// request when a pause changes state and when it becomes current.
+    #[cfg(feature = "test-support")]
+    #[tokio::test]
+    async fn repeat_all_and_skipped_songs_keep_the_right_preload() {
+        use featherplay_core::model::RepeatMode;
+        for wrap in [true, false] {
+            let home = crate::test_home("keep-preload");
+            let mut c =
+                crate::controller::tests::offline(featherplay_store::Paths::from_home(&home)).await;
+            let (songs, start) = if wrap {
+                c.input(Input::SetRepeat(RepeatMode::All));
+                (vec![track("next"), track("now")], 1)
+            } else {
+                c.input(Input::SetRefused(id("skip"), true));
+                (vec![track("now"), track("skip"), track("next")], 0)
+            };
+            c.player.handle(Input::PlayTracks {
+                tracks: songs,
+                start,
+                radio: false,
+            });
+            c.player.handle(Input::Resolved {
+                id: id("now"),
+                result: Ok(super::super::stream_info(&stream(HOURS))),
+            });
+            c.input(Input::AudioStarted);
+            let request = c.streams.resolve_of(&id("next")).unwrap();
+            c.input(Input::Toggle);
+            c.input(Input::Toggle);
+            c.input(Input::AudioEnded);
+            assert_eq!(c.player.resolving(), Some(&id("next")));
+            assert_eq!(c.streams.resolve_of(&id("next")), Some(request));
+            c.session_file.flush();
+        }
+    }
+
+    #[test]
+    fn previous_prefetches_only_a_track_that_started_or_joined() {
+        let src = |url: &str| StreamSource {
+            url: url.into(),
+            ..StreamSource::default()
+        };
+        let mut s = Streams::default();
+        assert_eq!(s.replace_loaded(src("a"), false), None);
+        s.mark_heard();
+        assert_eq!(s.replace_loaded(src("a"), false), None);
+        assert_eq!(s.replace_loaded(src("b"), false), Some((src("a"), true)));
+        assert_eq!(s.replace_loaded(src("c"), true), Some((src("b"), false)));
+        assert_eq!(s.replace_loaded(src("d"), false), Some((src("c"), true)));
     }
 }

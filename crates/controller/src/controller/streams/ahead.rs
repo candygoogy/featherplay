@@ -25,9 +25,8 @@ use std::time::{Duration, Instant, SystemTime};
 use featherplay_core::model::{Track, TrackId};
 use featherplay_streams::{Ahead, ResolvedStream};
 use tokio::sync::Notify;
-use tokio::task::AbortHandle;
 
-use super::{Controller, FAILED_FOR, FAILED_KEPT, Hint, Running, Streams};
+use super::{Controller, FAILED_FOR, FAILED_KEPT, Hint, Running, Streams, stop_where};
 
 /// Resolves ahead running at once (the player's own come on top): the queue's two and a
 /// hovered row.
@@ -114,16 +113,8 @@ impl Streams {
         for id in ids.iter().chain(next) {
             self.take_over(id, Hint::Queue);
         }
-        let mut stopped = Vec::new();
-        self.running.retain(|r| {
-            let stale = r.hint == Some(Hint::Queue) && !wanted(&r.id);
-            if stale {
-                if let Some(task) = &r.task {
-                    task.abort();
-                }
-                stopped.push(r.id.clone());
-            }
-            !stale
+        let stopped = stop_where(&mut self.running, |r| {
+            r.hint == Some(Hint::Queue) && !wanted(&r.id)
         });
         self.forget_failures();
         // The nearest last, so it starts first.
@@ -167,16 +158,8 @@ impl Streams {
     /// here, running, waiting as a hint, or failed lately.
     fn sync_page(&mut self, now: SystemTime) -> Vec<TrackId> {
         let (playing, page) = (self.playing, &self.page);
-        let mut stopped = Vec::new();
-        self.running.retain(|r| {
-            let stale = r.hint == Some(Hint::Page) && !(playing && page.contains(&r.id));
-            if stale {
-                if let Some(task) = &r.task {
-                    task.abort();
-                }
-                stopped.push(r.id.clone());
-            }
-            !stale
+        let stopped = stop_where(&mut self.running, |r| {
+            r.hint == Some(Hint::Page) && !(playing && page.contains(&r.id))
         });
         self.page_waiting.clear();
         if playing {
@@ -320,13 +303,6 @@ impl Streams {
             epoch: self.health_epoch,
         });
         (id, urgent, ahead)
-    }
-
-    /// The hint for `id` runs as `task`, which `ahead` may stop.
-    pub fn started(&mut self, id: &TrackId, task: AbortHandle) {
-        if let Some(r) = self.running.iter_mut().find(|r| r.id == *id) {
-            r.task = Some(task);
-        }
     }
 }
 
@@ -487,8 +463,8 @@ impl Controller {
                 log!("resolve {} ahead", id.0);
             }
             let resolve = self.streams.resolve_of(&id).unwrap_or_default();
-            let task = self.spawn_resolve(id.clone(), resolve, Some((urgent, ahead)));
-            self.streams.started(&id, task);
+            let task = self.spawn_resolve(id, resolve, Some((urgent, ahead)));
+            self.streams.attach_task(resolve, task);
         }
     }
 }
@@ -574,7 +550,7 @@ mod tests {
         let now = SystemTime::now();
         s.ahead(None, &[id("q1"), id("q2")], now);
         s.start_hints();
-        s.started(&id("q1"), task.abort_handle());
+        s.attach_task(s.resolve_of(&id("q1")).unwrap(), task.abort_handle());
         s.hint(&id("row"), now);
         assert_eq!(s.ahead(None, &[id("q2"), id("q3")], now), [id("q1")]);
         // A task never aborted would never end: the timeout fails the test instead.
@@ -761,7 +737,7 @@ mod tests {
         s.prepare_while(true, now);
         s.on_screen(["a", "b", "c", "d"].map(id).to_vec(), now);
         s.start_hints();
-        s.started(&id("a"), task.abort_handle());
+        s.attach_task(s.resolve_of(&id("a")).unwrap(), task.abort_handle());
         let stopped = s.on_screen(vec![id("x")], now);
         assert_eq!(stopped, [id("a"), id("b"), id("c")]);
         let ended = rt.block_on(async { tokio::time::timeout(TEST_WAIT, task).await });

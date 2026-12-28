@@ -336,6 +336,8 @@ rest** again to continue with that visibility.
   on the song's page, **Lyrics** shows them here.
 - Drag songs into order, remove them or clear the queue. **Save** makes the
   queue a new playlist (Private, Unlisted or Public).
+- Press **Next** several times to skip ahead. The player stops looking up songs
+  you passed over and keeps the next playable song ready.
 - `Ctrl`+click, `Shift`+click or `Space` picks several songs to move or remove together.
   From the keyboard, `Enter` plays a song, `Alt+↑` and `Alt+↓` move it and `Delete`
   or `Backspace` removes it. If you've scrolled the focused song out of view

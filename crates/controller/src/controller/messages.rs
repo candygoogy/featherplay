@@ -522,6 +522,7 @@ impl Controller {
             Msg::Audio(seq, ev) if !self.audio.accepts_event(seq, &ev) => return,
             Msg::Audio(_, ev) => match ev {
                 AudioEvent::Started => {
+                    self.streams.mark_heard();
                     self.update_daily();
                     self.retry_helpers();
                     Input::AudioStarted

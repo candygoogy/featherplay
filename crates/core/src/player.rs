@@ -589,6 +589,16 @@ impl Player {
         }
     }
 
+    /// A lookup stays useful while this song is loading, while its preload is
+    /// pending, or when Previous has put the song back at the front of Up next.
+    pub fn wants_resolve(&self, id: &TrackId) -> bool {
+        self.resolving() == Some(id)
+            || matches!(&self.preload, Preload::Requested(next) if next == id)
+            || self
+                .next_track()
+                .is_some_and(|t| played_as(self.prefs, t) == id)
+    }
+
     /// Whether the current track may still switch to its song version: it is still waiting on
     /// its initial resolve at the start, before anything has been announced or played. A
     /// mid-song re-resolve (after stream expiry or a seek) never switches.

@@ -1050,7 +1050,12 @@ impl Controller {
             let before = may_switch.then(|| self.player.queue().tuning().cloned());
             let previous_entry = self.player.queue().current_id();
             let seek = matches!(input, Input::SeekTo(_) | Input::Previous);
+            let rules = self.player.rules();
             let effects = self.player.handle(with_likes(input, &self.likes));
+            // A filter can drop the last preload without a StateChanged effect.
+            if !effects.is_empty() || rules != self.player.rules() {
+                self.streams.prune_player(&self.player);
+            }
             if seek {
                 self.sleep_after_seek();
             }
