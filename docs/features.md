@@ -666,6 +666,7 @@ All off until you turn them on, except Match song volumes.
   weekday, and moments. Under **Settings > Scrobbling**, turn off **Listening stats**, clear them,
   or use **Past listens** to bring in earlier plays from ListenBrainz.
   Stats skips a play with an unreadable date and leaves the saved record alone.
+  Use **Earlier** and **Later** to move between periods. At either end, focus stays on the date.
 - Scrobble to Last.fm, ListenBrainz or both, with clean titles and artists. Plays that
   couldn't be sent go later, to the account that heard them. **Change token…** replaces your
   ListenBrainz token. The old one stays in use until ListenBrainz accepts the new one.

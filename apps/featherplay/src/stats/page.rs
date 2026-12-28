@@ -91,7 +91,7 @@ fn results(s: &State, v: &View, width: f32) -> El {
         } else {
             tr!("Nothing played in this period.")
         };
-        return page.child(body(t, line).label(line));
+        return page.child(body(t, line).label(line).max_lines(0).wrap_anywhere());
     }
     if v.ask.period == Period::Year && v.total.plays > 0 {
         page = page.child(year(s, v, width).key("stats-recap"));
@@ -132,9 +132,14 @@ fn periods(s: &State, v: &View, width: f32, slow: bool) -> El {
     let t = &s.theme;
     let mut group = row().flex_wrap().gap(8.).center_y();
     let generation = s.stats.generation;
-    let pick = |control: El, ask: Ask| {
-        control.on_press(move |s: &mut State| {
+    let pick = |control: El, ask: Ask, last: bool| {
+        control.on_press(move |s: &mut State, tx: &mut rune::Tx| {
             if s.page == Page::Stats && s.stats.generation == generation {
+                // Earlier and Later go away at their limit. A second Enter
+                // should not land on the player or the account menu.
+                if last {
+                    tx.focus("stats-date", tx.focus_visible());
+                }
                 s.stats.ask = ask;
                 super::uncovered(s);
             }
@@ -164,30 +169,42 @@ fn periods(s: &State, v: &View, width: f32, slow: bool) -> El {
     group = group.child(choice::chips(&s.look, list, &of, |i| {
         let (period, key, name) = periods[i];
         let chip = crate::ui::parts::target(&s.look, Say::new(key, name), false);
-        pick(chip, Ask { period, back: 0 })
+        pick(chip, Ask { period, back: 0 }, false)
     }));
     if shown.period != Period::All {
         let changing = shown.period != s.stats.ask.period;
         let ask = if changing { v.ask } else { s.stats.ask };
         let word =
             |key, name| buttons::words(Inks::plain(&s.look), &s.look, Say::new(key, name), false);
-        let mut step = row().gap(14.).flex_wrap().center_y();
+        let mut step = row().max_w(width).gap(14.).flex_wrap().center_y();
         // The figures stay dated until the count arrives. Step from the last
         // request, stopping at the first day with a play even on rapid presses.
-        let requested = range(ask, Now(v.today * 86_400), v.first_day);
+        let now = Now(v.today * 86_400);
+        let requested = range(ask, now, v.first_day);
         let [can_back, can_forward] = v.steps(ask, requested.0);
         let (from, to) = if slow { requested } else { (v.from, v.to) };
         let [earlier, later] = v.steps(shown, from);
         if earlier {
+            let prev = Ask {
+                back: ask.back.saturating_add(1),
+                ..ask
+            };
+            let (start, _) = range(prev, now, v.first_day);
             step = step.child(pick(
                 word("stats-earlier", tr!("Earlier")).disabled(!can_back),
-                Ask {
-                    back: ask.back.saturating_add(1),
-                    ..ask
-                },
+                prev,
+                !v.steps(prev, start)[0],
             ));
         }
-        step = step.child(body(t, &step_label(shown.period, from, to)));
+        let date = body(t, &step_label(shown.period, from, to))
+            .max_w(width)
+            .max_lines(0)
+            .wrap_anywhere()
+            .key("stats-date")
+            .focusable(true)
+            .tab_index(-1)
+            .keyboard_focus_only();
+        step = step.child(crate::ui::tokens::ring(&s.look, date, false));
         if later {
             step = step.child(pick(
                 word("stats-later", tr!("Later")).disabled(!can_forward),
@@ -195,6 +212,7 @@ fn periods(s: &State, v: &View, width: f32, slow: bool) -> El {
                     back: ask.back.saturating_sub(1),
                     ..ask
                 },
+                ask.back == 1,
             ));
         }
         group = group.child(if changing {
@@ -407,6 +425,97 @@ fn back_waits_for_the_count_before_restoring_the_stats_list() {
     }
     assert_eq!(rt.scroll_offset_f64("stats-page").unwrap().1, left);
     assert!(rt.state.stats.expanded);
+}
+
+#[cfg(all(test, feature = "probe"))]
+#[test]
+fn an_empty_week_across_new_year_shows_the_whole_range_and_message() {
+    use crate::probe;
+    use featherplay_store::stats::days_from_civil;
+
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let from = days_from_civil(2026, 12, 28);
+    let mut clipped = Vec::new();
+    for lang in ["pt-BR", "qps-ploc"] {
+        let mut s = probe::start("stats", true).unwrap();
+        s.settings.zoom = 150;
+        s.settings.language = lang.into();
+        crate::i18n::Language::new(&s.settings);
+        s.stats.hold_count(false);
+        s.stats.ask = Ask {
+            period: Period::Week,
+            back: 0,
+        };
+        s.stats.data = Some(View {
+            ask: s.stats.ask,
+            first_day: Some(from - 15),
+            today: from,
+            from,
+            to: from + 7,
+            ..Default::default()
+        });
+        let rt = probe::reduced(s, (480., 600.));
+        let [x, _, w, _] = rt.presented("stats-page").unwrap().0;
+        let elements = rt.elements();
+        for line in [
+            step_label(Period::Week, from, from + 7),
+            tr!("Nothing played yet in this period.").to_owned(),
+        ] {
+            let item = elements
+                .iter()
+                .find(|e| e.text.as_deref() == Some(&line))
+                .unwrap();
+            let [left, _, width, _] = item.rect;
+            if item.text_cut || left < x || left + width > x + w + 1. {
+                clipped.push(line);
+            }
+        }
+    }
+    assert!(clipped.is_empty(), "clipped text: {clipped:?}");
+}
+
+#[cfg(all(test, feature = "probe"))]
+#[test]
+fn reaching_either_end_keeps_the_keyboard_on_the_date() {
+    use crate::probe;
+    use std::time::{Duration, Instant};
+
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let mut s = probe::start("stats", true).unwrap();
+    s.settings.zoom = 150;
+    let mut rt = probe::reduced(s, (480., 600.));
+    let counted = |rt: &mut rune::Runtime<State>| {
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while !rt.state.stats.counted() {
+            assert!(Instant::now() < deadline, "waiting for stats");
+            std::thread::park_timeout(Duration::from_millis(5));
+            rt.frame(0.005);
+        }
+        rt.frame(0.2);
+    };
+    counted(&mut rt);
+    rt.update(|_, tx| tx.focus("stats-year", true));
+    rt.frame(0.);
+    probe::press(&mut rt, rune::Key::Enter);
+    counted(&mut rt);
+    for key in ["stats-earlier", "stats-later"] {
+        rt.update(move |_, tx| tx.focus(key, true));
+        rt.frame(0.);
+        // The fixture spans two or three calendar years, depending on today.
+        for _ in 0..2 {
+            assert_eq!(rt.presented_focus_key(), Some(key));
+            probe::press(&mut rt, rune::Key::Enter);
+            counted(&mut rt);
+            if rt.presented(key).is_none() {
+                break;
+            }
+        }
+        assert_eq!(rt.presented_focus_key(), Some("stats-date"));
+        let shown = rt.state.stats.ask;
+        probe::press(&mut rt, rune::Key::Enter);
+        assert_eq!(rt.state.page, Page::Stats);
+        assert_eq!(rt.state.stats.ask, shown);
+    }
 }
 
 #[cfg(all(test, feature = "probe"))]
