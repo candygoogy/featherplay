@@ -355,7 +355,7 @@ fn vote_matches(data: &Value, result: &Value, send: &Submission, vote: Vote) -> 
     // only its status, without even the feedback word (undo dislike).
     let single = data["actionResults"]
         .as_array()
-        .is_some_and(|results| results.len() == 1 && std::ptr::eq(&results[0], result));
+        .is_some_and(|results| matches!(results.as_slice(), [one] if one == result));
     result["status"] == "STATUS_SUCCEEDED"
         && (result["feedback"] == feedback
             || single

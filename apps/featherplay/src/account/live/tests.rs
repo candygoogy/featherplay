@@ -15,9 +15,218 @@ fn item(identity: Identity, active: bool) -> AccountIdentity {
 }
 
 fn live() -> Source {
+    signed_in("SAPISID=test;")
+}
+
+fn signed_in(cookies: &str) -> Source {
     let base = Identity::default();
-    let live = featherplay_ytm::YtMusic::resume("SAPISID=test;", &base, "1.20261101.01.00");
+    let live = featherplay_ytm::YtMusic::resume(cookies, &base, "1.20261101.01.00");
     Source::Live(live.unwrap())
+}
+
+fn show_warning(s: &mut crate::State) {
+    use crate::messages;
+    let _ = messages::view(s, messages::Room::new((1100., 760.), None, 0.));
+    messages::poll(s, &mut rune::Tx::default());
+}
+
+#[test]
+fn switching_google_accounts_warns_before_replacing_a_draft_or_pending_comment() {
+    use crate::{State, account::page::Act, queue::comments::compose, transport::Transport};
+
+    for sending in [false, true] {
+        let mut s = State::new(Transport::stalled(), crate::state::bridge().1).started();
+        let source = live();
+        s.transport.catalog.set(source.clone());
+        s.account.source = Some(std::sync::Arc::new(source));
+        s.signed_in = true;
+        let kept = compose::fixture_comment(&mut s, sending);
+        let press = |s: &mut State, act| {
+            let revision = s.account.revision;
+            super::act(s, &mut rune::Tx::default(), revision, act);
+        };
+        let before = s.messages.last();
+        s.account.menu = true;
+        press(&mut s, Act::Switch);
+        assert!(s.account.step == Step::Manage && s.messages.last() > before);
+        assert!(kept(&s));
+        show_warning(&mut s);
+
+        s.account.menu = true;
+        press(&mut s, Act::Switch);
+        assert!(s.account.step == Step::Methods && kept(&s));
+        let mut sent = s.transport.capture_actions();
+        super::check(&mut s, String::new());
+        assert!(matches!(
+            sent.try_recv(),
+            Ok(Action::Account(AccountAction::SignIn(_)))
+        ));
+        s.event(UiEvent::AccountNotice(super::AccountEvent::SignInFailed(
+            "offline".into(),
+        )));
+        assert!(kept(&s));
+        press(&mut s, Act::Keep);
+        assert!(s.account.step == Step::Manage && kept(&s));
+        s.event(UiEvent::AskIdentity);
+        assert!(!kept(&s));
+    }
+}
+
+#[test]
+fn only_a_second_press_on_the_same_channel_can_confirm_a_current_warning() {
+    use crate::{State, account::page::Act, queue::comments::compose, transport::Transport};
+
+    for pending in [false, true] {
+        let mut s = State::new(Transport::stalled(), crate::state::bridge().1).started();
+        let source = live();
+        s.transport.catalog.set(source.clone());
+        s.account.source = Some(std::sync::Arc::new(source));
+        s.signed_in = true;
+        let kept = compose::fixture_comment(&mut s, pending);
+        let one = Identity::new(0, Some("321")).unwrap();
+        let two = Identity::new(0, Some("654")).unwrap();
+        s.account.identities = vec![item(one.clone(), false), item(two.clone(), false)];
+        let mut sent = s.transport.capture_actions();
+        let press = |s: &mut State, act| {
+            let revision = s.account.revision;
+            s.account.menu = true;
+            super::act(s, &mut rune::Tx::default(), revision, act);
+        };
+        for act in [
+            Act::Switch,
+            Act::Pick(one.key()),
+            Act::AskOut,
+            Act::Pick(one.key()),
+            Act::Pick(two.key()),
+        ] {
+            let before = s.messages.last();
+            press(&mut s, act);
+            assert!(
+                s.account.step == Step::Manage && s.messages.last() > before,
+                "spent another action's warning"
+            );
+            show_warning(&mut s);
+        }
+        let dismissed = s.messages.last();
+        s.withdraw(dismissed);
+        press(&mut s, Act::Pick(two.key()));
+        assert!(s.account.step == Step::Manage, "spent a dismissed warning");
+        press(&mut s, Act::Pick(two.key()));
+        assert!(s.account.step == Step::Manage, "spent an unseen warning");
+        show_warning(&mut s);
+        s.notice("Another message");
+        press(&mut s, Act::Pick(two.key()));
+        assert!(s.account.step == Step::Manage, "spent a replaced warning");
+        assert!(sent.try_recv().is_err() && kept(&s));
+        show_warning(&mut s);
+        let target = if pending {
+            // Escape and the default button select a channel too.
+            s.account.ask = true;
+            s.account.identities[0].active = true;
+            super::use_default(&mut s);
+            assert!(s.account.step == Step::Manage && sent.try_recv().is_err());
+            show_warning(&mut s);
+            super::use_default(&mut s);
+            one
+        } else {
+            press(&mut s, Act::Pick(two.key()));
+            two
+        };
+        assert!(
+            matches!(sent.try_recv(), Ok(Action::Account(AccountAction::SwitchIdentity(id))) if id == target)
+        );
+        assert!(super::comment_hold(&s).is_some());
+        if !pending {
+            // A refused switch reports the channel that is still in use.
+            s.page = crate::Page::Account;
+            s.event(UiEvent::Identity(Identity::default()));
+            assert!(kept(&s), "the original channel lost its draft");
+            assert!(super::comment_hold(&s).is_none() && s.account.message.is_some());
+
+            // Even the same channel in another session must start clean.
+            s.account.transition(Step::Switching(target));
+            s.transport.catalog.set(signed_in("SAPISID=other;"));
+            s.event(UiEvent::Identity(Identity::default()));
+            assert!(!kept(&s));
+        }
+    }
+}
+
+#[test]
+fn signing_in_after_expiry_warns_before_replacing_a_draft_or_pending_comment() {
+    use crate::{Page, State, queue::comments::compose, transport::Transport};
+
+    for signed_in in [true, false] {
+        for sending in [false, true] {
+            let mut s = State::new(Transport::stalled(), crate::state::bridge().1).started();
+            s.signed_in = signed_in;
+            let sign_in = |s: &mut State| {
+                if signed_in {
+                    crate::account::sign_in(s);
+                } else {
+                    // The Music account row in Settings goes straight to the page.
+                    s.navigate(Page::Account);
+                }
+            };
+            let kept = compose::fixture_comment(&mut s, sending);
+            let before = s.messages.last();
+            sign_in(&mut s);
+            assert!(
+                s.page != Page::Account && s.account.step == Step::Manage,
+                "opened sign-in without warning"
+            );
+            assert!(s.messages.last() > before && kept(&s));
+            show_warning(&mut s);
+            sign_in(&mut s);
+            assert_eq!(s.page, Page::Account);
+            assert!((!signed_in || s.account.step == Step::Methods) && kept(&s));
+            s.event(UiEvent::AskIdentity);
+            assert!(!kept(&s));
+        }
+    }
+}
+
+#[test]
+fn a_new_draft_during_sign_in_stops_the_returning_result() {
+    use crate::{State, queue::comments::compose, transport::Transport};
+
+    let mut s = State::new(Transport::stalled(), crate::state::bridge().1).started();
+    s.signed_in = true;
+    crate::account::sign_in(&mut s);
+    assert!(s.account.step == Step::Methods);
+    let kept = compose::fixture_comment(&mut s, false);
+    let mut sent = s.transport.capture_actions();
+    let before = s.messages.last();
+    super::check(&mut s, String::new());
+    assert!(
+        sent.try_recv().is_err(),
+        "accepted a result over a new draft"
+    );
+    assert!(s.account.step == Step::Methods && s.messages.last() > before && kept(&s));
+    show_warning(&mut s);
+    crate::account::sign_in(&mut s);
+    super::check(&mut s, String::new());
+    assert!(matches!(
+        sent.try_recv(),
+        Ok(Action::Account(AccountAction::SignIn(_)))
+    ));
+
+    assert!(s.account.step == Step::Checking);
+    // The discussion can still be open beside the account page.
+    let size = (360., 240.);
+    let spec = rune::AppSpec::without_init("comments", size, compose::fixture_editor);
+    let mut rt = rune::App::new(spec)
+        .with_state(s)
+        .headless_runtime(size, rune::Env::new(true, 1.));
+    rt.frame(0.);
+    rt.update(|_, tx| tx.focus("comment-editor", true));
+    rt.frame(0.);
+    rt.key(rune::Key::Text(" during validation".into()).into());
+    rt.frame(0.);
+    let changed = !kept(&rt.state);
+    rt.state.event(UiEvent::AskIdentity);
+    assert!(!kept(&rt.state), "draft crossed the account boundary");
+    assert!(!changed, "replacement cleared text typed during validation");
 }
 
 #[test]

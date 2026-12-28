@@ -33,7 +33,7 @@ use preview::{act, page as shown, people};
 mod live;
 #[cfg(not(feature = "probe"))]
 pub(crate) use live::{
-    Account, asks_out, enter, event, hold, idle, named, pending, stay, use_default,
+    Account, asks_out, comment_hold, enter, event, hold, idle, named, pending, stay, use_default,
 };
 #[cfg(not(feature = "probe"))]
 use live::{act, page as shown, people, revision};
@@ -46,6 +46,20 @@ fn revision(_: &State) -> u64 {
 #[cfg(feature = "probe")]
 fn idle(_: &mut State) -> bool {
     true
+}
+
+/// The choice a listener must repeat before leaving their comment drafts behind.
+#[derive(PartialEq, Eq)]
+pub(crate) enum AccountChange {
+    SignIn,
+    #[cfg(not(feature = "probe"))]
+    Switch,
+    #[cfg(not(feature = "probe"))]
+    FinishSignIn,
+    #[cfg(not(feature = "probe"))]
+    Channel(featherplay_ytm::Identity),
+    #[cfg(not(feature = "probe"))]
+    SignOut,
 }
 
 /// The row in the sidebar: the accounts of who is signed in, or the page.
@@ -62,13 +76,16 @@ pub(crate) fn open(s: &mut State) {
 /// A page can discover expiry before the controller does. In that case the
 /// account page would still show the list of identities.
 pub(crate) fn sign_in(s: &mut State) {
+    if crate::queue::comments::compose::warn(s, AccountChange::SignIn) {
+        return;
+    }
     #[cfg(not(feature = "probe"))]
     live::offer_sign_in(s);
     #[cfg(feature = "probe")]
     {
         s.account.shown = Some("ways".into());
     }
-    s.navigate(crate::Page::Account);
+    s.navigate_with(crate::Page::Account, |_| {});
 }
 
 pub(crate) fn consent(s: &mut State) {
@@ -89,6 +106,11 @@ pub(crate) fn close_menu(s: &mut State) {
 #[cfg(feature = "probe")]
 pub(crate) fn hold(_: &mut State, _: &UiEvent) -> bool {
     false
+}
+
+#[cfg(feature = "probe")]
+pub(crate) fn comment_hold(s: &State) -> Option<&'static str> {
+    (s.account.shown.as_deref() == Some("wait")).then_some(page::CHECKING)
 }
 
 #[cfg(feature = "probe")]

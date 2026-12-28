@@ -17,18 +17,17 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::rc::Rc;
 
 pub(super) fn word(s: &State, key: &str, name: &str) -> El {
-    button::words(Inks::lit(&s.look), &s.look, Say::new(key, name), false).focus_ring(
-        2.,
-        4.,
-        s.look.light.ink,
-    )
+    word_button(s, Say::new(key, name))
 }
-pub(super) fn icon(s: &State, key: &str, name: &str, glyph: Glyph, on: On) -> El {
+pub(super) fn word_button(s: &State, say: Say<'_>) -> El {
+    button::words(Inks::lit(&s.look), &s.look, say, false).focus_ring(2., 4., s.look.light.ink)
+}
+pub(super) fn icon(s: &State, say: Say<'_>, glyph: Glyph, on: On) -> El {
     button::marked(
         &s.look,
         Inks::lit(&s.look),
         Spot::Row,
-        Say::new(key, name),
+        say,
         on,
         |size, ink| {
             let (outline, fill) = match glyph {
@@ -36,7 +35,9 @@ pub(super) fn icon(s: &State, key: &str, name: &str, glyph: Glyph, on: On) -> El
                 Glyph::ThumbDown | Glyph::Disliked => (Glyph::ThumbDown, Glyph::Disliked),
                 _ => return glyph.el(size, ink),
             };
-            let mark = fill.el(size, s.look.light.ink).absolute(0., 0.);
+            let mark = fill
+                .el(size, if say.live() { s.look.light.ink } else { ink })
+                .absolute(0., 0.);
             outline
                 .el(size, ink)
                 .child(motion::lit(mark, on == On::Icon, s.wheel.reduced.get()))
@@ -345,8 +346,7 @@ fn head(s: &State, t: &Thread, page: &Page) -> El {
             line.child(
                 icon(
                     s,
-                    "comments-refresh",
-                    &s.tr("Refresh"),
+                    Say::new("comments-refresh", &s.tr("Refresh")),
                     Glyph::Refresh,
                     On::Never,
                 )
@@ -600,8 +600,7 @@ fn comment(s: &State, t: &Thread, page: &Page, n: usize, generation: u64) -> El 
     header = header.child(
         icon(
             s,
-            &button,
-            &format!("{} · {}", s.tr("More"), r.author),
+            Say::new(&button, &format!("{} · {}", s.tr("More"), r.author)),
             Glyph::More,
             On::Never,
         )

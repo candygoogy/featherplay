@@ -289,6 +289,20 @@ pub(crate) fn pending(s: &State) -> bool {
     s.account.ask
 }
 
+const SWITCHING: &str = /* tr */ "Switching accounts…";
+const SIGNING_OUT: &str = /* tr */ "Signing out…";
+
+/// After the last draft check, keep discussion reads available until the result.
+pub(crate) fn comment_hold(s: &State) -> Option<&'static str> {
+    match s.account.step {
+        Step::Switching(_) => Some(SWITCHING),
+        Step::SigningOut => Some(SIGNING_OUT),
+        Step::Checking => Some(super::page::CHECKING),
+        _ if pending(s) => Some(super::page::CHECKING),
+        _ => None,
+    }
+}
+
 // Only the picker may use the new source until the choice is settled.
 pub(crate) fn hold(s: &mut State, event: &UiEvent) -> bool {
     // The catalog can already belong to a newer sign-in whose events are
@@ -301,6 +315,18 @@ pub(crate) fn hold(s: &mut State, event: &UiEvent) -> bool {
                 if held.session_number() == live.session_number() && live.identity() == identity
         )
     {
+        return true;
+    }
+    // A refused switch reports the original channel. If the catalog still
+    // confirms that session and channel, there is no account boundary to cross.
+    if let UiEvent::Identity(identity) = event
+        && !pending(s)
+        && matches!(&s.account.step, Step::Switching(target) if target != identity)
+        && let Some(source @ Source::Live(api)) = s.account.source.as_deref()
+        && api.identity() == identity
+        && s.transport.catalog.accepts_write(source)
+    {
+        finish_switch(s, identity);
         return true;
     }
     match s.account.gate(event) {
@@ -377,6 +403,15 @@ pub(crate) fn enter(s: &mut State) {
     }
 }
 
+fn finish_switch(s: &mut State, identity: &Identity) {
+    if !s.account.switched(identity)
+        && s.page != Page::Account
+        && let Some(message) = s.account.message.clone()
+    {
+        s.notice(message);
+    }
+}
+
 pub(crate) fn event(s: &mut State, event: &UiEvent) {
     if cfg!(test) {
         return;
@@ -398,12 +433,7 @@ pub(crate) fn event(s: &mut State, event: &UiEvent) {
         UiEvent::Identity(identity) => {
             s.account.cancel();
             s.account.source = Some(s.source());
-            if !s.account.switched(identity)
-                && s.page != Page::Account
-                && let Some(message) = s.account.message.clone()
-            {
-                s.notice(message);
-            }
+            finish_switch(s, identity);
             if s.account.identities.is_empty() {
                 if s.page != Page::Account {
                     learn(s);
@@ -590,14 +620,15 @@ fn pick(s: &mut State, identity: &Identity) {
     let a = &s.account;
     let listed = a.identities.iter().find(|item| item.identity == *identity);
     if listed.is_some_and(|item| a.ask || !item.active) {
-        if crate::queue::comments::compose::warn(s) {
-            return;
-        }
         switch(s, identity.clone());
     }
 }
 
 fn switch(s: &mut State, identity: Identity) {
+    // Includes the suggested channel chosen with the button or Escape.
+    if crate::queue::comments::compose::warn(s, super::AccountChange::Channel(identity.clone())) {
+        return;
+    }
     s.account.transition(Step::Switching(identity.clone()));
     send(s, Action::Account(AccountAction::SwitchIdentity(identity)));
 }
@@ -614,6 +645,10 @@ fn methods(s: &mut State) {
     a.transition(Step::Methods);
     a.ask = false;
     a.offers = None;
+    // The stalled test controller uses no installed browsers or system storage.
+    if cfg!(test) {
+        return;
+    }
     let revision = a.revision;
     let preferred = s.settings.sign_in_browser.clone();
     let post = s.post();
@@ -635,6 +670,11 @@ fn methods(s: &mut State) {
 }
 
 fn check(s: &mut State, header: String) {
+    // All three methods return here. A draft can have changed in the meantime.
+    if crate::queue::comments::compose::warn(s, super::AccountChange::FinishSignIn) {
+        methods(s);
+        return;
+    }
     s.account.transition(Step::Checking);
     send(s, Action::Account(AccountAction::SignIn(Cookies(header))));
 }

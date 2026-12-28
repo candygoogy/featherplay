@@ -260,12 +260,18 @@ impl Thread {
         }
         if append {
             let old = self.page.as_mut().ok_or(Failure::Invalid)?;
-            if page.actor.as_ref().map(|a| &a.id) != old.actor.as_ref().map(|a| &a.id) {
+            if page.actor.as_ref().map(|a| a.scope()) != old.actor.as_ref().map(|a| a.scope()) {
                 return Err(Failure::Unverified);
             }
             // A continuation consisting entirely of a reply just posted
             // still advances the cursor, unlike an ordinary duplicate page.
-            let caught_up = removed || page.rows.iter().any(|r| self.posted.contains(&r.id));
+            let caught_up = removed
+                || page.rows.iter().any(|r| {
+                    self.posted.contains(&r.id)
+                        && old.rows.iter().any(|old| {
+                            r.id == old.id && r.parent == old.parent && r.channel == old.channel
+                        })
+                });
             page.rows.retain(|r| !old.rows.iter().any(|o| o.id == r.id));
             if page.rows.is_empty() && !empty_end && !caught_up {
                 return Err(Failure::Invalid);
@@ -329,6 +335,7 @@ impl Thread {
             // Keep acknowledged posts while Top catches up, and the loaded
             // replies of parents which are still on this page.
             let mut ids: HashSet<_> = page.rows.iter().map(|r| r.id.clone()).collect();
+            let mut bytes = page.rows.iter().map(Comment::bytes).sum::<usize>();
             for parent in &mut page.rows {
                 if self.expanded.contains(&parent.id)
                     && let Some(previous) = self.row(&parent.id)
@@ -337,11 +344,16 @@ impl Thread {
                         .iter()
                         .any(|r| r.parent.as_ref() == Some(&parent.id))
                 {
+                    let rest = bytes - parent.bytes();
+                    let original = parent.more.take();
                     parent.more.clone_from(&previous.more);
+                    if rest + parent.bytes() > 4 * 1024 * 1024 {
+                        parent.more = original;
+                    }
+                    bytes = rest + parent.bytes();
                 }
             }
             self.posted.retain(|id| !ids.contains(id));
-            let mut bytes = page.rows.iter().map(Comment::bytes).sum::<usize>();
             let mut added = 0;
             for r in &old.rows {
                 if ids.contains(&r.id) || page.rows.len() == 500 {

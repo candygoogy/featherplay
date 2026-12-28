@@ -1,6 +1,53 @@
 use super::*;
 
 #[test]
+fn offline_comment_retry_wakes_the_account_and_reloads_when_connected() {
+    use featherplay_controller::controller::Action;
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let s = crate::probe::start("still-comments", true).unwrap();
+    let online = s.transport.catalog.source();
+    let mut rt = crate::probe::reduced(s, (840., 720.));
+    let mut actions = rt.state.transport.capture_actions();
+    rt.update(|s, _| {
+        s.transport.catalog.set(Source::Unreachable);
+        s.event(UiEvent::Unreachable);
+        if !s.queue_visible() {
+            s.toggle_queue();
+        }
+    });
+    rt.step_headless(0.1);
+    assert!(matches!(&*rt.state.source(), Source::Unreachable));
+    assert!(rt.presented("comments-retry").is_some());
+    let mut reconnects = || {
+        std::iter::from_fn(|| actions.try_recv().ok())
+            .filter(|a| matches!(a, Action::Reconnect))
+            .count()
+    };
+    assert_eq!(reconnects(), 0, "sync must not reconnect");
+    rt.click("comments-retry");
+    rt.frame(0.);
+    assert_eq!(reconnects(), 1);
+    rt.update(move |s, _| {
+        s.transport.catalog.set(online);
+        s.event(UiEvent::Account { signed_in: true });
+    });
+    let end = Instant::now() + Duration::from_secs(3);
+    loop {
+        rt.frame(0.01);
+        if ready(&rt.state) && rt.presented("comments-retry").is_none() {
+            break;
+        }
+        assert!(
+            Instant::now() < end,
+            "comments did not return after reconnect"
+        );
+        std::thread::park_timeout(Duration::from_millis(5));
+    }
+    assert!(rt.presented("comment-menu-0").is_some());
+    assert_eq!(reconnects(), 0);
+}
+
+#[test]
 fn more_uses_the_popup_and_returns_to_the_named_author() {
     let _scope = rune::tooling::HeadlessScopeGuard::enter();
     let s = crate::probe::start("still-comments", true).unwrap();

@@ -1,5 +1,6 @@
 //! What the account page shows of a sign-in, and what its controls do.
 use super::{Step as Now, current, launch, load, methods, paste_session, pick, send, use_default};
+use crate::account::AccountChange;
 use crate::account::page::{self, Act, Browser, People, Person, Step, Ways};
 use crate::{Page, State};
 use featherplay_controller::{
@@ -26,9 +27,9 @@ pub(in crate::account) fn page(s: &State, width: f32, gutter: f32) -> Option<El>
         Now::Window => Step::Window,
         Now::Paste => Step::Wait("Checking…", true),
         Now::Checking | Now::Accepted => Step::Wait(page::CHECKING, false),
-        Now::Switching(_) => Step::Wait("Switching accounts…", false),
+        Now::Switching(_) => Step::Wait(super::SWITCHING, false),
         Now::Reconnecting => Step::Wait("Reconnecting…", false),
-        Now::SigningOut => Step::Wait("Signing out…", false),
+        Now::SigningOut => Step::Wait(super::SIGNING_OUT, false),
         Now::Manage | Now::ConfirmOut => match source {
             Source::Unreachable => Step::Offline,
             Source::Live(_) if a.ask => Step::Choose(people(s)),
@@ -156,6 +157,9 @@ pub(in crate::account) fn act(s: &mut State, tx: &mut Tx, revision: u64, act: Ac
         Act::Default => use_default(s),
         Act::Refresh => load(s),
         Act::Switch => {
+            if crate::queue::comments::compose::warn(s, AccountChange::Switch) {
+                return;
+            }
             s.account.show_paste = false;
             methods(s);
             if s.page != Page::Account {
@@ -167,7 +171,7 @@ pub(in crate::account) fn act(s: &mut State, tx: &mut Tx, revision: u64, act: Ac
             send(s, Action::Reconnect);
         }
         Act::AskOut => {
-            if !crate::queue::comments::compose::warn(s) {
+            if !crate::queue::comments::compose::warn(s, AccountChange::SignOut) {
                 s.account.ask_out()
             }
         }

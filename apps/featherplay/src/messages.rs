@@ -268,13 +268,17 @@ impl Message {
         self
     }
 
-    /// The button it has last leaves the message where it is.
-    pub(crate) fn aside(mut self) -> Self {
+    /// The action checks or withdraws its own message.
+    pub(crate) fn keep_on_press(mut self) -> Self {
         if let Some(act) = self.acts.last_mut() {
             act.aside = true;
-            act.plain = true;
         }
         self
+    }
+
+    /// The button it has last leaves the message where it is.
+    pub(crate) fn aside(self) -> Self {
+        self.keep_on_press().plain()
     }
 
     /// The button it has last gives way to the one that follows.
@@ -516,6 +520,13 @@ impl Messages {
     /// The keyboard is in the card.
     pub(crate) fn inside(&self) -> bool {
         self.held[1]
+    }
+
+    /// A confirmation must have reached the front and still be the latest message.
+    pub(crate) fn current(&self, number: u64) -> bool {
+        self.number == number
+            && self.said == Some(Id::Own(number))
+            && self.all().next().is_some_and(|told| told.id == number)
     }
 
     /// The number of the last one.

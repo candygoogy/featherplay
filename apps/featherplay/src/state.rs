@@ -412,7 +412,12 @@ impl State {
     }
 
     pub fn navigate(&mut self, page: Page) {
-        self.navigate_with(page, |_| {});
+        // Settings, the sidebar and signed-out pages go straight to sign-in.
+        if page == Page::Account && !self.signed_in && !account::pending(self) {
+            account::sign_in(self);
+        } else {
+            self.navigate_with(page, |_| {});
+        }
     }
 
     pub fn navigate_with(&mut self, page: Page, prepare: impl FnOnce(&mut browse::Browse)) {

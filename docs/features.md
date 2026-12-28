@@ -32,8 +32,16 @@ discarding your changes.
 When writing a new comment, press `Tab` to move from the text to **Cancel** and **Post**.
 After **Cancel** or **Discard**, focus returns to **Reply**, **Edit** or **Add a comment**.
 Closing the tab keeps your draft for that recording until you change accounts, sign out or quit.
+If leaving the tab cancels a send, reopen **Comments** to see your draft and what happened.
+If you have a draft or a comment is still sending, featherplay warns you before you
+switch accounts, choose another channel, sign in again or sign out. Repeat the same
+choice while the warning is there to continue. While featherplay checks your sign-in
+or switches accounts, you can still read, sort and load more comments.
+If you cancel or the change fails, you can resume your draft where you left off.
+An expired session that signs you out automatically clears the draft.
 Open a saved draft to resume typing where you left off.
 If the app cannot confirm delivery, check the thread before sending again.
+If YouTube asks you to wait, **Post** becomes available again when the wait ends.
 
 ## Find your music
 

@@ -58,6 +58,12 @@ to see the sign-in methods or **Try again** to refresh the account list.
 Until the lookup succeeds, pressing `Esc` won't select the default account.
 Opening the methods keeps your library and saved session in place.
 
+If you have a comment draft or a comment is still sending, repeat the same choice
+while the warning is visible to continue. If you start or change a draft during
+sign-in, featherplay asks you to sign in again before checking the new session.
+Comments are read-only during that check and while you switch accounts.
+If you cancel or the change fails, you can keep typing where you left off.
+
 To remove it, choose your name in the sidebar, then **Sign out**, and **Sign out** again in
 the question that follows. This also clears the library cache and the podcast positions,
 played marks and episode details saved while signed in. Profiles under the same system account
