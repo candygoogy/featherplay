@@ -780,8 +780,7 @@ impl Controller {
         if self.aside.is_some() {
             // Outside, what was playing before is shown, and it is paused.
             match cmd {
-                UiCommand::Play => self.aside_over(),
-                UiCommand::Pause => return self.listened_enough(),
+                UiCommand::Play | UiCommand::Pause => self.aside_over(),
                 UiCommand::SeekTo(_) | UiCommand::SeekBack(_) | UiCommand::SeekForward(_) => {
                     return;
                 }
@@ -838,6 +837,10 @@ impl Controller {
     /// same, so whatever pauses the song (a lost output, the sleep timer) does it at the
     /// position it's at.
     fn input(&mut self, first: Input) {
+        if matches!(first, Input::DeviceLost) {
+            // The preview may still be loading when the main output goes away.
+            self.aside_over();
+        }
         if !self.player.needs_ticks() {
             self.tick();
         } else if !matches!(

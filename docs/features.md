@@ -170,6 +170,8 @@ If you installed 0.11.1, see the [guide for that version](https://github.com/can
    a match, press `1` to `5`, try your own search or leave the song out. While you
    listen, **Like** is unavailable. Point at a shortened title in the player bar
    to read it in full. Previews don't count towards History, Stats or scrobbles.
+   If you pause through the local API or lose the audio output, the preview
+   stops and the queue stays paused.
    If the file repeats a song with the same title, artist, album and length,
    your choice applies to every copy still waiting for an answer. Each copy
    keeps its place.

@@ -153,7 +153,7 @@ impl Controller {
             }
             Err(e) => {
                 log!("listen: no voice: {e}");
-                self.aside_failed(sound_output_failed());
+                self.aside_output_failed(sound_output_failed());
             }
         }
     }
@@ -175,6 +175,11 @@ impl Controller {
                 AudioEngine::with_runtime_and_sink(device, folder, runtime, tell)
             }
         }
+    }
+
+    fn aside_output_failed(&mut self, why: &'static str) {
+        self.aside_over();
+        (self.ui.events)(UiEvent::ToastError(why));
     }
 
     fn aside_failed(&mut self, why: &'static str) {
@@ -210,14 +215,13 @@ impl Controller {
             AudioEvent::Started => aside.shown.sounds = true,
             AudioEvent::Buffering(on) => aside.shown.sounds = !on,
             AudioEvent::Skipped => {}
-            AudioEvent::Ended | AudioEvent::DeviceLost | AudioEvent::OutputSwitched => {
-                self.listened_enough();
-                return;
-            }
-            AudioEvent::NoDevice => return self.aside_failed(no_sound_output()),
+            AudioEvent::Ended => return self.listened_enough(),
+            // The engine paused on purpose. Never resume the queue on another output.
+            AudioEvent::DeviceLost | AudioEvent::OutputSwitched => return self.aside_over(),
+            AudioEvent::NoDevice => return self.aside_output_failed(no_sound_output()),
             AudioEvent::OutputFailed(e) => {
                 log!("listen: no output: {e}");
-                return self.aside_failed(sound_output_failed());
+                return self.aside_output_failed(sound_output_failed());
             }
             AudioEvent::Refused { .. } | AudioEvent::Error(_) => {
                 log!("listen: the stream broke off");
@@ -230,5 +234,61 @@ impl Controller {
         }
         aside.shown.at = at;
         self.show_aside();
+    }
+}
+
+#[cfg(all(test, feature = "test-support"))]
+mod tests {
+    use super::super::tests::{offline, track};
+    use super::*;
+    use featherplay_integrations::UiCommand;
+    use featherplay_store::Paths;
+
+    async fn preview(home: &std::path::Path) -> Controller {
+        let mut c = offline(Paths::from_home(home)).await;
+        c.input(Input::Enqueue(vec![track("song")]));
+        assert!(c.player.wants_play());
+        c.listen(track("preview"));
+        assert!(!c.player.wants_play());
+        assert!(c.aside.is_some());
+        c.session_file.flush();
+        c
+    }
+
+    #[tokio::test]
+    async fn an_external_pause_during_a_preview_leaves_both_songs_paused() {
+        let home = crate::test_home("pause-preview");
+        let mut c = preview(&home).await;
+        c.api_command(UiCommand::Pause);
+        assert!(c.aside.is_none());
+        assert!(!c.player.wants_play());
+    }
+
+    #[tokio::test]
+    async fn losing_the_output_while_a_preview_loads_cancels_it() {
+        let home = crate::test_home("pending-preview");
+        let mut c = preview(&home).await;
+        c.message(Msg::Audio(0, AudioEvent::DeviceLost));
+        assert!(c.aside.is_none());
+        assert!(!c.player.wants_play());
+    }
+
+    #[tokio::test]
+    async fn losing_the_preview_output_never_restarts_the_queue() {
+        for event in [
+            AudioEvent::DeviceLost,
+            AudioEvent::OutputSwitched,
+            AudioEvent::NoDevice,
+            AudioEvent::OutputFailed("gone".into()),
+        ] {
+            let home = crate::test_home("lost-preview");
+            let mut c = preview(&home).await;
+            let number = c.asides;
+            let audio = c.beside(number).unwrap();
+            c.aside.as_mut().unwrap().audio = Some(audio);
+            c.aside_news(number, News::Audio(0, event));
+            assert!(c.aside.is_none());
+            assert!(!c.player.wants_play());
+        }
     }
 }
