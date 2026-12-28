@@ -452,7 +452,7 @@ impl Header {
             rides: over && !side.over(),
             field: field + shift,
             field_width,
-            // In a very narrow window Back also has to fit after the field.
+            // In a very narrow window Back and the field share the space before Minimise.
             field_end: if side.rail == 0. {
                 (width - right).min(edge) - 4.
             } else {

@@ -556,6 +556,7 @@ All off until you turn them on, except Match song volumes.
   **Now playing side panel** controls whether Up next opens with the song.
 - **Language** in Settings > General follows the system by default. Choose English or
   Português (Brasil) to switch immediately. Untranslated text appears in English.
-- **Search settings** looks through all eleven sections. In a wide window, help appears
+- **Search settings** looks through all eleven sections. When the section list is hidden,
+  **Back to music** sits to the left of the search field. In a wide window, help appears
   beside the settings, with previews for lyrics and Discord. Music search also suggests
   settings unless you turn off **Show settings in search suggestions** in Settings > General.

@@ -403,7 +403,8 @@ Under `apps/featherplay/src/`, start with these modules.
   `preferences/page.rs` lays them out in one or two parts, and `preferences/frame.rs` has what
   stands still around them. Settings uses the same top row and sheet as the other pages.
   Its field and the music search share `search/view.rs` and keep separate edits and shortcuts.
-  The title and form start on the sheet at the field's left edge. With at least 800 points
+  The title and form align with the field when the sections are beside them,
+  or with Back when it comes before the field. With at least 800 points
   available, the sections can take the sidebar's place and use its navigation rows. With
   the list hidden, the title stays in reach and opens the sections. `ui/tint.rs` checks the
   list's contrast and colours the edge of a search result from the theme or the cover.

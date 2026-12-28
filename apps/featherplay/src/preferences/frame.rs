@@ -95,13 +95,12 @@ pub(crate) fn head(
         .size(width, chrome::HEIGHT);
     // At 200% zoom the whole window can be 240 points across. Give up
     // the inset before letting Back reach the window's own buttons.
-    let available = end - left - if beside(s) { 0. } else { 44. };
+    let listed = beside(s);
+    let before = if listed { 0. } else { 44. };
+    let available = end - left - before;
     let from = from.min((available - 68.).max(4.));
-    let field = (available - from).clamp(48., search::MAX_WIDTH);
-    let mut spans = vec![(left + from, field)];
-    base = base.child(search(s, field).absolute(from, search::TOP));
-    if !beside(s) {
-        let x = from + field + 4.;
+    let mut spans = Vec::with_capacity(2);
+    if !listed {
         let label = s.tr("Back to music");
         let back = round(
             &s.look,
@@ -111,11 +110,15 @@ pub(crate) fn head(
             Glyph::Back,
             On::Never,
         )
-        .absolute(x, 4.)
+        .absolute(from, search::TOP)
         .on_press(State::back);
         base = base.child(back);
-        spans.push((left + x, 40.));
+        spans.push((left + from, 36.));
     }
+    let field = (available - from).clamp(48., search::MAX_WIDTH);
+    let x = from + before;
+    base = base.child(search(s, field).absolute(x, search::TOP));
+    spans.push((left + x, field));
     (base, spans)
 }
 

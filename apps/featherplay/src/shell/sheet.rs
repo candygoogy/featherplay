@@ -345,7 +345,16 @@ fn settings_keeps_the_top_row_and_sheet_in_every_section() {
     let s = crate::probe::start("still-settings", true).unwrap();
     let mut rt = super::app(s).headless_runtime((1568., 960.), Env::new(true, 1.));
     rt.set_system_reduced_motion(true);
-    for width in [1568., 480., 800., 1100., 2560.] {
+    for (width, folded) in [
+        (1568., false),
+        (480., false),
+        (760., false),
+        (800., false),
+        (1100., false),
+        (2560., false),
+        (1568., true),
+    ] {
+        rt.update(|s, _| s.settings.sidebar_collapsed = folded);
         rt.set_viewport((width, 960.), 1.);
         for section in [
             "Playback",
@@ -381,17 +390,24 @@ fn settings_keeps_the_top_row_and_sheet_in_every_section() {
             } else {
                 0.
             };
-            let [_, back, _, h] = rect("back");
+            let [back_x, back, back_w, back_h] = rect("back");
             assert!(
-                back >= start && back + h <= start + y,
+                back >= start && back + back_h <= start + y,
                 "back at {back}, {width}"
             );
             let [x, y, w, h] = rect("preferences-field");
             let [title, top, ..] = rect("preferences-title");
-            let field = if left == 0. && buttons > 0. {
+            let from = if left == 0. && buttons > 0. {
                 buttons + 12.
             } else {
                 title
+            };
+            let field = if left == 0. {
+                assert_eq!(back_x, from, "Back starts the row at {width}");
+                assert_eq!(back + back_h * 0.5, y + h * 0.5);
+                back_x + back_w + 8.
+            } else {
+                from
             };
             assert_eq!(
                 [x, y, h],
