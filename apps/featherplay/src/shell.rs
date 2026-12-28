@@ -652,6 +652,10 @@ fn close_dialog(s: &State, (width, height): (f32, f32)) -> El {
         (true, Some(_)) => s.tr("Keep listening?"),
         (true, None) => s.tr("Keep featherplay running?"),
     };
+    let room = dialog::wide(width) - 2. * dialog::PAD;
+    let cover_gap = 14.;
+    let wrap = parts::slots::wide(&heading, Type::Section.style(), 0.) > room - 52. - cover_gap;
+    let size = if wrap { 36. } else { 52. };
     let (cover, detail) = if let Some(track) = song {
         let title = track.display_title();
         let artist = controls::artists(track);
@@ -660,19 +664,21 @@ fn close_dialog(s: &State, (width, height): (f32, f32)) -> El {
         } else {
             format!("{title} · {artist}")
         };
-        (s.cover(track, 52.), line)
+        (s.cover(track, size), line)
     } else {
         let line = if tray {
             s.tr("You can reopen it from the tray.")
         } else {
             s.tr("This will quit featherplay.")
         };
-        (ui::brand(52.), line)
+        (ui::brand(size), line)
     };
     let title = row()
         .w_full()
         .center_y()
-        .gap(14.)
+        // A second line can put the heading's focus ring against the scroll clip.
+        .pt(if wrap { 4. } else { 0. })
+        .gap(cover_gap)
         .child(cover.a11y_hidden().shrink_by(0.))
         .child(
             col()
@@ -685,7 +691,7 @@ fn close_dialog(s: &State, (width, height): (f32, f32)) -> El {
                         .focusable(true)
                         .tab_index(-1)
                         .keyboard_focus_only()
-                        .max_lines(1)
+                        .max_lines(2)
                         .help_when_truncated(&heading),
                 )
                 .child(
@@ -698,7 +704,6 @@ fn close_dialog(s: &State, (width, height): (f32, f32)) -> El {
     let quits = dialog::answer(s, "quit", &quit, !tray)
         .description(s.tr("Quit featherplay"))
         .on_entry(|s, _| choose_close(s, CloseAction::Quit));
-    let room = dialog::wide(width) - 2. * dialog::PAD;
     let answers = if tray {
         let hide = if song.is_some() {
             s.tr("Keep playing in the tray")

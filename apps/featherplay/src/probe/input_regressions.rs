@@ -479,6 +479,30 @@ fn playback_changes_leave_the_close_targets_in_place() {
 }
 
 #[test]
+fn the_close_question_fits_above_the_answers_at_high_zoom() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut s = super::start("still-home", true).unwrap();
+    s.settings.language = "pt-BR".into();
+    crate::i18n::Language::new(&s.settings);
+    s.settings.zoom = 150;
+    let mut rt = super::reduced(s, (480., 600.));
+    rt.update(|s, _| s.ask_close());
+    for tray in [true, false] {
+        rt.update(|s, _| s.desktop.has_tray = tray);
+        rt.frame(0.);
+        rt.frame(0.25);
+        let [_, y, _, h] = rt.presented("confirm-quit-says").unwrap().0;
+        let elements = rt.elements();
+        let title = elements
+            .iter()
+            .find(|e| !e.exiting && e.path.contains("close-heading") && e.text.is_some())
+            .unwrap();
+        assert!(!title.text_cut, "{:?}", title.text);
+        assert!(title.rect[1] >= y + 3.5 && title.rect[1] + title.rect[3] <= y + h + 0.5);
+    }
+}
+
+#[test]
 fn losing_the_tray_does_not_turn_hide_into_quit() {
     use featherplay_store::CloseAction;
     let _scope = HeadlessScopeGuard::enter();
