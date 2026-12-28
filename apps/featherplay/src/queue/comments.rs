@@ -27,6 +27,11 @@ enum Read {
     Replies(String),
     Earlier,
 }
+enum Rows {
+    Extended,
+    Replaced,
+}
+
 struct Pending(JoinHandle<()>);
 impl Drop for Pending {
     fn drop(&mut self) {
@@ -93,7 +98,7 @@ impl Thread {
         })
     }
 
-    fn accept(&mut self, read: &Read, at: Option<Cursor>, mut page: Page) -> Result<(), Failure> {
+    fn accept(&mut self, read: &Read, at: Option<Cursor>, mut page: Page) -> Result<Rows, Failure> {
         let append = matches!(read, Read::Next | Read::Replies(_));
         // A refresh, a sort or a return to an earlier page starts a new walk.
         if !append {
@@ -169,7 +174,7 @@ impl Thread {
             }
             if !full {
                 old.rows.extend(page.rows);
-                return Ok(());
+                return Ok(Rows::Extended);
             }
             if self.previous.len() == 32 {
                 self.previous.pop_front();
@@ -189,7 +194,7 @@ impl Thread {
         self.menu = None;
         self.open = None;
         self.page = Some(page);
-        Ok(())
+        Ok(Rows::Replaced)
     }
 }
 
@@ -331,10 +336,13 @@ fn request(s: &mut State, read: Read) {
             let Some(t) = d.thread.as_mut() else { return };
             t.reading = None;
             match result.and_then(|page| t.accept(&read, cursor, page)) {
-                // Replies extend the rows in place. Remounting their parent
-                // would send keyboard focus past the entire discussion.
-                Ok(()) if matches!(read, Read::Replies(_)) => {}
-                Ok(()) => {
+                // Appending comments or replies keeps the old rows. Remounting
+                // them loses keyboard focus and any open delete prompt.
+                Ok(Rows::Extended) => {}
+                Ok(Rows::Replaced) => {
+                    // A delete prompt opened during this read belongs to
+                    // the old rows. The new page may not even contain it.
+                    d.compose.delete = None;
                     t.pictures.cancel();
                     d.generation = d.generation.wrapping_add(1);
                 }
@@ -350,6 +358,7 @@ fn request(s: &mut State, read: Read) {
                             | Failure::Unavailable
                     ) && !matches!(read, Read::Replies(_))
                     {
+                        d.compose.delete = None;
                         t.page = None;
                     }
                     t.failed = Some((read, reason));
@@ -363,6 +372,20 @@ fn request(s: &mut State, read: Read) {
 pub(crate) fn preview(s: &mut State) {
     super::select(s, Tab::Comments)
 }
+#[cfg(feature = "probe")]
+pub(crate) fn without_channel(s: &mut State) {
+    if let Some(page) = s
+        .queue
+        .comments
+        .thread
+        .as_mut()
+        .and_then(|t| t.page.as_mut())
+    {
+        page.actor = None;
+        page.no_channel = true;
+    }
+}
+
 #[cfg(feature = "probe")]
 pub(crate) fn ready(s: &State) -> bool {
     s.queue

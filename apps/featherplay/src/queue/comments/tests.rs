@@ -236,6 +236,23 @@ fn comments_stay_reachable_with_or_without_lyrics() {
 }
 
 #[test]
+fn no_channel_keeps_the_thread_without_public_actions() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let s = crate::probe::start("still-comments-no-channel", true).unwrap();
+    let rt = crate::probe::reduced(s, (1100., 760.));
+    assert!(rt.presented("comment-create-channel").is_some());
+    assert!(rt.presented("comment-replies-0").is_some());
+    for key in [
+        "comment-add",
+        "comment-reply-0",
+        "comment-Like-0",
+        "comment-Dislike-0",
+    ] {
+        assert!(rt.presented(key).is_none(), "{key}");
+    }
+}
+
+#[test]
 fn portuguese_selection_is_in_view_at_the_narrowest_zoom() {
     let _scope = rune::tooling::HeadlessScopeGuard::enter();
     let mut s = crate::probe::start("still-comments", true).unwrap();

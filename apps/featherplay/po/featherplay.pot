@@ -9347,10 +9347,6 @@ msgstr ""
 msgid "Sign in to comment"
 msgstr ""
 
-#: src/queue/comments/compose.rs:392
-msgid "Posting as {}"
-msgstr ""
-
 #: src/queue/comments/compose.rs:397
 msgid "Sending…"
 msgstr ""
@@ -9403,6 +9399,10 @@ msgstr ""
 msgid "Comment"
 msgstr ""
 
+#: src/queue/comments/compose.rs:725
+msgid "Edit comment"
+msgstr ""
+
 #: src/queue/comments/compose.rs:549
 msgid "Shorten your comment to 10,000 characters."
 msgstr ""
@@ -9419,28 +9419,12 @@ msgstr ""
 msgid "See current discussion"
 msgstr ""
 
-#: src/queue/comments/compose.rs:575
-msgid "Keep draft"
-msgstr ""
-
 #: src/queue/comments/compose.rs:584
 msgid "Discard"
 msgstr ""
 
 #: src/queue/comments/compose.rs:590
 msgid "Send again"
-msgstr ""
-
-#: src/queue/comments/compose.rs:594
-msgid "Save changes"
-msgstr ""
-
-#: src/queue/comments/compose.rs:599
-msgid "Reply publicly"
-msgstr ""
-
-#: src/queue/comments/compose.rs:604
-msgid "Post publicly"
 msgstr ""
 
 #: src/queue/comments/compose.rs:656
@@ -9457,4 +9441,37 @@ msgstr ""
 
 #: src/queue/comments/compose.rs:700
 msgid "Reply"
+msgstr ""
+
+#: src/queue/comments/compose.rs:359
+msgid "Discard your draft?"
+msgstr ""
+
+#: src/queue/comments/compose.rs:360
+msgid "Keep editing"
+msgstr ""
+
+#: src/queue/comments/compose.rs:407
+msgid "Delete this comment?"
+msgstr ""
+
+#: src/queue/comments/compose.rs:642
+msgid "Posting publicly as {}"
+msgstr ""
+
+#: src/queue/comments/compose.rs:752
+msgid "Post"
+msgstr ""
+
+#: src/queue/comments/view.rs:455
+msgctxt "comment"
+msgid "Pinned"
+msgstr ""
+
+#: src/queue/comments/compose.rs:464
+msgid "You need a YouTube channel to comment."
+msgstr ""
+
+#: src/queue/comments/compose.rs:465
+msgid "Create one"
 msgstr ""

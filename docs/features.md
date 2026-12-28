@@ -13,11 +13,22 @@ Use Left and Right to switch the order. After opening replies, press `Tab` to mo
 Use **Load more** for the next page. In a long discussion, **Earlier comments** takes you back with the same sort order.
 In Listen together the usual playback permissions apply. Use the row menu to copy
 text or a link, visit the channel, or open the exact comment on YouTube to report it.
+A screen reader names the author you’re replying to and announces **Edit comment** for an edit.
 
-When signed in, check **Posting as** before you post, reply or vote. Press a vote
-again to remove it. Your own comments have **Edit** and **Delete** in the row menu
-when YouTube offers them. Delete asks first. Enter adds a line in the editor.
+You can read without a channel. **Create one** opens YouTube in your browser.
+After setting up your channel there, refresh Comments. The player never creates
+a channel for you. Check your channel name and handle in the editor before posting.
+If featherplay can’t verify your channel, choose **Account** to check which account is active.
+Press a vote again to remove it. Your own comments have **Edit** and **Delete** in the row menu
+when YouTube offers them. Delete asks first. Replacing the list closes the prompt.
+If loading replies fails, cancel the prompt and choose **Try again** before deleting.
+Enter adds a line in the editor.
+Ctrl+Enter sends (Command+Enter on Mac). Escape cancels and asks before
+discarding your changes.
+When writing a new comment, press `Tab` to move from the text to **Cancel** and **Post**.
+After **Cancel** or **Discard**, focus returns to **Reply**, the comment menu or **Add a comment**.
 Closing the tab keeps your draft for that recording until you change accounts or quit.
+Open a saved draft to resume typing where you left off.
 If the app cannot confirm delivery, check the thread before sending again.
 
 ## Find your music

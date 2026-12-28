@@ -24,6 +24,7 @@ impl Cursor {
 #[derive(Clone, Default)]
 pub struct Page {
     pub actor: Option<Actor>,
+    pub no_channel: bool,
     pub forms: Forms,
     pub count: String,
     pub paused: bool,
@@ -166,6 +167,7 @@ pub struct Forms {
     pub(crate) post: Option<String>,
     pub(crate) reply: Option<String>,
     pub(crate) edit: Option<(String, String)>,
+    pub(crate) edit_reply: bool,
     pub(crate) delete: Option<String>,
     pub(crate) votes: [Option<String>; 4],
     pub(crate) own: bool,
@@ -182,6 +184,10 @@ impl Actor {
 }
 
 impl Forms {
+    pub fn location(&self) -> Option<(Cursor, Option<String>)> {
+        let origin = self.origin.as_ref()?;
+        Some((origin.cursor.clone(), origin.parent.clone()))
+    }
     pub fn edit_text(&self) -> Option<&str> {
         self.edit.as_ref().map(|(_, text)| text.as_str())
     }
@@ -263,6 +269,8 @@ pub(crate) struct Origin {
 pub struct Submission {
     pub(crate) origin: Option<std::sync::Arc<Origin>>,
     pub(crate) baseline: Option<String>,
+    pub(crate) edit_reply: bool,
+    pub(crate) parent: Option<String>,
     pub(crate) actor: Actor,
     pub(crate) action: Action,
     pub(crate) id: Option<String>,
@@ -283,20 +291,22 @@ impl Page {
         if action.editor() && (self.paused || !valid_text(text)) {
             return None;
         }
-        let (forms, state_key) = match (action, id) {
-            (Action::Post, None) => (&self.forms, String::new()),
+        let (forms, state_key, parent) = match (action, id) {
+            (Action::Post, None) => (&self.forms, String::new(), None),
             (Action::Post, Some(_)) | (_, None) => return None,
             (_, Some(id)) => {
                 let row = self.rows.iter().find(|r| r.id == id)?;
                 if !row.allows(actor, action) {
                     return None;
                 }
-                (&row.forms, row.state_key.clone())
+                (&row.forms, row.state_key.clone(), row.parent.clone())
             }
         };
         Some(Submission {
             origin: forms.origin.clone(),
             baseline: forms.edit_text().map(str::to_owned),
+            edit_reply: action == Action::Edit && forms.edit_reply,
+            parent,
             actor: actor.clone(),
             action,
             id: id.map(str::to_owned),
@@ -312,7 +322,11 @@ impl Comment {
         self.forms.allows(action)
             && match action {
                 Action::Edit | Action::Delete => {
-                    self.forms.own && self.channel.as_ref() == Some(&actor.id)
+                    self.forms.own
+                        && self.channel.as_ref() == Some(&actor.id)
+                        && (action != Action::Edit
+                            || !self.forms.edit_reply
+                            || self.parent.is_some())
                 }
                 Action::Unlike => self.vote == Vote::Like,
                 Action::Undislike => self.vote == Vote::Dislike,

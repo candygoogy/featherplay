@@ -15,24 +15,29 @@ const ROOT: &str = "https://www.youtube.com/youtubei/v1/";
 #[derive(Default)]
 pub(super) struct Pool {
     http: Option<(u64, Client)>,
-    checked: Option<(u64, Result<Actor, Failure>)>,
+    checked: Option<(u64, Result<Option<Actor>, Failure>)>,
 }
 
 impl Pool {
-    fn cached(&self, route: u64, first: bool) -> Option<Result<Actor, Failure>> {
+    fn cached(&self, route: u64, first: bool) -> Option<Result<Option<Actor>, Failure>> {
         let (id, actor) = self.checked.as_ref()?;
-        (*id == route && (!first || actor.is_ok())).then(|| actor.clone())
+        (*id == route && (!first || matches!(actor, Ok(Some(_))))).then(|| actor.clone())
     }
 }
 
 fn authorize(
     mut page: Page,
-    actor: Result<Actor, Failure>,
+    actor: Result<Option<Actor>, Failure>,
     writing: bool,
 ) -> Result<Page, Failure> {
     // WEB already proved that this is a signed-in feed. Missing evidence
     // about the posting channel disables participation only.
-    page.actor = if writing { Some(actor?) } else { actor.ok() };
+    page.no_channel = matches!(actor, Ok(None));
+    page.actor = if writing {
+        Some(actor?.ok_or(Failure::Unverified)?)
+    } else {
+        actor.ok().flatten()
+    };
     Ok(page)
 }
 
@@ -140,6 +145,9 @@ impl YtMusic {
             .discussion_read(&http, "next", json!({"continuation":cursor.0}), false)
             .await?;
         let mut page = page(&data, video, parent)?;
+        // A single edit dialog can include the entire emoji picker. Free the
+        // response tree before waiting on either channel menu.
+        drop(data);
         if self.signed_in() {
             let route = featherplay_proxy::route();
             let cached = self
@@ -197,7 +205,7 @@ fn cooldown(res: &reqwest::Response) -> u64 {
         .unwrap_or(60)
 }
 
-use crate::comments::{Action, Actor, Outcome, Submission};
+use crate::comments::{Action, Actor, Comment, Origin, Outcome, Submission};
 use crate::convert::comments::forms;
 
 impl YtMusic {
@@ -224,7 +232,7 @@ impl YtMusic {
         ))
     }
 
-    async fn comment_actor(&self, http: &Client) -> Result<Actor, Failure> {
+    async fn comment_actor(&self, http: &Client) -> Result<Option<Actor>, Failure> {
         if !self.signed_in() {
             return Err(Failure::Unverified);
         }
@@ -236,7 +244,11 @@ impl YtMusic {
         let web = self
             .discussion_read(http, "account/account_menu", json!({}), false)
             .await?;
+        if forms::no_channel(&music, &web) {
+            return Ok(None);
+        }
         forms::actor(&music, &web, self.session_number(), self.identity().clone())
+            .map(Some)
             .ok_or(Failure::Unverified)
     }
 
@@ -246,6 +258,25 @@ impl YtMusic {
         &self,
         send: Submission,
         current: impl Fn() -> bool + Send + Sync,
+    ) -> Outcome {
+        self.send_comment_with_row(send, current).await.0
+    }
+
+    pub async fn send_comment_with_row(
+        &self,
+        send: Submission,
+        current: impl Fn() -> bool + Send + Sync,
+    ) -> (Outcome, Option<Comment>) {
+        let mut created = None;
+        let result = self.submit_comment(send, current, &mut created).await;
+        (result, created)
+    }
+
+    async fn submit_comment(
+        &self,
+        send: Submission,
+        current: impl Fn() -> bool + Send + Sync,
+        created: &mut Option<Comment>,
     ) -> Outcome {
         if !current()
             || !self.signed_in()
@@ -262,7 +293,7 @@ impl YtMusic {
         let Some(origin) = &send.origin else {
             return Outcome::Cancelled;
         };
-        let fresh = match self
+        let mut fresh = match self
             .comments_page(
                 &origin.video,
                 Some(&origin.cursor),
@@ -275,12 +306,45 @@ impl YtMusic {
             Err(Failure::Wait(n)) => return Outcome::Wait(n),
             _ => return Outcome::Cancelled,
         };
+        // The first reply can arrive before its parent ever had a reply
+        // cursor. Follow that parent on the fresh page, never a sibling.
+        if let (Some(parent), Some(id)) = (&send.parent, &send.id)
+            && !fresh.rows.iter().any(|r| &r.id == id)
+            && let Some(cursor) = fresh
+                .rows
+                .iter()
+                .find(|r| &r.id == parent)
+                .and_then(|r| r.more.clone())
+        {
+            fresh = match self
+                .comments_page(&origin.video, Some(&cursor), Some(parent), true)
+                .await
+            {
+                Ok(page) if current() => page,
+                Err(Failure::Wait(n)) => return Outcome::Wait(n),
+                _ => return Outcome::Cancelled,
+            };
+        }
         let Some(latest) = fresh.submission(send.action, send.id.as_deref(), &send.text) else {
             return Outcome::Cancelled;
         };
+        // Top can lag a post. Check its next action in Newest if available.
+        // Replies have their own cursor, independent of the chosen sort.
+        let location = match send.action {
+            Action::Post => fresh.sorts[1].clone().map(|cursor| (cursor, None)),
+            Action::Reply => fresh
+                .rows
+                .iter()
+                .find(|r| Some(&r.id) == send.id.as_ref())
+                .and_then(|r| r.more.clone().map(|cursor| (cursor, Some(r.id.clone())))),
+            _ => None,
+        };
+        drop(fresh);
         if latest.actor.scope() != send.actor.scope()
             || latest.actor.handle != send.actor.handle
             || latest.baseline != send.baseline
+            || latest.edit_reply != send.edit_reply
+            || latest.parent != send.parent
         {
             return Outcome::Cancelled;
         }
@@ -289,7 +353,19 @@ impl YtMusic {
         let Ok(request) = self.discussion_request(&http, path, body) else {
             return Outcome::Cancelled;
         };
-        let result = deliver(request, &send, current).await;
+        let result = deliver(request, &send, current, created).await;
+        if let Some(row) = created {
+            row.forms.origin = match location {
+                Some((cursor, parent)) if parent == row.parent => {
+                    Some(std::sync::Arc::new(Origin {
+                        video: origin.video.clone(),
+                        cursor,
+                        parent,
+                    }))
+                }
+                _ => send.origin.clone(),
+            };
+        }
         if result == Outcome::Expired {
             return match self
                 .write_result::<()>(Err(crate::ApiError::AuthExpired))
@@ -313,6 +389,10 @@ fn payload(send: &Submission) -> (&'static str, Value) {
             "comment/create_comment_reply",
             json!({"commentText":send.text,"createReplyParams":send.token}),
         ),
+        Action::Edit if send.edit_reply => (
+            "comment/update_comment_reply",
+            json!({"replyText":send.text,"updateReplyParams":send.token}),
+        ),
         Action::Edit => (
             "comment/update_comment",
             json!({"commentText":send.text,"updateCommentParams":send.token}),
@@ -328,6 +408,7 @@ async fn deliver(
     request: reqwest::RequestBuilder,
     send: &Submission,
     current: impl Fn() -> bool,
+    created: &mut Option<Comment>,
 ) -> Outcome {
     if !current() {
         return Outcome::Cancelled;
@@ -346,7 +427,7 @@ async fn deliver(
             let Ok(data) = serde_json::from_str::<Value>(&raw) else {
                 return Outcome::Unknown;
             };
-            forms::outcome(&data, send)
+            forms::confirmed(&data, send, created)
         }
         _ => Outcome::Unknown,
     }
@@ -378,7 +459,12 @@ mod tests {
         assert_eq!(shown.rows[0].id, "one");
         assert!(shown.actor.is_none());
         assert!(authorize(shown, failed, true).is_err());
-        pool.checked = Some((7, Ok(send().actor)));
+        pool.checked = Some((7, Ok(None)));
+        let read = authorize(Page::default(), pool.cached(7, false).unwrap(), false).unwrap();
+        assert!(read.no_channel && read.actor.is_none());
+        assert!(pool.cached(7, true).is_none());
+        assert!(authorize(read, Ok(None), true).is_err());
+        pool.checked = Some((7, Ok(Some(send().actor))));
         assert!(pool.cached(7, true).unwrap().is_ok());
         assert!(pool.cached(8, false).is_none());
     }
@@ -400,7 +486,185 @@ mod tests {
             state_key: String::new(),
             origin: None,
             baseline: None,
+            edit_reply: false,
+            parent: None,
         }
+    }
+
+    fn created(action: &str) -> Value {
+        let view = json!({"commentId":"new","commentKey":"fresh-key","toolbarStateKey":"state"});
+        let mut operation = json!({"contents":{"commentViewModel":view}});
+        if action == "createCommentReplyAction" {
+            operation["parentCommentId"] = json!("parent");
+            operation["replyToCommentId"] = json!("");
+        }
+        let entity = json!({"key":"fresh-key","author":{"isCurrentUser":true,"channelId":send().actor.id},
+            "properties":{"commentId":"new","content":{"content":"hello"},"replyLevel":if action=="createCommentAction"{0}else{1}}
+        });
+        json!({
+            "actions":[{"runAttestationCommand":{"engagementType":"ENGAGEMENT_TYPE_COMMENT_POST",
+                        "ids":[{"externalChannelId":"artist"},{"commentId":"new"},{"encryptedVideoId":"recording"}]}},
+                        {(action):operation}],
+            "actionResult":{"status":"STATUS_SUCCEEDED","feedbackText":{}},
+            "frameworkUpdates":{"entityBatchUpdate":{"mutations":[{"payload":{"commentEntityPayload":entity}}]}}
+        })
+    }
+
+    #[test]
+    fn reply_status_and_parent_are_on_different_objects() {
+        let mut submission = send();
+        submission.action = Action::Reply;
+        submission.id = Some("parent".into());
+        let reply = created("createCommentReplyAction");
+        let mut saved = None;
+        assert_eq!(
+            forms::confirmed(&reply, &submission, &mut saved),
+            Outcome::Sent
+        );
+        let row = saved.unwrap();
+        assert_eq!(row.parent.as_deref(), Some("parent"));
+        assert_eq!(row.id, "new");
+        for (path, bad) in [
+            ("/parentCommentId", "other"),
+            ("/replyToCommentId", "other"),
+            ("/contents/commentViewModel/commentId", "wrong"),
+            ("/contents/commentViewModel/commentKey", "other-key"),
+        ] {
+            let mut changed = reply.clone();
+            *changed["actions"][1]["createCommentReplyAction"]
+                .pointer_mut(path)
+                .unwrap() = json!(bad);
+            assert_eq!(
+                forms::outcome(&changed, &submission),
+                Outcome::Unknown,
+                "{path}"
+            );
+        }
+    }
+
+    #[test]
+    fn top_level_post_success_needs_the_new_own_entity_and_exact_text() {
+        // The post response was not captured. Exercise the corresponding
+        // create action with the same envelope as the observed reply.
+        let post = created("createCommentAction");
+        let mut saved = None;
+        assert_eq!(forms::confirmed(&post, &send(), &mut saved), Outcome::Sent);
+        let row = saved.unwrap();
+        assert_eq!(
+            (row.id.as_str(), row.text.as_str(), row.author.as_str()),
+            ("new", "hello", "@test")
+        );
+        assert_eq!(row.channel.as_ref(), Some(&send().actor.id));
+        assert!(row.parent.is_none());
+        let mut missing = post.clone();
+        missing["actions"][1]["createCommentAction"] = json!({});
+        assert_eq!(forms::outcome(&missing, &send()), Outcome::Unknown);
+        for (path, bad) in [
+            ("/properties/content/content", json!("different")),
+            ("/properties/commentId", json!("another")),
+            ("/author/channelId", json!("someone-else")),
+            ("/author/isCurrentUser", json!(false)),
+        ] {
+            let mut changed = post.clone();
+            let entity = &mut changed["frameworkUpdates"]["entityBatchUpdate"]["mutations"][0]["payload"]
+                ["commentEntityPayload"];
+            *entity.pointer_mut(path).unwrap() = bad;
+            assert_eq!(
+                forms::outcome(&changed, &send()),
+                Outcome::Unknown,
+                "{path}"
+            );
+        }
+        assert_eq!(
+            forms::outcome(
+                &json!({"actionResult":{"status":"STATUS_SUCCEEDED"}}),
+                &send()
+            ),
+            Outcome::Unknown
+        );
+    }
+
+    #[test]
+    fn top_level_refusal_and_moderation_are_not_unknown() {
+        for (status, expected) in [
+            ("STATUS_FAILED", Outcome::Refused),
+            ("STATUS_HELD_FOR_REVIEW", Outcome::Held),
+        ] {
+            let mut answer = created("createCommentAction");
+            answer["actionResult"]["status"] = json!(status);
+            assert_eq!(forms::outcome(&answer, &send()), expected);
+        }
+    }
+
+    #[test]
+    fn a_single_vote_result_can_omit_feedback_but_cannot_contradict_the_press() {
+        let mut vote = send();
+        vote.id = Some("row".into());
+        vote.state_key = "target".into();
+        let success = json!({"status":"STATUS_SUCCEEDED"});
+        let lean = json!({"actionResults":[success]});
+        for action in [
+            Action::Undislike,
+            Action::Like,
+            Action::Dislike,
+            Action::Unlike,
+        ] {
+            vote.action = action;
+            assert_eq!(forms::outcome(&lean, &vote), Outcome::Sent);
+            for bad in [
+                json!({"actionResults":[success,success]}),
+                json!({"actionResults":[{"status":"STATUS_SUCCEEDED","commentId":"other"}]}),
+                json!({"actionResults":[{"status":"STATUS_SUCCEEDED","feedback":"FEEDBACK_REMOVE"}]}),
+                json!({"actionResults":[{"status":"STATUS_FAILED"}]}),
+                json!({"actionResults":[{}],"actionResult":success}),
+            ] {
+                assert_ne!(forms::outcome(&bad, &vote), Outcome::Sent);
+            }
+        }
+        let mut conflicting = lean;
+        conflicting["frameworkUpdates"] = json!({"entityBatchUpdate":{"mutations":[{"payload":{
+            "engagementToolbarStateEntityPayload":{"key":"target","likeState":"TOOLBAR_LIKE_STATE_DISLIKED"}
+        }}]}});
+        assert_eq!(forms::outcome(&conflicting, &vote), Outcome::Unknown);
+    }
+
+    #[test]
+    fn vote_results_require_the_feedback_for_this_press() {
+        let mut vote = send();
+        vote.id = Some("row".into());
+        vote.action = Action::Like;
+        let mut like = json!({"actionResults":[{"status":"STATUS_SUCCEEDED","feedback":"FEEDBACK_LIKE"}],
+            "actions":[{"runAttestationCommand":{"engagementType":"ENGAGEMENT_TYPE_COMMENT_LIKE","ids":[{"commentId":"row"}]}}]});
+        assert_eq!(forms::outcome(&like, &vote), Outcome::Sent);
+        like["actions"][0]["runAttestationCommand"]["ids"][0]["commentId"] = json!("other");
+        assert_eq!(forms::outcome(&like, &vote), Outcome::Unknown);
+        let mut undo =
+            json!({"actionResults":[{"status":"STATUS_SUCCEEDED","feedback":"FEEDBACK_UNLIKE"}]});
+        assert_eq!(forms::outcome(&undo, &vote), Outcome::Unknown);
+        vote.action = Action::Unlike;
+        assert_eq!(forms::outcome(&undo, &vote), Outcome::Sent);
+        undo["actionResults"][0]["status"] = Value::Null;
+        assert_eq!(forms::outcome(&undo, &vote), Outcome::Unknown);
+        undo["actionResults"][0]["status"] = json!("STATUS_FAILED");
+        assert_eq!(forms::outcome(&undo, &vote), Outcome::Refused);
+    }
+
+    #[test]
+    fn removing_a_reply_requires_success_and_the_right_id() {
+        let mut delete = send();
+        delete.action = Action::Delete;
+        delete.id = Some("reply".into());
+        let mut answer = json!({"actions":[{"removeCommentAction":{"commentId":"reply","parentCommentId":"parent",
+            "actionResult":{"status":"STATUS_SUCCEEDED","feedback":"FEEDBACK_REMOVE"}}},{"openPopupAction":{}}]});
+        assert_eq!(forms::outcome(&answer, &delete), Outcome::Sent);
+        answer["actions"][0]["removeCommentAction"]["commentId"] = json!("other");
+        assert_eq!(forms::outcome(&answer, &delete), Outcome::Unknown);
+        answer["actions"][0]["removeCommentAction"]["commentId"] = json!("reply");
+        answer["actions"][0]["removeCommentAction"]["actionResult"]["status"] =
+            json!("STATUS_FAILED");
+        assert_eq!(forms::outcome(&answer, &delete), Outcome::Refused);
+        answer["actions"][0]["removeCommentAction"]["actionResult"] = Value::Null;
+        assert_eq!(forms::outcome(&answer, &delete), Outcome::Unknown);
     }
 
     #[test]
@@ -419,6 +683,22 @@ mod tests {
         data["frameworkUpdates"]["entityBatchUpdate"]["mutations"][0]["payload"]["commentEntityPayload"]
             ["properties"]["commentId"] = json!("own");
         assert_eq!(forms::outcome(&data, &edit), Outcome::Sent);
+        data["actions"][0]["updateCommentAction"]["commentId"] = json!("own");
+        assert_eq!(forms::outcome(&data, &edit), Outcome::Sent);
+        data["actions"][0]["updateCommentAction"]["commentId"] = json!("other");
+        assert_eq!(forms::outcome(&data, &edit), Outcome::Unknown);
+        edit.edit_reply = true;
+        edit.parent = Some("parent".into());
+        let (route, body) = payload(&edit);
+        assert_eq!(route, "comment/update_comment_reply");
+        assert_eq!(
+            body,
+            json!({"replyText":"hello","updateReplyParams":"opaque"})
+        );
+        data["actions"][0] = json!({"updateCommentReplyAction":{"actionResult":{"status":"STATUS_SUCCEEDED"},"commentId":"own"}});
+        assert_eq!(forms::outcome(&data, &edit), Outcome::Sent);
+        data["actions"][0]["updateCommentReplyAction"]["parentCommentId"] = json!("wrong");
+        assert_eq!(forms::outcome(&data, &edit), Outcome::Unknown);
         edit.action = Action::Like;
         edit.state_key = "target".into();
         let vote = json!({
@@ -488,7 +768,7 @@ mod tests {
                 .json(&payload(&send()).1)
         };
         assert_eq!(
-            deliver(request(), &send(), || false).await,
+            deliver(request(), &send(), || false, &mut None).await,
             Outcome::Cancelled
         );
         for (i, want) in [
@@ -501,7 +781,7 @@ mod tests {
         .into_iter()
         .enumerate()
         {
-            assert_eq!(deliver(request(), &send(), || true).await, want);
+            assert_eq!(deliver(request(), &send(), || true, &mut None).await, want);
             assert_eq!(hits.load(Ordering::SeqCst), i + 1);
         }
         server.join().unwrap();

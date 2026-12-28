@@ -28,7 +28,7 @@ pub(super) fn icon(s: &State, key: &str, name: &str, glyph: Glyph, on: On) -> El
         on,
     )
 }
-fn failure(s: &State, f: Failure) -> String {
+pub(super) fn failure(s: &State, f: Failure) -> String {
     s.tr(match f {
         Failure::Offline =>
         /* tr */
@@ -224,6 +224,7 @@ fn only_known_service_captions_change_in_portuguese() {
 fn head(s: &State, t: &Thread, page: &Page) -> El {
     let light = s.look.light;
     let mut head = col().key("discussion-head").w_full().gap(8.).px(8.).py(12.);
+    let mut recording = None;
     if let Some(track) = s.current() {
         let kind = s.tr(match track.video_type {
             VideoType::Episode => "Episode",
@@ -254,6 +255,9 @@ fn head(s: &State, t: &Thread, page: &Page) -> El {
                     .min_w(0.)
                     .shrink(),
             );
+        }
+        if !s.page.is_stage() {
+            recording = Some(kind);
         }
         head = head.child(
             line.child(
@@ -301,7 +305,13 @@ fn head(s: &State, t: &Thread, page: &Page) -> El {
                 }),
             );
         }
-        head = head.child(controls);
+        let mut line = row().w_full().center_y().gap(6.).child(controls);
+        if let Some(kind) = recording {
+            line = line
+                .child(el().grow(1.))
+                .child(say(&kind, Type::Label, light.ink2).min_w(0.).shrink());
+        }
+        head = head.child(line);
     }
     if s.rooms.view.is_some() && !crate::rooms::controls_hidden(s) {
         head = head.child(words(
@@ -439,8 +449,14 @@ fn comment(s: &State, t: &Thread, page: &Page, n: usize, generation: u64) -> El 
         }),
     );
     let mut content = col().grow(1.).min_w(0.).gap(3.).child(header);
+    if r.pinned {
+        content = content.child(say(
+            featherplay_core::tr!("comment" => "Pinned"),
+            Type::SecondLine,
+            light.ink2,
+        ))
+    }
     for (show, label) in [
-        (r.pinned, /* tr */ "Pinned"),
         (r.creator, /* tr */ "Creator"),
         (r.verified, /* tr */ "Verified"),
         (r.heart, /* tr */ "Hearted by the creator"),
@@ -449,94 +465,99 @@ fn comment(s: &State, t: &Thread, page: &Page, n: usize, generation: u64) -> El 
             content = content.child(say(&s.tr(label), Type::SecondLine, light.ink2))
         }
     }
-    let long = r.text.chars().count() > 220 || r.text.lines().count() > 5;
-    let expanded = t.long.contains(&r.id);
-    let mut text = words(&r.text, Type::Text, light.ink)
-        .wrap_anywhere()
-        .link_menu(false);
-    if long && !expanded {
-        text = text.max_lines(5)
-    }
-    let mut spans = Vec::new();
-    for (i, link) in r.links.iter().enumerate() {
-        if let Destination::Seek(ms) = link.to
-            && !can_seek(s, t, ms)
-        {
-            continue;
+    if !super::compose::editing(s, t, page, r) {
+        let long = r.text.chars().count() > 220 || r.text.lines().count() > 5;
+        let expanded = t.long.contains(&r.id);
+        let mut text = words(&r.text, Type::Text, light.ink)
+            .wrap_anywhere()
+            .link_menu(false);
+        if long && !expanded {
+            text = text.max_lines(5)
         }
-        spans.push(rune::Span::new(link.range.start, link.range.end).weight(600.));
-        text = text.link(rune::Link::new(link.range.clone(), i.to_string()));
-    }
-    content = content.child(text.spans(spans).on_link(move |s: &mut State, index, _| {
-        if current(s, generation)
-            && let Ok(i) = index.parse::<usize>()
-        {
-            follow(s, n, i)
+        let mut spans = Vec::new();
+        for (i, link) in r.links.iter().enumerate() {
+            if let Destination::Seek(ms) = link.to
+                && !can_seek(s, t, ms)
+            {
+                continue;
+            }
+            spans.push(rune::Span::new(link.range.start, link.range.end).weight(600.));
+            text = text.link(rune::Link::new(link.range.clone(), i.to_string()));
         }
-    }));
-    if long {
-        let id = r.id.clone();
-        let label = if expanded {
-            /* tr */
-            "Show less"
-        } else {
-            /* tr */
-            "Show more"
-        };
-        content = content.child(
-            word(s, &format!("comment-long-{n}"), &s.tr(label)).on_press(move |s: &mut State| {
-                if current(s, generation)
-                    && let Some(t) = s.queue.comments.thread.as_mut()
-                    && !t.long.remove(&id)
-                {
-                    t.long.insert(id.clone());
-                }
-            }),
-        );
+        content = content.child(text.spans(spans).on_link(move |s: &mut State, index, _| {
+            if current(s, generation)
+                && let Ok(i) = index.parse::<usize>()
+            {
+                follow(s, n, i)
+            }
+        }));
+        if long {
+            let id = r.id.clone();
+            let label = if expanded {
+                /* tr */
+                "Show less"
+            } else {
+                /* tr */
+                "Show more"
+            };
+            content = content.child(
+                word(s, &format!("comment-long-{n}"), &s.tr(label)).on_press(
+                    move |s: &mut State| {
+                        if current(s, generation)
+                            && let Some(t) = s.queue.comments.thread.as_mut()
+                            && !t.long.remove(&id)
+                        {
+                            t.long.insert(id.clone());
+                        }
+                    },
+                ),
+            );
+        }
+        let mut actions = super::compose::actions(s, page, r, n, generation);
+        if r.more.is_some()
+            || page
+                .rows
+                .iter()
+                .any(|child| child.parent.as_ref() == Some(&r.id))
+        {
+            let id = r.id.clone();
+            let expanded = t.expanded.contains(&id);
+            let label = if expanded {
+                s.tr(/* tr */ "Hide replies")
+            } else if r.replies == "1" {
+                s.tr(/* tr */ "1 reply")
+            } else if r.replies.is_empty() {
+                s.tr(/* tr */ "Replies")
+            } else {
+                s.tr(/* tr */ "{} replies").replace("{}", &r.replies)
+            };
+            actions = actions.child(
+                word(s, &format!("comment-replies-{n}"), &label)
+                    .expanded(expanded)
+                    .on_press(move |s: &mut State| {
+                        if !current(s, generation) {
+                            return;
+                        }
+                        let Some(t) = s.queue.comments.thread.as_mut() else {
+                            return;
+                        };
+                        if t.expanded.remove(&id) {
+                            return;
+                        }
+                        if t.page
+                            .as_ref()
+                            .is_some_and(|p| p.rows.iter().any(|c| c.parent.as_ref() == Some(&id)))
+                        {
+                            t.expanded.insert(id.clone());
+                        } else {
+                            request(s, Read::Replies(id.clone()))
+                        }
+                    }),
+            );
+        }
+        content = content.child(actions);
     }
-    let mut actions = super::compose::actions(s, page, r, n, generation);
-    if r.more.is_some()
-        || page
-            .rows
-            .iter()
-            .any(|child| child.parent.as_ref() == Some(&r.id))
-    {
-        let id = r.id.clone();
-        let expanded = t.expanded.contains(&id);
-        let label = if expanded {
-            s.tr(/* tr */ "Hide replies")
-        } else if r.replies == "1" {
-            s.tr(/* tr */ "1 reply")
-        } else if r.replies.is_empty() {
-            s.tr(/* tr */ "Replies")
-        } else {
-            s.tr(/* tr */ "{} replies").replace("{}", &r.replies)
-        };
-        actions = actions.child(
-            word(s, &format!("comment-replies-{n}"), &label)
-                .expanded(expanded)
-                .on_press(move |s: &mut State| {
-                    if !current(s, generation) {
-                        return;
-                    }
-                    let Some(t) = s.queue.comments.thread.as_mut() else {
-                        return;
-                    };
-                    if t.expanded.remove(&id) {
-                        return;
-                    }
-                    if t.page
-                        .as_ref()
-                        .is_some_and(|p| p.rows.iter().any(|c| c.parent.as_ref() == Some(&id)))
-                    {
-                        t.expanded.insert(id.clone());
-                    } else {
-                        request(s, Read::Replies(id.clone()))
-                    }
-                }),
-        );
-    }
-    content = content.child(actions);
+    content = content.child(super::compose::editor(s, t, page, Some(n)));
     if let Some(Read::Replies(id)) = &t.reading
         && id == &r.id
     {

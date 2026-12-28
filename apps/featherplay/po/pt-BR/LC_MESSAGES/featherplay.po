@@ -12730,9 +12730,6 @@ msgstr "Não é possível desfazer essa ação."
 msgid "Sign in to comment"
 msgstr "Entre para comentar"
 
-msgid "Posting as {}"
-msgstr "Comentando como {}"
-
 msgid "Sending…"
 msgstr "Enviando…"
 
@@ -12772,6 +12769,9 @@ msgstr "Responder a {}"
 msgid "Comment"
 msgstr "Comentário"
 
+msgid "Edit comment"
+msgstr "Editar comentário"
+
 msgid "Shorten your comment to 10,000 characters."
 msgstr "Reduza seu comentário para 10.000 caracteres."
 
@@ -12784,23 +12784,11 @@ msgstr "Enviar de novo pode duplicar o comentário."
 msgid "See current discussion"
 msgstr "Ver discussão atual"
 
-msgid "Keep draft"
-msgstr "Manter rascunho"
-
 msgid "Discard"
 msgstr "Descartar"
 
 msgid "Send again"
 msgstr "Enviar de novo"
-
-msgid "Save changes"
-msgstr "Salvar alterações"
-
-msgid "Reply publicly"
-msgstr "Responder publicamente"
-
-msgid "Post publicly"
-msgstr "Publicar"
 
 msgid "Remove dislike"
 msgstr "Remover não gostei"
@@ -12813,3 +12801,28 @@ msgstr "Não gostei do comentário"
 
 msgid "Reply"
 msgstr "Responder"
+
+msgid "Discard your draft?"
+msgstr "Descartar o rascunho?"
+
+msgid "Keep editing"
+msgstr "Continuar editando"
+
+msgid "Delete this comment?"
+msgstr "Excluir este comentário?"
+
+msgid "Posting publicly as {}"
+msgstr "Publicando em público como {}"
+
+msgid "Post"
+msgstr "Publicar"
+
+msgctxt "comment"
+msgid "Pinned"
+msgstr "Fixado"
+
+msgid "You need a YouTube channel to comment."
+msgstr "Você precisa de um canal no YouTube para comentar."
+
+msgid "Create one"
+msgstr "Criar um canal"

@@ -9348,10 +9348,6 @@ msgstr "[This can't be undone.]"
 msgid "Sign in to comment"
 msgstr "[Sign in to comment]"
 
-#: src/queue/comments/compose.rs:392
-msgid "Posting as {}"
-msgstr "[Posting as {}]"
-
 #: src/queue/comments/compose.rs:397
 msgid "Sending…"
 msgstr "[Sending…]"
@@ -9404,6 +9400,10 @@ msgstr "[Reply to {}]"
 msgid "Comment"
 msgstr "[Comment]"
 
+#: src/queue/comments/compose.rs:725
+msgid "Edit comment"
+msgstr "[Edit comment]"
+
 #: src/queue/comments/compose.rs:549
 msgid "Shorten your comment to 10,000 characters."
 msgstr "[Shorten your comment to 10,000 characters.]"
@@ -9420,10 +9420,6 @@ msgstr "[Sending again could create a duplicate.]"
 msgid "See current discussion"
 msgstr "[See current discussion]"
 
-#: src/queue/comments/compose.rs:575
-msgid "Keep draft"
-msgstr "[Keep draft]"
-
 #: src/queue/comments/compose.rs:584
 msgid "Discard"
 msgstr "[Discard]"
@@ -9431,18 +9427,6 @@ msgstr "[Discard]"
 #: src/queue/comments/compose.rs:590
 msgid "Send again"
 msgstr "[Send again]"
-
-#: src/queue/comments/compose.rs:594
-msgid "Save changes"
-msgstr "[Save changes]"
-
-#: src/queue/comments/compose.rs:599
-msgid "Reply publicly"
-msgstr "[Reply publicly]"
-
-#: src/queue/comments/compose.rs:604
-msgid "Post publicly"
-msgstr "[Post publicly]"
 
 #: src/queue/comments/compose.rs:656
 msgid "Remove dislike"
@@ -9459,3 +9443,36 @@ msgstr "[Dislike comment]"
 #: src/queue/comments/compose.rs:700
 msgid "Reply"
 msgstr "[Reply]"
+
+#: src/queue/comments/compose.rs:359
+msgid "Discard your draft?"
+msgstr "[Discard your draft?]"
+
+#: src/queue/comments/compose.rs:360
+msgid "Keep editing"
+msgstr "[Keep editing]"
+
+#: src/queue/comments/compose.rs:407
+msgid "Delete this comment?"
+msgstr "[Delete this comment?]"
+
+#: src/queue/comments/compose.rs:642
+msgid "Posting publicly as {}"
+msgstr "[Posting publicly as {}]"
+
+#: src/queue/comments/compose.rs:752
+msgid "Post"
+msgstr "[Post]"
+
+#: src/queue/comments/view.rs:455
+msgctxt "comment"
+msgid "Pinned"
+msgstr "[Pinned]"
+
+#: src/queue/comments/compose.rs:464
+msgid "You need a YouTube channel to comment."
+msgstr "[You need a YouTube channel to comment.]"
+
+#: src/queue/comments/compose.rs:465
+msgid "Create one"
+msgstr "[Create one]"

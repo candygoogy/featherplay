@@ -4,14 +4,17 @@ use featherplay_ytm::{
     YtMusic,
     comments::{Action, Outcome, Vote, video_id},
 };
-use std::env;
+use std::{
+    env,
+    io::{self, Write},
+};
 
 #[tokio::main]
 async fn main() {
     match run().await {
         Ok(()) => {}
         Err(reason) => {
-            eprintln!("{reason}");
+            let _ = writeln!(io::stderr().lock(), "{reason}");
             std::process::exit(1)
         }
     }
@@ -28,6 +31,15 @@ async fn run() -> Result<(), &'static str> {
     let api = YtMusic::from_cookie_header(cookies.trim())
         .await
         .map_err(|_| "sign-in failed")?;
+    let api = match env::var("FEATHERPLAY_IDENTITY") {
+        Ok(key) => {
+            let identity = featherplay_ytm::Identity::from_key(&key).ok_or("invalid identity")?;
+            api.as_identity(&identity)
+                .map_err(|_| "identity unavailable")?
+        }
+        Err(env::VarError::NotPresent) => api,
+        Err(env::VarError::NotUnicode(_)) => return Err("invalid identity"),
+    };
     if step == "identity" {
         let expected =
             env::var("FEATHERPLAY_COMMENT_CHANNEL").map_err(|_| "missing test channel")?;
@@ -35,7 +47,11 @@ async fn run() -> Result<(), &'static str> {
             .comment_evidence(&expected)
             .await
             .map_err(|_| "menu unavailable")?;
-        println!("music_match={music} web_match={web} verified={verified}");
+        writeln!(
+            io::stdout().lock(),
+            "music_match={music} web_match={web} verified={verified}"
+        )
+        .map_err(|_| "output lost, check the thread before continuing")?;
         return if verified {
             Ok(())
         } else {
@@ -46,17 +62,28 @@ async fn run() -> Result<(), &'static str> {
         .comments(&video, None, None)
         .await
         .map_err(|_| "discussion refused or unverified")?;
+    if step == "check" && page.actor.is_none() {
+        writeln!(
+            io::stdout().lock(),
+            "verified=false no_channel={} rows={}",
+            page.no_channel,
+            page.rows.len()
+        )
+        .map_err(|_| "output lost, check the thread before continuing")?;
+    }
     let actor = page.actor.as_ref().ok_or("unverified channel")?.clone();
     if env::var("FEATHERPLAY_COMMENT_CHANNEL").ok().as_ref() != Some(&actor.id) {
         return Err("wrong test channel");
     }
     if step == "check" {
-        println!(
+        writeln!(
+            io::stdout().lock(),
             "verified=true post={} rows={} newest={}",
             page.forms.allows(Action::Post),
             page.rows.len(),
             page.sorts[1].is_some()
-        );
+        )
+        .map_err(|_| "output lost, check the thread before continuing")?;
         return Ok(());
     }
     let marker =
@@ -85,7 +112,8 @@ async fn run() -> Result<(), &'static str> {
         return Err("ambiguous test parent");
     }
     if step == "read" {
-        println!(
+        writeln!(
+            io::stdout().lock(),
             "found={} edited={} vote={:?} reply={} edit={} delete={}",
             parent.is_some(),
             parent.is_some_and(|r| r.text == changed),
@@ -93,7 +121,8 @@ async fn run() -> Result<(), &'static str> {
             parent.is_some_and(|r| r.allows(&actor, Action::Reply)),
             parent.is_some_and(|r| r.allows(&actor, Action::Edit)),
             parent.is_some_and(|r| r.allows(&actor, Action::Delete))
-        );
+        )
+        .map_err(|_| "output lost, check the thread before continuing")?;
         return Ok(());
     }
     let ready = if step == "post" && parent.is_none() {
@@ -127,7 +156,8 @@ async fn run() -> Result<(), &'static str> {
                     return Err("ambiguous reply");
                 }
                 if step == "read-reply" {
-                    println!("reply found");
+                    writeln!(io::stdout().lock(), "reply found")
+                        .map_err(|_| "output lost, check the thread before continuing")?;
                     return Ok(());
                 }
                 let send = branch
@@ -144,7 +174,8 @@ async fn run() -> Result<(), &'static str> {
 }
 
 fn result(outcome: Outcome) -> Result<(), &'static str> {
-    println!("{outcome:?}");
+    writeln!(io::stdout().lock(), "{outcome:?}")
+        .map_err(|_| "output lost, check the thread before continuing")?;
     if outcome == Outcome::Sent {
         Ok(())
     } else {
