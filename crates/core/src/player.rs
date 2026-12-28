@@ -354,7 +354,7 @@ impl PlaybackPrefs {
 enum Phase {
     /// Nothing loaded in the engine for the current track.
     Empty,
-    /// The last track was left. Only the pending page can supply the next one.
+    /// The last track was left. Wait for more songs from the service or the listener.
     WaitingForContinuation,
     /// Waiting for `Resolved { id }`, then load at `start`.
     Resolving { id: TrackId, start: Duration },
@@ -1037,30 +1037,38 @@ impl Player {
         }
         self.continuation_pending = false;
         self.continuation_for = None;
-        if self.phase == Phase::WaitingForContinuation {
+        self.finish_wait(out);
+    }
+
+    /// A page arrived, the request was cancelled or the listener supplied a
+    /// next song. Keep any pause made while waiting.
+    fn finish_wait(&mut self, out: &mut Vec<Effect>) {
+        if self.phase != Phase::WaitingForContinuation {
+            return;
+        }
+        if self.advance_to_next() {
+            self.enter_track(out);
+        } else if !self.continuation_pending {
             self.phase = Phase::Empty;
-            if self.advance_to_next() {
-                self.enter_track(out);
-            } else {
-                self.play_intent = false;
-                self.status = Status::Idle;
-            }
+            self.play_intent = false;
+            out.push(Effect::Pause);
+            self.set_status(Status::Idle, out);
         }
     }
 
     /// The user adds tracks, which can be undone. On an empty queue the first one plays, and
     /// that is not.
     fn add(&mut self, add: impl FnOnce(&mut Queue), out: &mut Vec<Effect>) {
-        if self.queue.current().is_none() {
+        let empty = self.queue.current().is_none();
+        if empty {
             add(&mut self.queue);
-            self.added(true, out);
-            return;
+        } else {
+            self.queue.undoably(|queue| {
+                add(queue);
+                true
+            });
         }
-        let add = |queue: &mut Queue| {
-            add(queue);
-            true
-        };
-        self.edit(true, add, out);
+        self.added(empty, out);
     }
 
     /// Tracks were added; on an empty queue the new current one plays.
@@ -1072,6 +1080,8 @@ impl Player {
             self.enter_track(out);
             out.push(Effect::PersistSession);
         } else {
+            // A new song can end the wait. Undo only restores the old order.
+            self.finish_wait(out);
             self.queue_edited(out);
         }
     }
@@ -1210,11 +1220,8 @@ impl Player {
                     Phase::Resolving { .. } | Phase::WaitingForContinuation => {
                         self.set_status(Status::Loading, out)
                     }
-                    // Nothing loaded (restored session) or the URL expired while paused.
-                    _ => {
-                        self.stream = None;
-                        self.load_current(self.position, out);
-                    }
+                    // A restored session, a replay or a URL that expired while paused.
+                    _ => self.load_current(self.position, out),
                 }
             }
             Status::Idle | Status::Stopped(_) => {
@@ -1257,26 +1264,7 @@ impl Player {
 
     fn previous(&mut self, out: &mut Vec<Effect>) {
         match self.queue.back(self.position) {
-            BackAction::Restart => {
-                self.episodes.automatic = false;
-                self.choice = Choice::New;
-                match self.phase {
-                    Phase::Loaded { .. } if self.status != Status::Idle => {
-                        self.position = Duration::ZERO;
-                        out.push(Effect::Seek(Duration::ZERO));
-                    }
-                    // No seek goes out, so the state does: the bar shows the restart.
-                    Phase::Resolving { ref mut start, .. } => {
-                        *start = Duration::ZERO;
-                        self.position = Duration::ZERO;
-                        out.push(Effect::StateChanged);
-                    }
-                    _ => {
-                        self.position = Duration::ZERO;
-                        out.push(Effect::StateChanged);
-                    }
-                }
-            }
+            BackAction::Restart => self.seek(Duration::ZERO, out),
             BackAction::Previous => {
                 self.leave_current(LeftBy::Previous, out);
                 self.play_intent = true;
@@ -1286,13 +1274,36 @@ impl Player {
     }
 
     fn seek(&mut self, to: Duration, out: &mut Vec<Effect>) {
+        if self.queue.current().is_none() {
+            return;
+        }
+        if self.phase == Phase::WaitingForContinuation {
+            // Seeking back into the last song takes it up again. A late
+            // page can still add songs, but no longer starts one.
+            self.failures.clear();
+            self.enter_at(Some(to), out);
+            return;
+        }
+        if self.status == Status::Idle {
+            // The last voice has ended. Keep the chosen place, as for a restored
+            // session, until Play loads the song again.
+            self.failures.clear();
+            self.reset_entry(out);
+            self.episodes.enter(self.queue.current(), Some(to));
+            self.phase = Phase::Empty;
+            self.status = Status::Paused;
+        }
         self.episodes.automatic = false;
         self.position = to;
         self.choice = Choice::New;
-        match self.phase {
-            Phase::Loaded { .. } => out.push(Effect::Seek(to)),
-            Phase::Resolving { ref mut start, .. } => *start = to,
-            Phase::Empty | Phase::WaitingForContinuation => {}
+        if matches!(self.phase, Phase::Loaded { .. }) {
+            out.push(Effect::Seek(to));
+        } else {
+            if let Phase::Resolving { start, .. } = &mut self.phase {
+                *start = to;
+            }
+            // No seek goes to the engine, so tell the bar directly.
+            out.push(Effect::StateChanged);
         }
     }
 
@@ -1753,16 +1764,7 @@ impl Player {
         }
         self.queue.append_continuation(tracks);
         out.push(Effect::StateChanged);
-        if self.phase == Phase::WaitingForContinuation {
-            self.phase = Phase::Empty;
-            if self.advance_to_next() {
-                self.enter_track(out);
-            } else {
-                self.play_intent = false;
-                out.push(Effect::Pause);
-                self.set_status(Status::Idle, out);
-            }
-        }
+        self.finish_wait(out);
         self.maybe_continue(out);
     }
 

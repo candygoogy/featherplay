@@ -2,7 +2,7 @@
 //! last track, or the list restarts from the top.
 
 use featherplay_core::failure::Failure;
-use featherplay_core::model::{RepeatMode, Session, Track};
+use featherplay_core::model::{LikeStatus, RepeatMode, Session, Track};
 use featherplay_core::player::{Effect, Input, ListEnd, More, PlaybackPrefs, Player, Status};
 
 use crate::support::{current, id, ok, track, tracks, upcoming};
@@ -98,6 +98,45 @@ fn next_while_autoplay_is_on_its_way_waits_for_it() {
     assert_eq!(p.status(), &Status::Loading);
     p.handle(Input::ContinuationLoaded(id("c"), tracks(&["x"])));
     assert_eq!(current(&p).as_deref(), Some("x"));
+}
+
+#[test]
+fn play_next_does_not_wait_for_a_late_autoplay_page() {
+    for paused in [false, true] {
+        let (mut p, _) = playing(ListEnd::Autoplay, &["a"], 0);
+        p.handle(Input::AudioEnded);
+        if paused {
+            p.handle(Input::Toggle);
+        }
+        let fx = p.handle(Input::PlayNext(track("mine")));
+        assert!(fx.contains(&Effect::Resolve(id("mine"))), "{fx:?}");
+        assert!(p.queue().undoable().is_none());
+        assert_eq!(p.handle(ok("mine")).contains(&Effect::Play), !paused);
+        p.handle(Input::ContinuationLoaded(id("a"), tracks(&["more"])));
+        assert_eq!(current(&p).as_deref(), Some("mine"));
+        assert_eq!(upcoming(&p), ["more"]);
+    }
+}
+
+#[test]
+fn ending_autoplay_while_waiting_also_pauses_the_output() {
+    let (mut p, _) = playing(ListEnd::Autoplay, &["a"], 0);
+    p.handle(Input::SetLike(id("a"), LikeStatus::Dislike));
+    p.handle(Input::AudioEnded);
+    let fx = p.handle(Input::SetPrefs(prefs(ListEnd::Restart)));
+    assert_eq!(p.status(), &Status::Idle);
+    assert!(fx.contains(&Effect::Pause), "{fx:?}");
+}
+
+#[test]
+fn previous_can_restart_the_last_song_while_autoplay_is_late() {
+    let (mut p, _) = playing(ListEnd::Autoplay, &["a"], 0);
+    p.handle(Input::Next);
+    let fx = p.handle(Input::Previous);
+    assert!(fx.contains(&Effect::Play), "{fx:?}");
+    p.handle(Input::ContinuationLoaded(id("a"), tracks(&["more"])));
+    assert_eq!(current(&p).as_deref(), Some("a"));
+    assert_eq!(upcoming(&p), ["more"]);
 }
 
 #[test]

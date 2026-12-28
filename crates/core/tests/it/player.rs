@@ -2175,6 +2175,23 @@ fn a_bare_song_takes_the_catalogs_details_in_every_entry() {
 }
 
 #[test]
+fn seeking_after_the_last_song_ends_sets_where_play_starts() {
+    let mut p = playing(&["a"]);
+    run(&mut p, tick(secs(199), t0()));
+    run(&mut p, Input::AudioEnded);
+    assert_eq!(p.status(), &Status::Idle);
+
+    assert!(run(&mut p, Input::SeekTo(secs(42))).is_empty());
+    // The controller ticks once more with the ended voice's position.
+    run(&mut p, tick(secs(200), t0() + secs(1)));
+    assert_eq!(p.session_position().position_ms, 42_000);
+    assert!(!p.wants_play());
+    let fx = run(&mut p, Input::Toggle);
+    assert_eq!(fx, [load_at("a", secs(42)), Effect::Play]);
+    assert!(run(&mut p, Input::AudioStarted).contains(&Effect::TrackStarted(track("a"))));
+}
+
+#[test]
 fn ending_the_queue_or_pausing_at_track_end_emits_pause() {
     // Plain end of the last track: pauses the output (and any speaker) before going idle.
     let mut p = playing(&["a"]);

@@ -233,6 +233,8 @@ rest** again to continue with that visibility.
   act on it.
 - Songs you add with **Play next** stay next, in your order. Turning shuffle on or off
   doesn't change that, nor does a long playlist that is still loading.
+  If you're waiting for Autoplay, the song you add can start right away. If you've
+  paused, it waits for **Play**.
 - Drag songs, album covers or playlist covers between two songs in **Up next**.
   You can drag covers from Search, Library and the shelves on Home, Explore and
   artist pages. Drop songs or covers on the **Up next** button to add them at the end.
@@ -259,6 +261,8 @@ rest** again to continue with that visibility.
 - In the player bar, **Like** sits beside **Shuffle** and **Lyrics** beside **Repeat**.
   In a narrow window, **Lyrics** moves next to **More**. Open **More** for **Like**
   and the other controls that don't fit in the bar.
+- After the last song ends, press **Play** to hear it again from the start, or move
+  the seek bar first to choose where to begin.
 - Start a radio from a song, or turn on **Autoplay similar songs when a list ends** in
   Settings > Playback. Songs you add to the queue play before Autoplay's.
 - **Repeat the list** plays what you chose again: a playlist, an album, a mix or a single song,

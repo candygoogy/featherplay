@@ -1461,6 +1461,22 @@ mod tests {
         assert!(c.segments.is_none(), "late reply restored disabled skips");
     }
 
+    #[cfg(feature = "test-support")]
+    #[tokio::test]
+    async fn an_external_seek_updates_the_bar_before_the_first_play() {
+        let home = crate::test_home("seek-before-play");
+        let mut c = offline(Paths::from_home(&home)).await;
+        c.player.handle(Input::Enqueue(vec![track("a")]));
+        c.input(Input::Restore(c.player.session()));
+
+        let to = Duration::from_secs(42);
+        c.api_command(UiCommand::SeekTo(to));
+        c.session_file.flush();
+        assert_eq!(c.player.position(), to);
+        assert_eq!(c.shown_state.as_ref().unwrap().position, to);
+        assert!(!c.player.wants_play());
+    }
+
     /// In the middle of a song the ticks come once a second: what is done between two of them
     /// finds the engine's position all the same.
     #[cfg(feature = "test-support")]
