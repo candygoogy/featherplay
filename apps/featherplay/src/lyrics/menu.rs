@@ -619,12 +619,25 @@ pub(crate) fn timing(s: &State, room: f32) -> Option<El> {
         view::timing_label(s)
     };
     let taps = l.taps.is_some();
-    // Two groups, so that a narrow page breaks the strip between them.
-    let group = || row().gap(6.).flex_wrap().justify_center().center_y();
+    // Break between the groups first. At full zoom even one group may
+    // need two lines, so give each the width inside the strip's padding.
+    let inner = (room - 20.).max(0.);
+    let group = || {
+        row()
+            .max_w(inner)
+            .gap(6.)
+            .flex_wrap()
+            .justify_center()
+            .center_y()
+    };
     let state = group()
         .child(
-            parts::say(&label, Type::RowTitle, look.ink)
+            rune::text(label)
+                .font(Type::RowTitle.style())
+                .color(look.ink)
                 .key("lyrics-tap-help")
+                .max_w(inner)
+                .wrap()
                 .px(8.),
         )
         .children((!taps).then(|| {
@@ -668,20 +681,21 @@ pub(crate) fn timing(s: &State, room: f32) -> Option<El> {
 
 /// The search for other lyrics, over the page.
 pub(crate) fn chooser(s: &State, (w, h): (f32, f32)) -> Vec<El> {
-    if !s.lyrics.picker.open || !s.page.is_stage() {
+    if !s.lyrics.picker.visible(s) || s.lyrics.picker.inline(s) {
         return Vec::new();
     }
     let look = &s.look;
+    let width = (w - 40.).min(560.);
     let dialog = float::modal(look, radius::SURFACE)
         .key("lyrics-dialog")
         .role("dialog")
         .label(s.tr("Choose other lyrics"))
-        .w((w - 40.).min(560.))
+        .w(width)
         .h((h - 80.).min(620.))
         .shrink()
         .min_h(0.)
         .padding(12.)
-        .child(options::chooser(s));
+        .child(options::choices(s, width < 336.));
     let dialog = crate::frosted::Surface::Dialog.apply(s, dialog);
     let layer = col()
         .key("lyrics-dialog-layer")

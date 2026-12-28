@@ -257,6 +257,117 @@ fn wait_for(rt: &mut Runtime<State>, key: &str) {
 }
 
 #[test]
+fn the_lyrics_picker_shows_matches_over_the_queue_sheet() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut s = crate::probe::start("still-queue", true).unwrap();
+    assert!(featherplay_core::i18n::select("pt-BR"));
+    s.settings.lyrics_lrclib = true;
+    s.settings.zoom = 150;
+    let mut rt = crate::probe::reduced(s, (480., 600.));
+    rt.click("queue-tab-lyrics");
+    wait_lines(&mut rt);
+    rt.update(|s, _| install(s, Arc::new(Sheet::default()), true));
+    rt.step_headless(0.25);
+    rt.click("lyrics-choose");
+    let deadline = std::time::Instant::now() + Duration::from_secs(3);
+    while rt.presented("lyrics-match-0").is_none() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "no visible lyric match"
+        );
+        std::thread::park_timeout(Duration::from_millis(5));
+        rt.frame(0.005);
+    }
+    rt.step_headless(0.25);
+    let list = rt.presented("lyrics-matches").unwrap().0;
+    let first = rt.presented("lyrics-match-0").unwrap().0;
+    assert!(list[3] >= first[3] - 1., "only {list:?} for {first:?}");
+    assert_eq!(rt.presented_focus_key(), Some("lyrics-query"));
+    press(&mut rt, Key::Tab);
+    press(&mut rt, Key::Tab);
+    rt.step_headless(0.1);
+    assert_eq!(rt.presented_focus_key(), Some("lyrics-match-0"));
+    press(&mut rt, Key::Escape);
+    rt.step_headless(0.1);
+    assert!(rt.presented("lyrics-chooser").is_none());
+    assert_eq!(rt.presented_focus_key(), Some("lyrics-choose"));
+}
+
+#[test]
+fn the_lyrics_picker_leaves_room_for_the_choice_and_a_complete_match() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut s = crate::probe::start("still-lyrics", true).unwrap();
+    assert!(featherplay_core::i18n::select("pt-BR"));
+    s.settings.lyrics_lrclib = true;
+    sync(&mut s);
+    let mut rt = with_lines(s, (480., 600.));
+    for action in ["lyrics-none", "lyrics-auto"] {
+        rt.click("lyrics-menu");
+        rt.click("lyrics-choose");
+        wait_for(&mut rt, "lyrics-match-1");
+        rt.update(|s, _| s.settings.zoom = 150);
+        rt.step_headless(0.25);
+        let area = |key| rt.presented(key).unwrap().0;
+        let [x, y, w, h] = area("lyrics-chooser");
+        for key in [action, "lyrics-close"] {
+            let [l, t, width, height] = area(key);
+            assert!(
+                l >= x && t >= y && l + width <= x + w + 1. && t + height <= y + h + 1.,
+                "{key} at {:?} over {:?}",
+                area(key),
+                area("lyrics-chooser")
+            );
+        }
+        let room = area("lyrics-matches")[3];
+        let first = area("lyrics-match-0")[3];
+        assert!(room >= first - 1., "{room} for a match {first} high");
+        if action == "lyrics-none" {
+            rt.update(|s, _| s.settings.zoom = 100);
+            rt.step_headless(0.25);
+            rt.click("lyrics-match-1");
+            wait_lines(&mut rt);
+        }
+    }
+}
+
+#[test]
+fn timing_controls_and_tapping_instructions_fit_at_full_zoom() {
+    let _scope = HeadlessScopeGuard::enter();
+    let s = crate::probe::start("still-lyrics", true).unwrap();
+    assert!(featherplay_core::i18n::select("pt-BR"));
+    let mut rt = with_lines(s, (480., 600.));
+    rt.click("lyrics-menu");
+    rt.click("lyrics-timing-open");
+    rt.update(|s, _| s.settings.zoom = 150);
+    for taps in [false, true] {
+        if taps {
+            rt.click("lyrics-tap");
+        }
+        rt.step_headless(0.25);
+        assert_eq!(rt.state.lyrics.taps.is_some(), taps);
+        let [x, y, w, h] = rt.presented("lyrics-timing").unwrap().0;
+        assert!(y + h <= rt.presented("player-bar").unwrap().0[1]);
+        let mut keys = vec!["lyrics-tap-help", "lyrics-reset", "lyrics-tap-done"];
+        if !taps {
+            keys.extend(["lyrics-sooner", "lyrics-later", "lyrics-tap"]);
+        }
+        for key in keys {
+            let [left, top, width, height] = rt.presented(key).unwrap().0;
+            assert!(
+                left >= x && left + width <= x + w + 1. && top >= y && top + height <= y + h + 1.,
+                "{key} at {left} + {width} in {x} + {w}"
+            );
+        }
+        let help = rt
+            .elements()
+            .into_iter()
+            .find(|e| e.key.as_deref() == Some("lyrics-tap-help"))
+            .unwrap();
+        assert!(!help.text_cut);
+    }
+}
+
+#[test]
 fn chooser_marks_the_picked_version_and_offers_both_ways_back_after_none() {
     let _scope = HeadlessScopeGuard::enter();
     let mut s = crate::probe::start("still-lyrics", true).unwrap();

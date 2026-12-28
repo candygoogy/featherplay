@@ -94,9 +94,14 @@ impl Picker {
             }
     }
 
-    /// Without the song's page the side panel shows it. That page has a dialog.
+    /// A search opened from the queue belongs to that tab even after a resize.
     pub fn in_side(&self) -> bool {
         self.open && self.side
+    }
+
+    /// The queue sheet above the player can be too short to show a match.
+    pub(super) fn inline(&self, s: &State) -> bool {
+        self.in_side() && !s.queue_sheet_open()
     }
 
     pub fn close(&mut self) {
@@ -235,6 +240,10 @@ fn choose(s: &mut State, revision: u64, index: usize) {
 }
 
 pub(super) fn chooser(s: &State) -> El {
+    choices(s, false)
+}
+
+pub(super) fn choices(s: &State, compact: bool) -> El {
     let t = &s.theme;
     let look = &s.look;
     let p = &s.lyrics.picker;
@@ -253,8 +262,8 @@ pub(super) fn chooser(s: &State) -> El {
         .key("lyrics-chooser")
         .grow(1.)
         .min_h(0.)
-        .gap(10.)
-        .padding(8.)
+        .gap(if compact { 8. } else { 10. })
+        .padding(if compact { 4. } else { 8. })
         .child(section(t, &s.tr("Choose other lyrics")).color(look.ink))
         .child(quiet(&description));
     dialog = dialog.child(
@@ -359,12 +368,27 @@ pub(super) fn chooser(s: &State) -> El {
         let line = quiet(&s.tr("Finding lyrics…")).key("lyrics-finding");
         list = list.child(crate::ui::motion::waiting(line));
     }
+    let action = |key, full: String, short: &'static str| {
+        if compact {
+            pill(key, &s.tr(short)).px(8.).help(full.as_str())
+        } else {
+            pill(key, &full)
+        }
+    };
     let choice = if sheet.is_some_and(|sheet| sheet.picked) {
-        pill("lyrics-auto", &s.tr("Back to the automatic match"))
-            .on_press(|s: &mut State| pick(s, None))
+        action(
+            "lyrics-auto",
+            s.tr("Back to the automatic match"),
+            "Use the automatic match",
+        )
+        .on_press(|s: &mut State| pick(s, None))
     } else {
-        let none = s.tr("None of these: no lyrics for this song");
-        pill("lyrics-none", &none).on_press(|s: &mut State| pick(s, Some(LyricsPick::None)))
+        action(
+            "lyrics-none",
+            s.tr("None of these: no lyrics for this song"),
+            "No lyrics for this song",
+        )
+        .on_press(|s: &mut State| pick(s, Some(LyricsPick::None)))
     };
     dialog.child(crate::ui::parts::menu::guarded(list)).child(
         row()
@@ -373,6 +397,16 @@ pub(super) fn chooser(s: &State) -> El {
             .child(choice)
             .child(pill("lyrics-close", &s.tr("Close")).on_press(dismiss)),
     )
+}
+
+#[cfg(all(test, feature = "probe"))]
+#[test]
+fn the_lyrics_match_ring_fits_inside_the_clipped_list() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let s = crate::probe::start("still-lyrics", true).unwrap();
+    let item = match_row(&s, "match", "Title", "3:13", "First line", false);
+    let ring = item.cold.get().unwrap().focus.ring;
+    assert!(ring.is_some_and(|r| r.width > 0. && r.width + r.offset <= 0.));
 }
 
 fn match_row(s: &State, key: &str, name: &str, detail: &str, first: &str, in_use: bool) -> El {
@@ -385,14 +419,19 @@ fn match_row(s: &State, key: &str, name: &str, detail: &str, first: &str, in_use
         .color(look.ink)
         .truncate_middle_with(tail)
         .help_when_truncated(label.as_str());
-    let mut item = hit(t, key, &label).padding(10.).gap(6.).child(
-        col()
-            .grow(1.)
-            .min_w(0.)
-            .gap(3.)
-            .child(title)
-            .child(muted(t, first).color(look.ink2).help_when_truncated(first)),
-    );
+    // The first and last matches can sit flush with the clip on three sides.
+    let mut item = hit(t, key, &label)
+        .focus_ring(2., -2., look.ink)
+        .padding(10.)
+        .gap(6.)
+        .child(
+            col()
+                .grow(1.)
+                .min_w(0.)
+                .gap(3.)
+                .child(title)
+                .child(muted(t, first).color(look.ink2).help_when_truncated(first)),
+        );
     if in_use {
         item = item
             .child(Icon::Check.element(18., look.ink))

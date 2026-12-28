@@ -52,7 +52,7 @@ pub(crate) fn side(s: &State, cx: &mut Cx<State>, width: f32) -> El {
         .min_h(0.)
         .gap(6.)
         .pt(6.);
-    if l.picker.in_side() {
+    if l.picker.inline(s) {
         return page.child(options::chooser(s));
     }
     let page = with_indicator(s, page);

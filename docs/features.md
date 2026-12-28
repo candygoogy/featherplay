@@ -372,9 +372,13 @@ rest** again to continue with that visibility.
   It looks everywhere at once, and the words you have stay until better ones come.
 - In **More**, change **Text size** or use **Choose other lyrics…** to search LRCLIB.
   If no lyrics were found, the same search is called **Choose lyrics**.
+  Away from the song page, results appear inside a wide Up next panel or in a dialog over a narrow one.
+  Use `Tab` to reach a match and `Enter` to choose it.
+  When space is tight, the options read **No lyrics for this song** and **Use the automatic match**.
   To change the text size with the keyboard, hold `Ctrl` and press the plus or minus
   key without Shift. Use `Ctrl+0` to reset. Under **Timing**, **Sooner** and **Later**
   shift the lines by half a second. featherplay saves the timing and lyrics for the song.
+  At high zoom, the timing buttons wrap onto another line.
 - For timing that drifts, choose **More > Timing > Sync by tapping**. Click each line as
   you hear it start. One click shifts the lines. A second at least 30 seconds later also
   adjusts their speed. For very slow versions, mark at least three lines over a minute.
