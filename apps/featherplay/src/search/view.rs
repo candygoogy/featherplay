@@ -1247,6 +1247,12 @@ fn pointer_and_arrows_share_one_suggestion_without_taking_text_focus() {
     rt.frame(0.);
     assert_eq!(rt.state.search.selected, Some(1));
     assert_eq!(rt.presented_focus_key(), Some("search"));
+    // A reply from a playlist edit can arrive while a choice is highlighted.
+    rt.update(|s, _| {
+        s.browse.saves.edit("elsewhere", Some("Changed"));
+        super::playlists_changed(s);
+    });
+    rt.frame(0.);
     rt.key(Key::Enter.into());
     rt.key_up(Key::Enter.into());
     rt.frame(0.);
@@ -1697,6 +1703,10 @@ fn video_search_switch_preserves_selection_and_local_suggestions() {
         type_key(&mut rt, Key::Command('k'), PRIMARY);
         press(&mut rt, Key::Text("la".into()));
         assert_eq!(rt.state.search.shown.queries[0].text, "clay");
+        press(&mut rt, Key::Down);
+        let picked = rt.state.search.selected.unwrap();
+        rt.update(|s, _| super::playlists_changed(s));
+        assert_eq!(rt.state.search.selected, Some(picked));
         press(&mut rt, Key::Escape);
         assert!(!visible(&rt.state));
         assert_eq!(rt.state.search.edit.text, "la");

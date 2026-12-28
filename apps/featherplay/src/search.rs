@@ -415,8 +415,11 @@ pub(crate) fn tray_changed(s: &mut State) {
 
 pub(crate) fn playlists_changed(s: &mut State) {
     let search = &mut s.search;
+    let before = search.shown.results.clone();
     s.browse.saves.suggestions(&mut search.shown.results);
-    search.new_list();
+    if search.shown.results != before {
+        search.new_list();
+    }
 }
 
 /// The service puts an English kind before the byline. Translate only that

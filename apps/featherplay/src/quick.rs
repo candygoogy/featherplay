@@ -127,9 +127,6 @@ impl Rows {
     fn answer(mut music: SearchSuggestions, query: &str) -> Self {
         music.results.truncate(RESULTS);
         music.queries.truncate(3);
-        if music.results.is_empty() && music.queries.is_empty() {
-            return Self::submit(query, Status::Empty);
-        }
         Self {
             music,
             ..Self::only(Status::Results, query)
@@ -399,15 +396,28 @@ fn apply(s: &mut State, opening: u64, command: Command) {
 pub(crate) fn playlists_changed(s: &mut State) {
     s.browse.saves.suggestions(&mut s.quick.recent.picks);
     if let Some(session) = &s.quick.session {
-        publish(s, (*session.rows).clone());
+        let mut rows = (*session.rows).clone();
+        s.browse.saves.suggestions(&mut rows.music.results);
+        // Replacing an unchanged answer sends Enter back to the first row.
+        if rows.music.results != session.rows.music.results {
+            show(s, rows);
+        }
     }
 }
 
 fn publish(s: &mut State, mut rows: Rows) {
     s.browse.saves.suggestions(&mut rows.music.results);
+    show(s, rows);
+}
+
+fn show(s: &mut State, mut rows: Rows) {
     let Some(session) = &mut s.quick.session else {
         return;
     };
+    // A deleted playlist might have been the last match.
+    if rows.status == Status::Results && rows.count() == 0 {
+        rows = Rows::submit(&rows.text, Status::Empty);
+    }
     session.rows = Arc::new(rows);
     #[cfg(feature = "probe")]
     {
@@ -829,6 +839,33 @@ mod tests {
     }
 
     #[test]
+    fn a_playlist_edit_elsewhere_keeps_the_chosen_quick_result() {
+        let _scope = HeadlessScopeGuard::enter();
+        let s = crate::probe::start("quick-search", true).unwrap();
+        let music = s
+            .transport
+            .catalog
+            .fixtures()
+            .unwrap()
+            .search_suggestions("josh")
+            .unwrap();
+        let mut rt = crate::shell::app(s).headless_runtime((760., 530.), Env::new(true, 1.));
+        rt.frame(0.);
+        write(&mut rt, "josh");
+        answer(&mut rt, "josh", &music);
+        press(&mut rt, Key::Down, Mods::NONE);
+        assert_eq!(rt.state.quick.input.chosen(), Some(1));
+        rt.update(|s, _| {
+            s.browse.saves.edit("elsewhere", None);
+            playlists_changed(s);
+        });
+        rt.frame(0.);
+        press(&mut rt, Key::Enter, Mods::SHIFT);
+        let taken = id(&rt.state.quick.recent.picks()[0].item);
+        assert_eq!(taken, id(&music.results[1].item));
+    }
+
+    #[test]
     fn only_the_answer_to_all_the_words_is_offered_and_taken() {
         let _scope = HeadlessScopeGuard::enter();
         let s = crate::probe::start("quick-search", true).unwrap();
@@ -887,6 +924,33 @@ mod tests {
         assert!(!told(&mut rt).iter().any(|line| line == "Searching…"));
         let taken = id(&rt.state.quick.recent.picks()[0].item);
         assert_eq!(taken, id(&one.results[1].item));
+    }
+
+    #[test]
+    fn a_deleted_last_match_still_lets_enter_search_for_the_words() {
+        let _scope = HeadlessScopeGuard::enter();
+        let s = crate::probe::start("quick-search", true).unwrap();
+        let f = s.transport.catalog.fixtures().unwrap();
+        let list = f.library_playlists().unwrap().remove(0);
+        let id = list.id.0.clone();
+        let mut music = SearchSuggestions::default();
+        music.results.push(featherplay_ytm::SuggestedResult {
+            item: HomeItem::Playlist(list),
+            subtitle: "Playlist".into(),
+        });
+        let mut rt = crate::shell::app(s).headless_runtime((760., 530.), Env::new(true, 1.));
+        rt.frame(0.);
+        write(&mut rt, "quiet");
+        answer(&mut rt, "quiet", &music);
+        assert_eq!(rt.state.quick.input.rows.music.results.len(), 1);
+        rt.update(|s, _| {
+            s.browse.saves.edit(&id, None);
+            playlists_changed(s);
+        });
+        rt.frame(0.);
+        assert!(rt.state.quick.input.rows.music.results.is_empty());
+        press(&mut rt, Key::Enter, Mods::NONE);
+        assert_eq!(crate::browse::query(&rt.state), Some("quiet"));
     }
 
     #[test]

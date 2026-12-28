@@ -49,6 +49,7 @@ If the app cannot confirm delivery, check the thread before sending again.
   Both search boxes use the app language for labels such as **Song** and **Artist**.
   Press `Ctrl+Enter` to play the top result or click **Play** on the cover of any
   result. With the field empty, select a recent search and press `Delete` to remove it.
+  An unrelated playlist edit leaves the highlighted suggestion in place in both Music and **All videos**.
   Search results open on **All**, with a top result when YouTube Music provides one.
   Click the picture or name to open the top result. With the picture focused, press `Enter`.
   Filter by songs, videos, albums, artists or playlists. Videos play as audio.
@@ -74,6 +75,7 @@ If the app cannot confirm delivery, check the thread before sending again.
   the result in featherplay. Before you type, it offers your last five picks, which stay on
   this PC, separately for each account and for use without one. If the main window has
   focus or your desktop can't show the box, the shortcut focuses the main search field.
+  If the only matching playlist is deleted, press `Enter` to search for what you typed.
 - In the song menu (⋯), play a song next, add it to the queue or a playlist, start a radio,
   copy its link, or go to its artist or album (by [Sfielks](https://github.com/Sfielks),
   [#41](https://github.com/candygoogy/featherplay/pull/41)).
