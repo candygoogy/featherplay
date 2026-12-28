@@ -66,6 +66,7 @@ pub(super) fn poll(s: &mut State, tx: &mut Tx) -> bool {
             s.browse.video_status = Some(status);
         }
     }
+    episode::focus(s, tx);
     coming::poll(s, tx);
     covers::poll(s);
     library::poll_top(s, tx);

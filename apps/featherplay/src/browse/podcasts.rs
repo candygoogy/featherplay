@@ -16,6 +16,7 @@ pub(super) fn read(s: &mut State, request: Read) {
         return;
     };
     let id = p.summary.id.clone();
+    let first = p.tracks.len();
     enum Fetch {
         Page(Box<featherplay_ytm::PlaylistRest>),
         Sort(String, bool),
@@ -131,6 +132,7 @@ pub(super) fn read(s: &mut State, request: Read) {
                     Ok(())
                 }
             };
+            s.browse.content.show_arrival = Some((request, first));
             receive(s, generation, source, Update::End(end));
         });
     }));

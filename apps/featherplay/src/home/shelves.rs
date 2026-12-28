@@ -134,7 +134,7 @@ fn song_row(
         || crate::menus::rating(s, track) == LikeStatus::Dislike
         || track.ids().any(|id| s.refused.contains(id));
     let title = quiet.then(|| parts::say(&name, Type::RowTitle, look.ink2));
-    let word = s.tr("Song menu");
+    let word = s.tr(crate::menus::track_menu_label(track));
     let more = buttons::round(
         look,
         Inks::plain(look),

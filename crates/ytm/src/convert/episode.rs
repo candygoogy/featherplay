@@ -36,9 +36,19 @@ pub fn episode_page(raw: &str, id: &TrackId) -> Result<(Track, Notes), ApiError>
     }
     let show = linked_show(runs_of(h.get("straplineTextOne")));
     let date = episode_date(h);
-    let duration = text(h.pointer("/progress/musicPlaybackProgressRenderer/durationText"))
-        .and_then(|s| episode_length(&s))
+    let duration_text = text(h.pointer("/progress/musicPlaybackProgressRenderer/durationText"));
+    let duration = duration_text
+        .as_deref()
+        .and_then(episode_length)
         .filter(|d| !d.is_zero());
+    // Spoken lengths like "4 hr 8 min" truncate seconds, so a final chapter can
+    // legitimately start up to 59 seconds past the displayed minute mark.
+    let chapter_limit = match (duration_text.as_deref(), duration) {
+        (Some(raw), Some(d)) if !raw.contains(':') && d.as_secs().is_multiple_of(60) => {
+            Some(d.saturating_add(Duration::from_secs(60)))
+        }
+        (_, d) => d,
+    };
     let track = Track {
         id: id.clone(),
         title: text(h.get("title")).and_then(non_empty).ok_or_else(bad)?,
@@ -60,7 +70,7 @@ pub fn episode_page(raw: &str, id: &TrackId) -> Result<(Track, Notes), ApiError>
         .into_iter()
         .flatten()
         .find_map(|s| s.pointer("/musicDescriptionShelfRenderer/description"));
-    Ok((track, notes(description, id, duration)))
+    Ok((track, notes(description, id, chapter_limit)))
 }
 
 fn timestamp(w: &Value, label: &str, id: &TrackId, length: Option<Duration>) -> Option<Duration> {
@@ -86,8 +96,34 @@ fn timestamp(w: &Value, label: &str, id: &TrackId, length: Option<Duration>) -> 
 
 fn link(v: &Value) -> Option<String> {
     let raw = v.pointer("/urlEndpoint/url")?.as_str()?;
-    let url = crate::comments::unwrap_web(raw)?;
-    (url.scheme() == "https").then(|| url.into())
+    let url = String::from(crate::comments::unwrap_web(raw)?);
+    // The service sometimes includes the sentence's full stop in the target.
+    // Keep balanced parentheses and punctuation inside a query or fragment.
+    if url.contains(['?', '#']) {
+        return Some(url);
+    }
+    let clean = url.trim_end_matches(['.', ',', ';', '!', '。', '，']);
+    Some(clean.to_owned())
+}
+
+fn paragraphs(text: &str) -> String {
+    let mut result = String::with_capacity(text.len());
+    let mut blank = false;
+    for line in text.lines() {
+        if line.trim().is_empty() {
+            blank = true;
+            continue;
+        }
+        if !result.is_empty() {
+            result.push('\n');
+            if blank {
+                result.push('\n');
+            }
+        }
+        result.push_str(line);
+        blank = false;
+    }
+    result
 }
 
 fn clean_notes(raw: &str, single: bool) -> String {
@@ -109,7 +145,7 @@ fn notes(description: Option<&Value>, id: &TrackId, length: Option<Duration>) ->
     let mut cues = Vec::new();
     if let Some(simple) = description.and_then(|d| d.get("simpleText")?.as_str()) {
         let cleaned = clean_notes(simple, false);
-        out.text = cleaned[..cleaned.floor_char_boundary(LIMIT)].into();
+        out.text = paragraphs(&cleaned[..cleaned.floor_char_boundary(LIMIT)]);
         return out;
     }
     for run in runs_of(description) {
@@ -159,6 +195,8 @@ fn notes(description: Option<&Value>, id: &TrackId, length: Option<Duration>) ->
         out.times.push((time, title[..size].to_owned()));
     }
     out.chapters = ordered && out.times.len() >= 2 && out.times[0].0.is_zero();
+    // Only collapse spacing after resolving the byte offsets of chapters.
+    out.text = paragraphs(&out.text);
     out
 }
 
@@ -188,6 +226,25 @@ mod tests {
         assert_eq!(data.show.as_ref().unwrap().id.0, "MPSPPLsea");
         assert_eq!(data.date.as_deref(), Some("Dec 12"));
         assert_eq!(notes.text, "Notes");
+    }
+
+    #[test]
+    fn episode_notes_keep_sentence_punctuation_out_of_links() {
+        let link =
+            |text: &str| json!({"text": text, "navigationEndpoint":{"urlEndpoint":{"url":text}}});
+        let raw = json!({"runs":[
+            {"text":"See "}, link("https://example.org/a_(show)."),
+            {"text":"\n\n "}, {"text":"\n\n"}, link("https://example.org/?q=a.")
+        ]});
+        let result = notes(Some(&raw), &TrackId("episode".into()), None);
+        assert_eq!(
+            result.links,
+            ["https://example.org/a_(show)", "https://example.org/?q=a."]
+        );
+        assert_eq!(
+            result.text,
+            "See https://example.org/a_(show).\n\nhttps://example.org/?q=a."
+        );
     }
 
     #[test]
@@ -264,7 +321,7 @@ mod tests {
             url("https://m.youtube.com/redirect?q=https%3A%2F%2Fexample.org%2Fmobile"),
             url("https://www.youtube.com/redirect?q=https%3A%2F%2Fexample.org%2Fa&q=https%3A%2F%2Fevil.org%2Fb"),
             url("https://www.youtube.com/redirect?q=https%3A%2F%2Flocalhost%2Fadmin"),
-            url("https://www.youtube.com/redirect?q=http%3A%2F%2Fexample.org%2Finsecure"),
+            url("https://www.youtube.com/redirect?q=http%3A%2F%2Fexample.org%2Fplain"),
             url("https://www.youtube.com/redirect?q=https%3A%2F%2Fwww.youtube.com%2Fredirect%3Fq%3Dhttps%253A%252F%252Fexample.org%252Fnested"),
             url("https://www.youtube.com/redirect?event=video_description&redir_token=missing_q")
         ]});
@@ -275,6 +332,7 @@ mod tests {
                 "https://example.org/show/notes",
                 "https://example.org/bare",
                 "https://example.org/mobile",
+                "http://example.org/plain",
             ]
         );
     }
@@ -299,7 +357,43 @@ mod tests {
         );
     }
 
+    #[test]
+    fn episode_page_keeps_final_minute_chapter_when_duration_is_spoken() {
+        let header = json!({"musicResponsiveHeaderRenderer":{
+            "title":{"simpleText":"Episode"},
+            "buttons":[{"buttonRenderer":{"navigationEndpoint":{"watchEndpoint":{"videoId":"ep1"}}}}],
+            "progress":{"musicPlaybackProgressRenderer":{"durationText":{"runs":[{"text":" • "},{"text":"4 hr 8 min"}]}}}
+        }});
+        let description = json!({"runs":[
+            {"text":"0:00","navigationEndpoint":{"watchEndpoint":{"videoId":"ep1"}}},{"text":" Start\n"},
+            {"text":"4:08:08","navigationEndpoint":{"watchEndpoint":{"videoId":"ep1","startTimeSeconds":14888}}},{"text":" Outro\n"},
+            {"text":"4:09:00","navigationEndpoint":{"watchEndpoint":{"videoId":"ep1","startTimeSeconds":14940}}},{"text":" Past end\n"}
+        ]});
+        let raw = json!({"contents":{"twoColumnBrowseResultsRenderer":{
+            "tabs":[{"tabRenderer":{"content":{"sectionListRenderer":{"contents":[header]}}}}],
+            "secondaryContents":{"sectionListRenderer":{"contents":[{"musicDescriptionShelfRenderer":{"description":description}}]}}
+        }}}).to_string();
+        let (track, notes) = episode_page(&raw, &TrackId("ep1".into())).unwrap();
+        assert_eq!(track.duration, Some(Duration::from_secs(14880)));
+        assert!(notes.chapters);
+        assert_eq!(
+            notes.times,
+            [
+                (Duration::ZERO, "Start".into()),
+                (Duration::from_secs(14888), "Outro".into()),
+            ]
+        );
+    }
+
     proptest! {
+        #[test]
+        fn episode_paragraphs_keep_at_most_one_blank_line(gap in "[ \\t\\n]{0,80}") {
+            let raw = format!("First\n{gap}\nNext\nLine");
+            let short = paragraphs(&raw);
+            prop_assert_eq!(&short, "First\n\nNext\nLine");
+            prop_assert_eq!(paragraphs(&short), short);
+        }
+
         #[test]
         fn episode_offsets_are_strictly_increasing_and_bounded(seconds in prop::collection::vec(0u64..240,0..50)){
             let runs=seconds.iter().map(|n|json!({"text":format!("{}:{:02}",n/60,n%60),"navigationEndpoint":{"watchEndpoint":{"videoId":"v","startTimeSeconds":n}}})).collect::<Vec<_>>();

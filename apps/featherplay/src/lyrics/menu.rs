@@ -497,7 +497,7 @@ fn panel(s: &State, above: bool, languages: Option<bool>) -> El {
             },
         ));
     }
-    if s.current().is_some() {
+    if let Some(track) = s.current() {
         let from = s.player.as_deref().map(|p| &p.queue.playing_from.label);
         if let Some(from) = from.filter(|label| !label.is_empty()) {
             let name = tr!("Go to {}", from);
@@ -507,7 +507,7 @@ fn panel(s: &State, above: bool, languages: Option<bool>) -> El {
                 queue::open_source(s);
             }));
         }
-        let name = s.tr("Song menu");
+        let name = s.tr(menus::track_menu_label(track));
         let song = menu::item(look, Say::new("now-menu", &name), Row::default());
         rows.push(song.on_press(menus::opener::from(TRIGGER, |s: &mut State| {
             close(s);

@@ -21,7 +21,7 @@ use featherplay_controller::controller::{Action, QueueAction, SharedTracks, UiEv
 use featherplay_controller::link::{Link, share_link};
 use featherplay_controller::place::Place;
 use featherplay_controller::task;
-use featherplay_core::model::{ArtistRef, LibraryToggle, LikeStatus, Track, TrackId};
+use featherplay_core::model::{ArtistRef, LibraryToggle, LikeStatus, Track, TrackId, VideoType};
 use featherplay_core::queue::EntryId;
 use featherplay_ytm::ApiError;
 use rune::{El, FocusGroupAxis, Key, Tx, row};
@@ -691,7 +691,7 @@ pub(crate) fn copy(s: &State, link: Link) -> El {
 
 fn copy_link(s: &mut State, tx: &mut Tx, link: &Link) {
     close(s);
-    if !cfg!(feature = "probe") {
+    if cfg!(test) || !cfg!(feature = "probe") {
         tx.copy_then(share_link(link), |s: &mut State, result, _| {
             s.copied(
                 result.is_ok(),
@@ -699,6 +699,16 @@ fn copy_link(s: &mut State, tx: &mut Tx, link: &Link) {
                 /* tr */ "Couldn't copy the link.",
             );
         });
+    }
+}
+
+pub(crate) fn track_menu_label(track: &Track) -> &'static str {
+    if track.video_type == VideoType::Episode {
+        /* tr */
+        "Episode menu"
+    } else {
+        /* tr */
+        "Song menu"
     }
 }
 
@@ -981,7 +991,14 @@ fn apply(s: &mut State, tx: &mut Tx, pick: Pick) {
     }
     match pick {
         Pick::CopyName => copy_name(&t, tx),
-        Pick::Copy => copy_link(s, tx, &Link::Track(t.id)),
+        Pick::Copy => {
+            let link = if t.video_type == VideoType::Episode {
+                Link::Episode(t.id)
+            } else {
+                Link::Track(t.id)
+            };
+            copy_link(s, tx, &link);
+        }
         Pick::Upcoming(edit) => {
             if upcoming.is_some_and(|row| row.position(s).is_some()) {
                 edit.apply(s, &origin);

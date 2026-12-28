@@ -1037,6 +1037,7 @@ impl Song {
                 None,
                 false,
             )
+            .label(format!("{label} · {name}"))
             .absolute((right - space::ROW_REACH - 66. - list::ACTION).max(0.), 12.)
             .on_aimed_press(
                 move |s| pick.at(s),
@@ -1071,7 +1072,8 @@ impl Song {
                 parts::revealed(s, like, &key)
             });
         }
-        tools = tools.child(self.menu(s, &s.tr("Song menu"), &name, right));
+        let menu = s.tr(crate::menus::track_menu_label(track));
+        tools = tools.child(self.menu(s, &menu, &name, right));
         group.child(tile.child(tools))
     }
 

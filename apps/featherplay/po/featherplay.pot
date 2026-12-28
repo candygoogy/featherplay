@@ -9484,6 +9484,10 @@ msgstr ""
 msgid "Create one"
 msgstr ""
 
+#: src/menus.rs:708
+msgid "Episode menu"
+msgstr ""
+
 #: src/browse/rows.rs:955 src/menus/song.rs:152
 msgid "Episode details"
 msgstr ""

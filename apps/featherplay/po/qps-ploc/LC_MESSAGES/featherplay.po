@@ -9485,6 +9485,10 @@ msgstr "[You need a YouTube channel to comment.]"
 msgid "Create one"
 msgstr "[Create one]"
 
+#: src/menus.rs:708
+msgid "Episode menu"
+msgstr "[Episode menu]"
+
 #: src/browse/rows.rs:955 src/menus/song.rs:152
 msgid "Episode details"
 msgstr "[Episode details]"

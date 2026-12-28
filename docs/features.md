@@ -111,6 +111,8 @@ If the app cannot confirm delivery, check the thread before sending again.
 - Search for **Podcasts** or **Episodes** even when signed out. On a show, use
   **Newest first** or **Oldest first** when offered. **Find** searches titles and dates
   already on the page. **Load more** keeps your search and adds another page.
+  With the keyboard, focus moves to the first new match. If the last page
+  has no match, focus returns to **Find**.
 - The second line shows how much time is left. A check marks a finished episode.
   In its menu choose **Mark as played** or **Mark as unplayed**. Both reset the
   saved position without interrupting playback. Choose **Undo** to restore it.
@@ -124,7 +126,11 @@ If the app cannot confirm delivery, check the thread before sending again.
   Choose **End of episode** in the sleep timer to stop before the next one.
   Lyrics and Related wait until you ask for them on an episode.
 - Choose **Episode details** on a row or in its menu to read notes and open links.
-  Select a chapter or timestamp to jump there. If another item is playing, the
+  A screen reader announces the episode title on both buttons. On Home, in **Up next**
+  and on the player page, the menu for an episode is called **Episode menu**.
+  **Copy link** in that menu gives you the YouTube Music episode page. Paste it in
+  Search to reopen the notes.
+  Select anywhere on a chapter or timestamp row to jump there. If another item is playing, the
   episode starts at the time you chose.
 - **Liked songs** also has the videos you liked that aren't songs, when there are any: choose
   **Videos** above the list. **Play**, **Shuffle**, Find and sorting go by the list you see, so

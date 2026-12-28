@@ -209,7 +209,11 @@ pub(super) fn song(s: &State, entry: Song, track: &Track, source: &Arc<Source>) 
     // The pointer has not chosen what came to lie under it.
     let still = upcoming && s.queue.still;
     let hover = !s.theme.hover_held && !dragging && !still;
-    let action = s.tr(if s.following() { "Song menu" } else { action });
+    let action = s.tr(if s.following() {
+        crate::menus::track_menu_label(track)
+    } else {
+        action
+    });
     let high = if current { CURRENT } else { ROW };
     // What stands at the end in place of the length, and beside it.
     let (tools, beside) = tools(s, entry, track, &key, &label, source, editable, dragging);
@@ -411,11 +415,11 @@ fn tools(
     let menu = || {
         let source = source.clone();
         let of = format!("menu-{key}");
-        button(&of, "Song menu", Glyph::More).on_press(crate::menus::opener::of_row(
-            of.clone(),
-            key.to_owned(),
-            move |s| entry.menu(s, &source),
-        ))
+        button(&of, crate::menus::track_menu_label(track), Glyph::More).on_press(
+            crate::menus::opener::of_row(of.clone(), key.to_owned(), move |s| {
+                entry.menu(s, &source)
+            }),
+        )
     };
     match entry {
         Song::Current(_) => (Vec::new(), None),

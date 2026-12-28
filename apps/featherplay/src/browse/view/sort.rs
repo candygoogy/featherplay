@@ -26,8 +26,12 @@ pub(crate) fn close(s: &mut State) {
     s.browse.order.open = None;
 }
 
+fn busy(s: &State) -> bool {
+    show_order(s).is_some() && s.browse.loading()
+}
+
 fn open(s: &mut State) {
-    s.browse.order.open = super::can_find(s).then_some(Open::Sort);
+    s.browse.order.open = (super::can_find(s) && !busy(s)).then_some(Open::Sort);
 }
 
 const FIELD: f32 = 280.;
@@ -100,6 +104,7 @@ pub(super) fn button(s: &State, width: f32) -> El {
     let name = chosen(s);
     let label = s.tr("Sort by");
     let expanded = s.browse.order.open.is_some();
+    let busy = busy(s);
     let base = target(t, ANCHOR, &label)
         .role("combobox")
         .a11y_value(&name)
@@ -122,7 +127,8 @@ pub(super) fn button(s: &State, width: f32) -> El {
         }
         false
     })
-    .disabled(show_order(s).is_some() && s.browse.loading())
+    .aria_disabled(busy)
+    .busy(busy)
     .on_press(open);
     let size = wide(s, width);
     if size == 36. {

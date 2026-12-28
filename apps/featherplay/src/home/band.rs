@@ -1031,7 +1031,7 @@ fn actions(s: &State, song: Option<&Track>, pick: Option<(usize, &HomeItem)>, ro
         let more = round(
             t,
             "home-now-more",
-            &s.tr("Song menu"),
+            &s.tr(menus::track_menu_label(track)),
             Icon::More.element(20., t.text),
             true,
         )
@@ -1225,7 +1225,7 @@ fn band_row(
         move |s: &mut State| entry.menu(s, &source)
     };
     let label = if s.following() {
-        format!("{} · {name}", s.tr("Song menu"))
+        format!("{} · {name}", s.tr(menus::track_menu_label(track)))
     } else {
         s.tr("Play {}").replace("{}", &name)
     };

@@ -41,6 +41,7 @@ pub(super) struct Content {
     pub notes: Option<Box<featherplay_ytm::convert::Notes>>,
     pub show_rest: Option<Box<featherplay_ytm::PlaylistRest>>,
     pub show_retry: Option<super::podcasts::Read>,
+    pub show_arrival: Option<(super::podcasts::Read, usize)>,
     pub partial: bool,
     pub consent_required: bool,
     /// The Library's All: a group for each kind.

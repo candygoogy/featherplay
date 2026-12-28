@@ -28,6 +28,27 @@ fn the_title_and_song_menu_copy_the_same_name_and_artists() {
 }
 
 #[test]
+fn copying_an_episode_link_reopens_its_notes() {
+    let _scope = HeadlessScopeGuard::enter();
+    let state = crate::probe::start("still-podcast", true).unwrap();
+    let mut rt = crate::probe::reduced(state, (1280., 900.));
+    rt.click("browse-menu-0-0");
+    rt.frame(0.);
+    rt.click("menu-copy");
+    let link = rt.take_copy_request().unwrap();
+    assert_eq!(&*link, "https://music.youtube.com/browse/MPEDsoundings00");
+    rt.update(|s, _| crate::search::search(s, link.to_string()));
+    let deadline = Instant::now() + std::time::Duration::from_secs(3);
+    while rt.state.browse.loading() {
+        assert!(Instant::now() < deadline, "waiting for episode notes");
+        std::thread::park_timeout(std::time::Duration::from_millis(5));
+        rt.frame(0.005);
+    }
+    rt.frame(0.1);
+    assert!(rt.find("episode-time-1").is_some());
+}
+
+#[test]
 fn copying_a_song_with_missing_names_uses_only_what_is_there() {
     let _scope = HeadlessScopeGuard::enter();
     let mut state = crate::probe::start("still-now-playing", true).unwrap();

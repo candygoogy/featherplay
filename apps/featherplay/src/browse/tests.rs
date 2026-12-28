@@ -3807,6 +3807,79 @@ fn podcast_hide_played_keeps_paging_and_restores_the_visit() {
 
 #[cfg(feature = "probe")]
 #[test]
+fn keyboard_sort_and_load_more_keep_the_filtered_episode_in_reach() {
+    use rune::{Key, Mods, tooling::HeadlessScopeGuard};
+    use std::time::{Duration, Instant};
+
+    let loaded = |rt: &mut rune::Runtime<State>, what: &str| {
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while rt.state.browse.loading() {
+            assert!(Instant::now() < deadline, "waiting for {what}");
+            std::thread::park_timeout(Duration::from_millis(5));
+            rt.frame(0.005);
+        }
+        rt.frame(0.1);
+    };
+    let _scope = HeadlessScopeGuard::enter();
+    let mut s = crate::probe::start("still-podcast", true).unwrap();
+    s.settings.zoom = 150;
+    let mut rt = still(s, (480., 600.));
+    rt.update(|_, tx| tx.focus("browse-sort", true));
+    rt.frame(0.);
+    for key in [Key::Enter, Key::Down, Key::Enter] {
+        type_key(&mut rt, key, Mods::NONE);
+    }
+    loaded(&mut rt, "oldest episodes");
+    assert_eq!(rt.state.browse_song(0, 0).unwrap().id.0, "soundings05");
+    let sorted = rt.presented_focus_key().map(str::to_owned);
+    rt.update(|_, tx| tx.focus("playlist-find", true));
+    rt.frame(0.);
+    type_key(&mut rt, Key::Enter, Mods::NONE);
+    type_key(&mut rt, Key::Text("lightship".into()), Mods::NONE);
+    assert_eq!(playlist_order(&rt.state), Some([].as_slice()));
+    rt.update(|_, tx| tx.focus("show-more", true));
+    rt.frame(0.);
+    type_key(&mut rt, Key::Enter, Mods::NONE);
+    loaded(&mut rt, "new match");
+    assert_eq!(playlist_order(&rt.state), Some([5].as_slice()));
+    assert_eq!(
+        (sorted.as_deref(), rt.presented_focus_key()),
+        (Some("browse-sort"), Some("browse-row-0-5"))
+    );
+    rt.update(|_, tx| tx.focus("browse-details-0-5", true));
+    rt.frame(0.);
+    type_key(&mut rt, Key::Enter, Mods::NONE);
+    loaded(&mut rt, "chapter");
+    assert!(rt.find("episode-time-1").is_some());
+    rt.update(|s, _| s.back());
+    rt.step_headless(0.2);
+    assert_eq!(rt.presented_focus_key(), Some("browse-details-0-5"));
+    assert_eq!(playlist_order(&rt.state), Some([5].as_slice()));
+}
+
+#[cfg(feature = "probe")]
+#[test]
+fn show_controls_say_which_episode_they_open() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let s = crate::probe::start("still-podcast", true).unwrap();
+    let mut rt = still(s, (480., 600.));
+    let tree = rt.accessibility_tree();
+    for key in ["browse-details-0-0", "browse-menu-0-0"] {
+        let name = tree
+            .nodes
+            .iter()
+            .find(|(_, n)| n.author_id() == Some(key))
+            .and_then(|(_, n)| n.label())
+            .unwrap();
+        assert!(
+            name.contains("The last lightship") && !name.contains("Song menu"),
+            "{key}: {name}"
+        );
+    }
+}
+
+#[cfg(feature = "probe")]
+#[test]
 fn podcast_order_find_more_details_and_chapter() {
     use featherplay_controller::controller::Action;
     use rune::{Key, tooling::HeadlessScopeGuard};
@@ -3836,6 +3909,12 @@ fn podcast_order_find_more_details_and_chapter() {
         rt.find("episode-time-1").is_some()
     });
     assert!(rt.find("episode-link-0").is_some());
+    let [x, _, w, _] = rt.presented("episode-notes").unwrap().0;
+    for key in ["episode-time-1", "episode-link-0"] {
+        let [left, _, width, _] = rt.presented(key).unwrap().0;
+        let reach = crate::ui::tokens::space::ROW_REACH;
+        assert_eq!((left, width), (x - reach, w + 2. * reach));
+    }
     let mut actions = rt.state.transport.capture_actions();
     rt.click("episode-time-1");
     rt.state.transport.restore_actions();

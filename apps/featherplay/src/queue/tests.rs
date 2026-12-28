@@ -557,6 +557,33 @@ fn related_rejects_a_reply_when_the_catalog_changed_before_the_account_event() {
 
 #[cfg(feature = "probe")]
 #[test]
+fn a_guest_hears_episode_menus_on_home_and_in_up_next() {
+    let _scope = HeadlessScopeGuard::enter();
+    for (page, keys) in [
+        ("still-listening-home", ["home-now-more", "home-next-0"]),
+        ("still-listening-queue", ["current", "upcoming-0"]),
+    ] {
+        let mut s = crate::probe::start(page, true).unwrap();
+        s.rooms
+            .changed(Some(crate::rooms::preview(false, TogetherPhase::Open)));
+        let mut rt = crate::probe::reduced(s, (1600., 960.));
+        let tree = rt.accessibility_tree();
+        for key in keys {
+            let name = tree
+                .nodes
+                .iter()
+                .find(|(_, n)| n.author_id() == Some(key))
+                .and_then(|(_, n)| n.label());
+            assert!(
+                name.is_some_and(|label| label.starts_with("Episode menu")),
+                "{key}: {name:?}"
+            );
+        }
+    }
+}
+
+#[cfg(feature = "probe")]
+#[test]
 fn wide_home_fills_a_short_queue_from_the_same_radio_without_replaying_queued_rows() {
     use featherplay_controller::controller::{Action, QueueAction};
     use std::time::{Duration, Instant};

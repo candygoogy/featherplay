@@ -1,7 +1,7 @@
 //! An episode uses the same cover, heading and action sizes as a collection.
 use super::super::podcasts::{self, Read};
 use super::*;
-use crate::ui::{line, parts::list, target, times};
+use crate::ui::{figures, hit, parts::list, times};
 use featherplay_controller::controller::QueueAction;
 use featherplay_ytm::convert::Notes;
 
@@ -17,14 +17,14 @@ pub(super) fn header(s: &State, layout: Layout) -> El {
         let id = show.id.clone();
         let name = plain(&show.title);
         info = info.child(
-            target(&s.theme, "episode-show", &name)
+            hit(&s.theme, "episode-show", &name)
                 .h(32.)
                 .self_start()
-                .max_w(layout.text_width())
-                .radius(8.)
-                .hover_fill(s.theme.hover)
+                .mx(-space::ROW_REACH)
+                .px(space::ROW_REACH)
+                .max_w(layout.text_width() + 2. * space::ROW_REACH)
                 .child(
-                    line(&name, 14., 650., s.theme.text)
+                    parts::say(&name, Type::RowTitle, s.theme.text)
                         .min_w(0.)
                         .help_when_truncated(name.as_ref()),
                 )
@@ -86,7 +86,9 @@ pub(super) fn body(s: &State, notes: &Notes) -> El {
     let t = &s.theme;
     let mut page = col().w_full().gap(12.);
     let generation = s.browse.generation;
-    if !notes.times.is_empty() {
+    if let Some(last) = notes.times.iter().map(|(at, _)| *at).max() {
+        // All clocks share a column. Only make room for hours when they appear.
+        let wide = figures::wide(&times::length(last), Type::Text) + 2.;
         let label = if notes.chapters {
             s.tr("Chapters")
         } else {
@@ -98,14 +100,12 @@ pub(super) fn body(s: &State, notes: &Notes) -> El {
             let clock = times::length(at);
             let name = plain(name);
             let label = format!("{clock} {name}");
-            let item = target(t, &format!("episode-time-{i}"), &label)
-                .w_full()
+            let item = hit(t, &format!("episode-time-{i}"), &label)
+                .mx(-space::ROW_REACH)
+                .px(space::ROW_REACH)
                 .min_h(42.)
-                .center_y()
                 .gap(12.)
-                .radius(8.)
-                .hover_fill(t.hover)
-                .child(crate::ui::track_duration_at(t, at, 14.).w(76.))
+                .child(figures::label(&clock, Type::Text, t.dim).w(wide))
                 .child(
                     parts::words(&name, Type::RowTitle, t.text)
                         .grow(1.)
@@ -136,20 +136,18 @@ pub(super) fn body(s: &State, notes: &Notes) -> El {
     };
     page = page.child(
         parts::words(&text, Type::Text, t.text)
-            .max_w(680.)
+            .max_w(520.)
             .wrap_anywhere(),
     );
     if !notes.links.is_empty() {
         page = page.child(section(t, &s.tr("Links")).mt(12.));
         for (i, url) in notes.links.iter().enumerate() {
-            let link = target(t, &format!("episode-link-{i}"), url)
+            let link = hit(t, &format!("episode-link-{i}"), url)
                 .role("link")
-                .w_full()
+                .mx(-space::ROW_REACH)
+                .px(space::ROW_REACH)
                 .min_h(36.)
                 .gap(8.)
-                .center_y()
-                .radius(8.)
-                .hover_fill(t.hover)
                 .child(Icon::Link.element(18., t.dim))
                 .child(
                     parts::words(url, Type::Text, t.text)
@@ -173,7 +171,45 @@ pub(super) fn body(s: &State, notes: &Notes) -> El {
             page = page.child(link);
         }
     }
-    page
+    motion::answers(page.key("episode-notes"), s.wheel.reduced.get())
+}
+
+/// The footer may disappear just as an answer comes in. Move only a
+/// listener who is still on the button, and respect the current Find text.
+pub(super) fn focus(s: &mut State, tx: &mut Tx) {
+    let Some((read, first)) = s.browse.content.show_arrival.take() else {
+        return;
+    };
+    if s.library() != Page::List || !matches!(tx.focused(), Some("show-more" | "show-retry")) {
+        return;
+    }
+    let b = &s.browse;
+    let data = &b.content;
+    let ring = tx.focus_visible();
+    let target = if data.show_retry.is_some() {
+        "show-retry"
+    } else if matches!(read, Read::Order(_)) {
+        "browse-sort"
+    } else {
+        let len = data.as_playlist().map_or(0, |p| p.tracks.len());
+        let next = match b.order.shown.as_deref() {
+            Some(order) => order.iter().copied().find(|&index| index >= first),
+            None => (first < len).then_some(first),
+        };
+        if let Some(index) = next {
+            tx.scroll_into_view(format!("{}-0-{index}", b.generation));
+            tx.focus_when_shown(format!("browse-row-0-{index}"), ring);
+            return;
+        }
+        if data.show_rest.is_some() {
+            "show-more"
+        } else if b.order.finding {
+            "browse-find"
+        } else {
+            "browse-sort"
+        }
+    };
+    tx.focus_when_shown(target, ring);
 }
 
 pub(super) fn footer(s: &State, mut page: El) -> El {
@@ -197,7 +233,8 @@ pub(super) fn footer(s: &State, mut page: El) -> El {
             false,
             None,
         )
-        .disabled(busy)
+        .aria_disabled(busy)
+        .busy(busy)
         .on_press(move |s: &mut State| podcasts::read(s, request))
     };
     let mut buttons = row().w_full().py(12.).gap(8.).flex_wrap();
