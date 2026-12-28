@@ -368,7 +368,7 @@ async fn run(
             tell(at_byte);
         }
     };
-    let write_failed = |e: io::Error| fail(Failure::other(format!("writing the temp file: {e}")));
+    let write_failed = |e| fail(crate::tmp::failure("writing the audio cache file", e));
     let len = shared.len;
     let mut cursor = 0u64;
     let (start, mut response) = match first {

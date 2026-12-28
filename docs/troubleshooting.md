@@ -20,6 +20,10 @@ If the connection drops, featherplay retries the download. If it still can't rea
 YouTube, check your connection and press **Play**. If YouTube is limiting requests,
 wait a little first. The song and queue stay in place, even if you were seeking.
 
+If the disk is full, free some space. If featherplay can't write to the audio cache,
+check that you can create files in the [cache folder](privacy.md#where-it-keeps-things).
+Press **Play** to try the same song again. A missing audio cache is recreated.
+
 If playback still fails, update featherplay. If the latest version fails too,
 [open an issue](https://github.com/candygoogy/featherplay/issues) with the text from
 **Settings > About > Copy diagnostics**.

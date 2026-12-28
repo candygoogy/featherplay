@@ -30,6 +30,8 @@ pub enum FailKind {
     /// The stream server asked us to wait (HTTP 429). Trying other songs would
     /// only send it more requests.
     RateLimited,
+    /// The audio cache can't be created or written to.
+    Cache { full: bool },
 }
 
 impl FailKind {
@@ -40,6 +42,7 @@ impl FailKind {
             Self::BotCheck { signed_in } => StopCause::BotCheck { signed_in },
             Self::Network => StopCause::Network,
             Self::RateLimited => StopCause::RateLimited,
+            Self::Cache { full } => StopCause::Cache { full },
             Self::Unavailable | Self::Refused | Self::Broken | Self::Other => return None,
         })
     }
@@ -110,6 +113,9 @@ pub enum StopCause {
     Broken,
     Network,
     RateLimited,
+    Cache {
+        full: bool,
+    },
     Other,
     /// The helpers couldn't be downloaded.
     Setup(HelperFault),
@@ -154,6 +160,9 @@ pub enum Notice {
     CouldNotPlay,
     Network,
     RateLimited,
+    Cache {
+        full: bool,
+    },
     /// The helpers couldn't be downloaded, and why. The next song played tries again.
     HelpersFailed(HelperFault),
     /// YouTube asked for a bot-check sign-in on this network/VPN. `signed_in`: an account
@@ -208,6 +217,7 @@ pub fn notice(cause: StopCause, helpers_tried: bool) -> Notice {
         StopCause::Other => Notice::CouldNotPlay,
         StopCause::Network => Notice::Network,
         StopCause::RateLimited => Notice::RateLimited,
+        StopCause::Cache { full } => Notice::Cache { full },
         StopCause::Setup(fault) => Notice::HelpersFailed(fault),
         StopCause::BotCheck { signed_in } => Notice::BotCheck { signed_in },
     }
@@ -226,6 +236,12 @@ impl Notice {
             Notice::Network => crate::tr!("Check your connection, then press Play to try again."),
             Notice::RateLimited => {
                 crate::tr!("YouTube is limiting requests, so try Play in a bit.")
+            }
+            Notice::Cache { full: true } => {
+                crate::tr!("Free up some disk space, then press Play.")
+            }
+            Notice::Cache { full: false } => {
+                crate::tr!("Allow writes to the audio cache, then press Play.")
             }
             Notice::HelpersFailed(HelperFault::Unreachable) => {
                 crate::tr!("Couldn't download helpers. Check VPN or proxy.")

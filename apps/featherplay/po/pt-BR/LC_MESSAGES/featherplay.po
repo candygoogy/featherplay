@@ -386,6 +386,14 @@ msgstr "Verifique a conexão e pressione Reproduzir para tentar de novo."
 msgid "YouTube is limiting requests, so try Play in a bit."
 msgstr "O YouTube limitou os pedidos. Aguarde um pouco e pressione Reproduzir."
 
+#: ../../crates/core/src/failure.rs:237
+msgid "Free up some disk space, then press Play."
+msgstr "Libere espaço em disco e pressione Reproduzir."
+
+#: ../../crates/core/src/failure.rs:240
+msgid "Allow writes to the audio cache, then press Play."
+msgstr "Permita a gravação no cache de áudio e pressione Reproduzir."
+
 #: ../../crates/core/src/failure.rs:198
 msgid "Couldn't download helpers. Check VPN or proxy."
 msgstr ""

@@ -96,7 +96,7 @@ impl Media {
             )));
         }
         std::fs::create_dir_all(tmp_dir)
-            .map_err(|e| Failure::other(format!("{}: {e}", tmp_dir.display())))?;
+            .map_err(|e| crate::tmp::failure("creating the audio cache", e))?;
         let (first, len, at_hand) = match heads.take(&src.url) {
             Some(Start::Now(t)) => from_head(t),
             Some(Start::Coming(c)) => head_or_own(c, client, src).await?,
@@ -112,7 +112,7 @@ impl Media {
             error.clone(),
             on_refused,
         )
-        .map_err(|e| Failure::other(format!("temp file in {}: {e}", tmp_dir.display())))?;
+        .map_err(|e| crate::tmp::failure("opening an audio cache file", e))?;
         let cancel = dl.canceller();
         Ok(Opened {
             media: Media::new(Inner::Http(dl), error, len),

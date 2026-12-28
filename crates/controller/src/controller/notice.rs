@@ -109,6 +109,7 @@ impl Controller {
             | Notice::CouldNotPlay
             | Notice::BotCheck { .. }
             | Notice::Network
+            | Notice::Cache { .. }
             | Notice::RateLimited => self.tell(said, None),
             // With Copy diagnostics, for a report: the cause is on the user's side, and
             // differs from one PC to the next.

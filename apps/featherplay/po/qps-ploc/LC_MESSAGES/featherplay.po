@@ -282,6 +282,14 @@ msgstr "[Check your connection, then press Play to try again.]"
 msgid "YouTube is limiting requests, so try Play in a bit."
 msgstr "[YouTube is limiting requests, so try Play in a bit.]"
 
+#: ../../crates/core/src/failure.rs:237
+msgid "Free up some disk space, then press Play."
+msgstr "[Free up some disk space, then press Play.]"
+
+#: ../../crates/core/src/failure.rs:240
+msgid "Allow writes to the audio cache, then press Play."
+msgstr "[Allow writes to the audio cache, then press Play.]"
+
 #: ../../crates/core/src/failure.rs:198
 msgid "Couldn't download helpers. Check VPN or proxy."
 msgstr "[Couldn't download helpers. Check VPN or proxy.]"

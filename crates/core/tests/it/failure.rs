@@ -138,6 +138,8 @@ fn notices_are_plain_words_without_tool_names() {
         Notice::CouldNotPlay,
         Notice::Network,
         Notice::RateLimited,
+        Notice::Cache { full: true },
+        Notice::Cache { full: false },
         Notice::HelpersFailed(Unreachable),
         Notice::HelpersFailed(Blocked),
         Notice::HelpersFailed(Damaged),

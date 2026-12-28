@@ -3,10 +3,25 @@
 //! the stale ones at startup.
 
 use std::fs;
+use std::io;
 use std::path::Path;
+
+use featherplay_core::failure::{FailKind, Failure};
 
 /// Every temp file the engine creates starts with this.
 pub(crate) const TEMP_PREFIX: &str = "featherplay-audio-";
+
+/// All HTTP streams need the same temporary folder. Switching songs won't help.
+pub(crate) fn failure(what: &str, error: io::Error) -> Failure {
+    let full = matches!(
+        error.kind(),
+        io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded
+    );
+    Failure {
+        kind: FailKind::Cache { full },
+        detail: format!("{what}: {error}"),
+    }
+}
 
 /// Deletes the engine's leftover temp files in `dir` and returns how many went. Only
 /// regular files named `featherplay-audio-*` are touched, and only when no process has

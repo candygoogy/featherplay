@@ -544,6 +544,53 @@ pub(crate) async fn wait_until(what: &str, mut cond: impl FnMut() -> bool) {
     panic!("timed out waiting for: {what}");
 }
 
+/// The cache path became unwritable after startup. Retrying once it is writable
+/// again should play the original song, even if the directory itself went away.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_unwritable_cache_does_not_skip_through_the_queue() {
+    let data = padded_frag_m4a();
+    let len = data.len() as u64;
+    let server = StreamServer::start(data, true, Some("never"));
+    let resolver = Arc::new(FakeResolver::new(server.base.clone(), len));
+    let h = Harness::start("cache-blocked", resolver).await;
+    let cache = h._home.join("cache");
+    std::fs::create_dir_all(&cache).unwrap();
+    let tmp = cache.join("tmp");
+    std::fs::write(&tmp, "not a directory").unwrap();
+    h.actions
+        .send(Action::Play {
+            tracks: vec![track("a"), track("b"), track("c")],
+            start: 0,
+            radio: false,
+        })
+        .unwrap();
+    tokio::time::timeout(Duration::from_secs(5), async {
+        wait_until("cache error", || {
+            !h.stops.lock().unwrap().is_empty() && h.latest_state().is_some_and(|s| !s.playing)
+        })
+        .await;
+        let s = h.latest_state().unwrap();
+        assert_eq!(s.current.unwrap().id.0, "a", "cache error skipped songs");
+        assert_eq!(s.upcoming.len(), 2);
+        let messages = h.stops.lock().unwrap().clone();
+        assert_eq!(messages.len(), 1);
+        assert!(
+            messages[0].contains("Play") && messages[0].contains("cache"),
+            "{messages:?}"
+        );
+        std::fs::remove_file(tmp).unwrap();
+        h.actions.send(Action::Toggle).unwrap();
+        wait_until("Play after repairing the cache", || {
+            h.latest_state().is_some_and(|s| s.audible)
+        })
+        .await;
+        assert_eq!(h.latest_state().unwrap().current.unwrap().id.0, "a");
+    })
+    .await
+    .expect("cache error did not stop and recover");
+    h.quit().await;
+}
+
 /// A rate limit affects the connection, not just this song. A seek into the missing
 /// part must survive the stop and the next Play.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
