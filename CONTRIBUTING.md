@@ -428,8 +428,8 @@ CI in the middle of other work. Moving is its own small change, never part of a 
    `gh workflow run ci.yml --ref <branch>`): a manual run has every job, the ARM64 one and
    the three Linux rigs included.
 4. Run a release dry run on the branch (`gh workflow run release.yml --ref <branch>`). It
-   runs the whole x64 suite and builds every release file, failing an exe over 47 MB or a
-   Linux binary over 48 MB; compare the sizes in its log with the last release's, and look
+   runs the whole x64 suite and builds every release file, failing an exe over 49 MB or a
+   Linux binary over 50 MB; compare the sizes in its log with the last release's, and look
    into a jump of more than a few hundred KB before merging.
 5. Merge it as `build: Rust X.Y.Z`, when no release is being prepared.
 
@@ -437,7 +437,7 @@ CI in the middle of other work. Moving is its own small change, never part of a 
 
 featherplay exists to be light, so these limits hold for every change:
 
-- The release workflow enforces 47 MB for `featherplay.exe` and 48 MB for the Linux
+- The release workflow enforces 49 MB for `featherplay.exe` and 50 MB for the Linux
   binary on both architectures.
 - Paused, stopped, minimised or hidden, the player should use at most 0.012 % of the
   machine's CPU. Avoid timers or animations that keep an idle window awake.

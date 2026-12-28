@@ -70,7 +70,7 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
-  # Each featherplay.exe must stay at 47 MB or less (raised from 44 MB on 2026-12-27: the
+  # Each featherplay.exe must stay at 49 MB or less (raised from 44 MB to 47 on 2026-12-27: the
   # player drawn with Rune is 45.6 MB on x64; from 40 MB on 2026-12-17 for
   # Listen together, Play on speakers, playlist tools, the visualizer and karaoke, keyboard
   # menus and accessibility: 0.11.0 is 42.4 MB; from 38 MB on 2026-12-02 for
@@ -78,8 +78,10 @@ env:
   # for ARM64 and translations; from 32 MB on 2026-11-27 for GPU rendering, 5.3 MB;
   # from 31 MB on 2026-11-06 for the Opus decoder, from 30 MB on 2026-10-31).
   # The helpers (yt-dlp, Deno) are downloaded at run time and don't count.
-  MAX_EXE_BYTES: "47000000"
-  # The Linux binary (stripped; the same one in both Linux files) must stay at 48 MB or
+  # Raised to 49 MB on 2026-12-28 for 0.13.0: search across YouTube, tuning a radio, comments
+  # and podcasts (0.12.0 is 46.1 MB).
+  MAX_EXE_BYTES: "49000000"
+  # The Linux binary (stripped; the same one in both Linux files) must stay at 50 MB or
   # less: 29.3 MB at the first measurement (2026-11-12), 30.3 MB with the tray and the media
   # controls, 32.1 MB with rustls compiled in instead of the system's OpenSSL (raised from
   # 31 MB on 2026-11-12, so no distro needs a particular OpenSSL), 33.1 MB with 0.4.0's
@@ -90,7 +92,8 @@ env:
   # Linux title bar, package updates, karaoke) took it from 35.9 MB to about 38.2 MB.
   # Raised to 46 MB on 2026-12-26 for the player drawn with Rune, and to 48 MB on
   # 2026-12-27 with its paint code built for speed: 46.8 MB on x86_64.
-  MAX_LINUX_BIN_BYTES: "48000000"
+  # Raised to 50 MB on 2026-12-28 for the same features.
+  MAX_LINUX_BIN_BYTES: "50000000"
   # The newest glibc the Linux binary may need: that of ubuntu-22.04, where it's built. It
   # then runs on Ubuntu 22.04, Debian 12, Fedora 36 and anything newer.
   LINUX_MAX_GLIBC: "2.35"
