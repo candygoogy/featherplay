@@ -563,6 +563,19 @@ impl Controller {
             self.plays_asked += 1;
         }
         match action {
+            Action::DiscordLyric(line) => {
+                if let Some(presence) = &self.presence {
+                    let line = line.filter(|line| {
+                        self.settings.lyrics
+                            && self.settings.discord_options.live_lyrics
+                            && self.player.queue().current().is_some_and(|track| {
+                                track.id.0 == line.track_id
+                                    && matches!(self.room_songs.word(track), Word::Say(_))
+                            })
+                    });
+                    presence.lyric(line);
+                }
+            }
             Action::Toggle => self.input(Input::Toggle),
             Action::Next => self.input(Input::Next),
             Action::Previous => self.input(Input::Previous),

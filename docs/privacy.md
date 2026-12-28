@@ -59,23 +59,24 @@ for the older version.
 - **Lyrictified** (api.lyrictified.xyz, a lyrics service run by an independent developer) and
   **Unison** (Better Lyrics' community lyrics, unison.betterlyrics.org), for lyrics timed by
   the word, only with **Lyrics timed by the word** on (Settings > Lyrics, or **Word by word**
-  in **More** on the song's page, off by default) and while lyrics are on screen (desktop lyrics count), at the same
-  time as LRCLIB. Lyrictified gets the song's title and nothing else: not the artist, no
+  in **More** on the song's page, off by default) and while lyrics are on screen, on the
+  desktop or enabled for Discord, at the same time as LRCLIB. Lyrictified gets the song's title and nothing else: not the artist, no
   cookies, no account; a title it doesn't hold is kept there, to be looked up on its side.
   Unison gets the song's YouTube video ID, and for a music video it has nothing for, once more
   the title, artist, album and length; nothing else: no cookies, no account, no name.
   Off, neither is contacted;
-- **LRCLIB**, for lyrics while they're on screen (desktop lyrics count). With **Look up synced
+- **LRCLIB**, for lyrics on screen, on the desktop or enabled for Discord. With **Look up synced
   lyrics on LRCLIB** off in Settings > Lyrics, it isn't contacted at all. It gets the
   song's title, artist, album and length (for a version such as a slowed or live one also the
   original's title, with up to three of the song's artists), and in **Choose other lyrics…** the
   words you search for. If LRCLIB doesn't answer and YouTube Music returns plain lyrics or
   says it has none, featherplay can ask LRCLIB once more after a minute while the lyrics
-  view stays open. If both services fail, there's no automatic retry.
+  view stays open or Discord lyrics stay enabled. If both services fail, there's no automatic retry.
   With **Lyrics timed by the word** on, lyrics you picked in an older version are asked
   for once more, by their number on LRCLIB;
-- **Google Translate**, only while lyrics are on screen and **Translate** or **Romanize** is
-  on. This includes desktop lyrics. **Translate** sends the first eight lines, then
+- **Google Translate**, while lyrics are on screen and **Translate** or **Romanize** is
+  on. This includes desktop lyrics. Turning on **Romanize lyrics** under Discord also
+  allows romanization of synced lyrics in the background while sharing is enabled. **Translate** sends the first eight lines, then
   the rest unless Google detects the chosen language. This includes translations
   already in the lyrics. **Romanize** uses matching Japanese or Korean readings
   that share a timestamp with the original lines. Otherwise, including for plain
@@ -96,7 +97,11 @@ for the older version.
   Scrobbles from 0.11.1 or earlier have no account name. They go to the current account
   or, if its login expired, the next one you connect. If you disconnect first, those
   unnamed entries are discarded when you connect again.
-- **Discord**, only if you turn on the status, through the Discord app you run on your own PC;
+- **Discord**, only if you turn on the status, through the Discord app you run on your PC.
+  **Live lyrics** is off by default. If you enable it as well as **Discord status** and
+  **Show lyrics**, the player can look up lyrics while hidden and send the current line
+  and any text in your format to Discord. The format is saved in settings. Turning off
+  **Live lyrics** keeps the ordinary song card. No Discord user token is needed.
 - **featherplay's relay** for Listen together, when you check an invitation, start a room
   or join one. Opening an invite link looks up the room before you confirm joining.
 - **Speakers on your own network** (DLNA), for Play on speakers: a search for them on the

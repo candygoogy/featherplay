@@ -52,7 +52,7 @@ pub struct Card {
     /// The title.
     pub details: String,
     pub details_url: Option<String>,
-    /// The artist.
+    /// The artist or the current lyric.
     pub state: Option<String>,
     pub state_url: Option<String>,
     pub image: Option<String>,
@@ -99,10 +99,74 @@ pub fn card(np: &NowPlaying, read_at: SystemTime, o: &DiscordOptions) -> Card {
             .filter(|_| o.links),
         start,
         end,
-        status_text: o.status_text,
+        status_text: match o.status_text {
+            DiscordStatusText::Lyric => DiscordStatusText::Title,
+            other => other,
+        },
         button: song
             .filter(|_| o.play_button)
             .map(|url| (play_label().to_string(), url)),
+    }
+}
+
+/// A line from the player's synced lyrics. Never log the text or send it for another song.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Lyric {
+    pub track_id: String,
+    pub text: String,
+}
+
+impl std::fmt::Debug for Lyric {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Lyric").finish_non_exhaustive()
+    }
+}
+
+/// Render the two text fields for both the preview and the actual activity.
+/// Expand only the template, never placeholders inside titles or lyrics.
+pub fn add_lyric(card: &mut Card, np: &NowPlaying, options: &DiscordOptions, lyric: &Lyric) {
+    if !options.live_lyrics || !np.playing || np.track_id.as_ref() != Some(&lyric.track_id) {
+        return;
+    }
+    let text = lyric.text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if text.is_empty() {
+        return;
+    }
+    let format = options.lyric_format.trim();
+    let format = if !format.is_empty() && DiscordOptions::valid_lyric_format(format) {
+        format
+    } else {
+        DiscordOptions::DEFAULT_LYRIC_FORMAT
+    };
+    let mut pieces = format.split('{');
+    let mut rendered = String::from(pieces.next().unwrap_or_default());
+    for piece in pieces {
+        let replacement = [
+            ("lyrics}", text.as_str()),
+            ("title}", &np.title),
+            ("artist}", &np.artist),
+        ]
+        .into_iter()
+        .find_map(|(key, value)| piece.strip_prefix(key).map(|rest| (value, rest)));
+        let (value, rest) = replacement.unwrap_or(("{", piece));
+        rendered.push_str(value);
+        rendered.push_str(rest);
+    }
+    // An artist status needs the artist in the state field. In other modes
+    // put both credits on the first line and give the lyric the whole second line.
+    if options.status_text == DiscordStatusText::Artist && card.state.is_some() {
+        card.details = field(&format!(
+            "{} · {rendered}",
+            truncate_utf8(&card.details, 60)
+        ))
+        .unwrap_or_else(|| card.details.clone());
+    } else {
+        if let Some(artist) = &card.state {
+            card.details = truncate_utf8(&format!("{} — {artist}", card.details), MAX_FIELD).into();
+        }
+        card.state = field(&rendered);
+        card.state_url = None;
+        card.status_text = options.status_text;
     }
 }
 
@@ -127,7 +191,7 @@ pub fn activity(card: &Card) -> Activity<'_> {
         .activity_type(ActivityType::Listening)
         .status_display_type(match card.status_text {
             DiscordStatusText::App => StatusDisplayType::Name,
-            DiscordStatusText::Artist => StatusDisplayType::State,
+            DiscordStatusText::Artist | DiscordStatusText::Lyric => StatusDisplayType::State,
             DiscordStatusText::Title => StatusDisplayType::Details,
         })
         .details(card.details.as_str());

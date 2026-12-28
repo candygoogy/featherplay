@@ -560,6 +560,25 @@ pub(super) static SECTIONS: [Section; COUNT] = [
                         .words("discord status")
                         .under("Discord status"),
             ], ..GROUP },
+            Group { name: /* tr */ "Synced lyrics", rows: &[
+                row("Live lyrics")
+                    .text("Show the current line on the song card. Fast lines may be skipped.")
+                    .sent("Needs Show lyrics. When Discord status is on, lyrics can load in the background and the current line goes to Discord. During gaps the usual song details return.")
+                    .words("discord status mewsic"),
+                row("Romanize lyrics")
+                    .text("Use Latin letters when available.")
+                    .sent("Uses readings in the lyrics file first. Other lines may go to Google Translate, including in the background.")
+                    .words("discord status")
+                    .under("Live lyrics"),
+                row("Lyric format")
+                    .text("Use {lyrics}, {title} and {artist}. Leave blank for the default.")
+                    .words("discord status emoji template")
+                    .under("Live lyrics"),
+                row("Lyrics offset")
+                    .text("Milliseconds. Positive shows lines earlier, negative later.")
+                    .words("discord status timing delay")
+                    .under("Live lyrics"),
+            ], ..GROUP },
             Group { name: "Clearing", rows: &[
                 row("Clear after a pause")
                     .text("Takes the song off your profile.")
@@ -1079,6 +1098,7 @@ fn opens(s: &State, name: &str) -> bool {
         "Scrobble" => p.scrobbling,
         "Listening stats" => p.keep_listening_stats,
         "Discord status" => p.discord && super::services::has_discord(s),
+        "Live lyrics" => p.discord_options.live_lyrics,
         "Clear after a pause" => p.discord_options.clear_on_pause,
         "Shortcuts" => p.shortcuts,
         "Global hotkeys" => p.hotkeys.is_some(),

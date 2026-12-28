@@ -23,6 +23,7 @@ use crate::{Page, State};
 use lookup::Sheet;
 pub(crate) use lookup::language;
 
+pub(crate) mod discord;
 mod immersive;
 mod lookup;
 mod menu;
@@ -186,6 +187,8 @@ pub(crate) struct Lyrics {
     picker: options::Picker,
     extra: lookup::Decorations,
     strip: strip::Host,
+    /// The last line sent to the presence worker, including its track.
+    pub(crate) published: Option<featherplay_integrations::discord::Lyric>,
 }
 
 impl Lyrics {
@@ -669,7 +672,8 @@ pub(crate) fn sync(s: &mut State) {
     if s.hidden || !s.settings.lyrics || !s.lyrics.picker.visible(s) {
         s.lyrics.picker.close();
     }
-    let visible = (s.settings.lyrics && lines_visible(s)) || desktop_visible(s);
+    let visible =
+        (s.settings.lyrics && lines_visible(s)) || desktop_visible(s) || discord::enabled(s);
     if !visible || s.current().is_none() {
         // Keep only this song's outgoing lines, until the cover has taken their
         // place or the song has left.

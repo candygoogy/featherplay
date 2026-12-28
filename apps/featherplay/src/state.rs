@@ -1449,7 +1449,8 @@ impl State {
         } else {
             tx.cancel_wake(CROSSING);
         }
-        if (!hidden || secondary)
+        let sharing = lyrics::discord::enabled(self);
+        if (!hidden || secondary || sharing)
             && let Some(p) = &self.player
             && p.audible
             && p.playing
@@ -1464,8 +1465,13 @@ impl State {
             // motion is reduced.
             let side = lyrics::on_side(self);
             let next_cue = |ms| {
-                side.then(|| self.lyrics.next_change(ms, self.wheel.reduced.get()))
-                    .flatten()
+                let panel = side
+                    .then(|| self.lyrics.next_change(ms, self.wheel.reduced.get()))
+                    .flatten();
+                let discord = sharing
+                    .then(|| lyrics::discord::next_change(self, ms))
+                    .flatten();
+                panel.into_iter().chain(discord).min()
             };
             let mut cue = next_cue(self.position_ms);
             let crossed = cue.is_some_and(|at| next >= at) || next < self.position_ms;
@@ -1504,6 +1510,9 @@ impl State {
             self.position_ms = next;
         } else {
             tx.cancel_wake(CLOCK);
+        }
+        if sharing || self.lyrics.published.is_some() {
+            lyrics::discord::publish(self);
         }
         // Only a state change can start or carry a colour transition.
         // Leave native surface and transparency changes instantaneous.

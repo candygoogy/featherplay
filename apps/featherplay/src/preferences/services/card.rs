@@ -22,6 +22,7 @@ pub(super) const ACTIVITY: &str = "discord-activity";
 pub(super) const LINKS: &str = "discord-links";
 pub(super) const TIME: &str = "discord-time";
 pub(super) const BUTTON: &str = "discord-button";
+pub(super) const LYRICS: &str = "discord-lyrics";
 
 fn sample() -> NowPlaying {
     NowPlaying {
@@ -43,7 +44,7 @@ fn sample() -> NowPlaying {
 fn status(o: &DiscordOptions, card: &discord::Card) -> String {
     let named = match card.status_text {
         DiscordStatusText::App => None,
-        DiscordStatusText::Artist => card.state.as_deref(),
+        DiscordStatusText::Artist | DiscordStatusText::Lyric => card.state.as_deref(),
         DiscordStatusText::Title => Some(card.details.as_str()),
     };
     match named {
@@ -119,7 +120,25 @@ pub(in crate::preferences) fn view(f: &Form<'_>) -> El {
     let track = s.current().map_or_else(sample, |track| {
         now_playing(track, true, Duration::from_millis(s.position_ms))
     });
-    let card = discord::card(&track, SystemTime::now(), o);
+    let mut card = discord::card(&track, SystemTime::now(), o);
+    // Allow a local preview before enabling sharing, including on builds without an app ID.
+    let sharing = s.settings.discord && super::has_discord(s);
+    let sample_line = o.live_lyrics && (!sharing || s.current().is_none());
+    if o.live_lyrics {
+        let lyric = if sample_line {
+            Some(discord::Lyric {
+                track_id: track.track_id.clone().unwrap_or_default(),
+                text: tr!("A little light along the way").into(),
+            })
+        } else if crate::lyrics::discord::enabled(s) {
+            crate::lyrics::discord::preview(s)
+        } else {
+            None
+        };
+        if let Some(lyric) = lyric {
+            discord::add_lyric(&mut card, &track, o, &lyric);
+        }
+    }
     let line = |value: &str, style, colour, linked: bool| {
         let word = parts::say(value, style, colour).help_when_truncated(value);
         let line = linked.then(|| {
@@ -136,14 +155,15 @@ pub(in crate::preferences) fn view(f: &Form<'_>) -> El {
         look.ink,
         card.details_url.is_some(),
     ));
-    if let Some(artist) = &card.state {
+    if let Some(text) = &card.state {
         song = song.child(line(
-            artist,
+            text,
             Type::SecondLine,
             look.ink2,
             card.state_url.is_some(),
         ));
     }
+    let song = lit(look, LYRICS, 4., col().items_start()).child(song);
     let at = times::moment(track.position.as_millis() as u64);
     let time = match (card.start, card.end, track.duration) {
         (_, Some(_), Some(total)) => {
@@ -171,7 +191,11 @@ pub(in crate::preferences) fn view(f: &Form<'_>) -> El {
         _ => None,
     };
     // Its clock runs with the song, which builds no view by itself.
-    if let Some(p) = s.player.as_deref().filter(|p| p.playing && time.is_some()) {
+    if let Some(p) = s
+        .player
+        .as_deref()
+        .filter(|p| p.playing && (time.is_some() || o.live_lyrics))
+    {
         let ms = (1_000 - s.position_ms % 1_000) as f32 / p.speed.clamp(0.1, 4.);
         f.cx.wake_at_unix(f.cx.unix_ms() + ms.ceil() as i64);
     }
@@ -228,10 +252,15 @@ pub(in crate::preferences) fn view(f: &Form<'_>) -> El {
         )));
     }
     let mut under = Vec::new();
+    if o.live_lyrics && !s.settings.lyrics {
+        under.push(f.note(tr!("Turn on Show lyrics in Lyrics to share synced lines.")));
+    } else if sample_line {
+        under.push(f.note(tr!("The preview uses a sample lyric.")));
+    }
     if card.button.is_some() {
         under.push(f.note(tr!("Discord shows this button to others, not to you.")));
     }
-    if !s.settings.discord {
+    if !sharing {
         under.push(f.note(tr!(
             "This is what friends would see. Nothing shows while Discord status is off."
         )));
