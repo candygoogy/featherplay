@@ -2,6 +2,8 @@
 //! what the bar has to say. The artist is cut first, then the last words go.
 //! A word that comes or goes moves what stands after it.
 
+use std::cell::Cell;
+
 use featherplay_core::model::TrackId;
 use rune::{El, Tx, el};
 
@@ -157,6 +159,8 @@ struct Was {
 /// The line on its way from what it was.
 pub(super) struct Way {
     to: Line,
+    /// The bar already laid out this line at a new width.
+    resized: Cell<Option<Line>>,
     from: Vec<Was>,
     /// The artist's previous length.
     lead: f32,
@@ -169,6 +173,7 @@ impl Default for Way {
     fn default() -> Self {
         Self {
             to: Line::default(),
+            resized: Cell::default(),
             from: Vec::new(),
             lead: 0.,
             gone: Swell::there(),
@@ -187,6 +192,11 @@ fn between(from: f32, to: f32, at: f32) -> f32 {
 }
 
 impl Way {
+    pub(super) fn drew(&self, line: Line) {
+        let resized = line.told.window != self.to.told.window;
+        self.resized.set(resized.then_some(line));
+    }
+
     pub(super) fn at(&self) -> [f32; 2] {
         [self.gone.value(), self.came.value()]
     }
@@ -257,8 +267,16 @@ impl Way {
 pub(super) fn poll(s: &mut State, tx: &mut Tx) -> bool {
     let window = s.controls.window.get();
     let told = Told::new(s, window);
-    let travels = super::visible(s) && !s.wheel.reduced.get();
     let way = &s.controls.beside;
+    // A resize never moves the words separately. Reuse that drawing unless
+    // the song or one of its messages has changed since the view.
+    if let Some(line) = way.resized.take().filter(|line| line.told == told) {
+        let way = &mut s.controls.beside;
+        way.to = line;
+        way.rest();
+        return false;
+    }
+    let travels = super::visible(s) && !s.wheel.reduced.get();
     if told == way.to.told {
         if !way.moving() {
             return false;

@@ -1129,6 +1129,7 @@ pub(crate) fn bar(s: &State, cx: &mut Cx<State>, lit: Option<Lit>) -> El {
         .child(motion::answers(contents, still))
         .children(tools(&b, &p, &hidden, volume::view(s, &p, [x, y], still)))
         .children(volume::number(s, &p));
+    s.controls.beside.drew(line);
     // During the return the card comes up underneath the same canvas.
     let bar = if let (Some(level), Some(moving)) = (card, moving) {
         el().size(p.width, p.class.bar())

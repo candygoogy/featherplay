@@ -45,16 +45,21 @@ fn measure_covered(
     switches::Popup::press(&mut rt, "bar-cover", false);
     let mut frames = 0;
     while frames == 0 || rt.state.scene.moving() {
+        assert!(frames < 180, "{label}: the song did not settle");
         rt.frame(STEP);
         frames += 1;
     }
     let opening = builds(&rt) - before;
     settle(&mut rt);
     let before = builds(&rt);
+    let commits = rt.stats.commits;
     for width in 1..=20 {
         rt.set_viewport((1280. + width as f32, 800. - width as f32), 1.);
         rt.frame(STEP);
+        // Include any second pass requested while measuring the song.
+        rt.frame(0.);
     }
+    let resizing = rt.stats.commits - commits;
     let resized = builds(&rt) - before;
     rt.set_viewport((1280., 800.), 1.);
     settle(&mut rt);
@@ -67,6 +72,7 @@ fn measure_covered(
         "{label}: {opening} builds while the song opened"
     );
     assert_eq!(resized, 0, "{label}: built while resizing under the song");
+    assert_eq!(resizing, 20, "{label}: expected one commit per resize");
     assert_eq!(rt.state.page, Page::NowPlaying);
     assert_eq!(rt.state.library(), expected_library);
     assert_eq!(rt.state.scene.place(), scene::Place::Whole);

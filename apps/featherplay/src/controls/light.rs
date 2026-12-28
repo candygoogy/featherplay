@@ -260,7 +260,9 @@ pub(super) fn poll(s: &mut State, tx: &mut Tx, [cover, shuffle]: [f32; 2], shuff
     if let Some(tone) = tone
         && (waved || light.wave.on || light.tone.as_ref() != Some(tone))
     {
-        light.lay(&light.page, |i| tone[i % ACROSS], band.dark(), shuffle);
+        // The page and the shuffle wave both vary only along the bar.
+        let row = light.lit(tone, band.dark(), shuffle);
+        light.page.set(ACROSS as u32, DOWN as u32, row.repeat(DOWN));
     }
     light.tone = tone.copied();
 }
@@ -307,21 +309,19 @@ impl Light {
     }
 
     fn paint(&self, dark: bool, shuffle: f32) {
-        self.lay(&self.pixels, |i| self.shown[i], dark, shuffle);
+        let field = self.lit(&self.shown, dark, shuffle);
+        self.pixels.set(ACROSS as u32, DOWN as u32, field);
     }
 
     /// A ground with the wave over it.
-    fn lay(&self, on: &Pixels, ground: impl Fn(usize) -> [f32; 3], dark: bool, shuffle: f32) {
-        let lit = |i: usize| {
+    fn lit(&self, ground: &[[f32; 3]], dark: bool, shuffle: f32) -> Vec<u8> {
+        cover::bytes(ground.iter().enumerate().map(|(i, &cell)| {
             if !self.wave.on {
-                return ground(i);
+                return cell;
             }
             let u = (i % ACROSS) as f32 / (ACROSS - 1) as f32;
-            let tones = &self.hues[2];
-            self.wave.lit(ground(i), u, shuffle, tones, dark)
-        };
-        let field = (0..ACROSS * DOWN).map(lit);
-        on.set(ACROSS as u32, DOWN as u32, cover::bytes(field));
+            self.wave.lit(cell, u, shuffle, &self.hues[2], dark)
+        }))
     }
 }
 

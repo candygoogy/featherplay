@@ -1081,6 +1081,40 @@ pub(crate) fn sees(s: &State, cx: &mut Cx<State>) -> Option<El> {
     let full = lyrics::immersive(s);
     let resized = s.song.full.replace(full) != full || resized;
     s.song.resized.set(resized);
+    if resized && known && s.song.there && s.scene.song_there() && !s.hidden {
+        s.song.light.resize([w, h]);
+        let cover = s.page == crate::Page::NowPlaying
+            && !s.scene.rise().moving()
+            && !s.scene.words().moving()
+            && !s.scene.words().open()
+            && !s.song.turns
+            && s.song.turn.is_none();
+        if cover && let Some(bound) = s.song.light.for_resize([w, h]) {
+            if bound.size().0 > 0 {
+                // Most sizes share the grain already on the page.
+                return None;
+            }
+            // Fill the view's handle on mount. A different size needs its
+            // own mount even if the last view did not need a second pass.
+            return Some(
+                el().absolute(0., 0.)
+                    .size(0., 0.)
+                    .key(format!("measure-song-{w}-{h}"))
+                    .on_mount(move |s: &mut State, tx| {
+                        let changed = poll(s, tx);
+                        if !changed
+                            && bound.size().0 > 0
+                            && s.song
+                                .light
+                                .pixels()
+                                .is_some_and(|p| p.signature() == bound.signature())
+                        {
+                            tx.live_only();
+                        }
+                    }),
+            );
+        }
+    }
     ((resized || !known) && s.scene.song_there()).then(|| {
         el().absolute(0., 0.)
             .size(0., 0.)

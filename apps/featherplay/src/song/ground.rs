@@ -493,11 +493,13 @@ struct Rest {
     pixels: Pixels,
 }
 
-/// Resting picture being painted off the window's thread during an opening or song change.
+/// Resting picture being painted off the window's thread.
 struct Pending {
     rev: u64,
     size: [usize; 2],
     handle: JoinHandle<Vec<u8>>,
+    /// The resized view can take this handle before the worker finishes.
+    bound: Option<Pixels>,
 }
 
 /// The ground as it is drawn.
@@ -522,6 +524,11 @@ struct Drawn {
     drawn: Option<(Option<Spread>, Option<Turn>, [usize; 2])>,
 }
 
+// Quantize the resting picture so most window sizes share one.
+fn rest_size(window: [f32; 2]) -> [usize; 2] {
+    window.map(|v| (v / 256.).ceil().max(1.) as usize * 128)
+}
+
 impl Drawn {
     fn has_rest(&self, size: [usize; 2]) -> bool {
         self.rest
@@ -529,14 +536,38 @@ impl Drawn {
             .is_some_and(|r| r.rev == self.rev && r.size == size && !r.pixels.needs_reload())
     }
 
-    fn store_rest(&mut self, rev: u64, size: [usize; 2], rgba: Vec<u8>, wake: Option<crate::Wake>) {
+    fn store_rest(
+        &mut self,
+        rev: u64,
+        size: [usize; 2],
+        rgba: Vec<u8>,
+        bound: Option<Pixels>,
+        wake: Option<crate::Wake>,
+    ) {
         // Release the CPU RGBA buffer once uploaded to the GPU atlas; reload on
         // demand if Rune evicts the slot or rebuilds the device.
-        let pixels = Pixels::from_rgba_gpu_only(size[0] as u32, size[1] as u32, rgba);
+        let [w, h] = size.map(|v| v as u32);
+        let pixels = if let Some(pixels) = bound {
+            pixels.set_gpu_only(w, h, rgba);
+            pixels
+        } else {
+            Pixels::from_rgba_gpu_only(w, h, rgba)
+        };
         if let Some(wake) = wake {
             pixels.on_reload(move |_| wake());
         }
         self.rest = Some(Rest { rev, size, pixels });
+    }
+
+    fn start_rest(&mut self, size: [usize; 2]) {
+        let Some((_, cells)) = &self.now else { return };
+        let cells = Arc::clone(cells);
+        self.pending = Some(Pending {
+            rev: self.rev,
+            size,
+            handle: thread::spawn(move || grained(&cells, size)),
+            bound: None,
+        });
     }
 
     fn harvest_pending(&mut self, size: [usize; 2], wake: Option<&crate::Wake>) {
@@ -550,7 +581,7 @@ impl Drawn {
                 && p.size == size
                 && let Ok(rgba) = p.handle.join()
             {
-                self.store_rest(p.rev, p.size, rgba, wake.cloned());
+                self.store_rest(p.rev, p.size, rgba, p.bound, wake.cloned());
             }
         }
     }
@@ -589,6 +620,21 @@ impl Light {
         d.drawn = None;
     }
 
+    /// On resize, let the worker paint while the window lays out. Keep the
+    /// previous picture until paint joins the worker before presentation.
+    pub(super) fn resize(&self, window: [f32; 2]) {
+        let size = rest_size(window);
+        let mut d = self.0.borrow_mut();
+        if d.showing_rest
+            && d.pending.is_none()
+            && d.rest
+                .as_ref()
+                .is_some_and(|r| r.rev == d.rev && r.size != size)
+        {
+            d.start_rest(size);
+        }
+    }
+
     /// Paint it: how far the page itself is open, and how far this song's
     /// colours have spread over those of the one before.
     pub(super) fn paint(
@@ -601,8 +647,7 @@ impl Light {
         let mut d = self.0.borrow_mut();
         let turn = turn.filter(|_| !d.before.is_empty());
         let rests = open.is_none() && turn.is_none();
-        // In steps, so that a window that is resized seldom needs another.
-        let rsize = [w, h].map(|v| (v / 256.).ceil().max(1.) as usize * 128);
+        let rsize = rest_size([w, h]);
         d.harvest_pending(rsize, wake.as_ref());
         if rests {
             d.showing_rest = true;
@@ -628,7 +673,7 @@ impl Light {
                 && p.size == rsize
                 && let Ok(rgba) = p.handle.join()
             {
-                d.store_rest(p.rev, p.size, rgba, wake);
+                d.store_rest(p.rev, p.size, rgba, p.bound, wake);
                 return;
             }
             // Drop any stale size before allocating the new one.
@@ -638,7 +683,7 @@ impl Light {
             };
             let rgba = grained(cells, rsize);
             let rev = d.rev;
-            d.store_rest(rev, rsize, rgba, wake);
+            d.store_rest(rev, rsize, rgba, None, wake);
             return;
         }
 
@@ -651,16 +696,9 @@ impl Light {
                 .pending
                 .as_ref()
                 .is_some_and(|p| p.rev == d.rev && p.size == rsize)
-            && let Some((_, cells)) = &d.now
         {
-            let cells = Arc::clone(cells);
-            let rev = d.rev;
             d.rest = None;
-            d.pending = Some(Pending {
-                rev,
-                size: rsize,
-                handle: thread::spawn(move || grained(&cells, rsize)),
-            });
+            d.start_rest(rsize);
         }
 
         d.showing_rest = false;
@@ -710,9 +748,31 @@ impl Light {
         }
     }
 
+    /// At a resting size the view can already bind the right handle.
+    /// The worker's handle starts empty. Paint fills it before presentation.
+    pub(super) fn for_resize(&self, window: [f32; 2]) -> Option<Pixels> {
+        let mut d = self.0.borrow_mut();
+        if !d.showing_rest {
+            return None;
+        }
+        let size = rest_size(window);
+        if d.has_rest(size) {
+            return d.rest.as_ref().map(|r| r.pixels.clone());
+        }
+        let rev = d.rev;
+        let work = d
+            .pending
+            .as_mut()
+            .filter(|p| p.rev == rev && p.size == size)?;
+        Some(work.bound.get_or_insert_with(Pixels::new).clone())
+    }
+
     pub(super) fn pixels(&self) -> Option<Pixels> {
         let d = self.0.borrow();
         if d.showing_rest {
+            if let Some(pixels) = d.pending.as_ref().and_then(|p| p.bound.as_ref()) {
+                return Some(pixels.clone());
+            }
             d.rest.as_ref().map(|r| r.pixels.clone())
         } else {
             d.moving.clone()
@@ -787,8 +847,17 @@ mod tests {
         light.paint(None, None, window, None);
         assert_eq!(light.pixels().unwrap().signature(), rest_a.signature());
 
-        // Size change replaces the resting picture at rest immediately.
+        // Layout can start the replacement, but only paint can show it.
+        light.resize(window);
+        assert!(light.0.borrow().pending.is_none());
+        light.resize([1100., 760.]);
+        assert_eq!(light.0.borrow().pending.as_ref().unwrap().size, [640, 384]);
+        assert_eq!(light.pixels().unwrap().signature(), rest_a.signature());
+        let next = light.for_resize([1100., 760.]).unwrap();
+        assert_eq!(next.size(), (0, 0));
+        assert_eq!(light.pixels().unwrap().signature(), next.signature());
         light.paint(None, None, [1100., 760.], None);
+        assert_eq!(light.pixels().unwrap().signature(), next.signature());
         let small = light.pixels().unwrap();
         assert_eq!(small.size(), (640, 384));
         assert_ne!(small.signature(), rest_a.signature());

@@ -85,6 +85,7 @@ pub(crate) struct Artwork {
     entries: Entries,
     videos: Entries,
     turn: Option<turn::Turn>,
+    sample: RefCell<field::Sample>,
     #[cfg(not(feature = "probe"))]
     mini: Overlay,
     generation: u64,
@@ -373,6 +374,7 @@ impl Artwork {
             .filter_map(|(_, _, e)| e.ready.as_ref())
             .map(|r| r.bytes)
             .sum();
+        bytes += self.sample.get_mut().bytes();
         if self.len() <= CAPACITY && bytes <= PIXEL_BUDGET {
             return true;
         }
@@ -689,6 +691,7 @@ pub(crate) fn perf_ready(s: &State) -> bool {
 
 pub(crate) fn reset(s: &mut State) {
     s.art.turn = None;
+    *s.art.sample.get_mut() = field::Sample::default();
     #[cfg(not(feature = "probe"))]
     {
         s.art.mini = Overlay::default();
@@ -882,7 +885,7 @@ pub(crate) fn held(s: &State, url: &str, size: f32) -> Option<Pixels> {
 #[cfg(not(feature = "probe"))]
 pub(crate) fn holds(s: &State) -> (usize, usize) {
     let ready = s.art.iter().filter_map(|(_, _, e)| e.ready.as_ref());
-    ready.fold((0, 0), |(n, sum), cover| {
+    ready.fold((0, s.art.sample.borrow().bytes()), |(n, sum), cover| {
         let sizes = cover.smaller.iter().map(|(_, pixels)| pixels);
         let pixels = sizes.chain(cover.pixels.get()).map(Pixels::size);
         let pixels: usize = pixels.map(|(w, h)| w as usize * h as usize * 4).sum();
@@ -909,16 +912,7 @@ pub(crate) fn playing_cells(s: &State) -> Option<crate::ui::light::Cells> {
 /// player bar, or as they are for the song's page.
 pub(crate) fn light_cells(s: &State, url: &str, soft: bool) -> Option<crate::ui::light::Cells> {
     let pixels = s.art.entries.get(url)?.ready.as_ref()?.whole();
-    pixels
-        .with_rgba(|w, h, bytes| {
-            let image = image::ImageBuffer::<image::Rgba<u8>, _>::from_raw(w, h, bytes)?;
-            Some(if soft {
-                field::cells(&image)
-            } else {
-                field::plain_cells(&image)
-            })
-        })
-        .flatten()
+    s.art.sample.borrow_mut().light(pixels, soft)
 }
 
 pub(crate) fn playing_colours(s: &State) -> Option<(rune::Color, u32)> {
@@ -1016,13 +1010,13 @@ fn prepare_field(s: &mut State, url: &str) {
         && cover.fields.is_none()
     {
         entry.used.set(s.art.tick());
-        let fields = cover
-            .whole()
-            .with_rgba(|w, h, bytes| {
-                let image = image::ImageBuffer::<image::Rgba<u8>, _>::from_raw(w, h, bytes)?;
-                Some(field::fields(&image))
-            })
-            .flatten();
+        let fields = s
+            .art
+            .sample
+            .get_mut()
+            .light(cover.whole(), true)
+            .as_ref()
+            .map(field::fields_from);
         if let Some(fields) = fields
             && let Some(cover) = s.art.entries.get_mut(url).and_then(|e| e.ready.as_mut())
         {

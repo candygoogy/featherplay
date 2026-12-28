@@ -1,7 +1,7 @@
 //! Home and Now playing share a blurred, tone-mapped sleeve. Its backing
 //! pixels stay small and independent of window size and zoom.
 
-use image::{GenericImageView, Rgba, imageops};
+use image::{GenericImageView, Rgba, RgbaImage, imageops};
 use rune::{Color, El, Pixels, el};
 
 use crate::ui::light::{Cells, SIDE, monochrome};
@@ -61,11 +61,36 @@ impl Field {
     }
 }
 
-fn small(cover: &impl GenericImageView<Pixel = Rgba<u8>>) -> Vec<[f32; 3]> {
+/// The bar and the song page start with the same small copy of the playing
+/// sleeve. Keep just that copy, even when the full picture leaves the cache.
+#[derive(Default)]
+pub(super) struct Sample {
+    of: Option<(u64, u64)>,
+    image: RgbaImage,
+}
+
+impl Sample {
+    pub(super) fn bytes(&self) -> usize {
+        self.image.as_raw().len()
+    }
+
+    pub(super) fn light(&mut self, pixels: &Pixels, soft: bool) -> Option<Cells> {
+        // A sharper cover may arrive in the same Pixels handle.
+        let of = pixels.signature();
+        if self.of != Some(of) {
+            self.image = pixels.with_rgba(|w, h, bytes| {
+                let image = image::ImageBuffer::<Rgba<u8>, _>::from_raw(w, h, bytes)?;
+                Some(small(&image))
+            })??;
+            self.of = Some(of);
+        }
+        Some(patches(&self.image, soft))
+    }
+}
+
+fn small(cover: &impl GenericImageView<Pixel = Rgba<u8>>) -> RgbaImage {
     let n = SIDE as u32;
-    let thumbnail = imageops::resize(cover, n, n, imageops::FilterType::Triangle);
-    let px = thumbnail.pixels();
-    px.map(|p| [p[0], p[1], p[2]].map(f32::from)).collect()
+    imageops::resize(cover, n, n, imageops::FilterType::Triangle)
 }
 
 fn lab(px: &[[f32; 3]]) -> Cells {
@@ -75,15 +100,20 @@ fn lab(px: &[[f32; 3]]) -> Cells {
     })
 }
 
-/// The cover in as few cells, as it is.
-pub(crate) fn plain_cells(cover: &impl GenericImageView<Pixel = Rgba<u8>>) -> Cells {
-    lab(&small(cover))
-}
-
 /// The cover as a few soft patches of colour. `light::cast` makes the song's
 /// light from them.
 pub(crate) fn cells(cover: &impl GenericImageView<Pixel = Rgba<u8>>) -> Cells {
-    let mut px = small(cover);
+    patches(&small(cover), true)
+}
+
+fn patches(image: &RgbaImage, soft: bool) -> Cells {
+    let mut px: Vec<_> = image
+        .pixels()
+        .map(|p| [p[0], p[1], p[2]].map(f32::from))
+        .collect();
+    if !soft {
+        return lab(&px);
+    }
     // Three 7-tap box passes match the original radius. Repeat the edge
     // texel so the sides never pick up a dark border.
     for _ in 0..3 {
@@ -111,10 +141,13 @@ fn rgb([r, g, b]: [f32; 3]) -> Color {
 }
 
 pub(super) fn fields(cover: &impl GenericImageView<Pixel = Rgba<u8>>) -> [Field; 2] {
+    fields_from(&cells(cover))
+}
+
+pub(super) fn fields_from(lab: &Cells) -> [Field; 2] {
     let n = SIDE as u32;
-    let lab = cells(cover);
-    let grey = monochrome(&lab);
-    let (main, _) = crate::ui::light::colour(&lab);
+    let grey = monochrome(lab);
+    let (main, _) = crate::ui::light::colour(lab);
     let (cos, sin) = crate::ui::light::paper(main);
     [true, false].map(|dark| {
         let mut bytes = Vec::with_capacity(SIDE * SIDE * 4);
@@ -146,6 +179,25 @@ pub(super) fn fields(cover: &impl GenericImageView<Pixel = Rgba<u8>>) -> [Field;
             pixels: Pixels::from_rgba(n, n, bytes),
         }
     })
+}
+
+#[test]
+fn a_new_picture_in_the_same_handle_changes_both_lights() {
+    let mut sample = Sample::default();
+    let pixels = Pixels::default();
+    let side = SIDE as u32;
+    for red in [0, 255] {
+        let mut image = RgbaImage::from_pixel(side, side, Rgba([128, 128, 128, 255]));
+        image.put_pixel(0, 0, Rgba([red, 0, 0, 255]));
+        pixels.set(side, side, image.as_raw().clone());
+        let soft = sample.light(&pixels, true).unwrap();
+        let plain = sample.light(&pixels, false).unwrap();
+        assert_eq!(sample.bytes(), SIDE * SIDE * 4);
+        let [l, a, b, _] = Color::srgb_u8(red, 0, 0).to_oklab();
+        assert_eq!(plain[0], [l, a, b]);
+        assert_ne!(plain[0], soft[0]);
+        assert!(soft == cells(&image));
+    }
 }
 
 #[test]
