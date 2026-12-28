@@ -338,11 +338,22 @@ impl State {
     /// depending on how quickly the worker answers or draining other posts.
     #[cfg(all(test, feature = "probe"))]
     pub(crate) fn hold_reply(&mut self, ask: impl FnOnce(&mut State)) -> Update {
-        let (output, reply) = mpsc::channel();
+        self.capture_replies(ask)
+            .recv_timeout(Duration::from_secs(10))
+            .unwrap()
+    }
+
+    /// Capture every posted update triggered by `ask` in arrival order.
+    #[cfg(all(test, feature = "probe"))]
+    pub(crate) fn capture_replies(
+        &mut self,
+        ask: impl FnOnce(&mut State),
+    ) -> mpsc::Receiver<Update> {
+        let (output, replies) = mpsc::channel();
         let previous = std::mem::replace(&mut self.post.output, output);
         ask(self);
         self.post.output = previous;
-        reply.recv_timeout(Duration::from_secs(10)).unwrap()
+        replies
     }
 
     pub fn wake(&self) -> Wake {
@@ -1354,9 +1365,10 @@ impl State {
                 break;
             };
             run(self);
-            // A cover or search update that stays in place needs no new view.
+            // An update that stays in place needs no new view.
             let in_place = self.art.landed_in_place()
                 | self.search.stayed_in_place()
+                | std::mem::take(&mut self.home.portrait_only)
                 | std::mem::take(&mut self.lyrics.quiet_reply);
             changed |= !in_place;
             if i == 63 {

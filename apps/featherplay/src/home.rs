@@ -91,8 +91,11 @@ type Offsets = std::cell::RefCell<HashMap<usize, rail::Position>>;
 
 #[derive(Default)]
 pub(crate) struct Home {
+    pub(crate) portrait: rune::RetainedRegion,
+    pub(crate) portrait_only: bool,
     pub(crate) tab: Tab,
     generation: u64,
+    request_id: u64,
     origin: Option<Arc<Source>>,
     task: Option<JoinHandle<()>>,
     appending: bool,
@@ -201,6 +204,7 @@ impl Home {
             task.abort();
         }
         self.generation = self.generation.wrapping_add(1);
+        self.request_id = self.request_id.wrapping_add(1);
         self.appending = false;
         self.charts.open = false;
         self.error = None;
@@ -282,9 +286,28 @@ impl Home {
         self.invalidate();
     }
 
+    fn accept_feed_page(&mut self, feed: HomeFeed, pages: usize) {
+        self.fetched = Some(Instant::now());
+        if !self.feed.shelves.is_empty() && self.feed.shelves != feed.shelves {
+            // Keep the cards under the pointer until the next visit.
+            self.feed.more.clone_from(&feed.more);
+            self.pages = pages;
+            self.repeats = true;
+            self.pending = Some(feed);
+        } else {
+            self.replace(feed);
+            self.pages = pages;
+        }
+    }
+
     fn accept(&mut self, data: Reply) {
-        // Rows that were visible during a refresh still referenced the old order.
-        self.generation = self.generation.wrapping_add(1);
+        // Appending page 2 into a background pending refresh leaves visible shelves untouched.
+        let keep_generation = matches!(&data, Reply::FeedSecond(None))
+            || (matches!(&data, Reply::FeedSecond(Some(_))) && self.pending.is_some());
+        if !keep_generation {
+            // Rows that were visible during a refresh still referenced the old order.
+            self.generation = self.generation.wrapping_add(1);
+        }
         match data {
             Reply::Feed(mut feed) => {
                 if self.appending {
@@ -299,18 +322,24 @@ impl Home {
                         .more
                         .filter(|token| self.pages < 10 && Some(token) != self.feed.more.as_ref());
                 } else {
-                    self.fetched = Some(Instant::now());
-                    if !self.feed.shelves.is_empty() && self.feed.shelves != feed.shelves {
-                        // Keep the cards under the pointer until the next visit.
-                        self.feed.more.clone_from(&feed.more);
-                        self.pages = 2;
-                        self.repeats = true;
-                        self.pending = Some(feed);
-                    } else {
-                        self.replace(feed);
-                    }
+                    self.accept_feed_page(feed, 2);
                 }
             }
+            Reply::FeedFirst(feed) => self.accept_feed_page(feed, 1),
+            Reply::FeedSecond(Some(mut page)) => {
+                if let Some(pending) = &mut self.pending {
+                    pending.shelves.append(&mut page.shelves);
+                    pending.more.clone_from(&page.more);
+                    self.feed.more = page.more;
+                } else {
+                    self.feed.shelves.append(&mut page.shelves);
+                    self.feed.more = page
+                        .more
+                        .filter(|token| Some(token) != self.feed.more.as_ref());
+                }
+                self.pages = 2;
+            }
+            Reply::FeedSecond(None) => {}
             Reply::Discovery(mut shelves) => {
                 clean_explore(&mut shelves);
                 if self.tab == Tab::Releases {
@@ -413,6 +442,7 @@ pub(crate) fn reset(s: &mut State) {
     }
     *s.home = Home {
         generation: s.home.generation,
+        request_id: s.home.request_id,
         ..Home::default()
     };
 }
@@ -555,10 +585,122 @@ fn select(s: &mut State, tab: Tab) {
 
 enum Reply {
     Feed(HomeFeed),
+    FeedFirst(HomeFeed),
+    FeedSecond(Option<HomeFeed>),
     Discovery(Vec<HomeShelf>),
     Charts(Charts),
     Moods(Vec<MoodSection>),
     History(History),
+}
+
+#[derive(Clone)]
+struct Delivery {
+    generation: u64,
+    request_id: u64,
+    charts: bool,
+    page: Page,
+    append: bool,
+    asked: Instant,
+    source: Arc<Source>,
+    cache: Option<cache::Cache>,
+}
+
+fn deliver(
+    s: &mut State,
+    meta: Delivery,
+    mut result: Result<Reply, ApiError>,
+    save: Option<Vec<HomeShelf>>,
+    done: bool,
+) {
+    if meta.charts {
+        // Chart requests can finish after a tab switch. Only an account
+        // reset retires their ticket before the answer arrives.
+        if s.home.charts.task.as_ref().map(|t| t.0) != Some(meta.generation) {
+            return;
+        }
+        if done {
+            s.home.charts.task = None;
+        }
+    } else {
+        if s.home.request_id != meta.request_id {
+            return;
+        }
+        if done {
+            s.home.task = None;
+        }
+    }
+    let current = if matches!(meta.source.as_ref(), Source::Unreachable) {
+        matches!(s.source().as_ref(), Source::Unreachable)
+    } else {
+        s.transport.catalog.accepts_write(&meta.source)
+    };
+    if !current || meta.cache.as_ref().is_some_and(|c| !c.active()) {
+        if !meta.charts && done {
+            s.home.appending = false;
+        }
+        return;
+    }
+    match &mut result {
+        Ok(Reply::Feed(feed) | Reply::FeedFirst(feed) | Reply::FeedSecond(Some(feed))) => {
+            s.browse.saves.shelves(&mut feed.shelves, meta.asked);
+        }
+        Ok(Reply::Discovery(rows)) => s.browse.saves.shelves(rows, meta.asked),
+        Ok(Reply::Charts(data)) => s.browse.saves.shelves(&mut data.shelves, meta.asked),
+        _ => {}
+    }
+    if meta.charts && s.home.tab != Tab::Charts {
+        if let Ok(Reply::Charts(data)) = result {
+            s.home.origin = Some(meta.source);
+            s.home.charts.accept(data);
+        }
+        return;
+    }
+    // The Library shows some of Home's music while it has none itself.
+    let borrowed = meta.page == Page::Home && s.library() == Page::Library;
+    if !meta.charts && s.library() != meta.page && !borrowed {
+        if done {
+            s.home.appending = false;
+        }
+        return;
+    }
+    if !meta.append && !matches!(result, Ok(Reply::FeedSecond(_))) {
+        s.home.back = s.home.tried.take().is_some();
+    }
+    match result {
+        Ok(data) => {
+            if let Some((cache, mut shelves)) = meta.cache.zip(save) {
+                s.browse.saves.shelves(&mut shelves, meta.asked);
+                cache.save(shelves);
+            }
+            s.home.origin = Some(meta.source);
+            s.home.accept(data);
+        }
+        Err(error) => {
+            if s.home.tab == Tab::Releases {
+                // A failed manual refresh leaves the shelves up, but the next visit tries again.
+                s.home.releases_fetched = None;
+            }
+            if meta.append {
+                featherplay_controller::log!("home: the next page failed: {error}");
+            }
+            if matches!(error, ApiError::AuthExpired | ApiError::SignInRequired) {
+                if let Some(cache) = meta.cache {
+                    cache.forget();
+                }
+                let tab = s.home.tab.clone();
+                reset(s);
+                s.home.tab = tab;
+            } else if meta.page == Page::Home
+                && !meta.append
+                && s.home.cached_at.is_some()
+                && s.home.has_content()
+                && !error.refused()
+            {
+                return;
+            }
+            s.home.error = Some(error);
+        }
+    }
 }
 
 async fn load(
@@ -607,6 +749,7 @@ fn request(s: &mut State, append: bool) {
     s.home.invalidate();
     s.home.appending = append;
     let generation = s.home.generation;
+    let request_id = s.home.request_id;
     let tab = s.home.tab.clone();
     let charts = tab == Tab::Charts;
     let country = if charts {
@@ -625,98 +768,64 @@ fn request(s: &mut State, append: bool) {
     {
         cache.preview(s, source.clone());
     }
-    let asked = Instant::now();
+    let meta = Delivery {
+        generation,
+        request_id,
+        charts,
+        page,
+        append,
+        asked: Instant::now(),
+        source,
+        cache,
+    };
     let task = task::boxed_on(&s.transport.runtime, async move {
-        let result = load(&source, tab, more, country).await;
-        let save = match (&result, &cache) {
+        if tab == Tab::Feed && !append {
+            let first = match meta.source.home_first().await {
+                Ok(mut feed) => {
+                    clean_feed(&mut feed.shelves);
+                    feed
+                }
+                Err(error) => {
+                    post.send(move |s: &mut State| deliver(s, meta, Err(error), None, true));
+                    return;
+                }
+            };
+            let Some(token) = first.more.clone() else {
+                let save = meta.cache.as_ref().map(|_| first.shelves.clone());
+                post.send(move |s: &mut State| {
+                    deliver(s, meta, Ok(Reply::Feed(first)), save, true);
+                });
+                return;
+            };
+            let mut cached_shelves = meta.cache.as_ref().map(|_| first.shelves.clone());
+            let first_meta = meta.clone();
+            post.send(move |s: &mut State| {
+                deliver(s, first_meta, Ok(Reply::FeedFirst(first)), None, false);
+            });
+            let second = match meta.source.home_more(&token).await {
+                Ok(mut page2) => {
+                    clean_feed(&mut page2.shelves);
+                    if let Some(shelves) = &mut cached_shelves {
+                        shelves.extend(page2.shelves.iter().cloned());
+                    }
+                    Some(page2)
+                }
+                Err(error) => {
+                    featherplay_controller::log!("home: the second page failed: {error}");
+                    None
+                }
+            };
+            post.send(move |s: &mut State| {
+                deliver(s, meta, Ok(Reply::FeedSecond(second)), cached_shelves, true);
+            });
+            return;
+        }
+        let result = load(&meta.source, tab, more, country).await;
+        let save = match (&result, &meta.cache) {
             (Ok(Reply::Feed(feed)), Some(_)) if !append => Some(feed.shelves.clone()),
             _ => None,
         };
-        post.send(move |s: &mut State| {
-            if charts {
-                // Chart requests can finish after a tab switch. Only an account
-                // reset retires their ticket before the answer arrives.
-                if s.home.charts.task.as_ref().map(|t| t.0) != Some(generation) {
-                    return;
-                }
-                s.home.charts.task = None;
-            } else {
-                if s.home.generation != generation {
-                    return;
-                }
-                s.home.task = None;
-            }
-            let current = if matches!(source.as_ref(), Source::Unreachable) {
-                matches!(s.source().as_ref(), Source::Unreachable)
-            } else {
-                s.transport.catalog.accepts_write(&source)
-            };
-            if !current || cache.as_ref().is_some_and(|c| !c.active()) {
-                if !charts {
-                    s.home.appending = false;
-                }
-                return;
-            }
-            let mut result = result;
-            match &mut result {
-                Ok(Reply::Feed(feed)) => s.browse.saves.shelves(&mut feed.shelves, asked),
-                Ok(Reply::Discovery(rows)) => s.browse.saves.shelves(rows, asked),
-                Ok(Reply::Charts(data)) => s.browse.saves.shelves(&mut data.shelves, asked),
-                _ => {}
-            }
-            if charts && s.home.tab != Tab::Charts {
-                if let Ok(Reply::Charts(data)) = result {
-                    s.home.origin = Some(source);
-                    s.home.charts.accept(data);
-                }
-                return;
-            }
-            // The Library shows some of Home's music while it has none itself.
-            let borrowed = page == Page::Home && s.library() == Page::Library;
-            if !charts && s.library() != page && !borrowed {
-                s.home.appending = false;
-                return;
-            }
-            let back = s.home.tried.take().is_some();
-            if !append {
-                s.home.back = back;
-            }
-            match result {
-                Ok(data) => {
-                    if let Some((cache, mut shelves)) = cache.zip(save) {
-                        s.browse.saves.shelves(&mut shelves, asked);
-                        cache.save(shelves);
-                    }
-                    s.home.origin = Some(source);
-                    s.home.accept(data);
-                }
-                Err(error) => {
-                    if s.home.tab == Tab::Releases {
-                        // A failed manual refresh leaves the shelves up, but the next visit tries again.
-                        s.home.releases_fetched = None;
-                    }
-                    if append {
-                        featherplay_controller::log!("home: the next page failed: {error}");
-                    }
-                    if matches!(error, ApiError::AuthExpired | ApiError::SignInRequired) {
-                        if let Some(cache) = cache {
-                            cache.forget();
-                        }
-                        let tab = s.home.tab.clone();
-                        reset(s);
-                        s.home.tab = tab;
-                    } else if page == Page::Home
-                        && !append
-                        && s.home.cached_at.is_some()
-                        && s.home.has_content()
-                        && !error.refused()
-                    {
-                        return;
-                    }
-                    s.home.error = Some(error);
-                }
-            }
-        });
+        post.send(move |s: &mut State| deliver(s, meta, result, save, true));
     });
     if charts {
         s.home.charts.task = Some((generation, task));
@@ -1406,5 +1515,134 @@ mod tests {
         assert_eq!(history.headings[&0], "Today");
         assert_eq!(history.headings[&2], "Earlier");
         assert_eq!(history.headings.len(), 2);
+    }
+
+    #[cfg(feature = "probe")]
+    #[test]
+    fn first_home_shows_the_first_page_before_the_second_page_arrives() {
+        let mut s = crate::probe::start("still-recorded-home", true).unwrap();
+        let fixtures = s.transport.catalog.fixtures().unwrap();
+        let mut full = fixtures.home().unwrap();
+        clean_feed(&mut full.shelves);
+        reset(&mut s);
+        s.home.tab = Tab::Feed;
+        let replies = s.capture_replies(|s| request(s, false));
+        let first = replies
+            .recv_timeout(Duration::from_secs(10))
+            .expect("first Home page reply");
+        first(&mut s);
+        assert!(s.home.has_content(), "first page shelves should be visible");
+        assert!(
+            !s.home.waiting(),
+            "loading placeholder should clear on page 1"
+        );
+        assert!(
+            s.home.loading(),
+            "second page should still be loading after page 1 arrives"
+        );
+        assert!(
+            s.home.shelves().len() < full.shelves.len(),
+            "page 1 should land before waiting for page 2 ({} vs {})",
+            s.home.shelves().len(),
+            full.shelves.len()
+        );
+        let second = replies
+            .recv_timeout(Duration::from_secs(10))
+            .expect("second Home page reply");
+        second(&mut s);
+        assert!(!s.home.loading(), "Home should settle once page 2 arrives");
+        assert_eq!(s.home.shelves(), full.shelves.as_slice());
+        assert_eq!(s.home.feed.more, full.more);
+    }
+
+    #[cfg(feature = "probe")]
+    #[test]
+    fn leaving_home_between_pages_still_loads_page_two_on_scroll() {
+        let mut s = crate::probe::start("still-recorded-home", true).unwrap();
+        let fixtures = s.transport.catalog.fixtures().unwrap();
+        let mut full = fixtures.home().unwrap();
+        clean_feed(&mut full.shelves);
+        reset(&mut s);
+        s.home.tab = Tab::Feed;
+        let replies = s.capture_replies(|s| request(s, false));
+        let first = replies.recv_timeout(Duration::from_secs(3)).unwrap();
+        first(&mut s);
+        let page1_len = s.home.shelves().len();
+        assert!(page1_len < full.shelves.len());
+        assert!(s.home.feed.more.is_some());
+        // Leave Home before page 2 lands, then return.
+        s.navigate(Page::Explore);
+        if let Ok(stale_second) = replies.recv_timeout(Duration::from_secs(3)) {
+            stale_second(&mut s);
+        }
+        s.navigate(Page::Home);
+        assert_eq!(s.home.shelves().len(), page1_len);
+        assert!(!s.home.loading());
+        assert!(s.home.feed.more.is_some());
+        // Scrolling to the end still loads page 2 using page 1's continuation token.
+        let scroll_reply = s.hold_reply(|s| request(s, true));
+        scroll_reply(&mut s);
+        assert!(!s.home.loading());
+        assert_eq!(s.home.shelves(), full.shelves.as_slice());
+        assert_eq!(s.home.feed.more, full.more);
+    }
+
+    #[cfg(feature = "probe")]
+    #[test]
+    fn account_change_between_home_pages_rejects_second_page() {
+        use featherplay_controller::controller::UiEvent;
+        let mut s = crate::probe::start("still-recorded-home", true).unwrap();
+        reset(&mut s);
+        s.home.tab = Tab::Feed;
+        let replies = s.capture_replies(|s| request(s, false));
+        let first = replies.recv_timeout(Duration::from_secs(3)).unwrap();
+        first(&mut s);
+        assert!(s.home.has_content() && s.home.loading());
+        let next = Fixtures::load_set(FixtureSet::Demo).unwrap();
+        s.transport.catalog.set(Source::Fixtures(Arc::new(next)));
+        s.event(UiEvent::Account { signed_in: true });
+        assert!(s.home.shelves().is_empty());
+        if let Ok(stale_second) = replies.recv_timeout(Duration::from_secs(3)) {
+            stale_second(&mut s);
+        }
+        assert!(s.home.shelves().is_empty() && s.home.loading());
+    }
+
+    #[cfg(feature = "probe")]
+    #[test]
+    fn manual_retry_after_home_error_streams_both_pages_and_marks_back() {
+        use featherplay_controller::controller::UiEvent;
+        let mut s = crate::probe::start("still-recorded-home", true).unwrap();
+        let recorded = s.source();
+        let fixtures = s.transport.catalog.fixtures().unwrap();
+        let mut full = fixtures.home().unwrap();
+        clean_feed(&mut full.shelves);
+        // First hit the real error delivery path when unreachable.
+        s.transport.catalog.set(Source::Unreachable);
+        s.event(UiEvent::Unreachable);
+        crate::probe::wait(&mut s, |s| Ok(!s.home.loading())).unwrap();
+        assert!(s.home.error.is_some() && !s.home.has_content());
+        // Restore the catalog and exercise a manual retry from the error state.
+        s.transport.catalog.set((*recorded).clone());
+        s.event(UiEvent::Account { signed_in: true });
+        reset(&mut s);
+        s.home.tab = Tab::Feed;
+        s.home.error = Some(ApiError::Network("offline".into()));
+        let replies = s.capture_replies(retry);
+        assert!(s.home.tried.is_some());
+        let first = replies.recv_timeout(Duration::from_secs(3)).unwrap();
+        first(&mut s);
+        assert!(s.home.error.is_none() && s.home.tried.is_none());
+        assert!(
+            s.home.back,
+            "first page after manual retry should mark back"
+        );
+        assert!(s.home.has_content() && s.home.loading());
+        let second = replies.recv_timeout(Duration::from_secs(3)).unwrap();
+        second(&mut s);
+        assert!(!s.home.loading());
+        assert!(s.home.back, "second page must keep back set after retry");
+        assert_eq!(s.home.shelves(), full.shelves.as_slice());
+        assert_eq!(s.home.feed.more, full.more);
     }
 }

@@ -84,6 +84,15 @@ impl Source {
         }
     }
 
+    /// The Home feed's first page only, before its first continuation arrives.
+    pub async fn home_first(&self) -> Result<HomeFeed, ApiError> {
+        match self {
+            Source::Unreachable => Err(unreachable()),
+            Source::Live(api) | Source::SignedOut(api) => api.home_first().await,
+            Source::Fixtures(f) => f.home_first(),
+        }
+    }
+
     /// The Home feed's next page, from `HomeFeed::more`.
     pub async fn home_more(&self, token: &str) -> Result<HomeFeed, ApiError> {
         match self {

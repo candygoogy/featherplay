@@ -587,11 +587,11 @@ pub(crate) fn played(s: &mut State, place: Place, label: String, track: &Track) 
     }
 }
 
-/// An artist played from a search or a menu was noted without a picture.
-pub(crate) fn artist_pictured(s: &mut State, id: &ArtistId, photo: &str) {
+/// Returns whether a shortcut also needs the new artist picture.
+pub(crate) fn artist_pictured(s: &mut State, id: &ArtistId, photo: &str) -> bool {
     let source = s.source();
     if !same_login(s, &source) {
-        return;
+        return false;
     }
     let sc = &mut s.home.shortcuts;
     let id = sc.artists.get(&id.0).unwrap_or(&id.0).clone();
@@ -608,7 +608,7 @@ pub(crate) fn artist_pictured(s: &mut State, id: &ArtistId, photo: &str) {
         changed |= picture(entries, &id, photo);
     }
     if !changed {
-        return;
+        return false;
     }
     refresh(s);
     if let Some((cache, key)) = storage(s, &source) {
@@ -617,6 +617,7 @@ pub(crate) fn artist_pictured(s: &mut State, id: &ArtistId, photo: &str) {
             amend(&cache, &key, |entries| picture(entries, &id, &photo));
         });
     }
+    true
 }
 
 fn picture(entries: &mut [Entry], artist: &str, photo: &str) -> bool {
@@ -2619,10 +2620,10 @@ mod tests {
             e.thumbnail.clone()
         };
         assert_eq!(seen(&s, &page.0), None);
-        artist_pictured(&mut s, &channel, "photo");
+        assert!(artist_pictured(&mut s, &channel, "photo"));
         assert_eq!(seen(&s, &page.0).as_deref(), Some("photo"));
         assert_eq!(seen(&s, "b"), None, "somebody else's picture");
-        artist_pictured(&mut s, &page, "other");
+        assert!(!artist_pictured(&mut s, &page, "other"));
         assert_eq!(seen(&s, &page.0).as_deref(), Some("photo"));
         // Played again, it keeps the picture.
         let track = s.transport.catalog.fixtures().unwrap().radio().unwrap()[0].clone();

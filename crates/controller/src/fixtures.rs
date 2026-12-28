@@ -254,6 +254,16 @@ impl Fixtures {
             .map_err(|e| ApiError::Parse(format!("fixture {name}: {e}")))
     }
 
+    /// The recording's first page only, with its continuation token to the second page.
+    /// Demo and lengthened fixtures return the whole feed at once.
+    pub fn home_first(&self) -> Result<HomeFeed, ApiError> {
+        if self.demo.is_some() || self.lengthen.is_some() {
+            return self.home();
+        }
+        let pages = self.pages("home")?;
+        convert::home_feed(pages.get(..1).unwrap_or(&pages))
+    }
+
     /// The recording is an array of pages: the first one and its continuation, as the feed
     /// starts, then the page after them (a community shelf), for `home_more`.
     pub fn home(&self) -> Result<HomeFeed, ApiError> {
@@ -269,13 +279,16 @@ impl Fixtures {
         Ok(feed)
     }
 
-    /// Any token gets the recording's third page, which ends the feed. The demo feed has
-    /// no more pages.
-    pub fn home_more(&self, _token: &str) -> Result<HomeFeed, ApiError> {
+    /// The first page's token gets the recording's second page; any other token gets the
+    /// third page, which ends the feed. The demo feed has no more pages.
+    pub fn home_more(&self, token: &str) -> Result<HomeFeed, ApiError> {
         if self.demo.is_some() {
             return Ok(HomeFeed::default());
         }
         let pages = self.pages("home")?;
+        if pages.len() >= 2 && convert::home_feed(&pages[..1])?.more.as_deref() == Some(token) {
+            return convert::home_more(&pages[1]);
+        }
         let page = pages
             .get(2)
             .ok_or_else(|| ApiError::Parse("fixture home: no third page".into()))?;

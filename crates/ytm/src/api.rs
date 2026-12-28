@@ -1104,18 +1104,24 @@ impl YtMusic {
         convert::radio_page(&self.raw(&query).await?)
     }
 
+    /// The Home feed's first page, and the token for its first continuation (`home_more`).
+    /// One request; use this when the first shelves should show before the second page arrives.
+    pub async fn home_first(&self) -> Result<HomeFeed, ApiError> {
+        // A signed-out reply was already checked (`read_account`): it ends the session only
+        // when the account check says signed out, and otherwise still carries the catalogue.
+        let first = convert::feed_page(&self.raw(&HomeQuery).await?);
+        Ok(HomeFeed {
+            shelves: first.items?,
+            more: first.token,
+        })
+    }
+
     /// The Home feed: the first page and at most one continuation page, and the token of
     /// the page after them (`home_more`). Parsed from raw JSON: ytmapi-rs 0.3.3 has no Home
     /// query. A continuation that fails (network or shape) leaves the first page's shelves.
     pub async fn home(&self) -> Result<HomeFeed, ApiError> {
         // Each page is parsed once, the first before the next is asked for.
-        // A signed-out reply was already checked (`read_account`): it ends the session only
-        // when the account check says signed out, and otherwise still carries the catalogue.
-        let first = convert::feed_page(&self.raw(&HomeQuery).await?);
-        let mut feed = HomeFeed {
-            shelves: first.items?,
-            more: first.token,
-        };
+        let mut feed = self.home_first().await?;
         if let Some(token) = feed.more.clone()
             && let Ok(page) = self.raw_post(Post::of(&HomeQuery).next(token)).await
         {

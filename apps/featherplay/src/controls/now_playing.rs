@@ -186,7 +186,14 @@ fn read_photo(s: &mut State, artist: Option<ArtistId>) {
             let current = menus::current(s, &source);
             s.controls.releases.photos.answer(&request, photo, current);
             if current && let Some(photo) = artist_photo(s, &request).map(str::to_owned) {
-                crate::home::artist_pictured(s, &request, &photo);
+                let shortcuts = crate::home::artist_pictured(s, &request, &photo);
+                if !shortcuts
+                    && !s.hidden
+                    && s.page == crate::Page::Home
+                    && s.current().and_then(|t| t.artists.first()?.id.as_ref()) == Some(&*request)
+                {
+                    s.home.portrait_only = s.home.portrait.invalidate();
+                }
             }
         });
     });
@@ -264,6 +271,47 @@ mod tests {
         reads.answer(&one, Ok("album"), true);
         assert!(!reads.wants(None) && !reads.wants(Some(&1)));
         assert_eq!(reads.known.get(&1), Some(&"album"));
+    }
+
+    #[cfg(feature = "probe")]
+    #[test]
+    fn a_portrait_arrives_without_building_home_again() {
+        use std::time::{Duration, Instant};
+
+        let _scope = rune::tooling::HeadlessScopeGuard::enter();
+        let mut state = crate::probe::start("still-recorded-home", true).unwrap();
+        let mut player = state.player.clone().unwrap();
+        player.current = Some(player.upcoming[3].clone());
+        player.playing = false;
+        state.event(featherplay_controller::controller::UiEvent::Player(player));
+        let id = state.current().unwrap().artists[0].id.clone().unwrap();
+        let photo = state
+            .capture_replies(|s| read_photo(s, Some(id.clone())))
+            .recv_timeout(Duration::from_secs(2))
+            .expect("fixture portrait");
+        let mut rt = crate::probe::reduced(state, (1568., 980.));
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while !crate::home::settled(&rt.state) || rt.state.controls.releases.known.pending.is_some()
+        {
+            assert!(Instant::now() < deadline, "waiting for Home and the album");
+            std::thread::park_timeout(Duration::from_millis(2));
+            rt.frame(0.);
+        }
+        crate::probe::ceilings::settle(&mut rt);
+        let before = rt.presented("home-portrait").unwrap().0;
+        assert!(artist_photo(&rt.state, &id).is_none());
+        let builds = rt.state.scene.builds.get();
+        let before_update = rt.retained_stats();
+        rt.state.post().send(photo);
+        rt.frame(0.);
+        assert!(artist_photo(&rt.state, &id).is_some());
+        assert_eq!(rt.presented("home-portrait").unwrap().0, before);
+        assert_eq!(
+            rt.state.scene.builds.get(),
+            builds,
+            "Home built for a portrait"
+        );
+        assert_eq!(rt.retained_stats().splices, before_update.splices + 1);
     }
 
     #[test]

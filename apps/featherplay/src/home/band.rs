@@ -652,7 +652,6 @@ fn byline(s: &State, track: &Track, room: f32, size: f32) -> El {
 
 /// Keep a place for the year while the release and the portrait arrive.
 fn details(s: &State, track: &Track, room: f32, ink: Color, can_split: bool) -> (El, f32) {
-    let t = &s.theme;
     let strip = || row().size(room, CREDIT).center_y().gap(6.);
     let dot = || line("·", 13., 400., ink).a11y_hidden().shrink_by(0.);
     let width = |label: &str| {
@@ -690,22 +689,31 @@ fn details(s: &State, track: &Track, room: f32, ink: Color, can_split: bool) -> 
             .find(|c| c.is_alphanumeric())
             .map(|c| c.to_uppercase().collect::<String>())
             .unwrap_or_default();
-        let initial = el()
-            .size(20., 20.)
-            .radius(10.)
-            .fill(t.raised)
-            .center()
-            .child(line(&letter, 12., 600., t.text));
         let id = artist
             .id
             .as_ref()
-            .filter(|id| crate::controls::page_id(&id.0));
-        let url = id
-            .and_then(|id| crate::controls::artist_photo(s, id))
-            .unwrap_or_default();
+            .filter(|id| crate::controls::page_id(&id.0))
+            .cloned();
         let picture = s
-            .portrait(url, 20., initial)
-            .key("home-portrait")
+            .home
+            .portrait
+            .view("home-portrait-room", move |s: &State, _| {
+                let t = &s.theme;
+                let initial = el()
+                    .size(20., 20.)
+                    .radius(10.)
+                    .fill(t.raised)
+                    .center()
+                    .child(line(&letter, 12., 600., t.text));
+                let url = id
+                    .as_ref()
+                    .and_then(|id| crate::controls::artist_photo(s, id))
+                    .unwrap_or_default();
+                s.portrait(url, 20., initial)
+                    .key("home-portrait")
+                    .a11y_hidden()
+            })
+            .size(20., 20.)
             .a11y_hidden();
         left -= 26.;
         let artist_width = crate::controls::artist_width(
