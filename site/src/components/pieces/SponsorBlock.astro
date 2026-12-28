@@ -17,7 +17,7 @@ const at = sponsorPlayhead(demoStart.positionMs / song.durationMs);
 
 <div class:list={["m-sponsor", className]} data-piece="sponsor" aria-hidden="true">
   <div class="sp-top">
-    <img data-bind="cover" src={song.cover} width="44" height="44" alt="" decoding="async" />
+    <img data-bind="cover" src={song.cover} width="44" height="44" alt="" loading="lazy" decoding="async" />
     <span class="sp-text"><span class="sp-title" data-bind="title">{song.title}</span><span class="sp-sub">Music video</span></span>
     <span class="sp-said">Skipped the talking</span>
   </div>

@@ -43,7 +43,7 @@ const length = formatTime(song.durationMs);
           <p class="mm-title" data-bind="title">{song.title}</p>
           <p class="mm-artist" data-bind="artist">{song.artist}</p>
         </div>
-        <span class="mm-cover"><img data-bind="cover" src={song.cover} width={cover} height={cover} alt="" decoding="async" /></span>
+        <span class="mm-cover"><img data-bind="cover" src={song.cover} width={cover} height={cover} alt="" loading="lazy" decoding="async" /></span>
       </div>
     ) : (
       <>
@@ -51,7 +51,7 @@ const length = formatTime(song.durationMs);
           <Logo size={16} />featherplay<span class="mm-time num"><span data-bind="at">{at}</span> of <span data-bind="duration">{length}</span></span>
         </p>
         <div class="mm-row">
-          <span class="mm-cover"><img data-bind="cover" src={song.cover} width={cover} height={cover} alt="" decoding="async" /></span>
+          <span class="mm-cover"><img data-bind="cover" src={song.cover} width={cover} height={cover} alt="" loading="lazy" decoding="async" /></span>
           <div class="mm-text">
             <p class="mm-title" data-bind="title">{song.title}</p>
             <p class="mm-artist" data-bind="artist">{song.artist}</p>

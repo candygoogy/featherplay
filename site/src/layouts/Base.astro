@@ -3,11 +3,13 @@ import "../styles/tokens.css";
 import "../styles/system.css";
 import "../styles/base.css";
 import Seo from "../components/Seo.astro";
-import { demoStart, songById } from "../data/songs";
+import { demoStart, songById, songs } from "../data/songs";
 // A hashed file under /_astro/, never inlined: the CSP allows no inline script.
 import bootUrl from "../scripts/boot.js?url&no-inline";
-// The home page on a phone, for phones alone: elsewhere the browser fetches it last and waits for
-// nothing. Its link follows the head's, so it has the last word over the page's own styles.
+// The opening from 761 px up, on paper too: a phone's first paint doesn't wait for it.
+import journeyDeskUrl from "../styles/journey-desk.css?url&no-inline";
+// The home page's opening on a phone, for phones alone: elsewhere the browser fetches it last and
+// waits for nothing. Its link follows the head's, so it has the last word over the opening styles.
 import phoneUrl from "../styles/phone.css?url&no-inline";
 
 interface Props {
@@ -46,10 +48,12 @@ const glow = songById(demoStart.songId)!.colour;
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="preload" href="/fonts/manrope-latin-400-800.woff2" as="font" type="font/woff2" crossorigin />
+    {app && songs.map((s) => <link rel="preload" href={s.cover} as="image" media="(width > 800px) and (aspect-ratio > 1/1) and (prefers-reduced-motion: no-preference)" />)}
     <!-- Before the first paint: the theme and how the page lands (src/scripts/boot.js). -->
     <script is:inline src={bootUrl}></script>
   </head>
   <body>
+    {app && <link rel="stylesheet" href={journeyDeskUrl} media="(width >= 761px)" />}
     {app && <link rel="stylesheet" href={phoneUrl} media="(width < 761px)" />}
     {system && <a class="skip" href="#main">Skip to the page</a>}
     <slot />

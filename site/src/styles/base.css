@@ -295,6 +295,40 @@ main:focus {
 }
 
 
+/* Below-the-fold home sections stay hidden until the deferred stylesheet lands (which sets
+   --below-anim: none), so browsers that do not block body stylesheets never paint unstyled
+   sections or inflate page height. The 12 s animation acts as a no-JS safety net if the sheet
+   never arrives. On a deep-link or scrolled reload/back navigation (boot.js data-wait-below),
+   the body stays hidden on the desk ground until the deferred sheet lands and the target place
+   is restored. */
+@keyframes below-ready {
+  from {
+    visibility: hidden;
+    content-visibility: hidden;
+    contain-intrinsic-size: 0 0;
+  }
+  to {
+    visibility: visible;
+    content-visibility: visible;
+    contain-intrinsic-size: none;
+  }
+}
+@keyframes body-ready {
+  from {
+    visibility: hidden;
+  }
+  to {
+    visibility: visible;
+  }
+}
+:root[data-app] :where(main[data-split] > :not([data-opening]), main[data-split] ~ footer, main[data-split] ~ dialog) {
+  animation: var(--below-anim, below-ready 0s 12s both);
+}
+:root[data-app][data-wait-below] body {
+  visibility: hidden;
+  animation: body-ready 0s 12s forwards;
+}
+
 /* On a fresh load at the top (boot.js: "split"), the sections below the first screen wait to
    be laid out only until just after the first paint (src/scripts/release.ts releases them one
    per idle moment): the page's first layout is split into small tasks. Nothing waits for long:

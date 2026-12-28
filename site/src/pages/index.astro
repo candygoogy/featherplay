@@ -15,6 +15,9 @@ import Detail from "../components/Detail.astro";
 import Note from "../components/Note.astro";
 import SiteFooter from "../components/SiteFooter.astro";
 import { songs } from "../data/songs";
+// Below-the-fold phone rules follow the below-the-fold stylesheet after the opening section so
+// phones keep their cascade order without blocking first paint.
+import phoneBelowUrl from "../styles/phone-below.css?url&no-inline";
 ---
 
 <Base
@@ -30,6 +33,7 @@ import { songs } from "../data/songs";
   <Bar />
   <main id="main" tabindex="-1" data-split>
     <Journey />
+    <link rel="stylesheet" href={phoneBelowUrl} media="(width < 761px)" fetchpriority="low" />
     <Stage />
     <Numbers />
     <LeavesOut />

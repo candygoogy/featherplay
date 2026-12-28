@@ -17,8 +17,8 @@ const song = songById(demoStart.songId)!;
   <p class="dc-h">Listening to featherplay</p>
   <div class="dc-act">
     <span class="dc-art">
-      <img data-bind="cover" src={song.cover} width="88" height="88" alt="" decoding="async" />
-      <span class="dc-badge"><img src="/tri-vane.svg" width="16" height="16" alt="" /></span>
+      <img data-bind="cover" src={song.cover} width="88" height="88" alt="" loading="lazy" decoding="async" />
+      <span class="dc-badge"><img src="/tri-vane.svg" width="16" height="16" alt="" loading="lazy" decoding="async" /></span>
     </span>
     <div class="dc-text">
       <p class="dc-title" data-bind="title">{song.title}</p>

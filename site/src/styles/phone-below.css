@@ -1,0 +1,140 @@
+/* ==== Below the opening ====
+   One column, one voice: the window, the figures, the lyrics and the rest are the page's own parts,
+   laid out here for a hand. What a desktop shows at once waits in a sheet or behind a fold. */
+:root[data-app] {
+  & .sec { padding-top: clamp(72px, 11svh, 118px); scroll-margin-top: calc(-1 * clamp(48px, 8svh, 88px)); }
+  & :is(.sec h2.t-title, #app .head) { font-size: clamp(1.875rem, 8.35vw, 2.6rem); font-weight: 755; line-height: 1.09; letter-spacing: -.043em; text-wrap: balance; }
+  /* The line under a heading. */
+  & .sub { max-width: 30em; margin-top: 12px; color: var(--ink2); font-size: var(--body); font-weight: 530; line-height: 1.44; letter-spacing: -.007em; text-wrap: balance; }
+  & :is(main, .foot, .detail) :is(button, a, label, summary) { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  & :is(.open-row, .act, .foot a, .detail :is(button, a), [data-fold]):active { opacity: .68; }
+}
+/* The hand's notes that stand in the column. */
+.penned { width: fit-content; color: var(--hand); font: 400 1.8rem / 1 "Reenie Beanie", cursive; font-synthesis: none; -webkit-text-stroke: .014em; rotate: -5deg; pointer-events: none; }
+
+/* A row that opens the sheet, and the one thing to press in a part of the page. */
+:root.js[data-app] .all-rows, .open-row, .act {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 18px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--soft);
+  color: var(--text);
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: -.018em;
+  text-align: left;
+  text-decoration: none;
+}
+:is(.all-rows, .open-row) svg { flex: none; color: var(--ink2); }
+.act { justify-content: center; min-height: 48px; border-radius: 28px; text-align: center; }
+
+/* Words behind their heading, closed until it's pressed (page.ts). Without script they are open. */
+:root.js[data-app] :has(> [data-fold]) {
+  & > .f-text { display: none; }
+  & > [data-fold] { display: flex; }
+}
+:root[data-app] [data-fold] {
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 58px;
+  padding: 12px 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 1.04rem;
+  font-weight: 690;
+  line-height: 1.35;
+  letter-spacing: -.016em;
+  text-align: left;
+}
+/* A plus, its upright bar turning flat as the words open (the footer's too). */
+:root[data-app] [data-fold], .detail summary {
+  position: relative;
+  &::before, &::after { content: ""; position: absolute; top: calc(50% - 1px); right: 0; width: 14px; height: 2px; border-radius: 2px; background: var(--ink2); }
+  &::after { rotate: 90deg; transition: rotate var(--t-medium) var(--ease-drawer); }
+}
+:root[data-app] [data-fold][aria-expanded="true"]::after, .detail [open]:not([data-closing]) > summary::after { rotate: 0deg; }
+.fold { border-top: 1px solid var(--thin); }
+.fold > p { padding-bottom: 20px; color: var(--ink2); font-size: 1rem; line-height: 1.5; text-wrap: pretty; }
+:root.js .fold:has([aria-expanded="false"]) > :not(:has([data-fold]), [data-folding]) { display: none; }
+
+/* ---- The sheet ---- */
+:root:has(.detail[open]) { overflow: hidden; overscroll-behavior: none; }
+.detail {
+  position: fixed;
+  inset: auto 0 0;
+  width: min(var(--sheet-width), 620px);
+  max-width: none;
+  max-height: calc(100dvh - var(--cut) - 32px);
+  margin: 0 auto;
+  padding: 0;
+  border: 1px solid var(--thin);
+  border-bottom: 0;
+  border-radius: 30px 30px 0 0;
+  background: light-dark(#faf8f4f7, #1b1b1ef7);
+  color: var(--text);
+  box-shadow: 0 -10px 60px #06071033;
+  font-weight: 530;
+  line-height: 1.45;
+  letter-spacing: -.007em;
+  overflow: clip;
+  overflow-wrap: anywhere;
+  -webkit-backdrop-filter: blur(24px);
+  backdrop-filter: blur(24px);
+  &[open] { display: flex; flex-direction: column; }
+  &::backdrop { background: var(--scrim, #05081369); -webkit-backdrop-filter: blur(5px); backdrop-filter: blur(5px); transition: opacity .24s; }
+  &[data-closing]::backdrop { opacity: 0; }
+  & header { position: relative; flex: none; padding: 26px 56px 18px; border-bottom: 1px solid var(--thin); text-align: center; touch-action: none; -webkit-user-select: none; user-select: none; }
+  & header::before { content: ""; position: absolute; top: 10px; left: 50%; width: 36px; height: 4px; border-radius: 5px; background: var(--thin); translate: -50%; }
+  & header button { position: absolute; top: 15px; left: 8px; display: grid; place-items: center; width: 46px; height: 46px; border: 0; border-radius: 50%; background: none; color: inherit; }
+  & h2 { font-size: 1.16rem; font-weight: 745; line-height: 1.25; letter-spacing: -.024em; outline: none; text-wrap: balance; }
+  & h3 { margin-bottom: 8px; font-size: 1.25rem; font-weight: 730; line-height: 1.25; letter-spacing: -.025em; }
+  & section { margin-bottom: 24px; padding-bottom: 20px; border-bottom: 1px solid var(--thin); }
+  & p { margin-bottom: 14px; color: var(--ink2); text-wrap: pretty; }
+  & a:not(.act) { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; color: var(--text); text-underline-offset: .2em; }
+  & dl { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 8px; margin: 16px 0 0; font-size: .96rem; }
+  & dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+  /* (featherplay's figure first.) */
+  & .apps :is(dt, dd):nth-of-type(1) { font-weight: 790; }
+  & .act { margin: 14px 0 10px; }
+  & h4 { margin: 12px 0 6px; font-weight: var(--fw-bold); }
+  & h3:not(:first-child, section > *) { margin-top: 30px; }
+  & .fold { margin-block: 20px 28px; border-bottom: 1px solid var(--thin); }
+  & summary { display: flex; align-items: center; justify-content: space-between; min-height: 58px; font-size: 1.04rem; font-weight: 690; list-style: none; cursor: pointer; &::-webkit-details-marker { display: none; } }
+  & strong { color: var(--text); }
+  & code { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: .84em; }
+  & .answer { display: block; max-width: none; padding: 0; color: var(--text); font-size: 1.05rem; line-height: 1.5; & p { color: inherit; } }
+  /* A song's lines: when each is sung, then its words. */
+  & .cue { display: grid; grid-template-columns: 52px minmax(0, 1fr); align-items: baseline; width: 100%; min-height: 54px; padding: 12px 0; border: 0; border-bottom: 1px solid var(--thin); background: none; color: inherit; font: inherit; font-size: 1.1rem; font-weight: 620; text-align: left; & > :first-child { color: var(--ink2); font-size: .9rem; font-variant-numeric: tabular-nums; } &[aria-current] { background: var(--soft); font-weight: 790; } }
+  & input { width: 100%; min-height: 52px; padding: 0 14px; border: 1px solid var(--thin); border-radius: 14px; background: var(--soft); color: var(--text); font: inherit; font-size: 1rem; -webkit-user-select: all; user-select: all; }
+}
+@starting-style { .detail[open]::backdrop { opacity: 0; } }
+.detail-body {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 22px max(5.5vw, 20px) max(32px, var(--foot));
+  &:focus-visible { outline-offset: -3px; }
+}
+/* (Hardly any height: the title may scroll, so what's under it keeps some.) */
+@media (height < 26rem) { .detail h2 { max-height: 28dvh; overflow: auto; } }
+
+@media (forced-colors: active) {
+  .open-row, .act, .detail { border: 1px solid ButtonText; }
+}
+/* Without script nothing opens a sheet: what it would show is on the page. */
+:root:not(.js) :is(.open-row, .act) { display: none; }
+:root:not(.js) .fold { padding-top: 18px; & > p { margin-top: 8px; } }
+@media (hover: none) {
+  .lc-line:hover:not(:active) { background: none; }
+}

@@ -115,8 +115,8 @@ const pages: { page: View; icon: "home" | "library" | "explore" | "history" | "s
   <div class="titlebar">
     <span class="tb-brand" data-chrome="browse" hidden={isNow}>
       <span class="art" aria-hidden="true">
-        <img class="only-dark" src="/tri-vane.svg" width="20" height="20" alt="" />
-        <img class="only-light" src="/tri-vane-light.svg" width="20" height="20" alt="" />
+        <img class="only-dark" src="/tri-vane.svg" width="20" height="20" alt="" loading="lazy" decoding="async" />
+        <img class="only-light" src="/tri-vane-light.svg" width="20" height="20" alt="" loading="lazy" decoding="async" />
       </span>
       <span class="titlebar-name">featherplay</span>
     </span>
@@ -428,7 +428,7 @@ const pages: { page: View; icon: "home" | "library" | "explore" | "history" | "s
              screen for the app: only drawn). -->
         <span class="head-acts" aria-hidden="true"><Icon name="translate" size={20} /><Icon name="more" size={20} /></span>
         <div class="np">
-          <img class="np-cover" data-np-cover src={song.cover} width="440" height="440" alt="" decoding="async" />
+          <img class="np-cover" data-np-cover src={song.cover} width="440" height="440" alt="" loading="lazy" decoding="async" />
           <div class="np-text">
             <p class="np-title" data-np-title>{song.title}</p>
             <p class="np-artist" data-np-artist>{song.artist}</p>
@@ -556,7 +556,7 @@ const pages: { page: View; icon: "home" | "library" | "explore" | "history" | "s
     <div class="bar" data-bar>
       <button class="bar-song" type="button" data-act="nowplaying">
         <span class="bar-cover-wrap">
-          <img class="bar-cover" data-bar-cover src={song.cover} width="64" height="64" alt="" decoding="async" />
+          <img class="bar-cover" data-bar-cover src={song.cover} width="64" height="64" alt="" loading="lazy" decoding="async" />
           <span class="bar-veil" aria-hidden="true">
             <Icon name="chevronUp" size={20} class="i-up" /><Icon name="chevronDown" size={20} class="i-down" />
           </span>

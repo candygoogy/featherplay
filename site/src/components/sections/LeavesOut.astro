@@ -110,8 +110,8 @@ import { notes as pens } from "../../data/notes";
             featherplay.entries.map((e) => (
               <li data-kind="app">
                 <span class="art glyph" aria-hidden="true">
-                  <img class="only-dark" src="/tri-vane.svg" width="16" height="16" alt="" />
-                  <img class="only-light" src="/tri-vane-light.svg" width="16" height="16" alt="" />
+                  <img class="only-dark" src="/tri-vane.svg" width="16" height="16" alt="" loading="lazy" decoding="async" />
+                  <img class="only-light" src="/tri-vane-light.svg" width="16" height="16" alt="" loading="lazy" decoding="async" />
                 </span>
                 <span class="fname">{e.name}</span>
                 <span class="fsize"><span class="on-desk">{kb(e.bytes)}</span><span class="on-phone">Windows · Portable</span></span>

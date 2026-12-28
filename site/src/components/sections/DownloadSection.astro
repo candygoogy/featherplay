@@ -74,10 +74,10 @@ const size = (f: Parameters<typeof sizeLabel>[0]) => sizeLabel(f).replace(" ", "
     </div>
     <div class="dl-shot" data-piece="sleeve" aria-hidden="true">
       <div class="single">
-        <div class="pressing"><img data-bind="cover" src={songs[0].cover} alt="" /></div>
+        <div class="pressing"><img data-bind="cover" src={songs[0].cover} width="256" height="256" alt="" loading="lazy" decoding="async" /></div>
         <div class="sleeve">
-          <img data-bind="cover" src={songs[0].cover} alt="" />
-          <span class="imprint"><img src="/tri-vane.svg" alt="" />featherplay</span>
+          <img data-bind="cover" src={songs[0].cover} width="256" height="256" alt="" loading="lazy" decoding="async" />
+          <span class="imprint"><img src="/tri-vane.svg" width="16" height="16" alt="" loading="lazy" decoding="async" />featherplay</span>
           <span class="barcode"></span>
         </div>
       </div>
@@ -320,6 +320,7 @@ const size = (f: Parameters<typeof sizeLabel>[0]) => sizeLabel(f).replace(" ", "
   }
   .pressing img {
     width: 33%;
+    height: auto;
     border: 1.6cqw solid #151623;
     outline: 1px solid #fff3;
     border-radius: 50%;
@@ -340,6 +341,7 @@ const size = (f: Parameters<typeof sizeLabel>[0]) => sizeLabel(f).replace(" ", "
   }
   .sleeve > img {
     width: 100%;
+    height: auto;
   }
   .sleeve::before {
     content: "";
@@ -367,6 +369,7 @@ const size = (f: Parameters<typeof sizeLabel>[0]) => sizeLabel(f).replace(" ", "
   }
   .imprint img {
     width: 1.35em;
+    height: auto;
     filter: brightness(0) invert(1);
   }
   .barcode {

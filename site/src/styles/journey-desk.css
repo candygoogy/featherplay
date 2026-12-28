@@ -1,0 +1,268 @@
+/* The opening on a desktop, loaded with a matching media attribute (Base.astro) so that a phone's first
+   paint doesn't wait for it. */
+
+@media (width >= 761px) {
+  :root:not([data-journey]) .journey {
+    & .guide { display: none; }
+    /* (Its last 90 px give way to the page below, under the credit, as the pinned one's do.) */
+    & .j-stage { background: linear-gradient(var(--paper), color-mix(in srgb, var(--fl-low) var(--day), var(--fd-low)) calc(100% - 90px), transparent); padding-bottom: 7rem; overflow: clip; display: grid; grid-template: minmax(100dvh, auto) / minmax(0, 1fr); }
+    /* The first screen, as the pinned one has it: its words stay where they are when the scene fails. (The
+       pinned stage's numbers, below. The words fill the same box there: in a larger one the browser counts them
+       as moved.) */
+    & .j-stage::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      grid-row: 1 / 2;
+      background:
+        linear-gradient(90deg, var(--paper), color-mix(in srgb, var(--paper) 73%, transparent) 19%, transparent 42%),
+        var(--picture) var(--picture-at) no-repeat;
+    }
+    & .opening { position: relative; align-self: center; width: min(33%, 505px); margin: calc(var(--bar-h) + 1rem) var(--left); }
+    & .stop:not(.opening, .inside) { width: 100%; max-width: 1432px; margin: 6rem auto 0; padding-inline: var(--left); }
+    & .stop > img, & noscript img { width: 100%; height: auto; margin-top: 2rem; border-radius: 1rem; }
+    /* The player, before its own picture. */
+    & .inside { position: relative; isolation: isolate; width: min(86vw, 68rem); margin: 9rem auto 0; }
+    & .inside > img { position: absolute; z-index: -1; inset: -17% -6%; width: 112%; max-width: none; height: 134%; margin: 0; object-fit: cover; }
+    & .landing { position: relative; margin: 11rem auto 0; }
+  }
+  @media (width < 1140px) and (aspect-ratio > 1/1) { :root:not([data-journey]) .journey .opening { width: 36%; } }
+  @media (height <= 620px) and (orientation: landscape) {
+    :root:not([data-journey]) .journey .opening { --left: 5vw; width: 39%; margin-block: var(--bar-h); translate: 0 4%; }
+  }
+  @media (aspect-ratio <= 1/1), (width <= 800px) and (height > 620px) {
+    :root:not([data-journey]) .journey {
+      & .j-stage::before {
+        background:
+          linear-gradient(var(--paper) 14%, color-mix(in srgb, var(--paper) 94%, transparent) 21%, transparent 42%),
+          var(--picture) var(--picture-at) no-repeat;
+      }
+      & .opening { align-self: start; width: 88%; margin-top: max(76px, 10svh); }
+      & .inside { width: min(88vw, 31rem); }
+      & .inside > img { inset: -7% -5%; width: 110%; height: 114%; }
+    }
+  }
+  @media (height < 780px) and (orientation: portrait) { :root:not([data-journey]) .journey .opening { margin-top: 9.6svh; } }
+  @media (height < 700px) and (orientation: portrait) { :root:not([data-journey]) .journey .opening { margin-top: 65px; } }
+  /* Without script (journey.css), after the plain page's own places. */
+  :root:not(.js) .journey {
+    & .inside { width: 100%; max-width: 1432px; margin: 6rem auto 0; padding-inline: var(--left); }
+    & .landing { margin-top: 6rem; }
+  }
+}
+
+@media screen and (width >= 761px) {
+  :root[data-journey] .journey {
+    --path: 8120px;
+    height: calc(100dvh + var(--path));
+    /* The picture and its shade are as wide as the screen: on a turned phone they go on under the notch, beside
+       a stage that keeps clear of it (system.css). */
+    --notch-left: env(safe-area-inset-left, 0px);
+    --notch-right: env(safe-area-inset-right, 0px);
+    margin: 0 calc(-1 * var(--notch-right)) 0 calc(-1 * var(--notch-left));
+    padding: 0 var(--notch-right) 0 var(--notch-left);
+    overflow: clip visible;
+    & .j-stage { position: sticky; top: 0; height: 100dvh; overflow: visible clip; background: none; }
+    & :is(.view, .shade) { display: block; position: absolute; inset: 0 calc(-1 * var(--notch-right)) 0 calc(-1 * var(--notch-left)); pointer-events: none; }
+    & .view { z-index: -3; padding: 0 var(--notch-right) 0 var(--notch-left); background: var(--picture) var(--picture-at) no-repeat content-box border-box var(--paper); &.still { background: var(--still) center / cover no-repeat content-box border-box color-mix(in srgb, color-mix(in oklab, var(--fl-ground) 55%, var(--paper)) var(--day), color-mix(in oklab, var(--fd-ground) 45%, var(--paper))); } }
+    /* At the end the picture's last 90 px, under the credit, fade into the page below (its own ground,
+       Desk.astro, lies behind the stage too). --foot: how far. */
+    & .view.ends { mask-image: linear-gradient(#000 calc(100% - 90px), rgb(0 0 0 / calc(1 - .5 * var(--foot))) calc(100% - 45px), rgb(0 0 0 / calc(1 - var(--foot)))); }
+    /* The stills are lit for the first song: another one's colour goes over the pixels. */
+    & .view.dyed::after { content: ""; position: absolute; inset: 0; background: var(--fd-mid); mix-blend-mode: color; }
+    & canvas { display: block; position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .3s; &.drawn { opacity: 1; } }
+    & .shade {
+      z-index: -2;
+      opacity: var(--seen, .47);
+      background: linear-gradient(90deg, var(--paper), color-mix(in srgb, var(--paper) 73%, transparent) 19%, transparent 42%), radial-gradient(ellipse 29% 21% at 11% 5%, var(--paper), transparent);
+    }
+    /* Where each stop is: the links go to these, exactly (nothing is read under the bar here). */
+    & .stop-at { scroll-margin-top: calc(-1 * var(--clear)); display: block; position: absolute; left: 0; width: 1px; height: 1px; pointer-events: none; }
+    & #journey-tray { top: calc(var(--path) * .312); }
+    & #journey-memory { top: calc(var(--path) * .61); }
+    & #journey-inside { top: calc(var(--path) * .855); }
+    & #journey-song { top: var(--path); }
+
+    & .stop { position: absolute; top: 50%; left: var(--left); width: min(33%, 505px); transform: translateY(calc(-50% + var(--move, 0px))); }
+    & .tray { top: 72%; }
+    & .landing { position: absolute; top: 58%; left: 50%; translate: -50% -50%; }
+    & .inside {
+      z-index: 1;
+      top: 45.5%;
+      left: 50%;
+      width: min(64vw, 110svh, 83rem);
+      translate: -50% -50%;
+      transform:
+        perspective(2200px) translateY(calc(var(--risen, 0%) + var(--dock, 0px)))
+        rotateX(calc(var(--tilt, 0deg) + 5deg * var(--turn, 0))) rotateY(calc(8deg * var(--turn, 0))) rotateZ(calc(-1deg * var(--turn, 0)))
+        scale(var(--zoom, 1)) scale(var(--wide, 1), var(--flat, 1));
+      &[inert] { pointer-events: none; }
+      & :is(.details, .face) { opacity: var(--seen); }
+      & .guide { opacity: var(--seen); }
+      & .unit { opacity: var(--seen); }
+      & .wave { opacity: var(--seen); }
+    }
+    /* The song's peaks on their way from one player to the other. */
+    & .trace {
+      display: block;
+      position: absolute;
+      z-index: 2;
+      translate: -50% -50%;
+      opacity: var(--seen, 0);
+      pointer-events: none;
+      & svg { position: absolute; inset: 0; width: 100%; height: 100%; stroke: currentColor; stroke-width: 2.48; stroke-linecap: round; }
+      & svg:first-child { opacity: .22; }
+      & svg:last-child { clip-path: inset(0 calc(100% - var(--played, 0%)) 0 0); }
+      &::after { content: ""; position: absolute; inset: -6% auto -6% var(--played); width: 2px; translate: -1px 0; border-radius: 1px; background: currentColor; }
+    }
+    /* (Layers of their own: without, they were drawn anew on every frame of their coming, and for up to a third
+       of a second on the first at full strength.) */
+    & .collection { translate: 0 var(--drift, 0px); opacity: var(--seen, 0); will-change: translate, opacity; }
+    /* In the dark the pixels glow brightest right behind the songs' names. */
+    & .collection::before { content: ""; position: absolute; z-index: -1; inset: -34% -16%; background: radial-gradient(closest-side, color-mix(in srgb, transparent var(--day), #0b0b0c5e) 62%, transparent); pointer-events: none; }
+    & .deck { opacity: var(--seen, 0); will-change: opacity; & .wave { opacity: var(--seen, 0); } & :is(.meter, img) { opacity: var(--seen, 0); will-change: opacity; } }
+    & .deck-foot { opacity: var(--seen, 0); }
+    /* A scroll can stop during a fade. Keep the whole control and its ring legible
+       whenever the keyboard reaches it, including either end of the moving waveform. */
+    & :is(.opening, .details, .wave, .collection, .deck-foot, nav, .mini):has(:focus-visible) {
+      opacity: 1 !important;
+    }
+
+    /* The two pills at its foot: the way on, and the song until the player inside the icon has it. One
+       glass and one bottom line. In both a circle 8 px in, a name, and a 3 px line under the name: a
+       part for each stop, or the song. A new name leaves the pill as wide as it was. */
+    & :is(nav, .mini) {
+      --high: 56px;
+      --round: 40px;
+      --under: 7px;
+      position: absolute;
+      /* (On a whole pixel, for the line's edges.) */
+      bottom: round(var(--off, clamp(18px, 4.3svh, 56px)), 1px);
+      display: flex;
+      align-items: center;
+      height: var(--high);
+      padding-inline: calc((var(--high) - var(--round)) / 2 - 1px);
+      border-radius: 99px;
+      font-size: .875rem;
+      & :is(.onward, button) {
+        position: relative;
+        display: grid;
+        place-items: center;
+        flex: none;
+        width: var(--round);
+        height: var(--round);
+        border-radius: 50%;
+        transition: background-color var(--t-hover), scale .3s var(--ease-out);
+        &:hover { background-color: var(--hovered, var(--tonal)); }
+        &:active { scale: .94; }
+        /* (Pressed anywhere in the pill's height.) */
+        &::after { content: ""; position: absolute; inset: calc((var(--round) - var(--high)) / 2) 0; }
+        & svg { width: 20px; height: 20px; }
+      }
+      & :is(a, button):focus-visible { outline-width: 2px; outline-offset: 2px; }
+      & :is(.names, b) { display: block; height: 1.429em; font-weight: 680; line-height: 1.429; letter-spacing: -.01em; white-space: nowrap; }
+      & :is(.ticks, .heard) { margin-top: var(--under); }
+      & :is(.ticks a, .heard) { height: 3px; border-radius: 2px; background: var(--tonal-pressed); }
+      & i { display: block; height: 100%; border-radius: inherit; background: currentColor; }
+    }
+    & nav {
+      left: var(--left);
+      gap: 12px;
+      /* (Its ground is a picture, so only the pointer fades it: a change of theme is the whole page's fade.) */
+      & .onward { --hovered: var(--hover); background-image: linear-gradient(var(--tonal) 0 0); }
+      & > div { margin-right: 13px; }
+      /* The names roll the way the page goes, and turn round with it. */
+      & .names { position: relative; overflow: clip; }
+      & .names span { position: absolute; left: 0; opacity: 0; translate: 0 8px; transition: translate .28s var(--ease-out), opacity .16s; }
+      & .names .was { translate: 0 -8px; }
+      & .names .on { opacity: 1; translate: none; }
+      & .ticks { display: flex; gap: 4px; }
+      & .ticks a { position: relative; width: 22px; &:hover { background: var(--sub); } }
+      & .ticks a::after { content: ""; position: absolute; inset: -14px -2px; }
+      & .ticks a:not(:first-child) i { clip-path: inset(0 calc(100% - var(--full, 0%)) 0 0 round 2px); }
+    }
+    & .mini {
+      right: var(--left);
+      & img { flex: none; width: var(--round); height: var(--round); border-radius: 50%; outline: 1px solid var(--line); outline-offset: -1px; }
+      /* As wide as the longest name among the songs. */
+      & > div { width: 11.572em; margin: 0 10px 0 12px; }
+      & b { overflow: clip; overflow-clip-margin: 2px; text-overflow: ellipsis; }
+      & .heard { overflow: clip; }
+      & i { transform-origin: left; }
+    }
+    /* The bar's own glass (Bar.astro, .cap-bg), about as large as its capsule and too faint to see. */
+    & .mini[style*="opacity: 0.004"] ~ .ahead[style*="visible"] {
+      --mat: var(--mat-capsule);
+      display: block;
+      position: absolute;
+      inset: 80px auto auto 40px;
+      width: 600px;
+      height: 52px;
+      opacity: .004;
+      backdrop-filter: var(--mat-blur-lift);
+      pointer-events: none;
+    }
+    /* The note at the icon, and where a sleeve is dropped on it. */
+    & .speck { --x: 2.3%; --y: 65.5%; display: flex; align-items: end; right: var(--x); top: calc(var(--y) + 1em); gap: .22em; & svg { width: 2.55em; height: min(17svh, 178px); } }
+    & .drop-target { position: absolute; left: 97.1%; top: 65.5%; width: clamp(80px, 7vw, 122px); aspect-ratio: 1; translate: -50% -50%; border: 2px dashed #fff; border-radius: 50%; box-shadow: 0 0 34px #ff3b555e, inset 0 0 38px #ff3b555e; }
+    & .aim .drop-target { display: block; &.ready { background: #ff3b5530; outline: 3px solid var(--accent); outline-offset: 3px; } }
+    & .aim .speck, & .carried .collection .pencil { color: var(--ink); }
+  }
+}
+/* Dragged to the player, in either layout. */
+.journey .carried .deck { outline: 2px dashed currentColor; outline-offset: 6px; &.ready { outline: 3px solid var(--accent); outline-offset: 3px; } }
+/* Until the script is here, only the first stop. */
+:root[data-journey]:not([data-journey-live]) .journey :is(.stop:not(.opening), .landing) { visibility: hidden; }
+
+@media screen and (width >= 761px) {
+  @media (orientation: landscape) and (width > 800px) and (height > 620px) {
+    :root[data-journey] .journey {
+      & .tray { top: 77%; & h2 { font-size: clamp(2rem, min(3.21vw, 6.35svh), 3.5rem); } }
+      & .icon h2 { font-size: clamp(2rem, min(3.47vw, 6.5svh), 3.5rem); }
+      & :is(.tray, .icon) p { margin-top: .75em; }
+      & .shade { background: linear-gradient(90deg, var(--paper), color-mix(in srgb, var(--paper) 67%, transparent) 18%, transparent 42%); }
+    }
+  }
+  @media (width <= 1200px) { :root[data-journey] .journey .inside { width: min(78vw, 123svh); } }
+  @media (width < 1140px) and (aspect-ratio > 1/1) { :root[data-journey] .journey .stop:not(.inside) { width: 36%; } }
+  @media (aspect-ratio <= 1/1), (width <= 800px) and (height > 620px) {
+    :root[data-journey] .journey {
+      --path: 4640px;
+      & .stop:not(.inside) { top: max(76px, 10svh); width: 88%; transform: translateY(var(--move, 0px)); }
+      & .inside { top: 46%; width: min(88vw, 56svh, 31rem); transform: translateY(calc(var(--risen, 0%) + var(--dock, 0px))) scale(var(--zoom, 1)) scale(var(--wide, 1), var(--flat, 1)); }
+      & .shade { background: linear-gradient(var(--paper) 14%, color-mix(in srgb, var(--paper) 94%, transparent) 21%, transparent 42%, transparent 84%, color-mix(in srgb, var(--paper) 40%, transparent)); }
+      & .landing { top: 59%; }
+      & :is(nav, .mini) { --off: 2svh; }
+      & .speck { --x: 11.9%; --y: 82.4%; top: calc(var(--y) + .43em); & svg { width: 2em; height: 6.5svh; } }
+      & .drop-target { left: 86.8%; top: 82.4%; }
+    }
+  }
+  @media (height < 780px) and (orientation: portrait) {
+    :root[data-journey] .journey { & .opening { top: 9.6svh; } & .tray p { font-size: .94rem; } }
+  }
+  @media (height < 700px) and (orientation: portrait) { :root[data-journey] .journey .opening { top: 65px; } }
+  @media (height <= 620px) and (orientation: landscape) {
+    :root[data-journey] .journey {
+      /* Give back the 24px the app overlaps (Stage.astro). The credit row needs that space here. */
+      margin-bottom: 24px;
+      & .stop:not(.inside) { left: 5vw; width: 39%; transform: translateY(-46%); }
+      & .tray { top: 74%; }
+      & .inside { width: min(80vw, 139svh); }
+      /* The same two, a size smaller. */
+      & :is(nav, .mini) { --high: 44px; --round: 32px; --under: 5px; --off: 6px; --left: 5vw; font-size: .8125rem; }
+      & .shade { background: linear-gradient(90deg, var(--paper), transparent 54%); }
+      & .landing { top: 60%; }
+    }
+  }
+  /* A phone on its side: the note's room goes to the songs, so the credit's row is above the fold. The
+     landing with that row (52px) is in the middle of what the capsule (60px) leaves. */
+  @media (height <= 460px) and (orientation: landscape) {
+    :root[data-journey] .journey .landing { gap: .7rem; top: calc(50% + 5px); & .collection .pencil { display: none; } }
+  }
+  @media (height <= 375px) and (orientation: landscape) { :root[data-journey] .journey .sleeves { width: min(100%, 116svh); } }
+}
+/* A finger has 44 px of each stop's part to press: the pill's height. */
+@media (pointer: coarse) {
+  :root[data-journey] .journey .ticks a::after { inset: -27px -2px -14px; }
+  @media (height <= 620px) and (orientation: landscape) { :root[data-journey] .journey .ticks a::after { inset: -32px -2px -9px; } }
+}

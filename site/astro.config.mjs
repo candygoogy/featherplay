@@ -1,5 +1,8 @@
+import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
-import { pathToFileURL } from "node:url";
+import { readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { defineConfig } from "astro/config";
 
 // (Vite is Astro's own dependency, not the site's.)
@@ -12,6 +15,55 @@ const scene = {
   hooks: {
     "astro:config:setup": ({ command, injectRoute }) => {
       if (command === "dev") injectRoute({ pattern: "/scene", entrypoint: "./src/scene/view/view.astro" });
+    },
+  },
+};
+
+/** Combine the home page's below-the-fold styles (footer, below, and phone-below wrapped in its
+ *  phone media query) into one atomic stylesheet placed after the opening section with
+ *  fetchpriority="low" and data-below, so first paint waits only on opening styles, below-the-fold
+ *  sections reveal atomically in exact cascade order (no race between desktop/footer/phone rules),
+ *  and inner pages keep their own small footer stylesheet in <head>. Also strip HTML comments. */
+const deferBelowStyles = {
+  name: "defer-below-styles",
+  hooks: {
+    "astro:build:done": ({ dir }) => {
+      const outDir = fileURLToPath(dir);
+      const indexPath = join(outDir, "index.html");
+      let indexHtml = readFileSync(indexPath, "utf8");
+      const grab = (name) => {
+        const re = new RegExp(`<link rel="stylesheet" href="(/_astro/${name}\\.[^"]+\\.css)"[^>]*>`);
+        const m = indexHtml.match(re);
+        if (!m) throw new Error(`defer-below-styles: missing ${name} stylesheet link in index.html`);
+        return { tag: m[0], href: m[1], path: join(outDir, m[1].slice(1)) };
+      };
+      const footer = grab("footer");
+      const below = grab("below");
+      const phoneBelow = grab("phone-below");
+
+      // Preserve exact original cascade order: SiteFooter -> below-the-fold index -> phone-below.
+      const merged = [
+        readFileSync(footer.path, "utf8"),
+        readFileSync(below.path, "utf8"),
+        `@media (width < 761px){${readFileSync(phoneBelow.path, "utf8")}}`,
+      ].join("\n");
+      const hash = createHash("sha256").update(merged).digest("base64url").slice(0, 8);
+      const mergedHref = `/_astro/below.${hash}.css`;
+      const mergedPath = join(outDir, mergedHref.slice(1));
+      writeFileSync(mergedPath, merged);
+      for (const old of [below.path, phoneBelow.path]) {
+        if (old !== mergedPath) unlinkSync(old);
+      }
+
+      indexHtml = indexHtml.replace(footer.tag, "").replace(below.tag, "");
+      indexHtml = indexHtml.replace(phoneBelow.tag, `<link rel="stylesheet" href="${mergedHref}" fetchpriority="low" data-below>`);
+      writeFileSync(indexPath, indexHtml);
+
+      for (const entry of readdirSync(outDir)) {
+        if (!entry.endsWith(".html")) continue;
+        const p = join(outDir, entry);
+        writeFileSync(p, readFileSync(p, "utf8").replace(/<!--[\s\S]*?-->/g, ""));
+      }
     },
   },
 };
@@ -59,6 +111,17 @@ const groups = [
   { name: "player", test: /[\\/]src[\\/](?:demo[\\/](?!window-drag)|scripts[\\/](?:faq|first(?:-math)?\.|fit|home|journey|leaves-out|light|notes|numbers|segmented))/ },
 ];
 
+/** Split below-the-fold home CSS and SiteFooter CSS into their own chunks during prerender so the
+ *  home page can move them out of <head> without duplicating CSS across inner pages. */
+const styleGroups = [
+  { name: "footer", test: /[\\/]src[\\/]components[\\/]SiteFooter\.astro\?astro&type=style/, priority: 2 },
+  {
+    name: "below",
+    test: /[\\/]src[\\/](?:styles[\\/](?:replica|pieces|app-controls|key-guide)\.css|components[\\/](?:(?:Stage|Window|Replica|Shelf|Segmented|Memory|NowPlaying|Kept|Detail|KeyGuide)\.astro|(?:sections|pieces)[\\/][^?]+\.astro)\?astro&type=style)/,
+    priority: 1,
+  },
+];
+
 // Static output only: the site is a few files on Cloudflare's static assets.
 //
 // Every script and stylesheet is a file under /_astro/, never inlined into a page, so the
@@ -70,7 +133,7 @@ export default defineConfig({
   trailingSlash: "ignore",
   scopedStyleStrategy: "class",
   build: { inlineStylesheets: "never", format: "file" },
-  integrations: [scene],
+  integrations: [scene, deferBelowStyles],
   vite: {
     plugins: [plainImports, smallBoot],
     build: {
@@ -79,7 +142,10 @@ export default defineConfig({
       // Scripts and styles are never inlined (the CSP); other assets keep Vite's default.
       assetsInlineLimit: (file) => (/\.(?:m?js|css)$/.test(file) ? false : undefined),
     },
-    environments: { client: { build: { rolldownOptions: { output: { codeSplitting: { groups } } } } } },
+    environments: {
+      client: { build: { rolldownOptions: { output: { codeSplitting: { groups } } } } },
+      prerender: { build: { rolldownOptions: { output: { codeSplitting: { groups: styleGroups } } } } },
+    },
   },
   devToolbar: { enabled: false },
   compressHTML: true,

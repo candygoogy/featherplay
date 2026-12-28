@@ -16,7 +16,7 @@ const cols = n >= 4 && n % 2 === 0 ? n / 2 : n;
   {
     releases.map((s, i) => (
       <button class="sleeve" type="button" data-sleeve={s.id} data-edge={i % cols === 0 ? "l" : i % cols === cols - 1 ? "r" : undefined} aria-label={`Play ${s.title} by ${s.artist}`}>
-        <img src={s.cover} width="176" height="176" alt="" draggable="false" decoding="async" />
+        <img src={s.cover} width="176" height="176" alt="" draggable="false" loading="lazy" decoding="async" />
         <span class="sl-mark" aria-hidden="true">
           <Mark size={16} />
         </span>

@@ -138,6 +138,12 @@ Without script the plain page leaves out what couldn't work: the player, the son
 notes about them. The words, the pictures (the system theme's), the covers, the download and the
 credits stay.
 
+The first paint waits for the opening's styles alone. The build (`deferBelowStyles` in `astro.config.mjs`)
+puts those of the footer and of all the sections below into one stylesheet after the opening. Until it is
+here, or has failed, those sections stay hidden (`base.css`), and a link to one, a reload or a step back
+further down lands once it is (`boot.js`). `journey-desk.css` and `phone.css` are the opening's own styles
+for a wide and a narrow window. A new component used below the opening belongs in `styleGroups` there.
+
 At the end the picture's last 90 px fade into the page below, whatever the song and theme. The plain
 page's ground does the same.
 

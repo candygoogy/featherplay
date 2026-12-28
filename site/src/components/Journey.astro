@@ -110,7 +110,7 @@ const way = [
         <div class="picks" role="group" aria-label="Play a song" inert>
           {songs.map((s, i) => (
             <button class="pick" type="button" title={`${s.title} · ${s.artist}`} aria-label={`Play ${s.title} by ${s.artist}`} aria-pressed={String(i === 0)} data-do="play" data-song={s.id} draggable="true">
-              <span class="album"><img src={s.cover} alt="" draggable="false" width="256" height="256" /><Icon name="play" size={24} class="i-play" /><Icon name="pause" size={24} class="i-pause" /></span>
+              <span class="album"><img src={s.cover} alt="" draggable="false" width="256" height="256" loading="lazy" decoding="async" /><Icon name="play" size={24} class="i-play" /><Icon name="pause" size={24} class="i-pause" /></span>
             </button>
           ))}
         </div>
@@ -140,7 +140,7 @@ const way = [
           <span>{journeyNotes.paused}</span>
           <svg viewBox="0 0 100 74"><path d="M4 5q51 -2 73 56m-19 -9 20 13 3 -23M9 4q13 0 20 4"></path></svg>
         </div>
-        <div class="face" aria-hidden="true"><img src={first.cover} width="480" height="480" alt="" draggable="false" /></div>
+        <div class="face" aria-hidden="true"><img src={first.cover} width="480" height="480" alt="" draggable="false" loading="lazy" decoding="async" /></div>
         <div class="details">
           <div class="identity">
             <div><p class="name" data-bind="title">{first.title}</p><p class="by" data-bind="artist">{first.artist}</p></div>
@@ -180,7 +180,7 @@ const way = [
         <div class="sleeves" role="group" aria-label="Choose another song">
           {songs.map((s, i) => (
             <button class="sleeve" type="button" aria-pressed={String(i === 0)} data-do="play" data-song={s.id} draggable="true">
-              <span class="album"><img src={s.cover} alt="" draggable="false" width="256" height="256" /><Icon name="play" size={24} class="i-play" /><Icon name="pause" size={24} class="i-pause" /></span>
+              <span class="album"><img src={s.cover} alt="" draggable="false" width="256" height="256" loading="lazy" decoding="async" /><Icon name="play" size={24} class="i-play" /><Icon name="pause" size={24} class="i-pause" /></span>
               <span class="visually-hidden">Play </span><b>{short(s.title)}</b> <small>{s.artist}</small>
             </button>
           ))}
@@ -188,7 +188,7 @@ const way = [
       </div>
       <div class="deck" data-piece="deck">
         <div class="record-info">
-          <img src={first.cover} data-bind="cover" width="60" height="60" alt="" draggable="false" />
+          <img src={first.cover} data-bind="cover" width="60" height="60" alt="" draggable="false" loading="lazy" decoding="async" />
           <div><b data-bind="title">{first.title}</b><small data-bind="artist">{first.artist}</small></div>
         </div>
         <div class="transport" inert>
@@ -237,7 +237,7 @@ const way = [
       </div>
     </nav>
     <div class="mini" role="group" aria-label="Song playing" data-piece="mini" hidden>
-      <img src={first.cover} data-bind="cover" width="40" height="40" alt="" draggable="false" />
+      <img src={first.cover} data-bind="cover" width="40" height="40" alt="" draggable="false" loading="lazy" decoding="async" />
       <div>
         <b>{short(first.title)}</b>
         <div class="heard" role="progressbar" aria-label="Place in the song" aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.round(100 * heard)} aria-valuetext={`${formatTime(demoStart.positionMs)} of ${formatTime(first.durationMs)}`}><i data-fill style={`transform:scaleX(${heard})`}></i></div>
@@ -254,7 +254,7 @@ const way = [
   <div class="dock" role="region" aria-label="Music player" data-piece="dock" data-song={first.id} inert>
     <div class="dock-bar">
       <button class="expand" type="button" data-player aria-haspopup="dialog" aria-controls="player">
-        <img src={first.cover} data-bind="cover" width="50" height="50" alt="" draggable="false" />
+        <img src={first.cover} data-bind="cover" width="50" height="50" alt="" draggable="false" decoding="async" />
         <span><span class="visually-hidden">Open player, </span><strong data-bind="title">{first.title}</strong><span class="visually-hidden"> by </span><small data-bind="artist">{first.artist}</small></span>
         <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 9 7 7 7-7"></path></svg>
       </button>

@@ -20,7 +20,7 @@ const half = (scrobbleAfterMs(song.durationMs) / song.durationMs) * 100;
 
 <div class:list={["m-scrobble", className]} data-piece="scrobble" style={`--half:${half}%`}>
   <div class="sc-now">
-    <img data-bind="cover" src={song.cover} width="56" height="56" alt="" decoding="async" />
+    <img data-bind="cover" src={song.cover} width="56" height="56" alt="" loading="lazy" decoding="async" />
     <span class="sc-text"><span class="sc-title" data-bind="title">{song.title}</span><span class="sc-artist" data-bind="artist">{song.artist}</span></span>
     <span class="sc-state" data-sc-label>Paused</span>
   </div>

@@ -38,6 +38,8 @@ test("the opening's stops are pictures with their words, one under the other, an
     await expect(opening.getByRole("img", { name: /mark beside the volume control/ })).toBeVisible();
     await expect(opening.getByRole("img", { name: /ridges around a white play triangle/ })).toBeVisible();
     await expect(opening.getByRole("img", { name: /in among the icon/ })).toBeVisible();
+    // (A phone's way to the download is the one under the pictures: phone.css.)
+    if (size.width < 761) await expect(opening.locator(".deck")).toBeHidden();
     // (A phone has one: what runs on a computer is a link to send there.)
     const links = opening.getByRole("link", { name: size.width < 761 ? "Get the desktop link" : "Download" });
     await expect(links).toHaveCount(size.width < 761 ? 1 : 2);

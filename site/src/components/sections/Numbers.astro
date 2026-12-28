@@ -116,12 +116,14 @@ const memTop = Math.max(...figures.map((f) => f.memoryMB));
           <th scope="col" class="ours">
             <span class="ours-h"
               ><span class="art" aria-hidden="true"
-                ><img class="only-dark" src="/tri-vane.svg" width="26" height="26" alt="" /><img
+                ><img class="only-dark" src="/tri-vane.svg" width="26" height="26" alt="" loading="lazy" decoding="async" /><img
                   class="only-light"
                   src="/tri-vane-light.svg"
                   width="26"
                   height="26"
                   alt=""
+                  loading="lazy"
+                  decoding="async"
                 /></span
               ><span class="who">featherplay</span><span class="ver">{ver(ours)}</span></span
             >

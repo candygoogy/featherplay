@@ -2729,3 +2729,8 @@
     transform: none;
   }
 }
+
+/* Deferred below-the-fold stylesheet has arrived: cancel the holdback animation (base.css). */
+:root[data-app] {
+  --below-anim: none;
+}
