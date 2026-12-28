@@ -9,7 +9,7 @@ use featherplay_controller::{
     place::Place,
     task,
 };
-use featherplay_core::{i18n, model::LikeStatus, tr};
+use featherplay_core::{i18n, model::LikeStatus, queue::EntryId, tr};
 use featherplay_integrations::{NowPlaying, Sender, UiCommand};
 use featherplay_platform::{
     Feature, instance,
@@ -46,6 +46,7 @@ pub(crate) struct Desktop {
     invite: Option<u32>,
     // Controller events can precede on_ready. Keep them for the first native update.
     now: Option<NowPlaying>,
+    entry: Option<EntryId>,
     menu: MenuState,
     timer: Option<SleepState>,
     list: Option<bool>,
@@ -359,11 +360,14 @@ impl Desktop {
             speed: p.speed,
             ..now_playing(t, p.playing, p.position)
         });
+        // Not for me also skips an entry, even if the song plays twice.
         if self.menu.liked != liked
+            || self.entry != p.queue.current
             || self.now.as_ref().map(|n| &n.track_id) != now.as_ref().map(|n| &n.track_id)
         {
             self.invalidate_target();
         }
+        self.entry = p.queue.current;
         self.menu.has_track = now.is_some();
         self.menu.playing = p.playing;
         self.menu.liked = liked;
@@ -631,20 +635,10 @@ mod tests {
         }
     }
 
-    /// Shuffle and Repeat are changed by the keyboard and by a room as well.
-    #[test]
-    fn the_tray_menu_follows_shuffle_and_repeat_and_a_guest_changes_neither() {
-        use super::{sync_order, tray::order};
-        use crate::{State, rooms, state, transport::Transport};
-        use featherplay_controller::controller::{Action, PlayerState, TogetherPhase, UiEvent};
+    fn menu_player() -> Box<super::PlayerState> {
+        use super::PlayerState;
         use featherplay_core::model::{LikeStatus, RepeatMode, Track, TrackId, VideoType};
 
-        let mut s = State::new(Transport::stalled(), state::bridge().1).started();
-        let mut actions = s.transport.capture_actions();
-        let menu = |s: &State| {
-            let menu = &s.desktop.menu;
-            (menu.shuffle, menu.repeat, menu.fixed)
-        };
         let song = Track {
             id: TrackId("song".into()),
             title: "Song".into(),
@@ -660,7 +654,7 @@ mod tests {
             library: None,
             explicit: false,
         };
-        s.player = Some(Box::new(PlayerState {
+        Box::new(PlayerState {
             current: Some(song),
             upcoming: Vec::new().into(),
             playing: false,
@@ -675,7 +669,84 @@ mod tests {
             queue: Default::default(),
             speed: 1.,
             crossfade: None,
+        })
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    #[test]
+    fn not_for_me_cannot_skip_the_next_copy_of_the_same_song() {
+        use super::{Controls, Dispatch, Mailbox, TrayChoice, TrayEvent, tray};
+        use crate::{State, state, transport::Transport};
+        use featherplay_controller::{
+            catalog::Source,
+            controller::{Action, UiEvent},
+            fixtures::{FixtureSet, Fixtures},
+        };
+        use featherplay_core::queue::EntryId;
+        use std::sync::{Arc, atomic::Ordering, mpsc};
+
+        let mut s = State::new(Transport::stalled(), state::bridge().1).started();
+        let fixtures = Fixtures::load_set(FixtureSet::Demo).unwrap();
+        s.transport
+            .catalog
+            .set(Source::Fixtures(Arc::new(fixtures)));
+        s.event(UiEvent::Account { signed_in: true });
+        let mut actions = s.transport.capture_actions();
+        let mut skipped =
+            || std::iter::from_fn(|| actions.try_recv().ok()).any(|a| matches!(a, Action::Next));
+        // Keep the real event path without registering any native callbacks.
+        let (sender, inbox) = mpsc::channel();
+        let dispatch = Arc::new(Dispatch {
+            mailbox: Arc::new(Mailbox {
+                sender,
+                wake: Arc::new(|| {}),
+            }),
+            commands: s.transport.commands.clone(),
+            target: Default::default(),
+        });
+        s.desktop.controls = Some(Box::new(Controls {
+            inbox,
+            dispatch: dispatch.clone(),
+            native: Default::default(),
+            keys: Default::default(),
+            opened_for: None,
+            desktop_lyrics: false,
         }));
+        let target = || dispatch.target.load(Ordering::Relaxed);
+        let mut player = menu_player();
+        player.queue.current = Some(EntryId(1));
+        s.event(UiEvent::Player(player.clone()));
+        let opened = target();
+        assert!(tray::handle(&mut s, TrayEvent::Menu, opened));
+        player.position = std::time::Duration::from_secs(1);
+        s.event(UiEvent::Player(player.clone()));
+        assert_eq!(target(), opened, "playback alone must not cancel the menu");
+        player.queue.current = Some(EntryId(2));
+        s.event(UiEvent::Player(player));
+        let press =
+            |s: &mut State| tray::handle(s, TrayEvent::Chose(TrayChoice::NotForMe), target());
+        let stale = press(&mut s);
+        assert!(!skipped(), "the old menu skipped the second copy");
+        assert!(!stale);
+        assert!(tray::handle(&mut s, TrayEvent::Menu, target()));
+        assert!(press(&mut s) && skipped(), "a fresh menu should skip it");
+    }
+
+    /// Shuffle and Repeat are changed by the keyboard and by a room as well.
+    #[test]
+    fn the_tray_menu_follows_shuffle_and_repeat_and_a_guest_changes_neither() {
+        use super::{sync_order, tray::order};
+        use crate::{State, rooms, state, transport::Transport};
+        use featherplay_controller::controller::{Action, TogetherPhase, UiEvent};
+        use featherplay_core::model::RepeatMode;
+
+        let mut s = State::new(Transport::stalled(), state::bridge().1).started();
+        let mut actions = s.transport.capture_actions();
+        let menu = |s: &State| {
+            let menu = &s.desktop.menu;
+            (menu.shuffle, menu.repeat, menu.fixed)
+        };
+        s.player = Some(menu_player());
         assert!(!sync_order(&mut s), "nothing to tell of yet");
 
         let player = s.player.as_mut().unwrap();

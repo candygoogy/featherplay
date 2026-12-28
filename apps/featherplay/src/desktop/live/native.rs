@@ -60,6 +60,7 @@ fn media_state(now: Option<&NowPlaying>) -> MediaState {
 pub(super) type Bindings = std::rc::Rc<std::cell::RefCell<WindowControls>>;
 
 #[cfg(not(target_os = "linux"))]
+#[cfg_attr(test, derive(Default))]
 pub(super) struct Native {
     #[cfg(windows)]
     controls: Bindings,

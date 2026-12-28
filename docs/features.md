@@ -518,7 +518,9 @@ All off until you turn them on, except Match song volumes.
   On Linux, choose a corner under Settings > General > **Mini player opens at**
   where [window placement is supported](linux.md#known-limits).
   **Turn off the mini player** makes the tray icon open the main window.
-- Right-click the tray icon for the tray menu. Under Settings > General > **When I close the
+- Right-click the tray icon for the tray menu. If the song changes while the menu is
+  open, reopen it to rate the new song. This also applies when two copies play in a row.
+  Under Settings > General > **When I close the
   window**, choose **Ask**, **Close featherplay** or **Keep playing in the tray**. With
   **Ask**, the question changes with playback. Choose **Keep playing in the tray** while
   listening, or **Hide in tray** when nothing is playing, to leave featherplay running.
