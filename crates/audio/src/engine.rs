@@ -18,6 +18,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+use featherplay_core::failure::Failure;
 use featherplay_core::sync::LockExt;
 
 #[cfg(test)]
@@ -95,11 +96,11 @@ pub(crate) enum Msg {
     SeekDone {
         voice: u64,
         seq: u64,
-        error: Option<String>,
+        error: Option<Failure>,
     },
     VoiceError {
         voice: u64,
-        msg: String,
+        msg: Failure,
     },
     /// From a voice's download (`download::OnRefused`): the server refused its request
     /// from `at_byte`, so the voice's bytes end there. Told as it happens, before the

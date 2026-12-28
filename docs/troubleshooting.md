@@ -16,7 +16,11 @@ For 0.11.1, see [Troubleshooting for that version](https://github.com/candygoogy
 
 ## Playback stopped working
 
-Update featherplay first. If the latest version fails too,
+If the connection drops, featherplay retries the download. If it still can't reach
+YouTube, check your connection and press **Play**. If YouTube is limiting requests,
+wait a little first. The song and queue stay in place, even if you were seeking.
+
+If playback still fails, update featherplay. If the latest version fails too,
 [open an issue](https://github.com/candygoogy/featherplay/issues) with the text from
 **Settings > About > Copy diagnostics**.
 

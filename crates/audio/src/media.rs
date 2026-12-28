@@ -5,6 +5,7 @@ use std::io::{self, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use featherplay_core::failure::Failure;
 use featherplay_core::sync::LockExt;
 use tokio::runtime::Handle;
 
@@ -76,13 +77,11 @@ impl Media {
         heads: &HeadCache,
         error: ErrorSlot,
         on_refused: Option<OnRefused>,
-    ) -> Result<Opened, String> {
+    ) -> Result<Opened, Failure> {
         if let Some(path) = file_url_path(&src.url) {
-            let f = File::open(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-            let len = f
-                .metadata()
-                .map_err(|e| format!("{}: {e}", path.display()))?
-                .len();
+            let file_error = |e| Failure::other(format!("{}: {e}", path.display()));
+            let f = File::open(&path).map_err(file_error)?;
+            let len = f.metadata().map_err(file_error)?.len();
             return Ok(Opened {
                 media: Media::new(Inner::File(f, path), error, len),
                 len,
@@ -91,12 +90,13 @@ impl Media {
             });
         }
         if !(src.url.starts_with("https://") || src.url.starts_with("http://")) {
-            return Err(format!(
+            return Err(Failure::other(format!(
                 "unsupported URL scheme: {}",
                 src.url.split(':').next().unwrap_or_default()
-            ));
+            )));
         }
-        std::fs::create_dir_all(tmp_dir).map_err(|e| format!("{}: {e}", tmp_dir.display()))?;
+        std::fs::create_dir_all(tmp_dir)
+            .map_err(|e| Failure::other(format!("{}: {e}", tmp_dir.display())))?;
         let (first, len, at_hand) = match heads.take(&src.url) {
             Some(Start::Now(t)) => from_head(t),
             Some(Start::Coming(c)) => head_or_own(c, client, src).await?,
@@ -112,7 +112,7 @@ impl Media {
             error.clone(),
             on_refused,
         )
-        .map_err(|e| format!("temp file in {}: {e}", tmp_dir.display()))?;
+        .map_err(|e| Failure::other(format!("temp file in {}: {e}", tmp_dir.display())))?;
         let cancel = dl.canceller();
         Ok(Opened {
             media: Media::new(Inner::Http(dl), error, len),
@@ -161,7 +161,7 @@ impl Media {
     fn record(&self, what: &str, e: &io::Error) {
         self.error
             .lock_or_recover()
-            .get_or_insert_with(|| format!("stream {what} failed: {e}"));
+            .get_or_insert_with(|| Failure::other(format!("stream {what} failed: {e}")));
     }
 }
 
@@ -224,7 +224,7 @@ fn from_head(t: Taken) -> Begin {
 }
 
 /// The stream's first chunk, asked for with a request of its own.
-async fn own(client: &reqwest::Client, src: &StreamSource) -> Result<Begin, String> {
+async fn own(client: &reqwest::Client, src: &StreamSource) -> Result<Begin, Failure> {
     let (r, len) = crate::http::open(client, &src.url, src.content_length).await?;
     Ok((First::Response(r), len, false))
 }
@@ -236,7 +236,7 @@ async fn head_or_own(
     mut head: Coming,
     client: &reqwest::Client,
     src: &StreamSource,
-) -> Result<Begin, String> {
+) -> Result<Begin, Failure> {
     match tokio::time::timeout(HEAD_WAIT, head.wait()).await {
         Ok(Some(t)) => return Ok(from_head(t)),
         Ok(None) => return own(client, src).await,

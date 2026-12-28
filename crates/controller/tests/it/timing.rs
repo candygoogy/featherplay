@@ -273,7 +273,7 @@ fn timing_click() {
             loop {
                 match events.recv_timeout(Duration::from_secs(20)) {
                     Ok(AudioEvent::Started) => break,
-                    Ok(AudioEvent::Error(e)) => return Err(e),
+                    Ok(AudioEvent::Error(e)) => return Err(e.detail),
                     Ok(_) => {}
                     Err(_) => return Err("no Started".into()),
                 }

@@ -604,9 +604,12 @@ impl Controller {
                     self.silences_found(&url, &silences);
                     return;
                 }
-                AudioEvent::Error(msg) => {
-                    log!("audio error: {msg}");
-                    Input::AudioFailed(msg)
+                AudioEvent::Error(failure) => {
+                    log!("audio error: {failure}");
+                    Input::AudioFailed {
+                        failure,
+                        position: self.audio.position(),
+                    }
                 }
             },
         };

@@ -105,9 +105,11 @@ impl Controller {
                     });
                 }
             },
-            Notice::Unavailable | Notice::CouldNotPlay | Notice::BotCheck { .. } => {
-                self.tell(said, None)
-            }
+            Notice::Unavailable
+            | Notice::CouldNotPlay
+            | Notice::BotCheck { .. }
+            | Notice::Network
+            | Notice::RateLimited => self.tell(said, None),
             // With Copy diagnostics, for a report: the cause is on the user's side, and
             // differs from one PC to the next.
             Notice::HelpersFailed(_) => (self.ui.events)(UiEvent::HelpersFailed(said.text())),

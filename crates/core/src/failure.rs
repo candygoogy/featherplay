@@ -1,5 +1,5 @@
 //! Why tracks fail to play, and what the window says when playback stops because of it.
-//! Pure: the controller classifies each failure, the player counts them, and `notice`
+//! Pure: the controller and engine classify failures, the player counts them, and `notice`
 //! picks the words.
 
 /// Why a track couldn't be made playable.
@@ -27,6 +27,22 @@ pub enum FailKind {
     /// few times: the song is likely fine, and so would the next ones fail, so the player
     /// stops on this one instead of skipping on.
     Network,
+    /// The stream server asked us to wait (HTTP 429). Trying other songs would
+    /// only send it more requests.
+    RateLimited,
+}
+
+impl FailKind {
+    /// What stops the whole queue at once. Stay here so Play retries this track.
+    pub fn immediate_stop(self) -> Option<StopCause> {
+        Some(match self {
+            Self::Setup(fault) => StopCause::Setup(fault),
+            Self::BotCheck { signed_in } => StopCause::BotCheck { signed_in },
+            Self::Network => StopCause::Network,
+            Self::RateLimited => StopCause::RateLimited,
+            Self::Unavailable | Self::Refused | Self::Broken | Self::Other => return None,
+        })
+    }
 }
 
 /// Why the helpers couldn't be downloaded, which picks the toast's words.
@@ -70,6 +86,19 @@ impl Failure {
             detail: detail.into(),
         }
     }
+
+    pub fn network(detail: impl Into<String>) -> Failure {
+        Failure {
+            kind: FailKind::Network,
+            detail: detail.into(),
+        }
+    }
+}
+
+impl std::fmt::Display for Failure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.detail)
+    }
 }
 
 /// Why playback stopped, from the failures in a row that stopped it.
@@ -79,6 +108,8 @@ pub enum StopCause {
     Unavailable,
     /// The resolver broke for at least one of them.
     Broken,
+    Network,
+    RateLimited,
     Other,
     /// The helpers couldn't be downloaded.
     Setup(HelperFault),
@@ -88,22 +119,16 @@ pub enum StopCause {
     },
 }
 
-/// The cause of a stop after the failures in `streak` (oldest first). One broken resolve
-/// is enough: the songs around it were likely caught by the same change. A failed helpers
-/// download decides over that: the songs before it may have failed for the same reason.
-/// The latest one says why.
+/// The latest failure shared by the whole queue decides. Otherwise one broken resolve
+/// is enough: the songs around it were likely caught by the same change.
 pub fn stop_cause(streak: &[FailKind]) -> StopCause {
-    let setup = streak.iter().rev().find_map(|k| match k {
-        FailKind::Setup(fault) => Some(*fault),
-        _ => None,
-    });
-    if let Some(fault) = setup {
-        StopCause::Setup(fault)
-    } else if let Some(signed_in) = streak.iter().rev().find_map(|k| match k {
-        FailKind::BotCheck { signed_in } => Some(*signed_in),
-        _ => None,
-    }) {
-        StopCause::BotCheck { signed_in }
+    if let Some(cause) = streak
+        .iter()
+        .rev()
+        .copied()
+        .find_map(FailKind::immediate_stop)
+    {
+        cause
     } else if streak.contains(&FailKind::Broken) {
         StopCause::Broken
     } else if !streak.is_empty()
@@ -127,6 +152,8 @@ pub enum Notice {
     /// The song is gone.
     Unavailable,
     CouldNotPlay,
+    Network,
+    RateLimited,
     /// The helpers couldn't be downloaded, and why. The next song played tries again.
     HelpersFailed(HelperFault),
     /// YouTube asked for a bot-check sign-in on this network/VPN. `signed_in`: an account
@@ -179,6 +206,8 @@ pub fn notice(cause: StopCause, helpers_tried: bool) -> Notice {
         StopCause::Broken => Notice::Updating,
         StopCause::Unavailable => Notice::Unavailable,
         StopCause::Other => Notice::CouldNotPlay,
+        StopCause::Network => Notice::Network,
+        StopCause::RateLimited => Notice::RateLimited,
         StopCause::Setup(fault) => Notice::HelpersFailed(fault),
         StopCause::BotCheck { signed_in } => Notice::BotCheck { signed_in },
     }
@@ -194,6 +223,10 @@ impl Notice {
             Notice::UpdateNeeded => crate::tr!("Songs can't play. featherplay may need an update."),
             Notice::Unavailable => crate::tr!("This song isn't available."),
             Notice::CouldNotPlay => crate::tr!("Couldn't play this song. Check your connection."),
+            Notice::Network => crate::tr!("Check your connection, then press Play to try again."),
+            Notice::RateLimited => {
+                crate::tr!("YouTube is limiting requests, so try Play in a bit.")
+            }
             Notice::HelpersFailed(HelperFault::Unreachable) => {
                 crate::tr!("Couldn't download helpers. Check VPN or proxy.")
             }

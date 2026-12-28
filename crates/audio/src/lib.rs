@@ -29,8 +29,8 @@
 //!   a seek reached a refused part; the sound stops once the ring (~1.5 s) runs dry, and no
 //!   `Ended` follows. The playhead then (a refused seek's position) is where a new stream
 //!   goes on from.
-//! - `Error(msg)` when the stream can't be opened, decoded or downloaded for any other
-//!   reason; no `Ended` follows.
+//! - `Error(failure)` when the stream can't be opened, decoded or downloaded for any other
+//!   reason. Its kind tells the player when to stay on this track. No `Ended` follows.
 //!
 //! At most one `Refused` or `Error` comes per load. A preloaded stream's refusal, at any
 //! byte, comes as `PreloadRefused` as it happens, and the preloaded voice is dropped.
@@ -52,6 +52,8 @@
 )]
 
 use std::time::Duration;
+
+use featherplay_core::failure::Failure;
 
 mod decoder;
 mod devices;
@@ -145,7 +147,7 @@ pub enum AudioEvent {
     /// `NoDevice`; the next play tries to open one again.
     OutputFailed(String),
     /// The current track's stream failed for a reason other than a refusal (`Refused`).
-    Error(String),
+    Error(Failure),
     /// The current track's stream URL was refused (HTTP 403) on a request from `at_byte`
     /// while the bytes before it still play: the sound goes on to there, and `Refused`
     /// follows. Once per load, as the download stops, so the app can resolve the track

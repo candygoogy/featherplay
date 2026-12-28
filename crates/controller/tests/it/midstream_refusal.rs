@@ -98,37 +98,37 @@ struct HttpReq {
     status: u16,
 }
 
-/// Gate that holds a refusal response on `c=VISIONOS` requests at `>= REFUSE_AT` until
-/// released, so a test can arrange deterministic ahead-fetches before triggering the 403.
+/// Hold later ranges so a test can arrange a seek or an ahead-fetch before the reply.
 struct Gate {
-    open: Mutex<bool>,
+    status: Mutex<Option<u16>>,
     cv: Condvar,
 }
 
 impl Gate {
     fn new(open: bool) -> Self {
         Self {
-            open: Mutex::new(open),
+            status: Mutex::new(open.then_some(403)),
             cv: Condvar::new(),
         }
     }
 
     fn release(&self) {
-        *self.open.lock().unwrap() = true;
+        self.answer(403);
+    }
+
+    fn answer(&self, status: u16) {
+        *self.status.lock().unwrap() = Some(status);
         self.cv.notify_all();
     }
 
-    fn wait(&self) {
-        let mut open = self.open.lock().unwrap();
-        let deadline = Instant::now() + TIMEOUT;
-        while !*open {
-            let left = deadline.saturating_duration_since(Instant::now());
-            if left.is_zero() {
-                break;
-            }
-            let (guard, _) = self.cv.wait_timeout(open, left).unwrap();
-            open = guard;
-        }
+    fn wait(&self) -> u16 {
+        let (status, _) = self
+            .cv
+            .wait_timeout_while(self.status.lock().unwrap(), TIMEOUT, |status| {
+                status.is_none()
+            })
+            .unwrap();
+        status.expect("test did not release a pending range")
     }
 }
 
@@ -249,22 +249,26 @@ fn serve_conn(
     let (a, mut b) = range.unwrap_or((0, data.len() as u64 - 1));
 
     if refuses && a >= REFUSE_AT {
-        gate.wait();
-        requests.lock().unwrap().push(HttpReq {
-            path,
-            range_start: a,
-            range_end: b,
-            status: 403,
-        });
-        let _ = conn
-            .write_all(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-        return;
+        let status = gate.wait();
+        if status != 206 {
+            requests.lock().unwrap().push(HttpReq {
+                path,
+                range_start: a,
+                range_end: b,
+                status,
+            });
+            let _ = write!(
+                conn,
+                "HTTP/1.1 {status} Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+            );
+            return;
+        }
     }
 
     // For refused VISIONOS URLs, serve only up to byte REFUSE_AT - 1 (the 256 KiB head)
     // even when the caller asked for a 1 MiB first chunk, so the next range request starts
     // at REFUSE_AT.
-    if refuses && b >= REFUSE_AT {
+    if refuses && a < REFUSE_AT && b >= REFUSE_AT {
         b = REFUSE_AT - 1;
     }
 
@@ -453,6 +457,7 @@ pub(crate) struct Harness {
     pub(crate) actions: mpsc::UnboundedSender<Action>,
     _commands: mpsc::UnboundedSender<featherplay_integrations::UiCommand>,
     states: Arc<Mutex<Vec<(Instant, PlayerState)>>>,
+    stops: Arc<Mutex<Vec<&'static str>>>,
     pub(crate) asides: Arc<Mutex<Vec<Option<Aside>>>>,
     thread: Option<std::thread::JoinHandle<()>>,
     _home: crate::TestHome,
@@ -472,6 +477,8 @@ impl Harness {
         let states: Arc<Mutex<Vec<(Instant, PlayerState)>>> = Arc::default();
         let asides: Arc<Mutex<Vec<Option<Aside>>>> = Arc::default();
         let (seen, heard) = (states.clone(), asides.clone());
+        let stops = Arc::new(Mutex::new(Vec::new()));
+        let notices = stops.clone();
         let rt = tokio::runtime::Handle::current();
         let ui = UiLink {
             actions: actions_rx,
@@ -481,6 +488,7 @@ impl Harness {
             events: Box::new(move |ev| match ev {
                 UiEvent::Player(state) => seen.lock().unwrap().push((Instant::now(), *state)),
                 UiEvent::Aside(aside) => heard.lock().unwrap().push(aside.map(|a| *a)),
+                UiEvent::Stopped { text, .. } => notices.lock().unwrap().push(text),
                 _ => {}
             }),
         };
@@ -496,6 +504,7 @@ impl Harness {
             actions,
             _commands: commands,
             states,
+            stops,
             asides,
             thread: Some(thread),
             _home: home,
@@ -533,6 +542,67 @@ pub(crate) async fn wait_until(what: &str, mut cond: impl FnMut() -> bool) {
         tokio::time::sleep(Duration::from_millis(15)).await;
     }
     panic!("timed out waiting for: {what}");
+}
+
+/// A rate limit affects the connection, not just this song. A seek into the missing
+/// part must survive the stop and the next Play.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_rate_limit_during_a_seek_keeps_the_song_and_target() {
+    let data = padded_frag_m4a();
+    let len = data.len() as u64;
+    let server = StreamServer::start(data, false, Some("a"));
+    let resolver = Arc::new(FakeResolver::new(server.base.clone(), len));
+    let h = Harness::start("rate-limited", resolver.clone()).await;
+    h.actions
+        .send(Action::Play {
+            tracks: vec![track("a"), track("b")],
+            start: 0,
+            radio: false,
+        })
+        .unwrap();
+    let target = Duration::from_secs(7);
+    tokio::time::timeout(Duration::from_secs(5), async {
+        wait_until("first sound", || {
+            h.latest_state().is_some_and(|s| s.audible)
+        })
+        .await;
+        h.actions.send(Action::SeekTo(target)).unwrap();
+        wait_until("seek sent", || {
+            h.latest_state().is_some_and(|s| s.position == target)
+        })
+        .await;
+        server.gate.answer(429);
+        wait_until("rate limit reached the player", || {
+            h.latest_state()
+                .is_some_and(|s| !s.playing || s.current.is_some_and(|t| t.id.0 != "a"))
+        })
+        .await;
+        let stopped = h.latest_state().unwrap();
+        assert_eq!(stopped.current.unwrap().id.0, "a", "skipped on HTTP 429");
+        assert_eq!(stopped.upcoming[0].id.0, "b");
+        assert!(!stopped.loading);
+        assert_eq!(stopped.position, target);
+        assert!(resolver.refusals().is_empty());
+        assert_eq!(
+            server.requests().iter().filter(|r| r.status == 429).count(),
+            1
+        );
+        let messages = h.stops.lock().unwrap().clone();
+        assert_eq!(messages.len(), 1);
+        assert!(messages[0].contains("Play"), "{messages:?}");
+        server.gate.answer(206);
+        h.actions.send(Action::Toggle).unwrap();
+        wait_until("Play after the rate limit", || {
+            h.latest_state().is_some_and(|s| s.audible)
+        })
+        .await;
+        let resumed = h.latest_state().unwrap();
+        assert_eq!(resumed.current.unwrap().id.0, "a");
+        assert!(resumed.position.abs_diff(target) < Duration::from_millis(500));
+    })
+    .await
+    .expect("the rate-limited stream did not stop and recover");
+    h.quit().await;
 }
 
 /// Finds a reload cycle (`!audible` while loading, followed by `audible`) for `track_id`

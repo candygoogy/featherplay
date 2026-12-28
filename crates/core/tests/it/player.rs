@@ -783,7 +783,8 @@ fn setup_and_network_failures_stop_and_retry_the_same_song() {
     let blocked = HelperFault::Blocked;
     for (kind, cause) in [
         (FailKind::Setup(blocked), StopCause::Setup(blocked)),
-        (FailKind::Network, StopCause::Other),
+        (FailKind::Network, StopCause::Network),
+        (FailKind::RateLimited, StopCause::RateLimited),
     ] {
         let mut p = Player::new(prefs(true, true));
         run(&mut p, play(tracks(&["a", "b", "c"])));
@@ -2170,7 +2171,13 @@ fn stream_expired_pauses_before_re_resolving_and_toggle_while_resolving_pauses()
 #[test]
 fn stop_emits_pause_when_playback_fails_while_loaded() {
     let mut p = playing(&["a"]);
-    let fx = run(&mut p, Input::AudioFailed("decode error".into()));
+    let fx = run(
+        &mut p,
+        Input::AudioFailed {
+            failure: Failure::other("decode error"),
+            position: Duration::ZERO,
+        },
+    );
     assert!(matches!(p.status(), Status::Stopped(_)));
     assert_eq!(stop_of(&fx).map(|s| s.cause), Some(StopCause::Other));
     let pause_at = fx.iter().position(|e| matches!(e, Effect::Pause));

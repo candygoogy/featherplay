@@ -4,6 +4,7 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use featherplay_core::failure::{FailKind, Failure};
 use reqwest::StatusCode;
 use reqwest::header::{CONTENT_RANGE, RANGE};
 
@@ -64,7 +65,7 @@ pub(crate) async fn connect(client: &reqwest::Client, url: &str) -> Result<(), S
 
 /// The first failure that ended the download, shared with the reader so the engine can
 /// report it instead of a generic I/O error.
-pub(crate) type ErrorSlot = Arc<Mutex<Option<String>>>;
+pub(crate) type ErrorSlot = Arc<Mutex<Option<Failure>>>;
 
 /// The first chunk of `url` and the stream's total length (`fallback` when the server
 /// doesn't say).
@@ -72,14 +73,14 @@ pub(crate) async fn open(
     client: &reqwest::Client,
     url: &str,
     fallback: Option<u64>,
-) -> Result<(reqwest::Response, u64), String> {
+) -> Result<(reqwest::Response, u64), Failure> {
     let first = first_range(client, url).await?;
     let len = match first.status() {
         StatusCode::PARTIAL_CONTENT => total_from_content_range(&first),
         _ => first.content_length(),
     }
     .or(fallback)
-    .ok_or("stream has no known length")?;
+    .ok_or_else(|| Failure::other("stream has no known length"))?;
     Ok((first, len))
 }
 
@@ -99,7 +100,7 @@ const UNGATED_CLIENTS: [&str; 2] = ["c=WEB_EMBEDDED_PLAYER", "c=VISIONOS"];
 
 /// The first chunk of a stream. A 403 is tried again a few times (see `GATE_RETRIES`)
 /// before it counts as an expired URL, except on a URL without an ad gate.
-async fn first_range(client: &reqwest::Client, url: &str) -> Result<reqwest::Response, String> {
+async fn first_range(client: &reqwest::Client, url: &str) -> Result<reqwest::Response, Failure> {
     let gated = !url
         .split_once('?')
         .is_some_and(|(_, q)| q.split('&').any(|p| UNGATED_CLIENTS.contains(&p)));
@@ -107,7 +108,7 @@ async fn first_range(client: &reqwest::Client, url: &str) -> Result<reqwest::Res
     let mut tries = retries.iter();
     loop {
         match get_range(client, url, 0, CHUNK).await {
-            Err(e) if e.starts_with("HTTP 403") => match tries.next() {
+            Err(e) if refused_at(&e.detail).is_some() => match tries.next() {
                 Some(d) => tokio::time::sleep(*d).await,
                 None => return Err(e),
             },
@@ -122,7 +123,7 @@ pub(crate) async fn get_range(
     url: &str,
     start: u64,
     end: u64,
-) -> Result<reqwest::Response, String> {
+) -> Result<reqwest::Response, Failure> {
     let mut attempt = 0;
     loop {
         let res = client
@@ -135,7 +136,10 @@ pub(crate) async fn get_range(
             Ok(r) if r.status().is_client_error() => return Err(status_error(r.status(), start)),
             Ok(r) => status_error(r.status(), start),
             // Without the URL, which holds the user's address and goes to the log with this.
-            Err(e) => format!("request at byte {start} failed: {}", e.without_url()),
+            Err(e) => Failure::network(format!(
+                "request at byte {start} failed: {}",
+                e.without_url()
+            )),
         };
         let Some(delay) = RETRY_DELAYS.get(attempt) else {
             return Err(err);
@@ -146,8 +150,19 @@ pub(crate) async fn get_range(
 }
 
 /// What `get_range` says of a request from byte `start` the server answered with `status`.
-fn status_error(status: StatusCode, start: u64) -> String {
-    format!("HTTP {} at byte {start}", status.as_u16())
+fn status_error(status: StatusCode, start: u64) -> Failure {
+    let kind = match status {
+        StatusCode::TOO_MANY_REQUESTS => FailKind::RateLimited,
+        StatusCode::REQUEST_TIMEOUT | StatusCode::PROXY_AUTHENTICATION_REQUIRED => {
+            FailKind::Network
+        }
+        _ if status.is_server_error() => FailKind::Network,
+        _ => FailKind::Other,
+    };
+    Failure {
+        kind,
+        detail: format!("HTTP {} at byte {start}", status.as_u16()),
+    }
 }
 
 /// The byte a request the stream's server refused (HTTP 403) started at, read back from
@@ -185,8 +200,12 @@ mod tests {
         let error = get_range(&reqwest::Client::new(), &url, 5, 9)
             .await
             .unwrap_err();
-        assert!(error.starts_with("request at byte 5 failed: "), "{error}");
-        assert!(!error.contains("videoplayback"), "{error}");
+        assert_eq!(error.kind, FailKind::Network);
+        assert!(
+            error.detail.starts_with("request at byte 5 failed: "),
+            "{error}"
+        );
+        assert!(!error.detail.contains("videoplayback"), "{error}");
     }
 
     /// A refusal's byte is read back from the error `get_range` gives for it; no other
@@ -195,11 +214,11 @@ mod tests {
     fn a_refusal_is_read_back_with_its_byte() {
         for start in [0, 262_144, u64::MAX] {
             let e = status_error(StatusCode::FORBIDDEN, start);
-            assert_eq!(refused_at(&e), Some(start), "{e}");
+            assert_eq!(refused_at(&e.detail), Some(start), "{e}");
         }
         for other in [
-            status_error(StatusCode::NOT_FOUND, 262_144),
-            status_error(StatusCode::SERVICE_UNAVAILABLE, 0),
+            status_error(StatusCode::NOT_FOUND, 262_144).detail,
+            status_error(StatusCode::SERVICE_UNAVAILABLE, 0).detail,
             "request at byte 0 failed: timed out".to_string(),
             "HTTP 403 at byte ".to_string(),
         ] {

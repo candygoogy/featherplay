@@ -4,6 +4,8 @@
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
+use featherplay_core::failure::Failure;
+
 use super::{Env, env, env_with_read_timeout, fixture, local, serve, src};
 use crate::decoder::Decoder;
 use crate::head;
@@ -225,7 +227,7 @@ fn a_refused_url_without_an_ad_gate_fails_at_once() {
         let url = format!("{}?{query}", server.url);
         let opened = env.rt.block_on(crate::http::open(&env.client, &url, None));
         let err = opened.expect_err("refused");
-        assert!(err.starts_with("HTTP 403"), "{query}: {err}");
+        assert!(err.detail.starts_with("HTTP 403"), "{query}: {err}");
         assert_eq!(
             server.log.refuse.load(Ordering::SeqCst),
             1,
@@ -246,7 +248,7 @@ pub(super) const SHORT_READ_TIMEOUT: Duration = Duration::from_secs(1);
 fn decode_with_short_timeout(
     url: String,
     limit: Duration,
-) -> Result<(f64, Option<String>), std::sync::mpsc::RecvTimeoutError> {
+) -> Result<(f64, Option<Failure>), std::sync::mpsc::RecvTimeoutError> {
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         let env = env_with_read_timeout(SHORT_READ_TIMEOUT);
@@ -273,8 +275,8 @@ fn repeated_empty_ranges_fail_after_the_normal_retry_budget() {
     let (mut media, _, error) = env.open(&server.url);
     assert!(media.read_exact(&mut [0]).is_err());
     assert_eq!(
-        error.lock().unwrap().as_deref(),
-        Some("empty stream response at byte 0")
+        *error.lock().unwrap(),
+        Some(Failure::network("empty stream response at byte 0"))
     );
     assert_eq!(server.log.starts.lock().unwrap().len(), attempts);
 }
@@ -405,7 +407,7 @@ fn a_panicking_decoder_fails_the_track() {
         let left = deadline.saturating_duration_since(Instant::now());
         match events.recv_timeout(left) {
             Ok(crate::AudioEvent::Error(e)) => {
-                assert!(e.contains("panicked"), "{e}");
+                assert!(e.detail.contains("panicked"), "{e}");
                 break;
             }
             Ok(_) => {}

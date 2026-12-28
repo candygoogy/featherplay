@@ -221,7 +221,7 @@ async fn fetch(
     mut claim: oneshot::Receiver<Claim>,
 ) -> Fetched {
     let r = get_range(client, url, 0, HEAD_BYTES).await.map_err(|e| {
-        if e.starts_with("HTTP 403") {
+        if crate::http::refused_at(&e.detail).is_some() {
             Miss::Refused
         } else {
             Miss::Other

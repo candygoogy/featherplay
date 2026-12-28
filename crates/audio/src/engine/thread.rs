@@ -8,6 +8,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use featherplay_core::failure::Failure;
 use featherplay_core::sync::LockExt;
 
 use super::{AudioRuntime, EventSink, FirstSound, Msg, Status};
@@ -518,12 +519,8 @@ impl Engine {
                 }
                 if let Some(e) = error {
                     // The voice didn't get there: it isn't attached where it is (a load
-                    // seek's would play the track from its start). After a refusal the
-                    // position stays the seek's, where the app loads the stream again.
-                    if crate::http::refused_at(&e).is_none() {
-                        self.settle(seq);
-                    }
-                    self.current_failed(e);
+                    // seek's would play the track from its start).
+                    self.current_failed(e, Some(seq));
                     return;
                 }
                 self.position_seq = seq;
@@ -547,12 +544,7 @@ impl Engine {
                     return;
                 }
                 if self.is_current(voice) {
-                    // After a refusal a seek's position stays (as in `SeekDone`): where the
-                    // app loads the stream again.
-                    if crate::http::refused_at(&msg).is_none() {
-                        self.status.lock_or_recover().pending = None;
-                    }
-                    self.current_failed(msg);
+                    self.current_failed(msg, None);
                 } else if self
                     .preloaded
                     .as_ref()
@@ -562,7 +554,7 @@ impl Engine {
                     // URL is told now, at any byte, so the app can resolve it again before
                     // that load (one served only so far would stop mid-song).
                     if let Some(p) = self.preloaded.take()
-                        && let Some(at_byte) = crate::http::refused_at(&msg)
+                        && let Some(at_byte) = crate::http::refused_at(&msg.detail)
                     {
                         self.emit(AudioEvent::PreloadRefused {
                             url: p.shared.url.clone(),
@@ -1133,19 +1125,29 @@ impl Engine {
     /// The current voice failed with `msg`: a refusal is told with its URL and byte, so the
     /// app can tell an expired URL from one served only so far; anything else as an error.
     /// Once per voice.
-    fn current_failed(&mut self, msg: String) {
+    fn current_failed(&mut self, msg: Failure, seek: Option<u64>) {
         let Some(v) = self.current.as_mut() else {
             return;
         };
         if std::mem::replace(&mut v.failure_told, true) {
             return;
         }
-        let event = match crate::http::refused_at(&msg) {
+        let event = match crate::http::refused_at(&msg.detail) {
             Some(at_byte) => AudioEvent::Refused {
                 url: v.shared.url.clone(),
                 at_byte,
             },
-            None => AudioEvent::Error(msg),
+            None => {
+                // Keep the seek target for a retry on Play, just as on a refusal.
+                if msg.kind.immediate_stop().is_none() {
+                    if let Some(seq) = seek {
+                        self.settle(seq);
+                    } else {
+                        self.status.lock_or_recover().pending = None;
+                    }
+                }
+                AudioEvent::Error(msg)
+            }
         };
         self.emit(event);
     }

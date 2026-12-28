@@ -273,6 +273,14 @@ msgstr ""
 msgid "Couldn't play this song. Check your connection."
 msgstr ""
 
+#: ../../crates/core/src/failure.rs:226
+msgid "Check your connection, then press Play to try again."
+msgstr ""
+
+#: ../../crates/core/src/failure.rs:228
+msgid "YouTube is limiting requests, so try Play in a bit."
+msgstr ""
+
 #: ../../crates/core/src/failure.rs:198
 msgid "Couldn't download helpers. Check VPN or proxy."
 msgstr ""

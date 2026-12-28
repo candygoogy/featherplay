@@ -493,7 +493,10 @@ fn a_song_that_only_ever_starts_does_not_loop() {
                         music_end: None,
                     });
                 }
-                fx = p.handle(Input::AudioFailed("broken".into()));
+                fx = p.handle(Input::AudioFailed {
+                    failure: Failure::other("broken"),
+                    position: Duration::ZERO,
+                });
             }
             assert_eq!(loads, want, "{repeat:?}, {heard} s heard");
         }

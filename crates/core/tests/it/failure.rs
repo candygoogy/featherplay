@@ -8,7 +8,17 @@ use HelperFault::{Blocked, Damaged, NoSpace, Unreachable};
 /// What a streak of failures stops as.
 #[test]
 fn the_streak_gives_the_stop_its_cause() {
-    let cases: [(&str, &[FailKind], StopCause); 12] = [
+    let cases: [(&str, &[FailKind], StopCause); 14] = [
+        (
+            "connection lost after a broken song",
+            &[Broken, FailKind::Network],
+            StopCause::Network,
+        ),
+        (
+            "rate limit",
+            &[Other, FailKind::RateLimited],
+            StopCause::RateLimited,
+        ),
         (
             "a broken resolver",
             &[Broken, Broken, Broken],
@@ -126,6 +136,8 @@ fn notices_are_plain_words_without_tool_names() {
         Notice::UpdateNeeded,
         Notice::Unavailable,
         Notice::CouldNotPlay,
+        Notice::Network,
+        Notice::RateLimited,
         Notice::HelpersFailed(Unreachable),
         Notice::HelpersFailed(Blocked),
         Notice::HelpersFailed(Damaged),

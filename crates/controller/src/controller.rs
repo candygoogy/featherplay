@@ -894,7 +894,10 @@ impl Controller {
             self.tick();
         } else if !matches!(
             first,
-            Input::AudioStarted | Input::AudioEnded | Input::AudioJoined | Input::AudioFailed(_)
+            Input::AudioStarted
+                | Input::AudioEnded
+                | Input::AudioJoined
+                | Input::AudioFailed { .. }
         ) {
             // On those, the engine may be in another song already, or in none.
             self.catch_up();

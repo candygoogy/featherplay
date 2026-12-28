@@ -41,7 +41,7 @@ fn queued_track_events_do_not_follow_a_replacement_load() {
         AudioEvent::Started,
         AudioEvent::Ended,
         AudioEvent::Joined,
-        AudioEvent::Error("old".into()),
+        AudioEvent::Error(featherplay_core::failure::Failure::other("old")),
     ] {
         assert!(!engine.accepts_event(first, &late), "{late:?}");
     }
@@ -551,7 +551,10 @@ fn engine_reports_a_stream_that_stays_stalled() {
     let limit = Duration::from_secs(20);
     loop {
         match events.recv_timeout(limit.saturating_sub(t.elapsed())) {
-            Ok(crate::AudioEvent::Error(_)) => break,
+            Ok(crate::AudioEvent::Error(e)) => {
+                assert_eq!(e.kind, featherplay_core::failure::FailKind::Network);
+                break;
+            }
             Ok(crate::AudioEvent::Ended) => panic!("half a file ended as if whole"),
             Ok(_) => {}
             Err(_) => panic!("no error within {limit:?}: the stalled stream hung"),

@@ -7,6 +7,7 @@ use std::sync::atomic::Ordering;
 use std::sync::mpsc::Sender;
 use std::time::Instant;
 
+use featherplay_core::failure::Failure;
 use featherplay_core::sync::{CondvarExt, LockExt};
 use rodio::Sample;
 
@@ -71,7 +72,7 @@ pub(crate) fn spawn(
         shared.failed.store(true, Ordering::Relaxed);
         let _ = err_tx.send(Msg::VoiceError {
             voice: id,
-            msg: format!("decoder thread: {e}"),
+            msg: Failure::other(format!("decoder thread: {e}")),
         });
     }
     shared
@@ -95,7 +96,7 @@ impl Drop for PanicGuard<'_> {
         self.voice.failed.store(true, Ordering::Relaxed);
         let _ = self.tx.send(Msg::VoiceError {
             voice: self.voice.id,
-            msg: "decoder: the decoder thread panicked".into(),
+            msg: Failure::other("decoder: the decoder thread panicked"),
         });
     }
 }
@@ -106,7 +107,7 @@ fn decode(
     fetch: &Fetch,
     controls: &Controls,
     tx: &Sender<Msg>,
-) -> Result<(), String> {
+) -> Result<(), Failure> {
     #[cfg(test)]
     if src.url.ends_with("#panic") {
         panic!("a decoder panic, for tests");
@@ -152,11 +153,12 @@ fn decode(
         return Ok(());
     }
     let take_error = || error.lock_or_recover().take();
-    let mut dec = Decoder::open(media, len, &src.mime).map_err(|e| take_error().unwrap_or(e))?;
+    let mut dec = Decoder::open(media, len, &src.mime)
+        .map_err(|e| take_error().unwrap_or_else(|| Failure::other(e)))?;
     let (channels, rate) = (dec.channels(), dec.sample_rate());
     v.set_format(channels, rate);
     let Some(slots) = v.slots.get() else {
-        return Err("decoder: no ring".into());
+        return Err(Failure::other("decoder: no ring"));
     };
     let _ = v.stages.ready.set(Instant::now());
     #[cfg(not(target_os = "linux"))]
@@ -226,23 +228,22 @@ fn decode(
             // May block on the network for a cold seek; the ring keeps playing what it has
             // until the audio thread reaches the new position, then the source outputs
             // silence (starved) until the samples arrive.
-            let error =
-                match dec.try_seek(to) {
-                    Ok(()) => {
-                        let to_frame = (to.as_secs_f64() * rate.get() as f64).round() as u64;
-                        v.publish_seek(to_frame);
-                        at_end = false;
-                        // What's waiting is from before the seek.
-                        out.clear();
-                        sent = 0;
-                        skip = None;
-                        trimmer.seeked(to_frame);
-                        None
-                    }
-                    Err(e) => Some(take_error().unwrap_or_else(|| {
-                        format!("seek to {:.1} s failed: {e}", to.as_secs_f64())
-                    })),
-                };
+            let error = match dec.try_seek(to) {
+                Ok(()) => {
+                    let to_frame = (to.as_secs_f64() * rate.get() as f64).round() as u64;
+                    v.publish_seek(to_frame);
+                    at_end = false;
+                    // What's waiting is from before the seek.
+                    out.clear();
+                    sent = 0;
+                    skip = None;
+                    trimmer.seeked(to_frame);
+                    None
+                }
+                Err(e) => Some(take_error().unwrap_or_else(|| {
+                    Failure::other(format!("seek to {:.1} s failed: {e}", to.as_secs_f64()))
+                })),
+            };
             // A preload may have sent Ready already. Loading it at a saved position
             // discards that buffer, so now SeekDone is what lets the mixer start.
             // A later seek replaces that reply. Errors still go out immediately.

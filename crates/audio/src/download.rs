@@ -15,6 +15,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 
 use bytes::Bytes;
+use featherplay_core::failure::Failure;
 use featherplay_core::sync::{CondvarExt, LockExt};
 use featherplay_platform::files::{read_exact_at, write_all_at};
 use reqwest::StatusCode;
@@ -358,8 +359,8 @@ async fn run(
     error: ErrorSlot,
     on_refused: Option<OnRefused>,
 ) {
-    let fail = |e: String| {
-        let refused = refused_at(&e);
+    let fail = |e: Failure| {
+        let refused = refused_at(&e.detail);
         error.lock_or_recover().get_or_insert(e);
         shared.state.lock_or_recover().failed = true;
         shared.arrived.notify_all();
@@ -367,6 +368,7 @@ async fn run(
             tell(at_byte);
         }
     };
+    let write_failed = |e: io::Error| fail(Failure::other(format!("writing the temp file: {e}")));
     let len = shared.len;
     let mut cursor = 0u64;
     let (start, mut response) = match first {
@@ -377,7 +379,7 @@ async fn run(
     if let Some(b) = start {
         let n = (b.len() as u64).min(len);
         if let Err(e) = commit_bytes(&shared, &file, b.slice(..n as usize), &mut cursor).await {
-            return fail(format!("writing the temp file: {e}"));
+            return write_failed(e);
         }
     }
     let mut failures = 0;
@@ -415,7 +417,7 @@ async fn run(
             },
         };
         if resp.status() == StatusCode::OK && start > 0 {
-            return fail("server ignored the Range header".into());
+            return fail(Failure::other("server ignored the Range header"));
         }
         loop {
             let piece = tokio::select! {
@@ -432,13 +434,13 @@ async fn run(
                     };
                     if wants_buf {
                         if let Err(e) = flush_buf(&shared, &file, &mut buf, &mut cursor).await {
-                            return fail(format!("writing the temp file: {e}"));
+                            return write_failed(e);
                         }
                         continue;
                     }
                     if jump {
                         if let Err(e) = flush_buf(&shared, &file, &mut buf, &mut cursor).await {
-                            return fail(format!("writing the temp file: {e}"));
+                            return write_failed(e);
                         }
                         break;
                     }
@@ -455,7 +457,7 @@ async fn run(
                     if take == 0 {
                         if buffered_end >= len {
                             if let Err(e) = flush_buf(&shared, &file, &mut buf, &mut cursor).await {
-                                return fail(format!("writing the temp file: {e}"));
+                                return write_failed(e);
                             }
                             break;
                         }
@@ -473,7 +475,7 @@ async fn run(
                         if let Err(e) =
                             commit_bytes(&shared, &file, b.slice(..take), &mut cursor).await
                         {
-                            return fail(format!("writing the temp file: {e}"));
+                            return write_failed(e);
                         }
                     } else {
                         if buf.capacity() < WRITE_COALESCE {
@@ -483,7 +485,7 @@ async fn run(
                         if should_flush
                             && let Err(e) = flush_buf(&shared, &file, &mut buf, &mut cursor).await
                         {
-                            return fail(format!("writing the temp file: {e}"));
+                            return write_failed(e);
                         }
                     }
                     failures = 0;
@@ -493,7 +495,7 @@ async fn run(
                 }
                 Ok(None) if handed_over || cursor > start || !buf.is_empty() => {
                     if let Err(e) = flush_buf(&shared, &file, &mut buf, &mut cursor).await {
-                        return fail(format!("writing the temp file: {e}"));
+                        return write_failed(e);
                     }
                     break;
                 }
@@ -501,16 +503,16 @@ async fn run(
                     // A clean EOF with no bytes would otherwise keep requesting
                     // the very same range forever, without even a retry delay.
                     if let Err(we) = flush_buf(&shared, &file, &mut buf, &mut cursor).await {
-                        return fail(format!("writing the temp file: {we}"));
+                        return write_failed(we);
                     }
                     // The body broke off: go on from the current position.
                     let Some(delay) = RETRY_DELAYS.get(failures) else {
-                        return fail(match empty_or_error {
+                        return fail(Failure::network(match empty_or_error {
                             Err(e) => {
                                 format!("stream read failed at byte {cursor}: {}", e.without_url())
                             }
                             _ => format!("empty stream response at byte {cursor}"),
-                        });
+                        }));
                     };
                     tokio::time::sleep(*delay).await;
                     failures += 1;
@@ -653,10 +655,11 @@ mod tests {
         assert!(dl.read_at(0, &mut [0; 8]).is_err());
         let error = error.lock_or_recover().clone().expect("a reason");
         assert!(
-            error.starts_with("stream read failed at byte 0: "),
+            error.detail.starts_with("stream read failed at byte 0: "),
             "{error}"
         );
-        assert!(!error.contains("videoplayback"), "{error}");
+        assert_eq!(error.kind, featherplay_core::failure::FailKind::Network);
+        assert!(!error.detail.contains("videoplayback"), "{error}");
     }
 
     #[test]

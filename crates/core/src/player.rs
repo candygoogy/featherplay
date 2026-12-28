@@ -113,8 +113,11 @@ pub enum Input {
     /// again: it goes as with `StreamsDropped`, but the next track isn't resolved again
     /// now, only when it's reached, so a URL refused every time can't loop.
     StreamRefusedAgain(TrackId),
-    /// The current stream can't be opened, decoded or downloaded. Counts as a failure.
-    AudioFailed(String),
+    /// The current stream failed. Keep the final playhead for a retry on this track.
+    AudioFailed {
+        failure: Failure,
+        position: Duration,
+    },
     DeviceLost,
     AuthExpired,
     /// Signed in again: the next `AuthExpired` prompts again.
@@ -702,9 +705,10 @@ impl Player {
             Input::StreamExpired => self.stream_expired(&mut out),
             Input::StreamsDropped(ids) => self.streams_dropped(&ids, true, &mut out),
             Input::StreamRefusedAgain(id) => self.streams_dropped(&[id], false, &mut out),
-            Input::AudioFailed(msg) => {
+            Input::AudioFailed { failure, position } => {
                 if matches!(self.phase, Phase::Loaded { .. }) {
-                    self.fail(Failure::other(msg), &mut out);
+                    self.follow_position(position);
+                    self.fail(failure, &mut out);
                 }
             }
             Input::DeviceLost => self.device_lost(&mut out),
@@ -973,7 +977,7 @@ impl Player {
             | Input::StreamExpired
             | Input::StreamsDropped(_)
             | Input::StreamRefusedAgain(_)
-            | Input::AudioFailed(_)
+            | Input::AudioFailed { .. }
             | Input::DeviceLost
             | Input::AuthExpired
             | Input::SignedIn
@@ -1355,6 +1359,24 @@ impl Player {
         }
     }
 
+    /// Follow the sound once it started (at once through a crossfade). Before
+    /// that, a load's seek may still be pending or have failed at zero. Keep the
+    /// requested start in that case, including on the last report before a retry.
+    fn follow_position(&mut self, position: Duration) {
+        if matches!(
+            self.phase,
+            Phase::Loaded { started: true, .. }
+                | Phase::Loaded {
+                    crossfaded: true,
+                    ..
+                }
+        ) && self.position != position
+        {
+            self.position = position;
+            self.unsaved = true;
+        }
+    }
+
     fn tick(
         &mut self,
         position: Duration,
@@ -1370,22 +1392,7 @@ impl Player {
             .unwrap_or_default()
             .min(MAX_TICK_DELTA);
         self.music_end = music_end;
-        // Once its sound started, or through a crossfade (from 0, heard at once): before
-        // that, the engine's voice may be at 0 still (a load seek not done yet, or one that
-        // failed), and `position` is where it goes, where a stream refused meanwhile is
-        // loaded again.
-        let follows = matches!(
-            self.phase,
-            Phase::Loaded { started: true, .. }
-                | Phase::Loaded {
-                    crossfaded: true,
-                    ..
-                }
-        );
-        if follows && self.position != position {
-            self.position = position;
-            self.unsaved = true;
-        }
+        self.follow_position(position);
         if self.scrobble_start_pending {
             // The track started before the first tick: start counting from now.
             self.scrobble_start_pending = false;
@@ -1887,10 +1894,7 @@ impl Player {
         self.failed = self.queue.current_id();
         self.phase = Phase::Empty;
         self.stream = None;
-        if matches!(
-            failure.kind,
-            FailKind::Setup(_) | FailKind::BotCheck { .. } | FailKind::Network
-        ) {
+        if failure.kind.immediate_stop().is_some() {
             // The next songs would fail the same way: stay on this one, so Play tries again.
             self.stop(failure.detail, out);
             return;
