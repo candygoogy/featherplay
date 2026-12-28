@@ -13,12 +13,16 @@ use crate::ui::parts::opening::{Follow, Opening};
 use crate::ui::parts::slide::{Kind, Range, Shown, Slid, Slide, slide};
 use crate::ui::parts::{Inks, Say};
 
-/// Width and height. Its foot is the button.
-pub(super) const SIZE: (f32, f32) = (36., 178.);
 const BUTTON: &str = "mini-volume";
 const SLIDER: &str = "mini-level";
 /// The buttons that it lies over while it is open.
-const UNDER: [&str; 4] = ["mini-dislike", "mini-close", "mini-pin", "mini-open"];
+const UNDER: [&str; 5] = [
+    "mini-size",
+    "mini-dislike",
+    "mini-close",
+    "mini-pin",
+    "mini-open",
+];
 /// A pointer that rests on the button opens it.
 const OPENS: f64 = 0.25;
 /// It stays this long after the pointer has left,
@@ -219,14 +223,15 @@ impl Frame {
         followers: &Followers<At>,
         at: &At,
     ) -> El {
+        let size = (36., self.layout.volume);
         let (level, off) = self.volume;
         let percent = format!("{} %", (level * 100.).round());
-        let mut all = el().size(SIZE.0, SIZE.1);
-        let from = [0., SIZE.1 - SIZE.0, SIZE.0, SIZE.0];
+        let mut all = el().size(size.0, size.1);
+        let from = [0., size.1 - size.0, size.0, size.0];
         let follow = Follow::new(followers, *at, |at: &At| at.volume);
         if v.shown() {
             let ground = look.low().paint(el().fill(look.float).hit());
-            all = all.child(follow.sheet(from, SIZE, SIZE.0 * 0.5, ground, el()));
+            all = all.child(follow.sheet(from, size, size.0 * 0.5, ground, el()));
         }
         let name = super::view::tr(if off { "Unmute" } else { "Mute" });
         let speaker = |size: f32, ink| {
@@ -260,7 +265,7 @@ impl Frame {
             .help("")
             .description(format!("{}, {percent}", super::view::tr("Volume")))
             .expanded(v.open)
-            .absolute(0., SIZE.1 - SIZE.0)
+            .absolute(0., size.1 - size.0)
             .on_hover_change(hover::<T>(0))
             .on_key(key::<T>)
             .on_press(|m: &mut T, tx: &mut Tx| {
@@ -279,8 +284,8 @@ impl Frame {
         }
         // The slider's own box is wider than the capsule.
         let wide = Kind::Level.height();
-        let long = SIZE.1 - SIZE.0;
-        let side = (wide - SIZE.0) * 0.5;
+        let long = size.1 - size.0;
+        let side = (wide - size.0) * 0.5;
         let cover = |drawn: El| {
             // The knob rises with the top edge, and shows once there is room.
             let ink = followers.live(at, |at: &At| {
@@ -290,13 +295,13 @@ impl Frame {
             let drawn = el().absolute(-side, 0.).size(wide, long).child(drawn);
             let sheet = follow.sheet(
                 from,
-                SIZE,
-                SIZE.0 * 0.5,
+                size,
+                size.0 * 0.5,
                 el(),
                 el().live_opacity(&ink).child(drawn),
             );
             el().absolute(side, 0.)
-                .size(SIZE.0, SIZE.1)
+                .size(size.0, size.1)
                 .inert()
                 .child(sheet)
         };

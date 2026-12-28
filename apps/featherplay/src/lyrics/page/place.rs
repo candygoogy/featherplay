@@ -70,7 +70,11 @@ impl Place {
     pub(crate) fn said(&self) -> [f32; 2] {
         let [first, last] = self.ends;
         let foot = if self.row {
-            self.h - FOOT - self.fades()[1]
+            // Leave room for all five loading bars or the retry message
+            // in the smaller mini player too.
+            (self.h - FOOT - self.fades()[1])
+                .max(first + 108.)
+                .min(self.h)
         } else {
             last
         };

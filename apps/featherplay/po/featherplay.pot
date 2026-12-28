@@ -4893,6 +4893,14 @@ msgstr ""
 msgid "The mini player is unavailable on this desktop."
 msgstr ""
 
+#: src/mini/view.rs:238
+msgid "Make smaller"
+msgstr ""
+
+#: src/mini/view.rs:240
+msgid "Make larger"
+msgstr ""
+
 #: src/mini/view.rs:232
 msgid "Keep on top"
 msgstr ""

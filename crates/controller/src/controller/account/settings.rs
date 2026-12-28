@@ -77,6 +77,7 @@ pub enum Change {
     DesktopLyrics(DesktopLyrics),
     /// The mini player opens expanded to its synced-lyrics view.
     MiniLyrics(bool),
+    MiniLarge(bool),
     /// Where the mini player opens: where it was carried to, or by the clock.
     MiniPlace(Option<MiniPlace>),
     /// Where the mini player opens. A place that it was put to is forgotten.
@@ -235,6 +236,7 @@ impl Change {
             Change::LyricsRomanization(v) => s.lyrics_romanization = v,
             Change::DesktopLyrics(v) => s.desktop_lyrics = v,
             Change::MiniLyrics(v) => s.mini_lyrics = v,
+            Change::MiniLarge(v) => s.mini_large = v,
             Change::MiniPlace(v) => s.mini_place = v,
             Change::MiniCorner(v) => {
                 s.mini_corner = v;

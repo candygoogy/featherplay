@@ -98,6 +98,7 @@ fn settings_defaults_when_missing() {
             lyrics_romanization: false,
             desktop_lyrics: DesktopLyrics::default(),
             mini_lyrics: false,
+            mini_large: false,
             mini_place: None,
             mini_corner: MiniCorner::Tray,
             library_list_view: false,
@@ -230,6 +231,7 @@ fn every_setting_changed() -> Settings {
             hinted: true,
         },
         mini_lyrics: true,
+        mini_large: true,
         mini_place: Some(MiniPlace {
             top: true,
             left: false,

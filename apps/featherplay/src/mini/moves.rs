@@ -9,7 +9,7 @@ use rune::{Live, LiveText, Tx, WakeKey};
 use super::cover::{Picture, Sleeves};
 use super::seek;
 use super::volume::Volume;
-use super::{DECK, Frame, WIDTH, WORDS};
+use super::{Frame, Layout};
 use crate::controls::Way;
 use crate::controls::order::{Drawn, Order};
 use crate::lyrics::MiniLines;
@@ -206,6 +206,7 @@ impl Moves {
         }
         self.name.step(now);
         let from = if moves { frame.side } else { 0. };
+        self.sleeves.side = frame.layout.cover;
         let shown = self.sleeves.show(picture, from, tx);
         self.sleeves.step(now) || shown
     }
@@ -228,7 +229,7 @@ impl Moves {
             Some(speed) => {
                 // Without an end there is no line, only the seconds.
                 let pixels = if end > 0. {
-                    seek::WIDE * tx.scale()
+                    frame.line().1 * tx.scale()
                 } else {
                     0.
                 };
@@ -291,7 +292,7 @@ impl Moves {
         };
         let stage = Stage {
             inks: &inks,
-            place: place(),
+            place: place(frame.layout),
             drive: Motion::default(),
             open: None,
             over: None,
@@ -339,7 +340,8 @@ impl Moves {
         dirty |= self.song(frame, picture, jump, tx);
         dirty |= self.volume.poll(frame, jump, frame.reduced, tx);
         let tools = (self.inside || self.within || self.touched) && !self.volume.open();
-        self.tools.step(tools, speed::TOUCH, (&*tx).into(), true);
+        self.tools
+            .step(tools, speed::TOUCH, (&*tx).into(), !frame.reduced);
         let plays = frame.playing && frame.track.is_some();
         self.play
             .step(plays, speed::MARK, (&*tx).into(), !jump && !frame.reduced);
@@ -369,31 +371,23 @@ impl Moves {
     }
 }
 
-/// How high all of it is, with this much of the room for the words.
-pub(super) fn tall(room: f32) -> f32 {
-    DECK + WORDS * room
-}
-
 /// Where the words lie, in the box that is theirs.
-pub(super) fn place() -> Place {
-    /// Free over the words. Right under it they fade, between two rows.
-    const TOP: f32 = 18.;
-    /// The middle of the row that is sung, and half of its height.
-    const SUNG: [f32; 2] = [68., 11.];
-    let h = WORDS - TOP;
+pub(super) fn place(layout: Layout) -> Place {
+    let top = layout.art[0];
+    let sung = 56. + 12. * layout.fraction;
+    let h = layout.words - top;
     Place {
-        window: [WIDTH, tall(1.)],
+        window: [layout.width, layout.deck + layout.words],
         x: 0.,
-        y: TOP,
-        w: WIDTH,
+        y: top,
+        w: layout.width,
         h,
-        pads: [18.; 2],
-        size: 19.,
-        hold: (SUNG[0] - TOP) / h,
+        pads: [top; 2],
+        size: 16. + layout.fraction * 3.,
+        hold: (sung - top) / h,
         row: true,
-        // The last line is sung there too.
-        ends: [22. - TOP, SUNG[0] + SUNG[1] - TOP],
-        dock: [8., WORDS - 52.],
+        ends: [4., sung + 11. - top],
+        dock: [8., layout.words - 52.],
         blur: [0.; 2],
         middle: false,
         pair: None,

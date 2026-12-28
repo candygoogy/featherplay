@@ -3,18 +3,13 @@
 use rune::{El, LiveText, Tx, el, row, text};
 
 use super::moves::Moves;
-use super::{Command, Frame, Target, view::BESIDE, view::tr};
+use super::{Command, Frame, Target, view::tr};
 use crate::ui::look::Look;
 use crate::ui::parts::slide::{Kind, Range, Shown, Slid, slide};
 use crate::ui::parts::{Can, Inks, Say, float};
 use crate::ui::times::{length_ms, moment};
 use crate::ui::tokens::Type;
 
-/// Its middle, from the top of the player, and the top of its times.
-const Y: f32 = 116.;
-const TIMES: f32 = 124.;
-/// It is as wide as all that stands beside the cover.
-pub(super) const WIDE: f32 = BESIDE[1];
 /// The foot of the tip stands this far over the line.
 const TIP: f32 = 10.;
 
@@ -57,18 +52,38 @@ impl Frame {
         self.lands.as_ref().map_or(0, |(_, end)| *end)
     }
 
+    /// The small player has the clocks at the ends. Long shows need more room.
+    pub(super) fn line(&self) -> (f32, f32) {
+        let f = self.layout.fraction;
+        let edge = if self.end().max(self.position).max(self.landing()) >= 3_600_000 {
+            80.
+        } else {
+            56.
+        };
+        // Move the rail clear of the growing sleeve before the clocks
+        // settle underneath it.
+        let left = edge + (156. - edge) * (f * 1.5).min(1.);
+        let right = edge + (18. - edge) * ((f - 0.6) / 0.4).clamp(0., 1.);
+        (left, self.layout.width - left - right)
+    }
+
     /// Everything on that line, in the player's own box.
     pub(super) fn seek<T: Target>(&self, look: &Look, moves: &Moves, now: u64) -> Vec<El> {
         let end = self.end();
         let inks = Inks::plain(look);
         let said = moves.said(self, now);
-        let [left, wide] = BESIDE;
+        let (left, wide) = self.line();
+        let f = self.layout.fraction;
+        let y = 100. + 23. * f;
+        let times = y - 8. + 15. * (f * 1.6).min(1.);
+        let start = 14. + 142. * f;
+        let half_width = (self.layout.width - start - self.layout.art[0]) * 0.5;
         let time = |value: &str| {
             text(value)
                 .font(crate::ui::figures::style(Type::Label.style()))
                 .color(look.ink2)
         };
-        let half = |x: f32| row().absolute(x, TIMES).size(wide * 0.5, 16.).center_y();
+        let half = |x: f32| row().absolute(x, times).size(half_width, 16.).center_y();
         let elapsed: &LiveText = moves.elapsed.get_or_init(|| LiveText::new(""));
         elapsed.set(said.as_str());
         let total = if end > 0 {
@@ -111,11 +126,11 @@ impl Frame {
             slid::<T>,
         );
         let mut all = vec![
-            half(left)
+            half(start)
                 .child(time(&said).live_text(elapsed))
                 .a11y_hidden(),
-            line.absolute(left, Y - Kind::Seek.height() * 0.5),
-            half(left + wide * 0.5).justify_end().child(time(&total)),
+            line.absolute(left, y - Kind::Seek.height() * 0.5),
+            half(start + half_width).justify_end().child(time(&total)),
         ];
         if can == Can::Yes
             && let Some(at) = moves.seek.pointer()
@@ -124,7 +139,7 @@ impl Frame {
             let tip = float::stamp_width(&there, "");
             let x = (left + at * wide - tip * 0.5).clamp(left, left + wide - tip);
             all.push(
-                el().absolute(x, Y - TIP - float::STAMP)
+                el().absolute(x, y - TIP - float::STAMP)
                     .inert()
                     .a11y_hidden()
                     .child(float::stamp(look, &there, "").w(tip)),

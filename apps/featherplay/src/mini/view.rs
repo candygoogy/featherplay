@@ -2,9 +2,9 @@ use featherplay_core::model::{LikeStatus, RepeatMode, Track};
 use featherplay_core::{i18n, text::plain};
 use rune::{El, Family, PressActivation, TextStyle, Tx, col, el, row, text};
 
-use super::cover::{self, Picture};
+use super::cover::Picture;
 use super::moves::{self, At, Moves};
-use super::{Command, DECK, Frame, Target, WIDTH, WORDS, panel_key, volume};
+use super::{Command, Frame, Target, panel_key, volume};
 use crate::controls::{next_repeat, order};
 use crate::lyrics::Match;
 use crate::lyrics::page::{Goal, Host};
@@ -19,23 +19,8 @@ pub(super) fn tr(message: &'static str) -> &'static str {
     i18n::text("", message)
 }
 
-/// Where all that belongs to the song begins beside its cover, and how wide it
-/// is. The cover and it have the same edges at the window's sides.
-pub(super) const BESIDE: [f32; 2] = [156., 210.];
-/// The foot of the title, and the middle of the line with the artist and the
-/// ratings. They stay there however long the title is.
-const TITLE: f32 = 74.;
-const ARTIST: f32 = 88.;
-/// The middle of the buttons.
-const BUTTONS: f32 = 172.;
 const PLAY: f32 = 46.;
-/// From the middle of Play to the next two on either side.
-const STEPS: [f32; 2] = [52., 96.];
 const TOOL: f32 = 36.;
-const EDGE: f32 = 10.;
-/// So far the last sign's target goes over the edge that the sign stands on.
-const RATED: f32 = (TOOL - 20.) * 0.5;
-const COVER: [f32; 2] = [18., 16.];
 
 impl Frame {
     /// The window's own view, as high as the window. `now` is the song's time.
@@ -52,25 +37,30 @@ impl Frame {
         moves.glass.set(glass);
         moves.followers.clear();
         let at = moves.at();
-        let w = WIDTH;
+        let layout = self.layout;
+        let w = layout.width;
         let window = small::Frame {
             size: [w, h],
             glass,
             round: small::CORNER,
         };
         let over = !self.below;
-        let deck_y = if over { (h - DECK).max(0.) } else { 0. };
+        let deck_y = if over {
+            (h - self.layout.deck).max(0.)
+        } else {
+            0.
+        };
         // The material still fills the native window while a resize is pending.
         let fraction = move |at: &At| {
             if glass {
                 1.
             } else {
-                (moves::tall(at.room) / h).min(1.)
+                ((layout.deck + layout.words * at.room) / h).min(1.)
             }
         };
         let turn = moves.leaves().map(|&last| {
             let to = self.tone;
-            let [x, y] = COVER.map(|v| v + cover::SIDE * 0.5);
+            let [x, y] = layout.art.map(|v| v + layout.cover * 0.5);
             moves.followers.shape(&at, move |at, shape| {
                 let high = h * fraction(at);
                 let span = [if over { h - high } else { 0. }, high];
@@ -93,7 +83,11 @@ impl Frame {
             .live_offset(&way)
             .child(self.deck::<T>(moves, &at, draw, now).absolute(0., deck_y));
         if self.stage.is_some() || moves.roomy() {
-            let y = if over { deck_y - WORDS } else { DECK };
+            let y = if over {
+                deck_y - self.layout.words
+            } else {
+                self.layout.deck
+            };
             inside = inside.child(self.words::<T>(moves, &at).absolute(0., y));
         }
         let mut panel = el()
@@ -139,8 +133,13 @@ impl Frame {
         let contents = if let Some(track) = &self.track {
             el().key("mini-song")
                 .absolute(0., 0.)
-                .size(WIDTH, DECK)
-                .child(moves.sleeves.view(look, draw).absolute(COVER[0], COVER[1]))
+                .size(self.layout.width, self.layout.deck)
+                .child(
+                    moves
+                        .sleeves
+                        .view(look, self.layout, draw)
+                        .absolute(self.layout.art[0], self.layout.art[1]),
+                )
                 .child(self.names(moves, at, track))
                 // Tab goes this way: what plays first, then what is about the song.
                 .children(self.buttons::<T>(moves, at))
@@ -151,7 +150,7 @@ impl Frame {
             col()
                 .key("mini-empty")
                 .absolute(0., 0.)
-                .size(WIDTH, DECK)
+                .size(self.layout.width, self.layout.deck)
                 .center()
                 .gap(16.)
                 .child(
@@ -169,29 +168,37 @@ impl Frame {
         };
         let capsule = self.volume::<T>(look, &moves.volume, &moves.followers, at);
         el().key("mini-deck")
-            .size(WIDTH, DECK)
+            .size(self.layout.width, self.layout.deck)
             .hit()
             .on_wheel(volume::wheel::<T>)
             .child(motion::answers(contents, self.reduced))
             .children(self.offered.then(|| self.microphone::<T>()))
-            .child(capsule.absolute(WIDTH - EDGE - TOOL, BUTTONS + TOOL * 0.5 - volume::SIZE.1))
+            .child(capsule.absolute(
+                self.layout.width - self.layout.edge - TOOL,
+                self.layout.buttons + TOOL * 0.5 - self.layout.volume,
+            ))
             .children(self.tools::<T>(moves, at))
     }
 
     fn names(&self, moves: &Moves, at: &At, track: &Track) -> El {
         let look = &self.look;
-        let [left, wide] = BESIDE;
+        let layout = self.layout;
+        let [left, wide] = layout.beside;
         let way = moves.followers.live(at, |at| [at.name, 0.]);
         let group = el()
             .key("mini-names")
             .absolute(left, 0.)
-            .size(wide, ARTIST + 10.)
+            .size(wide, self.layout.artist + 10.)
             .live_offset(&way);
-        let title = col().absolute(0., 0.).size(wide, TITLE).justify_end();
-        let style = TextStyle::new(19., 700.)
+        let title = col()
+            .absolute(0., 0.)
+            .size(wide, self.layout.title)
+            .justify_end();
+        let size = 16. + layout.fraction * 3.;
+        let style = TextStyle::new(size, 700.)
             .family(Family::Named("Manrope"))
-            .lh(23.)
-            .tracking(-0.012 * 19.);
+            .lh(17. + layout.fraction * 3.)
+            .tracking(-0.012 * size);
         let name = track.display_title();
         let name = plain(&name);
         // Balance only lines we can show. A third line would shorten the
@@ -203,12 +210,12 @@ impl Frame {
             small::balanced(&name, style, wide)
         };
         // Keep both lines in place while the volume rises over their ends.
-        let clear = WIDTH - EDGE - TOOL - left;
+        let clear = self.layout.width - self.layout.edge - TOOL - left;
         let title = if moves.volume.shown() && width > clear - 8. {
             let edge = moves.followers.live(at, move |at| {
                 let amount = parts::opening::over(at.volume[0], [0.4, 0.72]);
                 let full = wide + TOOL;
-                [0., 0., full + (clear - full) * amount, TITLE]
+                [0., 0., full + (clear - full) * amount, layout.title]
             });
             title.live_rect(&edge).clip_soft(0.).mask_fade_x(0., 0.12)
         } else {
@@ -232,10 +239,10 @@ impl Frame {
         let by = plain(&by);
         group.child(
             text(by.as_ref())
-                .font(font(14., 400.).lh(20.))
+                .font(font(13. + layout.fraction, 400.).lh(18.))
                 .color(look.ink2)
-                .absolute(0., ARTIST - 10.)
-                .w(wide + RATED - 2. * TOOL)
+                .absolute(0., layout.artist - 9.)
+                .w(wide.min(layout.width - layout.edge - 2. * TOOL - left))
                 .truncate()
                 .help_when_truncated(by.as_ref()),
         )
@@ -246,13 +253,25 @@ impl Frame {
     fn tools<T: Target>(&self, moves: &Moves, at: &At) -> Vec<El> {
         let look = &self.look;
         let pinned = self.pinned;
+        let size = if self.large {
+            (/* tr */ "Make smaller", Glyph::Shrink)
+        } else {
+            (/* tr */ "Make larger", Glyph::Grow)
+        };
         let tools = [
             (
-                "mini-close",
-                "Close",
-                Glyph::Close,
+                "mini-size",
+                size.0,
+                size.1,
                 On::Never,
-                Command::Close,
+                Command::Large(!self.large),
+            ),
+            (
+                "mini-open",
+                "Open featherplay",
+                Glyph::Open,
+                On::Never,
+                Command::Show,
             ),
             (
                 "mini-pin",
@@ -262,15 +281,27 @@ impl Frame {
                 Command::Pin,
             ),
             (
-                "mini-open",
-                "Open featherplay",
-                Glyph::Open,
+                "mini-close",
+                "Close",
+                Glyph::Close,
                 On::Never,
-                Command::Show,
+                Command::Close,
             ),
         ];
-        let mut all = Vec::with_capacity(tools.len());
-        for (i, (key, name, glyph, on, command)) in tools.into_iter().enumerate() {
+        let count = tools.len() - usize::from(self.track.is_none());
+        let inset = self.layout.inset;
+        let width = 30. * count as f32;
+        let start = self.layout.width - inset - width;
+        let seen = moves.followers.live(at, |at| at.tools);
+        let mut all = vec![
+            el().absolute(start, inset)
+                .size(width, 30.)
+                .radius(15.)
+                .fill(look.ink.alpha(0.05))
+                .inert()
+                .live_opacity(&seen),
+        ];
+        for (key, name, glyph, on, command) in tools {
             let stays = pinned && key == "mini-pin";
             if self.track.is_none() && key == "mini-open" {
                 continue;
@@ -286,7 +317,14 @@ impl Frame {
                 Spot::Head,
                 Say::new(key, tr(name)),
                 on,
-                |_, ink| glyph.el(16., ink),
+                |size, ink| {
+                    let mark = glyph.el(size, ink);
+                    // The pin carries most of its ink above the centre.
+                    match glyph {
+                        Glyph::Pin => mark.offset(0., 1.),
+                        _ => mark,
+                    }
+                },
             )
             .on_press(move |m: &mut T, tx: &mut Tx| {
                 // A click that brings the window to the front and unpins it
@@ -298,13 +336,20 @@ impl Frame {
                     m.issue(command);
                 }
             });
-            let tool = el().size(30., 30.).live_opacity(&seen).child(tool);
+            // Open moves to the centre when the song goes away. Keep the
+            // other targets attached to the same button through that change.
+            let tool = el()
+                .key(format!("{key}-slot"))
+                .size(30., 30.)
+                .live_opacity(&seen)
+                .child(tool);
             let tool = if moves.volume.covers(key) {
                 tool.inert()
             } else {
                 tool
             };
-            all.push(tool.absolute(WIDTH - 44. - 30. * i as f32, 2.));
+            let x = start + (all.len() - 1) as f32 * 30.;
+            all.push(tool.absolute(x, inset));
         }
         all
     }
@@ -371,7 +416,10 @@ impl Frame {
         // The open volume lies over this one.
         let covered = moves.volume.covers("mini-dislike");
         let no = if covered { no.inert() } else { no };
-        let (top, end) = (ARTIST - TOOL * 0.5, BESIDE[0] + BESIDE[1] + RATED);
+        let (top, end) = (
+            self.layout.ratings - TOOL * 0.5,
+            self.layout.width - self.layout.edge,
+        );
         [
             rates(like, LikeStatus::Like).absolute(end - 2. * TOOL, top),
             rates(no, LikeStatus::Dislike).absolute(end - TOOL, top),
@@ -408,7 +456,7 @@ impl Frame {
                     .shape(at, move |at, shape| turns(at.play, shape))
             },
         );
-        let middle = WIDTH * 0.5;
+        let middle = self.layout.width * 0.5;
         let step = |key, name, glyph| {
             let say = Say::new(key, tr(name)).can(skip);
             button::round(look, inks, Spot::Skip, say, glyph, On::Never)
@@ -434,24 +482,35 @@ impl Frame {
                 Glyph::Shuffle,
                 Command::Shuffle(!shuffled),
             )
-            .absolute(middle - STEPS[1] - TOOL * 0.5, BUTTONS - 20.),
+            .absolute(
+                middle - self.layout.steps[1] - TOOL * 0.5,
+                self.layout.buttons - 20.,
+            ),
             presses(
                 step("mini-prev", "Previous", Glyph::Previous),
                 skip,
                 Command::Previous,
             )
-            .absolute(middle - STEPS[0] - TOOL * 0.5, BUTTONS - 20.),
+            .absolute(
+                middle - self.layout.steps[0] - TOOL * 0.5,
+                self.layout.buttons - 20.,
+            ),
             presses(play, song, Command::Toggle)
-                .absolute(middle - PLAY * 0.5, BUTTONS - PLAY * 0.5),
-            presses(step("mini-next", "Next", Glyph::Next), skip, Command::Next)
-                .absolute(middle + STEPS[0] - TOOL * 0.5, BUTTONS - 20.),
+                .absolute(middle - PLAY * 0.5, self.layout.buttons - PLAY * 0.5),
+            presses(step("mini-next", "Next", Glyph::Next), skip, Command::Next).absolute(
+                middle + self.layout.steps[0] - TOOL * 0.5,
+                self.layout.buttons - 20.,
+            ),
             switch(
                 repeat,
                 mode != RepeatMode::Off,
                 glyph,
                 Command::Repeat(next_repeat(mode)),
             )
-            .absolute(middle + STEPS[1] - TOOL * 0.5, BUTTONS - 20.),
+            .absolute(
+                middle + self.layout.steps[1] - TOOL * 0.5,
+                self.layout.buttons - 20.,
+            ),
         ]
     }
 
@@ -467,7 +526,7 @@ impl Frame {
         let inks = Inks::plain(look);
         button::round(look, inks, Spot::Tool, say, Glyph::Lyrics, on)
             .on_press(|m: &mut T| m.issue(Command::Expand))
-            .absolute(EDGE, BUTTONS - TOOL * 0.5)
+            .absolute(self.layout.edge, self.layout.buttons - TOOL * 0.5)
     }
 
     /// The words, in their half of the window.
@@ -480,7 +539,7 @@ impl Frame {
         let (top, bottom) = if self.below { (0., RISE) } else { (RISE, 0.) };
         let mut stage = el()
             .key("mini-stage")
-            .size(WIDTH, WORDS)
+            .size(self.layout.width, self.layout.words)
             .clip_fade(0., top, 0., bottom)
             .origin(0.5, f32::from(!self.below))
             .live_h_frac(&room);
@@ -489,7 +548,7 @@ impl Frame {
         }
         let inside = el()
             .absolute(0., 0.)
-            .size(WIDTH, WORDS)
+            .size(self.layout.width, self.layout.words)
             .live_opacity(&seen)
             .live_offset(&way);
         let lines = self.stage.as_ref().or(moves.words());
@@ -519,13 +578,16 @@ impl Frame {
         let mut inside = inside.child(moves.page.view(look, host, &note));
         if lines.state == Match::Missing {
             // Under what the page says about it.
-            let place = moves::place();
+            let place = moves::place(self.layout);
             let [top, foot] = place.said();
             let say = Say::new("mini-empty", tr("Collapse to compact"));
             inside = inside.child(
                 button::pill(look, say, false, None)
                     .on_press(|m: &mut T| m.issue(Command::Expand))
-                    .absolute(18., place.y + (top + foot) * 0.5 + 13. + RISE * 1.5),
+                    .absolute(
+                        place.pads[0],
+                        place.y + (top + foot) * 0.5 + 13. + RISE * 1.5,
+                    ),
             );
         }
         stage.child(inside)
@@ -560,7 +622,7 @@ fn plain_note<T: Target>(look: &Look) -> El {
 mod tests {
     use rune::{WheelEvent, tooling::HeadlessScopeGuard};
 
-    use crate::mini::{is_open, runtime, toggle};
+    use crate::mini::{is_open, layout, runtime, toggle};
 
     fn frames(rt: &mut rune::Runtime<crate::State>, n: usize) {
         for _ in 0..n {
@@ -612,7 +674,7 @@ mod tests {
             let rgba = image.rgba();
             let (pixels, _) = rgba.as_chunks::<4>();
             let w = image.size().0 as usize;
-            let top = ((1. - room) * super::WORDS).round() as usize;
+            let top = ((1. - room) * layout(&rt.state).words).round() as usize;
             let brightest = |y| {
                 pixels[y * w..(y + 1) * w]
                     .iter()
@@ -620,7 +682,7 @@ mod tests {
                     .max()
                     .unwrap()
             };
-            saw_words |= (top + 8..super::WORDS as usize).any(|y| brightest(y) > 160);
+            saw_words |= (top + 8..layout(&rt.state).words as usize).any(|y| brightest(y) > 160);
             assert!(brightest(top + 1) < 120, "text against the edge at {top}");
         }
         assert!(saw_words);
@@ -860,6 +922,7 @@ mod tests {
     fn a_long_first_word_wraps_between_the_window_tools_and_the_ratings() {
         let _scope = HeadlessScopeGuard::enter();
         let mut s = crate::probe::start("still-mini-player", true).unwrap();
+        s.settings.mini_large = true;
         let name = format!("{} live", "W".repeat(48));
         s.player.as_mut().unwrap().current.as_mut().unwrap().title = name.clone();
         let mut rt = runtime(s);
@@ -874,11 +937,13 @@ mod tests {
         assert!(title.text_size.unwrap()[0] <= title.rect[2] + 1.);
         let rect = |key| rt.presented(key).unwrap().0;
         let ([_, close, _, tall], [_, like, ..]) = (rect("mini-close"), rect("mini-like"));
-        // Between the signs themselves: 16 high in the one, 20 in the other.
+        // The title clears the window buttons and the rating signs.
         let [_, top, _, high] = title.rect;
-        assert!(top >= close + tall * 0.5 + 8., "from {top}");
+        assert!(top >= close + tall, "from {top}");
         assert!(top + high <= like + 8., "to {}", top + high);
-        assert!(title.rect[0] + title.rect[2] <= super::BESIDE.iter().sum::<f32>() + 0.1);
+        assert!(
+            title.rect[0] + title.rect[2] <= layout(&rt.state).beside.iter().sum::<f32>() + 0.1
+        );
 
         let name = "Everything Remembered Somewhere";
         rt.update(|s, _| s.player.as_mut().unwrap().current.as_mut().unwrap().title = name.into());
@@ -889,7 +954,7 @@ mod tests {
             .find(|e| e.text.as_deref() == Some(name))
             .unwrap();
         assert!(title.text_cut);
-        assert_eq!(title.rect[2], super::BESIDE[1]);
+        assert_eq!(title.rect[2], layout(&rt.state).beside[1]);
     }
 
     #[test]

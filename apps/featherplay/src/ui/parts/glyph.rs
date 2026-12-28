@@ -126,9 +126,7 @@ glyphs! {
     ArrowDown => line!("M10 4v11.5M5.2 10.7l4.8 4.8 4.8-4.8"),
     Left => line!("M12.5 4.8 7.3 10l5.2 5.2"),
     Right => line!("M7.5 4.8 12.7 10l-5.2 5.2"),
-    #[cfg(feature = "probe")]
     Grow => line!("M11.5 3.5h5v5M8.5 16.5h-5v-5M16.2 3.8l-5 5M3.8 16.2l5-5"),
-    #[cfg(feature = "probe")]
     Shrink => line!("M16.5 8.5h-5v-5M3.5 11.5h5v5M11.8 8.2l4.7-4.7M8.2 11.8l-4.7 4.7"),
     Full => line!("M3.5 7.5v-4h4M12.5 3.5h4v4M16.5 12.5v4h-4M7.5 16.5h-4v-4"),
     NotFull => line!("M7.5 3.5v4h-4M16.5 7.5h-4v-4M12.5 16.5v-4h4M3.5 12.5h4v4"),

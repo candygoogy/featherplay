@@ -5543,6 +5543,14 @@ msgstr "Mini player do featherplay"
 msgid "The mini player is unavailable on this desktop."
 msgstr "O mini player não está disponível neste ambiente."
 
+#: src/mini/view.rs
+msgid "Make larger"
+msgstr "Aumentar o tamanho"
+
+#: src/mini/view.rs
+msgid "Make smaller"
+msgstr "Diminuir o tamanho"
+
 #: src/mini/view.rs:232
 msgid "Keep on top"
 msgstr "Manter no topo"

@@ -216,8 +216,9 @@ impl Hang {
     /// for the first time since, the nearest edge can be another.
     pub(super) fn back(place: &MiniPlace, zoom: f32) -> Self {
         let mut put = place.gaps;
-        if place.top {
-            // The controls are at its foot, and Play stays where it was left.
+        if place.top && place.high == 202. {
+            // Only the old 202-point player needs this migration. Switching
+            // between the two current sizes keeps the chosen corner instead.
             put[0] = (put[0] - (DECK - place.high) * zoom).max(0.);
         }
         Self {
@@ -230,12 +231,12 @@ impl Hang {
     }
 
     /// What is kept of it, on this screen.
-    pub(super) fn kept(&self, display: &Display) -> MiniPlace {
+    pub(super) fn kept(&self, display: &Display, high: f32) -> MiniPlace {
         MiniPlace {
             top: self.top,
             left: self.align == Align::Start,
             gaps: self.put.map(|gap| (gap * 10.).round() / 10.),
-            high: DECK,
+            high,
             screen: display.name.clone().unwrap_or_default(),
             bounds: bounds(display),
         }
@@ -513,7 +514,7 @@ mod tests {
         const FULL: (u32, u32) = (1920, 1080);
         let first = screen("ONE", 0, FULL, 1.);
         let second = screen("TWO", 1920, FULL, 1.);
-        let place = Hang::back(&hung([40., 60.]), 1.).kept(&second);
+        let place = Hang::back(&hung([40., 60.]), 1.).kept(&second, DECK);
         let on = |displays: &[Display]| of(&place, displays).cloned();
         assert_eq!(on(&[first.clone(), second.clone()]), Some(second.clone()));
         assert_eq!(on(std::slice::from_ref(&first)), None);
@@ -557,13 +558,41 @@ mod tests {
             hang.find([500., y, 416., ROOM - y - high], high == SMALL);
             let play = |hang: &Hang, y: f32, high: f32| if hang.top { y } else { y + high - SMALL };
             let was = play(&hang, y, high);
-            let kept = hang.kept(&on);
+            let kept = hang.kept(&on, DECK);
             for opens in [SMALL, LARGE] {
                 let mut hang = Hang::back(&kept, 1.);
                 for high in [opens, SMALL + LARGE - opens, opens] {
                     let (y, gaps) = put(&mut hang, high, ROOM);
                     assert_eq!(play(&hang, y, high), was, "{high} high, dropped at {y}");
                     assert!(!hang.find(gaps, high == SMALL), "that was no carry");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn resizing_from_each_corner_keeps_both_gaps_and_fits_after_a_screen_change() {
+        use super::super::Layout;
+        for top in [true, false] {
+            for left in [true, false] {
+                let mut hang = Hang::on(top, left);
+                hang.put = [32., 48.];
+                let kept = hang.kept(&screen("ONE", 0, (1920, 1024), 1.), 170.);
+                let mut hang = Hang::back(&kept, 1.);
+                assert_eq!(hang.put, [32., 48.]);
+                for words in [false, true] {
+                    for zoom in [1., 1.25, 1.5, 2.] {
+                        for fraction in [0., 0.5, 1., 0.] {
+                            let size = Layout::new(fraction).size(words);
+                            for room in [(360., 320.), (1920., 1024.)] {
+                                let (_, gaps) = lies(&mut hang, room, zoom, size);
+                                assert!(whole(gaps));
+                                if room.0 == 1920. {
+                                    assert_eq!(hang.far(gaps), [32., 48.]);
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

@@ -1528,6 +1528,8 @@ impl State {
         dirty |= art::poll(self, tx);
         if dirty || secondary {
             lyrics::tick(self);
+            #[cfg(not(feature = "probe"))]
+            mini::resize(self, tx);
             mini::tick(self);
         }
         #[cfg(not(feature = "probe"))]

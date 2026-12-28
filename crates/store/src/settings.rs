@@ -155,6 +155,9 @@ pub struct Settings {
     /// The mini player opens expanded to its synced-lyrics view (off by default).
     #[serde(deserialize_with = "lenient")]
     pub mini_lyrics: bool,
+    /// Use the larger of the two mini player sizes.
+    #[serde(deserialize_with = "lenient")]
+    pub mini_large: bool,
     /// Where the mini player was carried to; `None` opens it by the clock.
     #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "lenient")]
     pub mini_place: Option<MiniPlace>,
@@ -761,6 +764,7 @@ impl Default for Settings {
             lyrics_romanization: false,
             desktop_lyrics: DesktopLyrics::default(),
             mini_lyrics: false,
+            mini_large: false,
             mini_place: None,
             mini_corner: MiniCorner::Tray,
             library_list_view: false,
@@ -1510,11 +1514,15 @@ mod tests {
             ("library_list_view = true", (true, false)),
             ("mini_lyrics = true", (false, true)),
             ("mini_lyrics = false", (false, false)),
+            ("mini_large = true", (false, false)),
+            ("mini_large = false", (false, false)),
         ] {
             let s: Settings = toml::from_str(field).expect(field);
             assert_eq!((s.library_list_view, s.mini_lyrics), want, "{field}");
             let encoded = toml::to_string(&s).unwrap();
             assert!(encoded.contains(field), "{field} missing from {encoded}");
+            let again: Settings = toml::from_str(&encoded).unwrap();
+            assert_eq!(again.mini_large, field == "mini_large = true");
         }
         let place = "[mini_place]\ntop = true\nleft = false\ngaps = [12.5, 40.0]\n\
             screen = \"DP-1\"\nbounds = [0, 0, 1920, 1080]";
@@ -1538,9 +1546,13 @@ mod tests {
             "mini_lyrics = \"yes\"",
             "mini_lyrics = 1",
             "mini_lyrics = []",
+            "mini_large = 1",
         ] {
             let s: Settings = toml::from_str(&format!("volume = 0.5\n{bad}\n")).expect(bad);
-            assert!(!s.library_list_view && !s.mini_lyrics, "{bad}");
+            assert!(
+                !s.library_list_view && !s.mini_lyrics && !s.mini_large,
+                "{bad}"
+            );
             assert_eq!(
                 (s.mini_place, s.mini_corner),
                 (None, MiniCorner::Tray),

@@ -10,7 +10,7 @@ use crate::ui::look::Look;
 use crate::ui::parts::Glyph;
 
 pub(super) const SIDE: f32 = 122.;
-const CORNER: f32 = 9.;
+
 const WAKE: WakeKey = WakeKey::new(u64::from_be_bytes(*b"mini-art"));
 
 /// What a sleeve shows, by the address of its cover.
@@ -59,10 +59,10 @@ struct Sleeve {
 }
 
 impl Sleeve {
-    fn set(&self, over: Option<&Self>) {
+    fn set(&self, over: Option<&Self>, side: f32) {
         let [sleeve, picture, seen] = self.slip.at(over.map(|over| &over.slip));
-        self.at.set([sleeve * SIDE, 0.]);
-        self.inside.set([picture * SIDE, 0.]);
+        self.at.set([sleeve * side, 0.]);
+        self.inside.set([picture * side, 0.]);
         self.seen.set(seen);
     }
 }
@@ -71,6 +71,7 @@ impl Sleeve {
 pub(super) struct Sleeves {
     all: Vec<Sleeve>,
     count: u32,
+    pub side: f32,
     /// Since when the next picture is awaited.
     waits: Option<f64>,
 }
@@ -131,7 +132,7 @@ impl Sleeves {
 
     fn set(&self) {
         for (i, sleeve) in self.all.iter().enumerate() {
-            sleeve.set(self.all.get(i + 1));
+            sleeve.set(self.all.get(i + 1), self.side);
         }
     }
 
@@ -154,15 +155,22 @@ impl Sleeves {
     }
 
     /// `draw` makes the picture of one, as large as the cover.
-    pub(super) fn view(&self, look: &Look, draw: &dyn Fn(&Picture) -> El) -> El {
-        let all = |base: El| base.absolute(0., 0.).size(SIDE, SIDE);
+    pub(super) fn view(
+        &self,
+        look: &Look,
+        layout: super::Layout,
+        draw: &dyn Fn(&Picture) -> El,
+    ) -> El {
+        let side = layout.cover;
+        let corner = 6. + layout.fraction * 3.;
+        let all = |base: El| base.absolute(0., 0.).size(side, side);
         let empty = || {
             all(el())
                 .fill(look.tone)
                 .center()
                 .child(Glyph::Note.el(28., look.ink3))
         };
-        let mut stack = all(el()).clip_rounded(CORNER);
+        let mut stack = all(el()).clip_rounded(corner);
         if self.all.is_empty() {
             stack = stack.child(empty());
         }
@@ -182,11 +190,11 @@ impl Sleeves {
                     .child(all(el()).live_offset(&sleeve.inside).child(picture)),
             );
         }
-        let frame = el().size(SIDE, SIDE).radius(CORNER).a11y_hidden();
+        let frame = el().size(side, side).radius(corner).a11y_hidden();
         let depth = look.low();
         depth
             .cast(frame)
             .child(stack)
-            .child(depth.rim(all(el()).radius(CORNER).inert()))
+            .child(depth.rim(all(el()).radius(corner).inert()))
     }
 }

@@ -17,10 +17,12 @@ use crate::controls::{self, Pace, Turned};
 use crate::lyrics::{self, MiniLines};
 use crate::ui::Theme;
 use crate::ui::look::Look;
+use crate::ui::motion::{Swell, speed};
 use crate::ui::small::{Kind, Tone, Toned};
 use crate::{Page, State};
 
 mod cover;
+mod layout;
 #[cfg(not(feature = "probe"))]
 mod live;
 mod moves;
@@ -32,14 +34,19 @@ mod volume;
 #[cfg(not(feature = "probe"))]
 pub(crate) use live::{attach, release, restore, settle, tick};
 
+use layout::Layout;
 use moves::Moves;
 
+#[cfg(test)]
 const WIDTH: f32 = 384.;
-/// The player, and the words over or under it.
+/// Height of the large player without words, also used to read old positions.
 const DECK: f32 = 210.;
+#[cfg(test)]
 const WORDS: f32 = 200.;
 pub(crate) const COVER: f32 = cover::SIDE;
+#[cfg(test)]
 pub(crate) const COMPACT: (f32, f32) = (WIDTH, DECK);
+#[cfg(test)]
 const EXPANDED: (f32, f32) = (WIDTH, DECK + WORDS);
 /// From the edges of the screen, until it is carried somewhere.
 const GAP: f32 = 8.;
@@ -54,6 +61,7 @@ const REOPEN_GUARD: Duration = Duration::from_millis(400);
 #[derive(Default)]
 pub(crate) struct Mini {
     open: bool,
+    resizing: Option<Swell>,
     pinned: bool,
     dismissed: Option<Instant>,
     /// The colour of the cover that is shown, which stays until the next one
@@ -73,6 +81,29 @@ pub(crate) fn is_open(s: &State) -> bool {
 
 pub(crate) fn expanded(s: &State) -> bool {
     is_open(s) && s.settings.lyrics && s.settings.mini_lyrics
+}
+
+fn layout(s: &State) -> Layout {
+    Layout::new(
+        s.mini
+            .resizing
+            .map_or(f32::from(s.settings.mini_large), Swell::value),
+    )
+}
+
+/// The desktop and its contents take the same step, even on a reversal.
+pub(crate) fn resize(s: &mut State, tx: &mut Tx) -> bool {
+    let Some(size) = &mut s.mini.resizing else {
+        return false;
+    };
+    let travel = s.settings.reduce_motion.motion(!s.wheel.reduced.get());
+    size.step(s.settings.mini_large, speed::MOVE, (&*tx).into(), travel);
+    if size.moving() {
+        tx.wake_after(Duration::ZERO);
+    } else {
+        s.mini.resizing = None;
+    }
+    true
 }
 
 pub(crate) fn toggle(s: &mut State) {
@@ -98,7 +129,8 @@ pub(crate) fn toggle(s: &mut State) {
 #[cfg(not(feature = "probe"))]
 pub(crate) fn clicked(s: &mut State, at: (i32, i32)) {
     let zoom = crate::appearance::zoom(s);
-    s.mini.host.pressed(at, zoom);
+    let deck = layout(s).size(false);
+    s.mini.host.pressed(at, zoom, deck);
     toggle(s);
     s.mini.host.missed();
 }
@@ -108,6 +140,7 @@ fn close(s: &mut State) {
         return;
     }
     s.mini.open = false;
+    s.mini.resizing = None;
     s.mini.pinned = false;
     #[cfg(not(feature = "probe"))]
     live::hide(s);
@@ -126,6 +159,7 @@ pub(crate) fn close_unpinned(s: &mut State) {
 enum Command {
     Close,
     Pin,
+    Large(bool),
     Expand,
     Show,
     ShowLyrics,
@@ -154,6 +188,21 @@ fn apply(s: &mut State, command: Command) {
             }
             close_unpinned(s);
             let _ = s.transport.commands.send(UiCommand::Show);
+        }
+        Command::Large(large) => {
+            let change = Change::MiniLarge(large);
+            if large != s.settings.mini_large
+                && s.send(Action::Account(AccountAction::Set(change.clone())))
+            {
+                s.mini.resizing.get_or_insert_with(|| {
+                    if large {
+                        Swell::default()
+                    } else {
+                        Swell::there()
+                    }
+                });
+                change.apply(&mut s.settings);
+            }
         }
         Command::Expand => {
             if s.settings.lyrics {
@@ -245,6 +294,8 @@ fn panel_key<T: Target>(model: &mut T, event: &KeyEvent, tx: &mut Tx) -> bool {
 
 /// What one state of the player looks like. It crosses over to the window.
 struct Frame {
+    layout: Layout,
+    large: bool,
     theme: Theme,
     look: Look,
     tone: Tone,
@@ -294,6 +345,8 @@ impl Frame {
         let player = s.player.as_deref();
         let restricted = crate::rooms::controls_hidden(s);
         Self {
+            layout: layout(s),
+            large: s.settings.mini_large,
             look: tone.look(&theme),
             theme,
             tone,
@@ -340,6 +393,7 @@ impl Frame {
             command,
             Command::Close
                 | Command::Pin
+                | Command::Large(_)
                 | Command::Show
                 | Command::ShowLyrics
                 | Command::Expand
@@ -438,6 +492,7 @@ pub(crate) fn poll(s: &mut State, tx: &mut Tx) -> bool {
     let url = url.map(std::borrow::Cow::into_owned);
     sleeve.pixels(s, url.as_deref(), art::mini_edge(tx.scale()));
     s.mini.sleeve = sleeve;
+    let resized = resize(s, tx);
     let frame = Frame::new(s, None);
     let picture = picture(s);
     let open = is_open(s);
@@ -447,7 +502,7 @@ pub(crate) fn poll(s: &mut State, tx: &mut Tx) -> bool {
         since: tx.clock(),
         speed: frame.speed,
     };
-    moves.poll(&frame, &picture, open, tx)
+    moves.poll(&frame, &picture, open, tx) || resized
 }
 
 #[cfg(feature = "probe")]
@@ -464,11 +519,11 @@ fn picture(s: &State) -> cover::Picture {
 #[cfg(feature = "probe")]
 pub(crate) fn tick(_: &mut State) {}
 
-/// How high the window is, with room for words that are on their way out.
+/// The size of the window, with room for words that are on their way out.
 #[cfg(feature = "probe")]
-pub(crate) fn high(s: &State) -> f32 {
+pub(crate) fn size(s: &State) -> (f32, f32) {
     let words = s.settings.lyrics && s.settings.mini_lyrics || s.mini.moves.roomy();
-    if words { EXPANDED.1 } else { COMPACT.1 }
+    layout(s).size(words)
 }
 
 #[cfg(feature = "probe")]
@@ -476,17 +531,17 @@ pub(crate) fn view(s: &State) -> rune::El {
     let frame = Frame::new(s, None);
     let draw = |picture: &cover::Picture| match picture {
         // As in the live window, only the sleeve rounds the picture.
-        cover::Picture::Song(url) => s.image_in(Some(url), cover::SIDE, 0.),
+        cover::Picture::Song(url) => s.image_in(Some(url), frame.layout.cover, 0.),
         _ => rune::el(),
     };
     let now = s.position_ms;
-    frame.render::<State>(&s.mini.moves, &draw, now, s.desk, high(s))
+    frame.render::<State>(&s.mini.moves, &draw, now, s.desk, size(s).1)
 }
 
 /// The window with its clock, for the tests.
 #[cfg(all(test, feature = "probe"))]
 pub(crate) fn runtime(s: State) -> rune::Runtime<State> {
-    let size = (WIDTH, high(&s));
+    let size = size(&s);
     let mut spec = rune::AppSpec::without_init("mini", size, |s: &State, _: &mut _| view(s));
     spec.poll = Some(|s, _, tx| {
         controls::poll_cover(s, tx);
@@ -900,9 +955,9 @@ mod tests {
     fn tab_goes_from_what_plays_to_the_song_and_past_what_the_volume_covers() {
         use rune::tooling::HeadlessScopeGuard;
 
-        const ALL: [&str; 13] = [
+        const ALL: [&str; 14] = [
             "shuffle", "prev", "play", "next", "repeat", "seek", "like", "dislike", "lyrics",
-            "volume", "close", "pin", "open",
+            "volume", "size", "open", "pin", "close",
         ];
         let _scope = HeadlessScopeGuard::enter();
         for covers in [false, true] {
@@ -912,7 +967,8 @@ mod tests {
                 rt.frame(0.);
                 rt.settle_all();
             }
-            let covered = |key: &&str| covers && ["dislike", "close", "pin", "open"].contains(key);
+            let covered =
+                |key: &&str| covers && ["dislike", "close", "pin", "open", "size"].contains(key);
             let walk: Vec<_> = ALL.into_iter().filter(|key| !covered(key)).collect();
             let went: Vec<_> = (0..walk.len())
                 .map(|_| {
@@ -932,7 +988,13 @@ mod tests {
         use rune::{WheelEvent, tooling::HeadlessScopeGuard};
 
         let _scope = HeadlessScopeGuard::enter();
-        for key in ["mini-dislike", "mini-close", "mini-pin", "mini-open"] {
+        for key in [
+            "mini-dislike",
+            "mini-close",
+            "mini-pin",
+            "mini-open",
+            "mini-size",
+        ] {
             let mut rt = runtime(crate::probe::start("still-mini-player", true).unwrap());
             rt.update(|_, tx| tx.focus(key, true));
             rt.frame(0.);
@@ -1018,6 +1080,50 @@ mod tests {
         };
         assert!(at.abs_diff(duration / 2) <= Duration::from_millis(1));
         assert!(actions.is_empty());
+    }
+
+    #[test]
+    fn size_changes_keep_the_song_pin_words_and_keyboard_focus() {
+        let _scope = rune::tooling::HeadlessScopeGuard::enter();
+        let mut s = crate::probe::start("still-mini-player", true).unwrap();
+        s.settings.mini_lyrics = true;
+        s.settings.reduce_motion = featherplay_store::ReduceMotion::Off;
+        let mut rt = runtime(s);
+        let id = rt.state.current().unwrap().id.clone();
+        let position = rt.state.position_ms;
+        assert_eq!(size(&rt.state), (340., 332.));
+        rt.click("mini-pin");
+        rt.update(|_, tx| tx.focus("mini-size", true));
+        rt.frame(0.);
+        for large in [true, false] {
+            rt.key(Key::Enter.into());
+            rt.key_up(Key::Enter.into());
+            let mut between = false;
+            for _ in 0..60 {
+                rt.frame(1. / 60.);
+                let (w, h) = size(&rt.state);
+                between |= 340. < w && w < 384. && 332. < h && h < 410.;
+            }
+            assert!(between);
+            assert_eq!(rt.state.settings.mini_large, large);
+            assert_eq!(
+                size(&rt.state),
+                if large { (384., 410.) } else { (340., 332.) }
+            );
+            assert_eq!(rt.presented_focus_key(), Some("mini-size"));
+            assert!(rt.state.mini.pinned && expanded(&rt.state));
+            assert_eq!(rt.state.current().unwrap().id, id);
+            assert_eq!(rt.state.position_ms, position);
+        }
+        rt.update(|s, _| {
+            s.settings.reduce_motion = featherplay_store::ReduceMotion::On;
+            crate::rooms::moment(s, "guest").unwrap();
+        });
+        rt.frame(0.);
+        assert!(crate::rooms::controls_hidden(&rt.state));
+        assert!(rt.accessibility_action("mini-size", rune::a11y::Action::Click, None));
+        rt.frame(1. / 60.);
+        assert_eq!(size(&rt.state), (384., 410.));
     }
 
     #[test]

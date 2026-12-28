@@ -112,15 +112,15 @@ pub(crate) fn surface(s: &State, cx: &mut Cx<State>, width: f32) -> Option<El> {
     let old = s.drawn.replace(Some(zoom)).unwrap_or(1.);
     let inside = match s.preview? {
         Preview::Mini => {
-            let high = mini::high(s);
+            let (wide, high) = mini::size(s);
             // Still in the points of the last view.
             let (w, h) = cx.window_size();
             let room = (w * old, h * old);
-            let zoom = mini::fits(room, zoom, (mini::COMPACT.0, high));
+            let zoom = mini::fits(room, zoom, (wide, high));
             cx.zoom(zoom);
             s.drawn.set(Some(zoom));
             // Its foot stays where it is while the words open over it.
-            let left = (room.0 / zoom - mini::COMPACT.0) * 0.5;
+            let left = (room.0 / zoom - wide) * 0.5;
             let top = room.1 / zoom - high;
             let place = [left.min(DESK), (top - DESK).max(top * 0.5)];
             desk(s, place, mini::view(s))

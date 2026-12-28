@@ -4894,6 +4894,14 @@ msgstr "[featherplay mini player]"
 msgid "The mini player is unavailable on this desktop."
 msgstr "[The mini player is unavailable on this desktop.]"
 
+#: src/mini/view.rs:238
+msgid "Make smaller"
+msgstr "[Make smaller]"
+
+#: src/mini/view.rs:240
+msgid "Make larger"
+msgstr "[Make larger]"
+
 #: src/mini/view.rs:232
 msgid "Keep on top"
 msgstr "[Keep on top]"

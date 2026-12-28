@@ -10,10 +10,12 @@ use rune::{
     OverlayInput, OverlayOptions, OverlaySpec, ScreenEdge, Tx, WakeKey, WindowPointerKind, el,
 };
 
-use super::cover::{self, Picture};
+use super::cover::Picture;
 use super::moves::Moves;
 use super::place::{self, Gaps, Hang, nearest, under};
-use super::{COMPACT, Command, EXPANDED, Frame, Target, fits};
+#[cfg(test)]
+use super::{COMPACT, EXPANDED};
+use super::{Command, Frame, Layout, Target, fits, layout};
 use super::{close, expanded, is_open, panel_key, take_tone};
 use crate::appearance::zoom;
 use crate::ui::small::Clock;
@@ -39,6 +41,7 @@ pub(super) struct Host {
     /// zoom, and its size before that.
     zoom: f32,
     size: (f32, f32),
+    layout: Layout,
     /// How many pixels one of its points has there.
     scale: f32,
     /// It has come to rest somewhere, and the screens have changed.
@@ -78,7 +81,7 @@ impl Host {
         kept: Option<&MiniPlace>,
     ) -> Option<Kept> {
         self.tall = words || self.tall && !opening;
-        let size = if self.tall { EXPANDED } else { COMPACT };
+        let size = self.layout.size(self.tall);
         let other = (fits(self.room(), zoom, size), size) != (self.zoom, self.size);
         let rested = std::mem::take(&mut self.dropped);
         let dropped = rested || other;
@@ -95,8 +98,9 @@ impl Host {
             self.hang = hang;
         } else if !opening && rested {
             put = self.let_go();
-        } else if !opening && (dropped || changed && !self.measure()) {
-            // On a screen that only changed it stays as near to its edge.
+        } else if !opening && (changed && !self.measure() || other && self.size.0 == size.0) {
+            // While the width changes, an earlier resize can still be on
+            // its way to the desktop. It mustn't count as a drag.
             self.find();
         }
         let room = self.room();
@@ -143,7 +147,7 @@ impl Host {
     }
 
     /// The tray icon was pressed here, as its panel says.
-    pub(super) fn pressed(&mut self, at: (i32, i32), zoom: f32) {
+    pub(super) fn pressed(&mut self, at: (i32, i32), zoom: f32, deck: (f32, f32)) {
         if !can_choose() {
             return;
         }
@@ -153,8 +157,8 @@ impl Host {
             return;
         };
         let room = place::room(on);
-        let zoom = fits(room, zoom, COMPACT);
-        let size = (COMPACT.0 * zoom, COMPACT.1 * zoom);
+        let zoom = fits(room, zoom, deck);
+        let size = (deck.0 * zoom, deck.1 * zoom);
         let Some(hang) = Hang::by(point, place::taken(on), room, size) else {
             return;
         };
@@ -200,7 +204,7 @@ impl Host {
         let areas: Vec<_> = screens.iter().map(|(_, area)| *area).collect();
         let size = (self.size.0 * self.zoom, self.size.1 * self.zoom);
         let (i, gaps) = nearest(&areas, size)?;
-        self.moved |= hang.find(gaps, self.size != EXPANDED);
+        self.moved |= hang.find(gaps, self.size.1 <= super::DECK);
         let (display, [start, end]) = screens.swap_remove(i);
         self.screen = Some((display, (end.0 - start.0, end.1 - start.1)));
         Some(gaps)
@@ -212,7 +216,7 @@ impl Host {
         let usual = self.usual();
         let carried = std::mem::take(&mut self.held) & std::mem::take(&mut self.moved);
         let (gaps, hang) = (gaps.filter(|_| carried)?, self.hang.as_mut()?);
-        if hang.let_go(usual, gaps, self.size != EXPANDED) {
+        if hang.let_go(usual, gaps, self.size.1 <= super::DECK) {
             return Some(None);
         }
         let Some((DisplayTarget::Id(id), _)) = &self.screen else {
@@ -220,7 +224,7 @@ impl Host {
         };
         let displays = rune::displays();
         let on = displays.iter().find(|d| d.id.as_ref() == Some(id))?;
-        Some(Some(hang.kept(on)))
+        Some(Some(hang.kept(on, self.layout.deck)))
     }
 
     /// Take the room of its screen again. Whether that is still there.
@@ -358,6 +362,7 @@ impl Displayed {
             && (self.position() - s.position_ms as f64).abs() < DRIFT
             && (&frame.track, &frame.lands) == (&old.track, &old.lands)
             && (frame.playing, frame.speed, frame.reduced) == (old.playing, old.speed, old.reduced)
+            && (frame.layout, frame.large) == (old.layout, old.large)
             && (frame.pinned, frame.offered) == (old.pinned, old.offered)
             && (frame.below, frame.away) == (old.below, old.away)
             && (&frame.why, frame.volume) == (&old.why, old.volume)
@@ -500,7 +505,7 @@ fn overlay(panel: &Panel, cx: &mut Cx<Panel>) -> El {
     cx.zoom(shown.zoom);
     cx.reduced_motion(frame.reduced);
     let draw = |picture: &Picture| match picture {
-        Picture::Pixels(_, pixels) => el().size(cover::SIDE, cover::SIDE).pixels(pixels),
+        Picture::Pixels(_, pixels) => el().pixels(pixels),
         Picture::None | Picture::Waits => el(),
     };
     let glass = crate::frosted::active(cx, &frame.theme);
@@ -516,10 +521,11 @@ fn spawn_overlay(s: &State, handle: AppHandle<State>) -> OverlayHandle<Panel> {
     let post = s.post();
     let app = handle.clone();
     let renderer = s.overlay_renderer();
+    let deck = layout(s).size(false);
     handle.overlay(move || {
         let pressed = Arc::new(AtomicBool::new(false));
         let press = pressed.clone();
-        let spec = OverlaySpec::new("featherplay mini player", COMPACT, overlay)
+        let spec = OverlaySpec::new("featherplay mini player", deck, overlay)
             .renderer(renderer)
             .edge(ScreenEdge::Bottom)
             .align(Align::End)
@@ -695,6 +701,7 @@ pub(crate) fn tick(s: &mut State) {
     let kept = s.settings.mini_place.clone();
     s.mini.host.corner = s.settings.mini_corner;
     let words = s.settings.lyrics && s.settings.mini_lyrics;
+    s.mini.host.layout = layout(s);
     let put = s.mini.host.place(words, zoom, opening, kept.as_ref());
     keep(s, put);
     let pixels = art::mini_pixels(s, Some(s.mini.host.scale));
@@ -788,6 +795,7 @@ mod tests {
             ),
         ] {
             let mut s = State::new(Transport::stalled(), state::bridge().1);
+            s.settings.mini_large = true;
             s.settings.zoom = percent;
             (s.settings.lyrics, s.settings.mini_lyrics) = (true, false);
             (s.mini.open, s.mini.pinned) = (true, true);
@@ -846,6 +854,7 @@ mod tests {
         let usual = Hang::new(edge());
         let (window, handle) = OverlayHandle::pending();
         let mut host = Host::default();
+        host.layout = Layout::new(1.);
         host.handle = Some(handle);
         let lie = |x: i32, y: i32, scale: f32| {
             *window.core.screen_transform.lock().unwrap() = Some(((x, y), scale));
