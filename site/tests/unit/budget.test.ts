@@ -164,6 +164,14 @@ describe("budget", () => {
       expect(jsBytes).toBe(measure(dir, "_astro/scene.a1-_B.js").jsBytes - measure(dir, "_astro/shared.js").jsBytes);
     });
 
+    it("weighs the worker the scene starts with a bundled URL", () => {
+      const entry = "_astro/scene.a1-_B.js";
+      const worker = "_astro/device-X1.js";
+      const dir = dist({ ...files, [entry]: 'new Worker(new URL(`/_astro/device-X1.js`, import.meta.url))', [worker]: "postMessage(true);" });
+      expect(measure(dir, entry).files).toContain(worker);
+      expect(measureScene(dir, manifest).jsBytes).toBe(measure(dir, entry).jsBytes);
+    });
+
     it("is the only dynamic import left out", () => {
       const m = measure(dist({ ...files, "_astro/m.js": "import(`./own.js`)" }), "index.html");
       expect(m.files).toContain("_astro/own.js");

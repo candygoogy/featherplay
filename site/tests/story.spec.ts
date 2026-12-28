@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { flick, grip, laidOut, wake, windowBox } from "./helpers";
 import { demoStart, songs } from "../src/data/songs";
 import { LEN, MOVE_MS, RESTS } from "../src/scripts/story-math";
+import { useStage } from "./stage";
 
 const [, WHOLE, NARROW] = RESTS;
 test.use({ viewport: { width: 1440, height: 900 } });
@@ -887,6 +888,7 @@ test("what is drawn ahead of time never moves the app's section, and nothing of 
     requestAnimationFrame(look);
   });
   await page.goto("/");
+  await useStage(page);
   const seen = () => page.evaluate(() => {
     const { seen } = window as unknown as { seen: { tops: Set<number>; caught: Set<string>; ahead: number } };
     return { tops: [...seen.tops], caught: [...seen.caught], ahead: seen.ahead };
@@ -922,6 +924,7 @@ test("the window is drawn ahead from its bar on, including the live controls at 
     requestAnimationFrame(look);
   });
   await page.goto("/");
+  await useStage(page);
   const seen = () => page.evaluate(() => (window as unknown as { seen: { order: string[]; midpoint: number; lines: number; away: number } }).seen);
   await expect.poll(async () => (await seen()).midpoint, { timeout: 20_000 }).toBeGreaterThan(0);
   await expect.poll(async () => (await seen()).lines, { timeout: 20_000 }).toBeGreaterThan(0);
@@ -950,6 +953,7 @@ test("the bar's capsule is drawn ahead before all else, in its own glass and wit
     requestAnimationFrame(look);
   });
   await page.goto("/");
+  await useStage(page);
   await expect.poll(() => page.locator("#app [data-pin]").getAttribute("data-warmed"), { timeout: 20_000 }).not.toBeNull();
   const seen = await page.evaluate(() => (window as unknown as { seen: { looks: string[]; corners: string[]; late: boolean } }).seen);
   expect(seen.corners).toEqual(["0px", "4px", "12px"]);
@@ -967,6 +971,7 @@ test("the bar's capsule is drawn ahead before all else, in its own glass and wit
 
 test("turning the wheel while drawing ahead of time puts everything back at once", async ({ page }) => {
   await page.goto("/");
+  await useStage(page);
   await expect(page.locator(".journey canvas")).toHaveClass(/drawn/, { timeout: 20_000 });
   const pin = page.locator("#app [data-pin]");
   await expect.poll(() => pin.evaluate((p) => p.inert || !!p.style.translate), { timeout: 10_000 }).toBe(true);
@@ -990,6 +995,7 @@ test("turning the wheel while drawing ahead of time puts everything back at once
 for (const type of ["keydown", "click"])
   test(`a ${type} ends drawing ahead of time before anything answers it`, async ({ page }) => {
     await page.goto("/");
+    await useStage(page);
     const pin = page.locator("#app [data-pin]");
     await expect.poll(() => pin.evaluate((p) => p.hasAttribute("data-warming")), { timeout: 20_000, intervals: [20] }).toBe(true);
     const left = await page.evaluate(async (type) => {
@@ -1004,6 +1010,7 @@ for (const type of ["keydown", "click"])
 
 test("drawing ahead of time never goes on in the middle of a move, not after a late frame either", async ({ page }) => {
   await page.goto("/");
+  await useStage(page);
   const pin = page.locator("#app [data-pin]");
   await expect.poll(() => pin.getAttribute("data-warmed"), { timeout: 20_000, intervals: [20] }).not.toBeNull();
   const waited = await pin.evaluate(async (p: HTMLElement) => {
@@ -1043,6 +1050,7 @@ test("on a machine that can't draw the scene at full size, a scroll ends drawing
     };
   });
   await page.goto("/");
+  await useStage(page);
   await expect(page.locator(".journey canvas")).toHaveClass(/drawn/, { timeout: 20_000 });
   const pin = page.locator("#app [data-pin]");
   await expect.poll(() => pin.evaluate((p) => p.hasAttribute("data-warming")), { timeout: 20_000, intervals: [20] }).toBe(true);

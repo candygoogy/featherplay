@@ -124,6 +124,9 @@ wide has the still `phone`, stretched to it.
 The scene is asked for after it. Until it's here the stage shows the still of the stop it's at,
 and so it does while the GPU has dropped the scene. (The stills are lit for the first song;
 another's colour is laid over them.) A dropped scene has 6 seconds on the screen to come back.
+Where the browser draws WebGL on the processor, the still stays until the visitor first moves, scrolls,
+presses or plays, and the scene starts then: starting it holds up such a page. `src/scene/device.ts` finds
+that out in a worker. Any other machine starts the scene by itself. Tests that need it at once call `useStage()`.
 Without script, with reduced motion, without WebGL2, when the
 scene can't load or when a machine goes on drawing it at under some 10 pictures a second (for 3 seconds, or in two
 spells of 1.5 seconds within 10), even at its smallest, the page is the plain

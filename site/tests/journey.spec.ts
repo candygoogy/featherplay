@@ -5,7 +5,7 @@ import { RESTS } from "../src/scripts/story-math";
 import { warmth } from "../src/data/desk";
 import { songs, demoStart } from "../src/data/songs";
 import { stops } from "../src/scene/path";
-import { deck, inside, journey, live, memoryHeading, root, settled, sharp, to } from "./stage";
+import { deck, inside, journey, live, memoryHeading, root, settled, sharp, to, useStage } from "./stage";
 
 // The opening's journey into the tray (src/components/Journey.astro, src/scripts/journey.ts): the
 // pinned stage and its scene where they can run, the plain page where they can't, and the page's
@@ -15,6 +15,7 @@ const engine = (page: Page) => page.context().browser()!.browserType().name();
 async function drawn(page: Page) {
   // (Its page is the plain one there. Safari itself has read AVIF since 16.4.)
   test.skip(engine(page) === "webkit" && process.platform === "win32", "Playwright's WebKit on Windows decodes no AVIF, so it has no scene");
+  await useStage(page);
   await expect(journey(page).locator("canvas")).toHaveClass(/drawn/, { timeout: 20_000 });
 }
 const scrolled = (page: Page) => page.evaluate(() => scrollY);
@@ -1353,6 +1354,7 @@ test.describe("where it can't run", () => {
       await r.abort();
     });
     await page.goto("/", early);
+    await useStage(page);
     await expect.poll(() => first).toBe(false);
     await expect(root(page)).toHaveAttribute("data-journey", "");
     await drawn(page);

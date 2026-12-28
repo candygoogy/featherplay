@@ -3,6 +3,7 @@ import { readdirSync } from "node:fs";
 import { stops } from "../src/scene/path";
 import { wranglerPort } from "../playwright.config";
 import { ownClock, steady, watch } from "./helpers";
+import { to, useStage } from "./stage";
 import type { Scene } from "../src/scene/scene";
 
 // The opening's 3D scene on its own: the build's own script, opened in a canvas of the test's over
@@ -296,6 +297,83 @@ test("the build's own script opens and draws under the site's Content-Security-P
   expect(result).toEqual({ blocked: [], opened: "drawn" });
 });
 
+for (const [renderer, software] of [["SwiftShader", true], ["Microsoft Basic Render Driver", true], ["hardware", false]] as const)
+  test(`the opening on ${renderer} ${software ? "waits for use and lets the first scroll through" : "draws before any input"}`, async ({ page }) => {
+    await page.setViewportSize({ width: 800, height: 480 });
+    // Both kinds of software renderer can grant the strict request. Exercise the built worker
+    // with its device fixed, whatever the machine drawing the scene for this test.
+    await page.route(/\/_astro\/device[.-][\w-]+\.js$/, async (route) => {
+      const source = await route.fetch();
+      const device = `OffscreenCanvas.prototype.getContext = () => ({ getExtension: () => ({}), getParameter: () => "${renderer}" });`;
+      await route.fulfill({ response: source, body: device + await source.text() });
+    });
+    const checked = new Promise<void>((done) => page.once("worker", (w) => w.once("close", () => done())));
+    await page.addInitScript(() => {
+      const get = HTMLCanvasElement.prototype.getContext as (this: HTMLCanvasElement, ...a: unknown[]) => unknown;
+      window.draws = 0;
+      HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...a: unknown[]) {
+        if (a[0] === "webgl2") window.draws++;
+        return get.apply(this, a);
+      } as typeof HTMLCanvasElement.prototype.getContext;
+    });
+    let release = () => {};
+    const held = new Promise<void>((r) => { release = r; });
+    if (software) await page.route("**/scene/cells.*", async (r) => (await held, r.continue()));
+    await page.goto("/");
+    await checked;
+    const own = page.locator("[data-opening] canvas");
+    if (software) {
+      expect(await page.evaluate(() => window.draws)).toBe(0);
+      await to(page, stops[1]);
+      await expect(own).not.toHaveClass(/drawn/);
+      await expect(page.locator(".journey .view")).toHaveAttribute("style", /still-tray/);
+      await own.evaluate((c) => {
+        const view = getComputedStyle(c.parentElement!);
+        const crop = () => [view.backgroundPosition, view.backgroundSize].join();
+        const before = crop();
+        window.told = [];
+        const check = () => {
+          if (getComputedStyle(c).opacity === "1") return;
+          if (crop() !== before) window.told.push(crop());
+          requestAnimationFrame(check);
+        };
+        check();
+      });
+      release();
+    }
+    await expect(own).toHaveClass(/drawn/, { timeout: 20_000 });
+    expect(await page.evaluate(() => window.draws)).toBe(1);
+    if (software) {
+      await expect(own).toHaveCSS("opacity", "1");
+      expect(await page.evaluate(() => window.told), "changes of crop during the fade").toEqual([]);
+      await expect(page.locator(".journey .ticks a").nth(1)).toHaveAttribute("aria-current", "step");
+    }
+  });
+
+test("the first wheel turn can finish and the scene opens even if the device check never answers", async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 480 });
+  await page.route(/\/_astro\/device[.-][\w-]+\.js$/, (r) => r.fulfill({ contentType: "text/javascript", body: "onmessage = () => {};" }));
+  const checking = page.waitForEvent("worker");
+  await page.goto("/");
+  await checking;
+  const at = await page.evaluate(async () => {
+    const journey = document.querySelector<HTMLElement>(".journey")!;
+    const stage = journey.querySelector<HTMLElement>(".j-stage")!;
+    const canvas = stage.querySelector("canvas")!;
+    const opening = new Promise<number>((resolve) => {
+      const get = canvas.getContext.bind(canvas);
+      canvas.getContext = ((type: string, options: unknown) => {
+        if (type === "webgl2") resolve((scrollY - journey.offsetTop) / (journey.offsetHeight - stage.offsetHeight));
+        return get(type, options);
+      }) as typeof get;
+    });
+    stage.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: 100 }));
+    return opening;
+  });
+  expect(at).toBeCloseTo(stops[1], 3);
+  await expect(page.locator("[data-opening] canvas")).toHaveClass(/drawn/, { timeout: 20_000 });
+});
+
 // The page's own scene. (Here, not in csp.spec.ts: with other tests beside it a software renderer is
 // slow enough for the page to change to its stills.)
 test("the opening's scene draws, changes song and theme and runs to its end under the CSP", async ({ page }) => {
@@ -303,9 +381,12 @@ test("the opening's scene draws, changes song and theme and runs to its end unde
   await page.setViewportSize({ width: 800, height: 480 });
   await steady(page);
   const problems = await watch(page);
+  const device = page.waitForEvent("worker");
   const res = await page.goto(`http://127.0.0.1:${wranglerPort}/`);
   expect(res?.headers()["content-security-policy"]).toContain("script-src");
   const own = page.locator("[data-opening] canvas");
+  await device;
+  await useStage(page);
   await expect(own).toHaveClass(/drawn/, { timeout: 30_000 });
   await page.keyboard.press("3");
   await page.locator("[data-site-bar] [data-theme-toggle]").click();

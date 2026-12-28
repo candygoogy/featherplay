@@ -379,7 +379,9 @@ export function bindJourney(player: Player): void {
   }
   /** Without the scene, the stop's own picture. The player at the end has a plain ground. */
   function picture(here: number) {
-    if (drawn) here = -1;
+    // Keep the last still's crop underneath the canvas as it fades in. The stylesheet
+    // drops the image once the canvas is opaque.
+    if (drawn) return;
     view.classList.toggle("dyed", index > 0 && (here === 2 || here === 3));
     if (here !== still) {
       still = here;
@@ -616,6 +618,7 @@ export function bindJourney(player: Player): void {
     over ||= forGood !== false;
     // (For good while a phone is on its side too.)
     if (over) {
+      used();
       scene?.dispose();
       scene = null;
       // (For a reload or a step back to it: boot.js.)
@@ -681,6 +684,8 @@ export function bindJourney(player: Player): void {
   }
 
   // ---- The scene ----
+  const firstUse = new AbortController();
+  const used = () => firstUse.abort();
   let asked = false;
   /** How long a dropped scene is waited for. */
   let wait: ReturnType<typeof setTimeout> | undefined;
@@ -697,7 +702,13 @@ export function bindJourney(player: Player): void {
     const leave = () => (leaving = true);
     addEventListener("beforeunload", leave);
     try {
-      const { openScene, sceneSongs } = await import("../scene/scene");
+      const { openScene, sceneSongs, waitForDevice } = await import("../scene/scene");
+      // Nothing is loading while the still waits. Keep the page eligible for the back cache.
+      removeEventListener("beforeunload", leave);
+      await waitForDevice(firstUse.signal, () => live && !away && (glide || t !== target));
+      used();
+      if (over) return;
+      addEventListener("beforeunload", leave);
       const opened = await openScene(canvas, {
         songs: sceneSongs(),
         song: index,
@@ -749,6 +760,7 @@ export function bindJourney(player: Player): void {
     drawn = true;
     cancelAnimationFrame(raf);
     raf = 0;
+    view.classList.remove("dyed");
     canvas.classList.add("drawn");
     dirty = true;
     wake();
@@ -932,6 +944,7 @@ export function bindJourney(player: Player): void {
     if (changed) change(s.song);
     if (playing !== s.playing) {
       playing = s.playing;
+      if (playing) used();
       for (const note of all(".guide span, [data-guide]")) note.textContent = playing ? journeyNotes.playing : journeyNotes.paused;
       dirty = true;
     }
@@ -1004,6 +1017,10 @@ export function bindJourney(player: Player): void {
   if (!live) pictures();
   else root.dataset.journeyLive = "";
   if (over) return;
+  // Remember input even while the scene's script is on its way.
+  if (scrollY) used();
+  for (const type of ["scroll", "pointermove", "pointerdown", "keydown"])
+    addEventListener(type, used, { signal: firstUse.signal });
   new ResizeObserver(resize).observe(stage);
   addEventListener("resize", resize);
   // (Turned right round, a phone has its notch on the other side and its size as it was.)

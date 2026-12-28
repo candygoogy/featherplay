@@ -10,6 +10,12 @@ export const inside = (page: Page) => journey(page).locator(".unit");
 export const deck = (page: Page) => journey(page).locator(".deck");
 export const live = (page: Page) => expect(root(page)).toHaveAttribute("data-journey-live", "");
 
+/** A first use for software rendering, without moving the page or changing the song. */
+export async function useStage(page: Page) {
+  await live(page);
+  await page.mouse.move(1, 1);
+}
+
 /** Scrolls to a place in the journey, 0 to 1, and waits until the stage has caught up. */
 export async function to(page: Page, t: number) {
   await page.evaluate((t) => {

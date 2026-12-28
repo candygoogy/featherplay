@@ -40,10 +40,10 @@ const NOT_FOR = {
   phone: /^_astro\/desk\.[\w-]+\.js$/,
 };
 
-// (The bundler writes a dynamic import's path between backticks.)
+// (The bundler writes dynamic imports and the scene worker's URL between backticks.)
 const TEXT = /\.(html|css|js|mjs|svg|json|txt|xml|webmanifest)$/i;
 const REF =
-  /(?:href|src|content)\s*=\s*["']([^"']+)["']|url\(\s*["']?([^"')]+)["']?\s*\)|(?:import|from)\s*\(?\s*["'`]([^"'`]+)["'`]|["'](\/[\w\-./]+\.(?:webp|avif|png|jpe?g|svg|woff2?|js|css))["']/g;
+  /(?:href|src|content)\s*=\s*["']([^"']+)["']|url\(\s*["']?([^"')]+)["']?\s*\)|(?:import|from)\s*\(?\s*["'`]([^"'`]+)["'`]|["'`](\/[\w\-./]+\.(?:webp|avif|png|jpe?g|svg|woff2?|js|css))["'`]/g;
 
 function wire(path) {
   const buf = readFileSync(path);

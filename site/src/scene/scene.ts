@@ -82,6 +82,38 @@ const FADE_S = 0.86;
 const LEVELS = [0.49, 0.968];
 const BEAT_MS = 1000 / 60 - 1;
 
+/** At the top nothing moves until the visitor does. On a software renderer leave the
+ *  matching still there until then. Input also releases a check that never answers. */
+export async function waitForDevice(used: AbortSignal, scrolling: () => unknown) {
+  if (!window.Worker || !window.OffscreenCanvas || (used.aborted && !scrolling())) return;
+  let worker: Worker;
+  try {
+    worker = new Worker(new URL("./device.ts", import.meta.url), { type: "module" });
+  } catch {
+    return;
+  }
+  await new Promise<void>((done) => {
+    let frame = 0;
+    const start = () => {
+      worker.terminate();
+      used.removeEventListener("abort", input);
+      cancelAnimationFrame(frame);
+      done();
+    };
+    // Give the press its frame. Starting textures in the middle of the first glide on
+    // software holds up the page. Only a hardware answer should cut that wait short.
+    const rest = () => {
+      if (scrolling()) frame = requestAnimationFrame(rest);
+      else setTimeout(start);
+    };
+    const input = () => { frame = requestAnimationFrame(rest); };
+    worker.onmessage = ({ data }) => data ? worker.terminate() : start();
+    worker.onerror = start;
+    if (used.aborted) input();
+    else used.addEventListener("abort", input, { once: true });
+  });
+}
+
 /** Opens the scene in `canvas`: loads it, and has it ready to draw. Never throws. */
 export async function openScene(canvas: HTMLCanvasElement, options: SceneOptions): Promise<Opened> {
   const gl = canvas.getContext("webgl2", { alpha: false, antialias: false });

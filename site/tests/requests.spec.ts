@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { measure, measureVisitors } from "../scripts/budget.mjs";
 
@@ -6,8 +7,10 @@ import { measure, measureVisitors } from "../scripts/budget.mjs";
 // (scripts/budget.mjs): a script asked for that isn't on its visitor's list would go uncounted, and
 // one on the list that never comes is counted for nothing. The scene has a budget of its own.
 const dist = fileURLToPath(new URL("../dist/", import.meta.url));
-const lists = Object.fromEntries(measureVisitors(dist, measure(dist, "index.html")).map((v: { visitor: string; scripts: string[] }) => [v.visitor, v.scripts]));
-const scene = /^_astro\/scene\.[\w-]+\.js$/;
+const index = measure(dist, "index.html");
+const lists = Object.fromEntries(measureVisitors(dist, index).map((v: { visitor: string; scripts: string[] }) => [v.visitor, v.scripts]));
+const entry = readdirSync(dist + "_astro").find((f) => /^scene\.[\w-]+\.js$/.test(f));
+const scene = measure(dist, `_astro/${entry}`).files.filter((f: string) => f.endsWith(".js") && !index.files.includes(f));
 
 /** Everything the page asks for from now on, by its path in the build. */
 function asked(page: Page) {
@@ -15,7 +18,7 @@ function asked(page: Page) {
   page.on("request", (r) => paths.add(new URL(r.url()).pathname.slice(1)));
   return {
     all: () => [...paths],
-    scripts: () => [...paths].filter((p) => p.endsWith(".js") && !scene.test(p)).sort(),
+    scripts: () => [...paths].filter((p) => p.endsWith(".js") && !scene.includes(p)).sort(),
   };
 }
 /** A screen at a time to the end of the page, as a reader goes. */
@@ -51,6 +54,10 @@ for (const [visitor, use] of Object.entries({
       expect(seen.scripts()).toEqual(lists[visitor]);
     });
   });
+
+test("the scene budget counts both its script and its device check, and only those", () => {
+  expect(scene.sort()).toEqual([expect.stringMatching(/^_astro\/device-[\w-]+\.js$/), `_astro/${entry}`]);
+});
 
 test("each visitor's list leaves out the other's script, and nothing else", () => {
   const own = (list: string[], other: string[]) => list.filter((f) => !other.includes(f)).map((f) => f.replace(/\.[\w-]+\.js$/, ""));

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { withoutScene } from "./helpers";
-import { live } from "./stage";
+import { live, useStage } from "./stage";
 
 // The opening's first picture is a still until its 3D scene is there, and the scene draws the same
 // one: whatever the window's shape, nothing in it moves when the scene takes over (camera.ts,
@@ -62,6 +62,7 @@ for (const [width, height, colorScheme] of [[2560, 1270, "dark"], [1280, 1024, "
       await page.goto("/");
       await live(page);
       if (kind === "scene") {
+        await useStage(page);
         await expect(page.locator(".journey canvas")).toHaveClass(/drawn/, { timeout: 40_000 });
         // (It comes in over the still, and its last drawing is the sharp one.)
         await page.waitForTimeout(2000);
