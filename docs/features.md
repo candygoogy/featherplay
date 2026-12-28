@@ -21,14 +21,16 @@ After setting up your channel there, refresh Comments. The player never creates
 a channel for you. Check your channel name and handle in the editor before posting.
 If featherplay can’t verify your channel, choose **Account** to check which account is active.
 Press a vote again to remove it. With the keyboard, press Enter a second time.
-Your own comments have **Edit** and **Delete** in the row menu
-when YouTube offers them. Delete asks first. Replacing the list closes the prompt.
+Checking a vote keeps your place, the selected order and any open replies.
+Your confirmed comment appears first, even in **Top**. Posting a reply opens its thread.
+When YouTube offers **Edit** and **Delete**, they appear under your comment or reply.
+The delete question and any error appear there too. Replacing the list closes the prompt.
 If loading replies fails, cancel the prompt and choose **Try again** before deleting.
 Enter adds a line in the editor.
 Ctrl+Enter sends (Command+Enter on Mac). Escape cancels and asks before
 discarding your changes.
 When writing a new comment, press `Tab` to move from the text to **Cancel** and **Post**.
-After **Cancel** or **Discard**, focus returns to **Reply**, the comment menu or **Add a comment**.
+After **Cancel** or **Discard**, focus returns to **Reply**, **Edit** or **Add a comment**.
 Closing the tab keeps your draft for that recording until you change accounts, sign out or quit.
 Open a saved draft to resume typing where you left off.
 If the app cannot confirm delivery, check the thread before sending again.

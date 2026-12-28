@@ -11,6 +11,9 @@ pub(crate) mod tests;
 pub(crate) use card::{Gathered, Many, artist_radio, gather, many, open_card, ready};
 use popup::{Anchor, Shown};
 pub(crate) use popup::{poll, view as popup};
+pub(crate) fn comment_action(s: &State, key: &str, label: &str, icon: Icon) -> El {
+    popup::action(s, key, label, icon)
+}
 use song::song;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -164,7 +167,7 @@ impl Menus {
     }
 
     fn shown(&self) -> &Shown {
-        if self.open.song.is_some() || self.open.card.is_some() {
+        if self.open.present() {
             &self.open
         } else {
             &self.last
@@ -364,6 +367,15 @@ pub(crate) fn open(s: &mut State, mut track: Track, source: Arc<Source>) {
     s.menus.open.song = Some((track, source));
 }
 
+pub(crate) fn open_comment(s: &mut State, tx: &mut Tx, generation: u64, id: String, key: String) {
+    close(s);
+    s.wheel.stop();
+    s.menus.pop.restart(s.wheel.reduced.get());
+    aside::fresh(s);
+    s.menus.open.comment = Some((generation, id));
+    anchor_to(s, tx, Some((key.clone(), key)));
+}
+
 pub(crate) fn anchor(s: &mut State, tx: &mut Tx) {
     let button = tx.focused().map(str::to_owned);
     anchor_to(s, tx, button.map(|key| (key.clone(), key)));
@@ -417,7 +429,10 @@ fn again(s: &mut State) {
     let song = |shown: &Shown| shown.song.as_ref().map(|(track, _)| track.id.clone());
     let same = match (&open.card, &last.card) {
         (Some(card), Some(last)) => card.item == last.item,
-        (None, None) => song(open).is_some() && song(open) == song(last),
+        (None, None) => {
+            song(open).is_some() && song(open) == song(last)
+                || open.comment.is_some() && open.comment == last.comment
+        }
         _ => false,
     };
     let there = match (&open.anchor, &last.anchor) {
@@ -450,15 +465,14 @@ pub(crate) fn song_open(s: &State) -> bool {
 }
 
 pub(crate) fn popup_open(s: &State) -> bool {
-    song_open(s) || s.menus.open.card.is_some()
+    song_open(s) || s.menus.open.card.is_some() || s.menus.open.comment.is_some()
 }
 
 pub(crate) fn visible(s: &State) -> bool {
-    crate::queue::comments::compose::asking(s)
+    crate::queue::comments::compose::discarding(s)
         || s.menus.shortcuts
         || s.menus.album.is_some()
-        || s.menus.open.song.is_some()
-        || s.menus.open.card.is_some()
+        || s.menus.open.present()
         || playlists::dialog_open(s)
 }
 
@@ -961,7 +975,7 @@ fn block_artist(s: &mut State, artist: ArtistRef, on: bool) {
 /// Close the menu of a song or a card, which stays to be seen as it goes.
 fn leave(s: &mut State) -> Option<Shown> {
     let open = std::mem::take(&mut s.menus.open);
-    if open.song.is_none() && open.card.is_none() {
+    if !open.present() {
         return None;
     }
     // A closing menu must not own the next wheel gesture.

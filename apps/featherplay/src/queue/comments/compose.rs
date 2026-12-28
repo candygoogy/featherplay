@@ -66,6 +66,7 @@ pub(super) struct Compose {
     active: Option<usize>,
     sending: Option<Sending>,
     result: Option<(Key, Outcome)>,
+    sent_until: Option<Instant>,
     pub(super) delete: Option<(u64, String)>,
     full: bool,
     warning: bool,
@@ -168,7 +169,8 @@ fn start(s: &mut State, tx: &mut Tx, generation: u64, action: Action, id: Option
         c.drafts.len() - 1
     };
     c.active = Some(index);
-    t.menu = None;
+    c.delete = None;
+    t.open = None;
     c.full = false;
     c.result = None;
     if action == Action::Post {
@@ -184,11 +186,20 @@ pub(crate) fn escape(s: &mut State, tx: &mut Tx) -> bool {
         return false;
     }
     let d = &mut s.queue.comments;
-    if d.compose.delete.take().is_some() {
+    if let Some((_, id)) = &d.compose.delete {
+        if let Some(i) = d
+            .thread
+            .as_ref()
+            .and_then(|t| t.page.as_ref())
+            .and_then(|p| p.rows.iter().position(|row| row.id == *id))
+        {
+            tx.return_focus(format!("comment-delete-{i}"), tx.focus_visible());
+        }
+        cancel_delete(s);
         return true;
     }
     if let Some(t) = d.thread.as_mut()
-        && (t.open.take().is_some() || t.menu.take().is_some())
+        && t.open.take().is_some()
     {
         return true;
     }
@@ -213,7 +224,7 @@ fn discard_editor(s: &mut State, tx: &mut Tx) {
             Action::Reply if !page.paused && row.allows(page.actor.as_ref()?, Action::Reply) => {
                 Some(format!("comment-reply-{i}"))
             }
-            Action::Edit => Some(format!("comment-menu-{i}")),
+            Action::Edit => Some(format!("comment-edit-{i}")),
             _ => None,
         }
     })();
@@ -261,7 +272,12 @@ fn press(s: &mut State, generation: u64, action: Action, id: Option<String>) {
         return;
     };
     let Some(page) = t.page.as_ref() else { return };
-    if action == Action::Delete && c.delete.take() != key.id.clone().map(|id| (generation, id)) {
+    if action == Action::Delete
+        && !c
+            .delete
+            .as_ref()
+            .is_some_and(|(g, id)| *g == generation && Some(id) == key.id.as_ref())
+    {
         return;
     }
     let (text, revision) = if action.editor() {
@@ -280,9 +296,29 @@ fn press(s: &mut State, generation: u64, action: Action, id: Option<String>) {
     let Some(send) = page.submission(action, key.id.as_deref(), text) else {
         return;
     };
+    let fixture = if matches!(&*t.source, Source::Fixtures(_))
+        && matches!(action, Action::Post | Action::Reply)
+    {
+        let mut fixture = Page::default();
+        fixture.rows.push(Comment {
+            id: format!("posted-{generation}"),
+            parent: key.id.clone(),
+            author: "@mira".into(),
+            text: text.to_owned(),
+            when: "just now".into(),
+            ..Default::default()
+        });
+        fixture.fixture_actions();
+        fixture.rows.pop()
+    } else {
+        None
+    };
     let source = t.source.clone();
     let catalog = s.transport.catalog.clone();
     let valid = Arc::new(AtomicBool::new(true));
+    if action != Action::Delete {
+        c.delete = None;
+    }
     c.sending = Some(Sending {
         key,
         revision,
@@ -290,23 +326,23 @@ fn press(s: &mut State, generation: u64, action: Action, id: Option<String>) {
         generation,
     });
     c.result = None;
-    t.menu = None;
+    t.open = None;
     drop(task::boxed_on(&s.transport.runtime, async move {
-        let result = match &*source {
+        let (result, created) = match &*source {
             Source::Live(api) if !cfg!(feature = "probe") => {
-                api.send_comment(send, || {
+                api.send_comment_with_row(send, || {
                     valid.load(Ordering::Acquire) && catalog.accepts_write(&source)
                 })
                 .await
             }
-            Source::Fixtures(_) => Outcome::Sent,
-            _ => Outcome::Cancelled,
+            Source::Fixtures(_) => (Outcome::Sent, fixture),
+            _ => (Outcome::Cancelled, None),
         };
-        post.send(move |s| finish(s, &valid, result));
+        post.send(move |s| finish(s, &valid, result, created));
     }));
 }
 
-fn finish(s: &mut State, valid: &Arc<AtomicBool>, result: Outcome) {
+fn finish(s: &mut State, valid: &Arc<AtomicBool>, result: Outcome, created: Option<Comment>) {
     let d = &mut s.queue.comments;
     let c = &mut d.compose;
     if c.sending
@@ -336,10 +372,25 @@ fn finish(s: &mut State, valid: &Arc<AtomicBool>, result: Outcome) {
         d.cooldown = Instant::now().checked_add(Duration::from_secs(n))
     }
     c.result = Some((send.key.clone(), result));
+    c.sent_until = (result == Outcome::Sent).then(|| Instant::now() + Duration::from_secs(2));
     if send.generation != d.generation {
         return;
     }
-    if let Some(page) = d.thread.as_mut().and_then(|t| t.page.as_mut()) {
+    if let Some(t) = d.thread.as_mut() {
+        if result == Outcome::Sent
+            && let Some(row) = created
+        {
+            let id = row.id.clone();
+            if t.insert_created(row) {
+                t.pictures.cancel();
+                if let Some((key, _)) = &mut c.result {
+                    key.id = Some(id);
+                }
+                d.generation = d.generation.wrapping_add(1);
+            }
+            return;
+        }
+        let Some(page) = t.page.as_mut() else { return };
         if matches!(result, Outcome::Expired | Outcome::Cancelled) {
             page.actor = None
         }
@@ -353,6 +404,8 @@ fn finish(s: &mut State, valid: &Arc<AtomicBool>, result: Outcome) {
                 }
             }
             if send.key.action == Action::Delete {
+                c.delete = None;
+                c.result = None;
                 let mut deleted = std::collections::HashSet::from([id.clone()]);
                 page.rows.retain(|r| {
                     if r.parent.as_ref().is_some_and(|p| deleted.contains(p)) {
@@ -360,72 +413,143 @@ fn finish(s: &mut State, valid: &Arc<AtomicBool>, result: Outcome) {
                     }
                     !deleted.contains(&r.id)
                 });
+                t.pictures.cancel();
+                if t.removed.len() == 500 {
+                    t.removed.pop_front();
+                }
+                t.removed.push_back(id.clone());
+                t.posted.retain(|id| !deleted.contains(id));
+                t.expanded.retain(|id| !deleted.contains(id));
                 d.generation = d.generation.wrapping_add(1);
             }
         }
     }
-    if (result == Outcome::Sent && matches!(send.key.action, Action::Post | Action::Reply)
-        || result == Outcome::Unknown && send.key.action.vote().is_some())
+    if result == Outcome::Unknown
+        && send.key.action.vote().is_some()
+        && let Some(id) = &send.key.id
         && super::visible(s)
     {
-        request(s, Read::First)
+        request(s, Read::Check(id.clone()))
     }
 }
 
-pub(crate) fn asking(s: &State) -> bool {
+pub(super) fn status(s: &State, t: &Thread, r: &Comment) -> Option<String> {
+    let c = &s.queue.comments.compose;
+    if let Some(send) = &c.sending
+        && send.key.action.vote().is_some()
+        && send.key.id.as_ref() == Some(&r.id)
+        && send.generation == s.queue.comments.generation
+    {
+        return Some(s.tr("Sending…"));
+    }
+    let (key, result) = c.result.as_ref()?;
+    (*result == Outcome::Sent
+        && key.id.as_ref() == Some(&r.id)
+        && t.target.0.0 == key.video
+        && t.page.as_ref()?.actor.as_ref()?.scope() == key.channel)
+        .then(|| message(s, *result))
+}
+
+pub(crate) fn poll(s: &mut State, tx: &mut Tx) -> bool {
+    let c = &mut s.queue.comments.compose;
+    if let Some(end) = c.sent_until {
+        if let Some(wait) = end.checked_duration_since(Instant::now()) {
+            tx.wake_after(wait);
+        } else {
+            c.sent_until = None;
+            if matches!(c.result, Some((_, Outcome::Sent))) {
+                c.result = None;
+                return true;
+            }
+        }
+    }
+    false
+}
+
+pub(crate) fn discarding(s: &State) -> bool {
+    super::visible(s) && s.queue.comments.compose.ask_discard
+}
+
+fn asking(s: &State) -> bool {
     super::visible(s)
         && (s.queue.comments.compose.delete.is_some() || s.queue.comments.compose.ask_discard)
 }
 pub(crate) fn cancel_delete(s: &mut State) -> bool {
     let c = &mut s.queue.comments.compose;
-    std::mem::take(&mut c.ask_discard) || c.delete.take().is_some()
+    if std::mem::take(&mut c.ask_discard) {
+        return true;
+    }
+    if c.delete.take().is_none() {
+        return false;
+    }
+    if c.result
+        .as_ref()
+        .is_some_and(|(key, _)| key.action == Action::Delete)
+    {
+        c.result = None;
+    }
+    true
 }
 
 pub(crate) fn confirmation(s: &State, width: f32) -> Option<El> {
-    if !asking(s) {
+    if !discarding(s) {
         return None;
     }
-    if s.queue.comments.compose.ask_discard {
-        let title = s.tr(/* tr */ "Discard your draft?");
-        let keep = s.tr(/* tr */ "Keep editing");
-        let discard = s.tr("Discard");
-        let answers = dialog::answers(
-            dialog::wide(width) - 40.,
-            [
-                (
-                    &*keep,
-                    dialog::answer(s, "comment-keep-editing", &keep, false)
-                        .autofocus()
-                        .on_press(|s: &mut State| {
-                            cancel_delete(s);
-                        }),
+    let title = s.tr(/* tr */ "Discard your draft?");
+    let keep = s.tr(/* tr */ "Keep editing");
+    let discard = s.tr("Discard");
+    let answers = dialog::answers(
+        dialog::wide(width) - 40.,
+        [
+            (
+                &*keep,
+                dialog::answer(s, "comment-keep-editing", &keep, false)
+                    .autofocus()
+                    .on_press(|s: &mut State| {
+                        cancel_delete(s);
+                    }),
+            ),
+            (
+                &*discard,
+                dialog::danger(s, "comment-discard", &discard).on_press(
+                    |s: &mut State, tx: &mut Tx| {
+                        if std::mem::take(&mut s.queue.comments.compose.ask_discard) {
+                            discard_editor(s, tx);
+                        }
+                    },
                 ),
-                (
-                    &*discard,
-                    dialog::danger(s, "comment-discard", &discard).on_press(
-                        |s: &mut State, tx: &mut Tx| {
-                            if std::mem::take(&mut s.queue.comments.compose.ask_discard) {
-                                discard_editor(s, tx);
-                            }
-                        },
-                    ),
-                ),
-            ],
-        );
-        return Some(dialog::question(
-            s,
-            "comment-discard-card",
-            &title,
-            width,
-            [dialog::title(s, &title)],
-            answers,
-        ));
+            ),
+        ],
+    );
+    Some(dialog::question(
+        s,
+        "comment-discard-card",
+        &title,
+        width,
+        [dialog::title(s, &title)],
+        answers,
+    ))
+}
+
+pub(super) fn delete_prompt(
+    s: &State,
+    t: &Thread,
+    page: &Page,
+    r: &Comment,
+    n: usize,
+    generation: u64,
+) -> El {
+    let c = &s.queue.comments.compose;
+    let still = s.wheel.reduced.get();
+    let place = col().key(format!("delete-place-{n}")).w_full();
+    if !c
+        .delete
+        .as_ref()
+        .is_some_and(|(g, id)| *g == generation && *id == r.id)
+    {
+        return motion::opens(place, false, still);
     }
-    let (generation, id) = s.queue.comments.compose.delete.clone()?;
-    let t = s.queue.comments.thread.as_deref()?;
-    let page = t.page.as_ref()?;
-    let actor = actor(page)?;
-    let r = t.row(&id)?;
+    let id = r.id.clone();
     let title = if r.more.is_some()
         || (!r.replies.is_empty() && r.replies != "0")
         || page
@@ -441,52 +565,140 @@ pub(crate) fn confirmation(s: &State, width: f32) -> Option<El> {
     let delete = s.tr("Delete");
     // A read can keep the row but still block a write. Explain why
     // without dismissing the question for a different comment.
-    let blocked = t.reading.is_some() || t.failed.is_some();
+    let blocked = t.reading.is_some()
+        || t.failed.is_some()
+        || c.busy()
+        || page.actor.is_none()
+        || s.queue
+            .comments
+            .cooldown
+            .is_some_and(|end| end > Instant::now());
     let note = if let Some((_, reason)) = &t.failed {
         super::view::failure(s, *reason)
+    } else if let Some((key, result)) = &c.result
+        && key.action == Action::Delete
+        && key.id.as_ref() == Some(&id)
+    {
+        message(s, *result)
+    } else if c.busy() {
+        s.tr(/* tr */ "Sending…")
     } else if t.reading.is_some() {
         s.tr("Loading…")
     } else {
         s.tr(/* tr */ "This can't be undone.")
     };
-    let actions = dialog::answers(
-        dialog::wide(width) - 40.,
-        [
-            (
-                &*cancel,
-                dialog::answer(s, "comment-keep", &cancel, false)
-                    .autofocus()
-                    .on_press(|s: &mut State| {
-                        cancel_delete(s);
-                    }),
+    let actions = row()
+        .w_full()
+        .center_y()
+        .gap(8.)
+        .flex_wrap()
+        .child(
+            button::pill(&s.look, Say::new("comment-keep", &cancel), false, None).on_press(
+                move |s: &mut State, tx: &mut Tx| {
+                    cancel_delete(s);
+                    tx.return_focus(format!("comment-delete-{n}"), tx.focus_visible());
+                },
             ),
-            (
-                &*delete,
-                dialog::danger(s, "comment-delete-confirm", &delete)
-                    .disabled(blocked)
-                    .opacity(if blocked { 0.45 } else { 1. })
-                    .on_press(move |s: &mut State| {
+        )
+        .child(rune::el().grow(1.))
+        .child(
+            dialog::danger(s, "comment-delete-confirm", &delete)
+                .disabled(blocked)
+                .opacity(if blocked { 0.45 } else { 1. })
+                .on_press(move |s: &mut State, tx: &mut Tx| {
+                    if !tx.key_repeat() && tx.press_clicks() <= 1 {
                         press(s, generation, Action::Delete, Some(id.clone()))
-                    }),
-            ),
-        ],
-    );
-    let name = format!("{} · {}", actor.name, actor.handle);
-    Some(dialog::question(
-        s,
-        "comment-delete-card",
-        &title,
-        width,
-        [
-            dialog::title(s, &title),
-            words(&name, Type::Text, s.look.ink),
-            words(&note, Type::Text, s.look.ink2),
-        ],
-        actions,
-    ))
+                    }
+                }),
+        );
+    let card = col()
+        .key("comment-delete-card")
+        .w_full()
+        .gap(6.)
+        .py(8.)
+        .child(rune::el().h(1.).w_full().fill(s.look.still))
+        .child(words(&title, Type::RowTitle, s.look.light.ink))
+        .child(words(&note, Type::Text, s.look.light.ink2).role("status"))
+        .child(actions);
+    motion::opens(place.child(motion::answers(card, still)), true, still)
 }
 
 use super::view::{icon, word};
+
+fn message(s: &State, result: Outcome) -> String {
+    s.tr(match result {
+        Outcome::Sent =>
+        /* tr */
+        {
+            "Sent"
+        }
+        Outcome::Held =>
+        /* tr */
+        {
+            "Held for review"
+        }
+        Outcome::Unknown =>
+        /* tr */
+        {
+            "We couldn't confirm whether this was sent."
+        }
+        Outcome::Expired =>
+        /* tr */
+        {
+            "Sign in again to comment."
+        }
+        Outcome::Refused =>
+        /* tr */
+        {
+            "YouTube declined this change."
+        }
+        Outcome::Wait(_) => "Please wait before trying again.",
+        Outcome::Cancelled =>
+        /* tr */
+        {
+            "Nothing was sent. Check your account and refresh."
+        }
+    })
+}
+
+pub(super) fn problem(s: &State, t: &Thread, page: &Page, row: Option<&Comment>) -> Option<El> {
+    let c = &s.queue.comments.compose;
+    let (key, result) = c.result.as_ref()?;
+    if *result == Outcome::Sent
+        || key.channel != page.actor.as_ref()?.scope()
+        || key.video != t.target.0.0
+        || (key.action == Action::Delete
+            && c.delete
+                .as_ref()
+                .is_some_and(|(_, id)| Some(id) == key.id.as_ref()))
+    {
+        return None;
+    }
+    let at = key.id.as_deref().and_then(|id| t.row(id));
+    if at.map(|r| &r.id) != row.map(|r| &r.id) {
+        return None;
+    }
+    let mut note = col()
+        .key("comment-problem")
+        .w_full()
+        .items_start()
+        .gap(6.)
+        .child(words(&message(s, *result), Type::Text, s.look.light.ink).role("status"));
+    if *result == Outcome::Unknown {
+        let read = if key.action.vote().is_some()
+            && let Some(r) = at
+        {
+            Read::Check(r.id.clone())
+        } else {
+            Read::Refresh
+        };
+        note = note.child(
+            word(s, "check-comment", &s.tr(/* tr */ "Check again"))
+                .on_press(move |s: &mut State| request(s, read.clone())),
+        );
+    }
+    Some(motion::answers(note, s.wheel.reduced.get()))
+}
 
 pub(super) fn composer(s: &State, t: &Thread, page: &Page) -> El {
     let d = &s.queue.comments;
@@ -537,58 +749,7 @@ pub(super) fn composer(s: &State, t: &Thread, page: &Page) -> El {
                 .on_press(|s: &mut State| s.navigate(crate::Page::Account)),
             );
     };
-    if c.busy() {
-        panel = panel
-            .child(words(&s.tr(/* tr */ "Sending…"), Type::Text, s.look.light.ink).role("status"))
-    }
-    if let Some((key, result)) = &c.result
-        && key.channel == actor.scope()
-        && key.video == t.target.0.0
-    {
-        let text = s.tr(match result {
-            Outcome::Sent =>
-            /* tr */
-            {
-                "Sent"
-            }
-            Outcome::Held =>
-            /* tr */
-            {
-                "Held for review"
-            }
-            Outcome::Unknown =>
-            /* tr */
-            {
-                "We couldn't confirm whether this was sent."
-            }
-            Outcome::Expired =>
-            /* tr */
-            {
-                "Sign in again to comment."
-            }
-            Outcome::Refused =>
-            /* tr */
-            {
-                "YouTube declined this change."
-            }
-            Outcome::Wait(_) => "Please wait before trying again.",
-            Outcome::Cancelled =>
-            /* tr */
-            {
-                "Nothing was sent. Check your account and refresh."
-            }
-        });
-        panel = panel.child(words(&text, Type::Text, s.look.light.ink).role("status"));
-        if matches!(
-            result,
-            Outcome::Unknown | Outcome::Cancelled | Outcome::Expired
-        ) {
-            panel = panel.child(
-                word(s, "check-comment", &s.tr(/* tr */ "Check again"))
-                    .on_press(|s: &mut State| request(s, Read::First)),
-            );
-        }
-    }
+    panel = panel.children(problem(s, t, page, None));
     if c.full {
         panel = panel.child(words(
             &s.tr(/* tr */ "Discard a draft to start another."),
@@ -834,19 +995,20 @@ pub(super) fn editor(s: &State, t: &Thread, page: &Page, at: Option<usize>) -> E
             ));
         }
         let mut actions = row().w_full().gap(14.).justify_end().center_y().flex_wrap();
-        if !c.busy() {
-            actions =
-                actions.child(word(s, "comment-cancel", &s.tr("Cancel")).on_press(cancel_editor));
-            if other {
-                actions = actions.child(
-                    word(
-                        s,
-                        "comment-current",
-                        &s.tr(/* tr */ "See current discussion"),
-                    )
-                    .on_press(|s: &mut State| s.queue.comments.compose.active = None),
-                );
-            }
+        actions = actions.child(
+            word(s, "comment-cancel", &s.tr("Cancel"))
+                .disabled(c.busy())
+                .on_press(cancel_editor),
+        );
+        if !c.busy() && other {
+            actions = actions.child(
+                word(
+                    s,
+                    "comment-current",
+                    &s.tr(/* tr */ "See current discussion"),
+                )
+                .on_press(|s: &mut State| s.queue.comments.compose.active = None),
+            );
         }
         if can_send {
             let name = if draft.uncertain && draft.warned {
@@ -858,6 +1020,14 @@ pub(super) fn editor(s: &State, t: &Thread, page: &Page, at: Option<usize>) -> E
                     _ => s.tr(/* tr */ "Post"),
                 }
             };
+            let sending = s.tr("Sending…");
+            let width = parts::slots::wide(&name, Type::Button.style(), 14.)
+                .max(parts::slots::wide(&sending, Type::Button.style(), 14.));
+            let name = if c.sending.as_ref().is_some_and(|send| send.key == key) {
+                sending
+            } else {
+                name
+            };
             let can = if enabled { Can::Yes } else { Can::Busy };
             let mut submit = button::pill(
                 &s.look,
@@ -868,7 +1038,8 @@ pub(super) fn editor(s: &State, t: &Thread, page: &Page, at: Option<usize>) -> E
                 .can(can),
                 true,
                 None,
-            );
+            )
+            .w(width);
             if enabled {
                 submit = submit.on_press(move |s: &mut State, tx: &mut Tx| {
                     if !tx.key_repeat() && tx.press_clicks() <= 1 {
@@ -927,8 +1098,8 @@ pub(super) fn actions(s: &State, page: &Page, r: &Comment, n: usize, generation:
         // Only the picture and name anticipate the server's answer.
         let (action, ..) = choice(up, r.vote);
         let (_, label, glyph, on) = choice(up, vote);
-        let thumb = if let Some(actor) = actor(page).filter(|a| r.allows(a, action)) {
-            let name = format!("{} · {}", s.tr(label), actor.handle);
+        let thumb = if actor(page).is_some_and(|a| r.allows(a, action)) {
+            let name = format!("{} · {}", s.tr(label), r.author);
             let side = if up { "Like" } else { "Dislike" };
             let key = format!("comment-{side}-{n}");
             let button = icon(s, &key, &name, glyph, on);
@@ -939,8 +1110,6 @@ pub(super) fn actions(s: &State, page: &Page, r: &Comment, n: usize, generation:
                 button.on_press(move |s: &mut State, tx: &mut Tx| {
                     if !tx.key_repeat() && tx.press_clicks() <= 1 {
                         press(s, generation, action, Some(id.clone()));
-                        // The new status can push the vote below the viewport.
-                        tx.scroll_into_view(key.clone());
                     }
                 })
             }
@@ -967,39 +1136,42 @@ pub(super) fn actions(s: &State, page: &Page, r: &Comment, n: usize, generation:
     if !page.paused && actor(page).is_some_and(|a| r.allows(a, Action::Reply)) {
         let id = r.id.clone();
         line = line.child(
-            word(s, &format!("comment-reply-{n}"), &s.tr(/* tr */ "Reply")).on_press(
-                move |s: &mut State, tx: &mut Tx| {
+            word(s, &format!("comment-reply-{n}"), &s.tr(/* tr */ "Reply"))
+                .label(format!("{} · {}", s.tr("Reply"), r.author))
+                .on_press(move |s: &mut State, tx: &mut Tx| {
                     start(s, tx, generation, Action::Reply, Some(id.clone()))
-                },
-            ),
+                }),
         );
     }
-    line
-}
-
-pub(super) fn own(s: &State, t: &Thread, r: &Comment, generation: u64, mut menu: El) -> El {
-    let Some(actor) = t.page.as_ref().and_then(actor) else {
-        return menu;
+    let Some(actor) = actor(page) else {
+        return line;
     };
     if r.allows(actor, Action::Edit) {
         let id = r.id.clone();
-        menu = menu.child(word(s, "comment-edit", &s.tr("Edit")).on_press(
-            move |s: &mut State, tx: &mut Tx| {
-                start(s, tx, generation, Action::Edit, Some(id.clone()))
-            },
-        ));
+        line = line.child(
+            word(s, &format!("comment-edit-{n}"), &s.tr("Edit"))
+                .label(format!("{} · {}", s.tr("Edit"), r.author))
+                .on_press(move |s: &mut State, tx: &mut Tx| {
+                    start(s, tx, generation, Action::Edit, Some(id.clone()))
+                }),
+        );
     }
     if r.allows(actor, Action::Delete) {
         let id = r.id.clone();
-        menu = menu.child(word(s, "comment-delete", &s.tr("Delete")).on_press(
-            move |s: &mut State| {
-                if current(s, generation) && !s.queue.comments.compose.busy() {
-                    s.queue.comments.compose.delete = Some((generation, id.clone()));
-                }
-            },
-        ));
+        line = line.child(
+            word(s, &format!("comment-delete-{n}"), &s.tr("Delete"))
+                .label(format!("{} · {}", s.tr("Delete"), r.author))
+                .on_press(move |s: &mut State, tx: &mut Tx| {
+                    if current(s, generation) && !s.queue.comments.compose.busy() {
+                        let c = &mut s.queue.comments.compose;
+                        c.delete = Some((generation, id.clone()));
+                        tx.focus("comment-keep", tx.focus_visible());
+                        tx.scroll_into_view("comment-delete-card");
+                    }
+                }),
+        );
     }
-    menu
+    line
 }
 
 #[cfg(all(test, feature = "probe"))]
@@ -1024,6 +1196,72 @@ mod tests {
         s
     }
     #[test]
+    fn checking_an_uncertain_vote_keeps_newest_and_the_open_thread() {
+        let mut s = crate::probe::start("still-comments", true).unwrap();
+        for read in [Read::Sort(true), Read::Replies("one".into()), Read::Next] {
+            let done = s.hold_reply(|s| request(s, read));
+            done(&mut s);
+        }
+        let generation = s.queue.comments.generation;
+        let held = s.hold_reply(|s| press(s, generation, Action::Like, Some("one".into())));
+        let valid = s
+            .queue
+            .comments
+            .compose
+            .sending
+            .as_ref()
+            .unwrap()
+            .valid
+            .clone();
+        let check = s.hold_reply(|s| finish(s, &valid, Outcome::Unknown, None));
+        check(&mut s);
+        held(&mut s);
+        let t = s.queue.comments.thread.as_ref().unwrap();
+        assert!(t.page.as_ref().unwrap().newest);
+        assert!(t.expanded.contains("one") && t.row("reply").is_some());
+        assert!(t.row("next").is_some());
+        assert_eq!(s.queue.comments.generation, generation);
+    }
+
+    #[test]
+    fn a_confirmed_post_is_first_even_while_top_is_stale() {
+        let mut s = setup();
+        let generation = s.queue.comments.generation;
+        let done = s.hold_reply(|s| press(s, generation, Action::Post, None));
+        done(&mut s);
+        let t = s.queue.comments.thread.as_mut().unwrap();
+        let first = t.page.as_ref().unwrap().rows[0].clone();
+        assert_eq!(first.text, "one press");
+        let mut stale = t.page.clone().unwrap();
+        stale.rows.remove(0);
+        t.accept(&Read::Refresh, None, stale).unwrap();
+        assert_eq!(t.page.as_ref().unwrap().rows[0].id, first.id);
+        let later = Page {
+            actor: t.page.as_ref().unwrap().actor.clone(),
+            rows: vec![
+                first.clone(),
+                Comment {
+                    id: "another".into(),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+        t.accept(&Read::Next, t.cursor(&Read::Next).unwrap(), later)
+            .unwrap();
+        assert_eq!(
+            t.page
+                .as_ref()
+                .unwrap()
+                .rows
+                .iter()
+                .filter(|r| r.id == first.id)
+                .count(),
+            1
+        );
+    }
+
+    #[test]
     fn one_press_locks_the_draft_and_an_unknown_answer_needs_a_duplicate_warning() {
         let mut s = setup();
         let generation = s.queue.comments.generation;
@@ -1042,7 +1280,7 @@ mod tests {
             &s.queue.comments.compose.sending.as_ref().unwrap().valid,
             &valid
         ));
-        finish(&mut s, &valid, Outcome::Unknown);
+        finish(&mut s, &valid, Outcome::Unknown, None);
         held(&mut s);
         sync(&mut s);
         let c = &s.queue.comments.compose;
@@ -1157,6 +1395,17 @@ mod tests {
         );
         let c = &rt.state.queue.comments.compose;
         assert!(c.busy() || matches!(c.result, Some((_, Outcome::Sent))));
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while rt.state.queue.comments.compose.busy() {
+            assert!(Instant::now() < deadline, "reply was not delivered");
+            std::thread::park_timeout(Duration::from_millis(5));
+            rt.frame(0.01);
+        }
+        let t = rt.state.queue.comments.thread.as_ref().unwrap();
+        assert!(t.expanded.contains("one"));
+        let reply = &t.page.as_ref().unwrap().rows[1];
+        assert_eq!(reply.parent.as_deref(), Some("one"));
+        assert_eq!(reply.author, "@mira");
     }
 
     #[test]
@@ -1272,6 +1521,72 @@ mod tests {
     }
 
     #[test]
+    fn a_refused_delete_stays_under_its_own_reply() {
+        let _scope = rune::tooling::HeadlessScopeGuard::enter();
+        let mut s = crate::probe::start("still-comments", true).unwrap();
+        let done = s.hold_reply(|s| request(s, Read::Replies("one".into())));
+        done(&mut s);
+        let mut rt = crate::probe::reduced(s, (480., 920.));
+        rt.update(|_, tx| tx.focus("comment-delete-5", true));
+        rt.frame(0.);
+        crate::probe::press(&mut rt, rune::Key::Enter);
+        assert_eq!(rt.presented_focus_key(), Some("comment-keep"));
+        rt.update(|s, _| {
+            let generation = s.queue.comments.generation;
+            let late = s.hold_reply(|s| press(s, generation, Action::Delete, Some("reply".into())));
+            let guard = s
+                .queue
+                .comments
+                .compose
+                .sending
+                .as_ref()
+                .unwrap()
+                .valid
+                .clone();
+            finish(s, &guard, Outcome::Refused, None);
+            late(s);
+        });
+        rt.step_headless(0.1);
+        let [_, top, _, height] = rt.presented("comment-delete-card").unwrap().0;
+        assert!(top > rt.presented("comment-delete-5").unwrap().0[1]);
+        let errors = rt
+            .elements()
+            .into_iter()
+            .filter(|e| e.text.as_deref() == Some("YouTube declined this change."))
+            .collect::<Vec<_>>();
+        assert_eq!(errors.len(), 1);
+        assert!((top..top + height).contains(&errors[0].rect[1]));
+        crate::probe::press(&mut rt, rune::Key::Escape);
+        assert_eq!(rt.presented_focus_key(), Some("comment-delete-5"));
+        assert!(!asking(&rt.state));
+
+        let s = &mut rt.state;
+        let generation = s.queue.comments.generation;
+        s.queue.comments.compose.delete = Some((generation, "reply".into()));
+        let done = s.hold_reply(|s| press(s, generation, Action::Delete, Some("reply".into())));
+        done(s);
+        let t = s.queue.comments.thread.as_mut().unwrap();
+        assert!(t.row("reply").is_none());
+        assert!(s.queue.comments.compose.result.is_none());
+        let stale = Page {
+            actor: t.page.as_ref().unwrap().actor.clone(),
+            rows: vec![Comment {
+                id: "reply".into(),
+                parent: Some("one".into()),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        t.accept(
+            &Read::Replies("one".into()),
+            Some(super::super::Cursor::fixture(8)),
+            stale,
+        )
+        .unwrap();
+        assert!(t.row("reply").is_none());
+    }
+
+    #[test]
     fn loading_more_keeps_the_delete_prompt_for_a_comment_that_stays() {
         let _scope = rune::tooling::HeadlessScopeGuard::enter();
         for (read, fails) in [(Read::Replies("one".into()), true), (Read::Next, false)] {
@@ -1296,9 +1611,7 @@ mod tests {
                 .recv_timeout(Duration::from_secs(2))
                 .expect("fixture reply");
             let mut rt = crate::probe::reduced(s, (900., 1000.));
-            rt.click("comment-menu-1");
-            rt.frame(0.);
-            rt.click("comment-delete");
+            rt.click("comment-delete-1");
             rt.step_headless(0.15);
             assert!(asking(&rt.state));
             assert!(rt.presented("comment-delete-card").is_some());
@@ -1333,15 +1646,14 @@ mod tests {
             .recv_timeout(Duration::from_secs(2))
             .expect("fixture reply");
         replies(&mut s);
-        s.queue.comments.thread.as_mut().unwrap().menu = Some("reply".into());
         let reply = s
             .capture_replies(|s| request(s, Read::First))
             .recv_timeout(Duration::from_secs(2))
             .expect("fixture refresh");
         let mut rt = crate::probe::reduced(s, (900., 1000.));
         rt.update(|_, tx| {
-            tx.scroll_into_view("comment-delete");
-            tx.focus("comment-delete", true);
+            tx.scroll_into_view("comment-delete-5");
+            tx.focus("comment-delete-5", true);
         });
         rt.step_headless(0.1);
         crate::probe::press(&mut rt, rune::Key::Enter);
@@ -1492,16 +1804,13 @@ mod tests {
         for (start, name) in [
             ("comment-add", "Comment"),
             ("comment-reply-0", "Reply to @mira"),
-            ("comment-edit", "Edit comment"),
+            ("comment-edit-0", "Edit comment"),
         ] {
             let mut s = crate::probe::start("still-comments", true).unwrap();
             let t = s.queue.comments.thread.as_mut().unwrap();
             let page = t.page.as_mut().unwrap();
             page.rows[0].author = "@mira".into();
             page.fixture_actions();
-            if start == "comment-edit" {
-                t.menu = Some(page.rows[0].id.clone());
-            }
             let mut rt = crate::probe::reduced(s, (840., 760.));
             rt.update(move |_, tx| tx.focus(start, true));
             key(&mut rt, Key::Enter);

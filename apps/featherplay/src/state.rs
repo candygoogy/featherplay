@@ -1606,6 +1606,7 @@ impl State {
         dirty |= crate::playlists::sheet::poll(self, tx);
         dirty |= crate::imports::poll(self, tx);
         queue::poll(self, tx);
+        dirty |= queue::comments::compose::poll(self, tx);
         dirty |= search::poll(self, tx);
         dirty |= preferences::poll(self, tx);
         dirty |= home::poll_rail(self, tx);

@@ -1,6 +1,6 @@
 //! Up next shares the controller's tracks. Previously played is a bounded
 //! record of audible starts, independent of selections and restored queues.
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::sync::Arc;
 
@@ -73,6 +73,8 @@ pub(crate) struct Queue {
     tab: Tab,
     related: related::Related,
     comments: Box<comments::Discussion>,
+    /// The order and row count being revealed as one list.
+    comment_reveal: Cell<Option<(bool, usize)>>,
     travel: travel::Travel,
     /// The page beside the panel can stay mounted across several views.
     pub(crate) page: crate::ui::motion::Followers<f32>,

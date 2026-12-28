@@ -561,6 +561,17 @@ pub(crate) fn clear(el: El) -> El {
     shown("clear", el, grow, REDUCED_FAST, REDUCED_FAST).enter_in_instant()
 }
 
+/// A complete reorder keeps both lists in place as their ink crosses.
+pub(crate) fn swap(el: El) -> El {
+    shown(
+        "discussion",
+        el,
+        Transition::opacity(),
+        FAST.merge(),
+        FAST.merge(),
+    )
+}
+
 /// One tab of the queue panel taking over from another.
 pub(crate) fn pane(el: El, reduced: bool) -> El {
     let fade = Transition::opacity();

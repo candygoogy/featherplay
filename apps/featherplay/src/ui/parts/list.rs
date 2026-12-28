@@ -559,7 +559,7 @@ pub(crate) fn empty(look: &Look, title: &str, line: &str, action: El) -> El {
         .child(row().pt(16.).child(action))
 }
 
-fn bar(look: &Look, w: f32, h: f32) -> El {
+pub(crate) fn bar(look: &Look, w: f32, h: f32) -> El {
     let base = el().size(w, h).radius(5.).fill(look.still);
     match look.edge {
         Some(edge) => base.border(1., edge),
@@ -569,6 +569,7 @@ fn bar(look: &Look, w: f32, h: f32) -> El {
 
 /// Keeps a song's place while it loads. Nothing in it moves. `nth` varies the
 /// lengths, so a list does not look like a table.
+#[cfg(feature = "probe")]
 pub(crate) fn song_place(look: &Look, nth: usize) -> El {
     row_place(look, nth, false)
 }

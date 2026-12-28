@@ -1,6 +1,35 @@
 use super::*;
 
 #[test]
+fn more_uses_the_popup_and_returns_to_the_named_author() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let s = crate::probe::start("still-comments", true).unwrap();
+    let mut rt = crate::probe::reduced(s, (480., 760.));
+    let tree = rt.accessibility_tree();
+    for (key, name) in [
+        ("comment-Like-0", "Like comment · @river"),
+        ("comment-menu-1", "More · @noor"),
+    ] {
+        let (_, button) = tree
+            .nodes
+            .iter()
+            .find(|(_, n)| n.author_id() == Some(key))
+            .unwrap();
+        assert_eq!(button.label(), Some(name));
+    }
+    rt.update(|_, tx| tx.focus("comment-menu-0", true));
+    rt.frame(0.);
+    for (key, focus) in [
+        (rune::Key::Enter, "copy-comment"),
+        (rune::Key::Down, "copy-comment-link"),
+        (rune::Key::Escape, "comment-menu-0"),
+    ] {
+        crate::probe::press(&mut rt, key);
+        assert_eq!(rt.presented_focus_key(), Some(focus));
+    }
+}
+
+#[test]
 fn expanding_replies_keeps_focus_in_the_discussion() {
     use rune::Key;
     let _scope = rune::tooling::HeadlessScopeGuard::enter();
@@ -171,6 +200,49 @@ fn the_comment_sort_choices_take_the_arrow_keys() {
         matches!(t.reading, Some(Read::Sort(true))) || t.page.as_ref().is_some_and(|p| p.newest),
         "Newest was not requested"
     );
+}
+
+#[test]
+fn the_chosen_comment_order_shows_before_the_comments_arrive() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let s = crate::probe::start("still-comments", true).unwrap();
+    let mut rt = crate::probe::reduced(s, (480., 600.));
+    let mut reply = None;
+    rt.update(|s, _| reply = Some(s.hold_reply(|s| request(s, Read::Sort(true)))));
+    rt.frame(0.);
+    let tree = rt.accessibility_tree();
+    let checked = |key| {
+        let mut nodes = tree.nodes.iter();
+        let (_, node) = nodes.find(|(_, n)| n.author_id() == Some(key)).unwrap();
+        format!("{:?}", node.toggled())
+    };
+    assert_eq!(checked("comments-new"), "Some(True)");
+    assert_eq!(checked("comments-top"), "Some(False)");
+}
+
+#[test]
+fn a_full_window_keeps_the_new_post_and_the_parent_of_a_new_reply() {
+    let mut s = crate::probe::start("still-comments", true).unwrap();
+    let t = s.queue.comments.thread.as_mut().unwrap();
+    let rows = &mut t.page.as_mut().unwrap().rows;
+    rows.extend((rows.len()..500).map(|i| Comment {
+        id: i.to_string(),
+        ..Default::default()
+    }));
+    assert!(t.insert_created(Comment {
+        id: "reply-at-end".into(),
+        parent: Some("499".into()),
+        ..Default::default()
+    }));
+    assert!(t.insert_created(Comment {
+        id: "post".into(),
+        ..Default::default()
+    }));
+    assert!(t.expanded.contains("499") && t.row("499").is_some());
+    assert!(t.row("reply-at-end").is_some());
+    let rows = &t.page.as_ref().unwrap().rows;
+    assert_eq!(rows[0].id, "post");
+    assert_eq!(rows.len(), 500);
 }
 
 #[test]

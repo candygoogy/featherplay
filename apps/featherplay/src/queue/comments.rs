@@ -10,7 +10,17 @@ use std::collections::{HashSet, VecDeque};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::task::JoinHandle;
+pub(crate) use view::options;
 pub(super) use view::view;
+
+pub(crate) fn has_row(s: &State, generation: u64, id: &str) -> bool {
+    current(s, generation)
+        && s.queue
+            .comments
+            .thread
+            .as_ref()
+            .is_some_and(|t| t.row(id).is_some())
+}
 
 #[derive(Clone, PartialEq, Eq)]
 struct Target(TrackId, Option<EntryId>);
@@ -22,6 +32,9 @@ fn target(s: &State) -> Option<Target> {
 #[derive(Clone)]
 enum Read {
     First,
+    // Check an action against its own page without remounting the list.
+    Check(String),
+    Refresh,
     Sort(bool),
     Next,
     Replies(String),
@@ -59,9 +72,11 @@ struct Thread {
     previous: VecDeque<Option<Cursor>>,
     start: Option<Cursor>,
     expanded: HashSet<String>,
+    posted: HashSet<String>,
+    // IDs only. A stale continuation can repeat a removed row or its children.
+    removed: VecDeque<String>,
     long: HashSet<String>,
-    menu: Option<String>,
-    open: Option<String>,
+    open: Option<(String, String)>,
     pictures: pictures::Pictures,
 }
 
@@ -77,8 +92,9 @@ impl Thread {
             previous: VecDeque::new(),
             start: None,
             expanded: HashSet::new(),
+            posted: HashSet::new(),
+            removed: VecDeque::new(),
             long: HashSet::new(),
-            menu: None,
             open: None,
             pictures: Default::default(),
         }
@@ -91,6 +107,13 @@ impl Thread {
     fn cursor(&self, read: &Read) -> Option<Option<Cursor>> {
         Some(match read {
             Read::First => None,
+            Read::Refresh => self.start.clone(),
+            Read::Check(id) => self
+                .row(id)?
+                .forms
+                .location()
+                .map(|(at, _)| at)
+                .or_else(|| self.start.clone()),
             Read::Earlier => self.previous.back()?.clone(),
             Read::Sort(newest) => Some(self.page.as_ref()?.sorts[usize::from(*newest)].clone()?),
             Read::Next => Some(self.page.as_ref()?.more.clone()?),
@@ -98,7 +121,104 @@ impl Thread {
         })
     }
 
+    fn insert_created(&mut self, row: Comment) -> bool {
+        let Some(page) = self.page.as_mut() else {
+            return false;
+        };
+        if page.rows.iter().any(|r| r.id == row.id) {
+            return false;
+        }
+        if row
+            .parent
+            .as_ref()
+            .is_some_and(|id| !page.rows.iter().any(|r| &r.id == id))
+        {
+            return false;
+        }
+        // At the window limit make room at the tail. Never evict a parent,
+        // and leave a way to load the displaced row again from its own page.
+        while page.rows.len() >= 500
+            || page.rows.iter().map(Comment::bytes).sum::<usize>() + row.bytes() > 4 * 1024 * 1024
+        {
+            let leaf = |r: &Comment| {
+                row.parent.as_ref() != Some(&r.id)
+                    && !page
+                        .rows
+                        .iter()
+                        .any(|child| child.parent.as_ref() == Some(&r.id))
+            };
+            let Some(i) = page
+                .rows
+                .iter()
+                .rposition(|r| !self.posted.contains(&r.id) && leaf(r))
+                .or_else(|| page.rows.iter().rposition(leaf))
+            else {
+                return false;
+            };
+            let last = page.rows.remove(i);
+            self.long.remove(&last.id);
+            self.expanded.remove(&last.id);
+            if !self.posted.remove(&last.id)
+                && let Some((cursor, parent)) = last.forms.location()
+                && parent == last.parent
+            {
+                self.used.retain(|c| c != &cursor);
+                if let Some(id) = parent {
+                    if let Some(r) = page.rows.iter_mut().find(|r| r.id == id) {
+                        r.more = Some(cursor);
+                    }
+                } else {
+                    page.more = Some(cursor);
+                }
+            }
+        }
+        let at = if let Some(parent) = &row.parent {
+            let Some(i) = page.rows.iter().position(|r| &r.id == parent) else {
+                return false;
+            };
+            self.expanded.insert(parent.clone());
+            i + 1
+        } else {
+            0
+        };
+        self.posted.insert(row.id.clone());
+        page.rows.insert(at, row);
+        true
+    }
+
     fn accept(&mut self, read: &Read, at: Option<Cursor>, mut page: Page) -> Result<Rows, Failure> {
+        if let Read::Check(id) = read {
+            let old = self.page.as_mut().ok_or(Failure::Invalid)?;
+            if old.actor.as_ref().map(|a| a.scope()) != page.actor.as_ref().map(|a| a.scope()) {
+                return Err(Failure::Unverified);
+            }
+            if let Some(row) = old.rows.iter_mut().find(|r| r.id == *id)
+                && let Some(fresh) = page
+                    .rows
+                    .into_iter()
+                    .find(|r| r.id == *id && r.parent == row.parent)
+            {
+                row.vote = fresh.vote;
+                row.likes = fresh.likes;
+                row.liked = fresh.liked;
+            }
+            return Ok(Rows::Extended);
+        }
+        let before = page.rows.len();
+        if !self.removed.is_empty() {
+            let mut hidden: HashSet<_> = self.removed.iter().cloned().collect();
+            page.rows.retain(|row| {
+                if row
+                    .parent
+                    .as_ref()
+                    .is_some_and(|parent| hidden.contains(parent))
+                {
+                    hidden.insert(row.id.clone());
+                }
+                !hidden.contains(&row.id)
+            });
+        }
+        let removed = before != page.rows.len();
         let append = matches!(read, Read::Next | Read::Replies(_));
         // A refresh, a sort or a return to an earlier page starts a new walk.
         if !append {
@@ -116,7 +236,7 @@ impl Thread {
             r.more = r.more.take().filter(fresh)
         }
         // Continuations can omit the heading, even when going back a page.
-        if matches!(read, Read::Sort(_) | Read::Earlier)
+        if matches!(read, Read::Sort(_) | Read::Earlier | Read::Refresh)
             && let Some(old) = &self.page
         {
             page.newest = old.newest;
@@ -143,8 +263,11 @@ impl Thread {
             if page.actor.as_ref().map(|a| &a.id) != old.actor.as_ref().map(|a| &a.id) {
                 return Err(Failure::Unverified);
             }
+            // A continuation consisting entirely of a reply just posted
+            // still advances the cursor, unlike an ordinary duplicate page.
+            let caught_up = removed || page.rows.iter().any(|r| self.posted.contains(&r.id));
             page.rows.retain(|r| !old.rows.iter().any(|o| o.id == r.id));
-            if page.rows.is_empty() && !empty_end {
+            if page.rows.is_empty() && !empty_end && !caught_up {
                 return Err(Failure::Invalid);
             }
             let full = old.rows.len() + page.rows.len() > 500
@@ -195,13 +318,62 @@ impl Thread {
             page.count.clone_from(&old.count);
         } else if matches!(read, Read::Earlier) {
             self.previous.pop_back();
-        } else {
+        } else if !matches!(read, Read::Refresh) {
             self.previous.clear()
         }
         self.start = at;
-        self.expanded.clear();
-        self.long.clear();
-        self.menu = None;
+        if matches!(read, Read::Refresh | Read::Sort(_))
+            && let Some(old) = &self.page
+            && page.actor.as_ref().map(|a| a.scope()) == old.actor.as_ref().map(|a| a.scope())
+        {
+            // Keep acknowledged posts while Top catches up, and the loaded
+            // replies of parents which are still on this page.
+            let mut ids: HashSet<_> = page.rows.iter().map(|r| r.id.clone()).collect();
+            for parent in &mut page.rows {
+                if self.expanded.contains(&parent.id)
+                    && let Some(previous) = self.row(&parent.id)
+                    && old
+                        .rows
+                        .iter()
+                        .any(|r| r.parent.as_ref() == Some(&parent.id))
+                {
+                    parent.more.clone_from(&previous.more);
+                }
+            }
+            self.posted.retain(|id| !ids.contains(id));
+            let mut bytes = page.rows.iter().map(Comment::bytes).sum::<usize>();
+            let mut added = 0;
+            for r in &old.rows {
+                if ids.contains(&r.id) || page.rows.len() == 500 {
+                    continue;
+                }
+                let keep = match &r.parent {
+                    None => self.posted.contains(&r.id),
+                    Some(parent) => {
+                        ids.contains(parent)
+                            && (self.expanded.contains(parent) || self.posted.contains(&r.id))
+                    }
+                };
+                if !keep || bytes + r.bytes() > 4 * 1024 * 1024 {
+                    continue;
+                }
+                bytes += r.bytes();
+                ids.insert(r.id.clone());
+                if r.parent.is_none() {
+                    page.rows.insert(added, r.clone());
+                    added += 1;
+                } else {
+                    page.rows.push(r.clone());
+                }
+            }
+            self.expanded.retain(|id| ids.contains(id));
+            self.long.retain(|id| ids.contains(id));
+            self.posted.retain(|id| ids.contains(id));
+        } else {
+            self.expanded.clear();
+            self.long.clear();
+            self.posted.clear();
+        }
         self.open = None;
         self.page = Some(page);
         Ok(Rows::Replaced)
@@ -326,17 +498,22 @@ fn request(s: &mut State, read: Read) {
     let Some(cursor) = t.cursor(&read) else {
         return;
     };
+    let parent = match &read {
+        Read::Replies(id) => Some(id.clone()),
+        Read::Check(id) => t
+            .row(id)
+            .and_then(|r| r.forms.location())
+            .and_then(|(_, parent)| parent),
+        _ => None,
+    };
     let source = t.source.clone();
     let video = t.target.0.0.clone();
     t.failed = None;
     t.reading = Some(read.clone());
     d.pending = Some(Pending(task::boxed_on(&s.transport.runtime, async move {
-        let parent = if let Read::Replies(id) = &read {
-            Some(id.as_str())
-        } else {
-            None
-        };
-        let result = source.comments(&video, cursor.as_ref(), parent).await;
+        let result = source
+            .comments(&video, cursor.as_ref(), parent.as_deref())
+            .await;
         post.send(move |s| {
             if !current(s, generation) {
                 return;

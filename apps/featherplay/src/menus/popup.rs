@@ -25,8 +25,15 @@ pub(super) enum Anchor {
 pub(super) struct Shown {
     pub song: Option<(Track, Arc<Source>)>,
     pub card: Option<Arc<Card>>,
+    pub comment: Option<(u64, String)>,
     pub anchor: Option<Anchor>,
     pub upcoming: Option<Upcoming>,
+}
+
+impl Shown {
+    pub(super) fn present(&self) -> bool {
+        self.song.is_some() || self.card.is_some() || self.comment.is_some()
+    }
 }
 
 pub(super) fn divider(s: &State) -> El {
@@ -234,6 +241,10 @@ pub(crate) fn view(s: &State, window: (f32, f32)) -> Option<El> {
         let (shown, width) = (s.menus.shown(), window.0 - 40.);
         if let Some((track, source)) = &shown.song {
             super::current(s, source).then(|| super::song(s, width, track))
+        } else if let Some((generation, id)) = &shown.comment {
+            let (author, text, items) = crate::queue::comments::options(s, *generation, id)?;
+            let heading = heading(s, Icon::Person.element(24., s.theme.dim), &author, &text);
+            Some(panel(s, width, 288., &author, heading, items, vec![]))
         } else {
             let card = shown.card.as_ref()?;
             super::card::panel(s, width, card)
@@ -300,6 +311,11 @@ fn dismiss(s: &mut State) {
 
 /// True once a closed menu has gone, and its view can go too.
 pub(crate) fn poll(s: &mut State, tx: &mut Tx) -> bool {
+    if let Some((generation, id)) = &s.menus.open.comment
+        && !crate::queue::comments::has_row(s, *generation, id)
+    {
+        super::leave(s);
+    }
     let (open, reduced) = (super::popup_open(s), s.wheel.reduced.get());
     let gone = s.menus.pop.poll(open, tx, reduced, s.art.unseen);
     if gone {
