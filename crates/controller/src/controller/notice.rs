@@ -81,6 +81,7 @@ fn describe(e: &ResolveError) -> String {
 impl Controller {
     /// `Effect::ShowError`: playback stopped after failures.
     pub(super) fn stopped(&mut self, stop: Stop) {
+        self.watch_connection(&stop);
         log!("stopped ({:?}): {}", stop.cause, stop.detail);
         let said = notice(stop.cause, self.resolver.helpers_tried());
         // A guest can sit out one unavailable song. For a local stop, following the
@@ -135,9 +136,14 @@ impl Controller {
     }
 
     fn tell(&self, said: Notice, help: Option<Help>) {
+        let network_song = match said {
+            Notice::Network => self.player.queue().current().map(|t| t.id.clone()),
+            _ => None,
+        };
         (self.ui.events)(UiEvent::Stopped {
             text: said.text(),
             help,
+            network_song,
         });
     }
 }

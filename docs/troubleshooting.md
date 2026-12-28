@@ -16,9 +16,14 @@ For 0.11.1, see [Troubleshooting for that version](https://github.com/candygoogy
 
 ## Playback stopped working
 
-If the connection drops, featherplay retries the download. If it still can't reach
-YouTube or the download gets only a few bytes at a time, check your connection and
-press **Play**. The song and queue stay in place, even if you were seeking.
+If the connection drops, featherplay retries the download. Skipping a song
+and going back to it starts the retries over. If playback stops, you keep
+your place and queue, even if you were seeking. When Windows or
+NetworkManager on Linux reports the connection is back within two minutes,
+featherplay tries once to resume. Pausing, signing out or losing your login
+cancels this attempt. If the song hasn't started within those two minutes,
+check your connection and press **Play** to try again from the same spot.
+The connection message closes when the song starts again.
 
 If a stream fails while paused, you keep your place. Press **Play** to try
 the same song again or **Next** to skip it.

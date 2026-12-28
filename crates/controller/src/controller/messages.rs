@@ -112,6 +112,7 @@ pub(super) enum Msg {
 
 impl Controller {
     pub(super) fn message(&mut self, msg: Msg) {
+        self.expire_recovery();
         // The engine may be in another song already when it says how one ended.
         if !matches!(msg, Msg::Audio(..)) {
             self.catch_up();
@@ -271,6 +272,10 @@ impl Controller {
                     }
                     Err(ResolveError::Network(why))
                         if !rate_limited
+                            && !self
+                                .recovery
+                                .as_ref()
+                                .is_some_and(super::recovery::Recovery::trying)
                             && streams::waits_to_play(&self.player, &id)
                             && let Some(after) = self.streams.network_retry(&id, resolve) =>
                     {

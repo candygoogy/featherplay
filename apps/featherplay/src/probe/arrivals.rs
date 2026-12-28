@@ -39,6 +39,7 @@ const CASES: &[(&str, &str, News, News, &[Sees])] = &[
             s.event(UiEvent::Stopped {
                 text: "It stopped",
                 help: None,
+                network_song: None,
             });
         },
         &[Ink("bar-trouble")],

@@ -23,6 +23,8 @@ pub enum Feature {
     Notifications,
     /// The system's media controls (the media card, the media keys).
     MediaControls,
+    /// A notice when the network can reach the Internet again.
+    NetworkRecovery,
     /// Signing in inside a window of the app's own (WebView2), not only in a browser.
     WebViewSignIn,
     /// An update that installs over the running copy.
@@ -44,7 +46,7 @@ pub enum Feature {
 
 impl Feature {
     /// Every feature, in declaration order.
-    pub const ALL: [Feature; 14] = [
+    pub const ALL: [Feature; 15] = [
         Feature::TaskbarButtons,
         Feature::Tray,
         Feature::MiniPlayerPlacement,
@@ -52,6 +54,7 @@ impl Feature {
         Feature::GlobalHotkeys,
         Feature::Notifications,
         Feature::MediaControls,
+        Feature::NetworkRecovery,
         Feature::WebViewSignIn,
         Feature::InPlaceUpdate,
         Feature::TitleBarColour,
@@ -77,6 +80,7 @@ pub fn supports(feature: Feature) -> bool {
         | Feature::GlobalHotkeys
         | Feature::Notifications
         | Feature::MediaControls
+        | Feature::NetworkRecovery
         | Feature::WebViewSignIn
         | Feature::InPlaceUpdate
         | Feature::TitleBarColour
@@ -108,7 +112,7 @@ pub fn supports(feature: Feature) -> bool {
         }
         Feature::MiniPlayerCorner => crate::window::x11_session() || crate::window::layer_shell(),
         Feature::InPlaceUpdate => crate::installer::appimage().is_some(),
-        Feature::OwnTitleBar => true,
+        Feature::OwnTitleBar | Feature::NetworkRecovery => true,
         Feature::TaskbarButtons
         | Feature::WebViewSignIn
         | Feature::TitleBarColour
@@ -134,6 +138,7 @@ pub fn supports(feature: Feature) -> bool {
         Feature::Tray => crate::tray::available(),
         Feature::TaskbarButtons
         | Feature::MiniPlayerCorner
+        | Feature::NetworkRecovery
         | Feature::DesktopLyrics
         | Feature::WebViewSignIn
         | Feature::InPlaceUpdate
@@ -194,7 +199,9 @@ mod tests {
                 assert_eq!(supports(feature), has.contains(&feature), "{feature:?}");
                 continue;
             }
-            if cfg!(target_os = "linux") && feature == Feature::OwnTitleBar {
+            if cfg!(target_os = "linux")
+                && matches!(feature, Feature::OwnTitleBar | Feature::NetworkRecovery)
+            {
                 assert!(supports(feature));
                 continue;
             }

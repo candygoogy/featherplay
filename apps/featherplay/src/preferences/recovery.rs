@@ -8,7 +8,7 @@ use featherplay_controller::{
     controller::{AccountAction, AccountEvent, Action, Change, FileProblem, UiEvent},
     updates::Help,
 };
-use featherplay_core::{failure, tr};
+use featherplay_core::{failure, model::TrackId, tr};
 
 use crate::messages::Message;
 use crate::{Page, State, account, menus};
@@ -16,6 +16,8 @@ use crate::{Page, State, account, menus};
 #[derive(Default)]
 pub(crate) struct Recovery {
     playback: Option<Arc<Problem>>,
+    /// The song and the number of its connection notice, even under a newer one.
+    connection: Option<(TrackId, u64)>,
     login: Option<Arc<Problem>>,
     lastfm: Option<Arc<Problem>>,
     held: Vec<Arc<Problem>>,
@@ -45,14 +47,32 @@ pub(crate) fn event(s: &mut State, event: &UiEvent) {
         | UiEvent::AskIdentity
         | UiEvent::Unreachable => {
             r.playback = None;
+            r.connection = None;
         }
         UiEvent::Stopped {
             text,
             help: Some(help),
+            ..
         } => {
             r.playback = Some(Arc::new(Problem::Stopped(text, help.clone())));
         }
-        UiEvent::Stopped { text, help: None } => s.notice(*text),
+        UiEvent::Stopped {
+            text,
+            help: None,
+            network_song,
+        } => {
+            s.notice(*text);
+            if let Some(song) = network_song {
+                s.recovery.connection = Some((song.clone(), s.messages.last()));
+            }
+        }
+        UiEvent::TrackStarted(song) => recovered(s, &song.id),
+        // Resuming an already loaded song need not announce a new track.
+        UiEvent::Player(player) if player.audible => {
+            if let Some(song) = &player.current {
+                recovered(s, &song.id);
+            }
+        }
         UiEvent::HelpersFailed(text) => r.playback = Some(Arc::new(Problem::Helpers(text))),
         UiEvent::FilesHeld(problem) => {
             let card = Arc::new(Problem::Files(problem.clone()));
@@ -88,6 +108,12 @@ pub(crate) fn event(s: &mut State, event: &UiEvent) {
             | AccountEvent::LastfmKeys { custom: true },
         ) => r.lastfm = None,
         _ => {}
+    }
+}
+
+fn recovered(s: &mut State, song: &TrackId) {
+    if let Some((_, notice)) = s.recovery.connection.take_if(|(id, _)| id == song) {
+        s.withdraw(notice);
     }
 }
 
@@ -315,6 +341,28 @@ mod tests {
     use rune::{Env, tooling::HeadlessScopeGuard};
 
     #[test]
+    fn first_sound_withdraws_only_the_recovered_songs_connection_notice() {
+        let mut s = crate::probe::start("still-home", true).unwrap();
+        let song = s.current().unwrap().clone();
+        s.event(UiEvent::Stopped {
+            text: failure::Notice::Network.text(),
+            help: None,
+            network_song: Some(song.id.clone()),
+        });
+        let old = s.messages.last();
+        // A different song doesn't resolve this stop.
+        let mut other = song.clone();
+        other.id.0.push_str("-other");
+        s.event(UiEvent::TrackStarted(Box::new(other)));
+        assert!(s.tells(old));
+        s.notice("A newer notice");
+        let later = s.messages.last();
+        s.event(UiEvent::TrackStarted(Box::new(song)));
+        assert!(!s.tells(old));
+        assert!(s.tells(later));
+    }
+
+    #[test]
     fn helper_and_update_actions_survive_ordinary_notices() {
         let mut s = crate::probe::start("settings", true).unwrap();
         s.event(UiEvent::HelpersFailed("helpers"));
@@ -338,6 +386,7 @@ mod tests {
             s.event(UiEvent::Stopped {
                 text: "stopped",
                 help: Some(help.clone()),
+                network_song: None,
             });
             assert!(
                 matches!(visible(&s).unwrap().as_ref(), Problem::Stopped("stopped", actual) if actual == &help)

@@ -429,6 +429,8 @@ pub enum UiEvent {
     Stopped {
         text: &'static str,
         help: Option<updates::Help>,
+        /// A connection notice ends when this song starts sounding again.
+        network_song: Option<TrackId>,
     },
     /// Playback stopped because the helpers couldn't be downloaded: what to say, with a Copy
     /// diagnostics button.

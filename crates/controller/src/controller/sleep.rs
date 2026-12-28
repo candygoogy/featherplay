@@ -408,6 +408,7 @@ impl Controller {
     /// Stops the timer: the window's pill goes, and so does a pause at the song's end not
     /// used yet. A volume a fade turned down comes back with the next Play.
     fn sleep_done(&mut self) {
+        self.recovery = None;
         self.sleep_reset_keeping_quiet();
         if self.sleep.quiet && self.player.wants_play() {
             self.sleep_volume_back();

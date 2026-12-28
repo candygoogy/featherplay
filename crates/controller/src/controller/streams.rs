@@ -77,8 +77,8 @@ const REFUSED_KEPT_FOR: Duration = Duration::from_secs(6 * 3600);
 /// 30 s before expiry, so a stream handed to it must outlive that comfortably).
 const FRESH_FOR: Duration = Duration::from_secs(10 * 60);
 /// The pauses before asking again for the song the player waits on when the way to YouTube
-/// failed (`ResolveError::Network`): a blip after sleep or on Wi-Fi passes in seconds, a
-/// rate limit takes longer. After the last one the player stops on the song.
+/// failed (`ResolveError::Network`). After the last one the player stops on the song.
+/// A rate limit or a one-off attempt after a network change skips these pauses.
 const NETWORK_RETRIES: [Duration; 3] = [
     Duration::from_secs(2),
     Duration::from_secs(8),
@@ -325,7 +325,11 @@ impl Streams {
     }
 
     /// The queue and the screen manage their own hints until the player takes over.
-    pub(super) fn prune_player(&mut self, player: &Player) {
+    pub(super) fn prune_player(&mut self, player: &Player, moved: bool) {
+        // A timer belongs to the play that failed. Even a second copy of
+        // that song in the queue gets its own attempts.
+        self.network_retry
+            .take_if(|r| moved || player.resolving() != Some(&r.id));
         for id in stop_where(&mut self.running, |r| {
             r.hint.is_none() && !player.wants_resolve(&r.id)
         }) {
@@ -1189,11 +1193,14 @@ mod tests {
         let a = id("a");
         s.network_retry(&a, 1);
         player.handle(Input::Next);
+        s.prune_player(&player, true);
         assert!(!s.retry_due(&player, &a, 1));
         player.handle(Input::Previous);
-        s.network_retry(&a, 2);
+        assert!(!s.retry_due(&player, &a, 1));
+        assert_eq!(s.network_retry(&a, 2), Some(NETWORK_RETRIES[0]));
         assert!(!s.retry_due(&player, &a, 1));
         player.handle(Input::Toggle);
+        s.prune_player(&player, false);
         assert!(!player.wants_play());
         s.hint(&a, SystemTime::now());
         s.start_hints();

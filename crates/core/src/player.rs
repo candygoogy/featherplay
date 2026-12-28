@@ -131,6 +131,8 @@ pub enum Input {
         position: Duration,
     },
     DeviceLost,
+    /// Abandon a load without losing the position. Play starts a new lookup.
+    CancelLoad,
     AuthExpired,
     /// Signed in again: the next `AuthExpired` prompts again.
     SignedIn,
@@ -330,6 +332,8 @@ pub struct Listen {
 pub struct Stop {
     pub cause: StopCause,
     pub detail: String,
+    /// False if a failure arrived after the listener had paused.
+    pub was_playing: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -594,9 +598,10 @@ impl Player {
     pub fn wants_resolve(&self, id: &TrackId) -> bool {
         self.resolving() == Some(id)
             || matches!(&self.preload, Preload::Requested(next) if next == id)
-            || self
-                .next_track()
-                .is_some_and(|t| played_as(self.prefs, t) == id)
+            || (self.phase != Phase::Empty
+                && self
+                    .next_track()
+                    .is_some_and(|t| played_as(self.prefs, t) == id))
     }
 
     /// Whether the current track may still switch to its song version: it is still waiting on
@@ -787,7 +792,14 @@ impl Player {
                     }
                 }
             }
-            Input::DeviceLost => self.device_lost(&mut out),
+            Input::DeviceLost => self.interrupt(&mut out),
+            Input::CancelLoad => {
+                if self.status == Status::Loading {
+                    self.phase = Phase::Empty;
+                    self.stream = None;
+                    self.interrupt(&mut out);
+                }
+            }
             Input::AuthExpired => {
                 if !self.auth_expired {
                     self.auth_expired = true;
@@ -1094,6 +1106,7 @@ impl Player {
             | Input::StreamRefusedAgain(_)
             | Input::AudioFailed { .. }
             | Input::DeviceLost
+            | Input::CancelLoad
             | Input::AuthExpired
             | Input::SignedIn
             | Input::PauseAtEnd(_)
@@ -1965,8 +1978,7 @@ impl Player {
         }
     }
 
-    fn device_lost(&mut self, out: &mut Vec<Effect>) {
-        // The engine has already paused and moved to the default device.
+    fn interrupt(&mut self, out: &mut Vec<Effect>) {
         if matches!(self.status, Status::Playing | Status::Loading) {
             self.play_intent = false;
             self.fade_in = None;
@@ -2133,12 +2145,14 @@ impl Player {
     }
 
     fn stop(&mut self, detail: String, out: &mut Vec<Effect>) {
+        let was_playing = self.wants_play();
         self.play_intent = false;
         self.fade_in = None;
         out.push(Effect::Pause);
         out.push(Effect::ShowError(Stop {
             cause: stop_cause(&self.failures),
             detail: detail.clone(),
+            was_playing,
         }));
         self.set_status(Status::Stopped(detail), out);
     }

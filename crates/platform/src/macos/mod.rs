@@ -18,6 +18,7 @@ pub mod installer;
 pub mod instance;
 pub mod media_controls;
 pub mod memory;
+pub mod network;
 pub mod notify;
 pub mod open;
 pub mod process;

@@ -173,6 +173,7 @@ impl Controller {
                 self.save_streams(false);
             }
             Effect::StateChanged => {
+                self.recovery_state_changed();
                 self.log_state();
                 self.push_now_playing();
                 // A queue edit may have changed the tracks ahead.

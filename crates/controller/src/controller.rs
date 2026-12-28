@@ -35,6 +35,7 @@ mod plays;
 mod queue;
 mod ratings;
 mod reconnect;
+mod recovery;
 mod resolver;
 mod room_songs;
 mod session_file;
@@ -187,6 +188,8 @@ pub struct Controller {
     account: account::AccountState,
     /// The stored session couldn't connect (network or parse failure): the reconnects.
     unreachable: Option<reconnect::Reconnect>,
+    /// One system network change can bring back a song that stopped by itself.
+    recovery: Option<recovery::Recovery>,
     /// `api` is the stored session resumed at startup, and its sign-in behind the start
     /// hasn't answered yet (`reconnect::stored_session`, `refresh_session`).
     resumed: bool,
@@ -412,6 +415,9 @@ impl Controller {
                 _ = tokio::time::sleep_until(reconnect_at), if reconnect_due.is_some() => {
                     self.reconnect();
                 }
+                online = recovery::changed(&mut self.recovery), if self.recovery.is_some() => {
+                    self.connection_changed(online);
+                }
                 // `sleep_check` below does the work.
                 _ = tokio::time::sleep_until(sleep_at), if sleep_due.is_some() => {}
                 _ = tokio::time::sleep_until(removal_at), if removal_due.is_some() => {
@@ -525,6 +531,14 @@ impl Controller {
 
     fn action(&mut self, action: Action) {
         self.catch_up();
+        if action.selects_playback()
+            || matches!(
+                action,
+                Action::Toggle | Action::SeekTo(_) | Action::Listen(_)
+            )
+        {
+            self.recovery = None;
+        }
         if self.aside.is_some() {
             match action {
                 Action::Toggle => return self.listened_enough(),
@@ -845,6 +859,10 @@ impl Controller {
     /// Media keys, tray and local API controls go through the window's room policy too.
     fn api_command(&mut self, cmd: UiCommand) {
         self.catch_up();
+        // A media key can ask for Pause even while the bar already shows Play.
+        if matches!(cmd, UiCommand::Pause) {
+            self.recovery = None;
+        }
         if matches!(cmd, UiCommand::Next | UiCommand::Previous) {
             // External controls bypass Ctx::send and can arrive while a card is loading.
             self.ui.catalog.request_play();
@@ -1032,6 +1050,11 @@ impl Controller {
                 input
             };
             let restore = matches!(input, Input::Restore(_));
+            match input {
+                Input::AuthExpired | Input::ClearQueueAccountData => self.cancel_recovery(),
+                Input::DeviceLost | Input::Restore(_) => self.recovery = None,
+                _ => {}
+            }
             if matches!(
                 input,
                 Input::PlayTracks { .. } | Input::PlayRadio(..) | Input::Restore(_)
@@ -1052,14 +1075,15 @@ impl Controller {
             let seek = matches!(input, Input::SeekTo(_) | Input::Previous);
             let rules = self.player.rules();
             let effects = self.player.handle(with_likes(input, &self.likes));
+            let moved = previous_entry != self.player.queue().current_id();
             // A filter can drop the last preload without a StateChanged effect.
             if !effects.is_empty() || rules != self.player.rules() {
-                self.streams.prune_player(&self.player);
+                self.streams.prune_player(&self.player, moved);
             }
             if seek {
                 self.sleep_after_seek();
             }
-            if previous_entry != self.player.queue().current_id() {
+            if moved {
                 self.sync_show_speed();
             }
             if before.is_some_and(|t| t.as_ref() != self.player.queue().tuning()) {
@@ -1736,6 +1760,96 @@ mod tests {
             assert!(text.contains("Play"), "{text}");
             c.message(Msg::Audio(0, event));
             assert!(recv.try_recv().is_err(), "another message while paused");
+        }
+    }
+
+    /// A working route can bring back a song stopped by the network. A second
+    /// failure waits for Play, even if the operating system reports another change.
+    #[cfg(feature = "test-support")]
+    #[tokio::test(start_paused = true)]
+    async fn a_recent_network_stop_tries_its_song_once_when_the_connection_returns() {
+        use featherplay_core::failure::Failure;
+        use featherplay_streams::ResolveError;
+
+        let home = crate::test_home("back-online");
+        let mut c = offline(Paths::from_home(&home)).await;
+        let at = Duration::from_secs(37);
+        c.player
+            .handle(Input::Enqueue(vec![track("a"), track("b")]));
+        c.player.handle(Input::SeekTo(at));
+        c.input(Input::Resolved {
+            id: id("a"),
+            result: Err(Failure::network("offline")),
+        });
+        assert!(!c.player.wants_play());
+        tokio::time::advance(Duration::from_secs(60)).await;
+        c.connection_changed(true);
+        assert!(
+            c.player.wants_play(),
+            "connection restored, playback still stopped"
+        );
+        assert_eq!(c.player.position(), at);
+        assert_eq!(c.player.queue().upcoming()[0].id, id("b"));
+        let n = c
+            .streams
+            .resolve_of(&id("a"))
+            .expect("retry just this song");
+        c.message(Msg::Resolved(
+            id("a"),
+            n,
+            Err(ResolveError::Network("offline".into())),
+        ));
+        assert!(!c.streams.retry_due(&c.player, &id("a"), n));
+        assert!(!c.player.wants_play());
+        assert!(c.recovery.is_none());
+        c.connection_changed(true);
+        assert!(c.streams.resolve_of(&id("a")).is_none());
+        c.session_file.flush();
+    }
+
+    /// Timing out or losing the account ends the automatic lookup. A late
+    /// answer cannot stop the song again or count as the next manual Play.
+    #[cfg(feature = "test-support")]
+    #[tokio::test(start_paused = true)]
+    async fn cancelling_recovery_leaves_play_free_to_start_again() {
+        use featherplay_core::failure::Failure;
+        use featherplay_core::model::RepeatMode;
+        use featherplay_streams::ResolveError;
+
+        for cancel in [
+            None,
+            Some(Input::AuthExpired),
+            Some(Input::ClearQueueAccountData),
+        ] {
+            let home = crate::test_home("cancel-recovery");
+            let mut c = offline(Paths::from_home(&home)).await;
+            let at = Duration::from_secs(37);
+            c.player.handle(Input::SetRepeat(RepeatMode::One));
+            c.player.handle(Input::Enqueue(vec![track("a")]));
+            c.player.handle(Input::SeekTo(at));
+            c.input(Input::Resolved {
+                id: id("a"),
+                result: Err(Failure::network("offline")),
+            });
+            c.connection_changed(true);
+            let old = c.streams.resolve_of(&id("a")).unwrap();
+            if let Some(input) = cancel {
+                c.input(input);
+                assert!(!c.player.wants_play());
+            } else {
+                tokio::time::advance(Duration::from_secs(120)).await;
+            }
+            c.message(Msg::Resolved(
+                id("a"),
+                old,
+                Err(ResolveError::Network("late".into())),
+            ));
+            assert_eq!(c.player.status(), &Status::Paused);
+            assert!(c.streams.resolve_of(&id("a")).is_none());
+            c.action(Action::Toggle);
+            assert_ne!(c.streams.resolve_of(&id("a")).unwrap(), old);
+            assert_eq!(c.player.position(), at);
+            c.session_file.flush();
         }
     }
 

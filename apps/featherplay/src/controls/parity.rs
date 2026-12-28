@@ -1297,6 +1297,7 @@ fn every_state_keeps_the_places_and_more_holds_the_rest() {
                     let failed = UiEvent::Stopped {
                         text: "",
                         help: None,
+                        network_song: None,
                     };
                     report(&mut rt, failed);
                     report(&mut rt, UiEvent::Player(stopped));
@@ -1395,6 +1396,7 @@ fn every_state_keeps_the_places_and_more_holds_the_rest() {
         UiEvent::Stopped {
             text: "",
             help: None,
+            network_song: None,
         },
     );
     report(&mut rt, UiEvent::Player(stopped));

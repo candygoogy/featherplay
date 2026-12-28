@@ -903,6 +903,7 @@ mod tests {
             s.event(UiEvent::Stopped {
                 text: "Playback stopped.",
                 help: None,
+                network_song: None,
             });
         });
         frames(&mut rt, 0.3);

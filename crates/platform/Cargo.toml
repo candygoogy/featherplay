@@ -41,6 +41,7 @@ windows-native-keyring-store = { workspace = true }
 windows = { workspace = true, features = [
     "Data_Xml_Dom",
     "Media",
+    "Networking_Connectivity",
     "UI_Notifications",
     "Win32_Foundation",
     "Win32_Graphics_Dwm",

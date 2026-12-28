@@ -350,6 +350,7 @@ impl Film {
                     s.event(UiEvent::Stopped {
                         text: "",
                         help: None,
+                        network_song: None,
                     });
                 });
             }
@@ -425,6 +426,7 @@ impl Film {
                         s.event(UiEvent::Stopped {
                             text: "Playback stopped.",
                             help: None,
+                            network_song: None,
                         });
                     }
                 });

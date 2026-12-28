@@ -761,10 +761,16 @@ minutes and skips anonymous lookups until that window ends or `Chain::route_chan
 it (when the proxy or DoH setting changes). Signed out, or if the signed-in lookup is still
 blocked, `ResolveError::BotCheck` stops playback with a notice instead of skipping through the
 queue. yt-dlp never gets the cookies. A signed-in lookup that gets no answer (sleep and
-resume, Wi-Fi dropping) is `ResolveError::Network`, as is yt-dlp's "rate-limited, try again
-later": the controller asks again for the song the player waits on after 2, 8 and 30 s
-(`NETWORK_RETRIES` in `controller/streams.rs`), never keeps it as unavailable, and then stops
-on it (`FailKind::Network`) instead of skipping.
+resume, Wi-Fi dropping) is `ResolveError::Network`. The controller asks again for the
+song the player waits on after 2, 8 and 30 s (`NETWORK_RETRIES` in `controller/streams.rs`),
+never keeps it as unavailable, and then stops on it (`FailKind::Network`). Rate limits
+from the native request, yt-dlp or the audio server stop immediately until Play.
+
+After a network stop during playback, `controller/recovery.rs` waits up to two minutes
+for one system notice of Internet access (Windows NetworkInformation or NetworkManager
+on Linux). It drops the old route's streams and tries the same entry once at its saved
+position, without another set of timed retries. A pause, new choice or lost output
+cancels the wait. The deadline covers the load and includes time spent asleep.
 
 The chain also handles ad gates. A URL with ads before the song is refused until they could
 have been skipped, so the chain waits that out, or races steps 1 and 2 when the player is
