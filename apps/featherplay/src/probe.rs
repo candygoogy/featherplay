@@ -229,6 +229,7 @@ pub(super) fn start(page: &str, dark: bool) -> Result<State, String> {
             | "mini-player"
             | "desktop-lyrics"
             | "queue"
+            | "comments"
     ) {
         let tracks = fixtures.radio().map_err(|e| e.to_string())?;
         if !s.play_tracks(tracks, 0, s.source()) {
@@ -260,10 +261,14 @@ pub(super) fn start(page: &str, dark: bool) -> Result<State, String> {
             home::library(&mut s.home, &albums, featherplay_store::LibraryList::Albums);
             home::preview_returning(&mut s)?;
         }
-        "queue" => {
+        "queue" | "comments" => {
             s.settings.queue_open = true;
             s.queue_layout(true);
             s.toggle_queue();
+            if page == "comments" {
+                crate::queue::comments::preview(&mut s);
+                wait(&mut s, |s| Ok(crate::queue::comments::ready(s)))?;
+            }
             wait(&mut s, home::perf_ready)?;
             home::preview_returning(&mut s)?;
         }

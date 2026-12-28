@@ -1,0 +1,308 @@
+//! Only follow the comments section of the requested recording. View models
+//! define the order. The independently ordered mutations supply their content.
+mod body;
+use crate::comments::{Comment, Cursor, Failure, Page, Vote, identifier};
+use body::clean;
+use serde_json::Value;
+use std::collections::{HashMap, HashSet};
+
+pub(crate) fn answer(raw: &str, signed: bool) -> Result<Value, Failure> {
+    let data = super::json(raw).map_err(|_| Failure::Invalid)?;
+    if data.get("error").is_some() {
+        return Err(Failure::Restricted);
+    }
+    if signed
+        && (super::signed_out_of(&data)
+            || super::logged_in_of(&data) != Some(true)
+                && data.pointer("/responseContext/mainAppWebResponseContext/loggedOut")
+                    != Some(&Value::Bool(false)))
+    {
+        return Err(Failure::Unverified);
+    }
+    Ok(data)
+}
+
+fn opaque(v: &Value) -> Option<&str> {
+    v.as_str()
+        .filter(|s| !s.is_empty() && s.len() <= 8192 && !s.contains(char::is_control))
+}
+
+fn cursor(v: &Value) -> Option<Cursor> {
+    let item = &v["continuationItemRenderer"];
+    let command = item
+        .get("continuationEndpoint")
+        .unwrap_or(&item["button"]["buttonRenderer"]["command"]);
+    opaque(&command["continuationCommand"]["token"]).map(|s| Cursor(s.to_owned()))
+}
+
+fn message(item: &Value) -> Option<Failure> {
+    let text = super::text(item.pointer("/messageRenderer/text"))?.to_ascii_lowercase();
+    Some(
+        if text.contains("turned off") || text.contains("disabled") {
+            Failure::Disabled
+        } else {
+            Failure::Restricted
+        },
+    )
+}
+
+pub(crate) fn discover(data: &Value, id: &str) -> Result<Cursor, Failure> {
+    if data
+        .pointer("/currentVideoEndpoint/watchEndpoint/videoId")
+        .and_then(Value::as_str)
+        != Some(id)
+    {
+        return Err(Failure::Unavailable);
+    }
+    let sections = data
+        .pointer("/contents/twoColumnWatchNextResults/results/results/contents")
+        .and_then(Value::as_array)
+        .ok_or(Failure::Invalid)?;
+    let mut found = None;
+    for section in sections.iter().filter_map(|s| s.get("itemSectionRenderer")) {
+        if section["sectionIdentifier"] != "comment-item-section" {
+            continue;
+        }
+        for item in section["contents"].as_array().ok_or(Failure::Invalid)? {
+            if let Some(reason) = message(item) {
+                return Err(reason);
+            }
+            if let Some(token) = cursor(item)
+                && found.replace(token).is_some()
+            {
+                return Err(Failure::Invalid);
+            }
+        }
+    }
+    found.ok_or(Failure::Invalid)
+}
+
+fn short(v: &Value) -> String {
+    clean(v.as_str().unwrap_or_default(), 128, true)
+}
+
+type Entities<'a> = HashMap<(&'a str, &'a str), &'a Value>;
+
+fn entities(data: &Value) -> Result<Entities<'_>, Failure> {
+    let mut index = HashMap::new();
+    if let Some(mutations) = data
+        .pointer("/frameworkUpdates/entityBatchUpdate/mutations")
+        .and_then(Value::as_array)
+    {
+        if mutations.len() > 4096 {
+            return Err(Failure::Invalid);
+        }
+        for mutation in mutations {
+            let Some(payload) = mutation["payload"].as_object() else {
+                continue;
+            };
+            for (kind, value) in payload {
+                let Some(key) = opaque(&value["key"]) else {
+                    continue;
+                };
+                if mutation["entityKey"].as_str().is_some_and(|k| k != key)
+                    || index
+                        .insert((kind.as_str(), key), value)
+                        .is_some_and(|old| old != value)
+                {
+                    return Err(Failure::Invalid);
+                }
+            }
+        }
+    }
+    Ok(index)
+}
+
+fn row(item: &Value, index: &Entities<'_>, video: &str, parent: Option<&str>) -> Option<Comment> {
+    let outer = &item["commentViewModel"];
+    let model = outer.get("commentViewModel").unwrap_or(outer);
+    let read = |field: &str, kind: &str| index.get(&(kind, model[field].as_str()?)).copied();
+    let entity = read("commentKey", "commentEntityPayload")?;
+    let p = &entity["properties"];
+    let id = p["commentId"].as_str()?;
+    if model["commentId"] != id
+        || !id.split('.').all(identifier)
+        || id.len() > 256
+        || p["parentCommentId"]
+            .as_str()
+            .is_some_and(|v| Some(v) != parent)
+    {
+        return None;
+    }
+    let surface = read("commentSurfaceKey", "commentSurfaceEntityPayload").unwrap_or(&Value::Null);
+    if surface
+        .pointer("/publishedTimeCommand/innertubeCommand/watchEndpoint/videoId")
+        .and_then(Value::as_str)
+        .is_some_and(|v| v != video)
+    {
+        return None;
+    }
+    let (text, links) = body::read(&p["content"], video)?;
+    let state =
+        read("toolbarStateKey", "engagementToolbarStateEntityPayload").unwrap_or(&Value::Null);
+    let author = &entity["author"];
+    let toolbar = &entity["toolbar"];
+    let channel = author["channelId"]
+        .as_str()
+        .filter(|s| s.len() == 24 && s.starts_with("UC") && identifier(s));
+    Some(Comment {
+        id: id.into(),
+        parent: parent.map(str::to_owned),
+        text,
+        links,
+        author: short(&author["displayName"]),
+        channel: channel.map(str::to_owned),
+        avatar: author["avatarThumbnailUrl"]
+            .as_str()
+            .filter(|s| s.len() <= 2048)
+            .map(str::to_owned),
+        when: short(&p["publishedTime"]),
+        creator: author["isCreator"] == true,
+        verified: author["isVerified"] == true,
+        pinned: model.get("pinnedText").is_some_and(|v| !v.is_null())
+            || p.get("pinnedText").is_some_and(|v| !v.is_null()),
+        heart: state["heartState"] == "TOOLBAR_HEART_STATE_HEARTED",
+        vote: match state["likeState"].as_str() {
+            Some("TOOLBAR_LIKE_STATE_LIKED") => Vote::Like,
+            Some("TOOLBAR_LIKE_STATE_DISLIKED") => Vote::Dislike,
+            _ => Vote::None,
+        },
+        likes: short(&toolbar["likeCountNotliked"]),
+        liked: short(&toolbar["likeCountLiked"]),
+        replies: short(&toolbar["replyCount"]),
+        more: None,
+    })
+}
+
+fn header(h: &Value, page: &mut Page) {
+    page.count = clean(
+        &super::text(h.get("countText")).unwrap_or_default(),
+        80,
+        true,
+    );
+    if let Some(items) = h
+        .pointer("/sortMenu/sortFilterSubMenuRenderer/subMenuItems")
+        .and_then(Value::as_array)
+    {
+        for (i, item) in items.iter().take(2).enumerate() {
+            page.sorts[i] = opaque(&item["serviceEndpoint"]["continuationCommand"]["token"])
+                .map(|t| Cursor(t.into()));
+            if item["selected"] == true {
+                page.newest = i == 1
+            }
+        }
+    }
+    page.paused = h["commentsPaused"] == true;
+}
+
+struct Reader<'a> {
+    video: &'a str,
+    index: Entities<'a>,
+    seen: HashSet<String>,
+    page: Page,
+    header: bool,
+    skipped: bool,
+}
+
+impl Reader<'_> {
+    fn items(
+        &mut self,
+        items: &[Value],
+        parent: Option<&str>,
+        depth: usize,
+    ) -> Result<Option<Cursor>, Failure> {
+        if depth > 8 || items.len() > 256 {
+            return Err(Failure::Invalid);
+        }
+        let mut more = None;
+        for item in items {
+            if let Some(h) = item.get("commentsHeaderRenderer") {
+                if parent.is_some() {
+                    return Err(Failure::Invalid);
+                }
+                self.header = true;
+                header(h, &mut self.page);
+                continue;
+            }
+            if let Some(e) = message(item) {
+                return Err(e);
+            }
+            if let Some(c) = cursor(item) {
+                if more.replace(c).is_some() {
+                    return Err(Failure::Invalid);
+                }
+                continue;
+            }
+            let thread = item.get("commentThreadRenderer").unwrap_or(item);
+            let Some(comment) = row(thread, &self.index, self.video, parent) else {
+                self.skipped = true;
+                continue;
+            };
+            if !self.seen.insert(comment.id.clone()) {
+                continue;
+            }
+            let i = self.page.rows.len();
+            if i >= 128 {
+                return Err(Failure::Invalid);
+            }
+            let id = comment.id.clone();
+            self.page.rows.push(comment);
+            if let Some(replies) = thread
+                .pointer("/replies/commentRepliesRenderer/contents")
+                .and_then(Value::as_array)
+            {
+                self.page.rows[i].more = self.items(replies, Some(&id), depth + 1)?;
+            }
+        }
+        Ok(more)
+    }
+}
+
+pub(crate) fn page(data: &Value, video: &str, parent: Option<&str>) -> Result<Page, Failure> {
+    let mut r = Reader {
+        video,
+        index: entities(data)?,
+        seen: HashSet::new(),
+        page: Page::default(),
+        header: false,
+        skipped: false,
+    };
+    let endpoints = data["onResponseReceivedEndpoints"]
+        .as_array()
+        .ok_or(Failure::Invalid)?;
+    for endpoint in endpoints.iter().take(32) {
+        let Some(cmd) = endpoint
+            .get("reloadContinuationItemsCommand")
+            .or_else(|| endpoint.get("appendContinuationItemsAction"))
+        else {
+            continue;
+        };
+        let target = cmd["targetId"].as_str().unwrap_or("");
+        let matches = match parent {
+            None => matches!(target, "comments-section" | "comments-header-section"),
+            Some(id) => {
+                target.strip_prefix("comment-replies-item-") == Some(id)
+                    || target.strip_prefix("comment-replies-") == Some(id)
+            }
+        };
+        if !matches {
+            continue;
+        }
+        let items = cmd["continuationItems"]
+            .as_array()
+            .ok_or(Failure::Invalid)?;
+        if let Some(next) = r.items(items, parent, 0)? {
+            r.page.more = Some(next)
+        }
+    }
+    if r.page.rows.is_empty() && (!r.header || r.skipped) {
+        return Err(Failure::Invalid);
+    }
+    if r.page.rows.iter().map(Comment::bytes).sum::<usize>() > 4 * 1024 * 1024 {
+        return Err(Failure::Invalid);
+    }
+    Ok(r.page)
+}
+
+#[cfg(test)]
+mod tests;

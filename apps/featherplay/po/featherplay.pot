@@ -9162,3 +9162,128 @@ msgstr ""
 #: src/queue/tuning.rs:174
 msgid "Couldn't tune the radio"
 msgstr ""
+
+
+#: src/queue/comments/view.rs:34
+msgid "Offline. Check your connection."
+msgstr ""
+
+#: src/queue/comments/view.rs:39
+msgid "Comments are turned off."
+msgstr ""
+
+#: src/queue/comments/view.rs:44
+msgid "Comments are restricted."
+msgstr ""
+
+#: src/queue/comments/view.rs:49
+msgid "Comments are unavailable for this recording."
+msgstr ""
+
+#: src/queue/comments/view.rs:54
+msgid "Couldn't verify your channel. Check your account."
+msgstr ""
+
+#: src/queue/comments/view.rs:59
+msgid "Please wait before trying again."
+msgstr ""
+
+#: src/queue/comments/view.rs:64
+msgid "Couldn't load comments."
+msgstr ""
+
+#: src/queue/comments/view.rs:84
+msgid "Play a song to see comments."
+msgstr ""
+
+#: src/queue/comments/view.rs:97
+msgid "Earlier comments"
+msgstr ""
+
+#: src/queue/comments/view.rs:102
+msgid "No comments yet."
+msgstr ""
+
+#: src/queue/comments/view.rs:109
+msgid "Load more"
+msgstr ""
+
+#: src/queue/comments/view.rs:154
+msgid "Episode"
+msgstr ""
+
+#: src/queue/comments/view.rs:195
+msgid "Top"
+msgstr ""
+
+#: src/queue/comments/view.rs:226
+msgid "Comments are paused."
+msgstr ""
+
+#: src/queue/comments/view.rs:270 src/queue/tabs.rs:19
+msgid "Comments"
+msgstr ""
+
+#: src/queue/comments/view.rs:298
+msgid "More replies"
+msgstr ""
+
+#: src/queue/comments/view.rs:351
+msgid "Creator"
+msgstr ""
+
+#: src/queue/comments/view.rs:352
+msgid "Verified"
+msgstr ""
+
+#: src/queue/comments/view.rs:353
+msgid "Hearted by the creator"
+msgstr ""
+
+#: src/queue/comments/view.rs:387
+msgid "Show less"
+msgstr ""
+
+#: src/queue/comments/view.rs:390
+msgid "Show more"
+msgstr ""
+
+#: src/queue/comments/view.rs:429
+msgid "Hide replies"
+msgstr ""
+
+#: src/queue/comments/view.rs:431
+msgid "Replies"
+msgstr ""
+
+#: src/queue/comments/view.rs:433
+msgid "{} replies"
+msgstr ""
+
+#: src/queue/comments/view.rs:537
+msgid "Open {} in your browser?"
+msgstr ""
+
+#: src/queue/comments/view.rs:572
+msgid "Copy text"
+msgstr ""
+
+#: src/queue/comments/view.rs:586
+msgid "Open comment on YouTube"
+msgstr ""
+
+#: src/queue/comments/view.rs:591
+msgid "Report on YouTube"
+msgstr ""
+
+#: src/queue/comments/view.rs:596
+msgid "Open channel on YouTube"
+msgstr ""
+
+#: src/queue/comments/view.rs:226
+msgid "Time links seek for everyone in the room."
+msgstr ""
+
+#: src/queue/comments/view.rs:438
+msgid "1 reply"
+msgstr ""

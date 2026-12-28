@@ -20,6 +20,7 @@
 //! around the same `BrowserToken`, with no request.
 
 mod check;
+mod comments;
 mod cookies;
 mod guest;
 mod holding;

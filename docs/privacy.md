@@ -6,6 +6,16 @@ Other connections depend on what you're playing and which features you use.
 See [Privacy in 0.11.1](https://github.com/candygoogy/featherplay/blob/v0.11.1/docs/privacy.md)
 for the older version.
 
+## Comments
+
+Opening **Comments** asks www.youtube.com for the current video’s discussion.
+It uses your selected session when signed in. While the tab stays visible it follows
+the playing recording. Scrolling can load profile pictures from YouTube and Google
+image hosts without account headers. Discussion pages and pictures stay in memory
+and are cleared on account changes or exit. They are never sent to a listening room.
+Links open in your browser after confirmation. Its account can differ from the
+one you use in featherplay.
+
 ## What featherplay connects to
 
 - **YouTube Music, YouTube and Google**, for your music, covers, streams and sign-in.

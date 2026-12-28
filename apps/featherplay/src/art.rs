@@ -5,6 +5,18 @@ mod field;
 #[cfg(feature = "probe")]
 pub(crate) use field::cells;
 mod load;
+/// Comments never enter the cover cache or its disk loader.
+pub(crate) fn comment_picture(bytes: &[u8]) -> Option<rune::Pixels> {
+    let (w, h) = image::ImageReader::new(std::io::Cursor::new(bytes))
+        .with_guessed_format()
+        .ok()?
+        .into_dimensions()
+        .ok()?;
+    if w > 512 || h > 512 {
+        return None;
+    }
+    load::unpack(bytes, 64)
+}
 mod turn;
 pub(crate) use turn::{advance_turn, begin_turn, end_turn, next_turn, turning};
 #[cfg(test)]

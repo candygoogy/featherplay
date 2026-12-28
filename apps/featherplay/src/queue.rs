@@ -20,6 +20,7 @@ pub(crate) use drops::{Over, on_button, put, refused};
 mod panel;
 mod picks;
 pub(crate) use picks::{Act, focus_key, let_go};
+pub(crate) mod comments;
 mod related;
 mod room;
 mod song;
@@ -29,7 +30,11 @@ mod tuning;
 #[cfg(all(test, feature = "probe"))]
 pub(crate) use panel::ROW;
 pub(crate) use panel::{Room, card, in_list, own, view};
-pub(crate) use related::{home_rows, request_for_home, sync};
+pub(crate) use related::{home_rows, request_for_home};
+pub(crate) fn sync(s: &mut State) {
+    related::sync(s);
+    comments::sync(s);
+}
 pub(crate) use song::Song;
 pub(crate) use travel::{ends, is_list, parts, scrolled};
 #[cfg(all(test, feature = "probe"))]
@@ -66,6 +71,7 @@ pub(crate) struct Queue {
     making: room::Making,
     tab: Tab,
     related: related::Related,
+    comments: Box<comments::Discussion>,
     travel: travel::Travel,
     /// The page beside the panel can stay mounted across several views.
     pub(crate) page: crate::ui::motion::Followers<f32>,
@@ -76,6 +82,7 @@ enum Tab {
     #[default]
     UpNext,
     Related,
+    Comments,
     Lyrics,
 }
 
@@ -118,6 +125,7 @@ pub(crate) fn poll(s: &mut State, tx: &mut rune::Tx) {
     drops::follow(s);
     room::poll(s, tx, listed);
     travel::poll(s, tx, open);
+    comments::sync(s);
 }
 
 /// What Undo needs is kept for as long as the message that offers it, however that goes.
@@ -315,6 +323,7 @@ pub(crate) fn event(s: &mut State, event: &UiEvent) {
             | UiEvent::Unreachable
     ) {
         s.queue.related.reset();
+        comments::account(s, event);
     }
     match event {
         UiEvent::Together(next) => {

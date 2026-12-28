@@ -16,7 +16,7 @@ pub(super) const UP_NEXT: &str = "queue-scroll";
 pub(super) const RELATED: &str = "related-scroll";
 
 pub(crate) fn is_list(key: &str) -> bool {
-    key == UP_NEXT || key == RELATED
+    key == UP_NEXT || key == RELATED || key == "comments-scroll"
 }
 /// As much as a hand takes hold of, and what is seen of it.
 const HOLD: f32 = 14.;

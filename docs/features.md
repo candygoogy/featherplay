@@ -4,6 +4,14 @@ This guide covers featherplay's Rune interface.
 If you installed 0.11.1, see the [guide for that version](https://github.com/candygoogy/featherplay/blob/v0.11.1/docs/features.md).
 [Coming from Pear Desktop](coming-from-pear.md) compares the controls by plugin.
 
+## Comments
+
+Open **Comments** beside **Related** in Up next. The discussion follows the recording
+you hear, even when paused. A song and its music video can have different comments.
+Choose **Top** or **Newest** when offered, expand replies or press a time to seek.
+In Listen together the usual playback permissions apply. Use the row menu to copy
+text or a link, visit the channel, or open the exact comment on YouTube to report it.
+
 ## Find your music
 
 - Without an account, you can search, browse artists, albums and public playlists, start a

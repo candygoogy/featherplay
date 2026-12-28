@@ -61,27 +61,11 @@ impl YtMusic {
         body["context"] = serde_json::json!({
             "client": { "clientName": "WEB", "clientVersion": VERSION, "hl": "en" },
         });
-        let (_, http, token) = self.account_snapshot()?;
-        let Session::Account { cookies, .. } = &self.session else {
-            return Err(ApiError::SignInRequired);
-        };
-        let header = cookies.header();
-        let sapisid = page::sapisid(&header).ok_or(ApiError::AuthExpired)?;
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.as_secs());
-        let mut request = http
-            .post(format!("{ORIGIN}/youtubei/v1/{path}?prettyPrint=false"))
-            .json(&body);
-        for (name, value) in token.headers().map_err(map_error)? {
-            request = match name {
-                "Origin" | "X-Origin" => request.header(name, ORIGIN),
-                "Authorization" => request.header(name, signature(sapisid, ORIGIN, now)),
-                // `json` and the client say these themselves.
-                "Content-Type" | "Accept-Encoding" => request,
-                _ => request.header(name, value.as_ref()),
-            };
-        }
+        let (_, http, _) = self.account_snapshot()?;
+        let request = self.sign_web(
+            http.post(format!("{ORIGIN}/youtubei/v1/{path}?prettyPrint=false"))
+                .json(&body),
+        )?;
         // A network error's text names the request's URL: say what failed instead.
         let answer = request
             .send()
@@ -95,6 +79,30 @@ impl YtMusic {
             return Err(ApiError::Network(format!("{what}: status {status}")));
         }
         sized_body(answer).await
+    }
+    pub(super) fn sign_web(
+        &self,
+        mut request: reqwest::RequestBuilder,
+    ) -> Result<reqwest::RequestBuilder, ApiError> {
+        let (_, _, token) = self.account_snapshot()?;
+        let Session::Account { cookies, .. } = &self.session else {
+            return Err(ApiError::SignInRequired);
+        };
+        let header = cookies.header();
+        let sapisid = page::sapisid(&header).ok_or(ApiError::AuthExpired)?;
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        for (name, value) in token.headers().map_err(map_error)? {
+            request = match name {
+                "Origin" | "X-Origin" => request.header(name, ORIGIN),
+                "Authorization" => request.header(name, signature(sapisid, ORIGIN, now)),
+                // `json` and the client say these themselves.
+                "Content-Type" | "Accept-Encoding" => request,
+                _ => request.header(name, value.as_ref()),
+            };
+        }
+        Ok(request)
     }
 }
 

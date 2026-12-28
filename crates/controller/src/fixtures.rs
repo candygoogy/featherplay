@@ -761,3 +761,89 @@ fn thumbnail_sets(v: &Value, out: &mut Vec<Vec<String>>) {
         _ => {}
     }
 }
+
+/// Fictional text only. No account or image server for the offline player.
+pub(crate) fn comments(
+    at: Option<&featherplay_ytm::comments::Cursor>,
+    parent: Option<&str>,
+) -> featherplay_ytm::comments::Page {
+    use featherplay_ytm::comments::{Comment, Cursor, Destination, Link, Page};
+    let mut page = Page {
+        count: "124 comments".into(),
+        sorts: [Some(Cursor::fixture(0)), Some(Cursor::fixture(1))],
+        newest: at == Some(&Cursor::fixture(1)),
+        ..Default::default()
+    };
+    let make = |id: &str, author: &str, when: &str, text: &str, likes: &str| Comment {
+        id: id.into(),
+        author: author.into(),
+        when: when.into(),
+        text: text.into(),
+        likes: likes.into(),
+        parent: parent.map(str::to_owned),
+        ..Default::default()
+    };
+    if parent.is_some() {
+        page.rows.push(make(
+            "reply",
+            "@mira",
+            "yesterday",
+            "I hear it in the last verse too.",
+            "6",
+        ));
+    } else if at == Some(&Cursor::fixture(2)) {
+        page.rows.push(make(
+            "next",
+            "@iris",
+            "last week",
+            "This was the first song I learned to play.",
+            "18",
+        ));
+    } else {
+        let mut first = make(
+            "one",
+            "@river",
+            "2 days ago",
+            "Listen for the second guitar at 1:23. It plays the same notes as the vocal.",
+            "38",
+        );
+        let start = first.text.find("1:23").unwrap();
+        first.links.push(Link {
+            range: start..start + 4,
+            to: Destination::Seek(83000),
+        });
+        first.more = Some(Cursor::fixture(3));
+        first.replies = "1".into();
+        first.pinned = true;
+        page.rows = vec![
+            first,
+            make("two", "@noor", "yesterday", "أحب صوت الغيتار هنا 🎶", "12"),
+            make(
+                "three",
+                "@sylvie",
+                "3 days ago",
+                "My dad used to sing this one on the drive home. I thought he had made it up until I heard it on the radio years later.",
+                "22",
+            ),
+            make(
+                "four",
+                "@nico",
+                "4 days ago",
+                "A rainy afternoon and this song on repeat.",
+                "9",
+            ),
+            make(
+                "five",
+                "@arun",
+                "last week",
+                "The harmonies in the bridge still get me.",
+                "7",
+            ),
+        ];
+        if page.newest {
+            page.rows.reverse()
+        }
+        page.more = Some(Cursor::fixture(2));
+    }
+    page
+}

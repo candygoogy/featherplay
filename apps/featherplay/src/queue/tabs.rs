@@ -8,11 +8,22 @@ use crate::ui::parts::{Say, tabs, target};
 const HIGH: f32 = 36.;
 
 pub(super) fn view(s: &State, span: f32) -> El {
-    let count = if s.settings.lyrics && !crate::lyrics::showing(s) {
-        3
-    } else {
-        2
-    };
+    let lyrics = s.settings.lyrics && !crate::lyrics::showing(s);
+    let items = [
+        (Tab::UpNext, "queue-tab-up-next", "Up next"),
+        (Tab::Related, "queue-tab-related", /* tr */ "Related"),
+        (Tab::Lyrics, "queue-tab-lyrics", "Lyrics"),
+        (
+            Tab::Comments,
+            "queue-tab-comments",
+            /* tr */ "Comments",
+        ),
+    ]
+    .into_iter()
+    .filter(|(choice, _, _)| lyrics || *choice != Tab::Lyrics)
+    .map(|(choice, key, label)| (choice, key, s.tr(label)))
+    .collect::<Vec<_>>();
+    let count = items.len();
     let mut look = s.look;
     look.ink = look.light.ink;
     look.ink2 = look.light.ink2;
@@ -25,15 +36,12 @@ pub(super) fn view(s: &State, span: f32) -> El {
         .size(span, HIGH)
         .gap(4.);
     let width = (span - (count - 1) as f32 * 4.) / count as f32;
-    let items = [
-        (Tab::UpNext, "queue-tab-up-next", "Up next"),
-        (Tab::Related, "queue-tab-related", /* tr */ "Related"),
-        (Tab::Lyrics, "queue-tab-lyrics", "Lyrics"),
-    ];
-    let items = items.into_iter().take(count).map(|(choice, key, label)| {
-        let label = s.tr(label);
+    let items = items.into_iter().map(|(choice, key, label)| {
+        let minimum =
+            crate::ui::parts::slots::wide(&label, crate::ui::tokens::Type::RowTitle.style(), 8.);
         let item = target(&look, Say::new(key, &label), false)
-            .size(width, HIGH)
+            .size(width.max(minimum), HIGH)
+            .shrink_by(0.)
             .px(4.);
         tabs::item(
             &look,
@@ -45,7 +53,7 @@ pub(super) fn view(s: &State, span: f32) -> El {
         )
         .on_press(move |s: &mut State| super::select(s, choice))
     });
-    group.children(items)
+    group.scroll_x().scroll_x_wheel(true).children(items)
 }
 
 #[cfg(all(test, feature = "probe"))]

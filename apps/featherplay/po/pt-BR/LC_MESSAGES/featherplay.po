@@ -12589,3 +12589,97 @@ msgstr "Sintonizar a rádio"
 
 msgid "Couldn't tune the radio"
 msgstr "Não foi possível sintonizar a rádio"
+
+
+msgid "Offline. Check your connection."
+msgstr "Sem conexão. Verifique a rede."
+
+msgid "Comments are turned off."
+msgstr "Os comentários estão desativados."
+
+msgid "Comments are restricted."
+msgstr "Os comentários estão restritos."
+
+msgid "Comments are unavailable for this recording."
+msgstr "Comentários indisponíveis para esta gravação."
+
+msgid "Couldn't verify your channel. Check your account."
+msgstr "Não foi possível verificar seu canal. Confira sua conta."
+
+msgid "Please wait before trying again."
+msgstr "Aguarde antes de tentar novamente."
+
+msgid "Couldn't load comments."
+msgstr "Não foi possível carregar os comentários."
+
+msgid "Play a song to see comments."
+msgstr "Toque uma música para ver os comentários."
+
+msgid "Earlier comments"
+msgstr "Comentários anteriores"
+
+msgid "No comments yet."
+msgstr "Ainda não há comentários."
+
+msgid "Load more"
+msgstr "Carregar mais"
+
+msgid "Episode"
+msgstr "Episódio"
+
+msgid "Top"
+msgstr "Principais"
+
+msgid "Comments are paused."
+msgstr "Os comentários estão pausados."
+
+msgid "Comments"
+msgstr "Comentários"
+
+msgid "More replies"
+msgstr "Mais respostas"
+
+msgid "Creator"
+msgstr "Criador"
+
+msgid "Verified"
+msgstr "Verificado"
+
+msgid "Hearted by the creator"
+msgstr "O criador marcou com um coração"
+
+msgid "Show less"
+msgstr "Mostrar menos"
+
+msgid "Show more"
+msgstr "Mostrar mais"
+
+msgid "Hide replies"
+msgstr "Ocultar respostas"
+
+msgid "Replies"
+msgstr "Respostas"
+
+msgid "{} replies"
+msgstr "{} respostas"
+
+msgid "Open {} in your browser?"
+msgstr "Abrir {} no navegador?"
+
+msgid "Copy text"
+msgstr "Copiar texto"
+
+msgid "Open comment on YouTube"
+msgstr "Abrir comentário no YouTube"
+
+msgid "Report on YouTube"
+msgstr "Denunciar no YouTube"
+
+msgid "Open channel on YouTube"
+msgstr "Abrir canal no YouTube"
+
+msgid "Time links seek for everyone in the room."
+msgstr "Os links de tempo alteram a posição para todos na sala."
+
+msgid "1 reply"
+msgstr "1 resposta"

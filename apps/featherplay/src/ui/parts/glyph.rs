@@ -92,6 +92,8 @@ glyphs! {
     RepeatOne => line!(concat!(repeat!(), "M8.9 8.9l1.3-1v4.3")),
     Heart => line!(heart!()),
     Liked => full!(heart!()),
+    ThumbUp => concat!(r#"<g transform="rotate(180 10 10)">"#,thumb!("none"),"</g>"),
+    Approved => concat!(r#"<g transform="rotate(180 10 10)">"#,thumb!("currentColor"),"</g>"),
     ThumbDown => thumb!("none"),
     Disliked => thumb!("currentColor"),
     #[cfg(feature = "probe")]

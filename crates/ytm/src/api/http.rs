@@ -77,7 +77,7 @@ pub(super) fn cookie_host(url: &reqwest::Url) -> bool {
         })
 }
 
-fn identity_headers(identity: &Identity) -> HeaderMap {
+pub(super) fn identity_headers(identity: &Identity) -> HeaderMap {
     let mut headers = HeaderMap::new();
     let mut put = |name: &'static str, value: &str| {
         // Digits only (see `Identity::new`), so the value is always a valid header.

@@ -165,6 +165,11 @@ pub(super) const ENTRIES: &[Entry] = &[
             stage(g.open.then(|| motion::clear(mark)), "move-clear")
         },
     },
+    changes!("move-swap", |el, still| if still {
+        el
+    } else {
+        motion::swap(el)
+    }),
     changes!("move-pane", motion::pane),
     changes!("move-answers", motion::answers),
 ];

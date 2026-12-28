@@ -38,6 +38,19 @@ pub enum Source {
 }
 
 impl Source {
+    pub async fn comments(
+        &self,
+        video: &str,
+        at: Option<&featherplay_ytm::comments::Cursor>,
+        parent: Option<&str>,
+    ) -> Result<featherplay_ytm::comments::Page, featherplay_ytm::comments::Failure> {
+        match self {
+            Source::Unreachable => Err(featherplay_ytm::comments::Failure::Offline),
+            Source::Fixtures(_) => Ok(crate::fixtures::comments(at, parent)),
+            Source::Live(api) | Source::SignedOut(api) => api.comments(video, at, parent).await,
+        }
+    }
+
     pub fn signed_in(&self) -> bool {
         !matches!(self, Source::SignedOut(_))
     }

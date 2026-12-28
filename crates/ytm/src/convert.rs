@@ -13,6 +13,7 @@
 
 mod account;
 mod album_artist;
+pub(crate) mod comments;
 mod discography;
 mod explicit;
 mod explore;

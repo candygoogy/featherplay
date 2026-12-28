@@ -10,6 +10,7 @@ use featherplay_core::model::{AlbumId, ArtistId, ArtistRef, PlaylistId, Track, T
 use serde::{Deserialize, Serialize};
 
 pub mod api;
+pub mod comments;
 pub mod convert;
 
 pub use api::YtMusic;

@@ -75,6 +75,7 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>, room: Room) -> El {
     let (key, contents) = match tab(s) {
         Tab::UpNext => ("up-next-pane", up_next(s, source, room)),
         Tab::Related => ("related-pane", recommendations(s, source, room)),
+        Tab::Comments => ("comments-pane", super::comments::view(s, room)),
         Tab::Lyrics => (
             "lyrics-pane",
             // The words end above the bar.

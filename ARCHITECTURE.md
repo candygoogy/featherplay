@@ -198,6 +198,11 @@ Under `apps/featherplay/src/`, start with these modules.
   song are two songs here. Before a row key can move or remove a song, the window
   checks that the entry at the focused position still has that number. The header
   acts directly on the selection.
+  `queue/comments.rs` owns a single recording’s bounded discussion. Only a visible
+  Comments tab starts reads. The WEB client in `crates/ytm/src/api/comments.rs`
+  discovers the exact recording’s section with a field mask, then follows its opaque
+  cursors. The converter joins rows by entity keys. Account, queue entry and view
+  changes invalidate late responses. Avatars bypass the cover cache and disk.
   `queue/related.rs` keeps the answers of the last 32 songs and the requests still on their way,
   so a song is asked about once per account by itself. One that failed is asked for again on a
   later visit, when the song's sound comes through after a stall, or with Try again.

@@ -9163,3 +9163,128 @@ msgstr "[Tune the radio]"
 #: src/queue/tuning.rs:174
 msgid "Couldn't tune the radio"
 msgstr "[Couldn't tune the radio]"
+
+
+#: src/queue/comments/view.rs:34
+msgid "Offline. Check your connection."
+msgstr "[Offline. Check your connection.]"
+
+#: src/queue/comments/view.rs:39
+msgid "Comments are turned off."
+msgstr "[Comments are turned off.]"
+
+#: src/queue/comments/view.rs:44
+msgid "Comments are restricted."
+msgstr "[Comments are restricted.]"
+
+#: src/queue/comments/view.rs:49
+msgid "Comments are unavailable for this recording."
+msgstr "[Comments are unavailable for this recording.]"
+
+#: src/queue/comments/view.rs:54
+msgid "Couldn't verify your channel. Check your account."
+msgstr "[Couldn't verify your channel. Check your account.]"
+
+#: src/queue/comments/view.rs:59
+msgid "Please wait before trying again."
+msgstr "[Please wait before trying again.]"
+
+#: src/queue/comments/view.rs:64
+msgid "Couldn't load comments."
+msgstr "[Couldn't load comments.]"
+
+#: src/queue/comments/view.rs:84
+msgid "Play a song to see comments."
+msgstr "[Play a song to see comments.]"
+
+#: src/queue/comments/view.rs:97
+msgid "Earlier comments"
+msgstr "[Earlier comments]"
+
+#: src/queue/comments/view.rs:102
+msgid "No comments yet."
+msgstr "[No comments yet.]"
+
+#: src/queue/comments/view.rs:109
+msgid "Load more"
+msgstr "[Load more]"
+
+#: src/queue/comments/view.rs:154
+msgid "Episode"
+msgstr "[Episode]"
+
+#: src/queue/comments/view.rs:195
+msgid "Top"
+msgstr "[Top]"
+
+#: src/queue/comments/view.rs:226
+msgid "Comments are paused."
+msgstr "[Comments are paused.]"
+
+#: src/queue/comments/view.rs:270 src/queue/tabs.rs:19
+msgid "Comments"
+msgstr "[Comments]"
+
+#: src/queue/comments/view.rs:298
+msgid "More replies"
+msgstr "[More replies]"
+
+#: src/queue/comments/view.rs:351
+msgid "Creator"
+msgstr "[Creator]"
+
+#: src/queue/comments/view.rs:352
+msgid "Verified"
+msgstr "[Verified]"
+
+#: src/queue/comments/view.rs:353
+msgid "Hearted by the creator"
+msgstr "[Hearted by the creator]"
+
+#: src/queue/comments/view.rs:387
+msgid "Show less"
+msgstr "[Show less]"
+
+#: src/queue/comments/view.rs:390
+msgid "Show more"
+msgstr "[Show more]"
+
+#: src/queue/comments/view.rs:429
+msgid "Hide replies"
+msgstr "[Hide replies]"
+
+#: src/queue/comments/view.rs:431
+msgid "Replies"
+msgstr "[Replies]"
+
+#: src/queue/comments/view.rs:433
+msgid "{} replies"
+msgstr "[{} replies]"
+
+#: src/queue/comments/view.rs:537
+msgid "Open {} in your browser?"
+msgstr "[Open {} in your browser?]"
+
+#: src/queue/comments/view.rs:572
+msgid "Copy text"
+msgstr "[Copy text]"
+
+#: src/queue/comments/view.rs:586
+msgid "Open comment on YouTube"
+msgstr "[Open comment on YouTube]"
+
+#: src/queue/comments/view.rs:591
+msgid "Report on YouTube"
+msgstr "[Report on YouTube]"
+
+#: src/queue/comments/view.rs:596
+msgid "Open channel on YouTube"
+msgstr "[Open channel on YouTube]"
+
+#: src/queue/comments/view.rs:226
+msgid "Time links seek for everyone in the room."
+msgstr "[Time links seek for everyone in the room.]"
+
+#: src/queue/comments/view.rs:438
+msgid "1 reply"
+msgstr "[1 reply]"
