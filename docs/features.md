@@ -20,7 +20,8 @@ You can read without a channel. If you're signed in without one, **Create one** 
 After setting up your channel there, refresh Comments. The player never creates
 a channel for you. Check your channel name and handle in the editor before posting.
 If featherplay can’t verify your channel, choose **Account** to check which account is active.
-Press a vote again to remove it. Your own comments have **Edit** and **Delete** in the row menu
+Press a vote again to remove it. With the keyboard, press Enter a second time.
+Your own comments have **Edit** and **Delete** in the row menu
 when YouTube offers them. Delete asks first. Replacing the list closes the prompt.
 If loading replies fails, cancel the prompt and choose **Try again** before deleting.
 Enter adds a line in the editor.

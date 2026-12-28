@@ -896,46 +896,54 @@ pub(super) fn actions(s: &State, page: &Page, r: &Comment, n: usize, generation:
         .and_then(|p| p.key.action.vote())
         .unwrap_or(r.vote);
     let mut line = row().center_y().min_h(32.).flex_wrap().gap(8.);
+    let choice = |up, vote| match (up, vote) {
+        (true, Vote::Like) => (
+            Action::Unlike,
+            /* tr */ "Remove like",
+            Glyph::Approved,
+            On::Icon,
+        ),
+        (false, Vote::Dislike) => (
+            Action::Undislike,
+            /* tr */ "Remove dislike",
+            Glyph::Disliked,
+            On::Icon,
+        ),
+        (true, _) => (
+            Action::Like,
+            /* tr */ "Like comment",
+            Glyph::ThumbUp,
+            On::Off,
+        ),
+        (false, _) => (
+            Action::Dislike,
+            /* tr */ "Dislike comment",
+            Glyph::ThumbDown,
+            On::Off,
+        ),
+    };
     for up in [true, false] {
-        let (action, label, glyph, on) = match (up, vote) {
-            (true, Vote::Like) => (
-                Action::Unlike,
-                /* tr */ "Remove like",
-                Glyph::Approved,
-                On::Icon,
-            ),
-            (false, Vote::Dislike) => (
-                Action::Undislike,
-                /* tr */ "Remove dislike",
-                Glyph::Disliked,
-                On::Icon,
-            ),
-            (true, _) => (
-                Action::Like,
-                /* tr */ "Like comment",
-                Glyph::ThumbUp,
-                On::Off,
-            ),
-            (false, _) => (
-                Action::Dislike,
-                /* tr */ "Dislike comment",
-                Glyph::ThumbDown,
-                On::Off,
-            ),
-        };
-        let name = s.tr(label);
-        let thumb = if let Some(actor) = actor(page).filter(|a| r.allows(a, action))
-            && !c.busy()
-        {
-            let name = format!("{name} · {}", actor.handle);
-            let id = r.id.clone();
-            icon(s, &format!("comment-{action:?}-{n}"), &name, glyph, on).on_press(
-                move |s: &mut State, tx: &mut Tx| {
+        // Keep the same button through Sending and the change to Remove.
+        // Only the picture and name anticipate the server's answer.
+        let (action, ..) = choice(up, r.vote);
+        let (_, label, glyph, on) = choice(up, vote);
+        let thumb = if let Some(actor) = actor(page).filter(|a| r.allows(a, action)) {
+            let name = format!("{} · {}", s.tr(label), actor.handle);
+            let side = if up { "Like" } else { "Dislike" };
+            let key = format!("comment-{side}-{n}");
+            let button = icon(s, &key, &name, glyph, on);
+            if c.busy() {
+                button.aria_disabled(true).busy(true)
+            } else {
+                let id = r.id.clone();
+                button.on_press(move |s: &mut State, tx: &mut Tx| {
                     if !tx.key_repeat() && tx.press_clicks() <= 1 {
-                        press(s, generation, action, Some(id.clone()))
+                        press(s, generation, action, Some(id.clone()));
+                        // The new status can push the vote below the viewport.
+                        tx.scroll_into_view(key.clone());
                     }
-                },
-            )
+                })
+            }
         } else if up || actor(page).is_some() {
             rune::el()
                 .size(32., 32.)
@@ -1149,6 +1157,52 @@ mod tests {
         );
         let c = &rt.state.queue.comments.compose;
         assert!(c.busy() || matches!(c.result, Some((_, Outcome::Sent))));
+    }
+
+    #[test]
+    fn pressing_a_comment_vote_again_removes_it_instead_of_opening_a_reply() {
+        let _scope = rune::tooling::HeadlessScopeGuard::enter();
+        for (button, vote) in [
+            ("comment-Like-0", Vote::Like),
+            ("comment-Dislike-0", Vote::Dislike),
+        ] {
+            let mut s = crate::probe::start("still-comments", true).unwrap();
+            s.settings.zoom = 150;
+            let mut rt = crate::probe::reduced(s, (480., 600.));
+            rt.update(move |_, tx| {
+                tx.scroll_into_view(button);
+                tx.focus(button, true);
+            });
+            rt.step_headless(0.1);
+            for expected in [vote, Vote::None] {
+                assert_eq!(rt.presented_focus_key(), Some(button));
+                crate::probe::press(&mut rt, rune::Key::Enter);
+                let end = Instant::now() + Duration::from_secs(2);
+                while rt.state.queue.comments.compose.busy() {
+                    assert!(Instant::now() < end, "fixture vote did not finish");
+                    std::thread::park_timeout(Duration::from_millis(5));
+                    rt.frame(0.01);
+                }
+                rt.step_headless(0.25);
+                let d = &rt.state.queue.comments;
+                assert_eq!(
+                    d.thread.as_ref().unwrap().page.as_ref().unwrap().rows[0].vote,
+                    expected
+                );
+                assert!(d.compose.draft().is_none());
+                assert_eq!(rt.presented_focus_key(), Some(button));
+                let el = rt
+                    .elements()
+                    .into_iter()
+                    .find(|e| e.key.as_deref() == Some(button) && !e.exiting)
+                    .unwrap();
+                let (bounds, clip) = (el.rect, el.visible);
+                assert!(
+                    (bounds[3] - clip[3]).abs() < 1.,
+                    "{button}: {bounds:?} vs {clip:?}"
+                );
+            }
+        }
     }
 
     #[test]
