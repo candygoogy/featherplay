@@ -78,8 +78,7 @@ pub struct SharedFence {
     pub d3d11: ID3D11Fence,
 }
 
-/// A 2D render-target texture allocated on D3D12 with `D3D12_HEAP_FLAG_SHARED` and opened on
-/// D3D11 via `ID3D11Device1::OpenSharedResource1`.
+/// A 2D render-target texture shared between D3D12 and D3D11.
 #[cfg(target_os = "windows")]
 pub struct SharedRenderTarget {
     pub d3d12: ID3D12Resource,

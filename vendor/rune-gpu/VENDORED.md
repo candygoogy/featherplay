@@ -21,6 +21,12 @@ dependency.
    `swapchain.rs`, `swapchain/policy.rs`, `device/mod.rs`, `sync/` and `exports/surface.rs` hold
    the few lines that call it.
 
+   D3D11 creates the shared picture and D3D12 opens it. The other way round, AMD's driver can
+   count the picture twice against the process and keep one count after both devices are gone.
+   Each resize or return from the tray then adds another picture to Task Manager's figure.
+   A driver that can't share the picture from D3D11 with the required flags still gets the
+   D3D12-created picture. The fences and Rune's separate drag-resize targets are unchanged.
+
    Other makers' cards, the software adapter, and Linux and macOS go upstream's way. So does a
    card whose D3D11 device lacks shared fences, the removal event or multithread protection.
 

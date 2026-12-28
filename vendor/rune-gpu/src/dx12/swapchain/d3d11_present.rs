@@ -23,11 +23,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::Duration;
 
-use rune_win32::Win32::Foundation::{HANDLE, LUID, RECT};
+use rune_win32::Win32::Foundation::{CloseHandle, HANDLE, LUID, RECT};
 use rune_win32::Win32::System::Threading::{INFINITE, SetEvent, WaitForSingleObject};
 
 use crate::d3d11_interop::{
-    D3d11Device, SharedFence, create_d3d11_device_for_luid, create_shared_fence,
+    D3d11Device, SharedFence, SharedRenderTarget, create_d3d11_device_for_luid, create_shared_fence,
     create_shared_render_target,
 };
 use crate::dx12::device::Dx12Device;
@@ -38,8 +38,12 @@ use crate::types;
 use crate::win_com::d3d12::ID3D12Device5;
 use crate::win_com::dxgi::IDXGISwapChain3;
 use crate::win_com::{
-    ComResult, D3D11_BOX, DxWrapper, HResult, ID3D11Device5, ID3D11Multithread, ID3D11Texture2D,
-    ID3D12CommandQueue, ID3D12Device, ID3D12Resource,
+    ComResult, D3D11_BIND_RENDER_TARGET, D3D11_BIND_SHADER_RESOURCE, D3D11_BOX,
+    D3D11_RESOURCE_MISC_SHARED, D3D11_RESOURCE_MISC_SHARED_NTHANDLE, D3D11_TEXTURE2D_DESC,
+    D3D11_USAGE_DEFAULT, D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET,
+    D3D12_RESOURCE_FLAG_ALLOW_SIMULTANEOUS_ACCESS, DXGI_FORMAT, DXGI_SAMPLE_DESC, DxWrapper,
+    HResult, ID3D11Device5, ID3D11Multithread, ID3D11Texture2D, ID3D12CommandQueue, ID3D12Device,
+    ID3D12Resource, IDXGIResource1,
 };
 
 /// `1` shows every adapter's pictures through D3D11, `0` none. Unset: AMD hardware only. To test
@@ -236,6 +240,50 @@ unsafe fn unregister_removed_event(device: &ID3D11Device5, cookie: u32) {
     }
 }
 
+/// AMD counts a picture made by D3D12 and opened on D3D11 twice for the process. One count
+/// survives both devices, so every resize adds another picture. Share it the other way round
+/// instead. The same two fences order access to it.
+fn picture_from_d3d11(
+    d3d11: &D3d11Device,
+    d3d12: &ID3D12Device,
+    size: (u32, u32),
+    format: DXGI_FORMAT,
+) -> ComResult<SharedRenderTarget> {
+    // DXGI_SHARED_RESOURCE_READ | DXGI_SHARED_RESOURCE_WRITE.
+    const ACCESS: u32 = 0x8000_0001;
+    let desc = D3D11_TEXTURE2D_DESC {
+        Width: size.0,
+        Height: size.1,
+        MipLevels: 1,
+        ArraySize: 1,
+        Format: format,
+        SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+        Usage: D3D11_USAGE_DEFAULT,
+        BindFlags: (D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE).0 as u32,
+        CPUAccessFlags: 0,
+        MiscFlags: (D3D11_RESOURCE_MISC_SHARED | D3D11_RESOURCE_MISC_SHARED_NTHANDLE).0 as u32,
+    };
+    // SAFETY: two live devices on the same adapter. Close the unnamed NT handle even if the
+    // import fails. Each device then holds its own reference to the texture.
+    unsafe {
+        let mut texture = None;
+        d3d11.device.CreateTexture2D(&desc, None, Some(&mut texture))?;
+        let texture = texture.ok_or(HResult::E_POINTER)?;
+        let handle = texture.cast::<IDXGIResource1>()?.CreateSharedHandle(None, ACCESS, None)?;
+        let mut resource: Option<ID3D12Resource> = None;
+        let opened = d3d12.OpenSharedHandle(handle, &mut resource);
+        CloseHandle(handle);
+        opened?;
+        let resource = resource.ok_or(HResult::E_POINTER)?;
+        let required = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET
+            | D3D12_RESOURCE_FLAG_ALLOW_SIMULTANEOUS_ACCESS;
+        if !resource.GetDesc().Flags.contains(required) {
+            return Err(HResult::E_FAIL);
+        }
+        Ok(SharedRenderTarget { d3d12: resource, d3d11: texture, size, format })
+    }
+}
+
 /// The D3D11 half of a surface.
 pub(super) struct D3d11Present {
     picture: Option<ID3D11Texture2D>,
@@ -261,13 +309,12 @@ impl D3d11Present {
             return Ok(None);
         };
         // Typeless, so that sRGB and plain views both work, as they do on a back buffer.
-        let picture = create_shared_render_target(
-            &device.raw,
-            &present.d3d11.device1,
-            (config.width, config.height),
-            map_texture_format_typeless(config.format),
-        )
-        .map_err(|why| present.fail(&why))?;
+        let size = (config.width, config.height);
+        let format = map_texture_format_typeless(config.format);
+        // A driver that can't import this format can still present the old way.
+        let picture = picture_from_d3d11(&present.d3d11, &device.raw, size, format)
+            .or_else(|_| create_shared_render_target(&device.raw, &present.d3d11.device1, size, format))
+            .map_err(|why| present.fail(&why))?;
         let breaks = rune_core::env::var(ENV)
             .and_then(|v| v.split_once(':').and_then(|(how, n)| Some((how.into(), n.parse().ok()?))));
         Ok(Some(Self {
