@@ -221,10 +221,16 @@ impl IndexRecord {
 /// Upper line-buffer capacity kept across files after an unusually long line.
 const LINE_BUF_MAX_RETAIN: usize = 64 * 1024;
 
+// Month filenames have four-digit UTC years. An impossible first play
+// would make All time try to build a bar for every year since then.
+fn readable(version: u32, id: &str, start: i64) -> bool {
+    (1..=VERSION).contains(&version) && !id.is_empty() && (0..=9999).contains(&month_of(start).0)
+}
+
 /// Reads one line into a lean `IndexRecord`: `None` for anything that isn't a valid record.
 pub fn parse_index_line(line: &str) -> Option<IndexRecord> {
     let r: IndexRecord = serde_json::from_str(line).ok()?;
-    ((1..=VERSION).contains(&r.v) && !r.id.is_empty()).then_some(r)
+    readable(r.v, &r.id, r.start).then_some(r)
 }
 
 /// Streams every readable record in `dir` (oldest month first) into `visit` using a single
@@ -272,7 +278,7 @@ pub fn visit_index(dir: &Path, mut visit: impl FnMut(IndexRecord)) {
 /// Reads one line: `None` for anything that isn't a record this build can read.
 pub fn parse_line(line: &str) -> Option<PlayRecord> {
     let r: PlayRecord = serde_json::from_str(line).ok()?;
-    ((1..=VERSION).contains(&r.v) && !r.id.is_empty()).then_some(r)
+    readable(r.v, &r.id, r.start).then_some(r)
 }
 
 /// The records in a month file's bytes, in their order, past any that can't be read.
@@ -411,8 +417,7 @@ pub fn playing(dir: &Path) -> Option<PlayRecord> {
 }
 
 fn kept(bytes: &[u8]) -> Option<PlayRecord> {
-    let r = parse_line(std::str::from_utf8(bytes).ok()?)?;
-    (0..=9999).contains(&month_of(r.start).0).then_some(r)
+    parse_line(std::str::from_utf8(bytes).ok()?)
 }
 
 /// `playing` for the start, which waits for another program that has the file open, as the
@@ -832,6 +837,24 @@ mod tests {
             duration: Some(200),
             heard,
             ..PlayRecord::default()
+        }
+    }
+
+    #[test]
+    fn both_stats_readers_skip_starts_outside_a_four_digit_year() {
+        let first = days_from_civil(0, 1, 1) * 86_400;
+        let end = days_from_civil(10_000, 1, 1) * 86_400;
+        for start in [i64::MIN, first - 1, first, -1, 0, end - 1, end, i64::MAX] {
+            let line = row("song", start, -60, 120, "X").to_line();
+            let valid = (first..end).contains(&start);
+            assert_eq!(
+                (
+                    parse_line(&line).is_some(),
+                    parse_index_line(&line).is_some()
+                ),
+                (valid, valid),
+                "{start}"
+            );
         }
     }
 
