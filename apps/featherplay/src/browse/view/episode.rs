@@ -32,7 +32,12 @@ pub(super) fn header(s: &State, layout: Layout) -> El {
         );
     }
     let date = episode.and_then(|e| e.date.clone());
-    let by = [date, t.duration.map(times::length)]
+    let progress = if s.browse.episodes.played(&t.id) {
+        Some(s.tr("Played"))
+    } else {
+        rows::episode_left(s, t)
+    };
+    let by = [date, t.duration.map(times::length), progress]
         .into_iter()
         .flatten()
         .collect::<Vec<_>>()

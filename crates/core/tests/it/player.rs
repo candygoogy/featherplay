@@ -134,7 +134,9 @@ fn episode_resume_uses_the_last_audible_position_and_clears_at_completion() {
     run(&mut p, Input::AudioStarted);
     run(&mut p, Input::AudioEnded);
     assert_eq!(p.session().position_ms, 0);
-    assert_eq!(p.changed_episode_marks(), Some(Default::default()));
+    let saved = p.changed_episode_marks().unwrap().progress("2");
+    assert!(saved.played(&id("a")) && saved.played(&id("b")));
+    assert!(saved.recent.is_empty());
     run(&mut p, episodes());
     assert_eq!(p.position(), Duration::ZERO);
 
@@ -144,6 +146,58 @@ fn episode_resume_uses_the_last_audible_position_and_clears_at_completion() {
     previous.set_episode_owner(Some("2"));
     run(&mut previous, episodes());
     assert_eq!(previous.position(), secs(12));
+}
+
+#[test]
+fn episode_manual_edits_are_local_reversible_and_survive_the_running_entry() {
+    let mut p = bookmarked_episode();
+    run(&mut p, episode());
+    run(&mut p, ok("a"));
+    run(&mut p, Input::AudioStarted);
+    run(&mut p, tick(secs(58), t0()));
+    let before = (p.position(), p.status().clone(), p.session());
+    let edit = p.mark_episode(id("a"), true).unwrap();
+    assert_eq!((p.position(), p.status().clone(), p.session()), before);
+    assert!(p.changed_episode_progress().unwrap().played(&id("a")));
+    assert!(p.undo_episode(edit));
+    assert_eq!(
+        p.changed_episode_progress().unwrap().position(&id("a")),
+        Some(secs(58))
+    );
+    assert!(!p.undo_episode(edit));
+    p.mark_episode(id("a"), false).unwrap();
+    assert!(p.changed_episode_marks().is_some());
+    run(&mut p, tick(secs(76), t0() + secs(18)));
+    run(&mut p, Input::AudioEnded);
+    assert!(p.changed_episode_marks().is_none());
+    assert_eq!(
+        p.changed_episode_progress().unwrap().position(&id("a")),
+        None
+    );
+    run(&mut p, episode());
+    assert_eq!(p.position(), Duration::ZERO);
+    let edit = p.mark_episode(id("a"), true).unwrap();
+    run(&mut p, ok("a"));
+    run(&mut p, Input::AudioStarted);
+    run(&mut p, tick(secs(23), t0() + secs(41)));
+    p.leave();
+    assert!(
+        p.changed_episode_marks()
+            .unwrap()
+            .progress("2")
+            .played(&id("a"))
+    );
+    p.set_episode_owner(None);
+    assert!(!p.undo_episode(edit));
+    assert!(p.mark_episode(id("a"), false).is_none());
+    p.set_episode_owner(Some("2"));
+    run(&mut p, episode());
+    run(&mut p, ok("a"));
+    run(&mut p, Input::AudioStarted);
+    run(&mut p, tick(secs(14), t0() + secs(55)));
+    p.leave();
+    let replay = p.changed_episode_marks().unwrap().progress("2");
+    assert_eq!(replay.position(&id("a")), Some(secs(14)));
 }
 
 fn bookmarked_episode() -> Player {

@@ -103,6 +103,9 @@ pub enum Action {
     },
     /// Like or unlike: one write to the account.
     Rate(TrackId, LikeStatus),
+    /// Local bookmark edits are scoped like the menu that offered them.
+    MarkEpisode(TrackId, bool, Arc<crate::catalog::Source>),
+    UndoEpisode(u64, Arc<crate::catalog::Source>),
     /// A window click belongs to the login and identity that displayed the button.
     RateFrom(TrackId, LikeStatus, Arc<crate::catalog::Source>),
     /// Reserve all affected songs in one turn, in order with individual clicks.
@@ -360,6 +363,11 @@ pub enum FileProblem {
 #[derive(Clone, Debug)]
 pub enum UiEvent {
     Player(Box<PlayerState>),
+    EpisodeProgress(
+        Box<featherplay_core::player::EpisodeProgress>,
+        Arc<crate::catalog::Source>,
+    ),
+    EpisodeMarked(bool, u64, Arc<crate::catalog::Source>),
     /// The song listened to beside the queue, which holds the player meanwhile.
     Aside(Option<Box<super::Aside>>),
     /// Once the audio starts, independently of selection, retries and position updates.

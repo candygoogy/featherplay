@@ -1222,7 +1222,29 @@ impl State {
         stats::event(self, &event);
         desktop::event(self, &event);
         match event {
+            UiEvent::EpisodeProgress(progress, source)
+                if !progress.available
+                    || (!account::pending(self) && menus::current(self, &source)) =>
+            {
+                self.browse.episodes = *progress;
+                self.browse.refresh_played();
+            }
+            UiEvent::EpisodeMarked(played, edit, source) if menus::current(self, &source) => {
+                let text = self.tr(if played {
+                    "Marked as played"
+                } else {
+                    "Marked as unplayed"
+                });
+                self.tell(
+                    crate::messages::Message::new(text).undo(self.tr("Undo"), move |s| {
+                        if menus::current(s, &source) {
+                            s.send(Action::UndoEpisode(edit, source.clone()));
+                        }
+                    }),
+                );
+            }
             UiEvent::Player(mut player) => {
+                self.browse.episode_changed(player.current.as_ref());
                 let from = &mut player.queue.playing_from;
                 if let Some(featherplay_controller::place::Place::Playlist(id)) = &from.page {
                     from.label = crate::browse::list_name(id, &from.label).into_owned();

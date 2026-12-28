@@ -854,4 +854,21 @@ mod tests {
         assert_eq!(original_index(&[4, 5], 3), 3);
         assert_eq!(original_index(&[0, 2], 1), 3);
     }
+
+    proptest::proptest! {
+        #[test]
+        fn parse_spoken_duration_is_bounded_and_roundtrips_valid_lengths(
+            raw in proptest::prelude::any::<String>(),
+            hours in 0u64..168,
+            mins in 0u64..60,
+            secs in 0u64..60,
+        ) {
+            if let Some(d) = parse_spoken_duration(&raw) {
+                proptest::prop_assert!(d <= featherplay_core::model::MAX_LENGTH);
+            }
+            let label = format!("{hours} hr {mins} min {secs} sec");
+            let expected = Duration::from_secs(hours * 3600 + mins * 60 + secs);
+            proptest::prop_assert_eq!(parse_spoken_duration(&label), Some(expected));
+        }
+    }
 }

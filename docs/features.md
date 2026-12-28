@@ -111,6 +111,10 @@ If the app cannot confirm delivery, check the thread before sending again.
 - Search for **Podcasts** or **Episodes** even when signed out. On a show, use
   **Newest first** or **Oldest first** when offered. **Find** searches titles and dates
   already on the page. **Load more** keeps your search and adds another page.
+- The second line shows how much time is left. A check marks a finished episode.
+  In its menu choose **Mark as played** or **Mark as unplayed**. Both reset the
+  saved position without interrupting playback. Choose **Undo** to restore it.
+  In a show’s sort menu, **Hide played** lasts for that visit.
 - Choose **Episode details** on a row or in its menu to read notes and open links.
   Select a chapter or timestamp to jump there. If another item is playing, the
   episode starts at the time you chose.

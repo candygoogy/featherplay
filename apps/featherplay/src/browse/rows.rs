@@ -258,6 +258,28 @@ impl Song {
     }
 }
 
+pub(crate) fn episode_left(s: &State, track: &Track) -> Option<String> {
+    let episodes = &s.browse.episodes;
+    let at = if episodes.tracking.as_ref() == Some(&track.id) && current(s, track) {
+        std::time::Duration::from_millis(s.position_ms)
+    } else {
+        episodes.position(&track.id)?
+    };
+    if at.is_zero() {
+        return None;
+    }
+    Some(
+        match track
+            .duration
+            .and_then(|end| end.checked_sub(at))
+            .filter(|d| !d.is_zero())
+        {
+            Some(left) => tr!("{} min left", left.as_secs().div_ceil(60).max(1)),
+            None => tr!("Played to {}", crate::ui::times::clock(at.as_secs())),
+        },
+    )
+}
+
 pub(crate) fn current(s: &State, track: &Track) -> bool {
     s.current()
         .is_some_and(|c| c.id == track.id || c.video_version() == Some(&track.id))
@@ -892,6 +914,12 @@ impl Song {
                 by = by.then(" · ", date, &[]);
             }
         }
+        let played = episode && s.browse.episodes.played(&track.id);
+        if played {
+            by = by.then(" · ", &s.tr("Played"), &[]);
+        } else if episode && let Some(left) = episode_left(s, track) {
+            by = by.then(" · ", &left, &[]);
+        }
         let mut label = if by.text.is_empty() {
             name.clone()
         } else {
@@ -922,12 +950,21 @@ impl Song {
         let artist = list::lit(&s.look, artist, &by.found)
             .w_full()
             .help_when_truncated(&by.text);
-        let name_line = parts::say(&name, Type::RowTitle, t.text.alpha(alpha));
+        let ink = if played { t.dim } else { t.text };
+        let name_line = parts::say(&name, Type::RowTitle, ink.alpha(alpha));
         let mut name_line = list::lit(&s.look, name_line, &told.title.found)
             .w_full()
             .help_when_truncated(&name);
         if let Some(sign) = playing.filter(|_| skip.is_none()) {
             name_line = sign.title(name_line);
+        }
+        if played {
+            name_line = row()
+                .w_full()
+                .center_y()
+                .gap(6.)
+                .child(Icon::Check.element(16., t.dim))
+                .child(name_line.shrink().min_w(0.));
         }
         let mut details = col()
             .pl(12.)

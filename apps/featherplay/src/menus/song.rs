@@ -153,6 +153,22 @@ fn actions(s: &State, track: &Track) -> Vec<Option<El>> {
             Icon::Link,
             Pick::Episode,
         ));
+        if s.browse.episodes.available && s.rooms.view.is_none() {
+            let played = s.browse.episodes.played(&track.id);
+            let name = if played {
+                /* tr */
+                "Mark as unplayed"
+            } else {
+                /* tr */
+                "Mark as played"
+            };
+            items.push(item(
+                "song-mark-episode",
+                name,
+                Icon::Check,
+                Pick::MarkEpisode(!played),
+            ));
+        }
         if let Some(show) = track.episode.as_ref().and_then(|e| e.show.as_ref())
             && !browse::at_place(s, &Place::Playlist(show.id.clone()))
         {

@@ -117,6 +117,8 @@ enum Request {
 
 #[derive(Default)]
 pub(crate) struct Browse {
+    pub(crate) episodes: featherplay_core::player::EpisodeProgress,
+    playing_episode: Option<featherplay_core::model::TrackId>,
     ahead: ahead::Pages,
     flight: Option<flight::Flight>,
     tab: Tab,
@@ -203,6 +205,7 @@ impl Drop for Browse {
 struct Left {
     first_seen: [u8; 4],
     shelves: HashMap<usize, usize>,
+    hide_played: bool,
     sort: PlaylistSort,
     direction: SortDirection,
     find: String,
@@ -225,6 +228,7 @@ struct Order {
     find: TextEdit,
     /// The Library's field is out, also while it is empty.
     finding: bool,
+    hide_played: bool,
     sort: PlaylistSort,
     open: Option<Open>,
     direction: SortDirection,
@@ -346,6 +350,35 @@ impl Browse {
 
     fn reorder(&mut self) {
         self.order.rebuild(&self.content);
+        if self.content.podcast
+            && self.order.hide_played
+            && let Some(tracks) = self.content.groups.first().and_then(|g| g.rows.tracks())
+        {
+            let shown = self
+                .order
+                .shown
+                .get_or_insert_with(|| (0..tracks.len()).collect());
+            shown.retain(|&i| {
+                self.playing_episode.as_ref() == Some(&tracks[i].id)
+                    || !self.episodes.played(&tracks[i].id)
+            });
+        }
+    }
+
+    pub(crate) fn episode_changed(&mut self, current: Option<&Track>) {
+        let id = current
+            .filter(|t| t.video_type == featherplay_core::model::VideoType::Episode)
+            .map(|t| &t.id);
+        if self.playing_episode.as_ref() != id {
+            self.playing_episode = id.cloned();
+            self.refresh_played();
+        }
+    }
+
+    pub(crate) fn refresh_played(&mut self) {
+        if self.content.podcast && self.order.hide_played {
+            self.reorder();
+        }
     }
 
     /// A card that is no more, on whatever page it stands.
@@ -451,6 +484,7 @@ impl Visit {
             shelf: matches!(s.page, Page::Library | Page::List | Page::Search).then(|| Left {
                 first_seen: s.browse.order.first_seen.get(),
                 shelves: s.browse.order.shelves.clone(),
+                hide_played: s.browse.order.hide_played,
                 sort: s.browse.order.sort,
                 direction: s.browse.order.direction,
                 find: s.browse.order.find.text.to_string(),
@@ -518,6 +552,7 @@ pub(crate) fn enter(s: &mut State, page: Page) {
     {
         b.order.first_seen.set(left.first_seen);
         b.order.shelves = left.shelves;
+        b.order.hide_played = left.hide_played;
         b.order.sort = left.sort;
         b.order.direction = left.direction;
         b.order.finding = !left.find.is_empty();

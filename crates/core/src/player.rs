@@ -8,7 +8,7 @@
 
 mod episodes;
 use crate::radio::RadioPage;
-pub use episodes::{EpisodeMarks, SIGNED_OUT};
+pub use episodes::{EpisodeMarks, EpisodeProgress, SIGNED_OUT};
 
 use std::cell::Cell;
 use std::collections::HashSet;

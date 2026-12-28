@@ -336,12 +336,22 @@ pub(super) fn start(page: &str, dark: bool) -> Result<State, String> {
                 .next()
                 .ok_or("Missing artist")?,
         )),
-        "podcast" => browse::open_place(
-            &mut s,
-            featherplay_controller::place::Place::Playlist(featherplay_core::model::PlaylistId(
-                "MPSPPLSoundings".into(),
-            )),
-        ),
+        "podcast" => {
+            let marks: featherplay_core::player::EpisodeMarks = serde_json::from_str(
+                r#"[
+                {"owner":"","id":"soundings00","position_ms":900000},
+                {"owner":"","id":"soundings01","position_ms":0,"played":true}
+            ]"#,
+            )
+            .map_err(|e| e.to_string())?;
+            s.browse.episodes = marks.progress("");
+            browse::open_place(
+                &mut s,
+                featherplay_controller::place::Place::Playlist(
+                    featherplay_core::model::PlaylistId("MPSPPLSoundings".into()),
+                ),
+            );
+        }
         "episode" => browse::open_episode(
             &mut s,
             featherplay_core::model::TrackId("soundings00".into()),

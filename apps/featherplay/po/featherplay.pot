@@ -9537,3 +9537,35 @@ msgstr ""
 #: src/quick/view.rs:577
 msgid "Play podcast"
 msgstr ""
+
+#: src/browse/rows.rs:278
+msgid "Played to {}"
+msgstr ""
+
+#: src/browse/rows.rs:906 src/home/shortcuts.rs:2866 src/home/shortcuts.rs:2873
+msgid "Played"
+msgstr ""
+
+#: src/browse/view.rs:504
+msgid "All loaded episodes are played"
+msgstr ""
+
+#: src/browse/view/sort.rs:220
+msgid "Hide played"
+msgstr ""
+
+#: src/menus/song.rs:159
+msgid "Mark as unplayed"
+msgstr ""
+
+#: src/menus/song.rs:162
+msgid "Mark as played"
+msgstr ""
+
+#: src/state.rs:1232
+msgid "Marked as played"
+msgstr ""
+
+#: src/state.rs:1234
+msgid "Marked as unplayed"
+msgstr ""

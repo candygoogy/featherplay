@@ -215,6 +215,33 @@ pub(super) fn menu(s: &State) -> El {
             super::reorder(s);
         }));
     }
+    if s.browse.content.podcast {
+        let hidden = s.browse.order.hide_played;
+        let name = s.tr("Hide played");
+        let mut item = hit(t, "order-hide-played", &name)
+            .role("menuitem")
+            .focus_ring(2., -2., s.look.ink)
+            .a11y_selected(hidden)
+            .h(36.)
+            .px(10.)
+            .gap(8.)
+            .child(
+                line(&name, 14., 400., t.text)
+                    .grow(1.)
+                    .min_w(0.)
+                    .help_when_truncated(&name),
+            );
+        if hidden {
+            item = item.child(Icon::Check.element(18., t.text));
+        }
+        panel = panel.child(item.on_press(move |s: &mut State| {
+            if s.browse.generation == generation && s.browse.order.open.is_some() {
+                close(s);
+                s.browse.order.hide_played = !hidden;
+                super::reorder(s);
+            }
+        }));
+    }
     let panel = crate::ui::parts::menu::scrolling(panel);
     let panel = crate::frosted::Surface::Menu.apply(s, s.look.menu(panel));
     crate::ui::motion::pop(panel, s.wheel.reduced.get())

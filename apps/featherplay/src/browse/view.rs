@@ -506,7 +506,10 @@ fn groups(s: &State, mut page: El, width: f32, stacked: bool) -> El {
         return page;
     }
     if b.order.shown.as_ref().is_some_and(Vec::is_empty) {
-        let message = if data.podcast {
+        let message = if data.podcast && b.order.hide_played && b.order.find.text.trim().is_empty()
+        {
+            s.tr("All loaded episodes are played")
+        } else if data.podcast {
             tr!("No episodes match “{}”", plain(&b.order.find.text))
         } else if super::showing_videos(s) {
             tr!("No videos match “{}”", plain(&b.order.find.text))

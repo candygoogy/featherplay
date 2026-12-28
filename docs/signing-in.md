@@ -59,8 +59,8 @@ Until the lookup succeeds, pressing `Esc` won't select the default account.
 Opening the methods keeps your library and saved session in place.
 
 To remove it, choose your name in the sidebar, then **Sign out**, and **Sign out** again in
-the question that follows. This also clears the library cache and the positions of
-podcast episodes you heard while signed in. Profiles under the same system account
+the question that follows. This also clears the library cache and the podcast positions,
+played marks and episode details saved while signed in. Profiles under the same system account
 share one saved sign-in. Signing out removes it for all of them.
 
 If someone else will sign in here, turn on **Also stop playback and clear the

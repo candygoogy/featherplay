@@ -19,6 +19,74 @@ use featherplay_store::{
 
 use crate::home::{self, TestHome};
 
+const EPISODES_012: &[u8] = br#"[{"owner":"signed-out","id":"audio000001","position_ms":32100},{"owner":"2","id":"audio000001","position_ms":73001}]"#;
+
+#[test]
+fn episode_files_from_012_open_unchanged() {
+    let paths = TestHome::new("episodes-upgrade");
+    let paths = paths.paths();
+    fs::create_dir_all(&paths.config).unwrap();
+    let file = paths.config.join("episodes.json");
+    fs::write(&file, EPISODES_012).unwrap();
+    let marks = featherplay_store::episodes::load(&paths);
+    assert_eq!(fs::read(&file).unwrap(), EPISODES_012);
+    assert_eq!(serde_json::to_vec(&marks).unwrap(), EPISODES_012);
+}
+
+#[test]
+fn episode_files_written_here_keep_offsets_for_012() {
+    // v0.12.0's Mark and its position check. Unknown fields were ignored.
+    #[derive(serde::Deserialize, serde::Serialize)]
+    struct OldMark {
+        owner: String,
+        id: TrackId,
+        position_ms: u64,
+    }
+    let home = TestHome::new("episodes-downgrade");
+    let paths = home.paths();
+    fs::create_dir_all(&paths.config).unwrap();
+    let file = paths.config.join("episodes.json");
+    fs::write(&file, EPISODES_012).unwrap();
+    let mut rows: Vec<serde_json::Value> =
+        serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    rows.push(serde_json::json!({"owner":"2","id":"audio000002","position_ms":0,"played":true}));
+    rows.push(serde_json::json!({"owner":"2","id":"audio000003","position_ms":0}));
+    let marks = serde_json::from_value(serde_json::Value::Array(rows)).unwrap();
+    featherplay_store::episodes::save(&marks, &paths).unwrap();
+    let mut old: Vec<OldMark> = serde_json::from_slice(&fs::read(file).unwrap()).unwrap();
+    assert_eq!(old.len(), 3, "only explicitly finished zeroes survive");
+    old.retain(|m| (1..=7 * 24 * 60 * 60 * 1000).contains(&m.position_ms));
+    assert_eq!(serde_json::to_vec(&old).unwrap(), EPISODES_012);
+}
+
+#[test]
+fn escaped_episode_keys_fit_without_evicting_any_offsets() {
+    let home = TestHome::new("episodes-escaped");
+    let paths = home.paths();
+    let owner = "\0".repeat(64);
+    let id = |i| format!("{}{:04}", "\r".repeat(124), i);
+    let rows: Vec<_> = (0..1300)
+        .map(|i| {
+            serde_json::json!({
+                "owner":owner,"id":id(i),"position_ms":if i<256 {1234} else {0},"played":i>=256
+            })
+        })
+        .collect();
+    let marks = serde_json::from_value(serde_json::Value::Array(rows)).unwrap();
+    featherplay_store::episodes::save(&marks, &paths).unwrap();
+    let file = paths.config.join("episodes.json");
+    assert!(fs::metadata(&file).unwrap().len() <= 512 * 1024);
+    let entries: Vec<serde_json::Value> =
+        serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    assert_eq!(
+        entries.iter().filter(|r| r["position_ms"] == 1234).count(),
+        256
+    );
+    assert_eq!(entries.last().unwrap()["id"], id(1299));
+    assert!(entries[256]["played"].as_bool().unwrap());
+    assert_ne!(entries[256]["id"], id(300));
+}
+
 #[test]
 fn an_oversized_episode_file_is_set_aside_before_replacing_it() {
     let home = TestHome::new("episodes-bounds");

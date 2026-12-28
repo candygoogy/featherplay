@@ -211,8 +211,15 @@ featherplay tries again at the next start. Changes to an import are saved in sep
 contain song details. At startup featherplay tries to delete any left without a main
 file. It keeps those belonging to damaged imports too.
 
-Signing out of YouTube Music removes the session, the library pages and the positions of
-podcast episodes you heard while signed in. The queue, the pins, the
+On this PC, featherplay keeps up to 256 unfinished podcast positions and 1,000
+played marks across all listeners. The latest 12 unfinished entries can also hold
+the title, artist, show, date, duration and cover address. If the file reaches
+512 KiB, display details go first, then the oldest played marks. Episodes with
+no saved mark appear unplayed. Version 0.12 can read the positions but loses
+played marks and display details on its next save.
+
+Signing out of YouTube Music removes the session, the library pages and the
+podcast positions, marks and details saved while signed in. The queue, the pins, the
 listening history, the unfinished imports (damaged ones too) and the older logs go only if you
 turn on **Also stop playback and clear the queue, pins, listening
 stats, unfinished imports and old logs** when it asks.

@@ -633,10 +633,16 @@ mod tests {
         file.save_later(p.changed_episode_marks().unwrap());
         file.set_login(true, &mut p);
         file.finish(&mut p);
-        assert_eq!(
-            featherplay_store::episodes::load(&paths),
-            Default::default()
-        );
+        let saved = featherplay_store::episodes::load(&paths);
+        let owner = featherplay_core::player::SIGNED_OUT;
+        let id = TrackId("a".into());
+        assert!(saved.progress(owner).played(&id));
+        assert_eq!(saved.progress("").position(&id), None);
+        let mut fresh = player();
+        fresh.restore_episode_marks(saved);
+        fresh.set_episode_owner(Some(owner));
+        fresh.handle(episode());
+        assert_eq!(fresh.position(), Duration::ZERO);
     }
 
     #[test]
@@ -703,7 +709,11 @@ mod tests {
         file.save_now(&p.changed_episode_marks().unwrap());
         stale();
         waiting();
-        assert_eq!(episodes::load(&paths), Default::default());
+        let marks = episodes::load(&paths);
+        assert!(marks.progress("2").played(&TrackId("a".into())));
+        fresh.restore_episode_marks(marks);
+        fresh.handle(episode());
+        assert_eq!(fresh.position(), Duration::ZERO);
     }
 
     /// Writes what `saves` copies from `player` now, on this thread.

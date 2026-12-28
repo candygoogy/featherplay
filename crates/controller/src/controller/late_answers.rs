@@ -394,6 +394,7 @@ impl Rig {
         let marks = serde_json::from_str(
             r#"[
             {"owner":"","id":"show","position_ms":75000},
+            {"owner":"","id":"finished","position_ms":0,"played":true},
             {"owner":"signed-out","id":"show","position_ms":12000}
         ]"#,
         )
@@ -419,6 +420,13 @@ impl Rig {
         self.c.episode_file.restore(&mut player);
         for (owner, start) in [("", seconds), ("signed-out", 12)] {
             player.set_episode_owner(Some(owner));
+            assert_eq!(
+                player
+                    .changed_episode_progress()
+                    .unwrap()
+                    .played(&featherplay_core::model::TrackId("finished".into())),
+                owner.is_empty() && seconds > 0
+            );
             player.handle(Input::PlayTracks {
                 tracks: vec![Track {
                     video_type: featherplay_core::model::VideoType::Episode,

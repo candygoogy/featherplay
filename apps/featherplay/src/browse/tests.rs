@@ -3765,6 +3765,47 @@ fn scrolling_songs_leave_only_the_pinned_tools_ink_at_the_top() {
 
 #[cfg(feature = "probe")]
 #[test]
+fn podcast_hide_played_keeps_paging_and_restores_the_visit() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let mut rt = still(crate::probe::start("podcast", true).unwrap(), (1100., 760.));
+    wait_for(&mut rt, "loaded show", |rt| rt.find("show-more").is_some());
+    let tracks = playlist_rows(&rt.state).unwrap().tracks.clone();
+    assert!(rows::episode_left(&rt.state, &tracks[0]).is_some());
+    assert!(rt.state.browse.episodes.played(&tracks[1].id));
+    let finished: Vec<_> = tracks
+        .iter()
+        .map(|t| {
+            serde_json::json!({
+                "owner":"","id":t.id,"position_ms":0,"played":true
+            })
+        })
+        .collect();
+    let marks: featherplay_core::player::EpisodeMarks =
+        serde_json::from_value(finished.into()).unwrap();
+    rt.update(|s, _| s.browse.episodes = marks.progress(""));
+    rt.click("browse-sort");
+    rt.frame(0.);
+    rt.click("order-hide-played");
+    rt.frame(0.25);
+    assert_eq!(playlist_order(&rt.state), Some([].as_slice()));
+    rt.click("show-more");
+    wait_for(&mut rt, "unplayed episodes", |rt| {
+        playlist_order(&rt.state).is_some_and(|o| !o.is_empty())
+    });
+    let first = playlist_order(&rt.state).unwrap()[0];
+    assert_eq!(first, tracks.len());
+    rt.click(&format!("browse-details-0-{first}"));
+    wait_for(&mut rt, "notes", |rt| {
+        rt.state.browse.content.notes.is_some()
+    });
+    rt.update(|s, _| s.back());
+    wait_for(&mut rt, "filtered show", |rt| {
+        playlist_order(&rt.state).is_some_and(|o| o.first() == Some(&first))
+    });
+}
+
+#[cfg(feature = "probe")]
+#[test]
 fn podcast_order_find_more_details_and_chapter() {
     use featherplay_controller::controller::Action;
     use rune::{Key, tooling::HeadlessScopeGuard};

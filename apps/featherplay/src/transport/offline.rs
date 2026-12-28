@@ -107,6 +107,8 @@ fn local(action: &Action) -> bool {
         | Action::SetVolume { .. }
         | Action::Rate(..)
         | Action::RateFrom(..)
+        | Action::MarkEpisode(..)
+        | Action::UndoEpisode(..)
         | Action::RateAlbum(..)
         | Action::BackTo { .. }
         | Action::AlbumFound(..)

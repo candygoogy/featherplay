@@ -342,6 +342,15 @@ impl Controller {
         let mut ctrl_c_live = true;
         let mut leave_by = None;
         loop {
+            // Account, room and entry transitions share the existing loop.
+            // No progress timer and no extra event on a position tick.
+            self.sync_episode_owner();
+            if let Some(progress) = self.player.changed_episode_progress() {
+                (self.ui.events)(UiEvent::EpisodeProgress(
+                    Box::new(progress),
+                    Arc::new(self.ui.catalog.source()),
+                ));
+            }
             // Paused, idle or stopped, nothing wakes this loop but its inputs.
             let wanted = self.player.needs_ticks();
             if wanted && !ticking {
@@ -611,6 +620,23 @@ impl Controller {
             Action::SetVolume { value, save, asked } => {
                 self.volume_asked = asked;
                 self.set_volume(value, save);
+            }
+            Action::MarkEpisode(id, played, source) => {
+                if self.ui.catalog.accepts_write(&source)
+                    && !self.together.in_room()
+                    && let Some(edit) = self.player.mark_episode(id, played)
+                {
+                    self.save_episode_marks();
+                    (self.ui.events)(UiEvent::EpisodeMarked(played, edit, source));
+                }
+            }
+            Action::UndoEpisode(edit, source) => {
+                if self.ui.catalog.accepts_write(&source)
+                    && !self.together.in_room()
+                    && self.player.undo_episode(edit)
+                {
+                    self.save_episode_marks();
+                }
             }
             Action::RateFrom(id, status, source) => {
                 if source.signed_in()
@@ -928,6 +954,12 @@ impl Controller {
         head.position
     }
 
+    fn save_episode_marks(&mut self) {
+        if let Some(marks) = self.player.changed_episode_marks() {
+            self.episode_file.save_later(marks);
+        }
+    }
+
     fn sync_episode_owner(&mut self) {
         if self.together.in_room() {
             self.player.set_episode_owner(None);
@@ -987,9 +1019,7 @@ impl Controller {
             {
                 self.tune = None;
             }
-            if let Some(marks) = self.player.changed_episode_marks() {
-                self.episode_file.save_later(marks);
-            }
+            self.save_episode_marks();
             if restore {
                 self.session_file.restored(&self.player);
             }

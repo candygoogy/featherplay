@@ -12888,3 +12888,35 @@ msgstr "Ir para o podcast"
 #: src/quick/view.rs:577
 msgid "Play podcast"
 msgstr "Reproduzir podcast"
+
+#: src/browse/rows.rs:278
+msgid "Played to {}"
+msgstr "Reproduzido até {}"
+
+#: src/browse/rows.rs:906 src/home/shortcuts.rs:2866 src/home/shortcuts.rs:2873
+msgid "Played"
+msgstr "Reproduzido"
+
+#: src/browse/view.rs:504
+msgid "All loaded episodes are played"
+msgstr "Todos os episódios carregados já foram reproduzidos"
+
+#: src/browse/view/sort.rs:220
+msgid "Hide played"
+msgstr "Ocultar reproduzidos"
+
+#: src/menus/song.rs:159
+msgid "Mark as unplayed"
+msgstr "Marcar como não reproduzido"
+
+#: src/menus/song.rs:162
+msgid "Mark as played"
+msgstr "Marcar como reproduzido"
+
+#: src/state.rs:1232
+msgid "Marked as played"
+msgstr "Marcado como reproduzido"
+
+#: src/state.rs:1234
+msgid "Marked as unplayed"
+msgstr "Marcado como não reproduzido"

@@ -35,7 +35,23 @@ pub fn save(marks: &EpisodeMarks, paths: &Paths) -> io::Result<()> {
         // The file keeps the marks it had, so a marker against them stays too.
         return Ok(());
     }
-    let bytes = serde_json::to_vec(marks).map_err(io::Error::other)?;
+    let mut bytes = serde_json::to_vec(marks).map_err(io::Error::other)?;
+    if bytes.len() > 512 * 1024 {
+        let mut compact = marks.clone();
+        let mut keep = 1_000;
+        loop {
+            compact.compact(keep);
+            bytes = serde_json::to_vec(&compact).map_err(io::Error::other)?;
+            if bytes.len() <= 512 * 1024 {
+                break;
+            }
+            // Longest possible escaped offset keys fit even with all 256 slots full.
+            if keep == 0 {
+                return Err(io::Error::other("episode file too large"));
+            }
+            keep /= 2;
+        }
+    }
     atomic::write(&path, &bytes)?;
     remove(&paths.config.join("episodes.invalid"))
 }
@@ -57,5 +73,42 @@ fn remove(path: &std::path::Path) -> io::Result<()> {
     match fs::remove_file(path) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
         result => result,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use proptest::prelude::*;
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static CASE: AtomicU64 = AtomicU64::new(0);
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(32))]
+        #[test]
+        fn episodes_load_handles_hostile_bytes_and_roundtrips_saved_marks(
+            bytes in prop::collection::vec(any::<u8>(), 0..4096),
+        ) {
+            let root = std::env::var_os("FEATHERPLAY_HOME").map_or_else(
+                || std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/tmp"),
+                PathBuf::from,
+            );
+            let n = CASE.fetch_add(1, Ordering::Relaxed);
+            let root = root.join(format!("episodes-prop-{}-{n}", std::process::id()));
+            let p = Paths {
+                config: root.join("config"),
+                cache: root.join("cache"),
+                state: root.join("state"),
+            };
+            fs::create_dir_all(&p.config).unwrap();
+            fs::write(p.config.join("episodes.json"), &bytes).unwrap();
+            let marks = load(&p);
+            save(&marks, &p).unwrap();
+            let reloaded = load(&p);
+            let _ = fs::remove_dir_all(&root);
+            prop_assert_eq!(reloaded, marks);
+        }
     }
 }
