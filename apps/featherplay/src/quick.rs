@@ -14,7 +14,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use featherplay_controller::catalog::Source;
-use featherplay_controller::suggest::{INTERVAL, Next, PAUSE, Suggester};
+use featherplay_controller::suggest::{Action, INTERVAL, MAX_IN_FLIGHT, Paced};
 use featherplay_controller::task;
 use featherplay_core::tr;
 use featherplay_ytm::{HomeItem, QuerySuggestion, SearchSuggestions};
@@ -51,23 +51,39 @@ pub(crate) struct Host {
 struct Session {
     source: Arc<Source>,
     query: String,
-    suggester: Suggester,
+    suggester: Paced,
     generation: u64,
+    timer_id: u64,
     timer: Option<JoinHandle<()>>,
-    request: Option<JoinHandle<()>>,
+    requests: Vec<(u64, JoinHandle<()>)>,
     rows: Arc<Rows>,
     picks: picks::Batch,
 }
 
 impl Session {
+    fn cancel_timer(&mut self) {
+        self.timer_id = self.timer_id.wrapping_add(1);
+        if let Some(timer) = self.timer.take() {
+            timer.abort();
+        }
+    }
+
     fn cancel(&mut self) {
         self.generation = self.generation.wrapping_add(1);
-        for task in [self.timer.take(), self.request.take()]
-            .into_iter()
-            .flatten()
-        {
+        self.timer_id = self.timer_id.wrapping_add(1);
+        if let Some(timer) = self.timer.take() {
+            timer.abort();
+        }
+        for (_, task) in self.requests.drain(..) {
             task.abort();
         }
+    }
+
+    fn track_request(&mut self, ask: u64, task: JoinHandle<()>) {
+        while self.requests.len() >= MAX_IN_FLIGHT {
+            self.requests.remove(0).1.abort();
+        }
+        self.requests.push((ask, task));
     }
 }
 
@@ -327,10 +343,11 @@ fn begin(s: &mut State) {
     s.quick.session = Some(Session {
         source: s.source(),
         query: String::new(),
-        suggester: Suggester::default(),
+        suggester: Paced::default(),
         generation: 0,
+        timer_id: 0,
         timer: None,
-        request: None,
+        requests: Vec::new(),
         rows: Arc::new(Rows::recent(&s.quick.recent)),
         picks: picks::Batch::default(),
     });
@@ -450,11 +467,23 @@ fn edited(s: &mut State, text: String) {
     let next = session.suggester.edited(query);
     if !retain
         && session.rows.status != Status::Waiting
-        && !matches!(next, Next::Show(_) | Next::Hide)
+        && !matches!(next, Action::Show(_) | Action::Hide)
     {
         publish(s, Rows::only(Status::Waiting, ""));
     }
     act(s, next);
+}
+
+fn timer_due(s: &mut State, opening: u64, generation: u64, timer_id: u64) {
+    if current(s, opening)
+        && let Some(session) = &mut s.quick.session
+        && session.generation == generation
+        && session.timer_id == timer_id
+    {
+        session.timer = None;
+        let next = session.suggester.tick();
+        act(s, next);
+    }
 }
 
 fn schedule(s: &mut State, delay: Duration) {
@@ -463,38 +492,31 @@ fn schedule(s: &mut State, delay: Duration) {
     let Some(session) = &mut s.quick.session else {
         return;
     };
-    session.cancel();
+    session.cancel_timer();
     let generation = session.generation;
+    let timer_id = session.timer_id;
     session.timer = Some(task::boxed_on(&s.transport.runtime, async move {
         tokio::time::sleep(delay).await;
-        post.send(move |s| {
-            if current(s, opening)
-                && let Some(session) = &mut s.quick.session
-                && session.generation == generation
-            {
-                let next = session.suggester.due();
-                act(s, next);
-            }
-        });
+        post.send(move |s| timer_due(s, opening, generation, timer_id));
     }));
 }
 
-fn act(s: &mut State, next: Next) {
+fn act(s: &mut State, next: Action) {
     let Some(session) = &s.quick.session else {
         return;
     };
     match next {
-        Next::Wait => {}
-        Next::Hide => {
+        Action::None => {}
+        Action::Hide => {
             let rows = Rows::submit(&session.query, Status::Submit);
             publish(s, rows);
         }
-        Next::Show(rows) => {
+        Action::Show(rows) => {
             let rows = Rows::answer(rows, &session.query);
             publish(s, rows);
         }
-        Next::Pause => schedule(s, PAUSE),
-        Next::Fetch { ask, query } => {
+        Action::Timer(delay) => schedule(s, delay),
+        Action::Fetch { ask, query } => {
             schedule(s, INTERVAL);
             let opening = s.quick.opening;
             let source = s.source();
@@ -503,7 +525,7 @@ fn act(s: &mut State, next: Next) {
                 return;
             };
             let generation = session.generation;
-            session.request = Some(task::boxed_on(&s.transport.runtime, async move {
+            let handle = task::boxed_on(&s.transport.runtime, async move {
                 let result = source.search_suggestions(&query).await;
                 post.send(move |s| {
                     if !current(s, opening) {
@@ -513,28 +535,39 @@ fn act(s: &mut State, next: Next) {
                         return;
                     };
                     if session.generation == generation {
-                        answered(s, ask, &query, result.ok());
+                        session.requests.retain(|(id, _)| *id != ask);
+                        let follow_up = answered(s, ask, &query, result.ok());
+                        act(s, follow_up);
                     }
                 });
-            }));
+            });
+            session.track_request(ask, handle);
         }
     }
 }
 
 /// An answer has come, or none could. Only that to all the words is shown. The
 /// suggester keeps the others.
-fn answered(s: &mut State, ask: u64, query: &str, music: Option<SearchSuggestions>) {
+fn answered(s: &mut State, ask: u64, query: &str, music: Option<SearchSuggestions>) -> Action {
     let Some(session) = &mut s.quick.session else {
-        return;
+        return Action::None;
     };
-    let found = music.map(|music| session.suggester.answered(ask, query, music));
-    if session.query != query {
-        return;
-    }
-    match found {
-        Some(Some(music)) => publish(s, Rows::answer(music, query)),
-        Some(None) => {}
-        None => publish(s, Rows::only(Status::Offline, query)),
+    let matching = session.query == query;
+    match music {
+        Some(music) => {
+            let (shown, follow_up) = session.suggester.answered(ask, query, music);
+            if matching && let Some(music) = shown {
+                publish(s, Rows::answer(music, query));
+            }
+            follow_up
+        }
+        None => {
+            let (fresh, follow_up) = session.suggester.failed(ask);
+            if matching && fresh {
+                publish(s, Rows::only(Status::Offline, query));
+            }
+            follow_up
+        }
     }
 }
 
@@ -1046,10 +1079,84 @@ mod tests {
         assert!(s.quick.session.is_some());
         edited(&mut s, "token=private".into());
         let session = s.quick.session.as_ref().unwrap();
-        assert!(session.timer.is_none() && session.request.is_none());
+        assert!(session.timer.is_none() && session.requests.is_empty());
         assert!(session.rows.status == Status::Submit);
         reset(&mut s);
         assert!(s.quick.session.is_none() && s.quick.recent.picks().is_empty());
         assert!(!current(&s, reopened));
+    }
+
+    #[test]
+    fn slow_quick_search_suggestions_wait_for_the_inflight_request() {
+        let mut s = crate::probe::start("quick-search", true).unwrap();
+        let opening = s.quick.opening;
+        let replies = s.capture_replies(|s| edited(s, "jos".into()));
+        let generation = s.quick.session.as_ref().unwrap().generation;
+        let timer_id = s.quick.session.as_ref().unwrap().timer_id;
+        assert_eq!(s.quick.session.as_ref().unwrap().requests.len(), 1);
+        edited(&mut s, "josh".into());
+        timer_due(&mut s, opening, generation, timer_id);
+        assert_eq!(
+            s.quick.session.as_ref().unwrap().generation,
+            generation,
+            "an interval tick must not cancel an in-flight quick search request"
+        );
+        let first = replies
+            .recv_timeout(Duration::from_secs(10))
+            .expect("first quick search reply");
+        let follow_up = s.capture_replies(|s| first(s));
+        let second = follow_up
+            .recv_timeout(Duration::from_secs(10))
+            .expect("follow-up quick search reply for latest text");
+        second(&mut s);
+        let session = s.quick.session.as_mut().unwrap();
+        assert_eq!(session.rows.text, "josh");
+        assert!(
+            matches!(session.suggester.edited("jos"), Action::Show(_)),
+            "in-flight quick search reply should stay cached"
+        );
+    }
+
+    #[test]
+    fn stalled_quick_search_suggestions_ask_newer_text_and_ignore_late_replies() {
+        let mut s = crate::probe::start("quick-search", true).unwrap();
+        let opening = s.quick.opening;
+        let first_replies = s.capture_replies(|s| edited(s, "jos".into()));
+        let generation = s.quick.session.as_ref().unwrap().generation;
+        let timer_id = s.quick.session.as_ref().unwrap().timer_id;
+        edited(&mut s, "josh".into());
+        timer_due(&mut s, opening, generation, timer_id);
+        assert!(
+            s.quick.session.as_ref().unwrap().timer.is_some(),
+            "a stall timer must be armed when an in-flight quick search runs past the interval"
+        );
+        let stall_timer = s.quick.session.as_ref().unwrap().timer_id;
+        let second_replies = s.capture_replies(|s| timer_due(s, opening, generation, stall_timer));
+        assert_eq!(s.quick.session.as_ref().unwrap().requests.len(), 2);
+        edited(&mut s, "josh w".into());
+        let t2 = s.quick.session.as_ref().unwrap().timer_id;
+        timer_due(&mut s, opening, generation, t2);
+        let t2_stall = s.quick.session.as_ref().unwrap().timer_id;
+        let third_replies = s.capture_replies(|s| timer_due(s, opening, generation, t2_stall));
+        assert_eq!(
+            s.quick.session.as_ref().unwrap().requests.len(),
+            MAX_IN_FLIGHT,
+            "at most two quick search requests may run at once"
+        );
+        let third = third_replies
+            .recv_timeout(Duration::from_secs(3))
+            .expect("newest quick search query should be sent after the stall limit");
+        third(&mut s);
+        assert_eq!(s.quick.session.as_ref().unwrap().rows.text, "josh w");
+        for late in [second_replies, first_replies] {
+            if let Ok(reply) = late.recv_timeout(Duration::from_secs(3)) {
+                reply(&mut s);
+            }
+        }
+        assert_eq!(
+            s.quick.session.as_ref().unwrap().rows.text,
+            "josh w",
+            "a late older reply must not overwrite newer quick search rows"
+        );
     }
 }

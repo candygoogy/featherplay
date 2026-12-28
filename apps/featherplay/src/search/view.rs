@@ -1684,7 +1684,7 @@ fn video_search_switch_preserves_selection_and_local_suggestions() {
         check(&mut rt, true);
         let search = &rt.state.search;
         assert_eq!(search.count(), 1);
-        assert!(search.request.is_none() && search.timer.is_none());
+        assert!(search.requests.is_empty() && search.timer.is_none());
         let before = rt.state.transport.catalog.play_id();
         type_key(&mut rt, Key::Enter, PRIMARY);
         wait_for(&mut rt, "videos", |rt| !rt.state.browse.loading());

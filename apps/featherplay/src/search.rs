@@ -10,7 +10,9 @@ use std::time::Duration;
 use featherplay_controller::catalog::Source;
 use featherplay_controller::link::{self, Link};
 use featherplay_controller::place::Place;
-use featherplay_controller::suggest::{INTERVAL, Next, PAUSE, Pick, Suggester, pick_of};
+use featherplay_controller::suggest::{
+    Action as Next, INTERVAL, MAX_IN_FLIGHT, Paced, Pick, pick_of,
+};
 use featherplay_controller::task;
 use featherplay_core::text::folded;
 use featherplay_ytm::{QuerySuggestion, SearchFilter, SearchSuggestions};
@@ -39,7 +41,7 @@ pub(crate) struct Search {
     videos: bool,
     sheet_open: bool,
     switch_focused: bool,
-    suggester: Suggester,
+    suggester: Paced,
     shown_for: String,
     shown: SearchSuggestions,
     settings: Vec<String>,
@@ -54,8 +56,9 @@ pub(crate) struct Search {
     tell: Option<f64>,
     revision: u64,
     generation: u64,
+    timer_id: u64,
     timer: Option<JoinHandle<()>>,
-    request: Option<JoinHandle<()>>,
+    requests: Vec<(u64, JoinHandle<()>)>,
     /// The field and its suggestions, each kept apart from the window, so a
     /// key that changes nothing else redraws only them.
     field: RetainedRegion,
@@ -114,15 +117,30 @@ impl Search {
         }
     }
 
+    fn cancel_timer(&mut self) {
+        self.timer_id = self.timer_id.wrapping_add(1);
+        if let Some(timer) = self.timer.take() {
+            timer.abort();
+        }
+    }
+
     fn cancel(&mut self) {
         // A completed task can already have a callback waiting on the UI thread.
         self.generation = self.generation.wrapping_add(1);
-        for task in [self.timer.take(), self.request.take()]
-            .into_iter()
-            .flatten()
-        {
+        self.timer_id = self.timer_id.wrapping_add(1);
+        if let Some(timer) = self.timer.take() {
+            timer.abort();
+        }
+        for (_, task) in self.requests.drain(..) {
             task.abort();
         }
+    }
+
+    fn track_request(&mut self, ask: u64, task: JoinHandle<()>) {
+        while self.requests.len() >= MAX_IN_FLIGHT {
+            self.requests.remove(0).1.abort();
+        }
+        self.requests.push((ask, task));
     }
 
     // A new list has its own scroll position, starting at the first row.
@@ -369,20 +387,24 @@ fn edited(s: &mut State, tx: &mut Tx) {
     }
 }
 
+fn timer_due(s: &mut State, generation: u64, timer_id: u64) {
+    quietly(s, |s| {
+        if generation == s.search.generation && timer_id == s.search.timer_id && current(s) {
+            s.search.timer = None;
+            let next = s.search.suggester.tick();
+            act(s, next);
+        }
+    });
+}
+
 fn schedule(s: &mut State, delay: Duration) {
-    s.search.cancel();
+    s.search.cancel_timer();
     let generation = s.search.generation;
+    let timer_id = s.search.timer_id;
     let post = s.post();
     s.search.timer = Some(task::boxed_on(&s.transport.runtime, async move {
         tokio::time::sleep(delay).await;
-        post.send(move |s: &mut State| {
-            quietly(s, |s| {
-                if generation == s.search.generation && current(s) {
-                    let next = s.search.suggester.due();
-                    act(s, next);
-                }
-            });
-        });
+        post.send(move |s: &mut State| timer_due(s, generation, timer_id));
     }));
 }
 
@@ -461,11 +483,11 @@ fn show(s: &mut State, mut music: SearchSuggestions) {
 
 fn act(s: &mut State, next: Next) {
     match next {
-        Next::Wait => {}
+        Next::None => {}
         Next::Hide => {
             dismiss(s);
         }
-        Next::Pause => schedule(s, PAUSE),
+        Next::Timer(delay) => schedule(s, delay),
         Next::Show(rows) => show(s, rows),
         Next::Fetch { ask, query } => {
             let Some(source) = s.search.source.clone() else {
@@ -474,28 +496,40 @@ fn act(s: &mut State, next: Next) {
             schedule(s, INTERVAL);
             let generation = s.search.generation;
             let post = s.post();
-            s.search.request = Some(task::boxed_on(&s.transport.runtime, async move {
+            let handle = task::boxed_on(&s.transport.runtime, async move {
                 let result = source.search_suggestions(&query).await;
                 post.send(move |s: &mut State| {
                     if generation != s.search.generation || !current(s) {
                         s.search.quiet = true;
                         return;
                     }
+                    s.search.requests.retain(|(id, _)| *id != ask);
                     quietly(s, |s| {
-                        if let Ok(rows) = result {
-                            if let Some(rows) = s.search.suggester.answered(ask, &query, rows)
-                                && query == s.search.edit.text.trim()
-                            {
-                                show(s, rows);
+                        let follow_up = match result {
+                            Ok(rows) => {
+                                let (shown, next) = s.search.suggester.answered(ask, &query, rows);
+                                if let Some(rows) = shown
+                                    && query == s.search.edit.text.trim()
+                                {
+                                    show(s, rows);
+                                }
+                                next
                             }
-                        } else if query == s.search.edit.text.trim() {
-                            // Local settings remain searchable offline. Never cache a failure.
-                            show(s, SearchSuggestions::default());
-                            s.search.unavailable = true;
-                        }
+                            Err(_) => {
+                                let (fresh, next) = s.search.suggester.failed(ask);
+                                if fresh && query == s.search.edit.text.trim() {
+                                    // Local settings remain searchable offline. Never cache a failure.
+                                    show(s, SearchSuggestions::default());
+                                    s.search.unavailable = true;
+                                }
+                                next
+                            }
+                        };
+                        act(s, follow_up);
                     });
                 });
-            }));
+            });
+            s.search.track_request(ask, handle);
         }
     }
 }
@@ -770,5 +804,95 @@ mod tests {
         assert!(!search.videos && search.recent_videos.is_empty());
         assert_eq!(search.count(), 0);
         assert!(matches!(search.suggester.edited("art"), Next::Fetch { .. }));
+    }
+
+    #[cfg(feature = "probe")]
+    #[test]
+    fn slow_suggestions_finish_without_aborting_and_then_fetch_the_latest_text() {
+        let mut s = crate::probe::start("home", true).unwrap();
+        assert!(bind(&mut s));
+        let mut tx = Tx::default();
+        let replies = s.capture_replies(|s| {
+            s.search.edit = TextEdit::new("daf");
+            edited(s, &mut tx);
+        });
+        let generation = s.search.generation;
+        let timer_id = s.search.timer_id;
+        assert_eq!(s.search.requests.len(), 1);
+        // Type another letter and let the interval fire while the first reply is still in flight.
+        s.search.edit = TextEdit::new("daft");
+        edited(&mut s, &mut tx);
+        timer_due(&mut s, generation, timer_id);
+        assert_eq!(
+            s.search.generation, generation,
+            "an interval tick must not cancel an in-flight suggestion request"
+        );
+        // First reply lands: it should be cached and immediately trigger the newer query.
+        let first = replies
+            .recv_timeout(Duration::from_secs(10))
+            .expect("first suggestion reply");
+        let follow_up = s.capture_replies(|s| first(s));
+        let second = follow_up
+            .recv_timeout(Duration::from_secs(10))
+            .expect("follow-up suggestion reply for latest text");
+        second(&mut s);
+        assert_eq!(s.search.shown_for, "daft");
+        assert!(
+            matches!(s.search.suggester.edited("daf"), Next::Show(_)),
+            "in-flight reply should land and populate the cache instead of being dropped"
+        );
+    }
+
+    #[cfg(feature = "probe")]
+    #[test]
+    fn stalled_suggestions_do_not_block_newer_text_and_late_replies_do_not_overwrite() {
+        let mut s = crate::probe::start("home", true).unwrap();
+        assert!(bind(&mut s));
+        let mut tx = Tx::default();
+        let first_replies = s.capture_replies(|s| {
+            s.search.edit = TextEdit::new("daf");
+            edited(s, &mut tx);
+        });
+        let generation = s.search.generation;
+        let timer_id = s.search.timer_id;
+        // Type newer text while the first request hangs past the normal interval.
+        s.search.edit = TextEdit::new("daft");
+        edited(&mut s, &mut tx);
+        timer_due(&mut s, generation, timer_id);
+        assert!(
+            s.search.timer.is_some(),
+            "a stall timer must be armed when an in-flight request runs past the interval"
+        );
+        // Once the stall limit expires, the newest text goes out beside the hanging request.
+        let stall_timer = s.search.timer_id;
+        let second_replies = s.capture_replies(|s| timer_due(s, generation, stall_timer));
+        assert_eq!(s.search.requests.len(), 2);
+        // If a third edit also outlasts the stall limit, in-flight requests stay capped at two.
+        s.search.edit = TextEdit::new("daft p");
+        edited(&mut s, &mut tx);
+        let t2 = s.search.timer_id;
+        timer_due(&mut s, generation, t2);
+        let t2_stall = s.search.timer_id;
+        let third_replies = s.capture_replies(|s| timer_due(s, generation, t2_stall));
+        assert_eq!(
+            s.search.requests.len(),
+            MAX_IN_FLIGHT,
+            "at most two suggestion requests may run at once"
+        );
+        // Newest reply lands first, then the late older replies arrive and must not overwrite it.
+        let third = third_replies
+            .recv_timeout(Duration::from_secs(3))
+            .expect("newest query should be sent after the stall limit");
+        third(&mut s);
+        assert_eq!(s.search.shown_for, "daft p");
+        for late in [second_replies, first_replies] {
+            if let Ok(reply) = late.recv_timeout(Duration::from_secs(3)) {
+                reply(&mut s);
+            }
+        }
+        assert_eq!(
+            s.search.shown_for, "daft p",
+            "a late older reply must not replace newer suggestion rows"
+        );
     }
 }

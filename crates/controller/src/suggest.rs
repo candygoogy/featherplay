@@ -21,6 +21,11 @@ use crate::place::Place;
 pub const PAUSE: Duration = Duration::from_millis(180);
 /// While the typing goes on, at most one request per this long: five a second.
 pub const INTERVAL: Duration = Duration::from_millis(200);
+/// How long an in-flight request may hold back newer text before the latest query goes out
+/// beside it.
+pub const STALL: Duration = Duration::from_secs(1);
+/// How many suggestion requests may run at once when an earlier one stalls.
+pub const MAX_IN_FLIGHT: usize = 2;
 /// From this many letters, the first request goes at once.
 const MIN_LETTERS: usize = 3;
 /// How many queries' answers are kept.
@@ -147,6 +152,113 @@ impl Suggester {
         self.pending = false;
         self.gated = false;
         self.asked = false;
+    }
+}
+
+/// What a paced suggestion session asks its caller to do next.
+#[derive(Debug, PartialEq)]
+pub enum Action {
+    /// No rows, no request, no timer: cancel everything in flight.
+    Hide,
+    /// Cached answer ready immediately.
+    Show(SearchSuggestions),
+    /// Start a request for `query` (edit `ask`) and arm the timer for `INTERVAL`.
+    /// Callers keep at most `MAX_IN_FLIGHT` tasks (aborting the oldest when full).
+    Fetch { ask: u64, query: String },
+    /// Arm or reset the timer for `delay` without cancelling in-flight requests.
+    Timer(Duration),
+    /// Nothing to do right now.
+    None,
+}
+
+/// Shared pacing on top of `Suggester` for header search and Quick Search: keeps a slow
+/// HTTP/1.1 request running across `INTERVAL` so it reuses the connection and populates the
+/// cache, but caps that wait at `STALL` (~1 s) so a hanging request cannot block newer text.
+#[derive(Default)]
+pub struct Paced {
+    suggester: Suggester,
+    /// The latest request still inside its `STALL` window.
+    waiting_on: Option<u64>,
+    /// True once `INTERVAL` passed while `waiting_on` was still running.
+    past_interval: bool,
+}
+
+impl Paced {
+    /// The field now reads `text`.
+    pub fn edited(&mut self, text: &str) -> Action {
+        let next = self.suggester.edited(text);
+        self.apply_next(next)
+    }
+
+    /// The single timer fired (`PAUSE`, `INTERVAL`, or the remaining `STALL` grace).
+    pub fn tick(&mut self) -> Action {
+        if self.waiting_on.is_some() && !self.past_interval {
+            self.past_interval = true;
+            return Action::Timer(STALL.saturating_sub(INTERVAL));
+        }
+        self.waiting_on = None;
+        self.past_interval = false;
+        let next = self.suggester.due();
+        self.apply_next(next)
+    }
+
+    /// The answer to edit `ask` arrived. Returns rows to show (unless a newer answer already
+    /// shows or the field moved off `query`), plus any follow-up action now that `ask` landed.
+    pub fn answered(
+        &mut self,
+        ask: u64,
+        query: &str,
+        answer: SearchSuggestions,
+    ) -> (Option<SearchSuggestions>, Action) {
+        let shown = self.suggester.answered(ask, query, answer);
+        let next = self.settled(ask);
+        (shown, next)
+    }
+
+    /// Request `ask` failed. Returns whether its offline state may replace what is shown
+    /// (false when a newer answer already landed), plus any follow-up action.
+    pub fn failed(&mut self, ask: u64) -> (bool, Action) {
+        let fresh = ask > self.suggester.shown;
+        let next = self.settled(ask);
+        (fresh, next)
+    }
+
+    /// The suggestions closed (Escape, pick, page change, empty field): drop pending work.
+    pub fn close(&mut self) {
+        self.waiting_on = None;
+        self.past_interval = false;
+        self.suggester.close();
+    }
+
+    fn settled(&mut self, ask: u64) -> Action {
+        if self.waiting_on != Some(ask) {
+            return Action::None;
+        }
+        self.waiting_on = None;
+        if !self.past_interval {
+            return Action::None;
+        }
+        self.past_interval = false;
+        let next = self.suggester.due();
+        self.apply_next(next)
+    }
+
+    fn apply_next(&mut self, next: Next) -> Action {
+        match next {
+            Next::Hide => {
+                self.waiting_on = None;
+                self.past_interval = false;
+                Action::Hide
+            }
+            Next::Show(rows) => Action::Show(rows),
+            Next::Pause => Action::Timer(PAUSE),
+            Next::Wait => Action::None,
+            Next::Fetch { ask, query } => {
+                self.waiting_on = Some(ask);
+                self.past_interval = false;
+                Action::Fetch { ask, query }
+            }
+        }
     }
 }
 
@@ -459,5 +571,35 @@ mod tests {
         for (label, row, want) in cases {
             assert_eq!(pick_of(&shown, row), want, "{label}");
         }
+    }
+
+    #[test]
+    fn paced_waits_past_interval_but_sends_newer_text_after_stall_and_drops_late_replies() {
+        let mut p = Paced::default();
+        let Action::Fetch { ask: a1, query: q1 } = p.edited("daf") else {
+            panic!("expected first fetch");
+        };
+        assert_eq!(q1, "daf");
+        assert_eq!(p.edited("daft"), Action::None);
+        // Interval passes while request 1 is still in flight: arm stall timer instead of aborting.
+        assert_eq!(p.tick(), Action::Timer(STALL - INTERVAL));
+        // Stall limit expires: newest text goes out beside request 1.
+        let Action::Fetch { ask: a2, query: q2 } = p.tick() else {
+            panic!("expected follow-up fetch after stall limit");
+        };
+        assert_eq!(q2, "daft");
+        // Newer request answers first.
+        let (shown, next) = p.answered(a2, "daft", answer("daft"));
+        assert_eq!(shown, Some(answer("daft")));
+        assert_eq!(next, Action::None);
+        // Stalled older request finally lands: cached, never replaces newer rows or triggers work.
+        let (late, next) = p.answered(a1, "daf", answer("daf"));
+        assert_eq!(late, None);
+        assert_eq!(next, Action::None);
+        assert_eq!(p.edited("daf"), Action::Show(answer("daf")));
+        // A late older failure also cannot overwrite newer rows.
+        let (show_offline, next) = p.failed(a1);
+        assert!(!show_offline);
+        assert_eq!(next, Action::None);
     }
 }
