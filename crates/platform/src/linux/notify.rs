@@ -13,7 +13,7 @@ use std::collections::HashMap;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use zbus::zvariant::Value;
+use zbus::Variant;
 
 use crate::common::identity::DISPLAY_NAME;
 use crate::linux::bus;
@@ -76,12 +76,12 @@ pub fn notify(title: &str, text: &str) {
         text.to_string()
     };
     let hints = HashMap::from([
-        ("suppress-sound", Value::from(true)),
+        ("suppress-sound", Variant::from(true)),
         // The desktop entry the notifications name as theirs, so the desktop can show the
         // app's icon and per-app settings for them.
         (
             "desktop-entry",
-            Value::from(crate::linux::identity::desktop_entry()),
+            Variant::from(crate::linux::identity::desktop_entry()),
         ),
     ]);
     let no_actions: &[&str] = &[];

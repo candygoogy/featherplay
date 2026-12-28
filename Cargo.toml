@@ -55,8 +55,8 @@ proptest = { version = "=1.12.0", default-features = false, features = ["std"] }
 souvlaki = { version = "=0.9.3", default-features = false }
 tray-icon = "=0.26.1"
 # Linux's tray publishes a StatusNotifierItem and its menu over D-Bus. The tray thread
-# uses the blocking API, with the same async-io runtime as the Secret Service store.
-ksni = { version = "=0.3.7", default-features = false, features = ["async-io", "blocking"] }
+# uses the blocking API, with the same zbus runtime as the Secret Service store.
+ksni = { version = "=0.4.0", default-features = false, features = ["zruntime", "blocking"] }
 # On X11 the platform crate queries the pointer, monitors and work area for window placement.
 x11rb = { version = "=0.13.2", default-features = false }
 # 0.10: on X11, the Quote, NumpadEnter and NumpadEqual keys register (Windows' code is
@@ -70,11 +70,11 @@ webview2-com = "=0.39.1"
 keyring-core = "=1.0.1"
 windows-native-keyring-store = { version = "=1.1.0", default-features = false }
 # The Secret Service store (GNOME Keyring, KWallet) for keyring-core on Linux. zbus runs
-# its own async-io thread so callers need no runtime. Rust crates encrypt the session.
-zbus-secret-service-keyring-store = { version = "=1.0.1", features = ["rt-async-io-crypto-rust"] }
+# its own runtime so callers need no runtime. Rust crates encrypt the session.
+zbus-secret-service-keyring-store = { version = "=2.0.0", features = ["crypto-rust"] }
 # The Secret Service client under that store, with the same features: `credentials` makes an
 # item itself when the keyring lists one it no longer has.
-secret-service = { version = "=5.2.0", features = ["rt-async-io-crypto-rust"] }
+secret-service = { version = "=6.0.0", features = ["crypto-rust"] }
 # On macOS, AppKit and Foundation provide screen and menu bar geometry and bring windows forward.
 objc2 = { version = "=0.6.5", default-features = false }
 objc2-app-kit = { version = "=0.3.2", default-features = false }
@@ -103,7 +103,7 @@ yeslogic-fontconfig-sys = "=6.0.1"
 # The system clipboard on Linux and macOS.
 arboard = { version = "=3.7.0", default-features = false }
 # Linux session bus access for MPRIS, notifications and the tray test's StatusNotifierWatcher.
-zbus = "=5.19.0"
+zbus = "=6.9.0"
 # The window handle `featherplay-platform` takes, and that the app reads from its window.
 raw-window-handle = "=0.6.2"
 serde = { version = "=1.0.230", features = ["derive", "rc"] }

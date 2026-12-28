@@ -7,10 +7,8 @@ use std::sync::OnceLock;
 use std::time::Duration;
 
 use serde::Serialize;
-use zbus::Message;
-use zbus::blocking::Connection;
-use zbus::blocking::connection::Builder;
-use zbus::zvariant::DynamicType;
+use zbus::connection::Builder;
+use zbus::{Connection, DynamicType, Message};
 
 /// How long a call may wait for its answer: a service that hangs doesn't hold a thread for
 /// longer.
@@ -23,18 +21,16 @@ const DBUS_PATH: &str = "/org/freedesktop/DBus";
 pub(crate) fn session() -> Option<&'static Connection> {
     static BUS: OnceLock<Option<Connection>> = OnceLock::new();
     BUS.get_or_init(|| {
-        Builder::session()
-            .map(|b| b.method_timeout(CALL_TIMEOUT))
-            .and_then(Builder::build)
-            .inspect_err(|e| log::warn!("no session D-Bus: {e}"))
-            .ok()
+        wait(Box::pin(
+            Builder::session().method_timeout(CALL_TIMEOUT).build(),
+        ))
+        .inspect_err(|e| log::warn!("no session D-Bus: {e}"))
+        .ok()
     })
     .as_ref()
 }
 
-/// Waits on this thread for `op`, one of zbus's async calls. zbus's blocking API inlines its
-/// wait loop into every call it makes; boxed and through here, the module's calls share one
-/// copy for each kind of answer (36 KB less in the Linux release binary, 2026-11-12).
+/// Wait on the calling thread. Boxing lets calls with the same result share the wait loop.
 #[inline(never)]
 pub(crate) fn wait<T>(op: Pin<Box<dyn Future<Output = zbus::Result<T>> + '_>>) -> zbus::Result<T> {
     zbus::block_on(op)
@@ -49,7 +45,7 @@ pub(crate) fn call<B: Serialize + DynamicType>(
     method: &str,
     args: &B,
 ) -> zbus::Result<Message> {
-    wait(Box::pin(bus.inner().call_method(
+    wait(Box::pin(bus.call_method(
         Some(service),
         path,
         Some(interface),

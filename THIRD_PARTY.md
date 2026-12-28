@@ -1040,18 +1040,8 @@ Builds says which builds compile the crate in: all four, Windows (x64 and ARM64)
 | alsa | 0.11.0 | Apache-2.0 OR MIT | Linux |
 | alsa-sys | 0.4.0 | MIT | Linux |
 | arboard | 3.7.0 | MIT OR Apache-2.0 | Linux |
-| arc-swap | 1.9.5 | MIT OR Apache-2.0 | Linux |
 | arrayvec | 0.7.8 | MIT OR Apache-2.0 | all |
-| async-broadcast | 0.7.2 | MIT OR Apache-2.0 | Linux |
-| async-channel | 2.5.0 | Apache-2.0 OR MIT | Linux |
 | async-compression | 0.4.51 | MIT OR Apache-2.0 | all |
-| async-executor | 1.14.1 | Apache-2.0 OR MIT | Linux |
-| async-io | 2.6.0 | Apache-2.0 OR MIT | Linux |
-| async-lock | 3.4.2 | Apache-2.0 OR MIT | Linux |
-| async-process | 2.5.0 | Apache-2.0 OR MIT | Linux |
-| async-recursion | 1.2.0 | MIT OR Apache-2.0 | Linux |
-| async-signal | 0.2.14 | Apache-2.0 OR MIT | Linux |
-| async-task | 4.7.1 | Apache-2.0 OR MIT | Linux |
 | async-trait | 0.1.92 | MIT OR Apache-2.0 | Linux |
 | atomic-waker | 1.1.2 | Apache-2.0 OR MIT | all |
 | aws-lc-rs | 1.19.0 | ISC AND (Apache-2.0 OR ISC) | Linux |
@@ -1061,7 +1051,6 @@ Builds says which builds compile the crate in: all four, Windows (x64 and ARM64)
 | bitflags | 2.13.2 | MIT OR Apache-2.0 | all |
 | block-buffer | 0.12.1 | MIT OR Apache-2.0 | all |
 | block-padding | 0.4.2 | MIT OR Apache-2.0 | Linux |
-| blocking | 1.7.0 | Apache-2.0 OR MIT | Linux |
 | bytemuck | 1.25.2 | Zlib OR Apache-2.0 OR MIT | all |
 | byteorder | 1.5.0 | Unlicense OR MIT | all |
 | byteorder-lite | 0.1.0 | Unlicense OR MIT | all |
@@ -1074,7 +1063,6 @@ Builds says which builds compile the crate in: all four, Windows (x64 and ARM64)
 | cmov | 0.5.4 | Apache-2.0 OR MIT | Linux |
 | compression-codecs | 0.4.46 | MIT OR Apache-2.0 | all |
 | compression-core | 0.4.34 | MIT OR Apache-2.0 | all |
-| concurrent-queue | 2.5.0 | Apache-2.0 OR MIT | Linux |
 | const-oid | 0.10.2 | Apache-2.0 OR MIT | all |
 | const_format | 0.2.37 | Zlib | all |
 | const_format_proc_macros | 0.2.37 | Zlib | all |
@@ -1099,12 +1087,8 @@ Builds says which builds compile the crate in: all four, Windows (x64 and ARM64)
 | encoding_rs | 0.8.42 | (Apache-2.0 OR MIT) AND BSD-3-Clause | all |
 | endi | 1.1.1 | MIT | Linux |
 | enum-primitive-derive | 0.3.0 | MIT | Linux |
-| enumflags2 | 0.7.12 | MIT OR Apache-2.0 | Linux |
-| enumflags2_derive | 0.7.12 | MIT OR Apache-2.0 | Linux |
 | equivalent | 1.0.3 | Apache-2.0 OR MIT | all |
 | errno | 0.3.14 | MIT OR Apache-2.0 | Linux |
-| event-listener | 5.4.2 | Apache-2.0 OR MIT | Linux |
-| event-listener-strategy | 0.5.4 | Apache-2.0 OR MIT | Linux |
 | fallible-iterator | 0.3.0 | MIT OR Apache-2.0 | Linux |
 | fallible-streaming-iterator | 0.1.9 | MIT OR Apache-2.0 | Linux |
 | fastrand | 2.5.0 | Apache-2.0 OR MIT | all |
@@ -1134,7 +1118,6 @@ Builds says which builds compile the crate in: all four, Windows (x64 and ARM64)
 | futures-core | 0.3.34 | MIT OR Apache-2.0 | all |
 | futures-executor | 0.3.34 | MIT OR Apache-2.0 | all |
 | futures-io | 0.3.34 | MIT OR Apache-2.0 | all |
-| futures-lite | 2.6.1 | Apache-2.0 OR MIT | Linux |
 | futures-macro | 0.3.34 | MIT OR Apache-2.0 | all |
 | futures-sink | 0.3.34 | MIT OR Apache-2.0 | all |
 | futures-task | 0.3.34 | MIT OR Apache-2.0 | all |
@@ -1181,7 +1164,7 @@ Builds says which builds compile the crate in: all four, Windows (x64 and ARM64)
 | keyring-core | 1.0.1 | MIT OR Apache-2.0 | all |
 | konst | 0.2.20 | Zlib | all |
 | konst_macro_rules | 0.2.19 | Zlib | all |
-| ksni | 0.3.7 | Unlicense | Linux |
+| ksni | 0.4.0 | Unlicense | Linux |
 | lazy_static | 1.5.1 | MIT OR Apache-2.0 | all |
 | libc | 0.2.191 | MIT OR Apache-2.0 | all |
 | libloading | 0.8.9 | ISC | Linux |
@@ -1214,19 +1197,15 @@ Builds says which builds compile the crate in: all four, Windows (x64 and ARM64)
 | opus-decoder | 0.1.1 | MIT OR Apache-2.0 | all |
 | ordered-stream | 0.2.0 | MIT OR Apache-2.0 | Linux |
 | os_pipe | 1.2.3 | MIT | Linux |
-| parking | 2.2.1 | Apache-2.0 OR MIT | Linux |
 | parking_lot | 0.12.5 | MIT OR Apache-2.0 | Linux |
 | parking_lot_core | 0.9.12 | MIT OR Apache-2.0 | Linux |
 | pastey | 0.2.3 | MIT OR Apache-2.0 | Linux |
 | percent-encoding | 2.3.2 | MIT OR Apache-2.0 | all |
 | petgraph | 0.8.3 | MIT OR Apache-2.0 | Linux |
 | pin-project-lite | 0.2.19 | Apache-2.0 OR MIT | all |
-| piper | 0.2.5 | MIT OR Apache-2.0 | Linux |
 | png | 0.18.1 | MIT OR Apache-2.0 | all |
-| polling | 3.11.0 | Apache-2.0 OR MIT | Linux |
 | potential_utf | 0.1.6 | Unicode-3.0 | all |
 | primal-check | 0.3.4 | MIT OR Apache-2.0 | all |
-| proc-macro-crate | 3.5.0 | MIT OR Apache-2.0 | Linux |
 | proc-macro2 | 1.0.107 | MIT OR Apache-2.0 | all |
 | procwatch | 0.1.0 | MIT | all |
 | pulseaudio | 0.3.2 | MIT | Linux |
@@ -1289,6 +1268,7 @@ Builds says which builds compile the crate in: all four, Windows (x64 and ARM64)
 | rune-x11 | 0.0.1 | MIT | Linux |
 | rune-xkb | 0.1.0 | MIT | Linux |
 | rusqlite | 0.43.0 | MIT | Linux |
+| rustc-hash | 2.1.3 | Apache-2.0 OR MIT | Linux |
 | rustfft | 6.4.1 | MIT OR Apache-2.0 | all |
 | rustix | 1.1.6 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | Linux |
 | rustls | 0.23.46 | Apache-2.0 OR ISC OR MIT | Linux |
@@ -1296,11 +1276,10 @@ Builds says which builds compile the crate in: all four, Windows (x64 and ARM64)
 | rustls-pki-types | 1.15.1 | MIT OR Apache-2.0 | all |
 | rustls-platform-verifier | 0.7.1 | MIT OR Apache-2.0 | Linux |
 | rustls-webpki | 0.103.16 | ISC | Linux |
-| rustversion | 1.0.23 | MIT OR Apache-2.0 | Linux |
 | ryu | 1.0.23 | Apache-2.0 OR BSL-1.0 | all |
 | schannel | 0.1.30 | MIT | Windows |
 | scopeguard | 1.2.0 | MIT OR Apache-2.0 | all |
-| secret-service | 5.2.0 | MIT OR Apache-2.0 | Linux |
+| secret-service | 6.0.0 | MIT OR Apache-2.0 | Linux |
 | serde | 1.0.230 | MIT OR Apache-2.0 | all |
 | serde_core | 1.0.230 | MIT OR Apache-2.0 | all |
 | serde_derive | 1.0.230 | MIT OR Apache-2.0 | all |
@@ -1345,7 +1324,6 @@ Builds says which builds compile the crate in: all four, Windows (x64 and ARM64)
 | tokio-util | 0.7.20 | MIT | all |
 | toml | 1.1.8+spec-1.1.0 | MIT OR Apache-2.0 | all |
 | toml_datetime | 1.1.2+spec-1.1.0 | MIT OR Apache-2.0 | all |
-| toml_edit | 0.25.17+spec-1.1.0 | MIT OR Apache-2.0 | Linux |
 | toml_parser | 1.1.5+spec-1.1.0 | MIT OR Apache-2.0 | all |
 | toml_writer | 1.1.3+spec-1.1.0 | MIT OR Apache-2.0 | all |
 | tower | 0.5.3 | MIT | all |
@@ -1407,11 +1385,11 @@ Builds says which builds compile the crate in: all four, Windows (x64 and ARM64)
 | yoke | 0.8.4 | Unicode-3.0 | all |
 | yoke-derive | 0.8.4 | Unicode-3.0 | all |
 | ytmapi-rs | 0.3.3 | MIT | all |
-| zbus | 5.19.0 | MIT | Linux |
-| zbus-secret-service-keyring-store | 1.0.1 | MIT OR Apache-2.0 | Linux |
-| zbus_macros | 5.19.0 | MIT | Linux |
-| zbus_names | 4.3.5 | MIT | Linux |
-| zcheapstr | 1.1.0 | MIT | Linux |
+| zbus | 6.9.0 | MIT | Linux |
+| zbus-secret-service-keyring-store | 2.0.0 | MIT OR Apache-2.0 | Linux |
+| zbus_macros | 6.9.0 | MIT | Linux |
+| zbus_utils | 6.2.0 | MIT | Linux |
+| zcheapstr | 1.4.0 | MIT | Linux |
 | zerofrom | 0.1.8 | Unicode-3.0 | all |
 | zerofrom-derive | 0.1.8 | Unicode-3.0 | all |
 | zeroize | 1.9.1 | Apache-2.0 OR MIT | all |
@@ -1420,11 +1398,10 @@ Builds says which builds compile the crate in: all four, Windows (x64 and ARM64)
 | zerovec-derive | 0.11.7 | Unicode-3.0 | all |
 | zip | 9.1.0 | MIT | all |
 | zmij | 1.0.23 | MIT | all |
+| zocket | 0.2.2 | MIT | Linux |
+| zruntime | 0.2.5 | MIT | Linux |
 | zune-core | 0.5.3 | MIT OR Apache-2.0 OR Zlib | all |
 | zune-jpeg | 0.5.15 | MIT OR Apache-2.0 OR Zlib | all |
-| zvariant | 5.15.1 | MIT | Linux |
-| zvariant_derive | 5.15.1 | MIT | Linux |
-| zvariant_utils | 4.2.0 | MIT | Linux |
 
 ## Licence texts
 
@@ -3240,7 +3217,7 @@ Used by: rune-win32 0.1.0
 
 ### MIT License
 
-Used by: atomic-waker 1.1.2, futures-lite 2.6.1
+Used by: atomic-waker 1.1.2
 
 ```
 ===============================================================================
@@ -3989,7 +3966,7 @@ SOFTWARE.
 
 ### MIT License
 
-Used by: keyring-core 1.0.1, zbus-secret-service-keyring-store 1.0.1
+Used by: keyring-core 1.0.1, zbus-secret-service-keyring-store 2.0.0
 
 ```
 Copyright (c) 2016 keyring Developers
@@ -5150,7 +5127,7 @@ THE SOFTWARE.
 
 ### MIT License
 
-Used by: serde_spanned 1.1.2, toml 1.1.8+spec-1.1.0, toml_datetime 1.1.2+spec-1.1.0, toml_edit 0.25.17+spec-1.1.0, toml_parser 1.1.5+spec-1.1.0, toml_writer 1.1.3+spec-1.1.0
+Used by: serde_spanned 1.1.2, toml 1.1.8+spec-1.1.0, toml_datetime 1.1.2+spec-1.1.0, toml_parser 1.1.5+spec-1.1.0, toml_writer 1.1.3+spec-1.1.0
 
 ```
 Copyright (c) Individual contributors
@@ -5894,7 +5871,7 @@ SOFTWARE.
 
 ### MIT License
 
-Used by: adler2 2.0.1, async-channel 2.5.0, async-executor 1.14.1, async-io 2.6.0, async-lock 3.4.2, async-process 2.5.0, async-signal 0.2.14, async-task 4.7.1, async-trait 0.1.92, atomic-waker 1.1.2, blocking 1.7.0, concurrent-queue 2.5.0, displaydoc 0.2.7, endi 1.1.1, event-listener 5.4.2, event-listener-strategy 0.5.4, fastrand 2.5.0, futures-lite 2.6.1, itoa 1.0.18, lazy_static 1.5.1, linux-raw-sys 0.12.1, once_cell 1.21.4, ordered-stream 0.2.0, parking 2.2.1, pastey 0.2.3, pin-project-lite 0.2.19, piper 0.2.5, polling 3.11.0, proc-macro-crate 3.5.0, proc-macro2 1.0.107, quote 1.0.47, rustix 1.1.6, rustversion 1.0.23, serde 1.0.230, serde_core 1.0.230, serde_derive 1.0.230, serde_json 1.0.157, serde_repr 0.1.21, syn 2.0.119, syn 3.0.9, thiserror 1.0.69, thiserror 2.0.21, thiserror-impl 1.0.69, thiserror-impl 2.0.21, typed-path 0.13.0, unicode-ident 1.0.27, zmij 1.0.23, zvariant_utils 4.2.0
+Used by: adler2 2.0.1, async-trait 0.1.92, atomic-waker 1.1.2, displaydoc 0.2.7, endi 1.1.1, fastrand 2.5.0, itoa 1.0.18, lazy_static 1.5.1, linux-raw-sys 0.12.1, once_cell 1.21.4, ordered-stream 0.2.0, pastey 0.2.3, pin-project-lite 0.2.19, proc-macro2 1.0.107, quote 1.0.47, rustix 1.1.6, serde 1.0.230, serde_core 1.0.230, serde_derive 1.0.230, serde_json 1.0.157, serde_repr 0.1.21, syn 2.0.119, syn 3.0.9, thiserror 1.0.69, thiserror 2.0.21, thiserror-impl 1.0.69, thiserror-impl 2.0.21, typed-path 0.13.0, unicode-ident 1.0.27, zmij 1.0.23
 
 ```
 Permission is hereby granted, free of charge, to any
@@ -6707,72 +6684,6 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ### MIT License
 
-Used by: enumflags2_derive 0.7.12
-
-```
-Copyright (c) 2017 Maik Klein
-
-Permission is hereby granted, free of charge, to any
-person obtaining a copy of this software and associated
-documentation files (the "Software"), to deal in the
-Software without restriction, including without
-limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following
-conditions:
-
-The above copyright notice and this permission notice
-shall be included in all copies or substantial portions
-of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
-
-```
-
-### MIT License
-
-Used by: arc-swap 1.9.5
-
-```
-Copyright (c) 2017 arc-swap developers
-
-Permission is hereby granted, free of charge, to any
-person obtaining a copy of this software and associated
-documentation files (the "Software"), to deal in the
-Software without restriction, including without
-limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following
-conditions:
-
-The above copyright notice and this permission notice
-shall be included in all copies or substantial portions
-of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
-
-```
-
-### MIT License
-
 Used by: tokio-rustls 0.26.6
 
 ```
@@ -6810,39 +6721,6 @@ Used by: signal-hook-registry 1.4.8
 
 ```
 Copyright (c) 2017 tokio-jsonrpc developers
-
-Permission is hereby granted, free of charge, to any
-person obtaining a copy of this software and associated
-documentation files (the "Software"), to deal in the
-Software without restriction, including without
-limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following
-conditions:
-
-The above copyright notice and this permission notice
-shall be included in all copies or substantial portions
-of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
-
-```
-
-### MIT License
-
-Used by: enumflags2 0.7.12
-
-```
-Copyright (c) 2017-2023 Maik Klein, Maja Kądziołka
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated
@@ -7133,7 +7011,7 @@ DEALINGS IN THE SOFTWARE.
 
 ### MIT License
 
-Used by: zbus 5.19.0, zbus_macros 5.19.0, zbus_names 4.3.5, zvariant 5.15.1, zvariant_derive 5.15.1
+Used by: zbus 6.9.0, zbus_macros 6.9.0, zbus_utils 6.2.0
 
 ```
 Copyright (c) 2024 Zeeshan Ali Khan & zbus contributors
@@ -7166,7 +7044,7 @@ DEALINGS IN THE SOFTWARE.
 
 ### MIT License
 
-Used by: secret-service 5.2.0
+Used by: secret-service 6.0.0
 
 ```
 Copyright (c) 2025 secret-service Developers
@@ -7232,7 +7110,7 @@ DEALINGS IN THE SOFTWARE.
 
 ### MIT License
 
-Used by: zcheapstr 1.1.0
+Used by: zcheapstr 1.4.0
 
 ```
 Copyright (c) 2026 Zeeshan Ali Khan & zcheapstr contributors
@@ -7260,6 +7138,78 @@ CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
+
+```
+
+### MIT License
+
+Used by: zocket 0.2.2
+
+```
+Copyright (c) 2026 Zeeshan Ali Khan & zocket contributors
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+```
+
+### MIT License
+
+Used by: zruntime 0.2.5
+
+```
+Copyright (c) 2026 Zeeshan Ali Khan & zruntime contributors
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+The broadcast channel (`src/broadcast.rs`), its tests (`src/tests/broadcast.rs`) and its
+benchmark (`benches/broadcast.rs`) come from the async-broadcast crate
+(https://github.com/smol-rs/async-broadcast), under the license above and this notice:
+
+Copyright (c) 2020 Yoshua Wuyts, Stjepan Glavina & Zeeshan Ali Khan
 
 ```
 
@@ -7528,7 +7478,7 @@ SOFTWARE.
 
 ### MIT License
 
-Used by: async-recursion 1.2.0
+Used by: rustc-hash 2.1.3
 
 ```
 Permission is hereby granted, free of charge, to any
@@ -7565,35 +7515,6 @@ The MIT License (MIT)
 
 Copyright (c) 2015-2020 the fiat-crypto authors (see
 https://github.com/mit-plv/fiat-crypto/blob/master/AUTHORS).
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-
-```
-
-### MIT License
-
-Used by: async-broadcast 0.7.2
-
-```
-The MIT License (MIT)
-
-Copyright (c) 2020 Yoshua Wuyts
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -8290,7 +8211,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ### The Unlicense
 
-Used by: ksni 0.3.7
+Used by: ksni 0.4.0
 
 ```
 This is free and unencumbered software released into the public domain.

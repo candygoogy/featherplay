@@ -18,8 +18,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use featherplay_core::tr;
 use ksni::blocking::{Handle, TrayMethods};
-use ksni::menu::{CheckmarkItem, StandardItem, SubMenu};
-use ksni::{Icon, MenuItem, OfflineReason, ToolTip};
+use ksni::menu::{CheckmarkItem, StandardItem, Submenu};
+use ksni::{Icon, MenuItem, ToolTip};
 
 pub use crate::common::tray::*;
 
@@ -102,8 +102,8 @@ impl Item {
         (self.on_event)(ev);
     }
 
-    fn choice(c: TrayChoice) -> Box<dyn Fn(&mut Item) + Send> {
-        Box::new(move |item: &mut Item| item.send(TrayEvent::Chose(c)))
+    fn choice(c: TrayChoice) -> impl Fn(&mut Item, Option<String>) + Send {
+        move |item, _| item.send(TrayEvent::Chose(c))
     }
 }
 
@@ -128,7 +128,7 @@ impl ksni::Tray for Item {
         }
     }
 
-    fn activate(&mut self, x: i32, y: i32) {
+    fn activate(&mut self, x: i32, y: i32, _token: Option<String>) {
         // Hosts that don't know the point send 0, 0, which stays where nothing knows it.
         let (x, y) = if (x, y) == (0, 0) {
             crate::window::pointer().unwrap_or((0, 0))
@@ -138,7 +138,7 @@ impl ksni::Tray for Item {
         self.send(TrayEvent::Click { x, y });
     }
 
-    fn secondary_activate(&mut self, _x: i32, _y: i32) {
+    fn secondary_activate(&mut self, _x: i32, _y: i32, _token: Option<String>) {
         self.send(TrayEvent::DoubleClick);
     }
 
@@ -157,7 +157,7 @@ impl ksni::Tray for Item {
             StandardItem {
                 label: label(text),
                 enabled,
-                activate: Item::choice(c),
+                activate: Box::new(Item::choice(c)),
                 ..Default::default()
             }
             .into()
@@ -167,13 +167,13 @@ impl ksni::Tray for Item {
                 label: label(text),
                 enabled,
                 checked,
-                activate: Item::choice(c),
+                activate: Box::new(Item::choice(c)),
                 ..Default::default()
             }
             .into()
         };
         let order = &l.order;
-        let repeat = SubMenu {
+        let repeat = Submenu {
             label: label(&order.item),
             enabled: order.enabled,
             submenu: (order.entries())
@@ -190,7 +190,7 @@ impl ksni::Tray for Item {
                     None => MenuItem::Separator,
                 })
                 .collect();
-            SubMenu {
+            Submenu {
                 label: label(&s.item),
                 enabled: s.enabled,
                 submenu,
@@ -246,14 +246,14 @@ impl ksni::Tray for Item {
         menu
     }
 
-    fn watcher_online(&self) {
+    fn tray_available(&self) {
         log::info!("tray: the desktop's tray is back");
         SHOWN.store(true, Ordering::Relaxed);
         self.send(TrayEvent::Shown(true));
     }
 
     /// Stays on the bus, to register again if a watcher comes back.
-    fn watcher_offline(&self, reason: OfflineReason) -> bool {
+    fn tray_unavailable(&self, reason: ksni::Error) -> bool {
         log::warn!("tray: the desktop's tray went away ({reason:?})");
         SHOWN.store(false, Ordering::Relaxed);
         self.send(TrayEvent::Shown(false));
@@ -276,7 +276,9 @@ impl Tray {
             tip: split_tip(tip),
             state: state.clone(),
         };
+        // Our events don't use the XDG activation token. Don't delay clicks waiting for it.
         let handle = item
+            .xdg_token_timeout(std::time::Duration::ZERO)
             .spawn()
             .map_err(|e| format!("no tray on this desktop: {e}"))?;
         SHOWN.store(true, Ordering::Relaxed);
@@ -369,12 +371,11 @@ mod tests {
         use std::sync::mpsc;
         use std::time::Duration;
 
-        use zbus::blocking::{Connection, Proxy};
         use zbus::fdo::RequestNameFlags;
-        use zbus::zvariant::{OwnedValue, Value};
+        use zbus::{Connection, OwnedVariant, Proxy, Variant, block_on};
 
         const WATCHER: &str = "org.kde.StatusNotifierWatcher";
-        let Ok(bus) = Connection::session() else {
+        let Ok(bus) = block_on(Connection::session()) else {
             eprintln!("skipped: no session bus");
             return;
         };
@@ -382,13 +383,9 @@ mod tests {
         let watcher = Watcher {
             items: items.clone(),
         };
-        bus.object_server()
-            .at("/StatusNotifierWatcher", watcher)
+        block_on(bus.object_server().at("/StatusNotifierWatcher", watcher))
             .expect("serve the watcher");
-        if bus
-            .request_name_with_flags(WATCHER, RequestNameFlags::DoNotQueue.into())
-            .is_err()
-        {
+        if block_on(bus.request_name_with_flags(WATCHER, RequestNameFlags::DO_NOT_QUEUE)).is_err() {
             eprintln!("skipped: the desktop's tray owns {WATCHER}");
             return;
         }
@@ -407,11 +404,16 @@ mod tests {
             .expect("an item");
         let next = || rx.recv_timeout(Duration::from_secs(5)).expect("an event");
 
-        let menu = Proxy::new(&bus, name.as_str(), "/MenuBar", "com.canonical.dbusmenu")
-            .expect("menu proxy");
-        let entries: Vec<(i32, HashMap<String, OwnedValue>)> = menu
-            .call("GetGroupProperties", &(Vec::<i32>::new(), vec!["label"]))
-            .expect("the menu's labels");
+        let menu = block_on(Proxy::new(
+            &bus,
+            name.as_str(),
+            "/MenuBar",
+            "com.canonical.dbusmenu",
+        ))
+        .expect("menu proxy");
+        let entries: Vec<(i32, HashMap<String, OwnedVariant>)> =
+            block_on(menu.call("GetGroupProperties", &(Vec::<i32>::new(), vec!["label"])))
+                .expect("the menu's labels");
         let labels: Vec<(i32, String)> = entries
             .into_iter()
             .filter_map(|(id, mut props)| {
@@ -439,18 +441,17 @@ mod tests {
             ]
         );
 
-        let item = Proxy::new(
+        let item = block_on(Proxy::new(
             &bus,
             name.as_str(),
             "/StatusNotifierItem",
             "org.kde.StatusNotifierItem",
-        )
+        ))
         .expect("item proxy");
-        let () = item.call("Activate", &(10i32, 20i32)).expect("Activate");
+        let () = block_on(item.call("Activate", &(10i32, 20i32))).expect("Activate");
         assert_eq!(next(), TrayEvent::Click { x: 10, y: 20 });
-        let () = item
-            .call("SecondaryActivate", &(0i32, 0i32))
-            .expect("SecondaryActivate");
+        let () =
+            block_on(item.call("SecondaryActivate", &(0i32, 0i32))).expect("SecondaryActivate");
         assert_eq!(next(), TrayEvent::DoubleClick);
 
         let show = labels
@@ -458,12 +459,11 @@ mod tests {
             .find(|(_, l)| l == "Show featherplay")
             .map(|(id, _)| *id)
             .expect("Show featherplay");
-        let () = menu
-            .call("Event", &(show, "clicked", Value::from(0i32), 0u32))
+        let () = block_on(menu.call("Event", &(show, "clicked", Variant::from(0i32), 0u32)))
             .expect("a click on Show featherplay");
         assert_eq!(next(), TrayEvent::Chose(TrayChoice::Show));
 
-        bus.release_name(WATCHER).expect("release the watcher");
+        block_on(bus.release_name(WATCHER)).expect("release the watcher");
         assert_eq!(next(), TrayEvent::Shown(false));
         assert!(!crate::supports(crate::Feature::Tray));
         drop(tray);

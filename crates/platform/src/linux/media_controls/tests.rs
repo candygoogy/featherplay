@@ -1,6 +1,6 @@
 use std::sync::mpsc;
 
-use zbus::zvariant::OwnedValue;
+use zbus::{OwnedObjectPath, OwnedVariant, Proxy, block_on};
 
 use super::*;
 
@@ -108,21 +108,20 @@ fn both_seek_commands_obey_can_seek_and_ignore_stale_positions() {
 }
 
 /// An uncached proxy on `iface`: each read asks the player, as `playerctl` does.
-fn proxy<'a>(bus: &'a Connection, iface: &'a str) -> zbus::blocking::Proxy<'a> {
+fn proxy<'a>(bus: &'a Connection, iface: &'a str) -> Proxy<'a> {
     let name = format!(
         "org.mpris.MediaPlayer2.featherplay.instance{}",
         std::process::id()
     );
-    zbus::blocking::proxy::Builder::<zbus::blocking::Proxy<'_>>::new(bus)
-        .destination(name)
-        .unwrap()
-        .path(PATH)
-        .unwrap()
-        .interface(iface)
-        .unwrap()
-        .cache_properties(zbus::proxy::CacheProperties::No)
-        .build()
-        .unwrap()
+    block_on(
+        zbus::proxy::Builder::<Proxy<'_>>::new(bus)
+            .destination(name)
+            .path(PATH)
+            .interface(iface)
+            .cache_properties(zbus::proxy::CacheProperties::No)
+            .build(),
+    )
+    .unwrap()
 }
 
 /// The player on the real session bus, read and driven the way the desktop does.
@@ -144,15 +143,16 @@ fn live_mpris_shows_the_track_and_takes_commands() {
     let root = proxy(bus, "org.mpris.MediaPlayer2");
     let player = proxy(bus, PLAYER);
     assert_eq!(
-        root.get_property::<String>("DesktopEntry").unwrap(),
+        block_on(root.get_property::<String>("DesktopEntry")).unwrap(),
         "dev.candygoogy.featherplay"
     );
     assert_eq!(
-        player.get_property::<String>("PlaybackStatus").unwrap(),
+        block_on(player.get_property::<String>("PlaybackStatus")).unwrap(),
         "Playing"
     );
-    assert_eq!(player.get_property::<f64>("Rate").unwrap(), 1.25);
-    let metadata: HashMap<String, OwnedValue> = player.get_property("Metadata").unwrap();
+    assert_eq!(block_on(player.get_property::<f64>("Rate")).unwrap(), 1.25);
+    let metadata: HashMap<String, OwnedVariant> =
+        block_on(player.get_property("Metadata")).unwrap();
     let text = |key: &str| String::try_from(metadata[key].clone()).unwrap();
     assert_eq!(text("xesam:title"), "Song & title");
     assert_eq!(text("xesam:album"), "Album");
@@ -161,19 +161,16 @@ fn live_mpris_shows_the_track_and_takes_commands() {
         i64::try_from(metadata["mpris:length"].clone()).unwrap(),
         200_000_000
     );
-    let position = player.get_property::<i64>("Position").unwrap();
+    let position = block_on(player.get_property::<i64>("Position")).unwrap();
     assert!((42_000_000..45_000_000).contains(&position), "{position}");
 
-    let track =
-        zbus::zvariant::OwnedObjectPath::try_from(metadata["mpris:trackid"].clone()).unwrap();
-    player.call_method("PlayPause", &()).unwrap();
-    player.call_method("Next", &()).unwrap();
-    player
-        .call_method("SetPosition", &(track.into_inner(), 60_000_000i64))
-        .unwrap();
-    player.call_method("Seek", &(-5_000_000i64,)).unwrap();
+    let track = OwnedObjectPath::try_from(metadata["mpris:trackid"].clone()).unwrap();
+    block_on(player.call_method("PlayPause", &())).unwrap();
+    block_on(player.call_method("Next", &())).unwrap();
+    block_on(player.call_method("SetPosition", &(track.into_inner(), 60_000_000i64))).unwrap();
+    block_on(player.call_method("Seek", &(-5_000_000i64,))).unwrap();
     // Play while playing changes nothing.
-    player.call_method("Play", &()).unwrap();
+    block_on(player.call_method("Play", &())).unwrap();
     let wait = Duration::from_secs(2);
     assert_eq!(rx.recv_timeout(wait), Ok(MediaEvent::PlayPause));
     assert_eq!(rx.recv_timeout(wait), Ok(MediaEvent::Next));

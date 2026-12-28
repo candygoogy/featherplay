@@ -25,11 +25,6 @@ ignore = [
     # chrono, unmaintained: ytmapi-rs uses it, no crate of ours.
     # No known vulnerability; it goes when they move to jiff or time.
     { id = "RUSTSEC-2026-0543", reason = "chrono, through ytmapi-rs; no known vulnerability, no fix upstream yet" },
-    # Linux, unmaintained, no successor yet. zvariant, zvariant_derive and zbus_names are
-    # zbus's own crates, used by MPRIS, notifications, the keyring store and the tray.
-    { id = "RUSTSEC-2026-0370", reason = "zvariant, part of zbus; no known vulnerability" },
-    { id = "RUSTSEC-2026-0371", reason = "zbus_names, part of zbus; no known vulnerability" },
-    { id = "RUSTSEC-2026-0372", reason = "zvariant_derive, part of zbus; no known vulnerability" },
     # Crates no build compiles: the Windows-only tray-icon's Linux dependencies (gtk), which
     # the several targets bring into cargo-deny's graph (see [licenses] below).
     { id = "RUSTSEC-2024-0429", reason = "glib, only under tray-icon's Linux dependencies, which no build compiles" },

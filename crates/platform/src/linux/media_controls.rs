@@ -17,12 +17,11 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use zbus::blocking::Connection;
 use zbus::fdo;
 use zbus::interface;
 use zbus::names::BusName;
 use zbus::object_server::SignalEmitter;
-use zbus::zvariant::{ObjectPath, Value};
+use zbus::{Connection, ObjectPath, Variant};
 
 use crate::common::identity::DISPLAY_NAME;
 pub use crate::common::media_controls::*;
@@ -87,21 +86,21 @@ impl State {
             .unwrap_or_else(|_| ObjectPath::from_static_str_unchecked(NO_TRACK))
     }
 
-    fn metadata(&self) -> HashMap<&'static str, Value<'static>> {
-        let mut dict = HashMap::from([("mpris:trackid", Value::from(self.track_id()))]);
+    fn metadata(&self) -> HashMap<&'static str, Variant<'static>> {
+        let mut dict = HashMap::from([("mpris:trackid", Variant::from(self.track_id()))]);
         let Some(s) = &self.shown else {
             return dict;
         };
-        dict.insert("xesam:title", Value::from(s.title.clone()));
-        dict.insert("xesam:artist", Value::from(vec![s.artist.clone()]));
+        dict.insert("xesam:title", Variant::from(s.title.clone()));
+        dict.insert("xesam:artist", Variant::from(vec![s.artist.clone()]));
         if let Some(album) = &s.album {
-            dict.insert("xesam:album", Value::from(album.clone()));
+            dict.insert("xesam:album", Variant::from(album.clone()));
         }
         if let Some(url) = &s.art_url {
-            dict.insert("mpris:artUrl", Value::from(url.clone()));
+            dict.insert("mpris:artUrl", Variant::from(url.clone()));
         }
         if let Some(d) = s.duration {
-            dict.insert("mpris:length", Value::from(micros(d)));
+            dict.insert("mpris:length", Variant::from(micros(d)));
         }
         dict
     }
@@ -288,7 +287,7 @@ impl Player {
     }
 
     #[zbus(property)]
-    fn metadata(&self) -> HashMap<&'static str, Value<'static>> {
+    fn metadata(&self) -> HashMap<&'static str, Variant<'static>> {
         lock(&self.state).metadata()
     }
 
@@ -422,20 +421,19 @@ impl MediaControls {
             "org.mpris.MediaPlayer2.{DISPLAY_NAME}.instance{}",
             std::process::id()
         );
-        let served = (|| {
-            let conn = bus.inner();
-            let server = conn.object_server();
+        let served = bus::wait(Box::pin(async {
+            let server = bus.object_server();
             let root = Root {
                 events: events.clone(),
             };
-            bus::wait(Box::pin(server.at(PATH, root)))?;
+            server.at(PATH, root).await?;
             let player = Player {
                 state: state.clone(),
                 events,
             };
-            bus::wait(Box::pin(server.at(PATH, player)))?;
-            bus::wait(Box::pin(conn.request_name(name.as_str())))
-        })();
+            server.at(PATH, player).await?;
+            bus.request_name(name.as_str()).await
+        }));
         let controls = MediaControls { bus, name, state };
         served.map_err(|e| format!("media controls: {e}"))?;
         Ok(controls)
@@ -447,7 +445,7 @@ impl MediaControls {
         let (changes, values) = {
             let mut state = lock(&self.state);
             let changes = apply(&mut state, np, Instant::now());
-            let values: HashMap<&str, Value<'_>> = changes
+            let values: HashMap<&str, Variant<'_>> = changes
                 .properties
                 .iter()
                 .map(|&p| (p, value(&state, p)))
@@ -456,7 +454,7 @@ impl MediaControls {
         };
         if !values.is_empty() {
             let no_invalidated: &[&str] = &[];
-            let sent = bus::wait(Box::pin(self.bus.inner().emit_signal(
+            let sent = bus::wait(Box::pin(self.bus.emit_signal(
                 None::<BusName<'_>>,
                 PATH,
                 "org.freedesktop.DBus.Properties",
@@ -468,7 +466,7 @@ impl MediaControls {
             }
         }
         if let Some(at) = changes.seeked {
-            let sent = bus::wait(Box::pin(self.bus.inner().emit_signal(
+            let sent = bus::wait(Box::pin(self.bus.emit_signal(
                 None::<BusName<'_>>,
                 PATH,
                 PLAYER,
@@ -483,22 +481,21 @@ impl MediaControls {
 }
 
 /// The current value of the Player property `name`, for `PropertiesChanged`.
-fn value(state: &State, name: &str) -> Value<'static> {
+fn value(state: &State, name: &str) -> Variant<'static> {
     match name {
-        "Metadata" => Value::from(state.metadata()),
-        "PlaybackStatus" => Value::from(state.status()),
-        "Rate" => Value::from(state.rate()),
-        "CanSeek" => Value::from(state.seek_length().is_some()),
+        "Metadata" => Variant::from(state.metadata()),
+        "PlaybackStatus" => Variant::from(state.status()),
+        "Rate" => Variant::from(state.rate()),
+        "CanSeek" => Variant::from(state.seek_length().is_some()),
         // CanPlay and CanPause, once there's a track.
-        _ => Value::from(state.shown.is_some()),
+        _ => Variant::from(state.shown.is_some()),
     }
 }
 
 impl Drop for MediaControls {
     fn drop(&mut self) {
-        let conn = self.bus.inner();
-        let _ = bus::wait(Box::pin(conn.release_name(self.name.as_str())));
-        let server = conn.object_server();
+        let _ = bus::wait(Box::pin(self.bus.release_name(self.name.as_str())));
+        let server = self.bus.object_server();
         let _ = bus::wait(Box::pin(server.remove::<Player, _>(PATH)));
         let _ = bus::wait(Box::pin(server.remove::<Root, _>(PATH)));
     }
