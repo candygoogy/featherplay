@@ -104,6 +104,10 @@ pub(crate) struct Home {
     /// The page came where that stood.
     back: bool,
     feed: HomeFeed,
+    /// Never mixed into the cached service response or its page cursor.
+    listening: Option<HomeShelf>,
+    listening_menu: bool,
+    after_listen_again: usize,
     feed_offsets: Offsets,
     /// Only the first batch can put a shelf ahead of the others. Keep the
     /// service's order in the feed itself for the featured pick.
@@ -128,7 +132,7 @@ pub(crate) struct Home {
     moods: Vec<MoodSection>,
     history: History,
     // Queue length, independent of playback ticks and cover arrivals.
-    remaining: std::cell::Cell<Option<(u64, Option<u64>)>>,
+    remaining: std::cell::Cell<Option<(u64, Option<u64>, usize)>>,
     primary_width: crate::ui::motion::Long,
     rail_rest: Option<f64>,
     wheel_rail: Option<rail::Rail>,
@@ -167,12 +171,18 @@ impl Home {
         match self.tab {
             Tab::History => !self.history.tracks.is_empty(),
             Tab::Moods => !self.moods.is_empty(),
-            _ => !self.shelves().is_empty(),
+            _ => self.shelf_count() > 0,
         }
     }
 
     pub(crate) fn waiting(&self) -> bool {
-        if !self.loading() || self.appending || self.has_content() {
+        // Local positions are ready independently of the first catalogue page.
+        let ready = if self.tab == Tab::Feed {
+            !self.feed.shelves.is_empty()
+        } else {
+            self.has_content()
+        };
+        if !self.loading() || self.appending || ready {
             return false;
         }
         let known = match self.tab {
@@ -197,9 +207,29 @@ impl Home {
         self.tried = None;
     }
 
+    fn arrange(&mut self) {
+        self.mixes = first_mixes(&self.feed.shelves);
+        // Decide from the initial page only. A second page can append
+        // recommendations but it must never move this shelf.
+        self.after_listen_again = self
+            .feed
+            .shelves
+            .iter()
+            .position(|s| s.title.eq_ignore_ascii_case("Listen again"))
+            .map_or(0, |i| {
+                if i == self.mixes {
+                    1
+                } else if i < self.mixes {
+                    i + 2
+                } else {
+                    i + 1
+                }
+            });
+    }
+
     fn replace(&mut self, feed: HomeFeed) {
-        self.mixes = first_mixes(&feed.shelves);
         self.feed = feed;
+        self.arrange();
         self.pages = 2; // The initial request includes the first continuation.
         self.repeats = false;
         self.cached_at = None;
@@ -208,7 +238,27 @@ impl Home {
         offsets.retain(|shelf, _| *shelf == shortcuts::RAIL);
     }
 
+    fn shelf(&self, index: usize) -> Option<&HomeShelf> {
+        if index == shelves::LISTENING && self.tab == Tab::Feed {
+            self.listening.as_ref()
+        } else {
+            self.shelves().get(index)
+        }
+    }
+
+    fn shelf_count(&self) -> usize {
+        self.shelves().len() + usize::from(self.tab == Tab::Feed && self.listening.is_some())
+    }
+
     fn shelf_index(&self, row: usize) -> usize {
+        let row = if self.tab == Tab::Feed && self.listening.is_some() {
+            if row == self.after_listen_again {
+                return shelves::LISTENING;
+            }
+            row - usize::from(row > self.after_listen_again)
+        } else {
+            row
+        };
         if self.tab != Tab::Feed || row > self.mixes {
             row
         } else if row == 0 {
@@ -319,6 +369,39 @@ fn clean_explore(shelves: &mut Vec<HomeShelf>) {
         {
             p.author = None;
         }
+    }
+}
+
+pub(crate) fn listening(s: &mut State) {
+    let tracks = &s.browse.episodes.recent;
+    let playing = s
+        .player
+        .as_ref()
+        .and_then(|p| p.current.as_ref())
+        .map(|t| &t.id);
+    let mut counts = HashMap::new();
+    s.home.listening = (s.settings.continue_listening && !tracks.is_empty())
+        .then(|| HomeShelf {
+            title: String::new(),
+            strapline: None,
+            items: tracks
+                .iter()
+                .filter(|t| Some(&t.id) != playing)
+                .filter(|t| {
+                    let Some(show) = t.episode.as_ref().and_then(|e| e.show.as_ref()) else {
+                        return true;
+                    };
+                    let n = counts.entry(show.id.clone()).or_insert(0);
+                    *n += 1;
+                    *n <= 2
+                })
+                .take(6)
+                .map(|t| HomeItem::Track((**t).clone()))
+                .collect(),
+        })
+        .filter(|shelf| !shelf.items.is_empty());
+    if s.home.listening.is_none() {
+        s.home.listening_menu = false;
     }
 }
 
@@ -805,6 +888,146 @@ mod tests {
         }));
         let shown = [0, 1, 2, 3, 4].map(|i| home.shelves()[home.shelf_index(i)].title.as_str());
         assert_eq!(shown, ["Yours", "First", "Mixed", "More", "Last"]);
+    }
+
+    #[cfg(feature = "probe")]
+    #[test]
+    fn continue_listening_leaves_out_the_current_episode_until_the_next_one() {
+        let _scope = rune::tooling::HeadlessScopeGuard::enter();
+        let mut s = crate::probe::start("still-listening-home", true).unwrap();
+        let mut player = s.player.clone().unwrap();
+        let items = |s: &State| {
+            s.home
+                .listening
+                .as_ref()
+                .unwrap()
+                .items
+                .iter()
+                .map(|item| {
+                    let HomeItem::Track(track) = item else {
+                        panic!("expected an episode")
+                    };
+                    track.id.clone()
+                })
+                .collect::<Vec<_>>()
+        };
+        let recent = s.browse.episodes.recent.clone();
+        for i in [0, 1] {
+            player.current = Some((*recent[i]).clone());
+            s.event(featherplay_controller::controller::UiEvent::Player(
+                player.clone(),
+            ));
+            let shown = items(&s);
+            assert_eq!(shown.len(), 2);
+            assert!(!shown.contains(&recent[i].id));
+            assert!(shown.contains(&recent[1 - i].id));
+        }
+    }
+
+    #[cfg(feature = "probe")]
+    #[test]
+    fn narrow_listening_cards_keep_the_whole_time() {
+        let _scope = rune::tooling::HeadlessScopeGuard::enter();
+        for language in ["pt-BR", "qps-ploc"] {
+            let s = crate::probe::start("still-listening-home", true).unwrap();
+            assert!(featherplay_core::i18n::select(language));
+            let mut rt = crate::probe::reduced(s, (480., 1100.));
+            rt.step_headless(0.25);
+            for (i, minutes) in [16, 48].into_iter().enumerate() {
+                let key = format!("home-card-{}-{i}", shelves::LISTENING);
+                let time = featherplay_core::tr!("{} min left", minutes);
+                assert!(
+                    rt.elements().iter().any(|e| {
+                        e.path.contains(&key)
+                            && e.text.as_ref().is_some_and(|text| text.ends_with(&time))
+                            && !e.text_cut
+                    }),
+                    "{language}: {time}"
+                );
+            }
+        }
+    }
+
+    #[cfg(feature = "probe")]
+    #[test]
+    fn unfinished_episodes_keep_their_place_and_hiding_keeps_their_progress() {
+        let _scope = rune::tooling::HeadlessScopeGuard::enter();
+        let mut s = crate::probe::start("listening-home", true).unwrap();
+        assert_eq!(s.browse.episodes.recent.len(), 4);
+        assert_eq!(s.home.listening.as_ref().unwrap().items.len(), 2);
+        let mut first = s.home.feed.shelves[0].clone();
+        first.title = "Listen again".into();
+        s.home.feed.shelves = vec![first.clone()];
+        s.home.arrange();
+        assert_eq!(s.home.shelf_index(1), shelves::LISTENING);
+        s.home.replace(HomeFeed {
+            shelves: vec![first.clone()],
+            more: Some("next".into()),
+        });
+        assert_eq!(s.home.shelf_index(0), 0);
+        assert_eq!(s.home.shelf_index(1), shelves::LISTENING);
+        s.home.accept(Reply::FeedSecond(Some(HomeFeed {
+            shelves: vec![first],
+            more: None,
+        })));
+        assert_eq!(s.home.shelf_index(1), shelves::LISTENING);
+        assert_eq!(s.home.shelf_index(2), 1);
+        assert_eq!(s.home.feed.shelves.len(), 2);
+        let mut rt = crate::probe::reduced(s, (1100., 1520.));
+        let key = format!("home-card-{}-0", shelves::LISTENING);
+        rt.frame(0.25);
+        assert!(rt.find(&key).is_some());
+        let tree = rt.accessibility_tree();
+        let [_, _, width, _] = rt.presented("listening-progress-0").unwrap().0;
+        assert!(width > 80.);
+        let menu = format!("home-menu-{}-0", shelves::LISTENING);
+        let label = tree
+            .nodes
+            .iter()
+            .find(|(_, n)| n.author_id() == Some(&menu))
+            .and_then(|(_, n)| n.label())
+            .unwrap();
+        assert!(
+            label.contains("Episode menu") && label.contains("A lighthouse keeper"),
+            "{label}"
+        );
+        rt.click("listening-options");
+        rt.frame(0.25);
+        rt.click("listening-hide");
+        rt.frame(0.25);
+        assert!(!rt.state.settings.continue_listening && rt.state.home.listening.is_none());
+        assert_eq!(rt.state.browse.episodes.recent.len(), 4);
+        rt.update(|s, _| {
+            crate::preferences::save(
+                s,
+                featherplay_controller::controller::Change::ContinueListening(true),
+            );
+        });
+        rt.frame(0.25);
+        let mut actions = rt.state.transport.capture_actions();
+        rt.click(&key);
+        rt.frame(0.);
+        let requests: Vec<_> = std::iter::from_fn(|| actions.try_recv().ok()).collect();
+        use featherplay_controller::controller::{Action, QueueAction};
+        let played = requests
+            .iter()
+            .find_map(|request| match request {
+                Action::QueueFrom(
+                    QueueAction::PlayFrom {
+                        tracks,
+                        radio: false,
+                        ..
+                    },
+                    ..,
+                ) => Some(tracks),
+                _ => None,
+            })
+            .expect("one local episode without radio");
+        assert_eq!(played.len(), 1);
+        assert_eq!(played[0].id.0, "soundings03");
+        rt.state.transport.restore_actions();
+        reset(&mut rt.state);
+        assert!(rt.state.home.listening.is_none());
     }
 
     #[cfg(feature = "probe")]

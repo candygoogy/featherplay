@@ -90,6 +90,7 @@ mod tests {
         #[test]
         fn episodes_load_handles_hostile_bytes_and_roundtrips_saved_marks(
             bytes in prop::collection::vec(any::<u8>(), 0..4096),
+            at in 1u64..=604_800_000,
         ) {
             let root = std::env::var_os("FEATHERPLAY_HOME").map_or_else(
                 || std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/tmp"),
@@ -107,8 +108,18 @@ mod tests {
             let marks = load(&p);
             save(&marks, &p).unwrap();
             let reloaded = load(&p);
+
+            // A later unreadable row must not supersede a usable position.
+            let rows = serde_json::json!([
+                {"owner":"2","id":"a","position_ms":at,"card":bytes},
+                {"owner":"2","id":"a","position_ms":bytes},
+            ]);
+            fs::write(p.config.join("episodes.json"), serde_json::to_vec(&rows).unwrap()).unwrap();
+            let progress = load(&p).progress("2");
             let _ = fs::remove_dir_all(&root);
             prop_assert_eq!(reloaded, marks);
+            let id = featherplay_core::model::TrackId("a".into());
+            prop_assert_eq!(progress.position(&id), Some(std::time::Duration::from_millis(at)));
         }
     }
 }

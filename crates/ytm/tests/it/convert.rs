@@ -2016,10 +2016,30 @@ fn a_podcast_show_reads_as_a_playlist() {
     let first = &show.tracks[0];
     assert_eq!(first.video_type, VideoType::Episode);
     assert!(first.duration.is_some() && first.thumbnail.is_some());
+    assert_eq!(first.square_thumbnail(), show.summary.thumbnail.as_deref());
+    assert_ne!(first.square_thumbnail(), first.thumbnail.as_deref());
     assert_eq!(
         first.artists[0].id,
         Some(ArtistId("UCibHcQBBHXXatExFS6DHrhA".into()))
     );
+}
+
+#[test]
+fn a_show_without_square_art_keeps_the_episode_picture() {
+    let mut page = fixture_json("podcast_show");
+    let path = "/contents/twoColumnBrowseResultsRenderer/tabs/0/tabRenderer/content/sectionListRenderer/contents/0/musicResponsiveHeaderRenderer/thumbnail/musicThumbnailRenderer/thumbnail/thumbnails";
+    let id = PlaylistId("MPSPPLLIpuogIsAZQ".into());
+    for art in [
+        json!([]),
+        json!([{"url":"wide","width":640,"height":360}]),
+        json!([{"url":"unknown"}]),
+    ] {
+        *page.pointer_mut(path).unwrap() = art;
+        let (show, _) = convert::playlist_first(&page.to_string(), &id).unwrap();
+        let first = &show.tracks[0];
+        assert!(first.thumbnail.is_some());
+        assert_eq!(first.square_thumbnail(), first.thumbnail.as_deref());
+    }
 }
 
 #[test]

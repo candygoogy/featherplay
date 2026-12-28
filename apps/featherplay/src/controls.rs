@@ -22,6 +22,15 @@ mod now_playing;
 pub(crate) mod order;
 pub(crate) use now_playing::{artist_photo, release};
 mod panels;
+#[cfg(feature = "probe")]
+pub(crate) fn listening_panel(s: &mut State, speed: bool) {
+    let choice = if speed {
+        panels::Panel::Speed
+    } else {
+        panels::Panel::Sleep
+    };
+    panels::open(s, choice, "more");
+}
 #[cfg(all(test, feature = "probe"))]
 mod parity;
 #[cfg(all(test, feature = "probe"))]

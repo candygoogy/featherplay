@@ -272,6 +272,7 @@ fn plain(f: &Form<'_>, e: &Entry) -> Row {
             ReduceMotion::ALL.into_iter().zip(["System", "On", "Off"]),
             |_, v| Change::ReduceMotion(v),
         ),
+        "Continue listening" => f.toggle(e, |p| p.continue_listening, Change::ContinueListening),
         "Shortcuts" => f.toggle(e, |p| p.shortcuts, Change::Shortcuts),
         "Suggest from what you play" => {
             f.toggle(e, |p| p.shortcut_suggestions, Change::ShortcutSuggestions)

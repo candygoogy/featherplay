@@ -1119,6 +1119,14 @@ fn radius(width: f32) -> f32 {
 }
 
 pub(crate) fn track_url(track: &Track) -> Option<Cow<'_, str>> {
+    track
+        .square_thumbnail()
+        .filter(|url| !url.is_empty())
+        .map(Cow::Borrowed)
+        .or_else(|| video_url(track))
+}
+
+fn video_url(track: &Track) -> Option<Cow<'_, str>> {
     if let Some(url) = track.thumbnail.as_deref().filter(|url| !url.is_empty()) {
         return Some(Cow::Borrowed(url));
     }
@@ -1236,7 +1244,7 @@ impl State {
 
     pub(crate) fn video_cover(&self, track: &Track, width: f32, height: f32) -> El {
         self.cropped_image(
-            track_url(track).as_deref(),
+            video_url(track).as_deref(),
             [width, height, radius(width)],
             Crop::Video,
             None,

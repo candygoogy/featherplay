@@ -13,7 +13,7 @@ use super::bar::Places;
 use super::more;
 use crate::ui::parts::button::{On, Spot, pill, round};
 use crate::ui::parts::menu::{self, Row};
-use crate::ui::parts::pop::Entry as _;
+use crate::ui::parts::pop::{Aimed as _, Entry as _};
 use crate::ui::parts::{self, Glyph, Inks, Say, pop};
 use crate::ui::tokens::Type;
 use crate::{State, chrome};
@@ -64,11 +64,19 @@ fn arrive(s: &mut State, tx: &mut Tx, row: Option<String>) {
 fn choice(s: &State, panel: Panel) -> Option<String> {
     match panel {
         Panel::More => None,
-        Panel::Speed => Some(format!("speed-{}", s.settings.playback_speed)),
+        Panel::Speed if show(s).is_some() && override_speed(s).is_none() => {
+            Some("speed-default".into())
+        }
+        Panel::Speed => Some(format!("speed-{}", speed_now(s))),
         Panel::Sleep => {
             let kind = s.controls.sleep.map(|timer| timer.kind);
             let player = s.player.as_ref().filter(|p| p.current.is_some());
             let row = match (kind, player) {
+                (Some(SleepKind::ChapterEnd), Some(_))
+                    if crate::browse::podcasts::chapters(s).is_some() =>
+                {
+                    "sleep-chapter"
+                }
                 (Some(SleepKind::SongEnd), Some(_)) => "sleep-song",
                 (Some(SleepKind::ListEnd), Some(p)) if !p.radio => "sleep-list",
                 _ => "sleep-15",
@@ -212,6 +220,7 @@ fn sleep_line(s: &State, timer: SleepState, album: bool) -> String {
     let minutes = timer.minutes;
     match timer.kind {
         SleepKind::Time => tr!("Pauses at {} (in {} min)", s.controls.sleep_at, minutes),
+        SleepKind::ChapterEnd => tr!("Pauses when this chapter ends (in {} min)", minutes),
         SleepKind::SongEnd if super::order::is_episode(s.current()) => {
             tr!("Pauses when this episode ends (in {} min)", minutes)
         }
@@ -347,25 +356,86 @@ fn side_by_side(choices: impl IntoIterator<Item = El>) -> El {
     row().w_full().py(4.).px(6.).gap(4.).children(choices)
 }
 
+fn current_entry(s: &State) -> Option<featherplay_core::queue::EntryId> {
+    s.player.as_ref()?.queue.current
+}
+
+fn show(s: &State) -> Option<&featherplay_core::model::PlaylistId> {
+    if !s.browse.episodes.available
+        || crate::rooms::paced(s)
+        || s.player.as_ref()?.queue.current.is_none()
+    {
+        return None;
+    }
+    s.current()?.podcast_id()
+}
+
+fn override_speed(s: &State) -> Option<u8> {
+    s.browse.episodes.speeds.get(show(s)?).copied()
+}
+
+pub(super) fn speed_now(s: &State) -> u8 {
+    override_speed(s).unwrap_or(s.settings.playback_speed)
+}
+
 fn speed(s: &State) -> Vec<El> {
+    let target = show(s)
+        .cloned()
+        .zip(s.player.as_ref().and_then(|p| p.queue.current));
+    let rate = if target.is_some() {
+        override_speed(s)
+    } else {
+        Some(s.settings.playback_speed)
+    };
+    let choose = |value| {
+        let show = target.clone();
+        let source = s.source();
+        move |s: &mut State, tx: &mut Tx| {
+            if !pop::meant(s, tx) {
+                return;
+            }
+            if let Some((id, entry)) = &show {
+                s.send(Action::ShowSpeed(*entry, id.clone(), value, source.clone()));
+            } else if let Some(value) = value
+                && !crate::rooms::paced(s)
+                && s.send(Action::Account(AccountAction::Set(Change::PlaybackSpeed(
+                    value,
+                ))))
+            {
+                s.settings.playback_speed = value;
+            }
+            close(s);
+        }
+    };
     let choices = featherplay_store::Settings::SPEEDS.map(|value| {
-        let selected = s.settings.playback_speed == value;
+        let selected = rate == Some(value);
         let key = format!("speed-{value}");
         let name = speed_label(value);
         let say = Say::new(&key, &name);
         pill(&s.look, say, selected, None)
             .checked(selected)
-            .on_entry(move |s: &mut State, _| {
-                let change = Change::PlaybackSpeed(value);
-                if !crate::rooms::paced(s)
-                    && s.send(Action::Account(AccountAction::Set(change.clone())))
-                {
-                    change.apply(&mut s.settings);
-                }
-                close(s);
-            })
+            .on_aimed_press(current_entry, choose(Some(value)))
     });
-    vec![side_by_side(choices)]
+    let mut out = Vec::new();
+    if target.is_some() {
+        out.push(menu::sub(&s.look, &s.tr("This show")));
+    }
+    out.push(side_by_side(choices));
+    if target.is_some() {
+        let label = tr!(
+            "Use default speed ({})",
+            speed_label(s.settings.playback_speed)
+        );
+        let row = Row {
+            chosen: Some(rate.is_none()),
+            ..Row::default()
+        };
+        out.push(
+            menu::item(&s.look, Say::new("speed-default", &label), row)
+                .on_aimed_press(current_entry, choose(None)),
+        );
+    }
+    out
 }
 
 pub(super) fn album(s: &State) -> bool {
@@ -418,6 +488,26 @@ fn sleep(s: &State) -> Vec<El> {
         }),
     ));
     if let Some(p) = player {
+        if let Some(entry) = p.queue.current
+            && let Some(starts) = crate::browse::podcasts::chapters(s)
+        {
+            let label = s.tr("End of chapter");
+            let row = Row {
+                chosen: Some(timer.is_some_and(|t| t.kind == SleepKind::ChapterEnd)),
+                ..Row::default()
+            };
+            out.push(
+                menu::item(look, Say::new("sleep-chapter", &label), row).on_aimed_press(
+                    current_entry,
+                    move |s: &mut State, tx| {
+                        if pop::meant(s, tx) && s.send(Action::SleepChapter(entry, starts.clone()))
+                        {
+                            close(s);
+                        }
+                    },
+                ),
+            );
+        }
         let (kind, action) = (SleepKind::SongEnd, SleepAction::SongEnd);
         let end = if super::order::is_episode(s.current()) {
             "End of episode"
@@ -459,6 +549,77 @@ fn pause_time_uses_the_exact_time_left_across_midnight() {
     let left = Duration::from_millis(22 * 60_000 + 200);
     assert_eq!(pause_time(now, left, ClockFormat::H12), "12:13 AM");
     assert_eq!(pause_time(now, left, ClockFormat::H24), "00:13");
+}
+
+#[cfg(all(test, feature = "probe"))]
+#[test]
+fn episode_choices_name_the_current_show_and_chapter_without_changing_music() {
+    use featherplay_core::queue::EntryId;
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    for (page, key) in [
+        ("still-listening-speed", "speed-150"),
+        ("still-listening-sleep", "sleep-chapter"),
+    ] {
+        let mut s = crate::probe::start(page, true).unwrap();
+        s.settings.zoom = 150;
+        let mut rt = crate::probe::reduced(s, (480., 600.));
+        let mut actions = rt.state.transport.capture_actions();
+        rt.frame(0.25);
+        let [x, y, w, h] = rt.presented("bar-popup").unwrap().0;
+        let [left, top, width, _] = rt.presented("player-bar").unwrap().0;
+        assert!(
+            x >= left - 1. && x + w <= left + width + 1. && y >= 0. && y + h <= top,
+            "{page}: {x} {y} {w} {h}"
+        );
+        if page.ends_with("speed") {
+            assert_eq!(
+                choice(&rt.state, Panel::Speed).as_deref(),
+                Some("speed-default")
+            );
+        }
+        rt.click(key);
+        rt.frame(0.);
+        let requests: Vec<_> = std::iter::from_fn(|| actions.try_recv().ok()).collect();
+        if page.ends_with("speed") {
+            let picked = requests.iter().any(|a| {
+                matches!(a, Action::ShowSpeed(EntryId(1), id, Some(150), _) if id.0 == "MPSPPLSoundings")
+            });
+            assert!(picked, "{requests:?}");
+            rt.update(|s, _| {
+                let show = show(s).unwrap().clone();
+                s.browse.episodes.speeds.insert(show, 150);
+                open(s, Panel::Speed, "more");
+            });
+            rt.frame(0.25);
+            assert_eq!(
+                choice(&rt.state, Panel::Speed).as_deref(),
+                Some("speed-150")
+            );
+            assert_eq!(speed_now(&rt.state), 150);
+            rt.click("speed-default");
+            rt.frame(0.);
+            let reset=std::iter::from_fn(|| actions.try_recv().ok()).any(|a| {
+                matches!(a, Action::ShowSpeed(EntryId(1), id, None, _) if id.0 == "MPSPPLSoundings")
+            });
+            assert!(reset);
+        } else {
+            let offered = requests.iter().any(|a| {
+                matches!(a, Action::SleepChapter(EntryId(1), starts) if starts.len() == 5 && starts[1] == Duration::from_secs(268))
+            });
+            assert!(offered, "{requests:?}");
+            rt.update(|s, _| {
+                let p = s.player.as_mut().unwrap();
+                p.current.as_mut().unwrap().id.0 = "soundings01".into();
+                p.queue.current = Some(EntryId(2));
+                open(s, Panel::Sleep, "more");
+            });
+            rt.frame(0.25);
+            assert!(rt.find("sleep-chapter").is_none());
+            assert!(rt.find("sleep-song").is_some());
+        }
+        assert_eq!(rt.state.settings.playback_speed, 100);
+        rt.state.transport.restore_actions();
+    }
 }
 
 #[cfg(all(test, feature = "probe"))]

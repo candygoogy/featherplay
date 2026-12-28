@@ -154,6 +154,7 @@ impl Controller {
     /// Acts as `identity` from now on: the catalog, likes and playlist edits. The music
     /// keeps playing. Saved for the next start.
     pub(super) fn switch_identity(&mut self, identity: Identity) {
+        self.player.refresh_episode_progress();
         let Some(api) = &self.api else {
             log!("switching identities: signed out");
             return;

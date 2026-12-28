@@ -659,6 +659,9 @@ pub(super) static SECTIONS: [Section; COUNT] = [
                     .text("Off, only Liked songs and your pins.")
                         .words("home")
                         .under("Shortcuts"),
+                row("Continue listening")
+                    .text("Show unfinished podcast episodes on Home. Progress stays on this PC.")
+                        .words("home podcasts resume"),
                 row("Player bar visualizer")
                     .text("Moves in the player bar while music plays."),
                 row("Collapse sidebar")

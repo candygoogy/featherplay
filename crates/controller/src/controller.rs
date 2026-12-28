@@ -346,6 +346,7 @@ impl Controller {
             // No progress timer and no extra event on a position tick.
             self.sync_episode_owner();
             if let Some(progress) = self.player.changed_episode_progress() {
+                self.sync_show_speed();
                 (self.ui.events)(UiEvent::EpisodeProgress(
                     Box::new(progress),
                     Arc::new(self.ui.catalog.source()),
@@ -635,6 +636,25 @@ impl Controller {
                 self.volume_asked = asked;
                 self.set_volume(value, save);
             }
+            Action::ShowSpeed(entry, id, value, source) => {
+                if self.ui.catalog.accepts_write(&source)
+                    && !self.together.in_room()
+                    && self.player.queue().current_id() == Some(entry)
+                {
+                    self.catch_up();
+                    if self.player.queue().current_id() == Some(entry)
+                        && self.player.set_show_speed(&id, value)
+                    {
+                        self.save_episode_marks();
+                        self.sync_show_speed();
+                    }
+                }
+            }
+            Action::EpisodeCards(tracks, source) => {
+                if self.ui.catalog.accepts_write(&source) && !self.together.in_room() {
+                    self.player.supply_episode_cards(&tracks);
+                }
+            }
             Action::MarkEpisode(id, played, source) => {
                 if self.ui.catalog.accepts_write(&source)
                     && !self.together.in_room()
@@ -770,6 +790,7 @@ impl Controller {
             Action::Prepare(rows) => self.prepare(rows),
             Action::WakeOutput => self.audio.wake(),
             Action::Sleep(a) => self.sleep_action(a),
+            Action::SleepChapter(entry, starts) => self.sleep_chapter(entry, starts),
             Action::Playlist(a) => self.playlist_action(a, None),
             Action::PlaylistFrom(a, source) => {
                 if self.ui.catalog.accepts_write(&source) {
@@ -1025,7 +1046,15 @@ impl Controller {
                 Input::UndoUpcoming | Input::TuneRadio(..) | Input::ClearQueueAccountData
             );
             let before = may_switch.then(|| self.player.queue().tuning().cloned());
+            let previous_entry = self.player.queue().current_id();
+            let seek = matches!(input, Input::SeekTo(_) | Input::Previous);
             let effects = self.player.handle(with_likes(input, &self.likes));
+            if seek {
+                self.sleep_after_seek();
+            }
+            if previous_entry != self.player.queue().current_id() {
+                self.sync_show_speed();
+            }
             if before.is_some_and(|t| t.as_ref() != self.player.queue().tuning()) {
                 self.song_versions.begin_continuation();
             }
@@ -1370,7 +1399,7 @@ pub fn now_playing(t: &Track, playing: bool, position: Duration) -> NowPlaying {
             .join(", "),
         album: t.album.as_ref().map(|a| a.title.clone()),
         album_id: t.album.as_ref().map(|a| a.id.0.clone()),
-        art_url: t.thumbnail.clone(),
+        art_url: t.square_thumbnail().map(str::to_owned),
         playing,
         position,
         duration: t.duration,

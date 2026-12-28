@@ -107,6 +107,8 @@ pub enum Action {
     Rate(TrackId, LikeStatus),
     /// Local bookmark edits are scoped like the menu that offered them.
     MarkEpisode(TrackId, bool, Arc<crate::catalog::Source>),
+    EpisodeCards(Vec<Track>, Arc<crate::catalog::Source>),
+    ShowSpeed(EntryId, PlaylistId, Option<u8>, Arc<crate::catalog::Source>),
     UndoEpisode(u64, Arc<crate::catalog::Source>),
     /// A window click belongs to the login and identity that displayed the button.
     RateFrom(TrackId, LikeStatus, Arc<crate::catalog::Source>),
@@ -157,6 +159,8 @@ pub enum Action {
     Prepare(Vec<(TrackId, Option<Track>)>),
     /// The sleep timer's popup and tray submenu: start it, add to it, turn it off.
     Sleep(SleepAction),
+    /// The current entry and only the verified chapter offsets from its notes.
+    SleepChapter(EntryId, Arc<[Duration]>),
     /// Playlist tools: undoable song removal and saving the queue as a playlist.
     Playlist(PlaylistAction),
     /// A playlist edit or queue save belongs to the login and identity that requested it.

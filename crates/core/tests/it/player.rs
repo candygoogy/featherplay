@@ -215,6 +215,177 @@ fn bookmarked_episode() -> Player {
 }
 
 #[test]
+fn old_positions_gain_cards_only_for_this_listener_and_keep_their_order() {
+    let mut p = Player::new(prefs(true, true));
+    p.set_episode_owner(Some("a"));
+    for (name, at) in [("one", 42), ("two", 89)] {
+        let mut old = typed(name, VideoType::Episode);
+        old.title.clear();
+        run(&mut p, play(vec![old]));
+        run(&mut p, ok(name));
+        run(&mut p, Input::AudioStarted);
+        run(&mut p, tick(secs(at), t0()));
+        p.leave();
+    }
+    let old = p.changed_episode_marks().unwrap();
+    let mut p = Player::new(prefs(true, true));
+    p.restore_episode_marks(old);
+    p.set_episode_owner(Some("b"));
+    let first = typed("one", VideoType::Episode);
+    p.supply_episode_cards(std::slice::from_ref(&first));
+    assert!(p.changed_episode_marks().is_none());
+    p.set_episode_owner(Some("a"));
+    assert_eq!(p.changed_episode_progress().unwrap().missing.len(), 2);
+    p.supply_episode_cards(&[
+        typed("two", VideoType::Episode),
+        first,
+        typed("three", VideoType::Episode),
+    ]);
+    let progress = p.changed_episode_progress().unwrap();
+    assert!(progress.missing.is_empty());
+    assert_eq!(
+        progress
+            .recent
+            .iter()
+            .map(|t| t.id.0.as_str())
+            .collect::<Vec<_>>(),
+        ["two", "one"]
+    );
+    assert_eq!(progress.position(&progress.recent[1].id), Some(secs(42)));
+    assert!(p.changed_episode_marks().is_some());
+    p.supply_episode_cards(&[typed("one", VideoType::Episode)]);
+    assert!(p.changed_episode_marks().is_none());
+}
+
+fn episode_of(name: &str, show: &str) -> Track {
+    use featherplay_core::model::{EpisodeRef, PlaylistId, ShowRef};
+    let mut t = typed(name, VideoType::Episode);
+    t.episode = Some(
+        EpisodeRef {
+            show: Some(
+                ShowRef {
+                    id: PlaylistId(show.into()),
+                    title: "Same title".into(),
+                    thumbnail: None,
+                }
+                .into(),
+            ),
+            date: None,
+        }
+        .into(),
+    );
+    t
+}
+
+#[test]
+fn episode_speed_does_not_change_under_a_song_on_a_faded_skip() {
+    use featherplay_core::model::PlaylistId;
+    let show = PlaylistId("MPSPPLfirst".into());
+    let mut p = Player::new(PlaybackPrefs {
+        crossfade: Some(secs(5)),
+        fade_on_skip: true,
+        ..prefs(true, true)
+    });
+    p.set_episode_owner(Some(""));
+    run(&mut p, play(vec![episode_of("a", &show.0), track("b")]));
+    assert!(p.set_show_speed(&show, Some(150)));
+    p.update_speed(150);
+    run(&mut p, ok("a"));
+    run(&mut p, Input::AudioStarted);
+    run(&mut p, ok("b"));
+    run(&mut p, tick(secs(199), t0()));
+    assert_eq!(current(&p).as_deref(), Some("a"));
+    let cut = |name, start| [Effect::Pause, load_at(name, start), Effect::Play];
+    assert_eq!(run(&mut p, Input::Next), cut("b", Duration::ZERO));
+    p.update_speed(100);
+    run(&mut p, Input::AudioStarted);
+    assert_eq!(run(&mut p, Input::Previous), cut("a", secs(199)));
+    p.update_speed(150);
+    run(&mut p, Input::AudioStarted);
+    assert_eq!(
+        run(&mut p, play(vec![track("c")])),
+        [Effect::Pause, Effect::Resolve(id("c"))]
+    );
+    assert_eq!(
+        run(&mut p, ok("c")),
+        [load_at("c", Duration::ZERO), Effect::Play]
+    );
+
+    run(
+        &mut p,
+        play(vec![episode_of("d", &show.0), episode_of("e", &show.0)]),
+    );
+    run(&mut p, ok("d"));
+    run(&mut p, Input::AudioStarted);
+    run(&mut p, ok("e"));
+    let fade = secs(2);
+    assert_eq!(
+        run(&mut p, Input::SkipTo(0)),
+        [
+            Effect::FadeOut(fade),
+            Effect::Crossfade { id: id("e"), fade }
+        ]
+    );
+}
+
+#[test]
+fn episode_speed_follows_the_show_and_listener_even_before_a_checkpoint() {
+    use featherplay_core::model::PlaylistId;
+    let id = PlaylistId("MPSPPLfirst".into());
+    let other = PlaylistId("MPSPPLsecond".into());
+    let mut p = Player::new(prefs(true, true));
+    p.set_episode_owner(Some(""));
+    run(
+        &mut p,
+        play(vec![
+            episode_of("one", &id.0),
+            episode_of("two", &other.0),
+            episode_of("three", &id.0),
+            track("song"),
+        ]),
+    );
+    assert!(!p.set_show_speed(&other, Some(125)));
+    assert!(!p.set_show_speed(&id, Some(255)));
+    assert!(p.set_show_speed(&id, Some(150)));
+    let marks = p.changed_episode_marks().unwrap();
+    assert_eq!(p.show_speed(), Some(150));
+    assert!(marks.progress("").recent.is_empty());
+    assert_eq!(
+        marks
+            .progress("")
+            .position(&p.queue().current().unwrap().id),
+        None
+    );
+    run(&mut p, Input::Next);
+    assert_eq!(p.show_speed(), None);
+    assert!(p.set_show_speed(&other, Some(75)));
+    run(&mut p, Input::Next);
+    assert_eq!(p.show_speed(), Some(150));
+    p.set_episode_owner(None);
+    assert_eq!(p.show_speed(), None);
+    assert!(!p.set_show_speed(&id, Some(100)));
+    p.set_episode_owner(Some("2"));
+    assert_eq!(p.show_speed(), None);
+    p.set_episode_owner(Some(""));
+    assert_eq!(p.show_speed(), Some(150));
+    assert!(p.set_show_speed(&id, None));
+    assert_eq!(p.show_speed(), None);
+    p.restore_episode_marks(marks);
+    assert_eq!(p.show_speed(), Some(150));
+    run(&mut p, Input::Next);
+    assert_eq!(p.show_speed(), None);
+    assert!(!p.set_show_speed(&id, Some(100)));
+    p.forget_signed_in_episodes();
+    assert!(
+        p.changed_episode_marks()
+            .unwrap()
+            .progress("")
+            .speeds
+            .is_empty()
+    );
+}
+
+#[test]
 fn episode_never_seeds_a_music_continuation() {
     let mut settings = prefs(true, true);
     settings.list_end = featherplay_core::model::ListEnd::Autoplay;
@@ -225,6 +396,48 @@ fn episode_never_seeds_a_music_continuation() {
 
 fn episode() -> Input {
     play(vec![typed("a", VideoType::Episode)])
+}
+
+#[test]
+fn episode_resume_keeps_the_last_minute_of_a_rounded_listing() {
+    let listed = || {
+        let mut t = typed("a", VideoType::Episode);
+        t.duration = Some(secs(600));
+        play(vec![t])
+    };
+    let stream = |end| Input::Resolved {
+        id: id("a"),
+        result: Ok(StreamInfo {
+            expires_at: t0() + HOUR,
+            duration: Some(secs(end)),
+        }),
+    };
+    let mut p = Player::new(prefs(true, true));
+    p.set_episode_owner(Some("2"));
+    run(&mut p, listed());
+    run(&mut p, stream(650));
+    run(&mut p, Input::AudioStarted);
+    run(&mut p, tick(secs(620), t0()));
+    p.leave();
+    let marks = p.changed_episode_marks().unwrap();
+
+    for (end, start) in [(650, 620), (620, 0), (600, 0)] {
+        let mut fresh = Player::new(prefs(true, true));
+        fresh.restore_episode_marks(marks.clone());
+        fresh.set_episode_owner(Some("2"));
+        run(&mut fresh, listed());
+        let loaded = run(&mut fresh, stream(end));
+        assert!(
+            loaded.contains(&load_at("a", secs(start))),
+            "{end}: {loaded:?}"
+        );
+        run(&mut fresh, Input::AudioStarted);
+        run(&mut fresh, tick(secs(start + 5), t0()));
+        fresh.leave();
+        let saved = fresh.changed_episode_marks().unwrap().progress("2");
+        assert_eq!(saved.position(&id("a")), Some(secs(start + 5)));
+        assert_eq!(saved.recent[0].duration, Some(secs(end)));
+    }
 }
 
 #[test]

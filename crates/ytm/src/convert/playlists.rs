@@ -459,6 +459,13 @@ pub(crate) fn first_page(
     let show_order = show_order(&v, &bare).map(Box::new);
     let privacy = privacy(&v, &bare);
     let missing_shelf = playlist_rows(&v).is_none();
+    let square = if bare.0.starts_with("MPSP") {
+        v.pointer(PLAYLIST_HEADER_ITEM)
+            .and_then(|item| item.get("musicResponsiveHeaderRenderer"))
+            .and_then(|h| square_cover(h.get("thumbnail")))
+    } else {
+        None
+    };
     let summary = summary_or(v, bare, header)?;
     let PageRows {
         mut tracks,
@@ -472,6 +479,7 @@ pub(crate) fn first_page(
         let show = Arc::new(ShowRef {
             id: summary.id.clone(),
             title: summary.title.clone(),
+            thumbnail: square,
         });
         if let Some(shelf) = &mut paging.shelf {
             shelf.show = Some(show.clone());
@@ -1579,6 +1587,23 @@ pub(super) fn episode_date(row: &Value) -> Option<String> {
     non_empty(last.get("text")?.as_str()?.trim().to_owned())
 }
 
+/// Only a measured square from a show header or the episode's show byline.
+/// The playlist summary may fall back to the first episode's still.
+pub(super) fn square_cover(picture: Option<&Value>) -> Option<String> {
+    picture?
+        .pointer("/musicThumbnailRenderer/thumbnail/thumbnails")?
+        .as_array()?
+        .iter()
+        .filter_map(|t| {
+            let width = t.get("width")?.as_u64()?;
+            let height = t.get("height")?.as_u64()?;
+            let url = t.get("url")?.as_str()?.trim();
+            (width > 0 && width == height && !url.is_empty()).then_some((width, url))
+        })
+        .max_by_key(|(width, _)| *width)
+        .map(|(_, url)| url.to_owned())
+}
+
 pub(super) fn linked_show(runs: &[Value]) -> Option<Arc<ShowRef>> {
     runs.iter().find_map(|r| {
         let (id, _) = browse_target(r)?;
@@ -1587,6 +1612,7 @@ pub(super) fn linked_show(runs: &[Value]) -> Option<Arc<ShowRef>> {
             Arc::new(ShowRef {
                 id: PlaylistId(id.into()),
                 title,
+                thumbnail: None,
             })
         })
     })

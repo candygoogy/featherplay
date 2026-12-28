@@ -3161,6 +3161,18 @@ msgid_plural "{n} songs to go"
 msgstr[0] "Falta {n} música"
 msgstr[1] "Faltam {n} músicas"
 
+#: src/home/band.rs:470
+msgid "{n} episode to go"
+msgid_plural "{n} episodes to go"
+msgstr[0] "Falta {n} episódio"
+msgstr[1] "Faltam {n} episódios"
+
+#: src/home/band.rs:472
+msgid "{n} item to go"
+msgid_plural "{n} items to go"
+msgstr[0] "Falta {n} item"
+msgstr[1] "Faltam {n} itens"
+
 #: src/home/band.rs:485
 msgid "A pick from {}"
 msgstr "Uma escolha de {}"
@@ -13090,3 +13102,35 @@ msgstr[1] "Começa com {n} itens"
 #: src/queue/panel.rs:739
 msgid "Clear what you added"
 msgstr "Limpar o que você adicionou"
+
+#: src/home/shelves.rs:432 src/preferences/rows.rs:275 src/preferences/table.rs:662 src/preferences/tests/each.rs:65
+msgid "Continue listening"
+msgstr "Continuar ouvindo"
+
+#: src/home/shelves.rs:464
+msgid "Hide from Home"
+msgstr "Ocultar da página inicial"
+
+#: src/preferences/table.rs:663
+msgid "Show unfinished podcast episodes on Home. Progress stays on this PC."
+msgstr "Mostrar episódios de podcasts em andamento na página inicial. O progresso fica neste PC."
+
+#: src/controls/more.rs:254 src/controls/panels.rs:494
+msgid "End of chapter"
+msgstr "Fim do capítulo"
+
+#: src/controls/panels.rs:223
+msgid "Pauses when this chapter ends (in {} min)"
+msgstr "Pausa ao terminar este capítulo (em {} min)"
+
+#: src/controls/panels.rs:421
+msgid "This show"
+msgstr "Este podcast"
+
+#: src/controls/panels.rs:425
+msgid "Use default speed ({})"
+msgstr "Usar a velocidade padrão ({})"
+
+#: src/controls/words.rs:205
+msgid "Pauses after this chapter"
+msgstr "Pausa após este capítulo"

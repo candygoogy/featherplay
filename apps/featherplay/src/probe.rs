@@ -167,7 +167,12 @@ pub(super) fn start(page: &str, dark: bool) -> Result<State, String> {
     let (wake, slot) = state::bridge();
     // The recorded pages have the covers of the design home.
     let listening = page.strip_prefix("listening-");
-    let page = listening.unwrap_or(page);
+    let panel = listening.filter(|p| matches!(*p, "speed" | "sleep"));
+    let page = if panel.is_some() {
+        "episode"
+    } else {
+        listening.unwrap_or(page)
+    };
     let (page, set) = match page.strip_prefix("recorded-") {
         Some(page) => (page, FixtureSet::Recorded),
         None => (page, FixtureSet::Demo),
@@ -191,6 +196,24 @@ pub(super) fn start(page: &str, dark: bool) -> Result<State, String> {
         Ok(s.signed_in && s.player.as_ref().is_some_and(|p| p.volume == volume))
     })?;
     s.settings.keep_listening_stats = true;
+    if listening.is_some() && page == "home" {
+        let id = featherplay_core::model::PlaylistId("MPSPPLSoundings".into());
+        let tracks = fixtures.playlist(&id).map_err(|e| e.to_string())?.tracks;
+        let entries = tracks
+            .iter()
+            .take(4)
+            .enumerate()
+            .map(|(i, t)| {
+                serde_json::json!({
+                    "owner":"","id":t.id,"position_ms":900_000+i*122_000,"card":t
+                })
+            })
+            .collect::<Vec<_>>();
+        let marks: featherplay_core::player::EpisodeMarks =
+            serde_json::from_value(entries.into()).map_err(|e| e.to_string())?;
+        s.browse.episodes = marks.progress("");
+        crate::home::listening(&mut s);
+    }
     if still.is_some() {
         // Freeze the same display state used by the reference snapshots.
         // Keep real controller playback for gesture and timing tests.
@@ -199,13 +222,21 @@ pub(super) fn start(page: &str, dark: bool) -> Result<State, String> {
         let tracks = if listening.is_some() {
             let id = featherplay_core::model::PlaylistId("MPSPPLSoundings".into());
             let mut tracks = fixtures.playlist(&id).map_err(|e| e.to_string())?.tracks;
-            tracks[0].duration = Some(Duration::from_secs(7000));
+            if panel.is_none() {
+                tracks[0].duration = Some(Duration::from_secs(7000));
+            }
             tracks
         } else {
             radio.tracks
         };
         let (track, upcoming) = tracks.split_first().ok_or("Empty offline radio")?;
-        let position = Duration::from_secs(if listening.is_some() { 4472 } else { 161 });
+        let position = Duration::from_secs(if panel.is_some() {
+            825
+        } else if listening.is_some() {
+            4472
+        } else {
+            161
+        });
         s.event(UiEvent::Player(Box::new(PlayerState {
             current: Some(track.clone()),
             upcoming: upcoming.to_vec().into(),
@@ -222,6 +253,7 @@ pub(super) fn start(page: &str, dark: bool) -> Result<State, String> {
             volume: 0.7,
             volume_asked: 0,
             queue: QueueInfo {
+                current: listening.map(|_| featherplay_core::queue::EntryId(1)),
                 tuning: if listening.is_some() {
                     None
                 } else {
@@ -427,6 +459,11 @@ pub(super) fn start(page: &str, dark: bool) -> Result<State, String> {
         wait(&mut s, browse::perf_ready)?;
     }
     wait(&mut s, |s| Ok(lyrics::ready(s)))?;
+    if let Some(panel) = panel {
+        s.settings.sleep_timer = true;
+        s.browse.episodes = featherplay_core::player::EpisodeMarks::default().progress("");
+        crate::controls::listening_panel(&mut s, panel == "speed");
+    }
     Ok(s)
 }
 

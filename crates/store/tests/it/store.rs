@@ -34,6 +34,42 @@ fn episode_files_from_012_open_unchanged() {
 }
 
 #[test]
+fn damaged_episode_rows_and_cards_leave_other_positions_readable() {
+    use featherplay_store::episodes;
+    use serde_json::json;
+
+    let home = TestHome::new("episodes-damage");
+    let paths = home.paths();
+    fs::create_dir_all(&paths.config).unwrap();
+    let file = paths.config.join("episodes.json");
+    let mut card = song("a", "One");
+    card.video_type = VideoType::Episode;
+    let mut rows = json!([
+        {"owner":"signed-out","id":"a","position_ms":11000,"card":card},
+        {"owner":"2","id":"b","position_ms":"?"},
+        {"owner":"2","id":"c","position_ms":22000,"card":false},
+        {"owner":"2","id":"d","position_ms":0,"played":true}
+    ]);
+    rows[0]["card"]["episode"] = json!({"show":{}});
+    let bytes = serde_json::to_vec(&rows).unwrap();
+    fs::write(&file, &bytes).unwrap();
+    let marks = episodes::load(&paths);
+    let guest = marks.progress("signed-out");
+    assert_eq!(guest.position(&card.id), Some(Duration::from_secs(11)));
+    assert_eq!(guest.recent[0].title, "One");
+    let other = marks.progress("2");
+    assert_eq!(other.position(&TrackId("b".into())), None);
+    assert_eq!(
+        other.position(&TrackId("c".into())),
+        Some(Duration::from_secs(22))
+    );
+    assert!(other.played(&TrackId("d".into())));
+    assert_eq!(fs::read(&file).unwrap(), bytes);
+    episodes::save(&marks, &paths).unwrap();
+    assert_eq!(episodes::load(&paths), marks);
+}
+
+#[test]
 fn episode_files_written_here_keep_offsets_for_012() {
     // v0.12.0's Mark and its position check. Unknown fields were ignored.
     #[derive(serde::Deserialize, serde::Serialize)]
@@ -57,6 +93,39 @@ fn episode_files_written_here_keep_offsets_for_012() {
     assert_eq!(old.len(), 3, "only explicitly finished zeroes survive");
     old.retain(|m| (1..=7 * 24 * 60 * 60 * 1000).contains(&m.position_ms));
     assert_eq!(serde_json::to_vec(&old).unwrap(), EPISODES_012);
+}
+
+#[test]
+fn episode_show_speeds_are_bounded_and_do_not_spend_012_offsets() {
+    use featherplay_core::model::PlaylistId;
+    let home = TestHome::new("episodes-show-speeds");
+    let paths = home.paths();
+    let mut rows: Vec<serde_json::Value> = serde_json::from_slice(EPISODES_012).unwrap();
+    for i in 0..80 {
+        rows.push(serde_json::json!({"owner":"2","id":format!("MPSPPL{i}"),"position_ms":0,"show_speed":150}));
+    }
+    for (id, speed) in [
+        ("MPSPPL79", 125),
+        ("MPSPPL79", 999),
+        ("bad", 125),
+        ("MPSP", 100),
+    ] {
+        rows.push(serde_json::json!({"owner":"2","id":id,"position_ms":0,"show_speed":speed}));
+    }
+    let marks = serde_json::from_value(serde_json::Value::Array(rows)).unwrap();
+    featherplay_store::episodes::save(&marks, &paths).unwrap();
+    let saved = featherplay_store::episodes::load(&paths);
+    let view = saved.progress("2");
+    assert_eq!(view.speeds.len(), 64);
+    assert_eq!(view.speeds.get(&PlaylistId("MPSPPL79".into())), Some(&125));
+    assert_eq!(view.position(&TrackId("MPSPPL79".into())), None);
+    let bytes = fs::read(paths.config.join("episodes.json")).unwrap();
+    let mut old: Vec<serde_json::Value> = serde_json::from_slice(&bytes).unwrap();
+    old.retain(|row| row["position_ms"].as_u64().unwrap() > 0);
+    assert_eq!(
+        old,
+        serde_json::from_slice::<Vec<serde_json::Value>>(EPISODES_012).unwrap()
+    );
 }
 
 #[test]
@@ -214,6 +283,7 @@ fn settings_defaults_when_missing() {
             use_saved_proxy_auth: true,
             settings_in_suggestions: true,
             shortcuts: true,
+            continue_listening: true,
             shortcut_suggestions: true,
             keep_listening_stats: true,
             listening_stats_unknown: false,
@@ -368,6 +438,7 @@ fn every_setting_changed() -> Settings {
         use_saved_proxy_auth: false,
         settings_in_suggestions: false,
         shortcuts: false,
+        continue_listening: false,
         shortcut_suggestions: false,
         keep_listening_stats: false,
         listening_stats_unknown: false,
@@ -928,6 +999,48 @@ fn song(id: &str, title: &str) -> Track {
 }
 
 #[test]
+fn damaged_optional_episode_data_keeps_the_queue_and_its_positions() {
+    use serde_json::json;
+    let home = TestHome::new("session-damage");
+    let p = home.paths();
+    let mut s = queued(&["a", "b", "c"]);
+    s.continued = vec![2];
+    s.picked = vec![1];
+    s.promised = vec![1];
+    s.queued = vec![1, 0, 2];
+    save_session(&s, 9, &p).unwrap();
+    let file = p.config.join("session.json");
+    let mut raw: serde_json::Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    raw["queue"][0]["video_type"] = json!("Episode");
+    raw["queue"][0]["episode"] = json!({"show":{}, "date":"Today"});
+    raw["queue"][1]["episode"] = json!(false);
+    let bytes = serde_json::to_vec(&raw).unwrap();
+    fs::write(&file, &bytes).unwrap();
+    s.index = 1;
+    s.position_ms = 47000;
+    save_session_position(&s.position(), 9, &p).unwrap();
+    let saved = load_session(&p).unwrap();
+    assert_eq!(saved.queue_tag, Some(9));
+    let first = &mut std::sync::Arc::make_mut(&mut s.queue)[0];
+    first.video_type = VideoType::Episode;
+    first.episode = Some(
+        featherplay_core::model::EpisodeRef {
+            show: None,
+            date: Some("Today".into()),
+        }
+        .into(),
+    );
+    assert_eq!(saved.session, s);
+    assert_eq!(fs::read(&file).unwrap(), bytes);
+
+    // Without a usable ID, skipping a row could attach a position to a different song.
+    raw["queue"][1]["id"] = json!({});
+    fs::write(&file, serde_json::to_vec(&raw).unwrap()).unwrap();
+    assert!(load_session(&p).is_none());
+    assert!(!file.exists());
+}
+
+#[test]
 fn session_roundtrip() {
     let home = TestHome::new("session");
     let p = home.paths();
@@ -968,6 +1081,7 @@ fn session_roundtrip() {
                     featherplay_core::model::ShowRef {
                         id: featherplay_core::model::PlaylistId("MPSPPLtest".into()),
                         title: "The crossing".into(),
+                        thumbnail: Some("https://i.ytimg.com/cover.jpg".into()),
                     }
                     .into(),
                 ),

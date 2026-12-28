@@ -127,6 +127,10 @@ pub(super) fn has_more(s: &State) -> bool {
     let home = &s.home;
     (home.has_content() && (home.error.is_some() || home.tried.is_some()))
         || (home.tab == Tab::Feed
+            && home.listening.is_some()
+            && home.waiting()
+            && !band::holds_place(s))
+        || (home.tab == Tab::Feed
             && home.feed.more.is_some()
             && (home.appending || !home.loading()))
 }
@@ -135,6 +139,9 @@ pub(super) fn more(s: &State, width: f32) -> El {
     let home = &s.home;
     if let Some(error) = home.error.as_ref().or(home.tried.as_ref()) {
         return more_failed(s, error, width).justify_center();
+    }
+    if home.waiting() {
+        return crate::browse::loading_rows(s, width);
     }
     // Reserve the same height as the sleeve beside a retry.
     let slot = row().size(width, crate::ui::parts::quiet::PART).center();
@@ -460,6 +467,36 @@ fn a_late_pick_does_not_move_shortcuts() {
         rt.frame(0.);
         assert_eq!(rt.presented("home-shortcuts").unwrap().0, before, "{width}");
     }
+}
+
+#[cfg(all(test, feature = "probe"))]
+#[test]
+fn local_episodes_keep_the_first_load_and_retry_below_the_shelf() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let mut s = crate::probe::start("listening-home", true).unwrap();
+    s.settings.shortcuts = false;
+    s.home.invalidate();
+    s.home.replace(Default::default());
+    s.home.fetched = None;
+    s.home.task = Some(s.transport.runtime.spawn(std::future::pending()));
+    let mut rt = crate::probe::reduced(s, (1100., 1200.));
+    for _ in 0..30 {
+        rt.frame(1. / 60.);
+    }
+    let key = format!("home-card-{}-0", shelves::LISTENING);
+    let [_, y, _, h] = rt.presented(&key).unwrap().0;
+    let (loading, opacity) = rt
+        .presented("loading-note")
+        .expect("first Home response pending");
+    assert!(loading[1] >= y + h && opacity > 0.);
+    rt.update(|s, _| {
+        s.home.invalidate();
+        s.home.error = Some(ApiError::Network("offline".into()));
+    });
+    rt.frame(0.25);
+    assert_eq!(rt.presented(&key).unwrap().0[1], y);
+    assert!(rt.presented("loading-note").is_none());
+    assert!(rt.presented("home-retry").unwrap().0[1] >= y + h);
 }
 
 #[cfg(all(test, feature = "probe"))]

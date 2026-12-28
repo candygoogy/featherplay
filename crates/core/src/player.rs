@@ -8,7 +8,7 @@
 
 mod episodes;
 use crate::radio::RadioPage;
-pub use episodes::{EpisodeMarks, EpisodeProgress, SIGNED_OUT};
+pub use episodes::{EpisodeMarks, EpisodeProgress, PLAYBACK_SPEEDS, SIGNED_OUT};
 
 use std::cell::Cell;
 use std::collections::HashSet;
@@ -1244,6 +1244,7 @@ impl Player {
         if index >= self.queue.upcoming().len() {
             return;
         }
+        let old_speed = self.show_speed();
         // Straight down the queue: no Repeat One loop and no Repeat All wrap on the way.
         self.queue.set_repeat(RepeatMode::Off);
         for _ in 0..=index {
@@ -1251,7 +1252,7 @@ impl Player {
         }
         self.queue.set_repeat(self.repeat);
         self.failures.clear();
-        self.leave_current(LeftBy::Picked, out);
+        self.leave_current(LeftBy::Picked, old_speed, out);
         self.play_intent = true;
         self.enter_track(out);
     }
@@ -1291,13 +1292,14 @@ impl Player {
             (tracks, start)
         };
         self.failures.clear();
-        self.leave_current(LeftBy::Picked, out);
+        let old_speed = self.show_speed();
         if self.queue.is_shuffled() != self.shuffle {
             // A restored session keeps its saved order, so its queue isn't shuffled yet.
             let seed = self.shuffle_seed();
             self.queue.set_shuffle(self.shuffle, seed);
         }
         self.queue.replace(tracks, start, radio);
+        self.leave_current(LeftBy::Picked, old_speed, out);
         self.told_refused = false;
         self.preload = Preload::Idle;
         self.parked = None;
@@ -1363,6 +1365,7 @@ impl Player {
         if !manual && !self.wants_play() {
             return;
         }
+        let old_speed = self.show_speed();
         let moved = self.advance_to_next();
         if !moved && !self.maybe_continue(out) {
             return;
@@ -1370,7 +1373,7 @@ impl Player {
         if manual {
             self.failures.clear();
         }
-        self.leave_current(LeftBy::Next, out);
+        self.leave_current(LeftBy::Next, old_speed, out);
         self.play_intent = true;
         if moved {
             self.enter_track(out);
@@ -1381,11 +1384,12 @@ impl Player {
     }
 
     fn previous(&mut self, out: &mut Vec<Effect>) {
+        let old_speed = self.show_speed();
         match self.queue.back(self.position) {
             BackAction::Restart => self.seek(Duration::ZERO, out),
             BackAction::Previous => {
                 self.failures.clear();
-                self.leave_current(LeftBy::Previous, out);
+                self.leave_current(LeftBy::Previous, old_speed, out);
                 self.play_intent = true;
                 self.enter_track(out);
             }
@@ -2061,9 +2065,13 @@ impl Player {
     /// The queue moved off a track that may still be audible. With "Fade on skip" it fades
     /// out, and the next one fades in once it loads. Otherwise it's paused now, since the
     /// next one may take a resolve (~10 s) before its `Load` replaces it in the engine.
-    fn leave_current(&mut self, by: LeftBy, out: &mut Vec<Effect>) {
+    fn leave_current(&mut self, by: LeftBy, old_speed: Option<u8>, out: &mut Vec<Effect>) {
         self.close_listen(by, out);
-        self.fade_in = self.skip_fade().filter(|_| self.wants_play());
+        // Both voices share the engine speed. Cut when a show's override changes
+        // so the end of one track never fades out at the next track's speed.
+        self.fade_in = self
+            .skip_fade()
+            .filter(|_| self.wants_play() && self.show_speed() == old_speed);
         if matches!(self.phase, Phase::Loaded { .. }) {
             out.push(match self.fade_in {
                 Some(fade) => Effect::FadeOut(fade),
@@ -2197,11 +2205,7 @@ impl Player {
             // Before the state goes out: the bar and the integrations read the queue.
             let info = *info;
             self.learn_duration(&id, &info);
-            if std::mem::take(&mut self.episodes.automatic)
-                && info.duration.is_some_and(|end| start >= end)
-            {
-                start = Duration::ZERO;
-            }
+            start = self.episodes.resolved_start(start, info.duration);
         }
         self.position = start;
         if let Some(fade) = self.fade_in.take()

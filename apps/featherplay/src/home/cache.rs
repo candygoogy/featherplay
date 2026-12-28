@@ -56,6 +56,11 @@ impl CachedFeed {
                     let mut version = Some(t);
                     while let Some(track) = version {
                         strip(&mut track.thumbnail);
+                        if let Some(episode) = &mut track.episode
+                            && let Some(show) = &mut Arc::make_mut(episode).show
+                        {
+                            strip(&mut Arc::make_mut(show).thumbnail);
+                        }
                         version = track.counterpart.as_deref_mut();
                     }
                 }
@@ -114,8 +119,8 @@ impl Cache {
                     s.browse.saves.shelves(&mut feed.shelves, asked);
                     s.home.origin = Some(source);
                     s.home.cached_at = Some(feed.saved);
-                    s.home.mixes = super::first_mixes(&feed.shelves);
                     s.home.feed.shelves = feed.shelves;
+                    s.home.arrange();
                 }
             });
         });

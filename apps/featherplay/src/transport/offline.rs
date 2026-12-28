@@ -108,6 +108,8 @@ fn local(action: &Action) -> bool {
         | Action::SetVolume { .. }
         | Action::Rate(..)
         | Action::RateFrom(..)
+        | Action::EpisodeCards(..)
+        | Action::ShowSpeed(..)
         | Action::MarkEpisode(..)
         | Action::UndoEpisode(..)
         | Action::RateAlbum(..)
@@ -126,6 +128,7 @@ fn local(action: &Action) -> bool {
         | Action::WakeOutput
         | Action::Prepare(_)
         | Action::Sleep(_)
+        | Action::SleepChapter(..)
         | Action::Playlist(_)
         | Action::PlaylistFrom(..)
         | Action::TrimMemory

@@ -62,6 +62,7 @@ const SWITCHES: &[(&str, Edit)] = turns! {
     "Frosted glass" => frosted_glass;
     "Show library as a list" => library_list_view;
     "Shortcuts" => shortcuts;
+    "Continue listening" => continue_listening;
     "Suggest from what you play" => shortcut_suggestions;
     "Collapse sidebar" => sidebar_collapsed;
     "Now playing side panel" => nowplaying_side_open;

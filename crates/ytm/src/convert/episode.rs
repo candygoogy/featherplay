@@ -34,7 +34,10 @@ pub fn episode_page(raw: &str, id: &TrackId) -> Result<(Track, Notes), ApiError>
     {
         return Err(bad());
     }
-    let show = linked_show(runs_of(h.get("straplineTextOne")));
+    let mut show = linked_show(runs_of(h.get("straplineTextOne")));
+    if let Some(show) = &mut show {
+        Arc::make_mut(show).thumbnail = super::playlists::square_cover(h.get("straplineThumbnail"));
+    }
     let date = episode_date(h);
     let duration_text = text(h.pointer("/progress/musicPlaybackProgressRenderer/durationText"));
     let duration = duration_text
@@ -210,6 +213,11 @@ mod tests {
     fn episode_page_matches_the_requested_video_and_reads_the_parent() {
         let header = json!({"musicResponsiveHeaderRenderer":{
             "title":{"simpleText":"Crossing"},
+            "thumbnail":{"musicThumbnailRenderer":{"thumbnail":{"thumbnails":[{"url":"still","width":640,"height":360}]}}},
+            "straplineThumbnail":{"musicThumbnailRenderer":{"thumbnail":{"thumbnails":[
+                {"url":"wide","width":640,"height":360},{"url":"square","width":120,"height":120},
+                {"url":"tiny","width":48,"height":48},{"url":"unknown"},{"url":"zero","width":0,"height":0}
+            ]}}},
             "buttons":[{"buttonRenderer":{"navigationEndpoint":{"watchEndpoint":{"videoId":"part1"}}}}],
             "straplineTextOne":{"runs":[{"text":"Voyages","navigationEndpoint":{"browseEndpoint":{"browseId":"MPSPPLsea"}}}]},
             "progress":{"musicPlaybackProgressRenderer":{"durationText":{"simpleText":"12:34"}}},
@@ -221,6 +229,8 @@ mod tests {
         }}}).to_string();
         assert!(episode_page(&raw, &TrackId("part2".into())).is_err());
         let (track, notes) = episode_page(&raw, &TrackId("part1".into())).unwrap();
+        assert_eq!(track.square_thumbnail(), Some("square"));
+        assert_eq!(track.thumbnail.as_deref(), Some("still"));
         let data = track.episode.unwrap();
         assert_eq!(track.duration.unwrap().as_secs(), 754);
         assert_eq!(data.show.as_ref().unwrap().id.0, "MPSPPLsea");

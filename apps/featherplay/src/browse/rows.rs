@@ -258,26 +258,41 @@ impl Song {
     }
 }
 
-pub(crate) fn episode_left(s: &State, track: &Track) -> Option<String> {
+pub(crate) fn episode_position(s: &State, track: &Track) -> Option<std::time::Duration> {
     let episodes = &s.browse.episodes;
     let at = if episodes.tracking.as_ref() == Some(&track.id) && current(s, track) {
         std::time::Duration::from_millis(s.position_ms)
     } else {
         episodes.position(&track.id)?
     };
-    if at.is_zero() {
-        return None;
-    }
-    Some(
-        match track
-            .duration
-            .and_then(|end| end.checked_sub(at))
-            .filter(|d| !d.is_zero())
-        {
-            Some(left) => tr!("{} min left", left.as_secs().div_ceil(60).max(1)),
-            None => tr!("Played to {}", crate::ui::times::clock(at.as_secs())),
-        },
-    )
+    (!at.is_zero()).then_some(at)
+}
+
+pub(crate) fn episode_left(s: &State, track: &Track) -> Option<String> {
+    episode_progress(s, track, false)
+}
+
+pub(crate) fn episode_progress(s: &State, track: &Track, compact: bool) -> Option<String> {
+    let at = episode_position(s, track)?;
+    let left = track
+        .duration
+        .and_then(|end| end.checked_sub(at))
+        .filter(|d| !d.is_zero());
+    Some(if let Some(left) = left {
+        let minutes = left.as_secs().div_ceil(60).max(1);
+        if compact {
+            tr!("{} min", minutes)
+        } else {
+            tr!("{} min left", minutes)
+        }
+    } else {
+        let time = crate::ui::times::clock(at.as_secs());
+        if compact {
+            time
+        } else {
+            tr!("Played to {}", time)
+        }
+    })
 }
 
 pub(crate) fn current(s: &State, track: &Track) -> bool {
@@ -914,11 +929,17 @@ impl Song {
                 by = by.then(" · ", date, &[]);
             }
         }
+        let compact_jumps = seek && width < 400.;
         let played = episode && s.browse.episodes.played(&track.id);
         if played {
             by = by.then(" · ", &s.tr("Played"), &[]);
         } else if episode && let Some(left) = episode_left(s, track) {
             by = by.then(" · ", &left, &[]);
+        }
+        // At high zoom keep room for the title. The complete second line
+        // is still available on hover and in the row's accessible name.
+        if compact_jumps && let Some(duration) = track.duration {
+            by = by.then(" · ", &crate::ui::times::length(duration), &[]);
         }
         let mut label = if by.text.is_empty() {
             name.clone()
@@ -933,7 +954,9 @@ impl Song {
         crate::playing::tell(s, &mut label, playing);
         let (group, mut tile) = self.frame(s, &label);
         let narrow = width < 520.;
-        let right = if episode {
+        let right = if compact_jumps {
+            2. * list::ACTION + space::ROW_REACH
+        } else if episode {
             116.
         } else if narrow {
             100.
@@ -999,19 +1022,40 @@ impl Song {
         if let Self::Browse(pick) = self
             && seek
         {
-            for (id, label, delta) in [
-                ("episode-back", "−15 s", -15000),
-                ("episode-ahead", "+30 s", 30000),
+            let mut jumps = row().center_y().gap(8.);
+            for (id, label, action, glyph, delta) in [
+                (
+                    "episode-back",
+                    "−15 s",
+                    "Back 15 seconds",
+                    parts::Glyph::Back15,
+                    -15000,
+                ),
+                (
+                    "episode-ahead",
+                    "+30 s",
+                    "Forward 30 seconds",
+                    parts::Glyph::Forward30,
+                    30000,
+                ),
             ] {
-                tile = tile.child(
+                let action = s.tr(action);
+                let jump = if compact_jumps {
+                    list::tool(&s.look, parts::Say::new(id, &action), glyph, None, false)
+                } else {
                     button(t, id, label, false)
+                };
+                jumps = jumps.child(
+                    jump.label(format!("{action} · {name}"))
+                        .help(t.tooltip(&action))
                         .on_press(move |s: &mut State| seek_episode(s, pick, delta)),
                 );
             }
+            tile = tile.child(jumps);
         }
         let rate = !episode && !s.following();
         let mut tools = row().w(right).h(ROW);
-        if let Some(duration) = track.duration {
+        if !compact_jumps && let Some(duration) = track.duration {
             let time = track_duration_at(t, duration, 14.).color(t.dim.alpha(alpha));
             let time = if self.held(s) {
                 time.opacity(0.)

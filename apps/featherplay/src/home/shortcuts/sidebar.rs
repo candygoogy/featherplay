@@ -111,7 +111,7 @@ pub(crate) fn playlist_changed(s: &mut State, id: &PlaylistId, title: Option<&st
     let home = &mut s.home;
     let saves = &s.browse.saves;
     saves.shelves(&mut home.feed.shelves, now);
-    home.mixes = super::super::first_mixes(&home.feed.shelves);
+    home.arrange();
     if let Some(feed) = &mut home.pending {
         saves.shelves(&mut feed.shelves, now);
     }

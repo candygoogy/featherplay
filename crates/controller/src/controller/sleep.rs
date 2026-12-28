@@ -17,11 +17,12 @@
 //! the song's end itself is the player's (`Input::PauseAtEnd`). Off, nothing runs.
 
 use std::ops::ControlFlow;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use featherplay_core::model::Track;
+use featherplay_core::model::{Track, VideoType};
 use featherplay_core::player::{Input, Player, SLOW_TICK};
-use featherplay_core::queue::Queue;
+use featherplay_core::queue::{EntryId, Queue};
 
 use super::{Controller, UiEvent};
 
@@ -51,6 +52,7 @@ pub enum SleepAction {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SleepKind {
     Time,
+    ChapterEnd,
     SongEnd,
     ListEnd,
 }
@@ -73,6 +75,9 @@ enum Mode {
     #[default]
     Off,
     At(Instant),
+    // None means the final chapter. The player supplies the actual end,
+    // including for an episode whose length is not yet known.
+    Chapter(EntryId, Option<Duration>),
     SongEnd,
     ListEnd,
 }
@@ -81,6 +86,7 @@ enum Mode {
 #[derive(Debug, Default)]
 pub(super) struct SleepTimer {
     mode: Mode,
+    chapters: Arc<[Duration]>,
     /// The player was told to pause at the song's end (`Input::PauseAtEnd`).
     armed: bool,
     /// The fade turned the engine's volume down: it comes back by the next Play.
@@ -199,6 +205,44 @@ impl Controller {
         self.sleep_check();
     }
 
+    pub(super) fn sleep_chapter(&mut self, entry: EntryId, starts: Arc<[Duration]>) {
+        let q = self.player.queue();
+        if self.together.in_room()
+            || q.current_id() != Some(entry)
+            || !q
+                .current()
+                .is_some_and(|t| t.video_type == VideoType::Episode)
+            || !(2..=128).contains(&starts.len())
+            || !starts[0].is_zero()
+            || !starts.windows(2).all(|pair| pair[0] < pair[1])
+            || starts[starts.len() - 1] > Duration::from_secs(7 * 86400)
+        {
+            return;
+        }
+        self.sleep_reset();
+        self.sleep.chapters = starts;
+        self.sleep.mode = Mode::Chapter(entry, None);
+        self.sleep_after_seek();
+        self.sleep_check();
+    }
+
+    /// Retarget only a manual seek. Natural progress and silence skips
+    /// crossing the armed cue should pause, not advance to the next cue.
+    pub(super) fn sleep_after_seek(&mut self) {
+        if let Mode::Chapter(entry, _) = self.sleep.mode {
+            let at = self.player.position();
+            let duration = self.player.queue().current().and_then(|t| t.duration);
+            let end = self
+                .sleep
+                .chapters
+                .iter()
+                .copied()
+                .find(|&t| t > at)
+                .filter(|&t| duration.is_none_or(|length| t < length));
+            self.sleep.mode = Mode::Chapter(entry, end);
+        }
+    }
+
     /// When the loop must wake for the timer; `None` when it needn't (off, or a song's or
     /// list's end, which the ticks follow while it plays).
     pub(super) fn sleep_wake(&self) -> Option<Instant> {
@@ -212,10 +256,12 @@ impl Controller {
 
     /// Whether the ticks must follow a song's or list's end closely: it fades, or nearly.
     pub(super) fn sleep_follows_closely(&mut self) -> bool {
-        matches!(self.sleep.mode, Mode::SongEnd | Mode::ListEnd)
-            && self
-                .sleep_left(Instant::now())
-                .is_some_and(|left| left <= self.sleep_fade() + 2 * SLOW_TICK)
+        matches!(
+            self.sleep.mode,
+            Mode::SongEnd | Mode::ListEnd | Mode::Chapter(..)
+        ) && self
+            .sleep_left(Instant::now())
+            .is_some_and(|left| left <= self.sleep_fade() + 2 * SLOW_TICK)
     }
 
     /// Brings the timer up to date: run after everything the loop does. Pauses at its end,
@@ -228,6 +274,12 @@ impl Controller {
                 self.sleep_volume_back();
             }
             self.tell_window(news);
+            return;
+        }
+        if let Mode::Chapter(entry, _) = self.sleep.mode
+            && (self.player.queue().current_id() != Some(entry) || self.together.in_room())
+        {
+            self.sleep_done();
             return;
         }
         // The player paused at the song's end.
@@ -255,9 +307,16 @@ impl Controller {
                 self.sleep_done();
                 return;
             }
-            Mode::SongEnd | Mode::ListEnd => {
+            Mode::Chapter(_, Some(_)) if left.is_zero() => {
+                if playing {
+                    self.pause_here(Input::Toggle);
+                }
+                self.sleep_done();
+                return;
+            }
+            Mode::SongEnd | Mode::ListEnd | Mode::Chapter(..) => {
                 let arm =
-                    self.sleep.mode == Mode::SongEnd || self.sleep.list.left(&self.player).0 == 0;
+                    self.sleep.mode != Mode::ListEnd || self.sleep.list.left(&self.player).0 == 0;
                 if arm != self.sleep.armed {
                     self.sleep.armed = arm;
                     self.feed(Input::PauseAtEnd(arm));
@@ -313,6 +372,7 @@ impl Controller {
 
     fn sleep_reset_keeping_quiet(&mut self) {
         self.sleep.mode = Mode::Off;
+        self.sleep.chapters = Default::default();
         self.sleep.fading = false;
         if std::mem::take(&mut self.sleep.armed) {
             self.feed(Input::PauseAtEnd(false));
@@ -341,7 +401,8 @@ impl Controller {
         let song_time = match self.sleep.mode {
             Mode::Off => return None,
             Mode::At(end) => return Some(end.saturating_duration_since(now)),
-            Mode::SongEnd => song()?,
+            Mode::Chapter(_, Some(end)) => end.saturating_sub(self.player.position()),
+            Mode::Chapter(_, None) | Mode::SongEnd => song()?,
             Mode::ListEnd => song()? + self.sleep.list.left(&self.player).1,
         };
         let speed = self.effective_speed().max(0.25);
@@ -378,6 +439,7 @@ impl SleepTimer {
         let state = match self.mode {
             Mode::Off => None,
             Mode::At(_) => Some(SleepKind::Time),
+            Mode::Chapter(_, _) => Some(SleepKind::ChapterEnd),
             Mode::SongEnd => Some(SleepKind::SongEnd),
             Mode::ListEnd => Some(SleepKind::ListEnd),
         }
@@ -470,6 +532,115 @@ mod tests {
         c.sleep_check();
         assert!(c.player.pauses_at_end());
         assert_eq!(c.sleep_left(Instant::now()), Some(secs(200)));
+    }
+
+    #[cfg(feature = "test-support")]
+    #[tokio::test]
+    async fn episode_sleep_follows_seeks_fades_and_cancels_when_another_entry_plays() {
+        use crate::controller::tests::{offline, track};
+        use featherplay_core::model::{EpisodeRef, PlaylistId, ShowRef};
+        use featherplay_core::player::StreamInfo;
+        use std::time::SystemTime;
+        let home = crate::test_home("chapter-end");
+        let mut c = offline(featherplay_store::Paths::from_home(&home)).await;
+        c.settings.sleep_fade = 5;
+        let mut t = track("episode");
+        let id = PlaylistId("MPSPPLshow".into());
+        t.video_type = VideoType::Episode;
+        t.episode = Some(
+            EpisodeRef {
+                show: Some(
+                    ShowRef {
+                        id: id.clone(),
+                        title: "Show".into(),
+                        thumbnail: None,
+                    }
+                    .into(),
+                ),
+                date: None,
+            }
+            .into(),
+        );
+        c.player.handle(Input::PlayTracks {
+            tracks: vec![t.clone(), t.clone(), track("song")],
+            start: 0,
+            radio: false,
+        });
+        c.sync_episode_owner();
+        let entry = c.player.queue().current_id().unwrap();
+        let now = SystemTime::now();
+        c.player.handle(Input::Resolved {
+            id: t.id.clone(),
+            result: Ok(StreamInfo {
+                expires_at: now + secs(3600),
+                duration: Some(secs(200)),
+            }),
+        });
+        c.player.handle(Input::AudioStarted);
+        let cues: Arc<[Duration]> = Arc::from([secs(0), secs(30), secs(90)]);
+        c.sleep_chapter(entry, Arc::from([secs(0), secs(10), secs(10)]));
+        assert_eq!(c.sleep.mode, Mode::Off);
+        c.sleep_chapter(entry, cues.clone());
+        assert_eq!(c.sleep_wake(), None);
+        assert_eq!(c.sleep_left(Instant::now()), Some(secs(30)));
+        let source = Arc::new(c.ui.catalog.source());
+        let change = |entry| {
+            crate::controller::Action::ShowSpeed(entry, id.clone(), Some(150), source.clone())
+        };
+        c.action(change(c.player.queue().next_entry()));
+        assert_eq!(c.player.show_speed(), None);
+        c.action(change(entry));
+        assert_eq!(c.player.show_speed(), Some(150));
+        assert_eq!(c.shown_state.as_ref().unwrap().speed, 1.5);
+        assert_eq!(c.sleep_left(Instant::now()), Some(secs(20)));
+        assert_eq!(c.playback_prefs().speed_percent, 150);
+        c.feed(Input::SeekTo(secs(120)));
+        c.sleep_check();
+        assert_eq!(c.sleep.mode, Mode::Chapter(entry, None));
+        assert!(c.player.pauses_at_end());
+        c.feed(Input::SeekTo(secs(87)));
+        c.sleep_check();
+        assert!(c.sleep.fading);
+        c.feed(Input::SeekTo(secs(7)));
+        c.sleep_check();
+        assert!(!c.sleep.fading && !c.sleep.quiet);
+        c.player.handle(Input::Tick {
+            position: secs(31),
+            now: now + secs(1),
+            music_end: None,
+        });
+        c.sleep_check();
+        assert!(!c.player.wants_play());
+        assert!(!c.player.pauses_at_end());
+        assert_eq!(c.sleep.mode, Mode::Off);
+        c.sleep_chapter(entry, cues.clone());
+        c.feed(Input::Next);
+        c.sleep_check();
+        assert_ne!(c.player.queue().current_id(), Some(entry));
+        assert_eq!(c.sleep.mode, Mode::Off);
+        c.sleep_chapter(entry, cues.clone());
+        assert_eq!(c.sleep.mode, Mode::Off);
+        let second = c.player.queue().current_id().unwrap();
+        c.player.handle(Input::Resolved {
+            id: t.id,
+            result: Ok(StreamInfo {
+                expires_at: now + secs(3600),
+                duration: Some(secs(200)),
+            }),
+        });
+        c.player.handle(Input::AudioStarted);
+        c.feed(Input::SeekTo(secs(150)));
+        c.sleep_chapter(second, cues);
+        assert!(c.player.pauses_at_end());
+        c.feed(Input::AudioEnded);
+        c.sleep_check();
+        assert_eq!(c.sleep.mode, Mode::Off);
+        assert!(!c.player.wants_play());
+        assert_eq!(c.player.queue().current().unwrap().id.0, "song");
+        assert_eq!(c.shown_state.as_ref().unwrap().speed, 1.);
+        assert_eq!(c.effective_speed(), 1.);
+        assert_eq!(c.settings.playback_speed, 100);
+        assert_eq!(c.playback_prefs().speed_percent, 100);
     }
 
     #[test]

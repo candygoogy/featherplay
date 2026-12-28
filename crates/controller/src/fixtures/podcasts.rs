@@ -20,11 +20,12 @@ impl Demo {
         let show = Arc::new(ShowRef {
             id: PlaylistId(SHOW.into()),
             title: "Soundings".into(),
+            thumbnail: Some("demo://watching-seabirds-soar".into()),
         });
         p.summary.id = show.id.clone();
         p.summary.title = show.title.clone();
         p.summary.author = Some("Harbour Radio".into());
-        p.summary.thumbnail = Some("demo://watching-seabirds-soar".into());
+        p.summary.thumbnail.clone_from(&show.thumbnail);
         p.summary.count = Some(6);
         p.tracks = self
             .radio()

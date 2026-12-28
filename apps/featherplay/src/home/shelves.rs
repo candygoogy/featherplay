@@ -25,6 +25,9 @@ pub(super) fn artists(artists: &[ArtistRef]) -> String {
     subtitle(artists.iter().map(|a| a.name.as_str()))
 }
 
+/// A stable local rail apart from the service's zero-based row indices.
+pub(super) const LISTENING: usize = 998;
+
 pub(crate) fn captions(item: &HomeItem) -> (String, String) {
     match item {
         HomeItem::Track(t) => (plain(&t.display_title()).into_owned(), artists(&t.artists)),
@@ -99,20 +102,32 @@ impl State {
         if self.library() != home.tab.page() || home.origin.is_none() {
             return None;
         }
-        match home.shelves().get(shelf)?.items.get(index)? {
+        match home.shelf(shelf)?.items.get(index)? {
             HomeItem::Track(t) => Some(t),
             _ => None,
         }
     }
 }
 
+/// A local card can arrive before the first catalog response.
+fn shelf_origin(
+    s: &State,
+    generation: u64,
+    shelf: usize,
+) -> Option<std::sync::Arc<featherplay_controller::catalog::Source>> {
+    if shelf != LISTENING {
+        return origin(s, generation);
+    }
+    let source = s.source();
+    (s.library() == crate::Page::Home
+        && s.home.generation == generation
+        && crate::menus::current(s, &source))
+    .then_some(source)
+}
+
 pub(super) fn open(s: &mut State, generation: u64, shelf: usize, index: usize) {
-    if origin(s, generation).is_some()
-        && let Some(item) = s
-            .home
-            .shelves()
-            .get(shelf)
-            .and_then(|row| row.items.get(index))
+    if shelf_origin(s, generation, shelf).is_some()
+        && let Some(item) = s.home.shelf(shelf).and_then(|row| row.items.get(index))
     {
         s.open_item(item.clone());
     }
@@ -177,7 +192,7 @@ pub(super) fn signed(s: &State, at: &str, track: &Track) -> El {
 pub(super) fn list(s: &State, width: f32, full: f32, sheet: bool) -> El {
     // Nothing may follow a growing list in its scroll viewport. Give the
     // continuation its own row so it travels with the last shelf.
-    let count = s.home.shelves().len();
+    let count = s.home.shelf_count();
     col()
         .key("home-shelves")
         .w_full()
@@ -196,7 +211,17 @@ pub(super) fn list(s: &State, width: f32, full: f32, sheet: bool) -> El {
                 if i == count {
                     col().pt(32.).child(super::view::more(s, width))
                 } else {
-                    shelf(s, i, width, full, sheet)
+                    let block = shelf(s, i, width, full, sheet);
+                    if s.home.tab != Tab::Feed
+                        || i < s.home.after_listen_again
+                        || s.browse.episodes.recent.is_empty()
+                        || s.wheel.reduced.get()
+                    {
+                        return block;
+                    }
+                    // The slot anchors the scroll. Only the shelf inside it
+                    // changes when Continue listening is hidden or restored.
+                    col().w_full().child(motion::pane(block, false))
                 }
             },
         )
@@ -329,11 +354,15 @@ struct Layout {
 
 fn shelf(s: &State, row: usize, width: f32, full: f32, sheet: bool) -> El {
     let i = s.home.shelf_index(row);
-    let Some(shelf) = s.home.shelves().get(i) else {
+    let Some(shelf) = s.home.shelf(i) else {
         return col();
     };
     let feed = s.home.tab == Tab::Feed;
-    let shape = Shape::of(&shelf.items, feed);
+    let shape = if i == LISTENING {
+        Shape::Cards
+    } else {
+        Shape::of(&shelf.items, feed)
+    };
     let fit = s.fit_shelves();
     let mut layout = if fit {
         shape.fitted(width, feed)
@@ -395,12 +424,19 @@ fn shelf(s: &State, row: usize, width: f32, full: f32, sheet: bool) -> El {
             let start = index * rows;
             let mut stack = col().key(format!("column-{index}")).w(layout.cell);
             for (row, item) in shelf.items[start..].iter().take(rows).enumerate() {
-                stack = stack.child(card(s, item, i, start + row, layout, whole));
+                let tile = card(s, item, i, start + row, layout, whole);
+                stack = stack.child(if i == LISTENING && !s.wheel.reduced.get() {
+                    // The current episode can change while this shelf stays.
+                    let id = crate::browse::card_id(item);
+                    motion::pane(col().key(id).w_full().child(tile), false)
+                } else {
+                    tile
+                });
             }
             stack
         },
     );
-    if row + 1 < s.home.shelves().len() {
+    if row + 1 < s.home.shelf_count() {
         block.pb(32.)
     } else {
         block
@@ -409,12 +445,22 @@ fn shelf(s: &State, row: usize, width: f32, full: f32, sheet: bool) -> El {
 
 fn heading(s: &State, index: usize, shelf: &HomeShelf, width: f32, shape: Shape) -> El {
     let t = &s.theme;
-    let name = if s.home.tab == Tab::Charts && shelf.title == "Top artists" {
+    let name = if index == LISTENING {
+        s.tr("Continue listening")
+    } else if s.home.tab == Tab::Charts && shelf.title == "Top artists" {
         s.tr("Top artists")
     } else {
         plain(&shelf.title).into_owned()
     };
-    let mut line = row().center_y().gap(8.).size((width - 88.).max(1.), 32.);
+    let (gap, reserved) = if index == LISTENING {
+        (4., 80.)
+    } else {
+        (8., 88.)
+    };
+    let mut line = row()
+        .center_y()
+        .gap(gap)
+        .size((width - reserved).max(1.), 32.);
     if shelf.strapline.as_deref() == Some("SIMILAR TO") {
         line = line.child(title(t, &s.tr("Similar to"), 16.).color(t.dim).shrink());
     }
@@ -424,6 +470,38 @@ fn heading(s: &State, index: usize, shelf: &HomeShelf, width: f32, shape: Shape)
             .shrink()
             .help_when_truncated(&name),
     );
+    if index == LISTENING {
+        let key = "listening-options";
+        let label = s.tr("More");
+        let more = hit(t, key, &label)
+            .size(32., 32.)
+            .ml(4.)
+            .center()
+            .radius(16.)
+            .child(Icon::More.element(18., t.dim))
+            .on_press(|s: &mut State| {
+                let open = !s.home.listening_menu;
+                super::close_menus(s);
+                s.home.listening_menu = open;
+            });
+        line = line.child(more);
+        if s.home.listening_menu {
+            let name = s.tr("Hide from Home");
+            let option = parts::menu::item(
+                &s.look,
+                Say::new("listening-hide", &name),
+                Default::default(),
+            )
+            .on_press(|s: &mut State| {
+                crate::preferences::save(
+                    s,
+                    featherplay_controller::controller::Change::ContinueListening(false),
+                );
+            });
+            let menu = super::shortcuts::panel(s, "listening-menu", key, 224.).child(option);
+            line = line.portal("home-popup", motion::pop(menu, s.wheel.reduced.get()));
+        }
+    }
     if shape == Shape::Songs && !s.following() {
         let generation = s.home.generation;
         let label = s.tr("Play all");
@@ -482,23 +560,37 @@ pub(super) fn veil(s: &State, size: (f32, f32), radius: f32) -> El {
 fn card(s: &State, item: &HomeItem, i: usize, j: usize, layout: Layout, whole: bool) -> El {
     let cell = layout.cell;
     let t = &s.theme;
-    let (name, by) = captions(item);
+    let (name, mut by) = captions(item);
+    let mut progress = None;
+    if i == LISTENING
+        && let HomeItem::Track(track) = item
+    {
+        if let Some(show) = track.episode.as_ref().and_then(|e| e.show.as_ref()) {
+            by = plain(&show.title).into_owned();
+        }
+        progress = crate::browse::rows::episode_left(s, track);
+    }
+    let spoken = match &progress {
+        Some(time) if !by.is_empty() => Cow::Owned(format!("{by} · {time}")),
+        Some(time) => Cow::Borrowed(time.as_str()),
+        None => Cow::Borrowed(by.as_str()),
+    };
     let generation = s.home.generation;
     let label = if matches!(item, HomeItem::Track(_)) {
         s.tr("Play {}").replace("{}", &name)
     } else {
         name.clone()
     };
-    let mut label = if by.is_empty() {
+    let mut label = if spoken.is_empty() {
         label
     } else {
-        format!("{label} · {by}")
+        format!("{label} · {spoken}")
     };
     let playing = crate::playing::item(s, item);
     crate::playing::tell(s, &mut label, playing);
     let menu = move |s: &mut State| {
-        if let Some(source) = origin(s, generation)
-            && let Some(item) = s.home.shelves().get(i).and_then(|row| row.items.get(j))
+        if let Some(source) = shelf_origin(s, generation, i)
+            && let Some(item) = s.home.shelf(i).and_then(|row| row.items.get(j))
         {
             crate::menus::open_card(s, item.clone(), source);
         }
@@ -535,8 +627,8 @@ fn card(s: &State, item: &HomeItem, i: usize, j: usize, layout: Layout, whole: b
         item,
         move |s| {
             Some((
-                origin(s, generation)?,
-                s.home.shelves().get(i)?.items.get(j)?,
+                shelf_origin(s, generation, i)?,
+                s.home.shelf(i)?.items.get(j)?,
             ))
         },
         menu,
@@ -547,7 +639,7 @@ fn card(s: &State, item: &HomeItem, i: usize, j: usize, layout: Layout, whole: b
         .on_aimed_press(what.clone(), move |s: &mut State, _| {
             open(s, generation, i, j)
         });
-    if matches!(item, HomeItem::Track(_)) {
+    if i != LISTENING && matches!(item, HomeItem::Track(_)) {
         tile = prepare::Row::Home(generation, i, j).watch(tile);
         if song.is_some() {
             return prepare::song(tile, i, j);
@@ -565,7 +657,29 @@ fn card(s: &State, item: &HomeItem, i: usize, j: usize, layout: Layout, whole: b
     } else {
         name_line
     });
-    if layout.shape != Shape::Artists {
+    if let Some(time) = &progress
+        && let HomeItem::Track(track) = item
+    {
+        let role = Type::SecondLine;
+        let wide = |text: &str| parts::slots::wide(text, role.style(), 0.);
+        // Reserve the entire time. If even a short show name cannot fit,
+        // keep it in the label and tip instead of showing a lone ellipsis.
+        let compact = (wide(time) > cell)
+            .then(|| crate::browse::rows::episode_progress(s, track, true))
+            .flatten();
+        let time = compact.as_deref().unwrap_or(time);
+        let suffix = format!(" · {time}");
+        let mut line = row().w_full().help(t.tooltip(&spoken));
+        let text = |value: &str| parts::say(value, role, t.dim);
+        if !by.is_empty() && wide(&suffix) + 32. <= cell {
+            line = line
+                .child(text(&by).shrink().min_w(0.))
+                .child(text(&suffix).shrink_by(0.));
+        } else {
+            line = line.child(text(time));
+        }
+        details = details.child(line);
+    } else if layout.shape != Shape::Artists {
         let by = parts::say(&by, Type::SecondLine, t.dim)
             .w_full()
             .help_when_truncated(&by);
@@ -583,6 +697,20 @@ fn card(s: &State, item: &HomeItem, i: usize, j: usize, layout: Layout, whole: b
         .size(cell, layout.art)
         .child(image)
         .child(veil(s, (cell, layout.art), radius));
+    let cover = if i == LISTENING
+        && let HomeItem::Track(track) = item
+        && let Some(at) = crate::browse::rows::episode_position(s, track)
+        && let Some(end) = track.duration.filter(|d| !d.is_zero())
+    {
+        let bar = parts::setting::progress(&s.look, &name, at.as_secs_f32() / end.as_secs_f32())
+            .key(format!("listening-progress-{j}"))
+            .absolute(8., layout.art - 10.)
+            .w(cell - 16.)
+            .fill(if t.dark { Color::BLACK } else { Color::WHITE }.alpha(0.6));
+        cover.child(bar)
+    } else {
+        cover
+    };
     // Keep the edge above the picture and its hover veil.
     let rim = el()
         .absolute(0., 0.)
@@ -599,14 +727,33 @@ fn card(s: &State, item: &HomeItem, i: usize, j: usize, layout: Layout, whole: b
         .h(layout.height)
         .child(col().w(cell).gap(8.).child(cover).child(details));
     let inset = if round { cell * 0.146 } else { 8. };
+    let below = if i == LISTENING { 16. } else { inset };
     let d = if cell < 152. { 34. } else { 40. };
     let covers = playing.is_some_and(crate::playing::Seen::covers);
     let mut sign = playing.filter(|_| layout.art >= 48.).map(|sign| {
         sign.round(&format!("home-play-{i}-{j}"), d)
-            .absolute(cell - d - inset, layout.art - d - inset)
+            .absolute(cell - d - inset, layout.art - d - below)
     });
     if !covers {
         tile = tile.children(sign.take());
+    }
+    if i == LISTENING
+        && let HomeItem::Track(track) = item
+    {
+        let key = format!("home-menu-{i}-{j}");
+        let word = s.tr(crate::menus::track_menu_label(track));
+        let more = hit(t, &key, &format!("{word} · {name}"))
+            .absolute(cell - 32. - inset, inset)
+            .size(32., 32.)
+            .center()
+            .radius(16.)
+            .focusable(whole)
+            .fill(Color::BLACK.alpha(0.65))
+            .press_fill(Color::BLACK.alpha(0.88))
+            .child(Icon::More.element(20., Color::WHITE))
+            .help(t.tooltip(&word))
+            .on_aimed_press(what.clone(), crate::menus::opener::button(menu));
+        tile = tile.child(parts::revealed(s, more, &key));
     }
     if !s.following() && layout.art >= 48. {
         let key = format!("home-play-{i}-{j}");
@@ -617,7 +764,7 @@ fn card(s: &State, item: &HomeItem, i: usize, j: usize, layout: Layout, whole: b
             None => parts::revealed(s, play, &key),
         };
         let mut play = play
-            .absolute(cell - d - inset, layout.art - d - inset)
+            .absolute(cell - d - inset, layout.art - d - below)
             .size(d, d)
             .center()
             .radius(d / 2.)
@@ -627,18 +774,13 @@ fn card(s: &State, item: &HomeItem, i: usize, j: usize, layout: Layout, whole: b
             .child(Icon::Play.element(d / 2., Color::WHITE))
             .on_secondary_press(crate::menus::opener::secondary(menu))
             .on_aimed_press(what, move |s: &mut State, _| {
-                if origin(s, generation).is_some()
-                    && let Some(item) = s
-                        .home
-                        .shelves()
-                        .get(i)
-                        .and_then(|row| row.items.get(j))
-                        .cloned()
+                if shelf_origin(s, generation, i).is_some()
+                    && let Some(item) = s.home.shelf(i).and_then(|row| row.items.get(j)).cloned()
                 {
                     crate::quick::play_item(s, &item);
                 }
             });
-        if matches!(item, HomeItem::Track(_)) {
+        if i != LISTENING && matches!(item, HomeItem::Track(_)) {
             play = prepare::Row::Home(generation, i, j).press(play);
         }
         if !t.hover_held {

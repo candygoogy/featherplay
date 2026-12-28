@@ -240,7 +240,7 @@ pub(super) fn view(s: &State, p: &Places) -> Vec<El> {
     let name = s.tr("Playback speed");
     let say = Say::new("more-speed", &name).can(off.as_deref().map_or(Can::Yes, Can::No));
     // What is heard. The person's own speed comes back after the room.
-    let speed = off.as_ref().map_or(s.settings.playback_speed, |_| 100);
+    let speed = off.as_ref().map_or_else(|| panels::speed_now(s), |_| 100);
     let end = panels::speed_label(speed);
     let short = s.tr("Speed");
     let speed = Row {
@@ -257,6 +257,7 @@ pub(super) fn view(s: &State, p: &Places) -> Vec<El> {
             Some(t) if t.fading => s.tr("Fading out"),
             Some(t) => match t.kind {
                 SleepKind::Time => tr!("{} min", t.minutes),
+                SleepKind::ChapterEnd => s.tr("End of chapter"),
                 SleepKind::SongEnd if super::order::is_episode(s.current()) => {
                     s.tr("End of episode")
                 }

@@ -566,7 +566,7 @@ fn a_guest_hears_episode_menus_on_home_and_in_up_next() {
         let mut s = crate::probe::start(page, true).unwrap();
         s.rooms
             .changed(Some(crate::rooms::preview(false, TogetherPhase::Open)));
-        let mut rt = crate::probe::reduced(s, (1600., 960.));
+        let rt = crate::probe::reduced(s, (1600., 960.));
         let tree = rt.accessibility_tree();
         for key in keys {
             let name = tree

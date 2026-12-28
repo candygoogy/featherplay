@@ -1227,6 +1227,7 @@ impl State {
                     || (!account::pending(self) && menus::current(self, &source)) =>
             {
                 self.browse.episodes = *progress;
+                home::listening(self);
                 self.browse.refresh_played();
             }
             UiEvent::EpisodeMarked(played, edit, source) if menus::current(self, &source) => {
@@ -1244,11 +1245,12 @@ impl State {
                 );
             }
             UiEvent::Player(mut player) => {
-                if self.player.as_ref().is_none_or(|old| {
+                let changed = self.player.as_ref().is_none_or(|old| {
                     old.queue.current != player.queue.current
                         || old.current.as_ref().map(|t| (&t.id, t.video_type))
                             != player.current.as_ref().map(|t| (&t.id, t.video_type))
-                }) {
+                });
+                if changed {
                     self.browse.episode_lyrics = false;
                     self.browse.episode_related = false;
                 }
@@ -1260,6 +1262,9 @@ impl State {
                 self.sampled = Instant::now();
                 self.position_ms = millis(player.position);
                 self.player = Some(player);
+                if changed && !self.browse.episodes.recent.is_empty() {
+                    home::listening(self);
+                }
                 browse::podcasts::next_page(self);
                 crate::playing::follow(self);
                 self.sync_panels();

@@ -393,6 +393,9 @@ pub(crate) fn save(s: &mut State, change: Change) -> bool {
         && (s.settings.discord_options.live_lyrics
             || matches!(&change, Change::DiscordOptions(o) if o.live_lyrics));
     change.apply(&mut s.settings);
+    if matches!(change, Change::ContinueListening(_)) {
+        crate::home::listening(s);
+    }
     #[cfg(not(feature = "probe"))]
     if matches!(
         change,

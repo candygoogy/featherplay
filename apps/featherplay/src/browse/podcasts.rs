@@ -1,5 +1,38 @@
 //! A show requests one shelf at a time. A retry keeps both the rows and their cursor.
 use super::*;
+use featherplay_core::model::TrackId;
+use std::time::Duration;
+
+/// Reuse only the offsets in the last few episode pages on this account.
+/// Leaving a page keeps chapter sleep available. No notes request on play.
+#[derive(Default)]
+pub(super) struct Chapters(Vec<(TrackId, Arc<[Duration]>)>);
+
+impl Chapters {
+    pub(super) fn remember(&mut self, id: &TrackId, notes: &featherplay_ytm::convert::Notes) {
+        self.0.retain(|(known, _)| known != id);
+        if notes.chapters {
+            if self.0.len() == 8 {
+                self.0.remove(0);
+            }
+            self.0
+                .push((id.clone(), notes.times.iter().map(|cue| cue.0).collect()));
+        }
+    }
+}
+
+pub(crate) fn chapters(s: &State) -> Option<Arc<[Duration]>> {
+    let t = s.current()?;
+    if t.video_type != featherplay_core::model::VideoType::Episode || s.rooms.view.is_some() {
+        return None;
+    }
+    s.browse
+        .chapters
+        .0
+        .iter()
+        .find(|(id, _)| id == &t.id)
+        .map(|(_, cues)| cues.clone())
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Read {

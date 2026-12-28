@@ -2638,6 +2638,18 @@ msgid_plural "{n} songs to go"
 msgstr[0] ""
 msgstr[1] ""
 
+#: src/home/band.rs:470
+msgid "{n} episode to go"
+msgid_plural "{n} episodes to go"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/home/band.rs:472
+msgid "{n} item to go"
+msgid_plural "{n} items to go"
+msgstr[0] ""
+msgstr[1] ""
+
 #: src/home/band.rs:485
 msgid "A pick from {}"
 msgstr ""
@@ -9738,4 +9750,36 @@ msgstr[1] ""
 
 #: src/queue/panel.rs:739
 msgid "Clear what you added"
+msgstr ""
+
+#: src/home/shelves.rs:432 src/preferences/rows.rs:275 src/preferences/table.rs:662 src/preferences/tests/each.rs:65
+msgid "Continue listening"
+msgstr ""
+
+#: src/home/shelves.rs:464
+msgid "Hide from Home"
+msgstr ""
+
+#: src/preferences/table.rs:663
+msgid "Show unfinished podcast episodes on Home. Progress stays on this PC."
+msgstr ""
+
+#: src/controls/more.rs:254 src/controls/panels.rs:494
+msgid "End of chapter"
+msgstr ""
+
+#: src/controls/panels.rs:223
+msgid "Pauses when this chapter ends (in {} min)"
+msgstr ""
+
+#: src/controls/panels.rs:421
+msgid "This show"
+msgstr ""
+
+#: src/controls/panels.rs:425
+msgid "Use default speed ({})"
+msgstr ""
+
+#: src/controls/words.rs:205
+msgid "Pauses after this chapter"
 msgstr ""

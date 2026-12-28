@@ -2093,11 +2093,25 @@ impl Controller {
         self.settings.crossfade > 0 && !self.together.at_room_pace()
     }
 
-    pub(super) fn effective_speed(&self) -> f32 {
+    fn speed_percent(&self) -> u8 {
         if self.together.at_room_pace() {
-            1.0
+            100
         } else {
-            super::playback_speed(&self.settings)
+            self.player
+                .show_speed()
+                .unwrap_or(self.settings.playback_speed)
+        }
+    }
+
+    pub(super) fn effective_speed(&self) -> f32 {
+        f32::from(self.speed_percent()) / 100.
+    }
+
+    pub(super) fn sync_show_speed(&mut self) {
+        let percent = self.speed_percent();
+        if self.player.update_speed(percent) {
+            self.audio.set_speed(self.effective_speed());
+            self.push_now_playing();
         }
     }
 
@@ -2105,9 +2119,9 @@ impl Controller {
     /// it.
     pub(super) fn playback_prefs(&self) -> featherplay_core::player::PlaybackPrefs {
         let mut p = super::prefs(&self.settings);
+        p.speed_percent = u16::from(self.speed_percent());
         if self.together.at_room_pace() {
             p.crossfade = None;
-            p.speed_percent = 100;
         }
         if self.together.guest_in_room() {
             p.list_end = featherplay_core::model::ListEnd::Stop;

@@ -1126,6 +1126,7 @@ pub(crate) use sidebar::sidebar_key;
 pub(crate) use sidebar::{liked_menu, playlist_changed, sidebar, sidebar_head};
 
 pub(super) fn close_popup(s: &mut State) {
+    s.home.listening_menu = false;
     s.home.shortcuts.popup = None;
 }
 
@@ -1602,7 +1603,7 @@ fn tile(s: &State, i: usize, cell: f32, size: f32, shows: bool) -> El {
     )
 }
 
-fn panel(s: &State, key: &str, anchor: &str, width: f32) -> El {
+pub(super) fn panel(s: &State, key: &str, anchor: &str, width: f32) -> El {
     let panel = crate::ui::transient_popup(close_popup)
         .key(key)
         .w(width)

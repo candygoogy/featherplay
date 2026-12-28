@@ -127,6 +127,7 @@ pub enum Change {
     SettingsInSuggestions(bool),
     /// "Shortcuts": Home's first row.
     Shortcuts(bool),
+    ContinueListening(bool),
     /// "Suggest from what you play": Shortcuts' suggestions after the pins.
     ShortcutSuggestions(bool),
     /// "Listening stats": songs heard go in the play record (`plays.rs`).
@@ -270,6 +271,7 @@ impl Change {
             Change::Renderer(v) => s.renderer = v,
             Change::SettingsInSuggestions(v) => s.settings_in_suggestions = v,
             Change::Shortcuts(v) => s.shortcuts = v,
+            Change::ContinueListening(v) => s.continue_listening = v,
             Change::ShortcutSuggestions(v) => s.shortcut_suggestions = v,
             Change::KeepListeningStats(v) => s.keep_listening_stats = v,
             Change::Equalizer(v, bands) => {

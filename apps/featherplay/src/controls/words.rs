@@ -202,6 +202,7 @@ pub(super) fn words(s: &State, class: Class) -> Vec<Word> {
         } else {
             match timer.kind {
                 SleepKind::Time => tr!("Pauses in {} min", timer.minutes),
+                SleepKind::ChapterEnd => s.tr("Pauses after this chapter"),
                 SleepKind::SongEnd if super::order::is_episode(s.current()) => {
                     s.tr("Pauses after this episode")
                 }
@@ -212,8 +213,8 @@ pub(super) fn words(s: &State, class: Class) -> Vec<Word> {
         };
         add("word-sleep", Opens::Panel(Panel::Sleep), text, false);
     }
-    if s.settings.playback_speed != 100 && !rooms::paced(s) {
-        let text = panels::speed_label(s.settings.playback_speed);
+    if panels::speed_now(s) != 100 && !rooms::paced(s) {
+        let text = panels::speed_label(panels::speed_now(s));
         add("word-speed", Opens::Panel(Panel::Speed), text, false);
     }
     let disliked = s.current().is_some_and(|t| t.like == LikeStatus::Dislike);

@@ -332,6 +332,8 @@ pub struct Settings {
     /// "Shortcuts" (Settings > Look): the row of Liked songs, the pins and what's
     /// played lately first on Home (on by default).
     pub shortcuts: bool,
+    /// Show local, unfinished episodes on Home. Hiding them keeps their positions.
+    pub continue_listening: bool,
     /// "Suggest from what you play" (Settings > Look): Shortcuts adds what's played
     /// lately and the library after the pins (on by default); off, Liked songs and the
     /// pins only, and plays aren't recorded.
@@ -810,6 +812,7 @@ impl Default for Settings {
             use_saved_proxy_auth: true,
             settings_in_suggestions: true,
             shortcuts: true,
+            continue_listening: true,
             shortcut_suggestions: true,
             keep_listening_stats: true,
             listening_stats_unknown: false,
@@ -1283,7 +1286,7 @@ impl Settings {
     /// The crossfades Settings offers, in seconds; 0 is off.
     pub const CROSSFADES: [u8; 5] = [0, 2, 5, 8, 12];
     /// The playback speeds Settings offers, in percent.
-    pub const SPEEDS: [u8; 6] = [50, 75, 100, 125, 150, 200];
+    pub const SPEEDS: [u8; 6] = featherplay_core::player::PLAYBACK_SPEEDS;
     /// Normal speed, in percent.
     pub const NORMAL_SPEED: u8 = 100;
     /// The sleep timer's fades Settings offers, in seconds; 0 is no fade.

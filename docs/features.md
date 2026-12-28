@@ -109,11 +109,24 @@ If the app cannot confirm delivery, check the thread before sending again.
 - In **Library > Podcasts**, open a saved show or look for **New episodes** and
   **Episodes for later** when available. Start an unfinished episode again to pick up
   where you left off on this PC.
+  If the show lists only whole minutes, playback still resumes at the saved second.
 - Search for **Podcasts** or **Episodes** even when signed out. On a show, use
   **Newest first** or **Oldest first** when offered. **Find** searches titles and dates
   already on the page. **Load more** keeps your search and adds another page.
   With the keyboard, focus moves to the first new match. If the last page
   has no match, focus returns to **Find**.
+- For an episode with a known show, **More > Playback speed** changes the speed
+  for this show on this PC. Choose **Use default speed** to follow the usual speed
+  again. Music and other shows keep their own speed. When you skip into or out
+  of a show with its own speed, playback switches without a fade.
+- If **Sleep timer** is on, open an episode with chapters to make **End of chapter**
+  available in the timer. Seeking picks the end of the new chapter. The last chapter
+  ends with the episode. Changing tracks cancels the chapter timer.
+- After you listen here, **Continue listening** on Home shows up to six
+  unfinished episodes, up to two per show. A line on the cover shows your progress.
+  Choose one to resume it on this PC. Choose **Hide from Home**
+  in the shelf menu to hide it without losing progress. Bring it back in
+  **Settings > Look > Continue listening**.
 - The second line shows how much time is left. A check marks a finished episode.
   In its menu choose **Mark as played** or **Mark as unplayed**. Both reset the
   saved position without interrupting playback. Choose **Undo** to restore it.
@@ -450,6 +463,7 @@ rest** again to continue with that visibility.
   have marked in music videos.
 - featherplay opens paused, with your queue, song and position, and never starts on its own.
   If the latest position cannot be matched to the queue, playback resumes from the position saved with the queue.
+  Missing show details do not change the order of your queue or your place in it.
   If it can't read which songs Autoplay added, it keeps them as ordinary queue entries.
 - **Not for me** in the song menu marks a song as disliked on YouTube Music. Choose **Remove
   “Not for me”** to undo it. **Skip songs marked “Not for me”** in Settings > Playback passes

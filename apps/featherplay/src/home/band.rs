@@ -452,16 +452,27 @@ fn hero(s: &State, width: f32, narrowest: f32, queue: bool) -> Option<El> {
             .child(credits);
         let count = queue::own(player).count();
         if count > 0 && title_h + count_line <= available {
-            let time = match s.home.remaining.get() {
-                Some((rev, n)) if rev == revision => n,
+            let (time, episodes) = match s.home.remaining.get() {
+                Some((rev, n, episodes)) if rev == revision => (n, episodes),
                 _ => {
-                    let n = queue::own(player)
-                        .try_fold(0u64, |sum, t| sum.checked_add(t.duration?.as_secs()));
-                    s.home.remaining.set(Some((revision, n)));
-                    n
+                    let mut seconds = Some(0u64);
+                    let mut episodes = 0;
+                    for track in queue::own(player) {
+                        episodes += usize::from(crate::controls::order::is_episode(Some(track)));
+                        seconds =
+                            seconds.and_then(|sum| sum.checked_add(track.duration?.as_secs()));
+                    }
+                    s.home.remaining.set(Some((revision, seconds, episodes)));
+                    (seconds, episodes)
                 }
             };
-            let mut rest = featherplay_core::trn!("{n} song to go" | "{n} songs to go" % count);
+            let mut rest = if episodes == 0 {
+                featherplay_core::trn!("{n} song to go" | "{n} songs to go" % count)
+            } else if episodes == count {
+                featherplay_core::trn!("{n} episode to go" | "{n} episodes to go" % count)
+            } else {
+                featherplay_core::trn!("{n} item to go" | "{n} items to go" % count)
+            };
             if let Some(seconds) = time.filter(|&seconds| seconds > 0) {
                 rest.push_str(", ");
                 rest.push_str(&times::minutes(std::time::Duration::from_secs(seconds)));
@@ -1515,6 +1526,22 @@ fn the_source_ends_before_autoplay_but_show_all_counts_the_whole_queue() {
             assert!(w >= 24. && h >= 24., "{key} is {w} by {h}");
         }
     }
+    rt.update(|s, _| {
+        let mut p = s.player.clone().unwrap();
+        let mut rows = p.upcoming.to_vec();
+        p.queue.autoplay.clear();
+        for row in &mut rows {
+            row.video_type = featherplay_core::model::VideoType::Episode;
+        }
+        p.upcoming = rows.into();
+        s.event(featherplay_controller::controller::UiEvent::Player(p));
+    });
+    rt.frame(0.);
+    assert!(
+        rt.elements()
+            .iter()
+            .any(|e| e.text.as_deref() == Some("5 episodes to go, 8 min"))
+    );
 }
 
 /// The next song can begin while the pointer is down, and the rows move up.

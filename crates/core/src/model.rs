@@ -16,6 +16,25 @@ pub fn known_length(length: Duration) -> Option<Duration> {
     (length <= MAX_LENGTH).then_some(length)
 }
 
+/// Read the entire optional value before deciding whether to keep it. A
+/// type error halfway through a show must not leave the reader inside it.
+pub(crate) fn saved_part<'de, D, T>(d: D) -> Result<Option<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Part<T> {
+        Good(T),
+        Bad(serde::de::IgnoredAny),
+    }
+    Ok(match Part::deserialize(d)? {
+        Part::Good(value) => Some(value),
+        Part::Bad(_) => None,
+    })
+}
+
 fn saved_length<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Duration>, D::Error> {
     Ok(Option::<Duration>::deserialize(d)?.and_then(known_length))
 }
@@ -75,18 +94,30 @@ pub struct AlbumRef {
 pub struct ShowRef {
     pub id: PlaylistId,
     pub title: String,
+    #[serde(
+        default,
+        deserialize_with = "saved_part",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub thumbnail: Option<String>,
 }
 
 /// Small enough to travel with a queue entry. Notes stay on the open page.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EpisodeRef {
+    #[serde(default, deserialize_with = "saved_part")]
     pub show: Option<Arc<ShowRef>>,
+    #[serde(default, deserialize_with = "saved_part")]
     pub date: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Track {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "saved_part",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub episode: Option<Arc<EpisodeRef>>,
     pub id: TrackId,
     pub title: String,
@@ -139,6 +170,17 @@ impl LibraryToggle {
 }
 
 impl Track {
+    /// A show's square cover can stand in for a wide episode still in small tiles.
+    pub fn square_thumbnail(&self) -> Option<&str> {
+        if self.video_type == VideoType::Episode
+            && let Some(show) = self.episode.as_ref().and_then(|e| e.show.as_ref())
+            && let Some(url) = show.thumbnail.as_deref().filter(|url| !url.is_empty())
+        {
+            return Some(url);
+        }
+        self.thumbnail.as_deref()
+    }
+
     pub fn has_account_data(&self) -> bool {
         self.like != LikeStatus::Indifferent
             || self.like_known

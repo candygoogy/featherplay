@@ -122,6 +122,7 @@ pub(crate) struct Browse {
     pub(crate) episode_related: bool,
     playing_episode: Option<featherplay_core::model::TrackId>,
     show_queue: Option<Box<podcasts::Following>>,
+    chapters: podcasts::Chapters,
     ahead: ahead::Pages,
     flight: Option<flight::Flight>,
     tab: Tab,
@@ -1478,6 +1479,11 @@ fn receive(s: &mut State, generation: u64, origin: Arc<Source>, update: Update) 
             {
                 tell_home(&mut s.home, b.tab, items, complete);
             }
+            if let Some(notes) = &data.notes
+                && let Some(Detail::Episode(id)) = &b.detail
+            {
+                b.chapters.remember(id, notes);
+            }
             b.content.replace(data);
             b.reorder();
             if library == Page::List {
@@ -1640,6 +1646,29 @@ fn receive(s: &mut State, generation: u64, origin: Arc<Source>, update: Update) 
                     Some(ApiError::AuthExpired | ApiError::SignInRequired)
                 ) {
                     b.content = Content::default();
+                }
+                let missing = &b.episodes.missing;
+                if !missing.is_empty() && b.error.is_none() {
+                    let tracks = b
+                        .content
+                        .groups
+                        .iter()
+                        .filter_map(|g| g.rows.tracks())
+                        .flatten();
+                    let cards: Vec<_> = tracks
+                        .filter(|t| {
+                            t.video_type == featherplay_core::model::VideoType::Episode
+                                && missing.contains(&t.id)
+                        })
+                        .take(missing.len())
+                        .cloned()
+                        .collect();
+                    if !cards.is_empty() {
+                        s.send(featherplay_controller::controller::Action::EpisodeCards(
+                            cards,
+                            origin.clone(),
+                        ));
+                    }
                 }
                 liked::ended(s);
             }

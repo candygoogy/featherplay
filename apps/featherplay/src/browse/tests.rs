@@ -3859,10 +3859,23 @@ fn keyboard_sort_and_load_more_keep_the_filtered_episode_in_reach() {
 
 #[cfg(feature = "probe")]
 #[test]
+fn playing_episode_has_a_gap_between_the_jumps() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    for width in [320., 480., 1100.] {
+        let s = crate::probe::start("still-listening-podcast", true).unwrap();
+        let rt = still(s, (width, 760.));
+        let [x, _, w, _] = rt.presented("episode-back").unwrap().0;
+        let [next, _, _, _] = rt.presented("episode-ahead").unwrap().0;
+        assert!(next - (x + w) >= 7.9, "{width}: {next} - ({x} + {w})");
+    }
+}
+
+#[cfg(feature = "probe")]
+#[test]
 fn show_controls_say_which_episode_they_open() {
     let _scope = rune::tooling::HeadlessScopeGuard::enter();
     let s = crate::probe::start("still-podcast", true).unwrap();
-    let mut rt = still(s, (480., 600.));
+    let rt = still(s, (480., 600.));
     let tree = rt.accessibility_tree();
     for key in ["browse-details-0-0", "browse-menu-0-0"] {
         let name = tree
