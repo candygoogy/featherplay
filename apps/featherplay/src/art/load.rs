@@ -338,7 +338,7 @@ fn check_webp_frames(mut chunks: &[u8], size: (u32, u32), canvas: bool) -> Optio
 }
 
 fn decode_crop(bytes: &[u8], edge: u32, crop: Crop) -> Option<RgbaImage> {
-    let mut image = source_image(bytes)?;
+    let image = source_image(bytes)?;
     let (w, h) = image.dimensions();
     let (cw, ch) = if crop == Crop::Video {
         // The middle 16:9 strip of a 4:3 thumbnail excludes both bands.
@@ -361,24 +361,29 @@ fn decode_crop(bytes: &[u8], edge: u32, crop: Crop) -> Option<RgbaImage> {
         (side, side)
     };
     let height = crop.height(edge);
-    if (cw, ch) != (w, h) {
-        let (x, y) = ((w - cw) / 2, (h - ch) / 2);
-        // Downsample from a borrowed rectangle without copying it first. Keep
-        // the native channel type so rounding matches thumbnail_exact.
-        image = match &image {
-            DynamicImage::ImageRgb8(rgb) if cw > edge => {
+    let (x, y) = ((w - cw) / 2, (h - ch) / 2);
+    if cw > edge {
+        // Downsample from a borrowed rectangle without copying it first, keeping the
+        // native channel type for RGB/RGBA and avoiding DynamicImage::thumbnail_exact's
+        // ten-format monomorphisation.
+        return Some(match image {
+            DynamicImage::ImageRgb8(rgb) => {
                 let area = rgb.view(x, y, cw, ch);
-                DynamicImage::ImageRgb8(imageops::thumbnail(&*area, edge, height))
+                DynamicImage::ImageRgb8(imageops::thumbnail(&*area, edge, height)).into_rgba8()
             }
-            DynamicImage::ImageRgba8(rgba) if cw > edge => {
+            DynamicImage::ImageRgba8(rgba) => {
                 let area = rgba.view(x, y, cw, ch);
-                DynamicImage::ImageRgba8(imageops::thumbnail(&*area, edge, height))
+                imageops::thumbnail(&*area, edge, height)
             }
-            _ => image.crop_imm(x, y, cw, ch),
-        };
+            other => {
+                let rgba = other.into_rgba8();
+                let area = rgba.view(x, y, cw, ch);
+                imageops::thumbnail(&*area, edge, height)
+            }
+        });
     }
-    if image.width() > edge {
-        image = image.thumbnail_exact(edge, height);
+    if (cw, ch) != (w, h) {
+        return Some(image.crop_imm(x, y, cw, ch).into_rgba8());
     }
     Some(image.into_rgba8())
 }
