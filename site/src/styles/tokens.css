@@ -67,6 +67,7 @@
 @property --ink3 { syntax: "<color>"; inherits: true; initial-value: transparent; }
 @property --hand { syntax: "<color>"; inherits: true; initial-value: transparent; }
 @property --tonal { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --red { syntax: "<color>"; inherits: true; initial-value: transparent; }
 @property --red-hover { syntax: "<color>"; inherits: true; initial-value: transparent; }
 @property --red-pressed { syntax: "<color>"; inherits: true; initial-value: transparent; }
 @property --panel-bg { syntax: "<color>"; inherits: true; initial-value: transparent; }
@@ -147,8 +148,10 @@
   --ink3: light-dark(#645e57, #8f8f8f);
   --hand: light-dark(rgb(70 66 62), rgb(196 196 196));
   --tonal: light-dark(#0000001a, #ffffff21);
-  --red-hover: light-dark(#b80d30, #ff5a70);
-  --red-pressed: light-dark(#a30b2a, #e9304a);
+  /* The red buttons: white words on them in both themes, so in dark a deeper red than the accent. */
+  --red: light-dark(#cc1036, #dc2440);
+  --red-hover: light-dark(#b80d30, #e22843);
+  --red-pressed: light-dark(#a30b2a, #c01a36);
   /* Solid: a panel is a content surface. (At 92 % the rim's radial gradient, painted under
      the whole panel for its 1 px edge, showed through as faint rings.) */
   --panel-bg: light-dark(rgb(253 252 250), rgb(24 24 24));
@@ -213,6 +216,7 @@
     --ink3,
     --hand,
     --tonal,
+    --red,
     --red-hover,
     --red-pressed,
     --panel-bg,

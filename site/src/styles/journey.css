@@ -106,12 +106,14 @@
   .journey .promise span { display: inline-block; }
 }
 .btn.glassy {
+  /* A step off the wall behind it in both themes, so it reads as a button beside the red one. */
+  --fill: color-mix(in srgb, #ffffff var(--day), #3a3b42e6);
   min-width: 10em;
-  border: 1px solid var(--hair);
-  background: color-mix(in srgb, #fdfbf7d9 var(--day), #1c1c24c9);
+  border: 1px solid color-mix(in srgb, #00000040 var(--day), #ffffff5c);
+  background: var(--fill);
   color: var(--ink);
   box-shadow: 0 2px 6px #0506130b;
-  &:hover { background: color-mix(in srgb, color-mix(in srgb, #fdfbf7d9 var(--day), #1c1c24c9) 80%, var(--ink)); }
+  &:hover { background: color-mix(in srgb, var(--fill) 80%, var(--ink)); }
 }
 /* The maker's hand (the notes' own font, Note.astro). */
 .journey .pencil {
@@ -797,8 +799,7 @@
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   .journey { --panel: color-mix(in srgb, #fffaf4 var(--day), #10141b); }
   .journey :is(.unit, .deck, .mini, nav) { backdrop-filter: none; }
-  .journey .btn.glassy { background: var(--panel); }
-  .journey .btn.glassy:hover { background: color-mix(in srgb, var(--panel) 90%, var(--ink)); }
+  .journey .btn.glassy { --fill: color-mix(in srgb, #ffffff var(--day), #3a3b42); }
 }
 @media (forced-colors: active) {
   .journey :is(.unit, .deck, .mini, nav) { border-color: CanvasText; background: Canvas; }

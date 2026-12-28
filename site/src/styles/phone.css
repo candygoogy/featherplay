@@ -78,7 +78,7 @@
 
 /* Nor does a finger hover: a touch screen leaves what was tapped lit until something else is. */
 @media (hover: none) {
-  :root[data-app] { --hover: transparent; --tonal-hover: var(--tonal); --solid-hover: var(--solid); --red-hover: var(--accent); }
+  :root[data-app] { --hover: transparent; --tonal-hover: var(--tonal); --solid-hover: var(--solid); --red-hover: var(--red); }
   .journey .transport button:not(.round):hover { background: none; }
   .journey .transport .round:hover { background: var(--ink); }
   .lc-line:hover:not(:active) { background: none; }
