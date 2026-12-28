@@ -33,7 +33,7 @@ pub enum FailKind {
     /// YouTube asked us to wait (HTTP 429). Trying other songs would
     /// only send it more requests.
     RateLimited,
-    /// The current stream's server kept answering with HTTP 5xx.
+    /// The stream server kept answering with HTTP 5xx or sent the wrong bytes.
     StreamServer,
     /// The audio cache can't be created or written to.
     Cache { full: bool },

@@ -17,7 +17,7 @@ For 0.11.1, see [Troubleshooting for that version](https://github.com/candygoogy
 ## Playback stopped working
 
 If the connection drops, featherplay retries the download. If it still can't reach
-YouTube or each reply cuts off after a few bytes, check your connection and
+YouTube or the download gets only a few bytes at a time, check your connection and
 press **Play**. The song and queue stay in place, even if you were seeking.
 
 If a stream fails while paused, you keep your place. Press **Play** to try
@@ -30,7 +30,8 @@ playback stops there until you press **Play**.
 
 If the proxy needs a login, check **Settings > Network > Proxy** and press **Play**.
 
-If YouTube can't send the song, featherplay asks for a fresh stream address once.
+If YouTube can't send the song or sends the wrong part after a seek,
+featherplay asks for a fresh stream address once.
 If that also fails, press **Play** to retry from the same spot or **Next** to skip it.
 
 If the disk is full, free some space. If featherplay can't write to the audio cache,

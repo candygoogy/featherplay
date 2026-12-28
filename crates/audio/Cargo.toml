@@ -47,6 +47,7 @@ log = { workspace = true }
 cpal = { version = "=0.18.2", default-features = false, features = ["pulseaudio"] }
 
 [dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
 # This thread's CPU time, the process's cycles and its commit charge, for the measurements
 # (`dsp/cost.rs`, `stream_tests.rs`).
 featherplay-platform = { path = "../platform", features = ["perf"] }

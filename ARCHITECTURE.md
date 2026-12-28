@@ -791,6 +791,11 @@ requests into a temp file in `{cache}/tmp`, readable while it downloads
 to about twice real time, and range chunks aren't. A start already fetched into memory
 (`crates/audio/src/head.rs`) is used without a request.
 
+On a partial reply, the first byte must match the request and the total size,
+if given, must agree with the stream. A full reply to a later request is usable
+if its size matches. The download discards the repeated start before it writes
+any bytes. A mismatched reply takes the same fresh-address path as a server error.
+
 A request the server refuses (HTTP 403) ends the download, and the download says so at once
 (`download::OnRefused`), before the decoder gets to the gap. The engine reports the URL and
 the byte the refused request started at. Byte 0 means an expired URL or an ad gate not over

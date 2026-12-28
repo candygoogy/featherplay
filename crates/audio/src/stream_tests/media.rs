@@ -338,6 +338,21 @@ fn repeated_truncated_ranges_cannot_buy_another_retry_with_one_byte() {
 }
 
 #[test]
+fn a_full_reply_after_a_stall_plays_only_the_missing_audio() {
+    let data = fixture("tone-10s-frag.m4a");
+    let half = data.len() as u64 / 2;
+    let server = serve(data, 1 << 20, Duration::ZERO);
+    server.log.whole.store(true, Ordering::SeqCst);
+    server.log.stall.store(1, Ordering::SeqCst);
+    server.log.stall_at.store(half, Ordering::SeqCst);
+    let (secs, error) = decode_with_short_timeout(server.url.clone(), Duration::from_secs(6))
+        .expect("a full reply after a stall hung");
+    assert_eq!(error, None);
+    assert!((secs - 10.0).abs() < 0.1, "{secs} s decoded");
+    assert!(server.log.starts.lock().unwrap().len() >= 2);
+}
+
+#[test]
 fn a_stream_that_stalls_once_resumes_where_it_stopped() {
     let data = fixture("tone-10s-frag.m4a");
     let half = data.len() as u64 / 2;

@@ -18,7 +18,7 @@ use reqwest::StatusCode;
 use tokio::runtime::Handle;
 use tokio::sync::oneshot;
 
-use crate::http::{get_range, total_from_content_range};
+use crate::http::{get_range, partial_range};
 
 /// How much of each stream is fetched ahead: the header and the first fragment (~10 s at
 /// 128 kbps) with room to spare.
@@ -284,7 +284,7 @@ async fn fetch(
         // A server that ignores Range would send the whole file.
         return Fetched::Missed(Miss::Other);
     }
-    let Some(len) = total_from_content_range(&r) else {
+    let Some(len) = partial_range(&r, 0).and_then(|range| range.total) else {
         return Fetched::Missed(Miss::Other);
     };
     let want = HEAD_BYTES.min(len) as usize;

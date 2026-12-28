@@ -76,7 +76,7 @@ pub(crate) async fn open(
 ) -> Result<(reqwest::Response, u64), Failure> {
     let first = first_range(client, url).await?;
     let len = match first.status() {
-        StatusCode::PARTIAL_CONTENT => total_from_content_range(&first),
+        StatusCode::PARTIAL_CONTENT => partial_range(&first, 0).ok_or_else(|| bad_range(0))?.total,
         _ => first.content_length(),
     }
     .or(fallback)
@@ -177,15 +177,73 @@ pub(crate) fn refused_at(error: &str) -> Option<u64> {
     rest[..digits].parse().ok()
 }
 
-/// The total length from `Content-Range: bytes 0-1048575/6953417`.
-pub(crate) fn total_from_content_range(r: &reqwest::Response) -> Option<u64> {
-    let v = r.headers().get(CONTENT_RANGE)?.to_str().ok()?;
-    v.rsplit('/').next()?.trim().parse().ok()
+/// A single byte range starting where requested. The end is exclusive.
+pub(crate) struct PartialRange {
+    pub end: u64,
+    pub total: Option<u64>,
+}
+
+pub(crate) fn partial_range(r: &reqwest::Response, start: u64) -> Option<PartialRange> {
+    let header = r.headers().get(CONTENT_RANGE)?.to_str().ok()?;
+    parse_range(header, start, r.content_length())
+}
+
+/// Never append a different piece of the file at the requested offset.
+/// A short body still goes through the normal interrupted-download retries.
+fn parse_range(header: &str, start: u64, size: Option<u64>) -> Option<PartialRange> {
+    let (unit, range) = header.split_once(' ')?;
+    let (bytes, total) = range.trim().split_once('/')?;
+    let (first, last) = bytes.split_once('-')?;
+    if !unit.eq_ignore_ascii_case("bytes") || first.parse::<u64>().ok()? != start {
+        return None;
+    }
+    let end = last.parse::<u64>().ok()?.checked_add(1)?;
+    let total = if total == "*" {
+        None
+    } else {
+        Some(total.parse::<u64>().ok()?)
+    };
+    if end <= start || size.is_some_and(|n| n > end - start) || total.is_some_and(|n| end > n) {
+        return None;
+    }
+    Some(PartialRange { end, total })
+}
+
+/// Where the next response must end at the latest, even with chunked transfer.
+/// A full reply to a later request must name the same file length.
+pub(crate) fn response_end(r: &reqwest::Response, start: u64, len: u64) -> Result<u64, Failure> {
+    match r.status() {
+        StatusCode::OK if r.content_length().map_or(start == 0, |n| n == len) => Ok(len),
+        StatusCode::PARTIAL_CONTENT => partial_range(r, start)
+            .filter(|range| range.end <= len && range.total.is_none_or(|n| n == len))
+            .map(|range| range.end)
+            .ok_or_else(|| bad_range(start)),
+        _ => Err(bad_range(start)),
+    }
+}
+
+pub(crate) fn bad_range(start: u64) -> Failure {
+    Failure {
+        kind: FailKind::StreamServer,
+        detail: format!("inconsistent stream response at byte {start}"),
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_partial_reply_must_match_the_position_and_fit_the_file() {
+        let range = parse_range("bytes 4-11/12", 4, Some(8)).unwrap();
+        assert_eq!((range.end, range.total), (12, Some(12)));
+        assert!(parse_range("bytes 0-7/12", 4, Some(8)).is_none());
+        assert!(parse_range("bytes 4-5/12", 4, Some(8)).is_none());
+        assert!(parse_range("bytes 4-12/12", 4, None).is_none());
+        assert!(parse_range("bytes 4-3/12", 4, None).is_none());
+        assert!(parse_range("bytes 4-18446744073709551615/*", 4, None).is_none());
+        assert!(parse_range("bytes 4-11/*", 4, None).is_some());
+    }
 
     /// A stream that can't be reached says so without its link.
     #[tokio::test]

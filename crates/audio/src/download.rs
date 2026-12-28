@@ -23,7 +23,9 @@ use tempfile::NamedTempFile;
 use tokio::runtime::Handle;
 use tokio::task::JoinHandle;
 
-use crate::http::{CHUNK, ErrorSlot, RETRY_DELAYS, get_range, refused_at};
+use crate::http::{
+    CHUNK, ErrorSlot, READ_TIMEOUT, RETRY_DELAYS, bad_range, get_range, refused_at, response_end,
+};
 
 /// Told the byte a request the server refused (HTTP 403) started at, as the download stops
 /// there: before a reader reaches the gap, which a voice not playing (preloaded, its ring
@@ -422,12 +424,23 @@ async fn run(
                 Err(e) => return fail(e),
             },
         };
-        if resp.status() == StatusCode::OK && start > 0 {
-            return fail(Failure::other("server ignored the Range header"));
-        }
+        // A claimed head is still on the response that started at byte zero.
+        let from = if handed_over { 0 } else { start };
+        let limit = match response_end(&resp, from, len) {
+            Ok(limit) => limit,
+            Err(e) => return fail(e),
+        };
+        // A proxy can ignore Range after we already have the head. Discard
+        // the repeated prefix without renewing the deadline for useful audio.
+        let whole = resp.status() == StatusCode::OK;
+        let mut discard = if whole { start } else { 0 };
+        // A byte every few seconds keeps the client's read timeout alive, but
+        // cannot play even the lowest quality. Give each 4 KiB its own deadline.
+        let mut goal = progress;
+        let mut deadline = tokio::time::Instant::now() + READ_TIMEOUT;
         loop {
             let piece = tokio::select! {
-                p = resp.chunk() => p,
+                p = tokio::time::timeout_at(deadline, resp.chunk()) => p,
                 // A read started waiting: flush buffered bytes if they satisfy it, or jump.
                 () = shared.wake.notified() => {
                     let (wants_buf, jump) = {
@@ -435,7 +448,7 @@ async fn run(
                         let buffered_end = cursor + buf.len() as u64;
                         let wants_buf = !buf.is_empty()
                             && st.wanted.is_some_and(|w| w >= cursor && w < buffered_end);
-                        let jump = !wants_buf && shared.should_jump(&st, buffered_end).is_some();
+                        let jump = !whole && !wants_buf && shared.should_jump(&st, buffered_end).is_some();
                         (wants_buf, jump)
                     };
                     if wants_buf {
@@ -454,20 +467,19 @@ async fn run(
                 }
             };
             match piece {
-                Ok(Some(b)) => {
-                    // Never past the end. A 200 for the first chunk is the whole file: it
-                    // runs on past `end`, and is written as it comes.
-                    let buffered_end = cursor + buf.len() as u64;
-                    let room = len.saturating_sub(buffered_end);
-                    let take = (b.len() as u64).min(room) as usize;
-                    if take == 0 {
-                        if buffered_end >= len {
-                            if let Err(e) = flush_buf(&shared, &file, &mut buf, &mut cursor).await {
-                                return write_failed(e);
-                            }
-                            break;
-                        }
+                Ok(Ok(Some(mut b))) => {
+                    if discard > 0 {
+                        let skip = discard.min(b.len() as u64);
+                        discard -= skip;
+                        b = b.slice(skip as usize..);
+                    }
+                    if b.is_empty() {
                         continue;
+                    }
+                    let buffered_end = cursor + buf.len() as u64;
+                    let take = b.len();
+                    if take as u64 > limit.saturating_sub(buffered_end) {
+                        return fail(bad_range(start));
                     }
                     let new_end = buffered_end + take as u64;
                     let reader_waiting = shared
@@ -478,30 +490,30 @@ async fn run(
                     let should_flush =
                         buf.len() + take >= WRITE_COALESCE || new_end >= len || reader_waiting;
                     if buf.is_empty() && should_flush {
-                        if let Err(e) =
-                            commit_bytes(&shared, &file, b.slice(..take), &mut cursor).await
-                        {
+                        if let Err(e) = commit_bytes(&shared, &file, b, &mut cursor).await {
                             return write_failed(e);
                         }
                     } else {
                         if buf.capacity() < WRITE_COALESCE {
                             buf.reserve(WRITE_COALESCE - buf.len());
                         }
-                        buf.extend_from_slice(&b[..take]);
+                        buf.extend_from_slice(&b);
                         if should_flush
                             && let Err(e) = flush_buf(&shared, &file, &mut buf, &mut cursor).await
                         {
                             return write_failed(e);
                         }
                     }
-                    if new_end >= progress {
+                    if new_end >= goal {
                         failures = 0;
+                        goal = new_end.saturating_add(RETRY_PROGRESS).min(len);
+                        deadline = tokio::time::Instant::now() + READ_TIMEOUT;
                     }
                     if cursor >= len {
                         break;
                     }
                 }
-                Ok(None) if handed_over || cursor + buf.len() as u64 >= progress => {
+                Ok(Ok(None)) if handed_over || cursor + buf.len() as u64 >= progress => {
                     if let Err(e) = flush_buf(&shared, &file, &mut buf, &mut cursor).await {
                         return write_failed(e);
                     }
@@ -515,7 +527,8 @@ async fn run(
                     // The body broke off: go on from the current position.
                     let Some(delay) = RETRY_DELAYS.get(failures) else {
                         return fail(Failure::network(match empty_or_error {
-                            Err(e) => {
+                            Err(_) => format!("stream too slow at byte {cursor}"),
+                            Ok(Err(e)) => {
                                 format!("stream read failed at byte {cursor}: {}", e.without_url())
                             }
                             _ if cursor > start => {
@@ -624,6 +637,40 @@ mod tests {
         assert_eq!(view.read_at((len - 8) as u64, &mut tail).unwrap(), 8);
         assert_eq!(tail[..8], data[len - 8..]);
         assert_eq!(view.read_at(len as u64, &mut tail).unwrap(), 0);
+    }
+
+    /// One byte cannot keep a whole range open when the client's per-read
+    /// timeout is never reached. Drive only the download's clock.
+    #[tokio::test(start_paused = true)]
+    async fn a_stream_must_deliver_more_than_the_first_byte_in_time() {
+        use std::time::Duration;
+
+        let url = serve_chunks(vec![0; 8192], 1, Some((1, Duration::from_secs(60))));
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        let tmp = tempfile::tempdir().unwrap();
+        let error = ErrorSlot::default();
+        let dl = Download::start(
+            &Handle::current(),
+            client,
+            url,
+            8192,
+            First::Head(Bytes::new()),
+            tmp.path(),
+            error.clone(),
+            None,
+        )
+        .unwrap();
+        // How many clock jumps the retries take depends on how busy the machine
+        // is, so count real time. The server pauses for longer than that.
+        let limit = std::time::Instant::now() + Duration::from_secs(10);
+        while !dl.task.is_finished() && std::time::Instant::now() < limit {
+            // Let the loopback server and file worker run between clock jumps.
+            std::thread::sleep(Duration::from_millis(1));
+            tokio::time::advance(Duration::from_millis(250)).await;
+        }
+        assert!(dl.task.is_finished(), "still waiting for the first range");
+        let failure = error.lock_or_recover().clone().expect("a reason");
+        assert_eq!(failure.kind, featherplay_core::failure::FailKind::Network);
     }
 
     /// A stream that breaks off again and again fails without its link in the message.
