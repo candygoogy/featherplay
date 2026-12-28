@@ -515,6 +515,7 @@ rest** again to continue with that visibility.
   In Settings > Playback, **Blocked artists** lists
   the artists you can unblock. Nothing is sent to YouTube. In a Listen together room a guest
   hears the host's songs anyway.
+  After you choose **Unblock**, focus returns to **Blocked artists** if any names remain.
 - **Play on** in the player bar lets you change outputs. With **Find speakers on the
   network** enabled in Settings > Sound, the list also includes compatible DLNA speakers
   and TVs. The music comes from this PC, with your sound settings. On Windows,
@@ -728,6 +729,8 @@ All off until you turn them on, except Match song volumes.
   to zoom in or out. On keyboards with plus above equals, use `Ctrl+Shift+=`.
   `Ctrl+Shift+0` returns to 100%. On Windows, you can also use `Ctrl+Shift+R`
   if Windows reserves `Ctrl+Shift+0` for switching input languages.
+  You can also press either **Zoom** button repeatedly. **Reset** returns to 100%
+  and leaves focus on the percentage.
   When the window gets narrower, the keyboard focus stays visible on album shelves,
   queue tabs and radio choices. On a shelf, the outline follows the cover to either edge.
   Changing zoom closes an open song menu or

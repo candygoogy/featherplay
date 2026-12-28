@@ -680,10 +680,15 @@ pub(super) fn zoom(f: &Form<'_>, e: &Entry) -> Row {
         }
     };
     let value = crate::ui::figures::label(&said, Type::Button, f.look.ink)
+        .key("pref-zoom-value")
         .role("status")
         .label(&said)
         .min_w(76.)
-        .align(Align::Center);
+        .align(Align::Center)
+        .focusable(true)
+        .tab_index(-1)
+        .keyboard_focus_only();
+    let value = crate::ui::tokens::ring(f.look, value, false);
     let goes = [
         Settings::ZOOMS.first().is_some_and(|&z| z < now),
         Settings::ZOOMS.last().is_some_and(|&z| z > now),
@@ -701,9 +706,10 @@ pub(super) fn zoom(f: &Form<'_>, e: &Entry) -> Row {
         let reset = f.word("pref-reset-Zoom", &f.tr("Reset"), |s: &mut State| {
             save(s, Change::Zoom(Settings::ZOOM));
         });
-        row.controls.push(reset);
+        row.controls.push(reset.focus_return("pref-zoom-value"));
     }
-    row.controls.push(steps);
+    // Keep both buttons mounted when Reset appears or goes away.
+    row.controls.push(steps.key("pref-zoom-steps"));
     row
 }
 

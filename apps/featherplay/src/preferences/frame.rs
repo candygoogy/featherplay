@@ -351,7 +351,8 @@ pub(super) fn show_fields(s: &mut State, tx: &mut Tx) {
     });
 }
 
-/// What has the focus in this list goes right above the player bar, if it is under it.
+/// Keep the focus between the pinned section title and the player. When
+/// the focused row is too tall for the space, show its beginning.
 pub(super) fn clear_of_bar(list: &'static str, tx: &mut Tx) {
     if !tx.focus_within(list) {
         return;
@@ -368,10 +369,22 @@ pub(super) fn clear_of_bar(list: &'static str, tx: &mut Tx) {
     tx.read_layout(at.clone(), move |s: &mut State, rect, tx| {
         tx.live_only();
         let end = s.wheel.bar_top.get() - 8.;
-        if let (Some(top), Some([_, y, _, h])) = (top.get(), rect)
-            && y + h > end
-        {
-            tx.scroll_key_to(at, (end - top - h).max(0.));
+        let (Some(top), Some([_, y, _, h])) = (top.get(), rect) else {
+            return;
+        };
+        // The scroll fade in ui::from_edge begins below the pinned title.
+        const FADE: f32 = 24.;
+        let inset = if at == PICKER {
+            0.
+        } else if beside(s) {
+            FADE
+        } else {
+            TITLE_HEIGHT + crate::ui::tokens::space::PAGE_GAP + FADE
+        };
+        if y < top + inset {
+            tx.scroll_key_to(at, inset);
+        } else if y + h > end {
+            tx.scroll_key_to(at, (end - top - h).max(inset));
         }
     });
 }

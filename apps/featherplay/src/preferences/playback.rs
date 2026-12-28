@@ -327,6 +327,7 @@ fn artist(s: &State, artist: ArtistRef) -> El {
         .child(
             parts::button::words(Inks::plain(look), look, Say::new(&key, &name), false)
                 .label(label)
+                .focus_return("pref-Blocked artists")
                 .on_press(move |s: &mut State| {
                     if s.filters.blocks(&artist) {
                         s.send(Action::BlockArtist(artist.clone(), false));

@@ -139,6 +139,43 @@ fn the_window_follows_a_colour_that_is_dragged_and_keeps_only_the_last() {
 }
 
 #[test]
+fn unblocking_an_artist_returns_to_the_list_button() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut rt = window(|s| {
+        s.filters.artists = ["One", "Two"]
+            .map(|name| ArtistRef {
+                id: None,
+                name: name.into(),
+            })
+            .to_vec();
+    });
+    let mut actions = rt.state.transport.capture_actions();
+    let (tab, entry) = table::find("Blocked artists").unwrap();
+    rt.update(|s, _| page::land(s, tab, entry));
+    settle(&mut rt);
+    press(&mut rt, Key::Enter);
+    press(&mut rt, Key::Tab);
+    press(&mut rt, Key::Enter);
+    let unblocked = std::iter::from_fn(|| actions.try_recv().ok()).find_map(|a| match a {
+        Action::BlockArtist(artist, false) => Some(artist),
+        _ => None,
+    });
+    let Some(artist) = unblocked else {
+        panic!("no request to unblock the first artist");
+    };
+    assert_eq!(artist.name, "Two");
+    let mut filters = rt.state.filters.clone();
+    assert!(filters.unblock(&artist));
+    rt.state
+        .post()
+        .send(move |s| s.event(UiEvent::Filters(filters)));
+    settle(&mut rt);
+    assert_eq!(rt.presented_focus_key(), Some("pref-Blocked artists"));
+    press(&mut rt, Key::Enter);
+    assert!(sent(&mut actions).is_empty());
+}
+
+#[test]
 fn a_value_that_is_typed_stays_until_it_is_saved_or_taken_back() {
     let _scope = HeadlessScopeGuard::enter();
     let mut rt = window(connected);

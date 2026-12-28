@@ -29,6 +29,69 @@ fn in_sight(rt: &Runtime<State>, key: &str) -> bool {
 }
 
 #[test]
+fn repeated_zoom_steps_stay_on_the_button_as_reset_comes_and_goes() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut rt = small(100, |s| s.preferences.tab = Tab::Look);
+    look_for(&mut rt, "Zoom");
+    for (key, values) in [
+        ("pref-Zoom-more", [110, 120]),
+        ("pref-Zoom-less", [110, 100]),
+    ] {
+        rt.update(move |_, tx| tx.focus(key, true));
+        settle(&mut rt);
+        for zoom in values {
+            press(&mut rt, Key::Enter);
+            assert_eq!(rt.state.settings.zoom, zoom);
+            assert_eq!(rt.presented_focus_key(), Some(key));
+            assert!(in_sight(&rt, key));
+        }
+    }
+    rt.update(|s, _| s.settings.zoom = 150);
+    settle(&mut rt);
+    rt.update(|_, tx| tx.focus("pref-reset-Zoom", true));
+    settle(&mut rt);
+    press(&mut rt, Key::Enter);
+    assert_eq!(rt.presented_focus_key(), Some("pref-zoom-value"));
+    press(&mut rt, Key::Enter);
+    assert_eq!(rt.state.settings.zoom, 100);
+    assert_eq!(rt.state.preferences.search.text, "Zoom");
+}
+
+#[test]
+fn zooming_out_near_the_heading_keeps_the_pressed_button_in_view() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut rt = small(100, |s| s.preferences.tab = Tab::Look);
+    let button = "pref-Zoom-less";
+    let visible = |rt: &Runtime<State>| {
+        let [_, y, _, h] = at(rt, frame::PICKER);
+        assert!(
+            at(rt, button)[1] >= y + h + 24.,
+            "button in the scroll fade"
+        );
+        assert!(in_sight(rt, button));
+    };
+    rt.update(|_, tx| {
+        tx.focus(button, true);
+        tx.scroll_key_to(button, 58.);
+    });
+    settle(&mut rt);
+    assert!(in_sight(&rt, button));
+    press(&mut rt, Key::Enter);
+    assert_eq!(rt.state.settings.zoom, 90);
+    visible(&rt);
+    press(
+        &mut rt,
+        KeyEvent {
+            key: Key::Command('-'),
+            mods: Mods::CMD | Mods::SHIFT,
+        },
+    );
+    assert_eq!(rt.state.settings.zoom, 80);
+    assert_eq!(rt.presented_focus_key(), Some(button));
+    visible(&rt);
+}
+
+#[test]
 fn losing_a_tray_setting_does_not_hand_enter_to_start_minimised() {
     let _scope = HeadlessScopeGuard::enter();
     for name in ["When I close the window", "Turn off the mini player"] {
