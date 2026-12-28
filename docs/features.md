@@ -185,6 +185,8 @@ If you installed 0.11.1, see the [guide for that version](https://github.com/can
    you leave this playlist, close featherplay or open **Create playlist**.
 4. Choose **Create playlist** to add the songs to your account in file order, up to
    5,000 songs. Choose at least one song to create a playlist from an import.
+   Suggested names use up to 150 characters and adjust paired angle brackets
+   to meet YouTube Music's naming rules.
    Check the result for missing songs. If featherplay can't read the new
    playlist yet, it checks again later. Unfinished imports stay at the top of Library
    for you to resume in the same account. Once the service confirms creation, the

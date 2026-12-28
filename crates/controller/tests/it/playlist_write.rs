@@ -385,7 +385,8 @@ fn a_name_that_the_service_refuses_is_known_before() {
     assert_eq!(bad_name(&long), Some(BadName::Long));
     assert_eq!(bad_name("a > b < c"), None);
     assert_eq!(bad_name("I <3 you > me"), Some(BadName::Brackets));
-    for name in [long.as_str(), "I <3 you > me", " <a> "] {
+    let both = format!("<é>{long}");
+    for name in [long.as_str(), "I <3 you > me", " <a> ", &both, "<>"] {
         let fits = fitting_name(name);
         assert!(bad_name(&fits).is_none() && !fits.is_empty(), "{fits}");
     }

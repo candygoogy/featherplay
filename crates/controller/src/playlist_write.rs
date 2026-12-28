@@ -313,8 +313,15 @@ pub fn bad_name(name: &str) -> Option<BadName> {
 
 /// The name of another list, made so that the service takes it.
 pub fn fitting_name(name: &str) -> String {
-    let brackets = bad_name(name) == Some(BadName::Brackets);
-    let kept = name.trim().chars().take(NAME);
-    let name: String = kept.filter(|c| !brackets || !"<>".contains(*c)).collect();
-    name.trim().to_owned()
+    // A long name can also contain a forbidden pair. Check what will be sent.
+    let kept: String = name.trim().chars().take(NAME).collect();
+    if bad_name(&kept) == Some(BadName::Brackets) {
+        let plain = kept.replace(['<', '>'], "");
+        if plain.trim().is_empty() {
+            // Keep a name made entirely of brackets recognizable.
+            return kept.trim_end().replace('<', "‹").replace('>', "›");
+        }
+        return plain.trim().to_owned();
+    }
+    kept.trim_end().to_owned()
 }
