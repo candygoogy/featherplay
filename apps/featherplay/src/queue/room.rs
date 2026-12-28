@@ -31,6 +31,7 @@ type At = [f32; 3];
 #[derive(Default)]
 pub(super) struct Making {
     on: bool,
+    tuning: bool,
     /// How far rows are from their place, and how far they will be, from the
     /// row `first` on. The others stay where they are. The end of the list is a
     /// row too.
@@ -107,6 +108,31 @@ fn one_edit(was: &[Option<usize>]) -> bool {
     !kept.is_empty() && kept.windows(2).filter(|w| w[0] > w[1]).count() <= 2
 }
 
+/// Retuning replaces the station's list. Only a recording still in its
+/// own slot stays visible throughout. Nothing travels across other titles.
+fn tuned_places(old: &[Track], new: &[Track]) -> Vec<Option<usize>> {
+    new.iter()
+        .enumerate()
+        .map(|(i, track)| old.get(i).filter(|t| t.id == track.id).map(|_| i))
+        .collect()
+}
+
+#[cfg(all(test, feature = "probe"))]
+#[test]
+fn a_tuned_page_keeps_only_the_recordings_in_the_same_places() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let s = crate::probe::start("still-recorded-queue", true).unwrap();
+    let songs = &s.player.as_ref().unwrap().upcoming;
+    let old = [songs[0].clone(), songs[0].clone(), songs[1].clone()];
+    let new = [
+        songs[1].clone(),
+        songs[0].clone(),
+        songs[0].clone(),
+        songs[1].clone(),
+    ];
+    assert_eq!(tuned_places(&old, &new), [None, Some(1), None, None]);
+}
+
 impl Making {
     fn way(&self, i: usize) -> [f32; 2] {
         let row = i.checked_sub(self.first).and_then(|i| self.ways.get(i));
@@ -177,15 +203,20 @@ impl Making {
             return;
         }
         let (old, new) = (&before_it.upcoming, &now.upcoming);
-        let was = before(old.ids(), new.ids());
         let tuned = !new.is_empty()
             && before_it.queue.station == now.queue.station
-            && before_it.queue.tuning.as_ref().map(|t| t.selected)
-                != now.queue.tuning.as_ref().map(|t| t.selected);
-        if !tuned && !one_edit(&was) {
-            self.rest();
-            return;
-        }
+            && matches!((&before_it.queue.tuning, &now.queue.tuning),
+                (Some(a), Some(b)) if a.selected != b.selected);
+        let was = if tuned {
+            tuned_places(old, new)
+        } else {
+            let was = before(old.ids(), new.ids());
+            if !one_edit(&was) {
+                self.rest();
+                return;
+            }
+            was
+        };
         let (a, b) = (heads(before_it), heads(now));
         let drawn: Vec<_> = (0..=old.len()).map(|i| top(&a, i) + self.off(i)).collect();
         let ends = was.iter().copied().chain([Some(old.len())]);
@@ -206,7 +237,9 @@ impl Making {
         let beside = |i: usize| row[i..].iter().flatten().next().copied().unwrap_or(last);
         let away = (0..old.len()).filter(|&i| row[i].is_none()).take(MOST);
         let leaves = |i: usize, y: f32, what| {
-            let next = beside(i);
+            // A whole station can change. Tying the first songs to the
+            // last slot would remove them as soon as that slot is offscreen.
+            let next = if tuned { i.min(last) } else { beside(i) };
             // It is drawn from the top of the slot, which the name is in.
             let name = if b.binary_search(&next).is_ok() {
                 PART
@@ -242,6 +275,7 @@ impl Making {
         self.rest();
         self.landing = landing;
         self.on = true;
+        self.tuning = tuned;
         self.ways = ways;
         self.fresh = (0..new.len()).filter(fresh).collect();
         self.named = b.iter().copied().filter(named).collect();
@@ -347,7 +381,13 @@ impl Making {
     pub(super) fn gone(&self, s: &State, i: usize) -> Option<El> {
         let mut rows = self.gone.iter().filter(|gone| gone.row == i).peekable();
         rows.peek()?;
-        let ink = self.followers.live(&self.now(), |at| 1. - at[2]);
+        // On a retune the two titles occupy the same line. Let the old
+        // title fall behind faster, crossing the new one at 38% opacity.
+        let tuning = self.tuning;
+        let ink = self.followers.live(&self.now(), move |at| {
+            let left = 1. - at[2];
+            if tuning { left * left } else { left }
+        });
         let rows = rows.map(|gone| {
             el().absolute(0., gone.y).w_full().child(match &gone.what {
                 What::Song(track) => ghost(s, track),
@@ -536,9 +576,15 @@ pub(super) fn poll(s: &mut State, tx: &mut Tx, visible: bool) {
     let tick: Tick = (&*tx).into();
     let travel = visible && !reduced;
     making.way.step(true, speed::MOVE, tick, travel);
-    let clear = making.way.value() >= CLEAR;
-    making.ink.step(clear, speed::MARK, tick, visible);
-    making.out.step(true, speed::TOUCH, tick, visible);
+    if making.tuning {
+        // The space for a replacement is already there.
+        making.ink.step(true, speed::MARK, tick, travel);
+        making.out = making.ink;
+    } else {
+        let clear = making.way.value() >= CLEAR;
+        making.ink.step(clear, speed::MARK, tick, visible);
+        making.out.step(true, speed::TOUCH, tick, visible);
+    }
     let new = making.adding_earlier || !making.fresh.is_empty() || !making.named.is_empty();
     let inking = new && making.ink.value() < 1.;
     let going = !making.gone.is_empty() && making.out.moving();

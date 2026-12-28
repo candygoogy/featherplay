@@ -201,14 +201,22 @@ fn choices(s: &State, width: f32) -> Option<(El, f32)> {
         .w_full()
         .child(line);
     if let Some(choice) = q.tuning_failed {
-        height += TAB;
+        height += TAB + 4.;
         let retry = button::words(
             Inks::lit(&look),
             &look,
             Say::new("tune-retry", &s.tr("Try again")),
             false,
         )
-        .on_press(move |s: &mut State| retry(s, station, choice));
+        .focus_ring(2., 4., look.ink)
+        .on_press(move |s: &mut State, tx: &mut Tx| {
+            if tx.focus_visible() {
+                let key = format!("tune-{choice}");
+                tx.scroll_into_view_in(STRIP, key.clone());
+                tx.focus_when_shown_in(STRIP, key, true);
+            }
+            retry(s, station, choice);
+        });
         let words = s.tr("Couldn't tune the radio");
         let text = say(&words, Type::SecondLine, look.ink2)
             .grow(1.)
@@ -216,9 +224,10 @@ fn choices(s: &State, width: f32) -> Option<(El, f32)> {
             .wrap()
             .max_lines(2)
             .help_when_truncated(&words);
-        body = body.child(motion::answers(
+        body = body.child(motion::pane(
             row()
                 .key("tune-problem")
+                .mt(4.)
                 .w_full()
                 // Use four points of the lower gap for a second line.
                 .h(TAB + 4.)
@@ -297,7 +306,9 @@ fn the_tuning_error_and_retry_both_fit_at_full_zoom() {
     crate::i18n::Language::new(&s.settings);
     s.player.as_mut().unwrap().queue.tuning_failed = Some(2);
     let error = s.tr("Couldn't tune the radio");
-    let rt = crate::probe::reduced(s, (480., 600.));
+    let mut rt = crate::shell::app(s).headless_runtime((480., 600.), rune::Env::new(true, 1.));
+    rt.frame(0.);
+    rt.step_headless(0.5);
     let msg = rt
         .elements()
         .into_iter()
@@ -306,6 +317,12 @@ fn the_tuning_error_and_retry_both_fit_at_full_zoom() {
     let retry = rt.presented("tune-retry").unwrap().0;
     assert!(!msg.text_cut && msg.rect[0] + msg.rect[2] <= retry[0]);
     assert!(rt.find("tune-retry").is_some());
+    rt.update(|s, _| s.player.as_mut().unwrap().queue.tuning_failed = None);
+    rt.frame(1. / 120.);
+    assert!(rt.find("tune-retry").is_none());
+    assert!(!rt.accessibility_tree().nodes.iter().any(|(_, node)| {
+        node.author_id() == Some("tune-retry") || node.label() == Some(&error)
+    }));
 }
 
 #[cfg(all(test, feature = "probe"))]
@@ -381,6 +398,18 @@ fn radio_choices_scroll_and_the_keyboard_asks_for_the_focused_choice() {
         rt.update(|s, _| s.player.as_mut().unwrap().queue.tuning_failed = Some(1));
         rt.frame(0.);
         assert!(rt.find("tune-retry").is_some());
+        rt.update(|_, tx| tx.focus("tune-retry", true));
+        rt.frame(0.);
+        assert_eq!(rt.presented_focus_key(), Some("tune-retry"));
+        crate::probe::press(&mut rt, Key::Enter);
+        rt.update(|s, _| s.player.as_mut().unwrap().queue.tuning_failed = None);
+        for _ in 0..60 {
+            rt.frame(1. / 60.);
+        }
+        assert_eq!(rt.presented_focus_key(), Some("tune-1"));
+        let [left, _, width, _] = rt.presented(STRIP).unwrap().0;
+        let [x, _, w, _] = rt.presented("tune-1").unwrap().0;
+        assert!(x >= left && x + w <= left + width);
         rt.update(|s, _| s.player.as_mut().unwrap().queue.tuning = None);
         rt.frame(0.);
         assert!(rt.find(STRIP).is_none());
