@@ -197,8 +197,9 @@ fn row(item: &Value, index: &Entities<'_>, video: &str, parent: Option<&str>) ->
         channel: channel.map(str::to_owned),
         avatar: author["avatarThumbnailUrl"]
             .as_str()
-            .filter(|s| s.len() <= 2048)
-            .map(str::to_owned),
+            .and_then(crate::comments::web)
+            .filter(|u| u.scheme() == "https")
+            .map(String::from),
         when: short(&p["publishedTime"]),
         creator: author["isCreator"] == true,
         verified: author["isVerified"] == true,
@@ -366,7 +367,7 @@ pub(crate) fn page(data: &Value, video: &str, parent: Option<&str>) -> Result<Pa
         }
     }
     if r.page.rows.is_empty()
-        && (r.skipped || !(r.header || empty_replies && r.page.more.is_none()))
+        && (r.skipped || r.page.more.is_some() || !(r.header || empty_replies))
     {
         return Err(Failure::Invalid);
     }

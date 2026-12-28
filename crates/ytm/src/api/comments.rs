@@ -145,6 +145,14 @@ impl YtMusic {
             .discussion_read(&http, "next", json!({"continuation":cursor.0}), false)
             .await?;
         let mut page = page(&data, video, parent)?;
+        if page.more.as_ref() == Some(&cursor) {
+            page.more = None;
+        }
+        for row in &mut page.rows {
+            if row.more.as_ref() == Some(&cursor) {
+                row.more = None;
+            }
+        }
         // A single edit dialog can include the entire emoji picker. Free the
         // response tree before waiting on either channel menu.
         drop(data);
@@ -201,8 +209,9 @@ fn discussion_builder() -> reqwest::ClientBuilder {
 fn cooldown(res: &reqwest::Response) -> u64 {
     res.headers()
         .get("Retry-After")
-        .and_then(|v| v.to_str().ok()?.parse().ok())
+        .and_then(|v| v.to_str().ok()?.parse::<u64>().ok())
         .unwrap_or(60)
+        .clamp(1, 3600)
 }
 
 use crate::comments::{Action, Actor, Comment, Origin, Outcome, Submission};
@@ -803,5 +812,38 @@ mod tests {
         data["frameworkUpdates"]["entityBatchUpdate"]["mutations"][0]["payload"]["commentEntityPayload"]
             ["author"]["isCurrentUser"] = json!(false);
         assert_eq!(forms::outcome(&data, &send), Outcome::Unknown);
+    }
+
+    #[tokio::test]
+    async fn retry_after_header_is_bounded_to_a_safe_range() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            for header in ["0", "1800", "999999999999"] {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut buf = [0; 1024];
+                let _ = stream.read(&mut buf);
+                let reply = format!(
+                    "HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\nRetry-After: {header}\r\nContent-Length: 0\r\n\r\n"
+                );
+                stream.write_all(reply.as_bytes()).unwrap();
+            }
+        });
+        let http = discussion_builder()
+            .no_proxy()
+            .timeout(Duration::from_secs(1))
+            .build()
+            .unwrap();
+        let ask = || {
+            http.post(format!("http://{addr}/wait"))
+                .json(&payload(&send()).1)
+        };
+        let zero = deliver(ask(), &send(), || true, &mut None).await;
+        let half_hour = deliver(ask(), &send(), || true, &mut None).await;
+        let huge = deliver(ask(), &send(), || true, &mut None).await;
+        server.join().unwrap();
+        assert_eq!(zero, Outcome::Wait(1));
+        assert_eq!(half_hour, Outcome::Wait(1800));
+        assert_eq!(huge, Outcome::Wait(3600));
     }
 }

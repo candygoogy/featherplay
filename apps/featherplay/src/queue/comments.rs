@@ -106,6 +106,10 @@ impl Thread {
         } else if at.as_ref().is_some_and(|cursor| self.used.contains(cursor)) {
             return Err(Failure::Invalid);
         }
+        // A deleted last reply can leave a stale count on its parent. A real
+        // empty end is different from a loop or a page of duplicates.
+        let empty_end =
+            matches!(read, Read::Replies(_)) && page.rows.is_empty() && page.more.is_none();
         let fresh = |c: &Cursor| !self.used.contains(c) && Some(c) != at.as_ref();
         page.more = page.more.filter(fresh);
         for r in &mut page.rows {
@@ -140,7 +144,7 @@ impl Thread {
                 return Err(Failure::Unverified);
             }
             page.rows.retain(|r| !old.rows.iter().any(|o| o.id == r.id));
-            if page.rows.is_empty() {
+            if page.rows.is_empty() && !empty_end {
                 return Err(Failure::Invalid);
             }
             let full = old.rows.len() + page.rows.len() > 500
@@ -152,6 +156,7 @@ impl Thread {
                     .sum::<usize>()
                     > 4 * 1024 * 1024;
             if let Read::Replies(id) = read {
+                let children = !empty_end || old.rows.iter().any(|r| r.parent.as_ref() == Some(id));
                 let parent = old
                     .rows
                     .iter_mut()
@@ -161,7 +166,12 @@ impl Thread {
                     return Err(Failure::Unavailable);
                 }
                 parent.more = page.more.take();
-                self.expanded.insert(id.clone());
+                if children {
+                    self.expanded.insert(id.clone());
+                } else {
+                    parent.replies.clear();
+                    self.expanded.remove(id);
+                }
             } else if !full {
                 old.more = page.more.take();
             }

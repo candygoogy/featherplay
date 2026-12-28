@@ -86,7 +86,7 @@ fn timestamp(w: &Value, label: &str, id: &TrackId, length: Option<Duration>) -> 
 
 fn link(v: &Value) -> Option<String> {
     let raw = v.pointer("/urlEndpoint/url")?.as_str()?;
-    let url = crate::comments::web(raw)?;
+    let url = crate::comments::unwrap_web(raw)?;
     (url.scheme() == "https").then(|| url.into())
 }
 
@@ -252,6 +252,51 @@ mod tests {
         ]});
         let nl = notes(Some(&desc_links), &id, None);
         assert_eq!(nl.links, ["https://example.org/ok"]);
+    }
+
+    #[test]
+    fn episode_notes_unwrap_youtube_redirects_and_reject_bad_targets() {
+        let id = TrackId("episode".into());
+        let url = |u: &str| json!({"text":"Link","navigationEndpoint":{"urlEndpoint":{"url":u}}});
+        let description = json!({"runs":[
+            url("https://www.youtube.com/redirect?event=video_description&redir_token=track&q=https%3A%2F%2Fexample.org%2Fshow%2Fnotes"),
+            url("https://youtube.com/redirect?q=https%3A%2F%2Fexample.org%2Fbare"),
+            url("https://m.youtube.com/redirect?q=https%3A%2F%2Fexample.org%2Fmobile"),
+            url("https://www.youtube.com/redirect?q=https%3A%2F%2Fexample.org%2Fa&q=https%3A%2F%2Fevil.org%2Fb"),
+            url("https://www.youtube.com/redirect?q=https%3A%2F%2Flocalhost%2Fadmin"),
+            url("https://www.youtube.com/redirect?q=http%3A%2F%2Fexample.org%2Finsecure"),
+            url("https://www.youtube.com/redirect?q=https%3A%2F%2Fwww.youtube.com%2Fredirect%3Fq%3Dhttps%253A%252F%252Fexample.org%252Fnested"),
+            url("https://www.youtube.com/redirect?event=video_description&redir_token=missing_q")
+        ]});
+        let n = notes(Some(&description), &id, None);
+        assert_eq!(
+            n.links,
+            [
+                "https://example.org/show/notes",
+                "https://example.org/bare",
+                "https://example.org/mobile",
+            ]
+        );
+    }
+
+    #[test]
+    fn episode_notes_keep_handle_urls_with_at_in_path() {
+        let id = TrackId("episode".into());
+        let url = |u: &str| json!({"text":"Link","navigationEndpoint":{"urlEndpoint":{"url":u}}});
+        let description = json!({"runs":[
+            url("https://www.youtube.com/@show"),
+            url("https://www.tiktok.com/@show"),
+            url("https://user@example.org/"),
+            url("https://@example.org/")
+        ]});
+        let n = notes(Some(&description), &id, None);
+        assert_eq!(
+            n.links,
+            [
+                "https://www.youtube.com/@show",
+                "https://www.tiktok.com/@show",
+            ]
+        );
     }
 
     proptest! {

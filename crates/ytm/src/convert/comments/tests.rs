@@ -231,3 +231,191 @@ fn command_runs_reject_mismatched_link_targets_and_spoofed_timestamps() {
     let (_, links) = body::read(&matching_url, VIDEO).unwrap();
     assert_eq!(links.len(), 1);
 }
+
+#[test]
+fn youtube_redirect_links_unwrap_and_match_full_or_shortened_labels() {
+    let redir = |q: &str| {
+        format!("https://www.youtube.com/redirect?event=comments&redir_token=tok123&q={q}")
+    };
+    let run = |text: &str, url: String| {
+        json!({
+            "content": text,
+            "commandRuns": [{
+                "startIndex": 0,
+                "length": text.encode_utf16().count(),
+                "onTap": {"innertubeCommand": {"urlEndpoint": {"url": url}}}
+            }]
+        })
+    };
+
+    // Full address through YouTube redirect unwraps to the real destination.
+    let (_, links) = body::read(
+        &run(
+            "https://example.com/notes/page",
+            redir("https%3A%2F%2Fexample.com%2Fnotes%2Fpage"),
+        ),
+        VIDEO,
+    )
+    .unwrap();
+    assert_eq!(links.len(), 1);
+    assert!(
+        matches!(&links[0].to, crate::comments::Destination::Web(u) if u.as_str() == "https://example.com/notes/page")
+    );
+
+    // Shortened address ("..." and "…") links to the full unwrapped target.
+    for shown in [
+        "https://example.com/very/long...",
+        "example.com/very/long\u{2026}",
+    ] {
+        let (_, links) = body::read(
+            &run(
+                shown,
+                redir("https%3A%2F%2Fexample.com%2Fvery%2Flong%2Ffull%2Fpath"),
+            ),
+            VIDEO,
+        )
+        .unwrap();
+        assert_eq!(links.len(), 1, "{shown}");
+        assert!(
+            matches!(&links[0].to, crate::comments::Destination::Web(u) if u.as_str() == "https://example.com/very/long/full/path"),
+            "{shown}"
+        );
+    }
+
+    // Wrong label (different host or different path prefix), duplicate/missing q,
+    // localhost target, and nested redirect must produce no link.
+    for (shown, url) in [
+        (
+            "https://trusted.example/page",
+            redir("https%3A%2F%2Fevil.example%2Fphish"),
+        ),
+        (
+            "https://trusted.example/very/long...",
+            redir("https%3A%2F%2Fevil.example%2Fvery%2Flong%2Fphish"),
+        ),
+        (
+            "https://example.com/very/long...",
+            redir("https%3A%2F%2Fexample.com%2Fother%2Fpath"),
+        ),
+        (
+            "https://example.com/page",
+            "https://www.youtube.com/redirect?event=comments&q=https%3A%2F%2Fexample.com%2Fpage&q=https%3A%2F%2Fevil.example%2Fb".into(),
+        ),
+        (
+            "https://example.com/page...",
+            "https://www.youtube.com/redirect?event=comments&q=https%3A%2F%2Fexample.com%2Fpage%2Fa&q=https%3A%2F%2Fevil.example%2Fb".into(),
+        ),
+        (
+            "https://example.com/missing",
+            "https://www.youtube.com/redirect?event=comments&redir_token=tok123".into(),
+        ),
+        (
+            "https://localhost/admin",
+            redir("https%3A%2F%2Flocalhost%2Fadmin"),
+        ),
+        (
+            "https://example.com/nested...",
+            redir("https%3A%2F%2Fwww.youtube.com%2Fredirect%3Fq%3Dhttps%253A%252F%252Fexample.com%252Fnested%252Fend"),
+        ),
+    ] {
+        let (_, links) = body::read(&run(shown, url), VIDEO).unwrap();
+        assert!(links.is_empty(), "should reject {shown}");
+    }
+
+    // Plain-text scan must not link a word ending in "..." or "…".
+    let (_, links) = body::read(
+        &json!({"content": "https://example.com/cut... and https://example.com/cut\u{2026}"}),
+        VIDEO,
+    )
+    .unwrap();
+    assert!(links.is_empty(), "plain-text shortened URL must not link");
+}
+
+#[test]
+fn empty_header_page_with_cursor_is_rejected() {
+    let d = json!({
+        "onResponseReceivedEndpoints": [{
+            "reloadContinuationItemsCommand": {
+                "targetId": "comments-section",
+                "continuationItems": [
+                    {"commentsHeaderRenderer": {"countText": {"simpleText": "0 comments"}}},
+                    {"continuationItemRenderer": {"continuationEndpoint": {"continuationCommand": {"token": "endless"}}}}
+                ]
+            }
+        }]
+    });
+    assert!(page(&d, VIDEO, None).is_err());
+}
+
+#[test]
+fn comment_author_spoofing_mention_and_non_https_avatar_are_sanitized() {
+    let mut d = data();
+    let entity = &mut d["frameworkUpdates"]["entityBatchUpdate"]["mutations"][0]["payload"]["commentEntityPayload"];
+    entity["author"]["displayName"] = json!("@mira\u{200b}\u{feff}\u{00ad}\u{202e}");
+    entity["author"]["avatarThumbnailUrl"] = json!("javascript:alert(1)");
+    d["onResponseReceivedEndpoints"][0]["reloadContinuationItemsCommand"]["continuationItems"][0]
+        ["commentThreadRenderer"]["commentViewModel"]["commentViewModel"]["toolbarSurfaceKey"] =
+        json!("tb");
+    d["frameworkUpdates"]["entityBatchUpdate"]["mutations"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({
+            "payload": {
+                "engagementToolbarSurfaceEntityPayload": {
+                    "key": "tb",
+                    "replyCommand": {
+                        "innertubeCommand": {
+                            "createCommentReplyDialogEndpoint": {
+                                "dialog": {
+                                    "commentReplyDialogRenderer": {
+                                        "editableText": {"simpleText": format!("@mira\n\u{202e}{}", "x".repeat(500))},
+                                        "replyButton": {
+                                            "buttonRenderer": {
+                                                "serviceEndpoint": {
+                                                    "createCommentReplyEndpoint": {"createReplyParams": "r"}
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }));
+    let rows = page(&d, VIDEO, None).unwrap().rows;
+    assert_eq!(rows[0].author, "@mira");
+    assert_eq!(rows[0].avatar, None);
+    let mention = rows[0].forms.mention();
+    assert!(
+        mention.chars().count() <= 128,
+        "mention too long: {}",
+        mention.len()
+    );
+    assert!(!mention.contains('\n') && !mention.contains('\u{202e}'));
+}
+
+#[test]
+fn tracklist_comment_keeps_more_than_64_timestamps() {
+    let build = |count: usize| {
+        let mut content = String::new();
+        let mut runs = Vec::with_capacity(count);
+        for i in 0..count {
+            let label = format!("{}:{:02}", i / 60, i % 60);
+            let start = content.encode_utf16().count();
+            content.push_str(&label);
+            runs.push(json!({
+                "startIndex": start,
+                "length": label.encode_utf16().count(),
+                "onTap": {"innertubeCommand": {"watchEndpoint": {"videoId": VIDEO, "startTimeSeconds": i}}}
+            }));
+            content.push_str(" track\n");
+        }
+        json!({"content": content, "commandRuns": runs})
+    };
+    let (_, links) = body::read(&build(111), VIDEO).unwrap();
+    assert_eq!(links.len(), 111);
+    let (_, capped) = body::read(&build(300), VIDEO).unwrap();
+    assert_eq!(capped.len(), 256);
+}

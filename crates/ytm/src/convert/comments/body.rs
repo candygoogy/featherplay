@@ -1,5 +1,7 @@
-use crate::comments::{Destination, Link, is_bidi, video_id, web};
+use crate::comments::{Destination, Link, is_bidi, unwrap_web, video_id, web};
 use serde_json::Value;
+
+const MAX_LINKS: usize = 256;
 
 pub(super) fn clean(raw: &str, limit: usize, single: bool) -> String {
     raw.replace("\r\n", "\n")
@@ -8,6 +10,11 @@ pub(super) fn clean(raw: &str, limit: usize, single: bool) -> String {
             '\n' | '\r' | '\u{2028}' | '\u{2029}' => Some(if single { ' ' } else { '\n' }),
             '\t' => Some(' '),
             c if is_bidi(c) || c.is_control() => None,
+            '\u{00ad}' | '\u{034f}' | '\u{200b}' | '\u{2060}'..='\u{2065}' | '\u{feff}'
+                if single =>
+            {
+                None
+            }
             c => Some(c),
         })
         .take(limit)
@@ -49,7 +56,7 @@ fn destination(command: &Value, video: &str) -> Option<(Destination, bool)> {
         return web(&format!("https://www.youtube.com/watch?v={id}"))
             .map(|u| (Destination::Web(u), true));
     }
-    web(command.pointer("/urlEndpoint/url")?.as_str()?).map(|u| (Destination::Web(u), false))
+    unwrap_web(command.pointer("/urlEndpoint/url")?.as_str()?).map(|u| (Destination::Web(u), false))
 }
 
 fn canonical_host(host: &str) -> &str {
@@ -64,28 +71,44 @@ fn youtube_host(host: &str) -> bool {
         || host.to_ascii_lowercase().ends_with(".youtube.com")
 }
 
-fn shown_host(shown: &str) -> Option<String> {
-    let trimmed = shown.trim_matches(|c: char| c.is_whitespace() || ".,!?()[]…".contains(c));
-    if trimmed.is_empty() || trimmed.chars().any(char::is_whitespace) {
+fn split_label(shown: &str) -> (&str, bool) {
+    let s = shown.trim_matches(|c: char| c.is_whitespace() || ",!?()[]".contains(c));
+    if let Some(prefix) = s.strip_suffix("...") {
+        (prefix, true)
+    } else if let Some(prefix) = s.strip_suffix('…') {
+        (prefix, true)
+    } else {
+        (s.trim_end_matches('.'), false)
+    }
+}
+
+fn parse_label(label: &str) -> Option<(Option<&str>, reqwest::Url, &str)> {
+    if label.is_empty() || label.chars().any(char::is_whitespace) {
         return None;
     }
-    if trimmed.starts_with("https://") || trimmed.starts_with("http://") {
-        return reqwest::Url::parse(trimmed)
-            .ok()?
-            .domain()
-            .map(str::to_owned);
-    }
-    if trimmed.contains("://") {
-        return None;
-    }
-    let host_part = trimmed.split('/').next().unwrap_or_default();
-    if !host_part.contains('.') {
-        return None;
-    }
-    reqwest::Url::parse(&format!("https://{trimmed}"))
-        .ok()?
-        .domain()
-        .map(str::to_owned)
+    let (scheme, rest) = if let Some(rest) = label.strip_prefix("https://") {
+        (Some("https"), rest)
+    } else if let Some(rest) = label.strip_prefix("http://") {
+        (Some("http"), rest)
+    } else {
+        if label.contains("://") {
+            return None;
+        }
+        let host_part = label.split(['/', '?', '#']).next().unwrap_or_default();
+        if !host_part.contains('.') {
+            return None;
+        }
+        (None, label)
+    };
+    let url = reqwest::Url::parse(&format!("{}://{rest}", scheme.unwrap_or("https"))).ok()?;
+    let _ = url.domain()?;
+    let tail = rest.find(['/', '?', '#']).map_or("", |i| &rest[i..]);
+    Some((scheme, url, tail))
+}
+
+fn url_tail(url: &reqwest::Url) -> &str {
+    let rest = url.as_str().split_once("://").map_or("", |(_, r)| r);
+    rest.find(['/', '?', '#']).map_or("", |i| &rest[i..])
 }
 
 fn command_matches_label(shown: &str, to: &Destination, from_watch: bool) -> bool {
@@ -97,12 +120,29 @@ fn command_matches_label(shown: &str, to: &Destination, from_watch: bool) -> boo
             let Some(target_host) = target.domain() else {
                 return false;
             };
-            match shown_host(shown) {
-                Some(label_host) => {
-                    canonical_host(&label_host).eq_ignore_ascii_case(canonical_host(target_host))
-                        || (youtube_host(&label_host) && youtube_host(target_host))
-                }
-                None => from_watch,
+            let (label, shortened) = split_label(shown);
+            let Some((scheme, label_url, label_tail)) = parse_label(label) else {
+                return from_watch;
+            };
+            let Some(label_host) = label_url.domain() else {
+                return false;
+            };
+            if scheme.is_some_and(|s| s != target.scheme()) {
+                return false;
+            }
+            let host_ok = canonical_host(label_host)
+                .eq_ignore_ascii_case(canonical_host(target_host))
+                || (youtube_host(label_host) && youtube_host(target_host));
+            if !host_ok {
+                return false;
+            }
+            if shortened {
+                label_url.port() == target.port()
+                    && (url_tail(target).starts_with(label_tail)
+                        || (!label_tail.contains("..")
+                            && url_tail(target).starts_with(url_tail(&label_url))))
+            } else {
+                true
             }
         }
     }
@@ -127,7 +167,7 @@ pub(super) fn read(content: &Value, video: &str) -> Option<(String, Vec<Link>)> 
             }
             offsets.push(Some(i + c.len_utf8()));
         }
-        for r in runs.iter().take(64) {
+        for r in runs.iter().take(MAX_LINKS) {
             let Some(from) = r["startIndex"]
                 .as_u64()
                 .and_then(|n| usize::try_from(n).ok())
@@ -145,23 +185,30 @@ pub(super) fn read(content: &Value, video: &str) -> Option<(String, Vec<Link>)> 
                 continue;
             };
             if a < b {
-                ranges.push((a, b, destination(&r["onTap"]["innertubeCommand"], video)))
+                let cmd = &r["onTap"]["innertubeCommand"];
+                let is_link_cmd =
+                    cmd.get("watchEndpoint").is_some() || cmd.get("urlEndpoint").is_some();
+                ranges.push((a, b, is_link_cmd, destination(cmd, video)))
             }
         }
         ranges.sort_by_key(|r| r.0);
     }
     let mut last = 0;
-    for (i, (a, b, to)) in ranges.iter().enumerate() {
+    let mut claimed = Vec::new();
+    for (i, (a, b, is_link_cmd, to)) in ranges.iter().enumerate() {
         if ranges
             .iter()
             .enumerate()
-            .any(|(j, (x, y, _))| j != i && a < y && b > x)
+            .any(|(j, (x, y, _, _))| j != i && a < y && b > x)
         {
             continue;
         }
         text.push_str(&clean(&raw[last..*a], 10000, false));
         let start = text.len();
         text.push_str(&clean(&raw[*a..*b], 10000, false));
+        if *is_link_cmd && text.len() > start {
+            claimed.push(start..text.len());
+        }
         if let Some((to, from_watch)) = to
             && text.len() > start
             && command_matches_label(&text[start..], to, *from_watch)
@@ -177,20 +224,26 @@ pub(super) fn read(content: &Value, video: &str) -> Option<(String, Vec<Link>)> 
     // Don't infer a time inside a URL, a damaged run or a different video's link.
     let mut offset = 0;
     for part in text.split_inclusive(char::is_whitespace) {
-        if links.len() >= 64 {
+        if links.len() >= MAX_LINKS {
             break;
         }
+        let word = part.trim_matches(|c: char| c.is_whitespace() || ",!?()[]".contains(c));
+        let shortened = word.ends_with("...") || word.ends_with('…');
         let token = part.trim_matches(|c: char| c.is_whitespace() || ".,!?()[]".contains(c));
         let start = offset + part.find(token).unwrap_or_default();
         offset += part.len();
+        if shortened {
+            continue;
+        }
         let range = start..start + token.len();
-        if links
+        if claimed
             .iter()
-            .any(|l| l.range.start < range.end && range.start < l.range.end)
+            .chain(links.iter().map(|l| &l.range))
+            .any(|r| r.start < range.end && range.start < r.end)
         {
             continue;
         }
-        let to = if let Some(url) = web(token) {
+        let to = if let Some(url) = unwrap_web(token) {
             Destination::Web(url)
         } else if runs.is_none_or(Vec::is_empty)
             && let Some(n) = seconds(token)

@@ -98,12 +98,18 @@ pub(crate) fn is_bidi(c: char) -> bool {
 
 pub fn web(raw: &str) -> Option<reqwest::Url> {
     if raw.len() > 2048
-        || raw.contains(['\\', '@'])
+        || raw.contains('\\')
         || raw
             .chars()
             .any(|c| c.is_control() || c.is_whitespace() || is_bidi(c))
-        || !raw.starts_with("https://") && !raw.starts_with("http://")
     {
+        return None;
+    }
+    let after_scheme = raw
+        .strip_prefix("https://")
+        .or_else(|| raw.strip_prefix("http://"))?;
+    let authority = after_scheme.split(['/', '?', '#']).next().unwrap_or("");
+    if authority.contains('@') {
         return None;
     }
     let url = reqwest::Url::parse(raw).ok()?;
@@ -116,6 +122,35 @@ pub fn web(raw: &str) -> Option<reqwest::Url> {
         && url.username().is_empty()
         && url.password().is_none())
     .then_some(url)
+}
+
+fn is_youtube_redirect(url: &reqwest::Url) -> bool {
+    let Some(host) = url.domain() else {
+        return false;
+    };
+    let host = host.trim_end_matches('.');
+    url.path() == "/redirect"
+        && (host.eq_ignore_ascii_case("youtube.com")
+            || host.eq_ignore_ascii_case("www.youtube.com")
+            || host.eq_ignore_ascii_case("m.youtube.com"))
+}
+
+/// Parses an outside web URL, unwrapping a single YouTube `/redirect` wrapper
+/// (`q=<encoded target>`) without allowing nested redirects.
+pub(crate) fn unwrap_web(raw: &str) -> Option<reqwest::Url> {
+    let url = web(raw)?;
+    if !is_youtube_redirect(&url) {
+        return Some(url);
+    }
+    let mut qs = url
+        .query_pairs()
+        .filter_map(|(k, v)| (k == "q").then_some(v));
+    let target = qs.next()?;
+    if qs.next().is_some() {
+        return None;
+    }
+    let unwrapped = web(&target)?;
+    (!is_youtube_redirect(&unwrapped)).then_some(unwrapped)
 }
 
 impl Comment {
@@ -384,6 +419,33 @@ mod tests {
             assert!(web(bad).is_none(), "should reject {bad:?}");
         }
         assert!(web("https://example.com/path?a=1").is_some());
+    }
+
+    #[test]
+    fn web_allows_at_sign_in_path_but_rejects_userinfo() {
+        for good in [
+            "https://www.youtube.com/@channel",
+            "https://www.tiktok.com/@creator/video/1",
+            "https://example.org/contact?ref=a@b",
+        ] {
+            assert!(web(good).is_some(), "should accept {good:?}");
+        }
+        assert_eq!(
+            unwrap_web(
+                "https://www.youtube.com/redirect?q=https%3A%2F%2Fwww.tiktok.com%2F%40creator"
+            )
+            .map(String::from)
+            .as_deref(),
+            Some("https://www.tiktok.com/@creator")
+        );
+        for bad in [
+            "https://user@example.org/",
+            "https://@example.org/",
+            "https://trusted.example@evil.example/path",
+            "https://user:pass@example.org/@handle",
+        ] {
+            assert!(web(bad).is_none(), "should reject {bad:?}");
+        }
     }
 
     proptest! {

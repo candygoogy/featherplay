@@ -269,6 +269,45 @@ fn portuguese_selection_is_in_view_at_the_narrowest_zoom() {
 }
 
 #[test]
+fn a_deleted_last_reply_can_leave_a_stale_count_and_an_empty_branch() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let mut s = crate::probe::start("still-comments", true).unwrap();
+    let t = s.queue.comments.thread.as_mut().unwrap();
+    let first = t.page.as_ref().unwrap();
+    let id = first.rows[0].id.clone();
+    let read = Read::Replies(id.clone());
+    let empty = Page {
+        actor: first.actor.clone(),
+        ..Default::default()
+    };
+    let cursor = t.cursor(&read).unwrap();
+    assert!(
+        t.accept(&Read::Next, t.cursor(&Read::Next).unwrap(), empty.clone())
+            .is_err()
+    );
+    let looped = Page {
+        more: cursor.clone(),
+        ..empty.clone()
+    };
+    assert!(t.accept(&read, cursor.clone(), looped).is_err());
+    // A later empty page must not hide an earlier reply.
+    let mut known = Thread::new(t.target.clone(), t.source.clone());
+    known.page = t.page.clone();
+    known.page.as_mut().unwrap().rows[1].parent = Some(id.clone());
+    known.accept(&read, cursor.clone(), empty.clone()).unwrap();
+    assert!(known.cursor(&read).is_none());
+    assert!(known.expanded.contains(&id));
+    assert_eq!(known.page.unwrap().rows[1].parent.as_ref(), Some(&id));
+
+    t.accept(&read, cursor, empty).unwrap();
+    assert!(t.cursor(&read).is_none());
+    assert!(t.row(&id).unwrap().replies.is_empty());
+    let rt = crate::probe::reduced(s, (840., 760.));
+    assert!(rt.presented("comment-menu-0").is_some());
+    assert!(rt.presented("comment-replies-0").is_none());
+}
+
+#[test]
 fn older_replies_are_appended_only_once_and_a_loop_ends() {
     let s = crate::probe::start("still-queue", true).unwrap();
     let mut t = Thread::new(target(&s).unwrap(), s.source());

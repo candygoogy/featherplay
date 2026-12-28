@@ -924,28 +924,29 @@ pub(super) fn actions(s: &State, page: &Page, r: &Comment, n: usize, generation:
             ),
         };
         let name = s.tr(label);
-        if let Some(actor) = actor(page).filter(|a| r.allows(a, action))
+        let thumb = if let Some(actor) = actor(page).filter(|a| r.allows(a, action))
             && !c.busy()
         {
             let name = format!("{name} · {}", actor.handle);
             let id = r.id.clone();
-            line = line.child(
-                icon(s, &format!("comment-{action:?}-{n}"), &name, glyph, on).on_press(
-                    move |s: &mut State, tx: &mut Tx| {
-                        if !tx.key_repeat() && tx.press_clicks() <= 1 {
-                            press(s, generation, action, Some(id.clone()))
-                        }
-                    },
-                ),
-            );
-        } else if up || actor(page).is_some() {
-            line = line.child(
-                rune::el()
-                    .size(32., 32.)
-                    .center()
-                    .child(glyph.el(18., s.look.light.ink2)),
+            icon(s, &format!("comment-{action:?}-{n}"), &name, glyph, on).on_press(
+                move |s: &mut State, tx: &mut Tx| {
+                    if !tx.key_repeat() && tx.press_clicks() <= 1 {
+                        press(s, generation, action, Some(id.clone()))
+                    }
+                },
             )
-        }
+        } else if up || actor(page).is_some() {
+            rune::el()
+                .size(32., 32.)
+                .center()
+                .child(glyph.el(18., s.look.light.ink2))
+        } else {
+            continue;
+        };
+        // Line the 18-point icon up with the text. Its 32-point target
+        // reaches into the gap beside the avatar.
+        line = line.child(if up { thumb.ml(-7.) } else { thumb });
         if up {
             let count = if vote == Vote::Like && !r.liked.is_empty() {
                 &r.liked
@@ -1148,6 +1149,46 @@ mod tests {
         );
         let c = &rt.state.queue.comments.compose;
         assert!(c.busy() || matches!(c.result, Some((_, Outcome::Sent))));
+    }
+
+    #[test]
+    fn thumbs_line_up_with_comments_and_replies_even_without_a_channel() {
+        let _scope = rune::tooling::HeadlessScopeGuard::enter();
+        for channel in [true, false] {
+            let mut s = crate::probe::start("still-comments", true).unwrap();
+            let t = s.queue.comments.thread.as_mut().unwrap();
+            let page = t.page.as_mut().unwrap();
+            if !channel {
+                page.actor = None;
+            }
+            let parent = page.rows[0].id.clone();
+            page.rows[1].parent = Some(parent.clone());
+            t.expanded.insert(parent);
+            let bodies = [page.rows[0].text.clone(), page.rows[1].text.clone()];
+            let rt = crate::probe::reduced(s, (840., 940.));
+            let elements = rt.elements();
+            for (n, text) in bodies.iter().enumerate() {
+                let body = elements
+                    .iter()
+                    .position(|e| e.text.as_ref() == Some(text))
+                    .unwrap();
+                let thumb = elements[body + 1..]
+                    .iter()
+                    .find(|e| e.role == "icon")
+                    .unwrap();
+                let left = elements[body].rect[0];
+                assert!(
+                    (thumb.rect[0] - left).abs() <= 1.,
+                    "thumb {:?}, text at {left}",
+                    thumb.rect
+                );
+                if channel {
+                    let button = rt.presented(&format!("comment-Like-{n}")).unwrap().0;
+                    assert_eq!(button[2..], [32., 32.]);
+                    assert_eq!(button[0] + 7., thumb.rect[0]);
+                }
+            }
+        }
     }
 
     #[test]

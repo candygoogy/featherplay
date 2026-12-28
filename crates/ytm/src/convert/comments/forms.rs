@@ -73,7 +73,9 @@ pub(super) fn forms(toolbar: &Value, own: bool) -> Forms {
             button(dialog, "replyButton"),
             "/createCommentReplyEndpoint/createReplyParams",
         );
-        forms.mention = original(&dialog["editableText"]).unwrap_or_default();
+        forms.mention = original(&dialog["editableText"])
+            .map(|s| clean(&s, 128, true))
+            .unwrap_or_default();
     }
     if !own {
         return forms;
@@ -256,14 +258,16 @@ pub(crate) fn actor(
         || name.contains('@') && !name.starts_with('@')
         || !handle.starts_with('@')
         || handle.len() < 2
+        || handle.chars().any(char::is_whitespace)
     {
         return None;
     }
     let photo = header
         .pointer("/accountPhoto/thumbnails/0/url")
         .and_then(Value::as_str)
-        .filter(|s| s.len() <= 2048)
-        .map(str::to_owned);
+        .and_then(crate::comments::web)
+        .filter(|u| u.scheme() == "https")
+        .map(String::from);
     Some(Actor {
         id: id.into(),
         name,
@@ -735,5 +739,63 @@ mod tests {
         assert!(!valid_text("\u{200d}\u{2066} \n"));
         assert!(!valid_text(&"🎵".repeat(5001)));
         assert!(valid_text("مرحبا 🎵"));
+    }
+
+    #[test]
+    fn blank_handle_and_non_https_actor_photo_are_rejected() {
+        let id = "UCabcdefghijklmnopqrstuv";
+        let menu = |handle: &str, photo: &str| {
+            json!({"actions":[{"openPopupAction":{"popup":{"multiPageMenuRenderer":{"header":{"activeAccountHeaderRenderer":{
+                "accountName":{"simpleText":"Name"},
+                "channelHandle":{"simpleText":handle},
+                "channelId":id,
+                "accountPhoto":{"thumbnails":[{"url":photo}]}
+            }}}}}}]})
+        };
+        for bad_handle in ["@ ", "@\u{200b}", "@\t", "@mira\u{200b} "] {
+            let m = menu(bad_handle, "https://yt3.ggpht.com/a");
+            assert!(
+                actor(&m, &m, 1, Default::default()).is_none(),
+                "handle {bad_handle:?} should be rejected"
+            );
+        }
+        let m = menu("@mira", "file:///etc/passwd");
+        let a = actor(&m, &m, 1, Default::default()).unwrap();
+        assert_eq!(a.photo, None);
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn forms_keep_mention_single_line_and_bounded(
+            mention in proptest::prelude::any::<String>(),
+            own in proptest::bool::ANY,
+        ) {
+            let toolbar = json!({
+                "replyCommand": {
+                    "innertubeCommand": {
+                        "createCommentReplyDialogEndpoint": {
+                            "dialog": {
+                                "commentReplyDialogRenderer": {
+                                    "editableText": {"simpleText": mention},
+                                    "replyButton": {
+                                        "buttonRenderer": {
+                                            "serviceEndpoint": {
+                                                "createCommentReplyEndpoint": {"createReplyParams": "r"}
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+            let parsed = forms(&toolbar, own);
+            let m = parsed.mention();
+            proptest::prop_assert!(m.chars().count() <= 128);
+            proptest::prop_assert!(
+                !m.chars().any(|c| c.is_control() || crate::comments::is_bidi(c))
+            );
+        }
     }
 }
