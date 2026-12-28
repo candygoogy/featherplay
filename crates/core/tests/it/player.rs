@@ -794,6 +794,19 @@ fn a_manual_skip_after_first_sound_breaks_the_failure_streak() {
     assert!(stop_of(&fx).is_none());
 }
 
+#[test]
+fn an_automatic_room_skip_keeps_the_hosts_failure_streak() {
+    let mut p = Player::new(prefs(true, true));
+    run(&mut p, play(tracks(&["a", "b", "c", "d", "e", "f"])));
+    for broken in ["a", "c"] {
+        run(&mut p, err(broken));
+        run(&mut p, Input::SkipUnplayable);
+    }
+    let fx = run(&mut p, err("e"));
+    assert_eq!(stop_of(&fx).map(|s| s.cause), Some(StopCause::Unavailable));
+    assert!(resolves(&fx).is_empty());
+}
+
 /// A blocked helper download or a network outage affects the whole queue. Stop on the
 /// requested song so Play retries it.
 #[test]

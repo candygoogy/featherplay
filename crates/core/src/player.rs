@@ -78,6 +78,9 @@ pub enum Input {
     },
     Toggle,
     Next,
+    /// The room reports this song unplayable. A late report must respect a
+    /// pause or stop, and an automatic skip keeps the host's failure count.
+    SkipUnplayable,
     Previous,
     SeekTo(Duration),
     /// From the controller's timer (`Player::next_tick`): the engine's position and the wall
@@ -687,7 +690,8 @@ impl Player {
                 }
             }
             Input::Toggle => self.toggle(&mut out),
-            Input::Next => self.next(&mut out),
+            Input::Next => self.next(true, &mut out),
+            Input::SkipUnplayable => self.next(false, &mut out),
             Input::Previous => self.previous(&mut out),
             Input::SeekTo(to) => self.seek(to, &mut out),
             Input::Tick {
@@ -965,6 +969,7 @@ impl Player {
         match input {
             Input::Toggle
             | Input::Next
+            | Input::SkipUnplayable
             | Input::SeekTo(_)
             | Input::Tick { .. }
             | Input::Resolved { .. }
@@ -1190,6 +1195,7 @@ impl Player {
             self.queue.advance();
         }
         self.queue.set_repeat(self.repeat);
+        self.failures.clear();
         self.leave_current(LeftBy::Picked, out);
         self.play_intent = true;
         self.enter_track(out);
@@ -1229,6 +1235,7 @@ impl Player {
         } else {
             (tracks, start)
         };
+        self.failures.clear();
         self.leave_current(LeftBy::Picked, out);
         if self.queue.is_shuffled() != self.shuffle {
             // A restored session keeps its saved order, so its queue isn't shuffled yet.
@@ -1296,15 +1303,23 @@ impl Player {
         moved
     }
 
-    fn next(&mut self, out: &mut Vec<Effect>) {
-        if self.advance_to_next() {
-            self.leave_current(LeftBy::Next, out);
-            self.play_intent = true;
+    fn next(&mut self, manual: bool, out: &mut Vec<Effect>) {
+        if !manual && !self.wants_play() {
+            return;
+        }
+        let moved = self.advance_to_next();
+        if !moved && !self.maybe_continue(out) {
+            return;
+        }
+        if manual {
+            self.failures.clear();
+        }
+        self.leave_current(LeftBy::Next, out);
+        self.play_intent = true;
+        if moved {
             self.enter_track(out);
-        } else if self.maybe_continue(out) {
+        } else {
             // The last track: go on once the continuation lands.
-            self.leave_current(LeftBy::Next, out);
-            self.play_intent = true;
             self.wait_for(Phase::WaitingForContinuation, out);
         }
     }
@@ -1313,6 +1328,7 @@ impl Player {
         match self.queue.back(self.position) {
             BackAction::Restart => self.seek(Duration::ZERO, out),
             BackAction::Previous => {
+                self.failures.clear();
                 self.leave_current(LeftBy::Previous, out);
                 self.play_intent = true;
                 self.enter_track(out);
@@ -1944,13 +1960,10 @@ impl Player {
         self.set_status(Status::Stopped(detail), out);
     }
 
-    /// The user moved off a track that may still be audible. With "Fade on skip" it fades
+    /// The queue moved off a track that may still be audible. With "Fade on skip" it fades
     /// out, and the next one fades in once it loads. Otherwise it's paused now, since the
     /// next one may take a resolve (~10 s) before its `Load` replaces it in the engine.
     fn leave_current(&mut self, by: LeftBy, out: &mut Vec<Effect>) {
-        // An explicit choice starts a new streak, even after a short listen.
-        // A failure that advances the queue goes through `fail` instead.
-        self.failures.clear();
         self.close_listen(by, out);
         self.fade_in = self.skip_fade().filter(|_| self.wants_play());
         if matches!(self.phase, Phase::Loaded { .. }) {

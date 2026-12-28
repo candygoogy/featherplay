@@ -627,9 +627,12 @@ All off until you turn them on, except Match song volumes.
   code** and read it out. As the host you can remove somebody with the small button on
   their picture, and lock the room. Under Settings > Playback you also choose what your rooms start with: who can pause
   and skip, and whether to skip a song when more than half the guests can't hear it.
+  If you pause or your music stops, a late report from a guest won't start the next song.
   As a guest you can switch between connected outputs and keep following the host.
-  If you pause, or if your sleep timer or a disconnected device pauses playback,
-  you stay in the room. Press **Play** or **Catch up** to follow the host again.
+  Joining a room cancels any automatic retry of your own song.
+  If you cancel an invitation and start your own room, the old invitation no longer interrupts it.
+  If you pause, your sleep timer ends, a device disconnects or your own connection
+  stops playback, you stay in the room. Press **Play** or **Catch up** to follow the host again.
 - Your name in the sidebar opens a menu with your Google account's channels, **Switch Google
   account** and **Sign out**. While you're signed in, what you play goes in your
   account's History, as on the web and the phone. Turn this off

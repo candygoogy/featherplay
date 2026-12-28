@@ -82,6 +82,11 @@ impl Controller {
     pub(super) fn stopped(&mut self, stop: Stop) {
         log!("stopped ({:?}): {}", stop.cause, stop.detail);
         let said = notice(stop.cause, self.resolver.helpers_tried());
+        // A guest can sit out one unavailable song. For a local stop, following the
+        // host's next tick would start the same failed request again.
+        if said != Notice::Unavailable {
+            self.together_paused_here();
+        }
         match said {
             Notice::Updating => {
                 self.tell(said, None);

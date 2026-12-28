@@ -783,7 +783,7 @@ impl Controller {
         match action {
             TogetherAction::Start => {
                 self.together_leave(false);
-                self.together_connect(Target::Create, Duration::ZERO, true);
+                self.together_open(Target::Create, true);
             }
             TogetherAction::Look(input) => self.together_look(&input),
             TogetherAction::Join(input) => match RoomCode::parse(&input) {
@@ -791,7 +791,7 @@ impl Controller {
                     self.together_leave(false);
                     let token = self.together.member_token(&code);
                     let target = Target::Join { code, token };
-                    self.together_connect(target, Duration::ZERO, false);
+                    self.together_open(target, false);
                 }
                 None => self.together_notice(TogetherNotice::NoRoom),
             },
@@ -822,7 +822,7 @@ impl Controller {
                 let token = room.token.clone();
                 // The room counts again (`at_room_pace`): what plays goes by it too.
                 self.together_timing();
-                self.together_connect(Target::Join { code, token }, Duration::ZERO, host);
+                self.together_open(Target::Join { code, token }, host);
             }
             TogetherAction::Remove(id) => {
                 self.together_send(ClientMsg::Remove { id });
@@ -869,6 +869,13 @@ impl Controller {
         });
     }
 
+    /// Opening a room by hand retires an earlier invitation. An automatic
+    /// reconnect to the current room leaves the latest lookup alone.
+    fn together_open(&mut self, target: Target, host: bool) {
+        self.together.look += 1;
+        self.together_connect(target, Duration::ZERO, host);
+    }
+
     /// Opens a socket for `target` after `delay` (a reconnect waits a little).
     fn together_connect(&mut self, target: Target, delay: Duration, host: bool) {
         let Some(relay) = self.relay() else {
@@ -880,6 +887,9 @@ impl Controller {
             self.plays_asked += 1;
         }
         if !host {
+            // The guest follows the room. A pending automatic retry of their
+            // own song must not start it during or after the handshake.
+            self.cancel_recovery();
             self.tune = None;
         }
         self.together.generation += 1;
@@ -1261,9 +1271,9 @@ impl Controller {
                 }
                 let skip = skip_unplayable(room.view.settings, reports, guests);
                 self.together_show();
-                if skip {
+                if skip && self.player.wants_play() {
                     log!("listen together: skipping a song most guests can't hear");
-                    self.input(Input::Next);
+                    self.input(Input::SkipUnplayable);
                 }
             }
             RelayMsg::HostAway { grace_ms } => {
@@ -2738,6 +2748,113 @@ mod tests {
                 assert_eq!(sent.up_next[0], "tunedtrack0");
             }
         }
+    }
+
+    /// A late report from the room must never start music after the host paused
+    /// or the host's own stream failed. A user pause may arrive before the reply.
+    #[cfg(feature = "test-support")]
+    #[tokio::test]
+    async fn a_rooms_automatic_skip_never_resumes_a_stopped_host() {
+        use crate::controller::tests::{offline, track};
+        use featherplay_core::failure::Failure;
+
+        for paused in [true, false] {
+            let home = crate::test_home("room-delay");
+            let mut c = offline(featherplay_store::Paths::from_home(&home)).await;
+            c.settings.listen_together_relay = "http://127.0.0.1:1".into();
+            c.together_connect(Target::Create, Duration::from_secs(3600), true);
+            let room = c.together.room.as_mut().unwrap();
+            room.view.phase = Phase::Open;
+            room.view.settings.skip_unplayable = true;
+            let a = track("aaaaaaaaaaa");
+            let b = track("bbbbbbbbbbb");
+            c.player.handle(Input::Enqueue(vec![a.clone(), b]));
+            if paused {
+                c.input(Input::Toggle);
+            } else {
+                c.input(Input::Resolved {
+                    id: a.id.clone(),
+                    result: Err(Failure::network("offline")),
+                });
+            }
+            assert!(!c.player.wants_play());
+            c.together_message(RelayMsg::CantPlay {
+                from: "guest".into(),
+                track: a.id.0.clone(),
+                reports: 1,
+                guests: 1,
+            });
+            assert!(!c.player.wants_play(), "report restarted a silent room");
+            assert_eq!(c.player.queue().current().unwrap().id, a.id);
+            c.session_file.flush();
+        }
+    }
+
+    #[cfg(feature = "test-support")]
+    #[tokio::test(start_paused = true)]
+    async fn an_existing_automatic_retry_expires_even_while_joining_a_room() {
+        use crate::controller::tests::{offline, track};
+        use featherplay_core::failure::Failure;
+
+        let home = crate::test_home("guest-pending");
+        let mut c = offline(featherplay_store::Paths::from_home(&home)).await;
+        c.player.handle(Input::Enqueue(vec![track(ID)]));
+        c.player.handle(Input::SeekTo(Duration::from_secs(37)));
+        c.input(Input::Resolved {
+            id: TrackId(ID.into()),
+            result: Err(Failure::network("offline")),
+        });
+        c.connection_changed(true);
+        assert!(c.player.wants_play());
+
+        c.ui.catalog.set(crate::catalog::Source::Unreachable);
+        c.settings.listen_together_relay = "http://127.0.0.1:1".into();
+        let target = Target::Join {
+            code: RoomCode::parse("ABCD-2345").unwrap(),
+            token: None,
+        };
+        c.together_connect(target, Duration::from_secs(86_400), false);
+        tokio::time::advance(Duration::from_secs(8 * 3600)).await;
+        c.expire_recovery();
+        assert!(!c.player.wants_play());
+        assert_eq!(c.player.position(), Duration::from_secs(37));
+        c.session_file.flush();
+    }
+
+    /// A guest's local connection stopped playback. Host updates must not keep
+    /// pressing Play on their behalf while the player asks them to wait.
+    #[cfg(feature = "test-support")]
+    #[tokio::test]
+    async fn a_guests_failed_stream_waits_for_play_before_following_again() {
+        use crate::controller::tests::{offline, track};
+        use featherplay_core::failure::Failure;
+
+        let home = crate::test_home("guest-network");
+        let mut c = offline(featherplay_store::Paths::from_home(&home)).await;
+        c.ui.catalog.set(crate::catalog::Source::Unreachable);
+        c.settings.listen_together_relay = "http://127.0.0.1:1".into();
+        let target = Target::Join {
+            code: RoomCode::parse("ABCD-2345").unwrap(),
+            token: None,
+        };
+        c.together_connect(target, Duration::from_secs(3600), false);
+        let room = c.together.room.as_mut().unwrap();
+        room.view.phase = Phase::Open;
+        room.owns_queue = true;
+        room.follow(follow(0, true, Instant::now()).state, 0);
+        let id = TrackId("aaaaaaaaaaa".into());
+        c.player.handle(Input::Enqueue(vec![track(&id.0)]));
+        c.input(Input::Resolved {
+            id,
+            result: Err(Failure::network("offline")),
+        });
+        assert!(matches!(c.player.status(), Status::Stopped(_)));
+        c.together_tick();
+        assert!(!c.player.wants_play(), "the room restarted a failed stream");
+        assert!(!c.together.room.as_ref().unwrap().view.following);
+        c.action(crate::controller::Action::Toggle);
+        assert!(c.player.wants_play());
+        assert!(c.together.room.as_ref().unwrap().view.following);
     }
 
     /// Whatever stops the music on this PC alone (the sleep timer, an output that went away)

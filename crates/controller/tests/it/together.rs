@@ -1716,6 +1716,52 @@ async fn an_earlier_lookups_late_answer_is_dropped() {
     guest.quit().await;
 }
 
+/// The listener cancels the invitation and opens their own room while the
+/// relay is still looking up the first code.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn starting_a_room_retires_an_unanswered_lookup() {
+    let late = tokio::time::timeout(Duration::from_secs(5), async {
+        let (_server, resolver) = tone();
+        let relay = FakeRelay::start().await;
+        let host = Side::start("Jo", &relay.url, resolver()).await;
+        host.send(Action::Together(TogetherAction::Look(SLOW_CODE.into())));
+        host.open_room().await;
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+        let late = host.heard(|n| *n == TogetherNotice::NoRoom);
+        host.quit().await;
+        late
+    })
+    .await
+    .expect("waiting for the host and the delayed invitation answer");
+    assert_eq!(late, None, "the cancelled invitation reported an error");
+}
+
+/// The relay reconnects the current room by itself while a lookup is pending.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_automatic_reconnect_keeps_an_unanswered_lookup() {
+    tokio::time::timeout(Duration::from_secs(5), async {
+        let (_server, resolver) = tone();
+        let relay = FakeRelay::start().await;
+        let host = Side::start("Jo", &relay.url, resolver()).await;
+        host.open_room().await;
+        let before = relay.connections();
+        host.send(Action::Together(TogetherAction::Look(SLOW_CODE.into())));
+        wait_until("the pending lookup", || relay.connections() > before).await;
+        relay.drop_host();
+        wait_until("the automatic reconnect", || {
+            relay.connections() > before + 1
+        })
+        .await;
+        wait_until("the lookup answer", || {
+            host.heard(|n| *n == TogetherNotice::NoRoom).is_some()
+        })
+        .await;
+        host.quit().await;
+    })
+    .await
+    .expect("waiting for an invitation answer across a reconnect");
+}
+
 /// How long the rooms below try a lost connection quickly: a lost room within seconds.
 const QUICK: Duration = Duration::from_secs(2);
 
