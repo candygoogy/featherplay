@@ -291,17 +291,29 @@ pub(crate) fn popup(s: &State, cx: &Cx<State>) -> Option<El> {
     } else {
         "bar-popup-gone"
     };
-    // A layout read settles in the opening view. A layout callback would
-    // leave the ground at its previous size until the next frame.
-    if let Some(rect) = cx.layout(key) {
-        s.controls.pop.fits(rect);
-    }
     let mut base = menu::on(col().hit(), key, &label, open.from, wide)
         .shrink()
         .min_h(0.);
+    if live.is_some() && s.controls.pop.can_measure_on_layout() {
+        // The ground has not moved yet. Learn where it is going without
+        // laying out the whole window twice.
+        base = base.on_layout_tx(|s: &mut State, rect, tx| {
+            s.controls.pop.fits(rect);
+            tx.live_only();
+        });
+    } else if let Some(rect) = cx.layout(key) {
+        // When the ground appears at full size it needs the new bounds now.
+        s.controls.pop.fits(rect);
+    }
     if live.is_some() {
         base = base
-            .modal(true, |s: &mut State| s.post().send(close))
+            .modal_tx(true, |s: &mut State, tx| {
+                // Keep this input inside the modal. The posted close changes
+                // the view, so there is no need to build the open menu again.
+                s.post().send(close);
+                tx.live_only();
+                tx.request_poll();
+            })
             .modal_wheel_outside(true);
     }
     if open.panel != Panel::More {

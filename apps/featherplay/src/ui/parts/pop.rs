@@ -293,6 +293,12 @@ impl Pop {
         }
     }
 
+    /// On the first frame the ground still has the size of the button or
+    /// the previous list. Its new size matters from the next step on.
+    pub(crate) fn can_measure_on_layout(&self) -> bool {
+        self.opening.at()[0] == 0. || self.turn.value() == 0.
+    }
+
     /// Follow what is asked for. True once it has gone, and its view can go too.
     pub(crate) fn poll(&mut self, open: bool, tx: &mut Tx, reduced: bool, unseen: bool) -> bool {
         self.left = None;

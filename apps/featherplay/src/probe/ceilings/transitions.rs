@@ -88,6 +88,47 @@ fn commit_only_where_they_start_turn_and_rest(movements: &[Movement]) {
 }
 
 #[test]
+fn opening_more_by_pointer_builds_home_once() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut state = super::super::start("still-home", true).unwrap();
+    state.player.as_mut().unwrap().playing = false;
+    state.settings.reduce_motion = ReduceMotion::Off;
+    let mut rt = counting_window(state, (1568., 980.), true, 1.);
+    let builds = rt.state.scene.builds.get();
+    Popup::press(&mut rt, "more", false);
+    rt.frame(STEP);
+    assert!(rt.presented("bar-popup").is_some());
+    let views = rt.state.scene.builds.get() - builds;
+    assert_eq!(views, 1, "Home builds to open More");
+}
+
+#[test]
+fn changing_lists_in_more_by_pointer_builds_home_once_per_press() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut state = super::super::start("still-home", true).unwrap();
+    state.player.as_mut().unwrap().playing = false;
+    state.settings.reduce_motion = ReduceMotion::Off;
+    state.settings.sleep_timer = true;
+    let mut rt = counting_window(state, (1100., 760.), true, 1.);
+    Popup::press(&mut rt, "more", false);
+    frames_to_rest(&mut rt, "More", false);
+    for row in ["more-sleep", "more-speed"] {
+        let builds = rt.state.scene.builds.get();
+        Popup::press(&mut rt, row, false);
+        rt.frame(STEP);
+        assert!(rt.find("bar-popup-back").is_some());
+        assert_eq!(rt.state.scene.builds.get() - builds, 1, "{row}");
+        frames_to_rest(&mut rt, row, false);
+        let builds = rt.state.scene.builds.get();
+        Popup::press(&mut rt, "bar-popup-back", false);
+        rt.frame(STEP);
+        assert!(rt.find(row).is_some());
+        assert_eq!(rt.state.scene.builds.get() - builds, 1, "back from {row}");
+        frames_to_rest(&mut rt, "back to More", false);
+    }
+}
+
+#[test]
 fn the_song_commits_only_where_it_starts_turns_and_rests() {
     commit_only_where_they_start_turn_and_rest(&[
         ("song", "bar-cover", (1280., 800.), false, false),
