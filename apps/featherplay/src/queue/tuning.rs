@@ -1,5 +1,6 @@
 //! One horizontal radio group. Only the names come from the service.
-use featherplay_controller::controller::QueueAction;
+use featherplay_controller::catalog::Source;
+use featherplay_controller::controller::{Action, QueueAction};
 use rune::{El, Tx, col, el, row};
 
 use super::{Message, State, telling};
@@ -13,6 +14,7 @@ const STRIP: &str = "radio-strip";
 const FADE: f32 = 44.;
 
 fn choose(s: &mut State, station: u64, choice: usize) {
+    s.queue.tuning_retry = None;
     if s.following()
         || s.player
             .as_ref()
@@ -23,6 +25,28 @@ fn choose(s: &mut State, station: u64, choice: usize) {
     let source = s.source();
     if s.edit_queue(QueueAction::Tune { station, choice }, source.clone()) {
         s.queue.tuning_notice = Some(telling(s, &source, Message::new(s.tr("Radio tuned"))));
+    }
+}
+
+/// An offline retry needs the stored session first. Keep only the most
+/// recent press, and only through this one reconnect attempt.
+fn retry(s: &mut State, station: u64, choice: usize) {
+    if matches!(&*s.source(), Source::Unreachable) {
+        if s.send(Action::Reconnect) {
+            s.queue.tuning_retry = Some((station, choice));
+        }
+    } else {
+        choose(s, station, choice);
+    }
+}
+
+pub(super) fn reconnected(s: &mut State) {
+    if let Some((station, choice)) = s.queue.tuning_retry.take()
+        && s.player
+            .as_ref()
+            .is_some_and(|p| p.queue.tuning_failed == Some(choice))
+    {
+        choose(s, station, choice);
     }
 }
 
@@ -184,7 +208,7 @@ fn choices(s: &State, width: f32) -> Option<(El, f32)> {
             Say::new("tune-retry", &s.tr("Try again")),
             false,
         )
-        .on_press(move |s: &mut State| choose(s, station, choice));
+        .on_press(move |s: &mut State| retry(s, station, choice));
         let words = s.tr("Couldn't tune the radio");
         let text = say(&words, Type::SecondLine, look.ink2)
             .grow(1.)
@@ -282,6 +306,48 @@ fn the_tuning_error_and_retry_both_fit_at_full_zoom() {
     let retry = rt.presented("tune-retry").unwrap().0;
     assert!(!msg.text_cut && msg.rect[0] + msg.rect[2] <= retry[0]);
     assert!(rt.find("tune-retry").is_some());
+}
+
+#[cfg(all(test, feature = "probe"))]
+#[test]
+fn retry_tuning_asks_for_a_connection_when_the_catalog_is_offline() {
+    use featherplay_controller::controller::UiEvent;
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let s = crate::probe::start("still-recorded-queue", true).unwrap();
+    let connected = s.source();
+    let mut rt = crate::probe::reduced(s, (480., 600.));
+    let mut actions = rt.state.transport.capture_actions();
+    rt.update(|s, _| {
+        s.transport.catalog.set(Source::Unreachable);
+        s.event(UiEvent::Unreachable);
+        if !s.queue_visible() {
+            s.toggle_queue();
+        }
+        s.player.as_mut().unwrap().queue.tuning_failed = Some(1);
+    });
+    rt.step_headless(0.1);
+    assert!(matches!(&*rt.state.source(), Source::Unreachable));
+    assert!(rt.presented("tune-retry").is_some());
+    rt.click("tune-retry");
+    rt.frame(0.);
+    let reconnects = std::iter::from_fn(|| actions.try_recv().ok())
+        .filter(|a| matches!(a, Action::Reconnect))
+        .count();
+    assert_eq!(reconnects, 1, "Try again left the catalog offline");
+    rt.update(|s, _| {
+        s.transport.catalog.set((*connected).clone());
+        s.event(UiEvent::Account { signed_in: true });
+        s.event(UiEvent::Account { signed_in: true });
+    });
+    let requests = std::iter::from_fn(|| actions.try_recv().ok())
+        .filter(|a| {
+            matches!(
+                a,
+                Action::QueueFrom(QueueAction::Tune { choice: 1, .. }, ..)
+            )
+        })
+        .count();
+    assert_eq!(requests, 1, "one retry after the account came back");
 }
 
 #[cfg(all(test, feature = "probe"))]

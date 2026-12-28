@@ -246,6 +246,10 @@ msgstr "[Getting ready to play: downloading helpers (one time)…]"
 msgid "Some songs here can't play right now. featherplay skips them."
 msgstr "[Some songs here can't play right now. featherplay skips them.]"
 
+#: ../../crates/core/src/failure.rs:195
+msgid "“Songs to skip” in Settings leaves nothing to play."
+msgstr "[“Songs to skip” in Settings leaves nothing to play.]"
+
 #: ../../crates/core/src/failure.rs:154
 msgid "Verify your age on YouTube to play songs for adults."
 msgstr "[Verify your age on YouTube to play songs for adults.]"

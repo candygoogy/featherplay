@@ -149,6 +149,9 @@ impl Controller {
             Effect::Heard(t) => self.heard(&t),
             Effect::Listened(l) => self.listened(l, false),
             Effect::ShowError(stop) => self.stopped(stop),
+            Effect::SongsSkipped => {
+                (self.ui.events)(UiEvent::Toast(featherplay_core::failure::songs_skipped()))
+            }
             Effect::SongsRefused => {
                 // Looked up directly already, the DNS isn't why.
                 let redirected = featherplay_proxy::dns::found().is_some_and(|d| d.redirected())

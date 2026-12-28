@@ -151,7 +151,7 @@ fn notices_are_plain_words_without_tool_names() {
     ]
     .map(Notice::text)
     .into_iter()
-    .chain([getting_ready()])
+    .chain([getting_ready(), featherplay_core::failure::songs_skipped()])
     {
         assert!(!text.is_empty());
         for word in ["yt-dlp", "ERROR", "stderr", "sidecar", "deno"] {

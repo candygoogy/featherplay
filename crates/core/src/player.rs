@@ -275,6 +275,8 @@ pub enum Effect {
     ShowReauth,
     /// Moving on passed over songs YouTube refuses: the window says so, once a queue.
     SongsRefused,
+    /// Settings ruled out every song on the final page.
+    SongsSkipped,
     /// Save `Player::session()`.
     PersistSession,
     /// Status, current track or queue changed. Not sent for position updates.
@@ -394,6 +396,16 @@ enum Preload {
     Done(TrackId),
 }
 
+/// A page of skipped songs can change the last track id without giving
+/// the listener anything to play. Don't keep asking after each new id.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum FilteredTail {
+    Ready,
+    Asked,
+    Explain,
+    Told,
+}
+
 pub struct Player {
     prefs: PlaybackPrefs,
     episodes: episodes::Episodes,
@@ -440,6 +452,7 @@ pub struct Player {
     continuation_pending: bool,
     /// The last track a continuation was requested for, so an empty answer isn't re-asked.
     continuation_for: Option<TrackId>,
+    filtered_tail: FilteredTail,
     shuffle: bool,
     repeat: RepeatMode,
     auth_expired: bool,
@@ -500,6 +513,7 @@ impl Player {
             shuffles: 0,
             continuation_pending: false,
             continuation_for: None,
+            filtered_tail: FilteredTail::Ready,
             shuffle: false,
             repeat: RepeatMode::Off,
             auth_expired: false,
@@ -659,6 +673,7 @@ impl Player {
     pub fn handle(&mut self, input: Input) -> Vec<Effect> {
         let mut out = Vec::new();
         let position = self.position;
+        let playing_on = self.wants_play() && !self.pause_at_end;
         let input = self.song_versions(input);
         let undoable = self.queue.undoable();
         let leaves_undo = self.leaves_undo(&input);
@@ -690,6 +705,7 @@ impl Player {
                 if self.queue.tune(choice, page) {
                     self.continuation_pending = false;
                     self.continuation_for = None;
+                    self.filtered_tail = FilteredTail::Ready;
                     self.finish_wait(&mut out);
                     self.queue_edited(&mut out);
                 }
@@ -754,6 +770,11 @@ impl Player {
                 self.prefs = prefs;
                 self.rules += u64::from(prefs != old);
                 self.crossfade_late |= prefs.crossfade.is_some() && old.crossfade.is_none();
+                let filters_changed = prefs.skip_disliked != old.skip_disliked
+                    || prefs.skip_non_music_in_radio != old.skip_non_music_in_radio;
+                if filters_changed {
+                    self.allow_filtered_refill();
+                }
                 if prefs.prefer_song_versions != old.prefer_song_versions
                     && self.queue.set_versions(prefs.prefer_song_versions)
                 {
@@ -764,9 +785,8 @@ impl Player {
                     self.queue.set_list_end(prefs.list_end);
                     self.settle_continuing(&mut out);
                     self.queue_edited(&mut out);
-                } else if prefs.skip_disliked != old.skip_disliked {
-                    // The next track may be another one now.
-                    self.replan_preload(&mut out);
+                } else if filters_changed {
+                    self.replan_after_filter(&mut out);
                 }
             }
             // These change nothing.
@@ -808,6 +828,7 @@ impl Player {
                     if self.queue.saved_tuning() != before {
                         self.continuation_pending = false;
                         self.continuation_for = None;
+                        self.filtered_tail = FilteredTail::Ready;
                         self.finish_wait(&mut out);
                     }
                     self.queue_edited(&mut out);
@@ -859,7 +880,19 @@ impl Player {
             Input::SkipTo(index) => self.skip_to(index, &mut out),
             Input::PauseAtEnd(on) => self.pause_at_end = on,
             Input::SetLike(id, like) => {
+                // Only a change to which songs are skipped gives a filtered
+                // page another chance. A like elsewhere in the queue does not.
+                let changes_skip = self.prefs.skip_disliked
+                    && !self.continuation_pending
+                    && self.filtered_tail != FilteredTail::Ready
+                    && self.queue.upcoming().iter().any(|t| {
+                        t.id == id
+                            && (t.like == LikeStatus::Dislike) != (like == LikeStatus::Dislike)
+                    });
                 if self.queue.set_like(&id, like) {
+                    if changes_skip {
+                        self.allow_filtered_refill();
+                    }
                     self.queue_edited(&mut out);
                 }
             }
@@ -923,8 +956,8 @@ impl Player {
                 if filters != self.filters {
                     self.filters = filters;
                     self.rules += 1;
-                    // The next track may be another one now.
-                    self.replan_preload(&mut out);
+                    self.allow_filtered_refill();
+                    self.replan_after_filter(&mut out);
                 }
             }
             Input::SongVersion { video, song } => {
@@ -952,6 +985,12 @@ impl Player {
             }
         }
         self.tell_join(&mut out);
+        if self.status == Status::Idle && self.filtered_tail == FilteredTail::Explain {
+            self.filtered_tail = FilteredTail::Told;
+            if playing_on {
+                out.push(Effect::SongsSkipped);
+            }
+        }
         if self.queue.undoable() != undoable && !out.contains(&Effect::StateChanged) {
             out.push(Effect::StateChanged);
         }
@@ -1264,6 +1303,7 @@ impl Player {
         self.parked = None;
         self.continuation_pending = false;
         self.continuation_for = None;
+        self.filtered_tail = FilteredTail::Ready;
         self.play_intent = true;
         self.enter_track(out);
     }
@@ -1860,6 +1900,11 @@ impl Player {
             return;
         }
         self.continuation_pending = false;
+        let skipped = page.tracks.iter().any(|t| {
+            t.id != seed
+                && ((self.prefs.skip_non_music_in_radio && !is_music(t))
+                    || skipped_by_listener(self.prefs, &self.filters, t))
+        });
         if self.queue.tuning().is_some_and(|t| t.tuned()) {
             self.filter_radio(&mut page.tracks);
         } else if self.prefs.skip_non_music_in_radio {
@@ -1875,7 +1920,18 @@ impl Player {
         if told {
             out.push(Effect::PersistSession);
         }
-        self.queue.radio_page(page);
+        let before = self.queue.upcoming().len();
+        self.queue.radio_page(page, skipped);
+        // Count only new songs after station filtering and deduplication.
+        // Do this before finish_wait can move the first one to Now playing.
+        if self.queue.upcoming()[before..]
+            .iter()
+            .any(|t| !self.passes_over(t))
+        {
+            self.filtered_tail = FilteredTail::Ready;
+        } else if skipped {
+            self.filtered_tail = FilteredTail::Explain;
+        }
         out.push(Effect::StateChanged);
         self.finish_wait(out);
         if self.status != Status::Idle {
@@ -1927,6 +1983,7 @@ impl Player {
         self.parked = None;
         self.continuation_pending = false;
         self.continuation_for = None;
+        self.filtered_tail = FilteredTail::Ready;
         let status = if self.queue.current().is_some() {
             Status::Paused
         } else {
@@ -2208,6 +2265,10 @@ impl Player {
         if self.continuation_pending {
             More::Loading
         } else if self.continuation_for.is_some()
+            && !matches!(
+                self.filtered_tail,
+                FilteredTail::Explain | FilteredTail::Told
+            )
             && self.continuation_for.as_ref() == self.continues_from()
             && self.needs_continuation()
         {
@@ -2230,13 +2291,40 @@ impl Player {
             .map(|t| &t.id)
     }
 
+    fn remaining_skipped(&self) -> bool {
+        let remaining = self.queue.upcoming();
+        !remaining.is_empty() && remaining.iter().all(|t| self.passes_over(t))
+    }
+
     fn needs_continuation(&self) -> bool {
-        // Even a long list can have no playable songs left. Ask for the
-        // first page then, without fetching page after page of blocked songs.
-        self.queue.needs_continuation()
-            || (self.queue.continues()
-                && self.queue.upcoming().iter().all(|t| self.passes_over(t))
-                && self.queue.autoplay_start().is_none())
+        self.queue.needs_continuation() || (self.queue.continues() && self.remaining_skipped())
+    }
+
+    fn allow_filtered_refill(&mut self) {
+        if !self.continuation_pending {
+            // A tuned page can leave the same last song in the queue, even
+            // when changing the filters makes an earlier song playable again.
+            if matches!(
+                self.filtered_tail,
+                FilteredTail::Explain | FilteredTail::Told
+            ) || (self.filtered_tail == FilteredTail::Asked && self.remaining_skipped())
+            {
+                self.continuation_for = None;
+            }
+            self.filtered_tail = FilteredTail::Ready;
+        }
+    }
+
+    fn replan_after_filter(&mut self, out: &mut Vec<Effect>) {
+        self.replan_preload(out);
+        if self.wants_play()
+            && !self.continuation_pending
+            && self.queue.continues()
+            && self.remaining_skipped()
+            && self.maybe_continue(out)
+        {
+            out.push(Effect::StateChanged);
+        }
     }
 
     /// Whether a page is on its way. Check again at the end in case the
@@ -2250,6 +2338,9 @@ impl Player {
             return true;
         }
         if !self.needs_continuation() {
+            return false;
+        }
+        if !retry && self.filtered_tail != FilteredTail::Ready && self.remaining_skipped() {
             return false;
         }
         let Some(last) = self.continues_from().cloned() else {
@@ -2269,6 +2360,7 @@ impl Player {
             return false;
         }
         self.continuation_pending = true;
+        self.filtered_tail = FilteredTail::Asked;
         out.push(Effect::FetchContinuation(last));
         true
     }
@@ -2428,9 +2520,11 @@ fn passed_over(
     filters: &ListenFilters,
     t: &Track,
 ) -> bool {
-    (prefs.skip_disliked && t.like == LikeStatus::Dislike)
-        || refused.contains(played_as(prefs, t))
-        || filters.why(t).is_some()
+    skipped_by_listener(prefs, filters, t) || refused.contains(played_as(prefs, t))
+}
+
+fn skipped_by_listener(prefs: PlaybackPrefs, filters: &ListenFilters, t: &Track) -> bool {
+    (prefs.skip_disliked && t.like == LikeStatus::Dislike) || filters.why(t).is_some()
 }
 
 /// Radio and continuations drop user uploads and podcast episodes.

@@ -193,6 +193,11 @@ pub fn songs_refused() -> &'static str {
     crate::tr!("Some songs here can't play right now. featherplay skips them.")
 }
 
+/// The last radio page had nothing the listener's settings allowed.
+pub fn songs_skipped() -> &'static str {
+    crate::tr!("“Songs to skip” in Settings leaves nothing to play.")
+}
+
 /// The toast when an age-restricted song that was to play is passed over: YouTube plays
 /// those only to a signed-in, age-verified account. `signed_in`: the account's own answer
 /// said no too.

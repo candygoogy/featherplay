@@ -344,6 +344,10 @@ msgstr ""
 "Algumas músicas aqui não podem ser reproduzidas agora. O featherplay vai "
 "pulá-las."
 
+#: ../../crates/core/src/failure.rs:195
+msgid "“Songs to skip” in Settings leaves nothing to play."
+msgstr "“Músicas a pular” em Configurações não deixa nenhuma."
+
 #: ../../crates/core/src/failure.rs:154
 msgid "Verify your age on YouTube to play songs for adults."
 msgstr ""

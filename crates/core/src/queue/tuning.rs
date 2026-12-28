@@ -26,23 +26,26 @@ impl Queue {
 
     /// The two sides of an ordinary edit get the same answer and cursor. After
     /// tuning, the old queue instead keeps its own station and next page.
-    pub(crate) fn radio_page(&mut self, page: RadioPage) {
+    pub(crate) fn radio_page(&mut self, page: RadioPage, skipped: bool) {
         let tuning = self.tuning.clone();
         self.also(|old| {
             if old.tuning == tuning {
-                old.radio_page(page.clone());
+                old.radio_page(page.clone(), skipped);
             }
         });
         if let Some(tuning) = self.tuning.clone() {
             if tuning.tuned() {
                 let before = self.tracks.len();
-                if page.continuation.is_none() || page.continuation != tuning.continuation {
+                let advanced = page.continuation != tuning.continuation;
+                if page.continuation.is_none() || advanced {
                     self.append_new(page.tracks);
                 }
-                // Retry a dead end from the chosen endpoint. Never replay a
-                // repeated or expired cursor, or switch to the last song's radio.
+                // A page skipped by the listener's filters can still have a
+                // valid next page. Never follow a repeated or expired cursor.
                 self.set_tuning(Some(Arc::new(Tuning {
-                    continuation: page.continuation.filter(|_| self.tracks.len() != before),
+                    continuation: page
+                        .continuation
+                        .filter(|_| advanced && (skipped || self.tracks.len() != before)),
                     ..(*tuning).clone()
                 })));
                 return;

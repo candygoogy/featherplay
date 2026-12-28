@@ -1151,7 +1151,7 @@ impl Queue {
     /// included) and repeats within `tracks`. A music video and its song version count as
     /// one recording.
     pub fn append_continuation(&mut self, tracks: Vec<Track>) {
-        self.radio_page(tracks.into());
+        self.radio_page(tracks.into(), false);
     }
 
     fn append_new(&mut self, tracks: Vec<Track>) {

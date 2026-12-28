@@ -1221,6 +1221,76 @@ proptest::proptest! {
     }
 }
 
+#[test]
+fn blocking_a_loaded_station_page_asks_with_the_next_cursor() {
+    use featherplay_core::filters::ListenFilters;
+    let mut p = Player::new(prefs());
+    p.handle(Input::PlayRadio(
+        station(&["now", "a", "b", "c", "d", "e", "f"]),
+        0,
+    ));
+    p.handle(crate::support::ok("now"));
+    p.handle(Input::AudioStarted);
+    let mut first = station(&["first"]);
+    first.tracks[0].explicit = true;
+    first.continuation = Some("page2".into());
+    p.handle(Input::TuneRadio(1, first));
+    let mut page = station(&["x1", "x2", "x3", "x4", "x5", "x6"]);
+    for t in &mut page.tracks {
+        t.explicit = true;
+    }
+    page.continuation = Some("page3".into());
+    p.handle(Input::RadioLoaded(id("first"), page));
+    let mut fx = p.handle(Input::SetFilters(ListenFilters {
+        skip_explicit: true,
+        ..Default::default()
+    }));
+    fx.extend(p.handle(Input::AudioEnded));
+    assert!(fx.contains(&Effect::FetchContinuation(id("x6"))), "{fx:?}");
+    let station = p.queue().tuning().unwrap();
+    assert!(station.tuned());
+    assert_eq!(station.continuation.as_deref(), Some("page3"));
+    p.handle(Input::RadioLoaded(id("x6"), vec![track("next")].into()));
+    assert_eq!(current_id(p.queue()), Some("next"));
+}
+
+#[test]
+fn a_new_station_cursor_survives_a_wholly_filtered_page() {
+    use featherplay_core::filters::ListenFilters;
+    let mut p = Player::new(prefs());
+    p.handle(Input::PlayRadio(
+        station(&["now", "a", "b", "c", "d", "e", "f"]),
+        0,
+    ));
+    p.handle(crate::support::ok("now"));
+    p.handle(Input::AudioStarted);
+    let mut page = station(&["a", "b", "c", "d", "e", "f"]);
+    for song in &mut page.tracks {
+        song.explicit = true;
+    }
+    page.continuation = Some("page2".into());
+    p.handle(Input::TuneRadio(1, page));
+    p.handle(Input::SetFilters(ListenFilters {
+        skip_explicit: true,
+        ..Default::default()
+    }));
+    p.handle(Input::AudioEnded);
+    let mut page = station(&["blocked"]);
+    page.tracks[0].explicit = true;
+    page.continuation = Some("page3".into());
+    let fx = p.handle(Input::RadioLoaded(id("f"), page));
+    assert!(fx.contains(&Effect::SongsSkipped));
+    assert_eq!(
+        p.queue().tuning().unwrap().continuation.as_deref(),
+        Some("page3")
+    );
+
+    p.handle(Input::SetFilters(ListenFilters::default()));
+    let fx = p.handle(Input::Next);
+    assert_eq!(current_id(p.queue()), Some("a"));
+    assert!(fx.contains(&Effect::FetchContinuation(id("f"))));
+}
+
 fn station(ids: &[&str]) -> featherplay_core::radio::RadioPage {
     use featherplay_core::radio::{RadioChoice, RadioPage, Tuning};
     RadioPage {

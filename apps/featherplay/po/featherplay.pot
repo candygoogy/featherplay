@@ -245,6 +245,10 @@ msgstr ""
 msgid "Some songs here can't play right now. featherplay skips them."
 msgstr ""
 
+#: ../../crates/core/src/failure.rs:195
+msgid "“Songs to skip” in Settings leaves nothing to play."
+msgstr ""
+
 #: ../../crates/core/src/failure.rs:154
 msgid "Verify your age on YouTube to play songs for adults."
 msgstr ""

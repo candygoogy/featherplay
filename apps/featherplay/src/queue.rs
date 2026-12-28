@@ -57,6 +57,7 @@ pub(crate) struct Queue {
     telling: Vec<Telling>,
     // A later synchronous edit can be answered before the station changes.
     tuning_notice: Option<Telling>,
+    tuning_retry: Option<(u64, usize)>,
     tune_offset: f32,
     /// The last one whose Undo nobody can ask for any more.
     forgot: Option<u64>,
@@ -264,6 +265,7 @@ impl Queue {
     fn forget(&mut self) {
         self.changed();
         self.tuning_notice = None;
+        self.tuning_retry = None;
         self.tune_offset = 0.;
         self.dragging = None;
         self.making.release();
@@ -330,6 +332,9 @@ pub(crate) fn event(s: &mut State, event: &UiEvent) {
             | UiEvent::Unreachable
     ) {
         s.queue.related.reset();
+        if !matches!(event, UiEvent::Account { signed_in: true }) {
+            s.queue.tuning_retry = None;
+        }
         comments::account(s, event);
     }
     match event {
@@ -341,6 +346,9 @@ pub(crate) fn event(s: &mut State, event: &UiEvent) {
                 Source::Live(api) if *signed_in => Some(api.session_number()),
                 _ => None,
             };
+            if *signed_in && s.queue.login == login {
+                tuning::reconnected(s);
+            }
             s.queue.account(login);
         }
         UiEvent::Player(next) => {
@@ -348,6 +356,7 @@ pub(crate) fn event(s: &mut State, event: &UiEvent) {
             if old.is_none_or(|p| p.queue.station != next.queue.station) {
                 s.queue.tune_offset = 0.;
                 s.queue.tuning_notice = None;
+                s.queue.tuning_retry = None;
             }
             if old.is_none_or(|p| {
                 p.upcoming != next.upcoming

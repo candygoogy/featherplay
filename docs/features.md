@@ -345,7 +345,8 @@ rest** again to continue with that visibility.
 - Start a radio from a song, or turn on **Autoplay similar songs when a list ends** in
   Settings > Playback. Songs you add to the queue play before Autoplay's.
 - When a radio offers choices, pick one in **Up next** or use the arrow keys in the
-  row. If a change fails, choose **Try again** beside the message. The current song,
+  row. If a change fails, choose **Try again** beside the message. If you're offline,
+  it first tries to reconnect your account. The current song,
   your picks and the original playlist stay in place. Choose
   **All** to return to the original radio, or use **Undo** (Ctrl+Z) to go back one
   change. The choices depend on the station and can appear during Autoplay too.
@@ -458,8 +459,11 @@ rest** again to continue with that visibility.
   Focus returns to the menu button. Choose **Undo** in the message or press `Ctrl+Z`
   while the message is there.
   **Skip explicit songs** does the same for songs marked explicit by YouTube Music.
-  When the list ends in skipped songs, radio and Autoplay can still fetch more.
-  If a late batch has nothing to play either, the player stops.
+  If you skip everything left in the queue, radio and Autoplay ask for one more
+  batch, keeping your station choice. If those songs are skipped too, playback
+  stops. Review **Settings > Playback > Songs to skip** or pick a song.
+  If you undo **Not for me** on a song in Up next, radio can continue after it.
+  Changing the filters keeps your place in the station.
   In Settings > Playback, **Blocked artists** lists
   the artists you can unblock. Nothing is sent to YouTube. In a Listen together room a guest
   hears the host's songs anyway.

@@ -112,6 +112,82 @@ fn a_long_blocked_tail_does_not_end_the_radio_before_its_first_page() {
     }
 }
 
+fn blocked_autoplay() -> (Player, Vec<Effect>) {
+    use featherplay_core::player::{ListEnd, PlaybackPrefs};
+    let mut p = Player::new(PlaybackPrefs {
+        list_end: ListEnd::Autoplay,
+        ..prefs()
+    });
+    playing(&mut p, vec![track("a")], 0, false);
+    let batch = (0..6).map(|i| by(&format!("x{i}"), "X")).collect();
+    run(&mut p, Input::ContinuationLoaded(id("a"), batch));
+    let mut fx = run(&mut p, Input::SetFilters(blocking("X")));
+    fx.extend(run(&mut p, Input::AudioEnded));
+    (p, fx)
+}
+
+#[test]
+fn blocking_an_accepted_autoplay_page_asks_for_more() {
+    let (mut p, fx) = blocked_autoplay();
+    assert!(fx.contains(&Effect::FetchContinuation(id("x5"))), "{fx:?}");
+    assert_eq!(p.more(), More::Loading);
+    run(
+        &mut p,
+        Input::ContinuationLoaded(id("x5"), vec![track("b")]),
+    );
+    assert_eq!(current(&p).as_deref(), Some("b"));
+    assert!(p.wants_play());
+}
+
+#[test]
+fn one_more_blocked_page_stops_until_the_filters_change() {
+    let (mut p, _) = blocked_autoplay();
+    assert_eq!(p.status(), &Status::Loading);
+    let mut fx = run(
+        &mut p,
+        Input::ContinuationLoaded(id("x5"), vec![by("z", "X")]),
+    );
+    assert!(fx.contains(&Effect::SongsSkipped));
+    assert_eq!(p.status(), &Status::Idle);
+    fx.extend(run(&mut p, Input::SetFilters(blocking("X"))));
+    fx.extend(run(&mut p, Input::Next));
+    assert!(
+        !fx.iter().any(|e| matches!(e, Effect::FetchContinuation(_))),
+        "{fx:?}"
+    );
+    assert_eq!(fx.iter().filter(|e| **e == Effect::SongsSkipped).count(), 1);
+    run(&mut p, Input::SetFilters(ListenFilters::default()));
+    run(&mut p, Input::SetFilters(blocking("X")));
+    let fx = run(&mut p, Input::Next);
+    assert!(fx.contains(&Effect::FetchContinuation(id("z"))), "{fx:?}");
+}
+
+#[test]
+fn undoing_not_for_me_restores_a_song_and_lets_radio_continue() {
+    use featherplay_core::model::LikeStatus;
+    let mut p = Player::new(prefs());
+    playing(&mut p, vec![track("a")], 0, true);
+    let batch = (0..6)
+        .map(|i| Track {
+            like: LikeStatus::Dislike,
+            ..track(&format!("x{i}"))
+        })
+        .collect();
+    run(&mut p, Input::ContinuationLoaded(id("a"), batch));
+    run(&mut p, Input::AudioEnded);
+    assert_eq!(p.status(), &Status::Idle);
+
+    run(&mut p, Input::SetLike(id("a"), LikeStatus::Like));
+    assert_eq!(p.more(), More::Nothing);
+    run(&mut p, Input::SetLike(id("x0"), LikeStatus::Indifferent));
+    run(&mut p, Input::Next);
+    assert_eq!(current(&p).as_deref(), Some("x0"));
+    run(&mut p, ok("x0"));
+    run(&mut p, Input::AudioStarted);
+    run(&mut p, Input::AudioEnded);
+    assert_eq!(p.more(), More::Loading);
+}
+
 /// A radio whose next batch is all blocked doesn't fetch batch after batch: it stops.
 #[test]
 fn a_radio_of_blocked_songs_stops_after_one_continuation() {
