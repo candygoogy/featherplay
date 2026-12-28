@@ -36,10 +36,11 @@ use windows::Win32::UI::WindowsAndMessaging::{
     SC_MOVE, SC_RESTORE, SC_SIZE, SET_WINDOW_POS_FLAGS, SIZE_MAXIMIZED, SIZE_MINIMIZED, SW_HIDE,
     SW_SHOWMINNOACTIVE, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
     SendMessageW, SetWindowPlacement, SetWindowPos, TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenu,
-    WA_INACTIVE, WINDOWPLACEMENT, WINDOWPOS, WM_ACTIVATE, WM_DPICHANGED, WM_GETDPISCALEDSIZE,
-    WM_GETMINMAXINFO, WM_MOUSEMOVE, WM_NCCALCSIZE, WM_NCDESTROY, WM_NCHITTEST, WM_NCLBUTTONDBLCLK,
-    WM_NCLBUTTONDOWN, WM_NCLBUTTONUP, WM_NCMOUSELEAVE, WM_NCMOUSEMOVE, WM_NCPAINT, WM_NCRBUTTONUP,
-    WM_SETTINGCHANGE, WM_SIZE, WM_SYSCOLORCHANGE, WM_SYSCOMMAND, WM_WINDOWPOSCHANGING, WS_CAPTION,
+    WA_INACTIVE, WINDOWPLACEMENT, WINDOWPOS, WM_ACTIVATE, WM_DPICHANGED, WM_DWMNCRENDERINGCHANGED,
+    WM_GETDPISCALEDSIZE, WM_GETMINMAXINFO, WM_MOUSEMOVE, WM_NCCALCSIZE, WM_NCDESTROY, WM_NCHITTEST,
+    WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN, WM_NCLBUTTONUP, WM_NCMOUSELEAVE, WM_NCMOUSEMOVE,
+    WM_NCPAINT, WM_NCRBUTTONUP, WM_SETTINGCHANGE, WM_SIZE, WM_SYSCOLORCHANGE, WM_SYSCOMMAND,
+    WM_WINDOWPOSCHANGING, WS_CAPTION,
 };
 use windows::core::BOOL;
 
@@ -76,6 +77,8 @@ struct Own {
     bar_height: f32,
     /// Conservative upper bound of the bar's height in physical pixels for the current DPI.
     bar_height_px: Cell<i32>,
+    /// DWM has stopped composing the frame and has not yet announced its return.
+    uncomposed: Cell<bool>,
     /// Scale of the restore rectangle before Windows reports the next DPI.
     dpi: Cell<u32>,
     /// Windows' proposed bounds during a synchronous change of scale.
@@ -140,6 +143,7 @@ pub fn own_title_bar(
         on: Cell::new(on),
         bar_height,
         bar_height_px: Cell::new(height_for_dpi(bar_height, dpi)),
+        uncomposed: Cell::new(false),
         dpi: Cell::new(dpi),
         dpi_rect: Rc::default(),
         bar: Box::new(bar),
@@ -283,7 +287,7 @@ fn hit_code(hit: TitleHit) -> u32 {
 /// back from full screen it doesn't compose the frame yet and paints an old one there, which Mica
 /// lets through. The message has to reach it as it came: a window that keeps it, or changes it,
 /// loses the composed frame with its shadow and round corners, and shows a blue border instead.
-fn paint_frame(hwnd: HWND, high: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+fn paint_frame(hwnd: HWND, high: i32, uncomposed: bool, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     let mut composed = BOOL::default();
     // SAFETY: the message as it came, a handle, and values on the stack of the size given. The
     // device context is given back here.
@@ -295,7 +299,9 @@ fn paint_frame(hwnd: HWND, high: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT
             std::ptr::from_mut(&mut composed).cast(),
             size_of::<BOOL>() as u32,
         );
-        if asked.is_ok() && !composed.as_bool() {
+        // The attribute can turn true several paints before Windows stops
+        // drawing the old caption. Respect the last notification as well.
+        if uncomposed || (asked.is_ok() && !composed.as_bool()) {
             let mut top = RECT::default();
             let _ = GetClientRect(hwnd, &mut top);
             top.bottom = top.bottom.min(high);
@@ -395,6 +401,8 @@ unsafe extern "system" fn title_proc(
     // SAFETY: the arguments this subclass was called with.
     let default = || unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) };
     match msg {
+        // The frame goes away while the window is still in full screen.
+        WM_DWMNCRENDERINGCHANGED => own.uncomposed.set(wparam.0 == 0),
         WM_ACTIVATE => own.update(|s| s.active = (wparam.0 & 0xffff) as u32 != WA_INACTIVE),
         // A contrast theme on, off or changed: the app reads its colours again.
         WM_SYSCOLORCHANGE | WM_SETTINGCHANGE => (own.changed)(own.state.get()),
@@ -506,7 +514,13 @@ unsafe extern "system" fn title_proc(
             }
             default()
         }
-        WM_NCPAINT => paint_frame(hwnd, own.bar_height_px.get(), wparam, lparam),
+        WM_NCPAINT => paint_frame(
+            hwnd,
+            own.bar_height_px.get(),
+            own.uncomposed.get(),
+            wparam,
+            lparam,
+        ),
         WM_NCCALCSIZE if wparam.0 != 0 => {
             let params = lparam.0 as *mut NCCALCSIZE_PARAMS;
             // SAFETY: with WPARAM true, LPARAM points at the NCCALCSIZE_PARAMS, whose first

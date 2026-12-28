@@ -222,6 +222,21 @@ mod tests {
                 assert_eq!(ground(&mut rt), expected, "{colour:?} on {backdrop:?}");
             }
         }
+        // A reply reaching the same frame as the press also updates the
+        // palette. Run both directions without waiting for a worker.
+        for (colour, expected) in [
+            (ColourTheme::Default, frame),
+            (ColourTheme::CatppuccinMocha, 1.),
+            (ColourTheme::Default, frame),
+        ] {
+            rt.update(|s, tx| {
+                tx.animated();
+                assert!(crate::preferences::save(s, Change::ColourTheme(colour)));
+                s.post().send(|_| {});
+            });
+            rt.frame(1. / 60.);
+            assert_eq!(ground(&mut rt), expected, "{colour:?} with a reply");
+        }
     }
 
     #[test]

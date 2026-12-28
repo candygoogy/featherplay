@@ -1377,9 +1377,6 @@ impl State {
             }
             tx.color_motion(rune::Spring::NONE);
         }
-        if crate::shell::ground_turns(self) {
-            tx.color_motion(rune::Spring::NONE);
-        }
         // A switch turns whoever turned it.
         let now = self.switches();
         let before = std::mem::replace(&mut self.switched, now);
@@ -1518,6 +1515,11 @@ impl State {
             };
             self.palette
                 .sync(tx, &self.theme, self.wheel.reduced.get(), sleeve);
+        }
+        // A reply in this frame can start a palette fade. The window's
+        // material changes at once, so its replacement must land at once too.
+        if crate::shell::ground_turns(self) {
+            tx.color_motion(rune::Spring::NONE);
         }
         dirty |= art::poll(self, tx);
         if dirty || secondary {

@@ -538,7 +538,10 @@ All off until you turn them on, except Match song volumes.
   the player is open. On Windows 11 22H2 or later, **Settings > Look > Background** offers
   **Solid** (the default), **Mica** and **Mica Alt**. To tint the window
   with your wallpaper, use the Default theme, choose **Graphics card** under **Draw with**
-  and select a Mica background. The background changes while the player is open.
+  and select a Mica background. A different theme immediately replaces Mica with its
+  own solid colour. Switch back to Default to see Mica again.
+  You can keep the integrated title bar with either Mica background, including
+  when you return from full screen.
   A Windows contrast theme or turning off transparency effects gives you a solid background.
 - **Player bar visualizer** (Settings > Look) is off by default. Choose **Bars**
   for the spectrum or **Line** for the waveform. It rises from the
