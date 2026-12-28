@@ -10,6 +10,68 @@ mod generated {
 }
 use generated::CATALOG;
 
+/// Inflates one bundled language's table (written by `rune_i18n::pack`) on first use.
+fn inflate(deflated: &[u8]) -> &'static [i18n::Entry] {
+    use std::io::Read;
+
+    let mut raw = Vec::new();
+    flate2::read::DeflateDecoder::new(deflated)
+        .read_to_end(&mut raw)
+        .expect("inflate translation catalog");
+    let mut pos = 0;
+    let take_u32 = |pos: &mut usize| -> usize {
+        let v = u32::from_le_bytes(raw[*pos..*pos + 4].try_into().expect("u32")) as usize;
+        *pos += 4;
+        v
+    };
+    let take_u16 = |pos: &mut usize| -> usize {
+        let v = u16::from_le_bytes(raw[*pos..*pos + 2].try_into().expect("u16")) as usize;
+        *pos += 2;
+        v
+    };
+
+    let text_len = take_u32(&mut pos);
+    let text: &'static str = Box::leak(
+        std::str::from_utf8(&raw[pos..pos + text_len])
+            .expect("valid utf-8 catalog")
+            .to_owned()
+            .into_boxed_str(),
+    );
+    pos += text_len;
+
+    let count = take_u32(&mut pos);
+    let total_forms = take_u32(&mut pos);
+    let mut all_forms = Vec::with_capacity(total_forms);
+    let mut spans = Vec::with_capacity(count);
+    let mut cursor = 0;
+    let mut take_str = |len: usize| -> &'static str {
+        let s = &text[cursor..cursor + len];
+        cursor += len;
+        s
+    };
+    for _ in 0..count {
+        let context = take_str(take_u16(&mut pos));
+        let id = take_str(take_u16(&mut pos));
+        let n = raw[pos] as usize;
+        pos += 1;
+        let start = all_forms.len();
+        for _ in 0..n {
+            all_forms.push(take_str(take_u16(&mut pos)));
+        }
+        spans.push((context, id, start..all_forms.len()));
+    }
+    let all_forms: &'static [&'static str] = Box::leak(all_forms.into_boxed_slice());
+    let entries: Vec<i18n::Entry> = spans
+        .into_iter()
+        .map(|(context, id, range)| i18n::Entry {
+            context,
+            id,
+            forms: &all_forms[range],
+        })
+        .collect();
+    Box::leak(entries.into_boxed_slice())
+}
+
 const PSEUDO: &str = "qps-ploc";
 
 /// Select the language on startup and after settings changes. Lookups use the same

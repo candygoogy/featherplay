@@ -18,39 +18,45 @@ static LANGUAGES: [Language; 2] = [
 ];
 
 /// Sorted by (context, id), as the build script writes them.
-static ENTRIES: [Entry; 4] = [
+static DE_ENTRIES: [Entry; 4] = [
     Entry {
         context: "",
         id: "Like",
-        plural: "",
-        forms: &[Some(&["Gefällt mir"]), None],
+        forms: &["Gefällt mir"],
     },
     Entry {
         context: "",
         id: "Saved to {}",
-        plural: "",
-        forms: &[Some(&["In {} gespeichert"]), Some(&["Zapisano w {}"])],
+        forms: &["In {} gespeichert"],
     },
     Entry {
         context: "",
         id: "{n} song",
-        plural: "{n} songs",
-        forms: &[
-            Some(&["{n} Titel", "{n} Titel"]),
-            Some(&["{n} utwór", "{n} utwory", "{n} utworów"]),
-        ],
+        forms: &["{n} Titel", "{n} Titel"],
     },
     Entry {
         context: "verb",
         id: "Like",
-        plural: "",
-        forms: &[Some(&["Liken"]), None],
+        forms: &["Liken"],
+    },
+];
+
+static PL_ENTRIES: [Entry; 2] = [
+    Entry {
+        context: "",
+        id: "Saved to {}",
+        forms: &["Zapisano w {}"],
+    },
+    Entry {
+        context: "",
+        id: "{n} song",
+        forms: &["{n} utwór", "{n} utwory", "{n} utworów"],
     },
 ];
 
 static CATALOG: Catalog = Catalog {
     languages: &LANGUAGES,
-    entries: &ENTRIES,
+    entries: |i| [DE_ENTRIES.as_slice(), PL_ENTRIES.as_slice()][i],
 };
 
 /// Language 0 is English, the source text; 1 and 2 are the catalogue's (de, pl).

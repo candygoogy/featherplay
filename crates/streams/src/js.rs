@@ -37,10 +37,11 @@ use crate::native::Answers;
 
 /// yt-dlp's EJS challenge solver (Unlicense, see `ejs/README.md` for the release and
 /// hashes). The lib bundles meriyah (ISC) and astring (MIT). Only
-/// preprocessing a new player needs them. The lib is deflated by `build.rs` ([`ejs_lib`]).
+/// preprocessing a new player needs them. Both are deflated by `build.rs` ([`ejs_script`]).
 const EJS_LIB_DEFLATED: &[u8] =
     include_bytes!(concat!(env!("OUT_DIR"), "/yt.solver.lib.min.js.deflate"));
-const EJS_CORE: &str = include_str!("../ejs/yt.solver.core.min.js");
+const EJS_CORE_DEFLATED: &[u8] =
+    include_bytes!(concat!(env!("OUT_DIR"), "/yt.solver.core.min.js.deflate"));
 /// Preprocessed players carry it; one made by other scripts is made again.
 pub(crate) const EJS_VERSION: &str = "0.9.0";
 
@@ -1000,12 +1001,12 @@ pub(crate) fn warm(player: &Path) -> Result<(), String> {
         .and_then(|ran| ran)
 }
 
-/// The EJS library's source, inflated from what `build.rs` deflated.
-fn ejs_lib() -> String {
+/// An EJS script's source, inflated from what `build.rs` deflated.
+fn ejs_script(deflated: &[u8]) -> String {
     let mut js = String::new();
-    flate2::read::DeflateDecoder::new(EJS_LIB_DEFLATED)
+    flate2::read::DeflateDecoder::new(deflated)
         .read_to_string(&mut js)
-        .expect("build.rs deflates the EJS library from a UTF-8 file");
+        .expect("build.rs deflates the EJS scripts from UTF-8 files");
     js
 }
 
@@ -1034,8 +1035,9 @@ pub(crate) fn preprocess(js: &str) -> Result<String, String> {
             "{}\n\
              const require = name => lib.lib[name];\n\
              const structuredClone = node => JSON.parse(JSON.stringify(node));\n\
-             {EJS_CORE}\njsc.default",
-            ejs_lib()
+             {}\njsc.default",
+            ejs_script(EJS_LIB_DEFLATED),
+            ejs_script(EJS_CORE_DEFLATED),
         );
         let jsc: Function = ctx.eval(script).map_err(failed)?;
         let input = ctx.json_parse(input).map_err(failed)?;
@@ -1134,7 +1136,14 @@ _result.sig = (s) => s.slice(2).split("").reverse().join("");"#;
 
     #[test]
     fn the_ejs_library_inflates_to_its_source() {
-        assert_eq!(ejs_lib(), include_str!("../ejs/yt.solver.lib.min.js"));
+        assert_eq!(
+            ejs_script(EJS_LIB_DEFLATED),
+            include_str!("../ejs/yt.solver.lib.min.js")
+        );
+        assert_eq!(
+            ejs_script(EJS_CORE_DEFLATED),
+            include_str!("../ejs/yt.solver.core.min.js")
+        );
     }
 
     /// A player in the shape of YouTube's since 2026-11-27 (b485e332), cut to the bone: at

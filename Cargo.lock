@@ -851,6 +851,7 @@ dependencies = [
  "featherplay-store",
  "featherplay-streams",
  "featherplay-ytm",
+ "flate2",
  "image",
  "libc",
  "log",

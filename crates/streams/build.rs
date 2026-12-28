@@ -1,5 +1,5 @@
-//! Deflates yt-dlp's EJS solver library (`ejs/yt.solver.lib.min.js`) into `OUT_DIR`,
-//! a third of its size in the exe. `js::ejs_lib` inflates it for the
+//! Deflates yt-dlp's EJS solver scripts (`ejs/yt.solver.{lib,core}.min.js`) into `OUT_DIR`,
+//! a third of their size in the exe. `js::ejs_script` inflates them for the
 //! rare run that preprocesses a new player.
 #![allow(
     clippy::print_stdout,
@@ -13,15 +13,17 @@ use flate2::Compression;
 use flate2::write::DeflateEncoder;
 
 fn main() {
-    let lib = "ejs/yt.solver.lib.min.js";
-    println!("cargo:rerun-if-changed={lib}");
-    let js = std::fs::read(lib).unwrap_or_else(|e| panic!("read {lib}: {e}"));
-    let mut deflate = DeflateEncoder::new(Vec::new(), Compression::best());
-    deflate.write_all(&js).expect("deflate the EJS library");
     let out = std::env::var("OUT_DIR").expect("OUT_DIR");
-    std::fs::write(
-        Path::new(&out).join("yt.solver.lib.min.js.deflate"),
-        deflate.finish().expect("deflate the EJS library"),
-    )
-    .expect("write the deflated EJS library");
+    for name in ["yt.solver.lib.min.js", "yt.solver.core.min.js"] {
+        let path = format!("ejs/{name}");
+        println!("cargo:rerun-if-changed={path}");
+        let js = std::fs::read(&path).unwrap_or_else(|e| panic!("read {path}: {e}"));
+        let mut deflate = DeflateEncoder::new(Vec::new(), Compression::best());
+        deflate.write_all(&js).expect("deflate the EJS script");
+        std::fs::write(
+            Path::new(&out).join(format!("{name}.deflate")),
+            deflate.finish().expect("deflate the EJS script"),
+        )
+        .expect("write the deflated EJS script");
+    }
 }

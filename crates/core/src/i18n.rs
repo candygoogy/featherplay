@@ -24,23 +24,21 @@ pub struct Language {
     pub plural: &'static str,
 }
 
-/// One source string and its translations.
+/// One source string and its translated forms for a single language.
 pub struct Entry {
     /// `msgctxt`, or "" for none.
     pub context: &'static str,
     /// `msgid`: the English text, or its singular form.
     pub id: &'static str,
-    /// `msgid_plural`, or "" for a string without plural forms.
-    pub plural: &'static str,
-    /// Per bundled language (as [`Catalog::languages`]): the translated forms (one for a
-    /// plain string), or `None` when that language doesn't translate it.
-    pub forms: &'static [Option<&'static [&'static str]>],
+    /// Translated forms (one for a plain string; indexed by [`plural_form`] for a plural).
+    pub forms: &'static [&'static str],
 }
 
-/// Every bundled language and string. `entries` is sorted by (`context`, `id`).
+/// Every bundled language and how to fetch its sorted [`Entry`] table (indexed as
+/// [`languages`](Self::languages)).
 pub struct Catalog {
     pub languages: &'static [Language],
-    pub entries: &'static [Entry],
+    pub entries: fn(usize) -> &'static [Entry],
 }
 
 impl Catalog {
@@ -71,11 +69,14 @@ impl Catalog {
 
     fn forms(&self, language: usize, context: &str, id: &str) -> Option<&'static [&'static str]> {
         let i = language.checked_sub(1)?;
-        let at = self
-            .entries
+        if i >= self.languages.len() {
+            return None;
+        }
+        let entries = (self.entries)(i);
+        let at = entries
             .binary_search_by(|e| (e.context, e.id).cmp(&(context, id)))
             .ok()?;
-        self.entries[at].forms.get(i).copied().flatten()
+        Some(entries[at].forms)
     }
 
     fn index(&self, code: &str) -> Option<usize> {
