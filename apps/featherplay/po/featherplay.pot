@@ -25,6 +25,10 @@ msgstr ""
 msgid "Couldn't change the rating."
 msgstr ""
 
+#: ../../crates/controller/src/controller.rs:1340
+msgid "Sound output changed. Check volume, then press Play."
+msgstr ""
+
 #: ../../crates/controller/src/controller.rs:1214
 msgid "No sound output found. Connect speakers or headphones."
 msgstr ""

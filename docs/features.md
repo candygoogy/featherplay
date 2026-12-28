@@ -466,6 +466,8 @@ rest** again to continue with that visibility.
   and TVs. The music comes from this PC, with your sound settings. On Windows,
   **Keep the PC awake while playing on a speaker** can prevent sleep interrupting it.
 - If the output device you picked goes away, playback pauses and moves to the default one.
+  When you see the message, check the volume and press **Play** to resume.
+  If the next song had already started, it resumes there.
   Turn on **Keep playing when the output device changes** in Settings > Sound to play on there.
 - Turn the mouse wheel anywhere over the player bar to change the volume. You can also point
   at the speaker icon for a slider, or drag the icon up or to the right for louder. Click it

@@ -142,7 +142,7 @@ enum Read {
 impl RingSource {
     /// Refills `local` at a frame boundary. `None` ends the source.
     fn refill(&mut self) -> Option<()> {
-        if self.ending || self.voice.attach.load(Ordering::Relaxed) != self.attach {
+        if self.ending || !self.voice.attached(self.attach) {
             if std::mem::take(&mut self.faded_out) {
                 let _ = self.tx.send(Msg::FadedOut {
                     voice: self.voice.id,
@@ -494,6 +494,7 @@ impl RingSource {
             return false;
         }
         let from = v.id;
+        let from_source = self.attach;
         self.attach = next.attach.fetch_add(1, Ordering::SeqCst) + 1;
         self.fade_seen = next.fade_seq.load(Ordering::Acquire);
         self.phase = f64::from_bits(next.fade_phase.load(Ordering::Relaxed));
@@ -503,6 +504,7 @@ impl RingSource {
             from,
             to: self.voice.id,
             seek_seq: seq,
+            from_source,
         });
         true
     }

@@ -424,6 +424,11 @@ impl VoiceShared {
         self.seek_seq.load(Ordering::Acquire)
     }
 
+    /// Only the latest source may read this voice.
+    pub fn attached(&self, source: u64) -> bool {
+        self.attach.load(Ordering::Relaxed) == source
+    }
+
     /// The audio source ran to the end and left the mixer (not cleared).
     pub fn has_ended(&self) -> bool {
         self.ended.load(Ordering::SeqCst)

@@ -590,7 +590,12 @@ impl Engine {
                     self.drop_fading(voice);
                 }
             }
-            Msg::Joined { from, to, seek_seq } => self.joined(from, to, seek_seq),
+            Msg::Joined {
+                from,
+                to,
+                seek_seq,
+                from_source,
+            } => self.joined(from, to, seek_seq, from_source),
             Msg::FadedOut { voice } => {
                 self.drop_fading(voice);
             }
@@ -813,7 +818,7 @@ impl Engine {
 
     /// The current voice `from` played to its end and its source went on into `to`, the
     /// preloaded one: that one becomes current, as if loaded and played.
-    fn joined(&mut self, from: u64, to: u64, seek_seq: u64) {
+    fn joined(&mut self, from: u64, to: u64, seek_seq: u64, from_source: u64) {
         let next = self.preloaded.take_if(|p| p.shared.id == to);
         if !self.is_current(from) {
             // A load or a crossfade came as it ended: the source going on into `to` ends,
@@ -841,9 +846,11 @@ impl Engine {
         self.clear_buffering();
         self.report_glitches();
         // The app keeps its start in memory (`prefetch`), as after a load.
-        if let Some(old) = self.take_current() {
-            old.shared.stop();
-        }
+        let Some(old) = self.take_current() else {
+            return;
+        };
+        let replaced = !old.shared.attached(from_source);
+        old.shared.stop();
         self.join = None;
         // It has its format, as the source went on into it, if `Ready` is still on its way.
         next.ready = true;
@@ -856,6 +863,11 @@ impl Engine {
             s.current = Some(next.shared.clone());
         }
         self.current = Some(next);
+        // A new output got the outgoing voice while the join was on its way.
+        // Only the old mixer followed the join, so give the new one its source.
+        if replaced {
+            self.attach_current();
+        }
         self.emit(AudioEvent::Joined);
         self.tell_silences();
     }
@@ -1270,6 +1282,7 @@ fn seek_before_end(end: End) {
             from: voice,
             to: next.shared.id,
             seek_seq: 0,
+            from_source: 0,
         });
         assert!(engine.current.as_ref().unwrap().shared.has_ended());
     }
@@ -1305,6 +1318,7 @@ fn seek_before_end(end: End) {
             from: voice,
             to,
             seek_seq: 0,
+            from_source: 0,
         });
         if matches!(end, End::Joined) {
             assert_eq!(rx.try_recv().unwrap().1, AudioEvent::Joined);
@@ -1357,6 +1371,57 @@ mod carries_on_tests {
             None,
         )
         .unwrap()
+    }
+
+    /// The mixer has just switched to B. The headphones go away before the
+    /// engine hears of the join, so the replacement output knows only A.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+    async fn losing_the_output_at_a_gapless_join_keeps_the_new_song_on_play() {
+        use crate::stream_tests::local;
+
+        let mut engine = test_engine(Arc::new(Controls::new()));
+        let (tx, rx) = std::sync::mpsc::channel();
+        engine.tx = tx;
+        engine.open_output(None).unwrap();
+        engine.load(local("sweep-a.m4a"), Duration::from_millis(1500), 1);
+        let b = local("sweep-b.m4a");
+        engine.join = Some(b.url.as_str().into());
+        engine.preload(b);
+        let until = Instant::now() + Duration::from_secs(4);
+        let receive = || {
+            rx.recv_timeout(until.saturating_duration_since(Instant::now()))
+                .expect("no gapless join")
+        };
+        while !engine.preloaded.as_ref().unwrap().ready {
+            engine.handle(receive());
+        }
+        engine.link();
+        engine.controls.paused.store(false, Ordering::SeqCst);
+        engine.handle(Msg::EnsureOutput);
+        loop {
+            let msg = receive();
+            if matches!(msg, Msg::Joined { .. }) {
+                engine.output_lost(false);
+                engine.handle(msg);
+                break;
+            }
+            engine.handle(msg);
+            engine.link();
+        }
+        assert!(engine.controls.paused.load(Ordering::SeqCst));
+        let next = engine.current.as_ref().unwrap().shared.clone();
+        let at = next.position();
+        engine.controls.paused.store(false, Ordering::SeqCst);
+        engine.handle(Msg::EnsureOutput);
+        let until = Instant::now() + Duration::from_secs(2);
+        while next.position() < at + Duration::from_millis(100) && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        next.stop();
+        assert!(
+            next.position() > at,
+            "the second song stayed silent at {at:?}"
+        );
     }
 
     #[cfg(target_os = "linux")]

@@ -136,6 +136,8 @@ pub(crate) enum Msg {
         from: u64,
         to: u64,
         seek_seq: u64,
+        /// The outgoing voice's source. A device change may have replaced it.
+        from_source: u64,
     },
     /// A voice ramped down to silence (`voice::Fade::Out`) and left the mixer.
     FadedOut {

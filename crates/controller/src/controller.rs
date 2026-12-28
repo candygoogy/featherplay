@@ -1336,6 +1336,10 @@ fn plays_as(t: &Track, id: &TrackId) -> bool {
     t.id == *id || t.song_version().is_some_and(|s| s.id == *id)
 }
 
+fn output_changed() -> &'static str {
+    tr!("Sound output changed. Check volume, then press Play.")
+}
+
 /// The toast for Play with no output device (`AudioEvent::NoDevice`).
 pub fn no_sound_output() -> &'static str {
     tr!("No sound output found. Connect speakers or headphones.")
@@ -1588,6 +1592,29 @@ mod tests {
         c.queue_action(chapter(0));
         assert!(c.player.position().is_zero());
         assert_eq!(c.player.queue().upcoming().last().unwrap().id, id("next"));
+    }
+
+    #[cfg(feature = "test-support")]
+    #[tokio::test]
+    async fn a_changed_output_explains_an_interrupted_play_once() {
+        use featherplay_audio::AudioEvent;
+        for event in [AudioEvent::DeviceLost, AudioEvent::OutputSwitched] {
+            let home = crate::test_home("output-interrupted");
+            let mut c = offline(Paths::from_home(&home)).await;
+            let (send, mut recv) = mpsc::unbounded_channel();
+            c.ui.events = Box::new(move |e| {
+                if let UiEvent::ToastError(text) = e {
+                    send.send(text).unwrap();
+                }
+            });
+            c.player.handle(Input::Enqueue(vec![track("a")]));
+            c.message(Msg::Audio(0, event.clone()));
+            assert!(!c.player.wants_play());
+            let text = recv.try_recv().expect("silent pause on output change");
+            assert!(text.contains("Play"), "{text}");
+            c.message(Msg::Audio(0, event));
+            assert!(recv.try_recv().is_err(), "another message while paused");
+        }
     }
 
     /// In the middle of a song the ticks come once a second: what is done between two of them

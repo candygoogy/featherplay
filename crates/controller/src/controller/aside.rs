@@ -217,7 +217,9 @@ impl Controller {
             AudioEvent::Skipped => {}
             AudioEvent::Ended => return self.listened_enough(),
             // The engine paused on purpose. Never resume the queue on another output.
-            AudioEvent::DeviceLost | AudioEvent::OutputSwitched => return self.aside_over(),
+            AudioEvent::DeviceLost | AudioEvent::OutputSwitched => {
+                return self.aside_output_failed(super::output_changed());
+            }
             AudioEvent::NoDevice => return self.aside_output_failed(no_sound_output()),
             AudioEvent::OutputFailed(e) => {
                 log!("listen: no output: {e}");

@@ -26,6 +26,10 @@ msgstr "confira as opções de consentimento do Google no navegador"
 msgid "Couldn't change the rating."
 msgstr "Não foi possível alterar a avaliação."
 
+#: ../../crates/controller/src/controller.rs:1340
+msgid "Sound output changed. Check volume, then press Play."
+msgstr "A saída de áudio mudou. Confira o volume e pressione Reproduzir."
+
 #: ../../crates/controller/src/controller.rs:1213
 msgid "No sound output found. Connect speakers or headphones."
 msgstr ""

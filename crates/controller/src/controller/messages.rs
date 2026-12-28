@@ -555,14 +555,19 @@ impl Controller {
                     self.push_now_playing();
                     return;
                 }
-                AudioEvent::DeviceLost => {
-                    log!("audio device lost");
-                    self.pause_here(Input::DeviceLost);
-                    return;
-                }
-                AudioEvent::OutputSwitched => {
-                    log!("audio output switched");
-                    self.output_switched();
+                AudioEvent::DeviceLost | AudioEvent::OutputSwitched => {
+                    let interrupted = self.player.wants_play() || self.aside.is_some();
+                    if matches!(ev, AudioEvent::DeviceLost) {
+                        log!("audio device lost");
+                        self.pause_here(Input::DeviceLost);
+                    } else {
+                        log!("audio output switched");
+                        self.output_switched();
+                    }
+                    // A guest may already be following the room on the new output.
+                    if interrupted && !self.player.wants_play() {
+                        (self.ui.events)(UiEvent::ToastError(super::output_changed()));
+                    }
                     return;
                 }
                 AudioEvent::NoDevice => {
