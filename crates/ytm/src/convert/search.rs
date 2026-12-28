@@ -283,25 +283,29 @@ fn query_suggestion(r: &Value, history: bool) -> Option<QuerySuggestion> {
         .map(Vec::as_slice)
         .unwrap_or_default();
     let shown: String = runs.iter().map(run_text).collect();
-    let text = r
+    let raw = r
         .pointer("/navigationEndpoint/searchEndpoint/query")
         .and_then(Value::as_str)
         .map(str::to_string)
         .unwrap_or(shown);
+    let leading = raw.len() - raw.trim_start().len();
     let typed: usize = runs
         .iter()
         .take_while(|run| run.get("bold").and_then(Value::as_bool) == Some(true))
         .map(|run| run_text(run).len())
         .sum();
-    let typed = if text.is_char_boundary(typed) {
-        typed
-    } else {
-        0
-    };
-    non_empty(text).map(|text| QuerySuggestion {
-        typed: typed.min(text.len()),
-        text,
-        history,
+    non_empty(raw).map(|text| {
+        let typed = typed.saturating_sub(leading).min(text.len());
+        let typed = if text.is_char_boundary(typed) {
+            typed
+        } else {
+            0
+        };
+        QuerySuggestion {
+            typed,
+            text,
+            history,
+        }
     })
 }
 

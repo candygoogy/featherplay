@@ -273,8 +273,9 @@ fn show_history(s: &mut State) {
 }
 
 pub(crate) fn find_podcasts(s: &mut State, tx: &mut Tx) {
-    focus(s, tx);
+    // Focus opens history immediately, using the same list as Forget.
     s.search.videos = false;
+    focus(s, tx);
     s.browse.podcast_search = true;
 }
 
@@ -767,6 +768,22 @@ mod tests {
         search.step(true);
         assert_eq!(search.selected, Some(0));
         assert_eq!(pick_of(&search.shown, 0), Some(Pick::Search("TWO".into())));
+    }
+
+    #[cfg(feature = "probe")]
+    #[test]
+    fn find_podcasts_shows_and_forgets_music_searches_after_all_videos() {
+        let mut s = crate::probe::start("home", true).unwrap();
+        assert!(bind(&mut s));
+        s.search.remember("Harbour radio");
+        s.search.videos = true;
+        s.search.remember("Paper planes");
+        find_podcasts(&mut s, &mut Tx::default());
+        assert!(s.browse.podcast_search && !s.search.videos);
+        assert_eq!(s.search.shown.queries[0].text, "Harbour radio");
+        s.search.forget(0);
+        assert!(s.search.recent.is_empty() && s.search.shown.queries.is_empty());
+        assert_eq!(s.search.recent_videos, ["Paper planes"]);
     }
 
     #[cfg(feature = "probe")]

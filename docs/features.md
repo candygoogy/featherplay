@@ -78,6 +78,7 @@ If YouTube asks you to wait, **Post** becomes available again when the wait ends
   While it's on, suggestions come from recent video searches in this session.
   Both `Enter` and `Ctrl+Enter` search. The switch starts off each time you open
   featherplay or change accounts. Quick search stays on Music.
+  **Find podcasts** returns to Music and shows recent music searches.
 - Choose **Play** on an artist's page to hear the top songs first, then the rest of the
   artist's songs when YouTube Music lists them. **Radio** starts a station instead.
   Look for live performances, playlists and the newest release on the same page.

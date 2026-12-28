@@ -369,3 +369,28 @@ fn podcast_suggestions_keep_both_destinations_without_art() {
     assert_eq!(t.episode.as_ref().unwrap().date.as_deref(), Some("Dec 12"));
     assert_eq!(t.artists[0].name, "Voyages");
 }
+
+#[test]
+fn query_suggestion_typed_stays_on_utf8_boundary_after_trimming() {
+    let raw = reply(
+        vec![json!({
+            "searchSuggestionRenderer": {
+                "suggestion": { "runs": [
+                    { "text": " é", "bold": true },
+                    { "text": "é" }
+                ] },
+                "navigationEndpoint": { "searchEndpoint": { "query": " éé" } }
+            }
+        })],
+        vec![],
+    );
+    let got = convert::search_suggestions(&raw).expect("parse");
+    let q = &got.queries[0];
+    assert_eq!(q.text, "éé");
+    assert!(
+        q.text.is_char_boundary(q.typed),
+        "typed {} is mid-character in {:?}",
+        q.typed,
+        q.text
+    );
+}
