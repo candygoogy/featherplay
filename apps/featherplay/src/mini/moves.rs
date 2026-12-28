@@ -3,15 +3,15 @@
 
 use std::cell::{Cell, OnceCell};
 
-use featherplay_core::model::{LikeStatus, TrackId};
+use featherplay_core::model::LikeStatus;
 use rune::{Live, LiveText, Tx, WakeKey};
 
 use super::cover::{Picture, Sleeves};
 use super::seek;
 use super::volume::Volume;
 use super::{Frame, Layout};
-use crate::controls::Way;
 use crate::controls::order::{Drawn, Order};
+use crate::controls::{Playing, Way};
 use crate::lyrics::MiniLines;
 use crate::lyrics::page::{Inks, Page, Place, Stage};
 use crate::ui::motion::{Followers, Motion, Swell, Trail, speed};
@@ -66,10 +66,10 @@ pub(super) struct Moves {
     pub elapsed: OnceCell<LiveText>,
     /// The song that a seek lands in and how long it is, and the one the line
     /// was grabbed for.
-    lands: Option<(TrackId, u64)>,
-    scrub: Option<TrackId>,
+    lands: Option<(Playing, u64)>,
+    scrub: Option<Playing>,
     /// How the song was rated that a pointer went down on.
-    pub pressed: Option<(TrackId, LikeStatus)>,
+    pub pressed: Option<(Playing, LikeStatus)>,
     second: Option<u64>,
     pub clock: Clock,
     /// The pointer is over the window, a finger was, or the keyboard is in it.

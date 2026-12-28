@@ -282,6 +282,13 @@ impl Wheel {
         Some((distance, if now < self.fine_until { FINE } else { NOTCH }))
     }
 
+    /// A direct volume change takes over from the wheel, even without a pointer press.
+    pub(crate) fn stop_volume(&mut self) {
+        if matches!(self.glide, Some((Destination::Volume, _))) {
+            self.glide = None;
+        }
+    }
+
     /// The notches of the volume that are still to come.
     pub(crate) fn volume_left(&self) -> f32 {
         match &self.glide {

@@ -757,6 +757,54 @@ fn seek_waits_for_stream_duration_and_drops_a_drag_on_track_change() {
 }
 
 #[test]
+fn a_seek_drag_stops_when_the_next_copy_of_the_song_starts() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut rt = window(1100.);
+    let (x, y) = rt.find("seek").unwrap();
+    let mut actions = rt.state.transport.capture_actions();
+    rt.pointer_down(x, y);
+    rt.pointer_move(x + 24., y);
+    rt.frame(0.02);
+    assert!(rt.state.controls.scrub.is_some());
+    let mut player = rt.state.player.clone().unwrap();
+    player.queue.current = Some(featherplay_core::queue::EntryId(1 << 40));
+    report(&mut rt, UiEvent::Player(player));
+    rt.pointer_up(x + 24., y);
+    rt.frame(0.02);
+    let received = sent(&mut actions);
+    assert!(received.is_empty(), "{received:?}");
+}
+
+#[test]
+fn keyboard_mute_stops_a_volume_change_still_gliding() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut s = crate::probe::start("still-home", true).unwrap();
+    s.settings.volume_step = 5;
+    s.player.as_mut().unwrap().volume = 0.5;
+    let mut rt = crate::probe::mount(s, (1100., 680.));
+    let mut actions = rt.state.transport.capture_actions();
+    rt.update(|_, tx| tx.focus("mute", true));
+    rt.frame(0.);
+    let (x, y) = rt.find("seek").unwrap();
+    rt.wheel_event(
+        WheelEvent::new(0., 60.)
+            .notch(true)
+            .ticks(Some(1.))
+            .at(x, y),
+    );
+    rt.frame(0.);
+    rt.frame(0.03);
+    assert!(rt.state.wheel.volume_left() > 0.);
+
+    press(&mut rt, Key::Enter);
+    assert_eq!(rt.state.player.as_ref().unwrap().volume, 0.);
+    sent(&mut actions);
+    rt.frame(0.3);
+    assert_eq!(rt.state.player.as_ref().unwrap().volume, 0.);
+    assert!(sent(&mut actions).is_empty());
+}
+
+#[test]
 fn wheel_over_narrow_song_area_leaves_home_still_and_mute_restores_the_preview() {
     let _scope = HeadlessScopeGuard::enter();
     let mut rt = window(480.);

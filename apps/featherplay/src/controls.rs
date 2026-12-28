@@ -82,7 +82,7 @@ pub(crate) struct Controls {
     /// The line on its way to another place.
     run: sliders::Run,
     /// The song a drag on the seek line began in.
-    scrub: Option<TrackId>,
+    scrub: Option<Playing>,
     seek: Slide,
     /// When the line moves on by a pixel.
     seek_due: Option<f64>,
@@ -258,10 +258,11 @@ pub(crate) fn event(s: &mut State, event: &UiEvent) {
             } else {
                 s.controls.morph_play = false;
             }
-            if s.controls.scrub.as_ref().is_some_and(|id| {
-                p.current
-                    .as_ref()
-                    .is_none_or(|t| &t.id != id || t.duration.is_none_or(|d| d.is_zero()))
+            if s.controls.scrub.as_ref().is_some_and(|(entry, id)| {
+                p.queue.current != *entry
+                    || p.current
+                        .as_ref()
+                        .is_none_or(|t| &t.id != id || t.duration.is_none_or(|d| d.is_zero()))
             }) {
                 s.controls.scrub = None;
                 s.controls.seek.let_go();
@@ -396,7 +397,7 @@ pub(crate) fn artist_line(
 }
 
 /// The song that plays, and which entry of the queue it is.
-type Playing = (Option<EntryId>, TrackId);
+pub(crate) type Playing = (Option<EntryId>, TrackId);
 
 fn playing(s: &State) -> Option<Playing> {
     let p = s.player.as_ref()?;

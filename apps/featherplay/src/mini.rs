@@ -7,13 +7,14 @@ use std::time::{Duration, Instant};
 use featherplay_controller::catalog::Source;
 use featherplay_controller::controller::{AccountAction, Action, Change};
 use featherplay_core::model::{LikeStatus, RepeatMode, Track, TrackId};
+use featherplay_core::queue::EntryId;
 use featherplay_core::tr;
 use featherplay_integrations::UiCommand;
 use rune::{Key, KeyEvent, Tx};
 
 #[cfg(feature = "probe")]
 use crate::art;
-use crate::controls::{self, Pace, Turned};
+use crate::controls::{self, Pace, Playing, Turned};
 use crate::lyrics::{self, MiniLines};
 use crate::ui::Theme;
 use crate::ui::look::Look;
@@ -304,9 +305,10 @@ struct Frame {
     #[cfg_attr(all(feature = "probe", not(test)), expect(dead_code))]
     source: Arc<Source>,
     track: Option<Arc<Track>>,
+    entry: Option<EntryId>,
     /// The song that a seek lands in, and how long it is. In a crossfade that
     /// is the next one already.
-    lands: Option<(TrackId, u64)>,
+    lands: Option<(Playing, u64)>,
     position: u64,
     /// Where the song is that a seek lands in, at that same moment.
     there: u64,
@@ -354,6 +356,7 @@ impl Frame {
             reduced: !s.settings.reduce_motion.motion(!s.wheel.reduced.get()),
             source: s.source(),
             track,
+            entry: player.and_then(|p| p.queue.current),
             lands: lands(s),
             position: s.position_ms,
             there: s.landing_at(),
@@ -411,8 +414,9 @@ impl Frame {
             command,
             Command::Meet | Command::Seek(_) | Command::SeekBy(_)
         ) {
-            let id = |lands: &Option<(TrackId, u64)>| lands.as_ref().map(|(id, _)| id.clone());
-            return id(&self.lands) == id(&lands(s));
+            return self.lands.as_ref().is_some_and(|((entry, id), _)| {
+                *entry == s.landing_entry() && s.lands().is_some_and(|t| t.id == *id)
+            });
         }
         // They are for whatever plays. A second press on what the first one
         // changed already asks for nothing new.
@@ -423,7 +427,9 @@ impl Frame {
             Command::Shuffle(_) | Command::Repeat(_) => return controls::why_order(s).is_none(),
             _ => {}
         }
-        if self.id() != Some(&track.id) {
+        if self.id() != Some(&track.id)
+            || self.entry != s.player.as_ref().and_then(|p| p.queue.current)
+        {
             return false;
         }
         match command {
@@ -454,9 +460,12 @@ fn order(s: &State) -> (bool, RepeatMode) {
     player.map_or_else(Default::default, |p| (p.shuffle, p.repeat))
 }
 
-fn lands(s: &State) -> Option<(TrackId, u64)> {
+fn lands(s: &State) -> Option<(Playing, u64)> {
     let track = s.lands()?;
-    Some((track.id.clone(), s.landing().unwrap_or_default()))
+    Some((
+        (s.landing_entry(), track.id.clone()),
+        s.landing().unwrap_or_default(),
+    ))
 }
 
 /// Take the colour of the cover once it is there.
@@ -1080,6 +1089,50 @@ mod tests {
         };
         assert!(at.abs_diff(duration / 2) <= Duration::from_millis(1));
         assert!(actions.is_empty());
+    }
+
+    #[test]
+    fn held_mini_controls_stay_with_their_copy_of_a_repeated_song() {
+        use featherplay_controller::controller::UiEvent;
+        let _scope = rune::tooling::HeadlessScopeGuard::enter();
+        let mut unexpected = Vec::new();
+        for button in ["mini-seek", "mini-dislike"] {
+            let mut s = crate::probe::start("still-mini-player", true).unwrap();
+            let mut actions = s.transport.capture_actions();
+            let mut rt = runtime(s);
+            let (x, y) = rt.find(button).unwrap();
+            rt.pointer_move(x, y);
+            rt.pointer_down(x, y);
+            rt.frame(0.02);
+            rt.update(|s, _| {
+                let mut player = s.player.clone().unwrap();
+                player.queue.current = Some(EntryId(1 << 40));
+                s.event(UiEvent::Player(player));
+            });
+            rt.frame(0.02);
+            rt.pointer_up(x, y);
+            rt.frame(0.02);
+            while let Ok(a) = actions.try_recv() {
+                if matches!(a, Action::SeekTo(_) | Action::RateFrom(..) | Action::Next) {
+                    unexpected.push((button, a));
+                }
+            }
+        }
+        assert!(unexpected.is_empty(), "{unexpected:?}");
+    }
+
+    #[test]
+    fn a_mini_command_waiting_behind_a_skip_cannot_change_the_next_copy() {
+        let mut s = crate::probe::start("still-mini-player", true).unwrap();
+        let shown = Frame::new(&s, None);
+        let commands = [
+            Command::Seek(200),
+            Command::Rate(LikeStatus::Dislike),
+            Command::Next,
+        ];
+        assert!(commands.iter().all(|&command| shown.accepts(&s, command)));
+        s.player.as_mut().unwrap().queue.current = Some(EntryId(1 << 40));
+        assert!(commands.iter().all(|&command| !shown.accepts(&s, command)));
     }
 
     #[test]

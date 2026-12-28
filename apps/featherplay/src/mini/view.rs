@@ -361,7 +361,10 @@ impl Frame {
         let none = self.track.is_none().then(|| tr("Nothing playing"));
         let song = none.map_or(Can::Yes, Can::No);
         // What a press does was settled as it went down, by what this showed.
-        let shown = self.track.as_ref().map(|t| (t.id.clone(), t.like));
+        let shown = self
+            .track
+            .as_ref()
+            .map(|t| ((self.entry, t.id.clone()), t.like));
         let rates = |button: El, to: LikeStatus| {
             if song != Can::Yes {
                 return button;

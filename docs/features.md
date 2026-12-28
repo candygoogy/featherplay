@@ -320,6 +320,7 @@ rest** again to continue with that visibility.
   and the other controls that don't fit in the bar.
 - After the last song ends, press **Play** to hear it again from the start, or move
   the seek bar first to choose where to begin.
+  If the next song starts during a drag, release and drag again to seek in that song.
 - Start a radio from a song, or turn on **Autoplay similar songs when a list ends** in
   Settings > Playback. Songs you add to the queue play before Autoplay's.
 - When a radio offers choices, pick one in **Up next** or use the arrow keys in the
@@ -448,6 +449,8 @@ rest** again to continue with that visibility.
 - Turn the mouse wheel anywhere over the player bar to change the volume. You can also point
   at the speaker icon for a slider, or drag the icon up or to the right for louder. Click it
   to mute. Each step sounds about equally large, also when the music is quiet.
+  You can also press `Enter` on the speaker button to mute while the volume is changing.
+  Press `Esc` during a volume drag in the mini player to cancel the change.
 - **Proxy** (Settings > Network > Proxy) routes requests through a custom `http://`,
   `https://`, `socks4://`, `socks4a://`, `socks5://` or `socks5h://` proxy instead of your
   system proxy, keeping any proxy username and password in your system credential store and

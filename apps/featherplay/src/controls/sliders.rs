@@ -176,7 +176,7 @@ fn seek_slid(s: &mut State, slid: Slid, _: &mut Tx) {
             // A crossfade still shows the last song. The player is in the next
             // one already, so that is the one to seek in.
             s.meet();
-            s.controls.scrub = s.current().map(|t| t.id.clone());
+            s.controls.scrub = super::playing(s);
         }
         Slid::To(_) => {}
         Slid::Cancel => s.controls.scrub = None,
@@ -318,6 +318,7 @@ pub(super) fn level(s: &State) -> f32 {
 }
 
 fn set(s: &mut State, value: f32, save: bool) {
+    s.wheel.stop_volume();
     let value = value.clamp(0., 1.);
     // Saving what the wheel has set is no change.
     if (value - level(s)).abs() > 1e-6 {
@@ -601,7 +602,15 @@ pub(crate) enum Turned {
 
 pub(crate) fn turned(s: &mut State, turned: Turned) {
     match turned {
-        Turned::Grab => s.controls.far_drag = Some(before(s)),
+        Turned::Grab => {
+            // The mini player stays open when the main window hides. Finish its
+            // pending wheel save before a drag can replace the level with a preview.
+            s.wheel.stop_volume();
+            if s.controls.volume_hint.unsaved() {
+                set(s, level(s), true);
+            }
+            s.controls.far_drag = Some(before(s));
+        }
         Turned::To(at) | Turned::Set(at) => {
             let save = matches!(turned, Turned::Set(_));
             if save {
@@ -935,6 +944,32 @@ mod tests {
         rt.frame(1.2);
         assert!(matches!(rt.state.controls.volume_hint, VolumeHint::Off));
         assert!(actions.is_empty());
+    }
+
+    #[cfg(feature = "probe")]
+    #[test]
+    fn a_cancelled_mini_drag_keeps_the_last_wheel_step_on_disk() {
+        let mut s = crate::probe::start("still-mini-player", true).unwrap();
+        s.player.as_mut().unwrap().volume = 0.5;
+        s.settings.volume_step = 5;
+        let mut actions = s.transport.capture_actions();
+        turned(&mut s, Turned::Step(1));
+        turned(&mut s, Turned::Grab);
+        turned(&mut s, Turned::To(0.9));
+        // The main window goes away while the mini player stays open.
+        flush_volume(&mut s);
+        turned(&mut s, Turned::Cancel);
+
+        assert_eq!(level(&s), 0.55);
+        let saved: Vec<_> = std::iter::from_fn(|| actions.try_recv().ok())
+            .filter_map(|a| match a {
+                Action::SetVolume {
+                    value, save: true, ..
+                } => Some(value),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(saved, [0.55]);
     }
 
     #[cfg(feature = "probe")]

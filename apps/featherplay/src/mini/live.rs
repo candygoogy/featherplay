@@ -360,6 +360,7 @@ impl Displayed {
         let host = &s.mini.host;
         Arc::ptr_eq(&frame.source, &old.source)
             && (self.position() - s.position_ms as f64).abs() < DRIFT
+            && frame.entry == old.entry
             && (&frame.track, &frame.lands) == (&old.track, &old.lands)
             && (frame.playing, frame.speed, frame.reduced) == (old.playing, old.speed, old.reduced)
             && (frame.layout, frame.large) == (old.layout, old.large)

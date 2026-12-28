@@ -846,7 +846,17 @@ impl State {
             .map_or_else(|| self.current(), |held| held.next.current.as_ref())
     }
 
-    /// The length of that one.
+    /// A drag belongs to one queue entry, even if the song plays twice.
+    pub(crate) fn landing_entry(&self) -> Option<featherplay_core::queue::EntryId> {
+        self.crossing
+            .as_ref()
+            .map(|held| &held.next)
+            .or(self.player.as_ref())?
+            .queue
+            .current
+    }
+
+    /// The length of the song a seek lands in.
     pub fn landing(&self) -> Option<u64> {
         self.lands().and_then(|t| t.duration).map(millis)
     }
