@@ -4,6 +4,9 @@
 //! new device before the window is seen. Either way Rune would end on the
 //! system's software adapter if the card has gone since, so look for it first.
 
+#[cfg(windows)]
+mod processor;
+
 use std::time::{Duration, Instant};
 
 use rune::AppHandle;
@@ -30,6 +33,8 @@ use super::{
 #[derive(Default)]
 pub(super) struct Tray {
     due: Option<Instant>,
+    #[cfg(windows)]
+    bitmaps: processor::Bitmaps,
     /// The main window's device went, here or by Rune.
     gone: bool,
     /// The window is back and still without one.
@@ -47,15 +52,26 @@ const FIRST: Duration = Duration::from_secs(2);
 /// How long a device waits for the next window, as the main window's does.
 const SPARE: Duration = Duration::from_secs(30);
 
-/// Whether Rune shows the main window for this event.
-pub(super) fn shows(event: &WakeEvent) -> bool {
-    matches!(
-        event,
-        WakeEvent::Window(0, WindowRequest::Open(_) | WindowRequest::Show) | WakeEvent::Reopen
-    )
-}
-
 impl Tray {
+    /// Cancel a pending release as soon as Rune is asked to show the main
+    /// window. Windows may still report it as minimised for another turn.
+    pub(super) fn opening(&mut self, event: &WakeEvent) -> bool {
+        let show = matches!(
+            event,
+            WakeEvent::Window(0, WindowRequest::Open(_) | WindowRequest::Show) | WakeEvent::Reopen
+        );
+        #[cfg(windows)]
+        if show {
+            self.bitmaps.cancel();
+        }
+        show
+    }
+
+    #[cfg(windows)]
+    pub(super) fn restore_cpu(&mut self, events: &ActiveEventLoop, windows: &mut Windows) {
+        self.bitmaps.restore(events, windows);
+    }
+
     /// After Rune's turn, which sets when the loop goes on.
     pub(super) fn wait(
         &mut self,
@@ -77,6 +93,8 @@ impl Tray {
         let Some(host) = primary(windows) else { return };
         // Rune wakes the app for this only when something else is due.
         let down = host.is_minimized_now();
+        #[cfg(windows)]
+        self.bitmaps.wait(events, host, down);
         if !std::mem::replace(&mut self.down, down) && down {
             handle.update(|_, _| {});
         }
@@ -242,13 +260,14 @@ mod tests {
 
     #[test]
     fn the_tray_and_a_second_start_show_the_main_window_and_no_other_does() {
+        let mut tray = Tray::default();
         let open = || WindowRequest::Open(None);
         for event in [
             WakeEvent::Window(0, open()),
             WakeEvent::Window(0, WindowRequest::Show),
             WakeEvent::Reopen,
         ] {
-            assert!(shows(&event));
+            assert!(tray.opening(&event));
         }
         for event in [
             WakeEvent::Window(1, open()),
@@ -256,7 +275,7 @@ mod tests {
             WakeEvent::Window(0, WindowRequest::Close),
             WakeEvent::App(0),
         ] {
-            assert!(!shows(&event));
+            assert!(!tray.opening(&event));
         }
     }
 

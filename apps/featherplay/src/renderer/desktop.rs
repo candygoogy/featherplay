@@ -48,6 +48,10 @@ struct Desktop {
 impl Desktop {
     /// `asked` when this event is to show the main window.
     fn check_graphics(&mut self, events: &ActiveEventLoop, asked: bool) {
+        #[cfg(windows)]
+        if !events.exiting() {
+            self.tray.restore_cpu(events, &mut self.windows);
+        }
         let switching = self.switch != Switch::Idle;
         self.loss
             .check(events, &mut self.windows, &self.handle, switching);
@@ -93,7 +97,8 @@ impl ApplicationHandler<WakeEvent> for Desktop {
         if matches!(event, WakeEvent::Turn) {
             self.menu_turn.store(false, Ordering::Release);
         }
-        self.check_graphics(events, tray::shows(&event));
+        let asked = self.tray.opening(&event);
+        self.check_graphics(events, asked);
         #[cfg(windows)]
         let opening = matches!(event, WakeEvent::GpuReady(0))
             && self.switch == Switch::Idle
