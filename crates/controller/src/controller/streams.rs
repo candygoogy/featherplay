@@ -600,6 +600,14 @@ impl Streams {
         true
     }
 
+    /// A failed stream needs a fresh address. Reusing the cached one or
+    /// fetching its head for Previous would hit the same server again.
+    pub(super) fn forget_loaded(&mut self) {
+        if let Some(stream) = self.loaded.take() {
+            self.forget_url(&stream.url);
+        }
+    }
+
     /// Drops the stream whose URL is `url` (refused while preloaded); returns its id.
     pub fn forget_url(&mut self, url: &str) -> Option<TrackId> {
         let i = self.cache.iter().position(|(_, s)| s.url == url)?;

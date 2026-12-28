@@ -20,12 +20,18 @@ If the connection drops, featherplay retries the download. If it still can't rea
 YouTube or each reply cuts off after a few bytes, check your connection and
 press **Play**. The song and queue stay in place, even if you were seeking.
 
+If a stream fails while paused, you keep your place. Press **Play** to try
+the same song again or **Next** to skip it.
+
 If YouTube is limiting requests, wait a while before pressing **Play**.
 If this happens while finding or buffering the next song, the current
 song keeps playing. If the change is less than five seconds away,
 playback stops there until you press **Play**.
 
 If the proxy needs a login, check **Settings > Network > Proxy** and press **Play**.
+
+If YouTube can't send the song, featherplay asks for a fresh stream address once.
+If that also fails, press **Play** to retry from the same spot or **Next** to skip it.
 
 If the disk is full, free some space. If featherplay can't write to the audio cache,
 check that you can create files in the [cache folder](privacy.md#where-it-keeps-things).

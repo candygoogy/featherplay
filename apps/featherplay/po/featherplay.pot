@@ -289,6 +289,10 @@ msgstr ""
 msgid "YouTube is limiting requests. Wait, then press Play."
 msgstr ""
 
+#: ../../crates/core/src/failure.rs:254
+msgid "YouTube couldn't send this song. Press Play to retry."
+msgstr ""
+
 #: ../../crates/core/src/failure.rs:237
 msgid "Free up some disk space, then press Play."
 msgstr ""

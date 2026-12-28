@@ -394,6 +394,10 @@ msgstr "Confira o login do proxy em Configurações e pressione Reproduzir."
 msgid "YouTube is limiting requests. Wait, then press Play."
 msgstr "O YouTube limitou os pedidos. Aguarde e pressione Reproduzir."
 
+#: ../../crates/core/src/failure.rs:254
+msgid "YouTube couldn't send this song. Press Play to retry."
+msgstr "O YouTube não enviou a música. Pressione Reproduzir para tentar de novo."
+
 #: ../../crates/core/src/failure.rs:237
 msgid "Free up some disk space, then press Play."
 msgstr "Libere espaço em disco e pressione Reproduzir."

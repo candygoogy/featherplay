@@ -116,6 +116,7 @@ impl Controller {
             | Notice::BotCheck { .. }
             | Notice::Network
             | Notice::ProxyLogin
+            | Notice::StreamServer
             | Notice::Cache { .. }
             | Notice::RateLimited => self.tell(said, None),
             // With Copy diagnostics, for a report: the cause is on the user's side, and

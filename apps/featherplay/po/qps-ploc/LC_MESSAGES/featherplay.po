@@ -290,6 +290,10 @@ msgstr "[Check your proxy login in Settings, then press Play.]"
 msgid "YouTube is limiting requests. Wait, then press Play."
 msgstr "[YouTube is limiting requests. Wait, then press Play.]"
 
+#: ../../crates/core/src/failure.rs:254
+msgid "YouTube couldn't send this song. Press Play to retry."
+msgstr "[YouTube couldn't send this song. Press Play to retry.]"
+
 #: ../../crates/core/src/failure.rs:237
 msgid "Free up some disk space, then press Play."
 msgstr "[Free up some disk space, then press Play.]"

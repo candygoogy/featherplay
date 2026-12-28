@@ -33,6 +33,8 @@ pub enum FailKind {
     /// YouTube asked us to wait (HTTP 429). Trying other songs would
     /// only send it more requests.
     RateLimited,
+    /// The current stream's server kept answering with HTTP 5xx.
+    StreamServer,
     /// The audio cache can't be created or written to.
     Cache { full: bool },
 }
@@ -46,6 +48,7 @@ impl FailKind {
             Self::Network => StopCause::Network,
             Self::ProxyLogin => StopCause::ProxyLogin,
             Self::RateLimited => StopCause::RateLimited,
+            Self::StreamServer => StopCause::StreamServer,
             Self::Cache { full } => StopCause::Cache { full },
             Self::Unavailable | Self::Refused | Self::Broken | Self::Other => return None,
         })
@@ -118,6 +121,7 @@ pub enum StopCause {
     Network,
     ProxyLogin,
     RateLimited,
+    StreamServer,
     Cache {
         full: bool,
     },
@@ -166,6 +170,7 @@ pub enum Notice {
     Network,
     ProxyLogin,
     RateLimited,
+    StreamServer,
     Cache {
         full: bool,
     },
@@ -224,6 +229,7 @@ pub fn notice(cause: StopCause, helpers_tried: bool) -> Notice {
         StopCause::Network => Notice::Network,
         StopCause::ProxyLogin => Notice::ProxyLogin,
         StopCause::RateLimited => Notice::RateLimited,
+        StopCause::StreamServer => Notice::StreamServer,
         StopCause::Cache { full } => Notice::Cache { full },
         StopCause::Setup(fault) => Notice::HelpersFailed(fault),
         StopCause::BotCheck { signed_in } => Notice::BotCheck { signed_in },
@@ -246,6 +252,9 @@ impl Notice {
             }
             Notice::RateLimited => {
                 crate::tr!("YouTube is limiting requests. Wait, then press Play.")
+            }
+            Notice::StreamServer => {
+                crate::tr!("YouTube couldn't send this song. Press Play to retry.")
             }
             Notice::Cache { full: true } => {
                 crate::tr!("Free up some disk space, then press Play.")

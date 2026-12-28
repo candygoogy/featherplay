@@ -902,6 +902,31 @@ fn expired_url_re_resolves_at_position() {
     assert_eq!(p.status(), &Status::Playing);
 }
 
+#[test]
+fn a_stream_refused_while_paused_waits_for_play() {
+    let mut p = playing(&["a", "b"]);
+    run(&mut p, tick(secs(28), t0()));
+    run(&mut p, Input::Toggle);
+    assert!(run(&mut p, Input::StreamExpired).is_empty());
+    assert_eq!(p.status(), &Status::Paused);
+    assert_eq!(run(&mut p, Input::Toggle), [Effect::Resolve(id("a"))]);
+    assert_eq!(run(&mut p, ok("a")), [load_at("a", secs(28)), Effect::Play]);
+}
+
+#[test]
+fn a_failed_lookup_after_pause_keeps_the_song_and_position() {
+    let mut p = playing(&["a", "b"]);
+    run(&mut p, tick(secs(28), t0()));
+    run(&mut p, Input::StreamExpired);
+    run(&mut p, Input::Toggle);
+    let fx = run(&mut p, err("a"));
+    assert_eq!(current(&p).as_deref(), Some("a"));
+    assert_eq!(p.position(), secs(28));
+    assert_eq!(stop_of(&fx).map(|s| s.cause), Some(StopCause::Unavailable));
+    run(&mut p, Input::Next);
+    assert_eq!(current(&p).as_deref(), Some("b"));
+}
+
 /// A URL refused partway through the song (2026-12-14: at byte 262144, ~16 s in) is
 /// resolved again, and the new one plays on from where the sound stopped, not from 0.
 #[test]

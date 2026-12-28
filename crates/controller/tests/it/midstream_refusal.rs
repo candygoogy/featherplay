@@ -308,7 +308,7 @@ pub(crate) struct FakeResolver {
     /// The length it says its songs have; the tone's.
     duration: Duration,
     /// Per-track starting client override; defaults to `VISIONOS` while on, else `TVHTML5`.
-    initial_client: HashMap<String, &'static str>,
+    initial_client: Mutex<HashMap<String, &'static str>>,
     visionos_off: AtomicBool,
     epoch: AtomicU64,
     refusals: Mutex<Vec<RefusalRecord>>,
@@ -321,7 +321,7 @@ impl FakeResolver {
             server_base,
             content_length,
             duration: Duration::from_secs(10),
-            initial_client: HashMap::new(),
+            initial_client: Mutex::default(),
             visionos_off: AtomicBool::new(false),
             epoch: AtomicU64::new(0),
             refusals: Mutex::new(Vec::new()),
@@ -335,7 +335,10 @@ impl FakeResolver {
     }
 
     fn with_initial_client(mut self, track: &str, client: &'static str) -> Self {
-        self.initial_client.insert(track.into(), client);
+        self.initial_client
+            .get_mut()
+            .unwrap()
+            .insert(track.into(), client);
         self
     }
 
@@ -358,7 +361,7 @@ impl TestResolver for FakeResolver {
     fn resolve<'a>(&'a self, id: &'a TrackId) -> ResolveFuture<'a> {
         let id = id.clone();
         Box::pin(async move {
-            let client = if let Some(&c) = self.initial_client.get(&id.0) {
+            let client = if let Some(&c) = self.initial_client.lock().unwrap().get(&id.0) {
                 if c == "VISIONOS" && self.visionos_off.load(Ordering::SeqCst) {
                     "TVHTML5"
                 } else {
@@ -649,6 +652,75 @@ async fn a_rate_limit_during_a_seek_keeps_the_song_and_target() {
     })
     .await
     .expect("the rate-limited stream did not stop and recover");
+    h.quit().await;
+}
+
+/// Only the first address of song A fails. Neither the service nor the connection
+/// is down: A has a working replacement and B has always been available.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn one_bad_stream_address_is_replaced_without_losing_the_song() {
+    let data = padded_frag_m4a();
+    let len = data.len() as u64;
+    let server = StreamServer::start(data, false, Some("a"));
+    let resolver = Arc::new(FakeResolver::new(server.base.clone(), len));
+    let h = Harness::start("stream-server", resolver.clone()).await;
+    h.actions
+        .send(Action::Play {
+            tracks: vec![track("a"), track("b")],
+            start: 0,
+            radio: false,
+        })
+        .unwrap();
+    let target = Duration::from_secs(7);
+    tokio::time::timeout(Duration::from_secs(7), async {
+        wait_until("first sound", || {
+            h.latest_state().is_some_and(|s| s.audible)
+        })
+        .await;
+        h.actions.send(Action::SeekTo(target)).unwrap();
+        wait_until("seek sent", || {
+            h.latest_state().is_some_and(|s| s.position == target)
+        })
+        .await;
+        // The resolver can hand out a different URL but still considers both clients usable.
+        resolver
+            .initial_client
+            .lock()
+            .unwrap()
+            .insert("a".into(), "TVHTML5");
+        server.gate.answer(503);
+        wait_until("the old address failed", || {
+            !h.stops.lock().unwrap().is_empty()
+                || (server
+                    .requests()
+                    .iter()
+                    .any(|r| r.path.contains("id=a&c=TVHTML5"))
+                    && h.latest_state().is_some_and(|s| s.audible))
+        })
+        .await;
+        let after = h.latest_state().unwrap();
+        h.actions.send(Action::Next).unwrap();
+        wait_until("the next song still works", || {
+            h.latest_state()
+                .is_some_and(|s| s.audible && s.current.is_some_and(|t| t.id.0 == "b"))
+        })
+        .await;
+        assert_eq!(
+            server.requests().iter().filter(|r| r.status == 503).count(),
+            4
+        );
+        assert!(
+            after.audible,
+            "A stopped on a bad address even though B played"
+        );
+        assert_eq!(after.current.unwrap().id.0, "a");
+        assert!(after.position.abs_diff(target) < Duration::from_millis(500));
+        assert_eq!(resolver.resolves_for("a").len(), 2);
+        assert!(resolver.refusals().is_empty());
+        assert!(h.stops.lock().unwrap().is_empty());
+    })
+    .await
+    .expect("an exhausted stream request did not settle");
     h.quit().await;
 }
 

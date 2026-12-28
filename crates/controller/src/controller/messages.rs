@@ -2,6 +2,7 @@
 //! radio, ratings, audio events, sign-in and the rest.
 
 use featherplay_audio::AudioEvent;
+use featherplay_core::failure::FailKind;
 use featherplay_core::model::{PlaylistId, Track, TrackId};
 use featherplay_core::player::{Effect, Input};
 use featherplay_core::radio::RadioPage;
@@ -616,6 +617,9 @@ impl Controller {
                 }
                 AudioEvent::Error(failure) => {
                     log!("audio error: {failure}");
+                    if failure.kind == FailKind::StreamServer {
+                        self.streams.forget_loaded();
+                    }
                     Input::AudioFailed {
                         failure,
                         position: self.audio.position(),

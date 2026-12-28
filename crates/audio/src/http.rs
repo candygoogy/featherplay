@@ -155,7 +155,7 @@ fn status_error(status: StatusCode, start: u64) -> Failure {
         StatusCode::TOO_MANY_REQUESTS => FailKind::RateLimited,
         StatusCode::REQUEST_TIMEOUT => FailKind::Network,
         StatusCode::PROXY_AUTHENTICATION_REQUIRED => FailKind::ProxyLogin,
-        _ if status.is_server_error() => FailKind::Network,
+        _ if status.is_server_error() => FailKind::StreamServer,
         _ => FailKind::Other,
     };
     Failure {

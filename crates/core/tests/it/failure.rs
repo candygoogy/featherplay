@@ -138,6 +138,7 @@ fn notices_are_plain_words_without_tool_names() {
         Notice::CouldNotPlay,
         Notice::Network,
         Notice::ProxyLogin,
+        Notice::StreamServer,
         Notice::RateLimited,
         Notice::Cache { full: true },
         Notice::Cache { full: false },

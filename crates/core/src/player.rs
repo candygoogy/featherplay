@@ -429,6 +429,8 @@ pub struct Player {
     passed_refused: bool,
     told_refused: bool,
     expired_retries: u32,
+    /// One fresh stream address per play, independent of expired URL retries.
+    server_retried: bool,
     preload: Preload,
     /// A preloaded stream whose track stopped being next after a queue edit, kept in case
     /// it comes back (Repeat One and off again, an undone move). One entry only.
@@ -492,6 +494,7 @@ impl Player {
             passed_refused: false,
             told_refused: false,
             expired_retries: 0,
+            server_retried: false,
             preload: Preload::Idle,
             parked: None,
             shuffles: 0,
@@ -711,7 +714,15 @@ impl Player {
             Input::AudioFailed { failure, position } => {
                 if matches!(self.phase, Phase::Loaded { .. }) {
                     self.follow_position(position);
-                    self.fail(failure, &mut out);
+                    if failure.kind == FailKind::StreamServer
+                        && self.play_intent
+                        && !self.server_retried
+                    {
+                        self.server_retried = true;
+                        self.reload_stream(&mut out);
+                    } else {
+                        self.fail(failure, &mut out);
+                    }
                 }
             }
             Input::DeviceLost => self.device_lost(&mut out),
@@ -1776,12 +1787,24 @@ impl Player {
         if !matches!(self.phase, Phase::Loaded { .. }) {
             return;
         }
-        out.push(Effect::Pause);
+        if !self.play_intent {
+            // A refusal can arrive after Pause. Play will request a fresh
+            // address at the saved position, as for a restored session.
+            self.phase = Phase::Empty;
+            self.stream = None;
+            return;
+        }
         self.expired_retries += 1;
         if self.expired_retries > MAX_EXPIRED_RETRIES {
+            out.push(Effect::Pause);
             self.fail(Failure::other("the stream URL keeps expiring"), out);
             return;
         }
+        self.reload_stream(out);
+    }
+
+    fn reload_stream(&mut self, out: &mut Vec<Effect>) {
+        out.push(Effect::Pause);
         self.stream = None;
         self.load_current(self.position, out);
     }
@@ -1899,6 +1922,7 @@ impl Player {
         self.scrobble_start_pending = false;
         self.failures.clear();
         self.expired_retries = 0;
+        self.server_retried = false;
         self.preload = Preload::Idle;
         self.parked = None;
         self.continuation_pending = false;
@@ -1920,8 +1944,9 @@ impl Player {
         self.failures.push(failure.kind);
         self.phase = Phase::Empty;
         self.stream = None;
-        if failure.kind.immediate_stop().is_some() {
-            // The next songs would fail the same way: stay on this one, so Play tries again.
+        if !self.play_intent || failure.kind.immediate_stop().is_some() {
+            // Only skip while playing, and only for a problem with this song.
+            // A late failure after Pause or a lost output must keep our place.
             self.stop(failure.detail, out);
             return;
         }
@@ -2006,6 +2031,7 @@ impl Player {
         self.announced = false;
         self.crossfade_late = false;
         self.expired_retries = 0;
+        self.server_retried = false;
         // The previous entry's play time stops counting; the new one starts on `AudioStarted`.
         self.scrobble = ScrobbleTracker::default();
         self.plays = ScrobbleTracker::plays();
