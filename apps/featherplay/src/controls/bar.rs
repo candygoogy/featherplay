@@ -550,7 +550,7 @@ fn transport(b: &Tools<'_>, p: &Places, whys: &Whys) -> Vec<El> {
         }));
     }
     if repeat.is_some() {
-        out.push(lyrics_button(b, p.beside_play(p.outside), whys));
+        out.push(lyrics_button(b, p.beside_play(p.outside)));
     }
     out
 }
@@ -666,7 +666,20 @@ fn heart(b: &Tools<'_>, p: &Places, whys: &Whys) -> Option<El> {
 }
 
 /// Where the words are not on the page, its tip shows the line that is sung.
-fn lyrics_button(b: &Tools<'_>, at: (f32, f32), whys: &Whys) -> El {
+fn lyrics_button(b: &Tools<'_>, at: (f32, f32)) -> El {
+    let inks = b.inks;
+    b.s.song
+        .bar_lyrics
+        .view("bar-lyrics-slot", move |s: &State, _: &mut Cx<State>| {
+            // The tip still measures from the top of the bar.
+            let b = Tools { s, inks };
+            lyrics_switch(&b, at, &Whys::new(s)).absolute(0., 0.)
+        })
+        .absolute(at.0, at.1 - TOOL.1 * 0.5)
+        .size(TOOL.0, TOOL.1)
+}
+
+fn lyrics_switch(b: &Tools<'_>, at: (f32, f32), whys: &Whys) -> El {
     let s = b.s;
     let on = lyrics::on_page(s) || lyrics::on_side(s);
     let name = lyrics::toggle_label(s);
@@ -1119,7 +1132,7 @@ pub(crate) fn bar(s: &State, cx: &mut Cx<State>, lit: Option<Lit>) -> El {
             )
             .children(
                 p.narrow()
-                    .then(|| lyrics_button(&b, (p.before_edge(46.), p.middle), &whys)),
+                    .then(|| lyrics_button(&b, (p.before_edge(46.), p.middle))),
             )
     } else {
         empty(s, &p)

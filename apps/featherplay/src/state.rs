@@ -1373,7 +1373,8 @@ impl State {
             let in_place = self.art.landed_in_place()
                 | self.search.stayed_in_place()
                 | std::mem::take(&mut self.home.portrait_only)
-                | std::mem::take(&mut self.lyrics.quiet_reply);
+                | std::mem::take(&mut self.lyrics.quiet_reply)
+                | std::mem::take(&mut self.song.in_place);
             changed |= !in_place;
             if i == 63 {
                 (self.post.wake)();
@@ -1453,7 +1454,8 @@ impl State {
         // and everything else stands still either way. Colours land, as what is new
         // would else begin in those of whatever stood in its place. Nobody sees it in a
         // window that is hidden or covered.
-        if news && !self.art.unseen {
+        let song = self.song.refresh(tx);
+        if (news || song) && !self.art.unseen {
             tx.animated();
             if self.wheel.reduced.get() {
                 // Land layout changes, but let a waiting line keep its delay.

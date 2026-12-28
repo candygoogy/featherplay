@@ -7,7 +7,7 @@ use std::sync::Arc;
 use featherplay_controller::place;
 use featherplay_core::model::{ArtistId, Track, VideoType};
 use featherplay_core::text::plain;
-use rune::{Color, Cx, El, Family, RenderTier, TextStyle, Tx, col, el, row, text};
+use rune::{Color, Cx, El, Family, RenderTier, RetainedRegion, TextStyle, Tx, col, el, row, text};
 
 use crate::controls::{self, Tones, Way, artists};
 use crate::lyrics::page::{Inks, Over};
@@ -36,6 +36,14 @@ struct Made {
 
 #[derive(Default)]
 pub(crate) struct Song {
+    /// On Cover the record and these two buttons keep their places while
+    /// the album and lyrics lookups finish.
+    credit: RetainedRegion,
+    lyrics: RetainedRegion,
+    pub(crate) bar_lyrics: RetainedRegion,
+    pub(crate) in_place: bool,
+    new_credit: bool,
+    new_lyrics: bool,
     made: Option<Made>,
     light: Light,
     inks: Option<Inks>,
@@ -58,6 +66,47 @@ pub(crate) struct Song {
     graphics: Cell<bool>,
     /// The row of buttons under the title.
     tools: motion::Long,
+}
+
+/// A drag checks drops against the indices of the last paint. Leave any
+/// rebuild to the normal input path until the queued drop has run.
+pub(crate) fn fixed_cover(s: &State) -> bool {
+    s.page == crate::Page::NowPlaying
+        && !s.hidden
+        && !s.art.unseen
+        && !s.scene.words().moving()
+        && !s.scene.words().open()
+        && Arc::strong_count(&s.press.payload) == 1
+}
+
+impl Song {
+    pub(crate) fn credit_arrived(&mut self) {
+        if self.credit.is_mounted() {
+            self.in_place = true;
+            self.new_credit = true;
+        }
+    }
+
+    pub(crate) fn lyrics_arrived(&mut self) {
+        if self.lyrics.is_mounted() && self.bar_lyrics.is_mounted() {
+            self.in_place = true;
+            self.new_lyrics = true;
+        }
+    }
+
+    /// Collect all replies from this poll in the same animated commit.
+    pub(crate) fn refresh(&mut self, tx: &mut Tx) -> bool {
+        let credit = std::mem::take(&mut self.new_credit);
+        let lyrics = std::mem::take(&mut self.new_lyrics);
+        if credit {
+            tx.invalidate_region(self.credit.token());
+        }
+        if lyrics {
+            tx.invalidate_region(self.lyrics.token());
+            tx.invalidate_region(self.bar_lyrics.token());
+        }
+        credit || lyrics
+    }
 }
 
 /// The light behind the letters on a light page.
@@ -705,12 +754,30 @@ fn title(s: &State, cx: &mut Cx<State>, m: &Measures, inks: &Inks) -> El {
             .child(link(s, "now-artist", &plain(&artist), style, ink, to).max_w(wide));
     }
     let style = (ui::font(from.0, 400.).lh(from.1), from.1);
-    let album = album(s, track, &name, style, inks.quiet, wide);
-    if album.is_some() || matches!(track.video_type, VideoType::Song | VideoType::Room) {
-        // It can come later. Its room is kept, so that nothing under it moves then.
-        let album = album.map(|el| motion::answers(el, s.wheel.reduced.get()));
-        let line = row().key("now-from").mt(1.).h(style.1).max_w(wide);
-        block = block.child(line.children(album));
+    let ink = inks.quiet;
+    if matches!(track.video_type, VideoType::Song | VideoType::Room) {
+        // The album can come later. Reserve this line even before it does.
+        let line = s
+            .song
+            .credit
+            .view("now-credits-slot", move |s: &State, _: &mut Cx<State>| {
+                let from = s
+                    .current()
+                    .and_then(|t| album(s, t, &t.display_title(), style, ink, wide));
+                let from = from.map(|el| motion::answers(el, s.wheel.reduced.get()));
+                row().key("now-from").h(style.1).max_w(wide).children(from)
+            });
+        block = block.child(line.mt(1.).size(wide, style.1).items_start());
+    } else if let Some(from) = album(s, track, &name, style, ink, wide) {
+        let from = motion::answers(from, s.wheel.reduced.get());
+        block = block.child(
+            row()
+                .key("now-from")
+                .mt(1.)
+                .h(style.1)
+                .max_w(wide)
+                .child(from),
+        );
     }
     block.children(crate::rooms::sit_out_line(s, cx, &s.theme))
 }
@@ -847,6 +914,18 @@ fn lyrics_button(s: &State, small: bool, available: f32) -> (El, f32) {
     let style = tokens::Type::Button.style();
     let glyph = (!small).then_some(Glyph::Lyrics);
     let width = controls::measured(&name, style.size, style.weight) + if small { 32. } else { 58. };
+    let pill = width <= available;
+    let width = if pill { width } else { 36. };
+    let slot = s
+        .song
+        .lyrics
+        .view("song-lyrics-slot", move |s: &State, _: &mut Cx<State>| {
+            lyrics_switch(s, &name, glyph, pill, width)
+        });
+    (slot.size(width, 36.), width)
+}
+
+fn lyrics_switch(s: &State, name: &str, glyph: Option<Glyph>, pill: bool, width: f32) -> El {
     let on = lyrics::on_page(s);
     let reason = if !s.settings.lyrics {
         Some(s.tr("Lyrics are off in Settings"))
@@ -858,23 +937,17 @@ fn lyrics_button(s: &State, small: bool, available: f32) -> (El, f32) {
         None
     };
     let can = reason.as_deref().map_or(parts::Can::Yes, parts::Can::No);
-    let say = Say::new("song-lyrics", &name).can(can);
-    let (base, width) = if width <= available {
-        (
-            button::pill(&s.look, say, on, glyph)
-                .size(width, 36.)
-                .radius(18.)
-                .checked(on),
-            width,
-        )
+    let say = Say::new("song-lyrics", name).can(can);
+    let base = if pill {
+        button::pill(&s.look, say, on, glyph)
+            .size(width, 36.)
+            .radius(18.)
+            .checked(on)
     } else {
         let lit = if on { On::Tone } else { On::Off };
-        (
-            round(&s.look, tool_inks(s), Spot::Tool, say, Glyph::Lyrics, lit),
-            36.,
-        )
+        round(&s.look, tool_inks(s), Spot::Tool, say, Glyph::Lyrics, lit)
     };
-    let base = if say.live() {
+    if say.live() {
         let base = base
             .help(&*lyrics::toggle_label(s))
             .help_keys(["Ctrl", "L"])
@@ -891,8 +964,7 @@ fn lyrics_button(s: &State, small: bool, available: f32) -> (El, f32) {
         base.help_row(&*s.tr(lyrics::searched(s)))
     } else {
         base
-    };
-    (base, width)
+    }
 }
 
 /// The way back at the left, and beside it what can be done with the words

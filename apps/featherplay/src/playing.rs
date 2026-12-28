@@ -1,8 +1,10 @@
 //! What a song's row, and a card, says of what plays: that it is starting, plays, is paused or
 //! couldn't start. There is one sign for all of them. It answers a press in the next frame,
 //! before the player does, and moves without another view.
+use std::cell::Cell;
 use std::collections::BTreeSet;
 use std::f32::consts::TAU;
+use std::rc::Rc;
 
 use featherplay_controller::controller::{Action, PlayerState, QueueAction};
 use featherplay_controller::place::Place;
@@ -92,6 +94,8 @@ pub(crate) struct Seen {
     of: Of,
     /// What the second line tells, until it is gone from there again.
     says: Option<Now>,
+    /// Include rows held just outside the viewport.
+    mounted: Rc<Cell<usize>>,
     veil: Live<f32>,
     /// What the sign stands in for.
     rest: Live<f32>,
@@ -416,6 +420,7 @@ impl Sign {
                 now: Now::No,
                 of,
                 says: None,
+                mounted: Rc::default(),
                 veil: Live::new(0.),
                 rest: Live::new(1.),
                 tool: Live::new(1.),
@@ -659,11 +664,16 @@ pub(crate) fn poll(s: &mut State, tx: &mut Tx) -> bool {
         sign.show(drawn, looks);
         soon |= seen && sign.moving();
     }
-    let before = s.playing.signs.len();
     s.playing.signs.retain(|sign| {
-        sign.seen.now != Now::No || sign.moving() || (!visible && !sign.shown.is_empty())
+        let keep =
+            sign.seen.now != Now::No || sign.moving() || (!visible && !sign.shown.is_empty());
+        // The view of the new song can already have removed the last row
+        // using this sign. In that case there is nothing left to rebuild.
+        if !keep {
+            dirty |= sign.seen.mounted.get() != 0 || !sign.shown.is_empty();
+        }
+        keep
     });
-    dirty |= s.playing.signs.len() != before;
     if soon {
         tx.wake_after(std::time::Duration::ZERO);
     }
@@ -709,11 +719,20 @@ impl Seen {
         };
         // What is taken away doesn't say that it left the screen.
         let gone = tells(at);
+        let mounted = self.mounted.clone();
+        let unmounted = self.mounted.clone();
         canvas_live(shape)
             .key(key)
             .size(side, side)
             .on_visible(tells(at))
-            .on_unmount(move |s: &mut State, tx: &mut Tx| gone(s, false, tx))
+            .on_mount(move |_: &mut State, tx: &mut Tx| {
+                mounted.set(mounted.get() + 1);
+                tx.live_only();
+            })
+            .on_unmount(move |s: &mut State, tx: &mut Tx| {
+                unmounted.set(unmounted.get().saturating_sub(1));
+                gone(s, false, tx);
+            })
             .inert()
             .a11y_hidden()
     }

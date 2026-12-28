@@ -596,6 +596,22 @@ fn lines_visible(s: &State) -> bool {
         || panel::peeking(s)
 }
 
+/// The cover still needs both switches and their tips. A panel, another
+/// window or an edit may need the actual lines or the lookup result too.
+fn buttons_only(s: &State) -> bool {
+    crate::song::fixed_cover(s)
+        && !crate::queue::side_lyrics(s)
+        && !crate::mini::expanded(s)
+        && !desktop_visible(s)
+        && !panel::peeking(s)
+        && !s.lyrics.again
+        && !s.lyrics.menu
+        && !s.lyrics.fit
+        && s.lyrics.asked.is_none()
+        && s.lyrics.taps.is_none()
+        && !s.lyrics.picker.visible(s)
+}
+
 /// Whether the lines can be read and pressed on the song's page.
 pub(crate) fn on_page(s: &State) -> bool {
     crate::song::words(s) == crate::song::Words::Shown
@@ -784,7 +800,12 @@ pub(crate) fn sync(s: &mut State) {
                         post.send(move |s: &mut State| {
                             discord::received(s);
                             if s.lyrics.generation == generation {
+                                let buttons =
+                                    done && !sheet.failed && !sheet.outage && buttons_only(s);
                                 install(s, sheet, done);
+                                if buttons {
+                                    s.song.lyrics_arrived();
+                                }
                             }
                         });
                     })

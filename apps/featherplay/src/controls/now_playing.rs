@@ -224,6 +224,17 @@ fn read_release(s: &mut State, id: Option<AlbumId>) {
         post.send(move |s| {
             let current = menus::current(s, &source);
             s.controls.releases.known.answer(&request, release, current);
+            // Home can show the same year until the song covers it.
+            if current
+                && crate::song::fixed_cover(s)
+                && s.scene.rise().open()
+                && !s.scene.rise().moving()
+                && s.current()
+                    .and_then(|t| t.album.as_ref())
+                    .is_some_and(|a| a.id == *request)
+            {
+                s.song.credit_arrived();
+            }
         });
     });
     s.controls.releases.known.pending = Some(Lookup { id, task });
@@ -271,6 +282,76 @@ mod tests {
         reads.answer(&one, Ok("album"), true);
         assert!(!reads.wants(None) && !reads.wants(Some(&1)));
         assert_eq!(reads.known.get(&1), Some(&"album"));
+    }
+
+    #[cfg(feature = "probe")]
+    #[test]
+    fn song_replies_update_the_credit_and_both_lyrics_controls() {
+        use std::time::Duration;
+
+        let _scope = rune::tooling::HeadlessScopeGuard::enter();
+        // The two workers can finish together or in different frames.
+        for together in [true, false] {
+            let mut state = crate::probe::start("still-recorded-home", true).unwrap();
+            let mut player = state.player.clone().unwrap();
+            player.current = Some(player.upcoming[0].clone());
+            player.playing = false;
+            state.event(featherplay_controller::controller::UiEvent::Player(player));
+            let id = state.current().unwrap().album.as_ref().unwrap().id.clone();
+            let words = state
+                .capture_replies(|s| s.navigate(crate::Page::NowPlaying))
+                .recv_timeout(Duration::from_secs(2))
+                .expect("fixture lyrics");
+            let from = state
+                .capture_replies(|s| read_release(s, Some(id.clone())))
+                .recv_timeout(Duration::from_secs(2))
+                .expect("fixture album");
+            let mut rt = crate::probe::reduced(state, (1568., 980.));
+            crate::probe::ceilings::settle(&mut rt);
+            let disabled = |rt: &rune::Runtime<crate::State>| {
+                let elements = rt.elements();
+                ["song-lyrics", "bar-lyrics"].map(|key| {
+                    elements
+                        .iter()
+                        .find(|e| e.key.as_deref() == Some(key))
+                        .unwrap()
+                        .disabled
+                })
+            };
+            assert_eq!(disabled(&rt), [false; 2]);
+            assert!(release(&rt.state, &id).is_none());
+            let builds = rt.stats.rebuilds;
+            let before = rt.retained_stats();
+            rt.state.post().send(words);
+            if !together {
+                rt.frame(0.);
+                assert_eq!(disabled(&rt), [true; 2]);
+                assert!(release(&rt.state, &id).is_none());
+                assert_eq!(
+                    rt.retained_stats().regions_rebuilt,
+                    before.regions_rebuilt + 2
+                );
+            }
+            rt.state.post().send(from);
+            rt.frame(0.);
+            assert_eq!(disabled(&rt), [true; 2]);
+            let year = release(&rt.state, &id).unwrap().0.unwrap();
+            assert!(
+                rt.elements()
+                    .iter()
+                    .any(|e| e.key.as_deref() == Some("now-year")
+                        && e.text.as_deref().is_some_and(|t| t.contains(year)))
+            );
+            assert_eq!(
+                rt.stats.rebuilds, builds,
+                "rebuilt the page for song replies"
+            );
+            let updated = rt.retained_stats();
+            let commits = if together { 1 } else { 2 };
+            assert_eq!(updated.splices, before.splices + commits);
+            assert_eq!(updated.regions_rebuilt, before.regions_rebuilt + 3);
+            assert_eq!(updated.fallbacks, before.fallbacks);
+        }
     }
 
     #[cfg(feature = "probe")]
