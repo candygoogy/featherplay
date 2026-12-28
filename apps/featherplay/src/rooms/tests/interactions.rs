@@ -295,6 +295,133 @@ fn sharing_waits_for_an_open_room_and_keeps_the_hosts_skip_setting() {
 }
 
 #[test]
+fn the_focused_control_follows_the_seats_as_a_room_shrinks() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut s = crate::probe::start("still-home", true).unwrap();
+    s.settings.zoom = 150;
+    crate::rooms::moment(&mut s, "many").unwrap();
+    let mut rt = crate::probe::mount(s, (480., 600.));
+    rt.set_system_reduced_motion(false);
+    rt.step_headless(0.65);
+    let last = format!("room-more-{}-9", rt.state.rooms.roster);
+    rt.update(|_, tx| {
+        tx.focus(last.clone(), true);
+        tx.scroll_key_to(last, 64.);
+    });
+    rt.step_headless(0.5);
+    press(&mut rt, Key::Enter);
+    rt.step_headless(0.38);
+    assert_eq!(rt.presented_focus_key(), Some("room-remove"));
+    let mut view = rt.state.rooms.view.clone().unwrap();
+    view.members.truncate(4);
+    rt.state
+        .post()
+        .send(move |s| s.event(UiEvent::Together(Some(view))));
+    rt.frame(0.);
+    for _ in 0..54 {
+        rt.step_headless(1. / 60.);
+    }
+    assert_eq!(rt.presented_focus_key(), Some("room-copy"));
+    let top = rt.presented("room-page").unwrap().0[1];
+    let [_, y, _, h] = rt.presented("room-copy").unwrap().0;
+    assert!(
+        y >= top && y + h <= rt.state.wheel.bar_top.get(),
+        "Copy at {y}"
+    );
+}
+
+#[test]
+fn the_room_code_and_its_button_stay_above_the_player() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut s = crate::probe::start("still-home", true).unwrap();
+    s.settings.zoom = 150;
+    crate::rooms::moment(&mut s, "many").unwrap();
+    let mut rt = crate::probe::mount(s, (480., 600.));
+    for still in [true, false] {
+        rt.set_system_reduced_motion(still);
+        rt.step_headless(0.5);
+        rt.update(|_, tx| tx.scroll_to_instant("room-page", 0., 0.));
+        rt.frame(0.);
+        rt.update(|_, tx| {
+            tx.focus("room-copy", true);
+            tx.scroll_into_view("room-copy");
+        });
+        rt.step_headless(0.5);
+        press(&mut rt, Key::Down);
+        rt.step_headless(0.5);
+        assert_eq!(rt.presented_focus_key(), Some("room-reveal"));
+        press(&mut rt, Key::Enter);
+        for _ in 0..51 {
+            rt.step_headless(1. / 60.);
+        }
+        let top = rt.presented("room-page").unwrap().0[1];
+        let bottom = rt.state.wheel.bar_top.get();
+        for key in ["room-code-shown-line", "room-reveal"] {
+            let [_, at, _, height] = rt.presented(key).unwrap().0;
+            assert!(at >= top && at + height <= bottom, "{key} is clipped");
+        }
+
+        // A later repaint must not take the next wheel back to the code.
+        let [x, y, w, h] = rt.presented("room-page").unwrap().0;
+        rt.wheel(x + w / 2., y + h / 2., -220.);
+        rt.step_headless(0.7);
+        let before = rt.scroll_offset_f64("room-page").unwrap().1;
+        rt.update(|s, _| s.desktop.has_tray = !s.desktop.has_tray);
+        rt.step_headless(0.5);
+        rt.wheel(x + w / 2., y + h / 2., -108.);
+        rt.step_headless(0.7);
+        let after = rt.scroll_offset_f64("room-page").unwrap().1;
+        assert!(
+            after > before,
+            "the page turned back from {before} to {after}"
+        );
+        press(&mut rt, Key::Enter);
+    }
+}
+
+#[test]
+fn a_rejected_room_code_shows_why_beside_the_field() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut s = crate::probe::start("still-room", true).unwrap();
+    s.settings.zoom = 150;
+    let mut rt = crate::probe::reduced(s, (480., 600.));
+    rt.update(|_, tx| {
+        tx.focus("room-code", true);
+        tx.scroll_into_view("room-code");
+    });
+    rt.frame(0.25);
+    press(&mut rt, Key::Text("!".into()));
+    press(&mut rt, Key::Enter);
+    rt.step_headless(0.4);
+    assert_eq!(rt.presented_focus_key(), Some("room-code"));
+    let bottom = rt.state.wheel.bar_top.get();
+    let [_, at, _, height] = rt.presented("room-wrong").unwrap().0;
+    assert!(at + height <= bottom, "the explanation is clipped");
+}
+
+#[test]
+fn an_invitation_answer_keeps_the_next_control_in_view() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut s = crate::probe::start("still-room", true).unwrap();
+    s.settings.zoom = 150;
+    crate::rooms::moment(&mut s, "looking").unwrap();
+    let mut rt = crate::probe::reduced(s, (480., 600.));
+    rt.update(|_, tx| {
+        tx.focus("room-privacy", true);
+        tx.scroll_into_view("room-privacy");
+    });
+    rt.frame(0.25);
+    rt.state
+        .post()
+        .send(|s| s.event(UiEvent::TogetherNotice(Notice::NoRoom)));
+    rt.step_headless(0.4);
+    assert_eq!(rt.presented_focus_key(), Some("room-privacy"));
+    let [_, y, _, h] = rt.presented("room-privacy").unwrap().0;
+    assert!(y >= rt.presented("room-page").unwrap().0[1]);
+    assert!(y + h <= rt.state.wheel.bar_top.get());
+}
+
+#[test]
 fn room_button_stays_beside_navigation_and_clear_of_the_window_controls() {
     let _scope = HeadlessScopeGuard::enter();
     for (page, width, system, folded) in [

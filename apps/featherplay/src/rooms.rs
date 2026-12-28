@@ -48,6 +48,8 @@ pub(crate) struct Rooms {
     bad_code: Option<u64>,
     name: Option<TextEdit>,
     show_code: bool,
+    /// Highest point reached while the current invitation unfolds.
+    code_height: f32,
     /// The seat whose menu is open, of which people.
     seat: Option<(u64, usize)>,
     /// How wide the seats were laid out last.

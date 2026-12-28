@@ -300,7 +300,19 @@ fn stage(s: &State, v: &TogetherView, (width, tall): (f32, f32), large: bool) ->
         .mount_whole()
         .role("list")
         .label(trn!("{n} listening" | "{n} listening" % v.members.len()));
-    let seats = motion::fits(base.children(seats), high, resized || still);
+    // A seat can vanish while Copy takes focus. Reveal it once against
+    // the new height. A name or status change leaves a manual scroll alone.
+    let follow = el()
+        .key(format!("room-seats-at-{high}"))
+        .absolute(0., 0.)
+        .size(0., 0.)
+        .on_mount(|_: &mut State, tx| {
+            if tx.focus_visible() && tx.focused() == Some("room-copy") {
+                tx.scroll_center("room-copy");
+            }
+            tx.live_only();
+        });
+    let seats = motion::fits(base.children(seats).child(follow), high, resized || still);
     let light = crate::preferences::song_light(s);
     let edge = look.edge.unwrap_or(look.hair);
     col()
@@ -324,11 +336,13 @@ fn stage(s: &State, v: &TogetherView, (width, tall): (f32, f32), large: bool) ->
         }))
         .child(seats)
         .child(
-            col()
-                .w_full()
-                .child(away(s, v))
-                .child(code(s, v))
-                .child(acts(s, v)),
+            col().w_full().child(away(s, v)).child(
+                col()
+                    .key("room-invite-controls")
+                    .w_full()
+                    .child(code(s, v))
+                    .child(acts(s, v)),
+            ),
         )
 }
 
@@ -582,7 +596,20 @@ fn code(s: &State, v: &TogetherView) -> El {
             .secure()
             .revealed(true)
     });
-    above(s, "room-code-shown", code)
+    let line = above(s, "room-code-shown", code);
+    if !shown || s.wheel.reduced.get() {
+        return line;
+    }
+    // The first reveal can finish before the code has unfolded. Keep the
+    // buttons above the player as it grows, without centring the whole page.
+    line.chain_on_layout_tx(|s: &mut State, [_, _, _, h], tx| {
+        // A fresh view while scrolling must not start another reveal.
+        if h > s.rooms.code_height {
+            s.rooms.code_height = h;
+            tx.scroll_into_view("room-invite-controls");
+        }
+        tx.live_only();
+    })
 }
 
 /// What the room offers, the way in for others first.
@@ -633,11 +660,14 @@ fn acts(s: &State, v: &TogetherView) -> El {
             "Show the code"
         });
         let revision = s.rooms.revision;
-        let show = pill("room-reveal", &label, false, None).on_press(move |s: &mut State| {
-            if revision == s.rooms.revision && s.page == Page::Room {
-                s.rooms.show_code = !s.rooms.show_code;
-            }
-        });
+        let show =
+            pill("room-reveal", &label, false, None).on_press(move |s: &mut State, tx: &mut Tx| {
+                if revision == s.rooms.revision && s.page == Page::Room {
+                    s.rooms.show_code = !s.rooms.show_code;
+                    s.rooms.code_height = 0.;
+                    tx.scroll_into_view("room-invite-controls");
+                }
+            });
         line = line.child(show);
     }
     let label = s.tr(if v.host {
@@ -1039,7 +1069,21 @@ fn code_field(s: &State) -> El {
     };
     let wrong = wrong.map(|what| {
         let line = crate::ui::parts::setting::wrong(look, &what).pt(10.);
-        motion::answers(line.key("room-wrong"), s.wheel.reduced.get())
+        motion::answers(line.key("room-wrong"), s.wheel.reduced.get()).on_mount(
+            |_: &mut State, tx| {
+                // The answer can come after someone has tabbed to another row.
+                match tx.focused() {
+                    None | Some("room-code" | "room-preview") => {
+                        tx.scroll_into_view("room-invite-field");
+                    }
+                    Some(key) if tx.focus_visible() && tx.focus_within("room-page") => {
+                        tx.scroll_into_view(key.to_owned());
+                    }
+                    _ => {}
+                }
+                tx.live_only();
+            },
+        )
     });
     let stop = looking.then(|| {
         let stop = text_button(s, "room-cancel", &s.tr("Cancel")).on_press(dismiss);
@@ -1050,6 +1094,7 @@ fn code_field(s: &State) -> El {
     let open = told.is_some();
     let told = col().key("room-told").w_full().children(told);
     col()
+        .key("room-invite-field")
         .w_full()
         .child(row().w_full().gap(8.).child(input).child(join))
         .child(motion::opens(told, open, s.wheel.reduced.get()))
