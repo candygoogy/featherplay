@@ -5,9 +5,10 @@
 #   target/linux/featherplay-<arch>.AppImage.zsync  for AppImageUpdate, which the AppImage's
 #                                              update information points to
 #   target/linux/featherplay-<arch>.tar.gz     the same files as a plain archive; only told of updates
+#       On x86_64, build-pisi.sh uses this archive to make the .pisi in a separate job.
 #   target/linux/featherplay_<version>_<amd64|arm64>.deb and featherplay-<version>.<arch>.rpm
 #                                              the same files as packages (build-packages.sh);
-#                                              only told of updates
+#                                              the desktop installer handles updates
 # Both hold the binary, the desktop entry, the icons (the hicolor PNGs build.rs renders, and
 # the SVG), the AppStream metadata, LICENSE and THIRD_PARTY.md (the AppImage under
 # usr/share/doc/featherplay/, the archive at its top, with README.txt). The archive bundles

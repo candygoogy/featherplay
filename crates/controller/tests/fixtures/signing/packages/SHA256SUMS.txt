@@ -5,3 +5,4 @@ d97ba7be48e7e9803fec79c1fe203b487bdddb19f37bb8bf5318157352fd55d7  featherplay_9.
 d97ba7be48e7e9803fec79c1fe203b487bdddb19f37bb8bf5318157352fd55d7  featherplay_9.0.0_arm64.deb
 d97ba7be48e7e9803fec79c1fe203b487bdddb19f37bb8bf5318157352fd55d7  featherplay-9.0.0.x86_64.rpm
 d97ba7be48e7e9803fec79c1fe203b487bdddb19f37bb8bf5318157352fd55d7  featherplay-9.0.0.aarch64.rpm
+d97ba7be48e7e9803fec79c1fe203b487bdddb19f37bb8bf5318157352fd55d7  featherplay-9.0.0.x86_64.pisi

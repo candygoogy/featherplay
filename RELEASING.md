@@ -96,8 +96,9 @@ three Linux rigs in `.github/workflows/` as well.
   network, D-Bus or a keyring. A window must appear within 30 seconds. Check
   `bundled` in `packaging/linux/build-linux.sh` for missing libraries. The distribution
   jobs check first frame timing, SIGTERM and session saving. They install, start and
-  remove the Debian and Fedora packages where applicable. Check dependency names in
-  `build-packages.sh` if installation fails. The test AppImages use
+  remove the Debian, Fedora and Pisi Linux packages where applicable. The Pisi Linux
+  job checks the installed libraries before adding Xvfb. Check dependency names in
+  `build-packages.sh` or `packaging/linux/pisi/pspec.xml.in` if installation fails. The test AppImages use
   `perf-harness,update-test-server` for playback and a signed local update. Verify
   replacement and restart into the new version. Record skipped playback separately.
 
@@ -131,13 +132,20 @@ which fails if the binary is over 50 MB or needs a glibc newer than 2.35), and c
   (Linux packages, `packaging/linux/build-packages.sh`)
 - `featherplay_X.Y.Z_arm64.deb` and `featherplay-X.Y.Z.aarch64.rpm`, each with its `.sha256`
   (Linux packages, ARM64)
+- `featherplay-X.Y.Z.x86_64.pisi` and its `.sha256` (Pisi Linux, x86_64 only)
 - `featherplay-x86_64.AppImage.zsync`, for AppImageUpdate (the AppImage's update information points to it)
 - `featherplay-aarch64.AppImage.zsync`, the same for the ARM64 AppImage
-- `SHA256SUMS.txt`, covering all twelve, the two `.zsync` files and `THIRD_PARTY.md`, so
+- `SHA256SUMS.txt`, covering all thirteen, the two `.zsync` files and `THIRD_PARTY.md`, so
   the signature in step 4 covers the packages as it does the rest
 - `THIRD_PARTY.md`
 
 Its signature, `SHA256SUMS.txt.minisig`, comes from your PC in step 4.
+
+The required `build-pisi` job runs `packaging/linux/build-pisi.sh` on the x86_64 archive.
+It passes the archive and recipe to the pinned Pisi Linux image with networking off.
+The runner checks the package identity, file list, permissions and SHA256 of each file
+against the archive and the updater marker. When changing the digest in
+`packaging/linux/pisi/image`, check both the offline build and the install rig.
 
 The x64 names never change: 0.1.0's links, the site, the README, winget and Scoop use them.
 
@@ -194,7 +202,9 @@ package: `sudo apt install ./featherplay_X.Y.Z_amd64.deb`, `featherplay --versio
 from the app list (a `featherplay://` link opens it: `xdg-mime query default
 x-scheme-handler/featherplay` names `dev.candygoogy.featherplay.desktop`), and `sudo apt
 purge featherplay` leaves nothing in `/usr`. The `.rpm` gets no hand check: the workflow's
-Fedora rig installs it (`rpm -qlp` and `rpm -qpR` show its files and dependencies). The aarch64 files are tested by the workflow
+Fedora rig installs it (`rpm -qlp` and `rpm -qpR` show its files and dependencies). The
+Pisi Linux rig runs `pisi install`, checks the window and updater marker, then runs
+`pisi rm featherplay`. The aarch64 files are tested by the workflow
 only (the release notes say so); there's no hand check for them.
 
 ### Sign it
@@ -237,7 +247,7 @@ Make one commit with these changes, and push it after publishing (step 5):
   Linux** in `docs/linux.md` only with a new Linux run.
 - In `site/src/data/release.ts`, set `version` and each file's size in bytes from the
   draft. Include both architectures for the AppImage and archive, and the x86_64
-  sizes for the .deb and .rpm.
+  sizes for the .deb, .rpm and .pisi.
 - Check the measured runs and installation sizes in `site/src/data/numbers.ts`, the
   timing note in `site/src/data/notes.ts` and the figures in `site/src/pages/method.astro`.
   Update the independent expectations in `site/tests/unit/data.test.ts` and

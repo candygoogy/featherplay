@@ -223,6 +223,7 @@ fn a_pending_update_belongs_only_to_its_kind_of_install() {
         Kind::Installed,
         Kind::Package(install::Package::Deb),
         Kind::Package(install::Package::Rpm),
+        Kind::Package(install::Package::Pisi),
     ];
     for origin in kinds {
         let stamp = downloaded(origin);
@@ -478,7 +479,12 @@ mod packages {
     /// the newer version deletes it.
     #[tokio::test]
     async fn a_package_copy_downloads_its_package_and_offers_to_install_it() {
-        for package in [Package::Deb, Package::Rpm] {
+        for package in [
+            Package::Deb,
+            Package::Rpm,
+            #[cfg(target_arch = "x86_64")]
+            Package::Pisi,
+        ] {
             let cache = crate::test_home(&format!("updates-package-{package:?}"));
             let base = github(package, SIG, SETUP);
 

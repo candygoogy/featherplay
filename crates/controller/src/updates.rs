@@ -22,7 +22,7 @@
 //! doesn't install (the setup fails silently), the next start says so. A copy Scoop
 //! installed is told the Scoop command instead; Scoop updates it. On Linux a copy that runs
 //! from an AppImage is the installed copy, and the release's AppImage its setup. A copy the
-//! .deb or .rpm installed downloads the newer package the same way, and offers "Install
+//! .deb, .rpm or .pisi installed downloads the newer package the same way, and offers "Install
 //! update" instead: the desktop's installer puts it in place (`install::open_package`), while
 //! featherplay keeps playing.
 //!
@@ -496,7 +496,7 @@ pub enum Kind {
     /// release, with its page.
     #[default]
     Portable,
-    /// On Linux, the copy a .deb or .rpm installed: told about a newer release, with its
+    /// On Linux, the copy a .deb, .rpm or .pisi installed: told about a newer release, with its
     /// package of the same format to download (`Release::get_url`).
     Package(install::Package),
     /// The installer's copy (winget's too), or on Linux an AppImage: downloads the setup

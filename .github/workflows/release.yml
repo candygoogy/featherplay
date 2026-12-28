@@ -3,7 +3,7 @@ name: Release
 # On a `v*` tag: build featherplay.exe for x64 and for ARM64 with the release profile from
 # Cargo.toml, check the size budget and package per-user installers with Inno Setup.
 # Build the Linux AppImage, .tar.gz, .deb and .rpm for x86_64 and aarch64 (automated
-# tests only for aarch64). Attach all files and their SHA256 checksums to a draft
+# tests only for aarch64), plus a .pisi for x86_64. Attach all files and checksums to a draft
 # GitHub Release. Publishing the draft stays a manual step.
 #
 # Dry run, from any branch: Actions > Release > Run workflow, or
@@ -21,6 +21,7 @@ name: Release
 #                CI's `linux` job)
 #   build-linux  the AppImage, the .tar.gz, the .deb and the .rpm, on ubuntu-22.04 and
 #                ubuntu-22.04-arm after test-linux
+#   build-pisi   the x86_64 Pisi Linux package, from build-linux's archive
 #   package      both installers (Inno runs on x64 only), the checksums
 #   publish      the draft release, from package's artifact (tags only)
 #
@@ -37,8 +38,9 @@ name: Release
 #   featherplay-aarch64.tar.gz               only: CI's ARM64 runner, never by hand)
 #   featherplay_<version>_amd64.deb          the same program as a Debian/Ubuntu package, x86_64;
 #   featherplay_<version>_arm64.deb          and aarch64 (packaging/linux/build-packages.sh).
-#   featherplay-<version>.x86_64.rpm         Packages can't replace themselves: the app links to
-#   featherplay-<version>.aarch64.rpm        the newer one instead (updates/install.rs, `package`)
+#   featherplay-<version>.x86_64.rpm         Fedora, x86_64
+#   featherplay-<version>.aarch64.rpm        Fedora, aarch64
+#   featherplay-<version>.x86_64.pisi        Pisi Linux, x86_64 only
 #   <each of the above>.sha256               its `sha256sum` line (Scoop's autoupdate reads featherplay.exe.sha256)
 #   featherplay-<arch>.AppImage.zsync        for AppImageUpdate, which each AppImage's update
 #                                            information points to (x86_64 and aarch64)
@@ -472,8 +474,35 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # Reuse the release binary with the build keys already in it. The container gets
+  # only the archive and the recipe. Check the contents back on the runner.
+  build-pisi:
+    needs: build-linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: featherplay-linux-x86_64
+          path: target/linux
+
+      - run: packaging/linux/build-pisi.sh target/linux
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: featherplay-linux-pisi
+          path: target/linux/featherplay-*.x86_64.pisi
+          if-no-files-found: error
+          retention-days: 7
+
   package:
-    needs: [build-x64, build-arm64, build-linux]
+    needs: [build-x64, build-arm64, build-linux, build-pisi]
     env:
       VERSION: ${{ needs.build-x64.outputs.version }}
       MISSING_KEYS: ${{ needs.build-x64.outputs.missing }}
@@ -533,7 +562,7 @@ jobs:
           name: featherplay-arm64-exe
           path: target/aarch64-pc-windows-msvc/release
 
-      # Every architecture's AppImage, .zsync, .tar.gz, .deb and .rpm, from build-linux.
+      # Both architectures from build-linux and the x86_64 package from build-pisi.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: featherplay-linux-*
@@ -575,7 +604,7 @@ jobs:
           cp "target/installer/$setup" "target/installer/$setup_arm64" dist/
           cp target/linux/featherplay-*.AppImage target/linux/featherplay-*.AppImage.zsync \
             target/linux/featherplay-*.tar.gz target/linux/featherplay_*.deb \
-            target/linux/featherplay-*.rpm dist/
+            target/linux/featherplay-*.rpm "target/linux/featherplay-$VERSION.x86_64.pisi" dist/
           cp THIRD_PARTY.md dist/
           cd dist
           linux=()
@@ -594,6 +623,7 @@ jobs:
             linux+=("featherplay-$arch.AppImage" "featherplay-$arch.tar.gz" "$deb" "$rpm")
             zsync+=("featherplay-$arch.AppImage.zsync")
           done
+          linux+=("featherplay-$VERSION.x86_64.pisi")
           files=(featherplay.exe "$setup" featherplay-arm64.exe "$setup_arm64" "${linux[@]}")
           for f in "${files[@]}"; do
             sha256sum "$f" > "$f.sha256"
@@ -614,10 +644,12 @@ jobs:
             echo "- \`$setup_arm64\`: the installer for ARM64 PCs, such as Snapdragon laptops."
             echo "- \`featherplay.exe\` (x64) and \`featherplay-arm64.exe\` (ARM64): the portable exes. Keep \`THIRD_PARTY.md\` with them; it holds the licence notices."
             echo
-            echo "Linux (experimental), for Ubuntu 22.04, Debian 12, Fedora 36 or newer:"
+            echo "Linux (experimental), for Ubuntu 22.04, Debian 12, Fedora 36 or newer, and Pisi Linux:"
             echo
             echo "- \`featherplay-x86_64.AppImage\`: for x86_64 PCs. Make it executable and run it. It updates itself."
-            echo "- \`featherplay_${VERSION}_amd64.deb\` (Ubuntu, Debian) and \`featherplay-$VERSION.x86_64.rpm\` (Fedora): the same program as a package, installed with \`sudo apt install ./featherplay_${VERSION}_amd64.deb\` or \`sudo dnf install ./featherplay-$VERSION.x86_64.rpm\`. They tell you about updates and link to the newer package."
+            echo "- \`featherplay_${VERSION}_amd64.deb\` (Ubuntu, Debian) and \`featherplay-$VERSION.x86_64.rpm\` (Fedora): the same program as a package, installed with \`sudo apt install ./featherplay_${VERSION}_amd64.deb\` or \`sudo dnf install ./featherplay-$VERSION.x86_64.rpm\`."
+            echo "- \`featherplay-$VERSION.x86_64.pisi\` (Pisi Linux, x86_64 only). Install it with \`sudo pisi install ./featherplay-$VERSION.x86_64.pisi\`."
+            echo "- For all three packages, **Install update** opens the desktop installer or shows the command to copy."
             echo "- \`featherplay-x86_64.tar.gz\`: the same program as plain files, with a README on installing it. It tells you about updates but doesn't install them."
             echo "- \`featherplay-aarch64.AppImage\`, \`featherplay_${VERSION}_arm64.deb\`, \`featherplay-$VERSION.aarch64.rpm\` and \`featherplay-aarch64.tar.gz\`: the same for 64-bit ARM (aarch64). Experimental, tested automatically only."
             echo
@@ -669,6 +701,7 @@ jobs:
             dist/featherplay-*.rpm; do
             linux+=("$f" "$f.sha256")
           done
+          linux+=("dist/featherplay-$version.x86_64.pisi" "dist/featherplay-$version.x86_64.pisi.sha256")
           linux+=(dist/featherplay-*.AppImage.zsync)
           gh release create "$GITHUB_REF_NAME" \
             "dist/featherplay.exe" "dist/featherplay.exe.sha256" \

@@ -96,9 +96,9 @@ chmod +x featherplay-x86_64.AppImage
 Without FUSE's `fusermount`, add `--appimage-extract-and-run`. The AppImage can
 update itself in a writable folder.
 
-The release also has a `.deb` for Ubuntu and Debian, an `.rpm` for Fedora and a
-`.tar.gz` archive. For packages, **Install update** opens your desktop's installer
-or shows the command to copy.
+The release also has a `.deb` for Ubuntu and Debian, an `.rpm` for Fedora, a
+`.pisi` for Pisi Linux (x86_64 only) and a `.tar.gz` archive. For packages,
+**Install update** opens your desktop's installer or shows the command to copy.
 
 See the [Linux guide](docs/linux.md) for ARM files, package commands, desktop integration
 and [requirements](docs/linux.md#what-it-needs). Media keys work through MPRIS.

@@ -151,7 +151,11 @@ machine's architecture as `target/linux/featherplay-<arch>.AppImage`,
 `featherplay-<arch>.tar.gz`, `featherplay_<version>_<amd64|arm64>.deb` and
 `featherplay-<version>.<arch>.rpm` (`build-packages.sh`, which needs `dpkg-deb` and
 `rpmbuild`, Ubuntu's `rpm`; `NO_PACKAGES=1` skips the packages). It honours
-`CARGO_TARGET_DIR`. It downloads appimagetool and the AppImage runtime, pinned by
+`CARGO_TARGET_DIR`. On x86_64, run `packaging/linux/build-pisi.sh target/linux` after that
+build to make `featherplay-<version>.x86_64.pisi` from the archive. Pass the directory
+containing the archive if you changed the target folder. This step needs Docker and Python 3.
+
+`build-linux.sh` downloads appimagetool and the AppImage runtime, pinned by
 SHA256, and takes the keys and `ALLOW_NO_KEYS=1` as the installer script does; its header
 lists the other settings. It also needs `patchelf`: the AppImage carries the keyboard and X11
 libraries that the AppImage excludelist leaves to the AppImage, copied from the build

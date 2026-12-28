@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# Installs or removes featherplay's .deb or .rpm, as root inside a distribution's container
+# Installs or removes featherplay's .deb, .rpm or .pisi, as root inside a distribution's container
 # (container.sh), the way a user would: with the system's package manager, its dependencies
 # and what it recommends. Writes one PASS/FAIL line per step to $OUT/pkg-results.txt
 # (container.sh adds them to results.txt), and the details to $OUT/pkg-*.txt.
 #
 #   install  first notes every path outside /home, /tmp, /proc, /sys and the rig whose name
-#            holds "featherplay" (none in a fresh container); then apt-get or dnf installs it
+#            holds "featherplay" (none in a fresh container); then apt-get, dnf or pisi installs it
 #            (online). Checks: the package is installed, each package it recommends too (a
 #            misspelt name is skipped silently by both managers), the files are where they
 #            belong, the package marker names the format (the updater reads it:
 #            updates/install.rs, `package_at`), and the desktop database, where the system
 #            has one, maps featherplay:// to its desktop entry (the triggers ran).
-#   remove   dpkg --purge or rpm -e (offline), then the same search: no path may be left
+#   remove   dpkg --purge, rpm -e or pisi rm (offline), then the same search: no path may be left
 #            that wasn't there before the install (the user's own folders aren't searched).
 #
 # Usage: package.sh install|remove <package file>
@@ -40,6 +40,7 @@ leftovers() {
 case $ID in
 ubuntu | debian) format=deb ;;
 fedora) format=rpm ;;
+pisilinux) format=pisi ;;
 *)
     result FAIL "no package for $ID"
     exit 1
@@ -58,6 +59,17 @@ if [ "$action" = install ]; then
         installed=$(dpkg-query -W -f '${Status} ${Version} ${Architecture}' featherplay 2>/dev/null)
         recommends=$(dpkg-deb -f "$file" Recommends | tr ',' '\n' | sed 's/|.*//; s/(.*//; s/ //g')
         is_installed() { dpkg-query -W -f '${Status}' "$1" 2>/dev/null | grep -q 'install ok installed'; }
+    elif [ $format = pisi ]; then
+        # The chroot lacks much of system.base. Bootstrapping it would install
+        # net-tools over procps's /usr/share/man/pt_BR/man5. Skip only that
+        # bootstrap, keeping dependency resolution and file conflict checks.
+        pisi install --ignore-safety -y "$file" >"$out/pkg-install.txt" 2>&1
+        code=$?
+        expected=${file##*/}
+        expected=${expected#featherplay-}
+        expected=${expected%.x86_64.pisi}
+        installed=$(pisi li -Ni | awk -F'|' '/^featherplay +\|/ {gsub(/ /, "", $3); print $3}')
+        recommends=
     else
         # Weak dependencies on, as dnf's default is (Fedora's container image turns them off).
         dnf -y install --setopt=install_weak_deps=True "$file" >"$out/pkg-install.txt" 2>&1
@@ -110,6 +122,8 @@ if [ "$action" = install ]; then
 else
     if [ $format = deb ]; then
         dpkg --purge featherplay >"$out/pkg-remove.txt" 2>&1
+    elif [ $format = pisi ]; then
+        pisi rm -y featherplay >"$out/pkg-remove.txt" 2>&1
     else
         rpm -e featherplay >"$out/pkg-remove.txt" 2>&1
     fi

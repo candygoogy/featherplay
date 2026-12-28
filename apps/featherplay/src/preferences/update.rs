@@ -495,7 +495,12 @@ mod tests {
 
     #[test]
     fn about_keeps_the_package_command_after_the_desktop_accepts_it() {
-        for (package, tool) in [(Package::Deb, "apt"), (Package::Rpm, "dnf")] {
+        for (package, tool) in [
+            (Package::Deb, "apt"),
+            (Package::Rpm, "dnf"),
+            #[cfg(target_arch = "x86_64")]
+            (Package::Pisi, "pisi"),
+        ] {
             let kind = Kind::Package(package);
             let mut status = Status {
                 kind,

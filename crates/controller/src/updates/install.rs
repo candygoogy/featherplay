@@ -16,7 +16,7 @@
 //! from an AppImage it may replace does this; one from the .tar.gz is only told about a
 //! newer release.
 //!
-//! A copy the .deb or .rpm installed (`package`) can't replace itself, and featherplay never
+//! A copy the .deb, .rpm or .pisi installed (`package`) can't replace itself, and featherplay never
 //! asks for root: the newer package of the same kind and architecture (`package_name`) is
 //! downloaded and checked the same way, then "Install update" hands it to the desktop's
 //! installer (`open_package`: GNOME Software, Discover, …), which replaces featherplay; the
@@ -131,7 +131,8 @@ fn update_file(file: &str) -> bool {
     let named = (file.starts_with(SETUP_PREFIX) && file.ends_with(".exe"))
         || (file.starts_with(APPIMAGE_PREFIX) && file.ends_with(APPIMAGE_SUFFIX))
         || (file.starts_with("featherplay_") && file.ends_with(".deb"))
-        || (file.starts_with("featherplay-") && file.ends_with(".rpm"));
+        || (file.starts_with("featherplay-") && file.ends_with(".rpm"))
+        || (file.starts_with("featherplay-") && file.ends_with(".x86_64.pisi"));
     named
         && !file.contains("..")
         && file
@@ -205,18 +206,18 @@ pub fn installed() -> bool {
 }
 
 /// A package of featherplay that the system's package manager installed
-/// (packaging/linux/build-packages.sh). Its copy can't replace itself: the newer package is
+/// (packaging/linux/). Its copy can't replace itself: the newer package is
 /// downloaded and handed to the desktop's installer (`open_package`), or, with automatic
 /// installs off, "Get it" downloads it in the browser.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Package {
     Deb,
     Rpm,
+    Pisi,
 }
 
-/// The package's file name for `version` on `arch`: `featherplay_0.11.0_amd64.deb` or
-/// `featherplay-0.11.0.x86_64.rpm` (and `arm64`, `aarch64`). None for other architectures,
-/// or for a version that isn't digits and dots.
+/// The release package for this version and architecture. Pisi Linux has only an
+/// x86_64 image. Never substitute another format or architecture.
 pub fn package_name(package: Package, version: &str, arch: &str) -> Option<String> {
     let deb_arch = match arch {
         "x86_64" => "amd64",
@@ -229,11 +230,13 @@ pub fn package_name(package: Package, version: &str, arch: &str) -> Option<Strin
     Some(match package {
         Package::Deb => format!("featherplay_{version}_{deb_arch}.deb"),
         Package::Rpm => format!("featherplay-{version}.{arch}.rpm"),
+        Package::Pisi if arch == "x86_64" => format!("featherplay-{version}.{arch}.pisi"),
+        Package::Pisi => return None,
     })
 }
 
 /// The package `exe` came with: a `featherplay` beside which, at
-/// `<prefix>/share/featherplay/package`, the package left its format (`deb` or `rpm`, for
+/// `<prefix>/share/featherplay/package`, the package left its format (`deb`, `rpm` or `pisi`, for
 /// `<prefix>/bin/featherplay`). None for any other copy, the AppImage's included, and for a
 /// marker that says anything else.
 pub fn package_at(exe: &Path) -> Option<Package> {
@@ -242,7 +245,7 @@ pub fn package_at(exe: &Path) -> Option<Package> {
     }
     let prefix = exe.parent()?.parent()?;
     let marker = prefix.join("share").join("featherplay").join("package");
-    // A line, not a file to read through: the marker is 4 bytes.
+    // A line, not a file to read through: the marker is at most 5 bytes.
     let mut text = String::new();
     std::fs::File::open(marker)
         .ok()?
@@ -252,6 +255,7 @@ pub fn package_at(exe: &Path) -> Option<Package> {
     match text.trim() {
         "deb" => Some(Package::Deb),
         "rpm" => Some(Package::Rpm),
+        "pisi" => Some(Package::Pisi),
         _ => None,
     }
 }
@@ -267,12 +271,12 @@ pub fn package() -> Option<Package> {
     }
 }
 
-/// The MIME types a desktop may file `package` under: shared-mime-info's name, then its
-/// older alias, which some desktops' defaults still name.
-pub fn package_mime_types(package: Package) -> [&'static str; 2] {
+/// The desktop MIME type, followed by its older alias where one exists.
+pub fn package_mime_types(package: Package) -> &'static [&'static str] {
     match package {
-        Package::Deb => ["application/vnd.debian.binary-package", "application/x-deb"],
-        Package::Rpm => ["application/x-rpm", "application/x-redhat-package-manager"],
+        Package::Deb => &["application/vnd.debian.binary-package", "application/x-deb"],
+        Package::Rpm => &["application/x-rpm", "application/x-redhat-package-manager"],
+        Package::Pisi => &["application/x-pisi"],
     }
 }
 
@@ -328,13 +332,13 @@ pub fn shell_quote(word: &str) -> Cow<'_, str> {
 }
 
 /// The command that installs the downloaded package at `path` by hand, for a desktop with no
-/// installer for it: `sudo apt install /…/featherplay_0.11.0_amd64.deb`, or `sudo dnf install`
-/// for the .rpm. apt takes a file only as a path with a slash in it, so a relative one
+/// installer for it. apt takes a file only as a path with a slash in it, so a relative one
 /// starts with `./`; the path is quoted as one word (`shell_quote`).
 pub fn install_command(package: Package, path: &str) -> String {
     let tool = match package {
         Package::Deb => "sudo apt install",
         Package::Rpm => "sudo dnf install",
+        Package::Pisi => "sudo pisi install",
     };
     let path: Cow<str> = if path.starts_with('/') {
         Cow::Borrowed(path)
@@ -1247,6 +1251,7 @@ pub(super) mod tests {
             "featherplay-x86_64.AppImage.part",
             "featherplay_0.1.9_amd64.deb",
             "featherplay-0.1.9.x86_64.rpm.part",
+            "featherplay-0.1.9.x86_64.pisi",
             "install.log",
         ] {
             std::fs::write(dir.join(f), b"x").unwrap();
@@ -1307,10 +1312,11 @@ pub(super) mod tests {
         std::fs::create_dir_all(marker.parent().unwrap()).unwrap();
         std::fs::write(&exe, b"").unwrap();
         assert_eq!(package_at(&exe), None, "no marker");
-        let cases: [(&[u8], Option<Package>); 6] = [
+        let cases: [(&[u8], Option<Package>); 7] = [
             (b"deb\n", Some(Package::Deb)),
             (b"rpm\n", Some(Package::Rpm)),
             (b"rpm", Some(Package::Rpm)),
+            (b"pisi\n", Some(Package::Pisi)),
             (b"tar\n", None),
             (b"", None),
             (b"deb deb deb deb deb", None),
@@ -1334,17 +1340,21 @@ pub(super) mod tests {
     #[test]
     fn a_package_is_kept_under_its_own_name() {
         let cache = Path::new("/cache");
-        for package in [Package::Deb, Package::Rpm] {
-            for arch in ["x86_64", "aarch64"] {
-                let file = package_name(package, "0.11.0", arch).unwrap();
-                let r = Ready {
-                    version: "0.11.0".into(),
-                    file: file.clone(),
-                    sha256: String::new(),
-                    signed: true,
-                };
-                assert_eq!(r.path(cache), Some(cache.join("updates").join(&file)));
-            }
+        for (package, arch) in [
+            (Package::Deb, "x86_64"),
+            (Package::Deb, "aarch64"),
+            (Package::Rpm, "x86_64"),
+            (Package::Rpm, "aarch64"),
+            (Package::Pisi, "x86_64"),
+        ] {
+            let file = package_name(package, "0.11.0", arch).unwrap();
+            let r = Ready {
+                version: "0.11.0".into(),
+                file: file.clone(),
+                sha256: String::new(),
+                signed: true,
+            };
+            assert_eq!(r.path(cache), Some(cache.join("updates").join(&file)));
         }
     }
 
@@ -1356,6 +1366,7 @@ pub(super) mod tests {
             let defaults: Vec<String> = defaults.iter().map(|d| d.to_string()).collect();
             pick_handler(&defaults).map(str::to_string)
         };
+        assert_eq!(package_mime_types(Package::Pisi), ["application/x-pisi"]);
         for installer in [
             "org.gnome.Software.desktop",
             "gnome-software-local-file-packagekit.desktop",
@@ -1363,6 +1374,7 @@ pub(super) mod tests {
             "org.kde.discover.desktop",
             "gdebi.desktop",
             "qapt-deb-installer.desktop",
+            "packagemanager-helper.desktop",
             "captain.desktop",
             "some-new-installer.desktop",
         ] {
@@ -1400,6 +1412,11 @@ pub(super) mod tests {
                 Package::Rpm,
                 "/home/sam/My cache/featherplay-0.11.0.x86_64.rpm",
                 "sudo dnf install '/home/sam/My cache/featherplay-0.11.0.x86_64.rpm'",
+            ),
+            (
+                Package::Pisi,
+                "/home/sam/My cache/featherplay-0.13.0.x86_64.pisi",
+                "sudo pisi install '/home/sam/My cache/featherplay-0.13.0.x86_64.pisi'",
             ),
             (
                 Package::Deb,
@@ -1457,12 +1474,15 @@ pub(super) mod tests {
         #[test]
         fn the_command_quotes_any_path_as_one_word(
             path in proptest::string::string_regex("[ -~é€\u{3000}-\u{30ff}\t\n]{0,40}").unwrap(),
-            rpm: bool,
+            format in 0..3u8,
         ) {
-            let package = if rpm { Package::Rpm } else { Package::Deb };
+            let (package, tool) = match format {
+                0 => (Package::Deb, "apt"),
+                1 => (Package::Rpm, "dnf"),
+                _ => (Package::Pisi, "pisi"),
+            };
             let line = install_command(package, &path);
             let words = shell_words(&line).expect("parses as plain words");
-            let tool = if rpm { "dnf" } else { "apt" };
             let want = if path.starts_with('/') { path.clone() } else { format!("./{path}") };
             proptest::prop_assert_eq!(words, vec!["sudo".to_string(), tool.into(), "install".into(), want]);
         }
@@ -1484,6 +1504,8 @@ pub(super) mod tests {
             "featherplay_0.2.0 amd64.deb",
             "other_0.2.0_amd64.deb",
             "featherplay-0.2.0.x86_64.rpm;rm",
+            "featherplay-../bad.x86_64.pisi",
+            "featherplay-0.2.0.aarch64.pisi",
         ] {
             let r = Ready {
                 version: "0.2.0".into(),

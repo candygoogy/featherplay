@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PISI>
+    <Source>
+        <Name>featherplay</Name>
+        <Homepage>https://featherplay.candygoogy.dev/</Homepage>
+        <Packager>
+            <Name>featherplay</Name>
+            <Email>186837547+candygoogy@users.noreply.github.com</Email>
+        </Packager>
+        <License>MIT</License>
+        <IsA>app:gui</IsA>
+        <PartOf>multimedia.sound</PartOf>
+        <Summary>A light native player for YouTube Music</Summary>
+        <Description>Play music, follow synced lyrics and control playback with the media keys.</Description>
+        <Archive type="targz" sha1sum="@SHA1@">https://github.com/candygoogy/featherplay/releases/download/v@VERSION@/featherplay-x86_64.tar.gz</Archive>
+    </Source>
+    <Package>
+        <Name>featherplay</Name>
+        <RuntimeDependencies>
+            <Dependency versionFrom="2.35">glibc</Dependency>
+            <Dependency>libgcc</Dependency>
+            <Dependency>alsa-lib</Dependency>
+            <Dependency>libX11</Dependency>
+            <Dependency>libXcursor</Dependency>
+            <Dependency>libXi</Dependency>
+            <Dependency>libxcb</Dependency>
+            <Dependency>libxkbcommon</Dependency>
+            <Dependency>xkeyboard-config</Dependency>
+            <Dependency>wayland-client</Dependency>
+            <Dependency>fontconfig</Dependency>
+            <Dependency>freetype</Dependency>
+            <Dependency>dejavu-fonts</Dependency>
+            <Dependency>icon-theme-hicolor</Dependency>
+        </RuntimeDependencies>
+        <Files>
+            <Path fileType="executable">/usr/bin/featherplay</Path>
+            <Path fileType="data">/usr/share/applications</Path>
+            <Path fileType="data">/usr/share/icons</Path>
+            <Path fileType="data">/usr/share/metainfo</Path>
+            <Path fileType="data">/usr/share/featherplay</Path>
+            <Path fileType="doc">/usr/share/doc/featherplay</Path>
+        </Files>
+    </Package>
+    <History>
+        <Update release="@RELEASE@">
+            <Date>@DATE@</Date>
+            <Version>@VERSION@</Version>
+            <Comment>featherplay @VERSION@</Comment>
+            <Name>featherplay</Name>
+            <Email>186837547+candygoogy@users.noreply.github.com</Email>
+        </Update>
+    </History>
+</PISI>

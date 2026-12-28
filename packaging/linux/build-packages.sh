@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Builds featherplay's Linux packages from the files build-linux.sh staged, for this
+# Builds the Debian and Fedora packages from the files build-linux.sh staged, for this
 # machine's architecture (`uname -m`):
 #   target/linux/featherplay_<version>_<amd64|arm64>.deb      Debian, Ubuntu and their kin
 #   target/linux/featherplay-<version>.<x86_64|aarch64>.rpm   Fedora (and its kin)
-# Both install the same files as the AppImage and the archive, in the system's folders:
+# build-pisi.sh makes the x86_64 Pisi Linux package separately, from the archive.
+# Both packages here install the staged files in the system's folders:
 #   /usr/bin/featherplay, the binary as it is (no RUNPATH, no libraries of its own)
 #   /usr/share/applications/, metainfo/, icons/hicolor/  the desktop entry (with its
 #       featherplay:// handler), the AppStream metadata and the icons
@@ -11,8 +12,8 @@
 #       `copyright`, where Debian looks for it); the .rpm marks both as licence files, which
 #       dnf installs even with `tsflags=nodocs` (Fedora's container images set it)
 #   /usr/share/featherplay/package  "deb" or "rpm": how the updater knows a package's copy
-#       (crates/controller/src/updates/install.rs, `package`), which it can't replace, so it
-#       links to the newer package instead
+#       (crates/controller/src/updates/install.rs, `package`). The desktop installer handles
+#       the downloaded update.
 # No maintainer scripts: the desktop database, the icon cache and the AppStream catalogue
 # are refreshed by the triggers desktop-file-utils, hicolor-icon-theme and AppStream install
 # (dpkg triggers on Debian and Ubuntu, rpm file triggers on Fedora). Removing a package

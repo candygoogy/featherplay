@@ -530,9 +530,9 @@ const DEB_X64: &str = "featherplay_0.11.0_amd64.deb";
 const DEB_ARM64: &str = "featherplay_0.11.0_arm64.deb";
 const RPM_X64: &str = "featherplay-0.11.0.x86_64.rpm";
 const RPM_ARM64: &str = "featherplay-0.11.0.aarch64.rpm";
+const PISI_X64: &str = "featherplay-0.11.0.x86_64.pisi";
 
-/// The packages' file names, as build-packages.sh makes them: Debian's architecture names
-/// in the .deb's, the kernel's in the .rpm's.
+/// Only Debian uses its own architecture names. Pisi Linux has no ARM build.
 #[test]
 fn a_package_is_named_for_its_format_and_architecture() {
     let cases = [
@@ -540,6 +540,8 @@ fn a_package_is_named_for_its_format_and_architecture() {
         (Package::Deb, "0.11.0", "aarch64", Some(DEB_ARM64)),
         (Package::Rpm, "0.11.0", "x86_64", Some(RPM_X64)),
         (Package::Rpm, "0.11.0", "aarch64", Some(RPM_ARM64)),
+        (Package::Pisi, "0.11.0", "x86_64", Some(PISI_X64)),
+        (Package::Pisi, "0.11.0", "aarch64", None),
         (Package::Deb, "0.11.0", "riscv64", None),
         (Package::Rpm, "../0.11.0", "x86_64", None),
     ];
@@ -553,12 +555,17 @@ fn a_package_is_named_for_its_format_and_architecture() {
 /// copy, or a package's when the release has no such file, gets the release's page.
 #[test]
 fn get_it_leads_a_package_to_its_newer_package() {
-    let r = with_assets("0.11.0", &[IMAGE_X64, DEB_X64, RPM_X64, DEB_ARM64]);
+    let r = with_assets(
+        "0.11.0",
+        &[IMAGE_X64, DEB_X64, RPM_X64, PISI_X64, DEB_ARM64],
+    );
     let page = r.url.clone();
     let file = |n: &str| format!("{}v0.11.0/{n}", install::DOWNLOADS);
     let cases = [
         (Kind::Package(Package::Deb), "x86_64", file(DEB_X64)),
         (Kind::Package(Package::Rpm), "x86_64", file(RPM_X64)),
+        (Kind::Package(Package::Pisi), "x86_64", file(PISI_X64)),
+        (Kind::Package(Package::Pisi), "aarch64", page.clone()),
         (Kind::Package(Package::Deb), "aarch64", file(DEB_ARM64)),
         // No aarch64 .rpm in this release: its page.
         (Kind::Package(Package::Rpm), "aarch64", page.clone()),

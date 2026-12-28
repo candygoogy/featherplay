@@ -26,9 +26,14 @@ you log in" (Settings > General) if it's on, then delete ~/.local/bin/featherpla
 files named dev.candygoogy.featherplay.* under ~/.local/share.
 
 Updates: this copy tells you when a new version is out, but doesn't install it. The AppImage
-updates itself in a writable folder. On Ubuntu, Debian or Fedora, the .deb or .rpm installs it for every user,
-with the libraries it needs: sudo apt install ./featherplay_<version>_amd64.deb, or
-sudo dnf install ./featherplay-<version>.x86_64.rpm.
+updates itself in a writable folder. For all users, install the package for your system
+with its libraries. The examples below are for x86_64. Pisi Linux packages are x86_64 only.
+
+  Ubuntu and Debian   sudo apt install ./featherplay_*_amd64.deb
+  Fedora              sudo dnf install ./featherplay-*.x86_64.rpm
+  Pisi Linux          sudo pisi install ./featherplay-*.x86_64.pisi
+
+A package install offers updates through the desktop installer or a command to copy.
 
 What it needs: glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36 or newer),
 fontconfig, FreeType and ALSA (with PipeWire or PulseAudio behind it, as desktops have),

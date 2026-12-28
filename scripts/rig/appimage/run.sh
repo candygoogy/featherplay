@@ -18,10 +18,9 @@
 #            (update.txt), and it must quit with 0, the file must be the newer AppImage (its
 #            sha256, its mode, executable), and the newer version must start from it; then
 #            SIGTERM.
-#   package  the copy the .deb or .rpm installed (container.sh installs it as root first;
+#   package  the copy the .deb, .rpm or .pisi installed (container.sh installs it as root first;
 #            not a default test): `featherplay --version`, then as `start`, from the PATH;
-#            its log must say it's a package's copy (the updater links to the newer
-#            package instead of replacing itself).
+#            its log must match the installed package marker.
 #
 # Results: one PASS/FAIL/SKIP line per test in $OUT/results.txt, and every log in $OUT. The
 # exit code is 1 if anything failed.
@@ -227,7 +226,7 @@ test_start() {
 # ----- package -------------------------------------------------------------------------
 
 test_package() {
-    local bin h ms ff code version kind
+    local bin h ms ff code version kind marker
     bin=$(command -v featherplay) || { result FAIL package "no featherplay on the PATH"; return; }
     version=$("$bin" --version 2>&1)
     if ! [[ $version =~ ^featherplay\ [0-9]+\.[0-9]+\.[0-9]+$ ]]; then
@@ -254,8 +253,8 @@ test_package() {
         result FAIL package "first frame in $ms ms, but exit code $code after SIGTERM"
     elif ! grep -q "$closed" "$out/package.log" 2>/dev/null; then
         result FAIL package "exit code 0, but no close line in the log"
-    elif [[ $kind != Package* ]]; then
-        result FAIL package "the updater took it for '$kind', not a package's copy"
+    elif ! marker=$(cat /usr/share/featherplay/package) || [[ $kind != "Package(${marker^})" ]]; then
+        result FAIL package "the updater took it for '$kind', expected Package(${marker^})"
     else
         result PASS package "$bin ($version, $kind): first frame in $ms ms; SIGTERM: exit 0"
     fi

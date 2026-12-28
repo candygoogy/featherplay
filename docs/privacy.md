@@ -87,11 +87,11 @@ can differ from the one you use in featherplay.
   newer version or a known playback problem, and sends nothing but its own version.
   **Check now** asks on demand. With **Download updates automatically** on,
   the Windows installation, a writable AppImage and the
-  `.deb` or `.rpm` copy download the new version from the release
+  `.deb`, `.rpm` or `.pisi` copy download the new version from the release
   (the setup, the AppImage, or the package of the same kind) into featherplay's cache, only
   from the project's release files on GitHub, and only after the release's signed checksums
   match. Choose **Restart to update** on Windows or in the AppImage. For a package,
-  **Install update** opens your desktop's installer.
+  **Install update** opens your desktop's installer or shows the command to copy.
 - **Unison** (Better Lyrics' community lyrics, unison.betterlyrics.org), only with
   **Lyrics timed by the word** on (Settings > Lyrics, or **Word by word** in **More**
   on the song's page, off by default). While lyrics are on screen, on the desktop or

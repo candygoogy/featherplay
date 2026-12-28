@@ -1,4 +1,4 @@
-//! A downloaded .deb or .rpm that the desktop didn't install: the command that does it, in
+//! A downloaded .deb, .rpm or .pisi that the desktop didn't install: the command that does it, in
 //! a question over whatever page the person is on. The update can be begun from Settings,
 //! from its own card and from the one after a song that stopped.
 use std::sync::Arc;
@@ -20,12 +20,14 @@ pub(super) struct Command {
 
 #[cfg_attr(feature = "probe", allow(dead_code))]
 pub(crate) fn show(s: &mut State, package: Package, error: &OpenError, line: String) {
-    let why = match (error, package) {
-        (OpenError::NoInstaller, Package::Deb) => {
-            tr!("Nothing on this desktop opens {} packages.", ".deb")
-        }
-        (OpenError::NoInstaller, Package::Rpm) => {
-            tr!("Nothing on this desktop opens {} packages.", ".rpm")
+    let why = match error {
+        OpenError::NoInstaller => {
+            let extension = match package {
+                Package::Deb => ".deb",
+                Package::Rpm => ".rpm",
+                Package::Pisi => ".pisi",
+            };
+            tr!("Nothing on this desktop opens {} packages.", extension)
         }
         _ => tr!("The installer couldn't open the package.").into(),
     };
@@ -181,6 +183,11 @@ mod tests {
                 Package::Rpm,
                 OpenError::NoInstaller,
                 "Nothing on this desktop opens .rpm packages.",
+            ),
+            (
+                Package::Pisi,
+                OpenError::NoInstaller,
+                "Nothing on this desktop opens .pisi packages.",
             ),
             (
                 Package::Rpm,

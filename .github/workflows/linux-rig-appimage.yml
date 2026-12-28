@@ -5,8 +5,8 @@ name: Linux rig (AppImage)
 # its own: Actions > Linux rig (AppImage) > Run workflow, or
 #   gh workflow run linux-rig-appimage.yml --ref <branch>
 #
-# Jobs, each for x86_64 and aarch64 (GitHub's ARM64 runners):
-#   build-release  the release AppImage, .deb and .rpm, as release.yml's build-linux makes them
+# Jobs, each for x86_64 and aarch64 (GitHub's ARM64 runners) unless noted:
+#   build-release  the AppImage, archive, .deb and .rpm as release.yml's build-linux makes them
 #                  (ubuntu-22.04, so glibc 2.35 at most), but without the build keys
 #   build-test     the test AppImage twice, the crate's version and that version bumped (patch
 #                  + 1, in Cargo.toml only), with the `perf-harness` feature (the scripted
@@ -27,6 +27,8 @@ name: Linux rig (AppImage)
 #                  started from the PATH (run.sh's `package` test: --version, first frame,
 #                  SIGTERM, known as a package's copy), and removed: nothing may be left
 #                  outside the user's home.
+#   pisi           package the release archive for Pisi Linux (x86_64 only), install it in a
+#                  fresh container, check the libraries, run the package test and remove it
 #   bare           the release AppImage (x86_64) as the AppImage catalog tests one, in
 #                  scripts/rig/appimage/bare.sh: an Ubuntu 22.04 container with only the
 #                  libraries the AppImage excludelist expects a system to have and the
@@ -110,6 +112,15 @@ jobs:
             target/linux/featherplay-${{ matrix.arch }}.AppImage
             target/linux/featherplay_*.deb
             target/linux/featherplay-*.rpm
+          if-no-files-found: error
+          retention-days: 3
+
+      # Only the Pisi Linux job needs the archive.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.arch == 'x86_64'
+        with:
+          name: rig-pisi-archive
+          path: target/linux/featherplay-x86_64.tar.gz
           if-no-files-found: error
           retention-days: 3
 
@@ -264,6 +275,46 @@ jobs:
         if: always()
         with:
           name: rig-appimage-${{ matrix.arch }}-${{ env.SLUG }}
+          path: rig/out
+          if-no-files-found: warn
+          retention-days: 14
+
+  pisi:
+    needs: build-release
+    name: Pisi Linux (x86_64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rig-pisi-archive
+          path: rig/release
+
+      - name: Package, install, start and remove
+        run: |
+          packaging/linux/build-pisi.sh rig/release
+          mkdir -p rig/scripts
+          cp scripts/rig/appimage/*.sh rig/scripts/
+          scripts/rig/appimage/container.sh "$(cat packaging/linux/pisi/image)" rig
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Pisi Linux (x86_64)"
+            echo '```'
+            cat rig/out/results.txt 2>/dev/null || echo "no results"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: rig-appimage-x86_64-pisi
           path: rig/out
           if-no-files-found: warn
           retention-days: 14
