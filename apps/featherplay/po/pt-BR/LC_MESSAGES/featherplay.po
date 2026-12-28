@@ -12984,3 +12984,73 @@ msgstr "Marcado como reproduzido"
 #: src/state.rs:1234
 msgid "Marked as unplayed"
 msgstr "Marcado como não reproduzido"
+
+#: src/controls/bar.rs:477 src/controls/more.rs:155 src/mini/view.rs:477
+msgid "Back 15 seconds"
+msgstr "Voltar 15 segundos"
+
+#: src/controls/bar.rs:537 src/controls/more.rs:161 src/mini/view.rs:484
+msgid "Forward 30 seconds"
+msgstr "Avançar 30 segundos"
+
+#: ../../crates/platform/src/common/tray.rs:315
+msgid "Pause at the end of this episode"
+msgstr "Pausar no fim deste episódio"
+
+#: src/controls/more.rs:255 src/controls/panels.rs:423
+msgid "End of episode"
+msgstr "Fim do episódio"
+
+#: src/controls/panels.rs:216
+msgid "Pauses when this episode ends (in {} min)"
+msgstr "Pausa quando este episódio terminar (em {} min)"
+
+#: src/controls/words.rs:206
+msgid "Pauses after this episode"
+msgstr "Pausa após este episódio"
+
+#: src/lyrics/view.rs:314
+msgid "Look for lyrics"
+msgstr "Buscar letra"
+
+#: src/lyrics/view.rs:375
+msgid "Podcast episode"
+msgstr "Episódio de podcast"
+
+#: src/queue/panel.rs:227
+msgid "Playback stops after this episode."
+msgstr "A reprodução para após este episódio."
+
+#: src/queue/panel.rs:301
+msgid "Show related songs"
+msgstr "Mostrar músicas relacionadas"
+
+#: src/queue/panel.rs:394
+msgid "This episode repeats"
+msgstr "Este episódio se repete"
+
+#: src/queue/panel.rs:406
+msgid "Stops after the last episode"
+msgstr "Para após o último episódio"
+
+#: src/queue/panel.rs:429
+msgid "Starts with {n} episode"
+msgid_plural "Starts with {n} episodes"
+msgstr[0] "Começa com {n} episódio"
+msgstr[1] "Começa com {n} episódios"
+
+#: src/queue/panel.rs:430
+msgid "{n} item"
+msgid_plural "{n} items"
+msgstr[0] "{n} item"
+msgstr[1] "{n} itens"
+
+#: src/queue/panel.rs:431
+msgid "Starts with {n} item"
+msgid_plural "Starts with {n} items"
+msgstr[0] "Começa com {n} item"
+msgstr[1] "Começa com {n} itens"
+
+#: src/queue/panel.rs:739
+msgid "Clear what you added"
+msgstr "Limpar o que você adicionou"

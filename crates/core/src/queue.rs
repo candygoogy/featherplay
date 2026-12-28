@@ -202,7 +202,7 @@ impl Queue {
     }
 
     /// Moves to the next track and returns it. Repeat One stays on the current track,
-    /// Repeat All (or a list set to `ListEnd::Restart`) wraps to the first track that no
+    /// Repeat All (or a music list set to `ListEnd::Restart`) wraps to the first track that no
     /// continuation appended, and otherwise it returns `None` at the end (the last track
     /// stays current).
     pub fn advance(&mut self) -> Option<&Track> {
@@ -274,7 +274,16 @@ impl Queue {
     fn wraps(&self) -> bool {
         match self.repeat {
             RepeatMode::All => true,
-            RepeatMode::Off => !self.radio && self.list_end == ListEnd::Restart,
+            // The music preference restarts lists instead of starting radio.
+            // Neither is a request to replay an episode or a finished show.
+            RepeatMode::Off => {
+                !self.radio
+                    && self.list_end == ListEnd::Restart
+                    && self
+                        .tracks
+                        .last()
+                        .is_none_or(|t| t.video_type != VideoType::Episode)
+            }
             RepeatMode::One => false,
         }
     }

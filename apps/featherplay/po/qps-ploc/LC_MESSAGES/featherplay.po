@@ -9634,3 +9634,73 @@ msgstr "[Use {lyrics}, {title} and {artist}. Leave blank for the default.]"
 #: src/preferences/table.rs:578
 msgid "Milliseconds. Positive shows lines earlier, negative later."
 msgstr "[Milliseconds. Positive shows lines earlier, negative later.]"
+
+#: src/controls/bar.rs:477 src/controls/more.rs:155 src/mini/view.rs:477
+msgid "Back 15 seconds"
+msgstr "[Back 15 seconds]"
+
+#: src/controls/bar.rs:537 src/controls/more.rs:161 src/mini/view.rs:484
+msgid "Forward 30 seconds"
+msgstr "[Forward 30 seconds]"
+
+#: ../../crates/platform/src/common/tray.rs:315
+msgid "Pause at the end of this episode"
+msgstr "[Pause at the end of this episode]"
+
+#: src/controls/more.rs:255 src/controls/panels.rs:423
+msgid "End of episode"
+msgstr "[End of episode]"
+
+#: src/controls/panels.rs:216
+msgid "Pauses when this episode ends (in {} min)"
+msgstr "[Pauses when this episode ends (in {} min)]"
+
+#: src/controls/words.rs:206
+msgid "Pauses after this episode"
+msgstr "[Pauses after this episode]"
+
+#: src/lyrics/view.rs:314
+msgid "Look for lyrics"
+msgstr "[Look for lyrics]"
+
+#: src/lyrics/view.rs:375
+msgid "Podcast episode"
+msgstr "[Podcast episode]"
+
+#: src/queue/panel.rs:227
+msgid "Playback stops after this episode."
+msgstr "[Playback stops after this episode.]"
+
+#: src/queue/panel.rs:301
+msgid "Show related songs"
+msgstr "[Show related songs]"
+
+#: src/queue/panel.rs:394
+msgid "This episode repeats"
+msgstr "[This episode repeats]"
+
+#: src/queue/panel.rs:406
+msgid "Stops after the last episode"
+msgstr "[Stops after the last episode]"
+
+#: src/queue/panel.rs:429
+msgid "Starts with {n} episode"
+msgid_plural "Starts with {n} episodes"
+msgstr[0] "[Starts with {n} episode]"
+msgstr[1] "[Starts with {n} episodes]"
+
+#: src/queue/panel.rs:430
+msgid "{n} item"
+msgid_plural "{n} items"
+msgstr[0] "[{n} item]"
+msgstr[1] "[{n} items]"
+
+#: src/queue/panel.rs:431
+msgid "Starts with {n} item"
+msgid_plural "Starts with {n} items"
+msgstr[0] "[Starts with {n} item]"
+msgstr[1] "[Starts with {n} items]"
+
+#: src/queue/panel.rs:739
+msgid "Clear what you added"
+msgstr "[Clear what you added]"

@@ -247,6 +247,7 @@ fn receive(
     };
     let edit = if play.queue.is_some() {
         QueueAction::Extend {
+            order: None,
             tracks,
             mix: play.mix,
             from,

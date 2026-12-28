@@ -166,6 +166,8 @@ pub(super) fn start(page: &str, dark: bool) -> Result<State, String> {
     let page = still.unwrap_or(page);
     let (wake, slot) = state::bridge();
     // The recorded pages have the covers of the design home.
+    let listening = page.strip_prefix("listening-");
+    let page = listening.unwrap_or(page);
     let (page, set) = match page.strip_prefix("recorded-") {
         Some(page) => (page, FixtureSet::Recorded),
         None => (page, FixtureSet::Demo),
@@ -194,9 +196,16 @@ pub(super) fn start(page: &str, dark: bool) -> Result<State, String> {
         // Keep real controller playback for gesture and timing tests.
         use featherplay_controller::controller::{PlayerState, QueueInfo, UiEvent, playing_from};
         let radio = fixtures.radio_page().map_err(|e| e.to_string())?;
-        let tracks = radio.tracks;
+        let tracks = if listening.is_some() {
+            let id = featherplay_core::model::PlaylistId("MPSPPLSoundings".into());
+            let mut tracks = fixtures.playlist(&id).map_err(|e| e.to_string())?.tracks;
+            tracks[0].duration = Some(Duration::from_secs(7000));
+            tracks
+        } else {
+            radio.tracks
+        };
         let (track, upcoming) = tracks.split_first().ok_or("Empty offline radio")?;
-        let position = Duration::from_secs(161);
+        let position = Duration::from_secs(if listening.is_some() { 4472 } else { 161 });
         s.event(UiEvent::Player(Box::new(PlayerState {
             current: Some(track.clone()),
             upcoming: upcoming.to_vec().into(),
@@ -209,12 +218,16 @@ pub(super) fn start(page: &str, dark: bool) -> Result<State, String> {
                 .map_or(position, |d| d / 3),
             shuffle: false,
             repeat: Default::default(),
-            radio: true,
+            radio: listening.is_none(),
             volume: 0.7,
             volume_asked: 0,
             queue: QueueInfo {
-                tuning: radio.tuning,
-                playing_from: playing_from(&tracks, 0, true),
+                tuning: if listening.is_some() {
+                    None
+                } else {
+                    radio.tuning
+                },
+                playing_from: playing_from(&tracks, 0, listening.is_none()),
                 ..Default::default()
             },
             speed: 1.,
@@ -383,7 +396,8 @@ pub(super) fn start(page: &str, dark: bool) -> Result<State, String> {
                 featherplay_ytm::SearchFilter::AllVideos,
             );
         }
-        "mini-player" => {
+        "mini-player" | "large-mini-player" => {
+            s.settings.mini_large = page == "large-mini-player";
             mini::toggle(&mut s);
             s.preview = Some(Preview::Mini);
         }

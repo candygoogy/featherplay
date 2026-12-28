@@ -79,6 +79,8 @@ pub enum QueueAction {
     /// playlist's later pages): into that queue, after its own tracks, or with `mix` (it
     /// was shuffled) mixed in among them. Dropped once the queue is from somewhere else.
     Extend {
+        /// A paged show stops following the queue as soon as anyone edits it.
+        order: Option<Arc<Vec<EntryId>>>,
         tracks: Vec<Track>,
         mix: bool,
         from: PlayingFrom,
@@ -268,6 +270,9 @@ impl PlaylistRows {
 /// What the Up next panel shows besides the tracks.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct QueueInfo {
+    /// Only for a playing show. Its shared entry order survives duration,
+    /// title and rating changes, even when the last entry has no upcoming rows.
+    pub show_order: Option<Arc<Vec<EntryId>>>,
     pub station: u64,
     pub tuning: Option<Arc<Tuning>>,
     pub tuning_pending: Option<usize>,
@@ -586,7 +591,17 @@ impl Controller {
                     radio,
                 });
             }
-            QueueAction::Extend { tracks, mix, from } => {
+            QueueAction::Extend {
+                tracks,
+                mix,
+                from,
+                order,
+            } => {
+                if order.is_some_and(|ids| {
+                    ids != self.player.queue().entry_ids() || self.player.queue().is_shuffled()
+                }) {
+                    return;
+                }
                 if !from.same_list(&self.playing_from) || self.player.queue().current().is_none() {
                     log!(
                         "{} more tracks of a list: the queue is from elsewhere now",
@@ -658,6 +673,8 @@ impl Controller {
 pub fn queue_info(queue: &Queue, from: &PlayingFrom) -> QueueInfo {
     let list = !queue.is_radio();
     QueueInfo {
+        show_order: matches!(&from.page,Some(Place::Playlist(id)) if featherplay_ytm::convert::bare_playlist_id(&id.0).starts_with("MPSP"))
+            .then(||queue.entry_ids()),
         station: queue.station(),
         tuning: queue.tuning().cloned(),
         tuning_pending: None,

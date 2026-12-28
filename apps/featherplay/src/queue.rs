@@ -29,7 +29,7 @@ mod travel;
 mod tuning;
 #[cfg(all(test, feature = "probe"))]
 pub(crate) use panel::ROW;
-pub(crate) use panel::{Room, card, in_list, own, view};
+pub(crate) use panel::{Room, card, in_list, own, track_count, view};
 pub(crate) use related::{home_rows, request_for_home};
 pub(crate) fn sync(s: &mut State) {
     related::sync(s);
@@ -148,6 +148,13 @@ pub(crate) fn poll_pointer(s: &mut State) -> bool {
 }
 
 fn select(s: &mut State, tab: Tab) {
+    if crate::controls::order::is_episode(s.current()) {
+        match tab {
+            Tab::Related => s.browse.episode_related = true,
+            Tab::Lyrics => s.browse.episode_lyrics = true,
+            _ => {}
+        }
+    }
     s.queue.tab = tab;
     s.queue.dragging = None;
     sync(s);

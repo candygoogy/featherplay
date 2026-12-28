@@ -7,7 +7,7 @@ pub(crate) mod flight;
 mod liked;
 mod marks;
 mod plays;
-mod podcasts;
+pub(crate) mod podcasts;
 pub(crate) mod rows;
 mod saves;
 #[cfg(test)]
@@ -118,7 +118,10 @@ enum Request {
 #[derive(Default)]
 pub(crate) struct Browse {
     pub(crate) episodes: featherplay_core::player::EpisodeProgress,
+    pub(crate) episode_lyrics: bool,
+    pub(crate) episode_related: bool,
     playing_episode: Option<featherplay_core::model::TrackId>,
+    show_queue: Option<Box<podcasts::Following>>,
     ahead: ahead::Pages,
     flight: Option<flight::Flight>,
     tab: Tab,
@@ -1583,6 +1586,7 @@ fn receive(s: &mut State, generation: u64, origin: Arc<Source>, update: Update) 
             let extend = play.filter(|_| !tracks.is_empty()).map(|p| {
                 (
                     QueueAction::Extend {
+                        order: None,
                         tracks: tracks.clone(),
                         mix: p.mix,
                         from: p.from.clone(),
@@ -1830,6 +1834,7 @@ impl Pick {
                         from: from.clone(),
                     };
                     if s.edit_queue_with_entries(edit, source, entries) {
+                        podcasts::started(s, &from);
                         s.browse.playing = streaming.then(|| Playing {
                             generation: self.generation,
                             play: s.transport.catalog.play_id(),

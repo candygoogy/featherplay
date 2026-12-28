@@ -49,6 +49,7 @@ pub(crate) struct Desktop {
     menu: MenuState,
     timer: Option<SleepState>,
     list: Option<bool>,
+    episode: bool,
     controls: Option<Box<Controls>>,
 }
 
@@ -373,6 +374,7 @@ impl Desktop {
             self.menu.title.clear();
             self.menu.artist.clear();
         }
+        self.episode = crate::controls::order::is_episode(p.current.as_ref());
         self.list = (now.is_some() && !p.radio)
             .then_some(matches!(p.queue.playing_from.page, Some(Place::Album(_))));
         let changed = self.now != now;
@@ -391,6 +393,7 @@ impl Desktop {
                 }
             }),
             list: self.list,
+            episode: self.episode,
         });
     }
 

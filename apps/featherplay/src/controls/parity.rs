@@ -860,6 +860,58 @@ fn wheel_over_narrow_song_area_leaves_home_still_and_mute_restores_the_preview()
 }
 
 #[test]
+fn episode_jumps_use_the_song_slots_and_leave_order_in_more() {
+    let _scope = HeadlessScopeGuard::enter();
+    for width in [480., 1100.] {
+        let mut rt = window(width);
+        let at = |rt: &Runtime<State>, key: &str| rt.presented(key).map(|p| p.0);
+        let slots = [
+            at(&rt, "shuffle"),
+            at(&rt, "repeat"),
+            at(&rt, "like"),
+            at(&rt, "play"),
+            at(&rt, "next"),
+        ];
+        let mut episode = rt.state.player.clone().unwrap();
+        let track = episode.current.as_mut().unwrap();
+        track.video_type = featherplay_core::model::VideoType::Episode;
+        track.duration = Some(Duration::from_secs(24));
+        episode.position = Duration::from_secs(12);
+        episode.playing = false;
+        report(&mut rt, UiEvent::Player(episode));
+        assert_eq!(
+            slots,
+            [
+                at(&rt, "back-15"),
+                at(&rt, "forward-30"),
+                at(&rt, "like"),
+                at(&rt, "play"),
+                at(&rt, "next")
+            ]
+        );
+        let mut actions = rt.state.transport.capture_actions();
+        for (key, seconds) in [("back-15", 0), ("forward-30", 24)] {
+            if width < 800. {
+                rt.click("more");
+                rt.frame(0.);
+                rt.click(&format!("more-{key}"));
+            } else {
+                rt.click(key);
+            }
+            rt.frame(0.);
+            let sent = sent(&mut actions);
+            assert!(
+                matches!(sent.as_slice(), [Action::SeekTo(to)] if to.as_secs()==seconds),
+                "{width} {key} {sent:?}"
+            );
+        }
+        rt.click("more");
+        rt.frame(0.);
+        assert!(rt.find("more-shuffle").is_some() && rt.find("more-repeat").is_some());
+    }
+}
+
+#[test]
 fn repeat_button_cycles_all_three_modes_once_per_click() {
     let _scope = HeadlessScopeGuard::enter();
     let mut rt = window(1100.);
@@ -1964,9 +2016,14 @@ fn the_last_rows_clear_the_card_and_the_gap_takes_no_press() {
 #[test]
 fn a_press_held_into_the_next_song_does_nothing_to_it() {
     let _scope = HeadlessScopeGuard::enter();
-    for key in ["like", "more-dislike", "next"] {
+    for key in ["like", "more-dislike", "next", "forward-30"] {
         let mut rt = window(1100.);
         let mut player = rt.state.player.clone().unwrap();
+        if key == "forward-30" {
+            player.current.as_mut().unwrap().video_type =
+                featherplay_core::model::VideoType::Episode;
+            report(&mut rt, UiEvent::Player(player.clone()));
+        }
         if key.starts_with("more") {
             super::toggle_more(&mut rt.state);
             rt.update(|_, _| {});
@@ -1980,7 +2037,11 @@ fn a_press_held_into_the_next_song_does_nothing_to_it() {
         rt.frame(0.);
         // The names are as wide, so nothing else moves.
         let next = player.current.as_mut().unwrap();
-        next.id.0 = "another".into();
+        if key == "forward-30" {
+            player.queue.current = Some(featherplay_core::queue::EntryId(1 << 40));
+        } else {
+            next.id.0 = "another".into();
+        }
         report(&mut rt, UiEvent::Player(player));
         rt.pointer_up(x, y);
         rt.frame(0.);

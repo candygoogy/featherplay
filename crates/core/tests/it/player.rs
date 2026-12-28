@@ -352,6 +352,34 @@ fn episode_resume_drops_a_pending_pick_if_the_listener_changes() {
 }
 
 #[test]
+fn episode_end_stops_without_a_music_continuation_unless_repeat_is_explicit() {
+    use featherplay_core::model::ListEnd;
+    for list_end in [ListEnd::Autoplay, ListEnd::Restart] {
+        for repeat in [RepeatMode::Off, RepeatMode::All, RepeatMode::One] {
+            let mut p = Player::new(PlaybackPrefs {
+                list_end,
+                ..prefs(true, true)
+            });
+            p.set_episode_owner(Some(""));
+            let mut out = run(&mut p, episode());
+            out.extend(run(&mut p, Input::SetRepeat(repeat)));
+            out.extend(run(&mut p, ok("a")));
+            out.extend(run(&mut p, Input::AudioStarted));
+            out.extend(run(&mut p, Input::AudioEnded));
+            assert!(
+                !out.iter()
+                    .any(|e| matches!(e, Effect::FetchContinuation(_)))
+            );
+            assert_eq!(
+                p.status() == &Status::Idle,
+                repeat == RepeatMode::Off,
+                "{list_end:?} {repeat:?}"
+            );
+        }
+    }
+}
+
+#[test]
 fn episode_resume_waits_for_the_end_and_uses_the_preloaded_stream_at_its_bookmark() {
     let mut p = bookmarked_episode();
     run(

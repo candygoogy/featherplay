@@ -212,6 +212,9 @@ fn sleep_line(s: &State, timer: SleepState, album: bool) -> String {
     let minutes = timer.minutes;
     match timer.kind {
         SleepKind::Time => tr!("Pauses at {} (in {} min)", s.controls.sleep_at, minutes),
+        SleepKind::SongEnd if super::order::is_episode(s.current()) => {
+            tr!("Pauses when this episode ends (in {} min)", minutes)
+        }
         SleepKind::SongEnd => tr!("Pauses when this song ends (in {} min)", minutes),
         SleepKind::ListEnd if album => tr!("Pauses when this album ends (in {} min)", minutes),
         SleepKind::ListEnd => tr!("Pauses when this list ends (in {} min)", minutes),
@@ -416,7 +419,12 @@ fn sleep(s: &State) -> Vec<El> {
     ));
     if let Some(p) = player {
         let (kind, action) = (SleepKind::SongEnd, SleepAction::SongEnd);
-        out.push(until("sleep-song", "End of song", kind, action));
+        let end = if super::order::is_episode(s.current()) {
+            "End of episode"
+        } else {
+            "End of song"
+        };
+        out.push(until("sleep-song", end, kind, action));
         if !p.radio {
             let label = if album {
                 /* tr */

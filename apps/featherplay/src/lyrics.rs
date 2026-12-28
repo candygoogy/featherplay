@@ -658,6 +658,16 @@ pub(crate) fn desktop_visible(s: &State) -> bool {
     s.settings.desktop_lyrics.on && desktop_offered(s)
 }
 
+/// An open panel, Mini preference or hover belongs to the previous song.
+pub(crate) fn unrequested(s: &State) -> bool {
+    crate::controls::order::is_episode(s.current()) && !s.browse.episode_lyrics
+}
+
+pub(crate) fn ask(s: &mut State) {
+    s.browse.episode_lyrics = true;
+    sync(s);
+}
+
 pub(crate) fn sync(s: &mut State) {
     if !s.page.is_stage() || !s.settings.lyrics {
         s.lyrics.leave_immersive();
@@ -674,6 +684,12 @@ pub(crate) fn sync(s: &mut State) {
     }
     let visible =
         (s.settings.lyrics && lines_visible(s)) || desktop_visible(s) || discord::enabled(s);
+    if unrequested(s) {
+        if s.lyrics.request.is_some() {
+            clear(s);
+        }
+        return;
+    }
     if !visible || s.current().is_none() {
         // Keep only this song's outgoing lines, until the cover has taken their
         // place or the song has left.
@@ -1250,4 +1266,28 @@ pub(crate) fn press_line(s: &mut State, index: usize) {
             .saturating_add(Duration::from_millis(30));
         s.seek(at.as_millis().min(u128::from(u64::MAX)) as u64);
     }
+}
+
+#[cfg(all(test, feature = "probe"))]
+#[test]
+fn an_open_lyrics_tab_and_discord_do_not_request_words_for_another_episode() {
+    use featherplay_controller::controller::UiEvent;
+    let mut s = crate::probe::start("still-listening-now-playing", true).unwrap();
+    s.settings.discord = true;
+    s.settings.discord_options.live_lyrics = true;
+    s.settings.nowplaying_side_open = true;
+    s.navigate(Page::Lyrics);
+    sync(&mut s);
+    assert!(s.lyrics.request.is_none());
+    crate::queue::preview_lyrics(&mut s);
+    assert!(s.lyrics.request.is_some());
+    let mut next = s.player.clone().unwrap();
+    next.current = Some(next.upcoming[0].clone());
+    s.event(UiEvent::Player(next.clone()));
+    sync(&mut s);
+    assert!(s.lyrics.request.is_none());
+    next.current.as_mut().unwrap().video_type = featherplay_core::model::VideoType::Song;
+    s.event(UiEvent::Player(next));
+    sync(&mut s);
+    assert!(s.lyrics.request.is_some());
 }

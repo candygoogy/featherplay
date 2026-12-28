@@ -115,6 +115,14 @@ If the app cannot confirm delivery, check the thread before sending again.
   In its menu choose **Mark as played** or **Mark as unplayed**. Both reset the
   saved position without interrupting playback. Choose **Undo** to restore it.
   In a show’s sort menu, **Hide played** lasts for that visit.
+- Jump back 15 seconds or forward 30 in the player bar, Now playing or Mini.
+  In a narrow window both jumps are in **More**. Shuffle and repeat stay in
+  **More** for episodes at every width.
+- Near the end of a show, the player loads one more page in the order you
+      chose. Editing the queue or changing the show filter stops automatic additions.
+      Playback stops after the last queued episode unless you select Repeat.
+  Choose **End of episode** in the sleep timer to stop before the next one.
+  Lyrics and Related wait until you ask for them on an episode.
 - Choose **Episode details** on a row or in its menu to read notes and open links.
   Select a chapter or timestamp to jump there. If another item is playing, the
   episode starts at the time you chose.

@@ -439,7 +439,21 @@ impl Frame {
             _ => song,
         };
         let presses = |button: El, can: Can, command: Command| {
-            if can == Can::Yes {
+            if can == Can::Yes && matches!(command, Command::SeekBy(_)) {
+                let up = self.lands.as_ref().map(|(id, _)| id.clone());
+                let down = up.clone();
+                button
+                    .on_pressing_change(move |m: &mut T, on, _| {
+                        if on {
+                            m.moves().jump.clone_from(&down);
+                        }
+                    })
+                    .on_press(move |m: &mut T, tx: &mut Tx| {
+                        if tx.press_point().is_none() || m.moves().jump == up {
+                            m.issue(command);
+                        }
+                    })
+            } else if can == Can::Yes {
                 button.on_press(move |m: &mut T| m.issue(command))
             } else {
                 button
@@ -471,9 +485,28 @@ impl Frame {
         };
         let (shuffled, mode) = self.order;
         let switch = |say: Say<'_>, on, glyph, command| {
+            let (say, on, glyph, command) = if order::is_episode(self.track.as_deref()) {
+                if glyph == Glyph::Shuffle {
+                    (
+                        Say::new("mini-back-15", tr("Back 15 seconds")).can(skip),
+                        false,
+                        Glyph::Back15,
+                        Command::SeekBy(-15_000),
+                    )
+                } else {
+                    (
+                        Say::new("mini-forward-30", tr("Forward 30 seconds")).can(skip),
+                        false,
+                        Glyph::Forward30,
+                        Command::SeekBy(30_000),
+                    )
+                }
+            } else {
+                (say, on, glyph, command)
+            };
             let inks = (look, inks, self.theme.dark);
             let place: order::Place<'_, At> = (&moves.followers, at, |at| &at.order);
-            presses(order::button(inks, place, say, on, glyph), set, command)
+            presses(order::button(inks, place, say, on, glyph), say.can, command)
         };
         let shuffle = Say::new("mini-shuffle", tr(order::shuffles(shuffled))).can(set);
         let (repeats, glyph) = order::repeats(mode);

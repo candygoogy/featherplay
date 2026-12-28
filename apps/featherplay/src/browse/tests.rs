@@ -2340,6 +2340,7 @@ fn play_on_an_artists_page_goes_on_after_the_top_songs() {
             ..
         },
         QueueAction::Extend {
+            order: None,
             tracks: rest,
             mix: false,
             from: same,
@@ -3886,4 +3887,70 @@ fn podcast_search_opens_a_show_and_saves_only_with_a_known_toggle() {
         rt.state.browse.search,
         Some((_, SearchFilter::Podcasts))
     ));
+}
+
+#[cfg(feature = "probe")]
+#[test]
+fn a_playing_show_only_follows_its_own_page_in_an_untouched_queue() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    for case in ["last", "manual", "clear", "filter"] {
+        let mut rt = still(crate::probe::start("podcast", true).unwrap(), (1100., 760.));
+        wait_for(&mut rt, "loaded show", |rt| rt.find("show-more").is_some());
+        if case == "last" {
+            // Only the November rows belong to this selection, including the next page.
+            rt.update(|s, _| {
+                s.browse.order.find = rune::TextEdit::new("nov".to_owned());
+                s.browse.reorder();
+            });
+            rt.frame(0.);
+        }
+        rt.click("browse-play-0");
+        wait_for(&mut rt, "playing the show", |rt| {
+            rt.state
+                .current()
+                .is_some_and(|t| t.id.0.starts_with("soundings"))
+        });
+        if case == "last" {
+            wait_for(&mut rt, "next page in the queue", |rt| {
+                rt.state.player.as_ref().unwrap().upcoming.len() == 2
+            });
+            assert_eq!(rt.state.current().unwrap().id.0, "soundings03");
+            assert_eq!(
+                rt.state.player.as_ref().unwrap().upcoming[0].id.0,
+                "soundings04"
+            );
+            continue;
+        }
+        assert_eq!(rt.state.player.as_ref().unwrap().upcoming.len(), 3);
+        let asked = rt.state.queue.asked;
+        if case == "clear" {
+            rt.update(|s, _| {
+                assert!(s.edit_queue(QueueAction::Clear, s.source()));
+            });
+            wait_for(&mut rt, "manual queue edit", |rt| {
+                rt.state.player.as_ref().unwrap().upcoming.is_empty()
+            });
+        } else if case == "filter" {
+            rt.update(|s, _| {
+                s.browse.order.find = rune::TextEdit::new("nov".to_owned());
+                s.browse.reorder();
+            });
+            rt.frame(0.);
+        }
+        rt.click("show-more");
+        wait_for(&mut rt, "second page", |rt| {
+            playlist_rows(&rt.state).unwrap().tracks.len() == 6
+        });
+        if case == "manual" {
+            wait_for(&mut rt, "manual load extends queue", |rt| {
+                rt.state.player.as_ref().unwrap().upcoming.len() == 5
+            });
+        } else {
+            assert_eq!(
+                rt.state.queue.asked,
+                asked + u64::from(case == "clear"),
+                "{case}"
+            );
+        }
+    }
 }

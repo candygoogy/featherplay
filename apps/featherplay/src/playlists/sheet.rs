@@ -390,15 +390,18 @@ pub(crate) fn view(s: &State, window: (f32, f32), bar_top: f32) -> Option<El> {
         }
         _ => {
             let saving = matches!(mode, Some(Mode::SaveQueue));
-            let count = if saving {
-                s.player
-                    .as_deref()
-                    .map_or(0, |p| usize::from(p.current.is_some()) + p.upcoming.len())
-            } else {
-                sheet.count
+            let detail = match mode {
+                Some(Mode::SaveQueue) => {
+                    s.player.as_deref().filter(|p| p.queue_savable()).map(|p| {
+                        crate::queue::track_count(p.current.iter().chain(p.upcoming.iter()), true)
+                    })
+                }
+                Some(Mode::Create(songs)) if !songs.is_empty() => {
+                    Some(crate::queue::track_count(songs.iter(), true))
+                }
+                _ => (sheet.count > 0)
+                    .then(|| trn!("Starts with {n} song" | "Starts with {n} songs" % sheet.count)),
             };
-            let detail =
-                (count > 0).then(|| trn!("Starts with {n} song" | "Starts with {n} songs" % count));
             let playing = s.current().filter(|_| saving);
             let art = playing.and_then(crate::art::track_url);
             let art = art.map(|url| url.into_owned());

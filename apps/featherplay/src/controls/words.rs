@@ -202,6 +202,9 @@ pub(super) fn words(s: &State, class: Class) -> Vec<Word> {
         } else {
             match timer.kind {
                 SleepKind::Time => tr!("Pauses in {} min", timer.minutes),
+                SleepKind::SongEnd if super::order::is_episode(s.current()) => {
+                    s.tr("Pauses after this episode")
+                }
                 SleepKind::SongEnd => s.tr("Pauses after this song"),
                 SleepKind::ListEnd if panels::album(s) => s.tr("Pauses after this album"),
                 SleepKind::ListEnd => s.tr("Pauses after this list"),

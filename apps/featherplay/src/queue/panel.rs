@@ -87,7 +87,7 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>, room: Room) -> El {
         .key("queue-content")
         .size(room.width, room.height)
         .child(parts(s).name(super::tabs::view(s, room.width)))
-        .child(pane)
+        .child(motion::pane(pane, s.wheel.reduced.get()))
         .children(travel::back(s, room.end))
 }
 
@@ -198,6 +198,14 @@ fn up_next(s: &State, source: Arc<Source>, room: Room) -> El {
 }
 
 /// Why nothing comes next, and what would change that.
+fn ends_with_episode(s: &State) -> bool {
+    crate::controls::order::is_episode(
+        s.player
+            .as_ref()
+            .and_then(|p| p.upcoming.last().or(p.current.as_ref())),
+    )
+}
+
 fn nothing(s: &State) -> El {
     let look = &s.look;
     let playing = s.current().is_some();
@@ -205,11 +213,18 @@ fn nothing(s: &State) -> El {
     // Only what helps as things are.
     let again = again(s);
     let radio = s.player.as_ref().is_some_and(|p| p.radio);
-    let offers = playing && !s.following() && !radio && again.is_none() && !s.settings.autoplay;
+    let offers = playing
+        && !ends_with_episode(s)
+        && !s.following()
+        && !radio
+        && again.is_none()
+        && !s.settings.autoplay;
     let line = if s.following() {
         tr!("Only {} can change this", crate::rooms::host_name(s)).to_string()
     } else if let Some(again) = again.filter(|_| playing) {
         again
+    } else if ends_with_episode(s) {
+        s.tr("Playback stops after this episode.")
     } else if offers {
         s.tr(
             /* tr */ "Autoplay goes on with similar songs when a list ends.",
@@ -282,6 +297,26 @@ fn recommendations(s: &State, source: Arc<Source>, room: Room) -> El {
         let hint = s.tr(/* tr */ "Play a song to see similar songs here");
         return content.child(status(s, &hint, None));
     };
+    if related::unrequested(s) {
+        let name = s.tr("Show related songs");
+        let button = button::pill(look, Say::new("related-ask", &name), false, None);
+        let title = seed.display_title();
+        return motion::pane(
+            content
+                .key("episode-related-request")
+                .center()
+                .px(8.)
+                .gap(12.)
+                .pb(room.end)
+                .child(
+                    say(&title, Type::RowTitle, look.light.ink)
+                        .max_w(room.width - 16.)
+                        .help_when_truncated(title.as_ref()),
+                )
+                .child(button.on_press(related::retry)),
+            s.wheel.reduced.get(),
+        );
+    }
     let caption = s.tr("Similar to {}").replace("{}", &seed.display_title());
     content = content.child(part(s, &caption, None));
     let Some(tracks) = related::rows(s) else {
@@ -291,11 +326,17 @@ fn recommendations(s: &State, source: Arc<Source>, room: Room) -> El {
             let again = s.tr("Try again");
             let again = button::pill(look, Say::new("related-retry", &again), false, None);
             let words = s.tr("Couldn't load related songs");
-            status(s, &words, Some(again.on_press(related::retry)))
+            answers(
+                status(s, &words, Some(again.on_press(related::retry))).key("related-error"),
+                s.wheel.reduced.get(),
+            )
         });
     };
     if tracks.is_empty() {
-        return content.child(status(s, &s.tr("Nothing related found"), None));
+        return content.child(answers(
+            status(s, &s.tr("Nothing related found"), None).key("related-empty"),
+            s.wheel.reduced.get(),
+        ));
     }
     let revision = s.queue.revision;
     let rows = col()
@@ -317,27 +358,24 @@ fn recommendations(s: &State, source: Arc<Source>, room: Room) -> El {
             },
         )
         .virtual_rows_version((revision, card(s)));
-    content
-        .child(
-            scroll(travel::RELATED)
-                .w_full()
-                .clip_fade(0., 6., 0., room.fade)
-                .scroll_margin(room.end + 8.)
-                .child(prepare::List::Related.watch(rows))
-                .child(el().w_full().h(room.end).a11y_hidden()),
-        )
-        .child(
-            col()
-                .absolute(0., PART)
-                .size(room.width, 0.)
-                .child(travel::mark(
-                    s,
-                    travel::RELATED,
-                    room.width,
-                    room.margin,
-                    room.height - TABS - PART - room.end,
-                )),
-        )
+    let songs = scroll(travel::RELATED)
+        .w_full()
+        .clip_fade(0., 6., 0., room.fade)
+        .scroll_margin(room.end + 8.)
+        .child(prepare::List::Related.watch(rows))
+        .child(el().w_full().h(room.end).a11y_hidden());
+    content.child(answers(songs, s.wheel.reduced.get())).child(
+        col()
+            .absolute(0., PART)
+            .size(room.width, 0.)
+            .child(travel::mark(
+                s,
+                travel::RELATED,
+                room.width,
+                room.margin,
+                room.height - TABS - PART - room.end,
+            )),
+    )
 }
 
 /// The name of a part of the list, with what belongs to it at its end.
@@ -366,6 +404,9 @@ pub(super) fn part(s: &State, name: &str, end: Option<El>) -> El {
 fn again(s: &State) -> Option<String> {
     match s.player.as_ref()?.repeat {
         RepeatMode::All => Some(s.tr(/* tr */ "Starts again from the top")),
+        RepeatMode::One if crate::controls::order::is_episode(s.current()) => {
+            Some(s.tr("This episode repeats"))
+        }
         RepeatMode::One => Some(s.tr(/* tr */ "This song repeats until you go on")),
         RepeatMode::Off => None,
     }
@@ -374,6 +415,9 @@ fn again(s: &State) -> Option<String> {
 fn autoplay(s: &State) -> El {
     if let Some(again) = again(s) {
         return part(s, &again, None);
+    }
+    if ends_with_episode(s) {
+        return part(s, &s.tr("Stops after the last episode"), None);
     }
     let label = s.tr("Autoplay");
     // Nobody but the host decides about their list.
@@ -385,10 +429,25 @@ fn autoplay(s: &State) -> El {
     part(s, &label, end)
 }
 
-/// How many songs the list has, and how long they are when that is known of each of them.
+/// The heading counts upcoming tracks only. Save counts the playing one too.
+pub(crate) fn track_count<'a>(tracks: impl Iterator<Item = &'a Track>, starts: bool) -> String {
+    let (mut n, mut episodes) = (0usize, 0usize);
+    for t in tracks {
+        n += 1;
+        episodes += usize::from(crate::controls::order::is_episode(Some(t)));
+    }
+    match (starts, episodes) {
+        (false, 0) => trn!("{n} song" | "{n} songs" % n),
+        (true, 0) => trn!("Starts with {n} song" | "Starts with {n} songs" % n),
+        (false, e) if e == n => trn!("{n} episode" | "{n} episodes" % n),
+        (true, e) if e == n => trn!("Starts with {n} episode" | "Starts with {n} episodes" % n),
+        (false, _) => trn!("{n} item" | "{n} items" % n),
+        (true, _) => trn!("Starts with {n} item" | "Starts with {n} items" % n),
+    }
+}
+
 fn amount<'a>(songs: impl Iterator<Item = &'a Track> + Clone) -> String {
-    let n = songs.clone().count();
-    let count = trn!("{n} song" | "{n} songs" % n);
+    let count = track_count(songs.clone(), false);
     match songs.map(|t| t.duration).sum::<Option<Duration>>() {
         Some(long) if !long.is_zero() => format!("{count}, {}", minutes(long)),
         _ => count,
@@ -687,7 +746,14 @@ fn upcoming(s: &State, i: usize, source: &Arc<Source>) -> El {
             Why::Added => {
                 let first = player.upcoming.ids()[i];
                 let source = source.clone();
-                let clears = s.tr(/* tr */ "Clear the songs added by you");
+                let clears = if (i..player.upcoming.len())
+                    .take_while(|&j| of(j) == Why::Added)
+                    .any(|j| crate::controls::order::is_episode(player.upcoming.get(j)))
+                {
+                    s.tr("Clear what you added")
+                } else {
+                    s.tr(/* tr */ "Clear the songs added by you")
+                };
                 let clear = (!s.following()).then(|| {
                     clear(s, format!("clear-added-{}", first.0), clears).on_press(
                         move |s: &mut State, tx: &mut Tx| {

@@ -101,6 +101,7 @@ impl RoomMenu {
 /// What the sleep timer's submenu shows.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SleepMenu {
+    pub episode: bool,
     /// While it runs, the time left: "24 min left", "Fading out".
     pub left: Option<String>,
     /// The end of the current album (`Some(true)`) or other list (`Some(false)`).
@@ -310,7 +311,11 @@ fn sleep_labels(m: &SleepMenu, has_track: bool) -> SleepLabels {
         None,
         Some((
             TrayChoice::SleepSongEnd,
-            tr!("Pause at the end of this song"),
+            if m.episode {
+                tr!("Pause at the end of this episode")
+            } else {
+                tr!("Pause at the end of this song")
+            },
         )),
     ]);
     let list = match m.list {
@@ -542,6 +547,7 @@ mod tests {
         assert_eq!(labels(&state("T", "A", true, false)).sleep, None);
         let s = MenuState {
             sleep: Some(SleepMenu {
+                episode: false,
                 left: None,
                 list: Some(false),
             }),
@@ -564,6 +570,7 @@ mod tests {
     fn a_running_sleep_timer_says_whats_left_and_offers_more_and_off() {
         let s = MenuState {
             sleep: Some(SleepMenu {
+                episode: false,
                 left: Some("24 min left".into()),
                 list: None,
             }),

@@ -22,6 +22,9 @@ pub(crate) enum Match {
 
 /// Whether there are words for this song, or someone still looks for them.
 pub(crate) fn status(s: &State) -> Match {
+    if super::unrequested(s) {
+        return Match::Missing;
+    }
     let l = &s.lyrics;
     match &l.sheet {
         Some(sheet) if !l.lines().is_empty() || !sheet.plain.is_empty() => Match::Found,
@@ -80,12 +83,24 @@ pub(crate) fn covered(s: &State) -> bool {
 
 /// Whether the page is open and there are no words to show on it.
 pub(crate) fn none(s: &State) -> bool {
-    s.page.is_stage() && s.settings.lyrics && status(s) == Match::Missing
+    s.page.is_stage() && s.settings.lyrics && !super::unrequested(s) && status(s) == Match::Missing
 }
 
 /// Show the words, and put Up next away where it has their place, or hide them.
 pub(crate) fn toggle(s: &mut State) {
     if !s.settings.lyrics || s.current().is_none() {
+        return;
+    }
+    if super::unrequested(s) {
+        s.lyrics.panel.hold = true;
+        s.browse.episode_lyrics = true;
+        if s.page != Page::Lyrics {
+            s.navigate(Page::Lyrics);
+        }
+        if covered(s) {
+            s.toggle_queue();
+        }
+        super::sync(s);
         return;
     }
     if covered(s) {
@@ -121,7 +136,7 @@ pub(crate) fn toggle(s: &mut State) {
 /// The bar's Lyrics button and its shortcut. Pressed twice, it leaves you where
 /// you were.
 pub(crate) fn from_bar(s: &mut State) {
-    if s.lyrics.panel.way_back && s.page.is_stage() && !covered(s) {
+    if !super::unrequested(s) && s.lyrics.panel.way_back && s.page.is_stage() && !covered(s) {
         s.back();
         return;
     }
@@ -144,6 +159,9 @@ pub(crate) fn peek(s: &mut State, on: bool) {
 
 /// The line that is being sung, or that there are none.
 pub(crate) fn sung(s: &State) -> Option<String> {
+    if super::unrequested(s) {
+        return None;
+    }
     let l = &s.lyrics;
     match status(s) {
         Match::Missing => Some(s.tr("No lyrics for this song")),

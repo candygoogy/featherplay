@@ -81,7 +81,11 @@ pub(crate) fn is_open(s: &State) -> bool {
 }
 
 pub(crate) fn expanded(s: &State) -> bool {
-    is_open(s) && s.settings.lyrics && s.settings.mini_lyrics
+    is_open(s) && wants_lyrics(s)
+}
+
+fn wants_lyrics(s: &State) -> bool {
+    s.settings.lyrics && s.settings.mini_lyrics && !lyrics::unrequested(s)
 }
 
 fn layout(s: &State) -> Layout {
@@ -185,6 +189,7 @@ fn apply(s: &mut State, command: Command) {
         Command::Pin => s.mini.pinned = !s.mini.pinned,
         Command::Show | Command::ShowLyrics => {
             if matches!(command, Command::ShowLyrics) && s.settings.lyrics {
+                s.browse.episode_lyrics = true;
                 s.navigate(Page::Lyrics);
             }
             close_unpinned(s);
@@ -207,7 +212,15 @@ fn apply(s: &mut State, command: Command) {
         }
         Command::Expand => {
             if s.settings.lyrics {
-                let change = Change::MiniLyrics(!s.settings.mini_lyrics);
+                let open = !wants_lyrics(s);
+                if open && lyrics::unrequested(s) {
+                    s.browse.episode_lyrics = true;
+                    if s.settings.mini_lyrics {
+                        lyrics::sync(s);
+                        return;
+                    }
+                }
+                let change = Change::MiniLyrics(open);
                 if s.send(Action::Account(AccountAction::Set(change.clone()))) {
                     change.apply(&mut s.settings);
                     lyrics::sync(s);
@@ -372,7 +385,7 @@ impl Frame {
             side: s.controls.names.from,
             pinned: s.mini.pinned,
             offered: s.settings.lyrics,
-            stage: (s.settings.lyrics && s.settings.mini_lyrics).then(|| MiniLines::new(s)),
+            stage: wants_lyrics(s).then(|| MiniLines::new(s)),
             below: false,
             away: false,
         }
@@ -531,7 +544,7 @@ pub(crate) fn tick(_: &mut State) {}
 /// The size of the window, with room for words that are on their way out.
 #[cfg(feature = "probe")]
 pub(crate) fn size(s: &State) -> (f32, f32) {
-    let words = s.settings.lyrics && s.settings.mini_lyrics || s.mini.moves.roomy();
+    let words = wants_lyrics(s) || s.mini.moves.roomy();
     layout(s).size(words)
 }
 
@@ -936,6 +949,31 @@ mod tests {
         }
     }
 
+    #[test]
+    fn episode_skips_in_both_mini_sizes_use_media_time_even_without_a_length() {
+        let _scope = rune::tooling::HeadlessScopeGuard::enter();
+        for large in [false, true] {
+            let mut s = crate::probe::start("still-listening-mini-player", true).unwrap();
+            s.settings.mini_large = large;
+            let player = s.player.as_mut().unwrap();
+            player.speed = if large { 2. } else { 0.5 };
+            player.current.as_mut().unwrap().duration = None;
+            let start = s.position_ms;
+            let mut rt = runtime(s);
+            let mut actions = rt.state.transport.capture_actions();
+            for (key, ms) in [
+                ("mini-back-15", start - 15_000),
+                ("mini-forward-30", start + 15_000),
+            ] {
+                rt.click(key);
+                rt.frame(0.);
+                assert!(
+                    matches!(actions.try_recv(),Ok(Action::SeekTo(at)) if at.as_millis()==u128::from(ms))
+                );
+            }
+        }
+    }
+
     /// Its Repeat says and sends what the one in the bar does, so going past "the list" here
     /// leaves the songs that were to come alone, too.
     #[test]
@@ -1096,8 +1134,13 @@ mod tests {
         use featherplay_controller::controller::UiEvent;
         let _scope = rune::tooling::HeadlessScopeGuard::enter();
         let mut unexpected = Vec::new();
-        for button in ["mini-seek", "mini-dislike"] {
-            let mut s = crate::probe::start("still-mini-player", true).unwrap();
+        for button in ["mini-seek", "mini-dislike", "mini-forward-30"] {
+            let page = if button == "mini-forward-30" {
+                "still-listening-mini-player"
+            } else {
+                "still-mini-player"
+            };
+            let mut s = crate::probe::start(page, true).unwrap();
             let mut actions = s.transport.capture_actions();
             let mut rt = runtime(s);
             let (x, y) = rt.find(button).unwrap();
@@ -1127,6 +1170,7 @@ mod tests {
         let shown = Frame::new(&s, None);
         let commands = [
             Command::Seek(200),
+            Command::SeekBy(-15_000),
             Command::Rate(LikeStatus::Dislike),
             Command::Next,
         ];

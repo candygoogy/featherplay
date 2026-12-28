@@ -68,6 +68,7 @@ pub(super) struct Moves {
     /// was grabbed for.
     lands: Option<(Playing, u64)>,
     scrub: Option<Playing>,
+    pub jump: Option<Playing>,
     /// How the song was rated that a pointer went down on.
     pub pressed: Option<(Playing, LikeStatus)>,
     second: Option<u64>,
@@ -345,8 +346,13 @@ impl Moves {
         let plays = frame.playing && frame.track.is_some();
         self.play
             .step(plays, speed::MARK, (&*tx).into(), !jump && !frame.reduced);
-        self.order
-            .step(frame.order, (&*tx).into(), !jump, frame.reduced);
+        self.order.step(
+            frame.order,
+            crate::controls::order::is_episode(frame.track.as_deref()),
+            (&*tx).into(),
+            !jump,
+            frame.reduced,
+        );
         dirty |= self.time(frame, clock, tx);
         dirty |= self.lines(frame, open, clock, jump, tx);
         self.followers.at(&self.values());

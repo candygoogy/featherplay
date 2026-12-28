@@ -139,6 +139,37 @@ pub(super) fn view(s: &State, p: &Places) -> Vec<El> {
         let say = Say::new("more-like", &like.name).can(whys.song());
         rows.of_rating(say, like.glyph, toggle_like);
     }
+    if super::order::is_episode(s.current()) {
+        let name = s.tr("Episode details");
+        rows.of_song(
+            Say::new("more-episode", &name).can(whys.song()),
+            Glyph::Info,
+            |s| {
+                if let Some(t) = s.current() {
+                    crate::browse::open_episode(s, t.id.clone());
+                }
+            },
+        );
+        if s.current()
+            .and_then(|t| t.episode.as_ref()?.show.as_ref())
+            .is_some()
+        {
+            let name = s.tr("Go to show");
+            rows.of_song(
+                Say::new("more-show", &name).can(whys.song()),
+                Glyph::Link,
+                |s| {
+                    if let Some(show) = s.current().and_then(|t| t.episode.as_ref()?.show.as_ref())
+                    {
+                        crate::browse::open_place(
+                            s,
+                            featherplay_controller::place::Place::Playlist(show.id.clone()),
+                        );
+                    }
+                },
+            );
+        }
+    }
     let no = dislike(s, &whys);
     let say = Say::new("more-dislike", &no.name).can(whys.song());
     rows.of_rating(say, no.glyph, toggle_dislike);
@@ -151,6 +182,22 @@ pub(super) fn view(s: &State, p: &Places) -> Vec<El> {
         rows.of_song(say, Glyph::Previous, |s| {
             s.send(Action::Previous);
         });
+        if super::order::is_episode(s.current()) {
+            let name = s.tr("Back 15 seconds");
+            rows.of_song(
+                Say::new("more-back-15", &name).can(whys.skip()),
+                Glyph::Back15,
+                |s| s.seek_by(-15_000),
+            );
+            let name = s.tr("Forward 30 seconds");
+            rows.of_song(
+                Say::new("more-forward-30", &name).can(whys.skip()),
+                Glyph::Forward30,
+                |s| s.seek_by(30_000),
+            );
+        }
+    }
+    if narrow || super::order::is_episode(s.current()) {
         // These two are often set together, so the menu stays.
         let on = player.is_some_and(|p| p.shuffle);
         let name = s.tr("Shuffle");
@@ -210,6 +257,9 @@ pub(super) fn view(s: &State, p: &Places) -> Vec<El> {
             Some(t) if t.fading => s.tr("Fading out"),
             Some(t) => match t.kind {
                 SleepKind::Time => tr!("{} min", t.minutes),
+                SleepKind::SongEnd if super::order::is_episode(s.current()) => {
+                    s.tr("End of episode")
+                }
                 SleepKind::SongEnd => s.tr("End of song"),
                 SleepKind::ListEnd if panels::album(s) => s.tr("End of album"),
                 SleepKind::ListEnd => s.tr("End of list"),

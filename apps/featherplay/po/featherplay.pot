@@ -9633,3 +9633,73 @@ msgstr ""
 #: src/preferences/table.rs:578
 msgid "Milliseconds. Positive shows lines earlier, negative later."
 msgstr ""
+
+#: src/controls/bar.rs:477 src/controls/more.rs:155 src/mini/view.rs:477
+msgid "Back 15 seconds"
+msgstr ""
+
+#: src/controls/bar.rs:537 src/controls/more.rs:161 src/mini/view.rs:484
+msgid "Forward 30 seconds"
+msgstr ""
+
+#: ../../crates/platform/src/common/tray.rs:315
+msgid "Pause at the end of this episode"
+msgstr ""
+
+#: src/controls/more.rs:255 src/controls/panels.rs:423
+msgid "End of episode"
+msgstr ""
+
+#: src/controls/panels.rs:216
+msgid "Pauses when this episode ends (in {} min)"
+msgstr ""
+
+#: src/controls/words.rs:206
+msgid "Pauses after this episode"
+msgstr ""
+
+#: src/lyrics/view.rs:314
+msgid "Look for lyrics"
+msgstr ""
+
+#: src/lyrics/view.rs:375
+msgid "Podcast episode"
+msgstr ""
+
+#: src/queue/panel.rs:227
+msgid "Playback stops after this episode."
+msgstr ""
+
+#: src/queue/panel.rs:301
+msgid "Show related songs"
+msgstr ""
+
+#: src/queue/panel.rs:394
+msgid "This episode repeats"
+msgstr ""
+
+#: src/queue/panel.rs:406
+msgid "Stops after the last episode"
+msgstr ""
+
+#: src/queue/panel.rs:429
+msgid "Starts with {n} episode"
+msgid_plural "Starts with {n} episodes"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/queue/panel.rs:430
+msgid "{n} item"
+msgid_plural "{n} items"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/queue/panel.rs:431
+msgid "Starts with {n} item"
+msgid_plural "Starts with {n} items"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/queue/panel.rs:739
+msgid "Clear what you added"
+msgstr ""

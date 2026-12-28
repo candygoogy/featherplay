@@ -94,7 +94,14 @@ pub(crate) fn request_for_home(s: &mut State, tx: &mut rune::Tx) {
     tx.live_only();
 }
 
+pub(super) fn unrequested(s: &State) -> bool {
+    crate::controls::order::is_episode(s.current()) && !s.browse.episode_related
+}
+
 fn request(s: &mut State, column: bool) {
+    if unrequested(s) || (column && crate::controls::order::is_episode(s.current())) {
+        return;
+    }
     if s.hidden {
         return;
     }
@@ -149,6 +156,7 @@ fn request(s: &mut State, column: bool) {
 }
 
 pub(super) fn retry(s: &mut State) {
+    s.browse.episode_related = true;
     let Some(seed) = s.current().map(|t| t.id.clone()) else {
         return;
     };
@@ -159,6 +167,9 @@ pub(super) fn retry(s: &mut State) {
 }
 
 pub(crate) fn home_rows(s: &State) -> Option<&[Track]> {
+    if crate::controls::order::is_episode(s.current()) {
+        return None;
+    }
     s.queue.related.cached(&s.current()?.id)
 }
 
@@ -170,7 +181,10 @@ pub(super) fn rows(s: &State) -> Option<&[Track]> {
     } else if s.page != crate::Page::Home {
         return None;
     }
-    home_rows(s)
+    if unrequested(s) {
+        return None;
+    }
+    s.queue.related.cached(&s.current()?.id)
 }
 
 pub(super) fn play(s: &mut State, start: usize, source: Arc<Source>) {
@@ -276,6 +290,24 @@ mod tests {
         assert!(!loading(&s) && rows(&s).is_none());
         retry(&mut s);
         crate::probe::wait(&mut s, |s| Ok(rows(s).is_some())).unwrap();
+    }
+
+    #[test]
+    fn only_a_listener_can_ask_for_related_songs_on_this_episode() {
+        let mut s = crate::probe::start("still-listening-now-playing", true).unwrap();
+        s.settings.nowplaying_side_open = true;
+        s.queue.tab = Tab::Related;
+        let mut next = s.player.clone().unwrap();
+        let first = s.current().unwrap().id.clone();
+        sync(&mut s);
+        request(&mut s, true);
+        assert!(s.queue.related.of(&first).is_none());
+        super::super::select(&mut s, Tab::Related);
+        assert!(s.queue.related.of(&first).is_some());
+        next.current = Some(next.upcoming[0].clone());
+        s.event(featherplay_controller::controller::UiEvent::Player(next));
+        sync(&mut s);
+        assert!(s.queue.related.of(&s.current().unwrap().id).is_none());
     }
 
     fn fail(s: &mut State, song: &Track) {

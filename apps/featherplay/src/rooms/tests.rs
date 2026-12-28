@@ -229,6 +229,7 @@ fn all_connected_guests_share_the_queue_even_when_paused_or_allowed_to_skip() {
                     Route::Local
                 );
                 let page = QueueAction::Extend {
+                    order: None,
                     tracks: vec![],
                     mix: false,
                     from: PlayingFrom::default(),

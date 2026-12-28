@@ -1244,6 +1244,14 @@ impl State {
                 );
             }
             UiEvent::Player(mut player) => {
+                if self.player.as_ref().is_none_or(|old| {
+                    old.queue.current != player.queue.current
+                        || old.current.as_ref().map(|t| (&t.id, t.video_type))
+                            != player.current.as_ref().map(|t| (&t.id, t.video_type))
+                }) {
+                    self.browse.episode_lyrics = false;
+                    self.browse.episode_related = false;
+                }
                 self.browse.episode_changed(player.current.as_ref());
                 let from = &mut player.queue.playing_from;
                 if let Some(featherplay_controller::place::Place::Playlist(id)) = &from.page {
@@ -1252,6 +1260,7 @@ impl State {
                 self.sampled = Instant::now();
                 self.position_ms = millis(player.position);
                 self.player = Some(player);
+                browse::podcasts::next_page(self);
                 crate::playing::follow(self);
                 self.sync_panels();
             }

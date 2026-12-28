@@ -36,6 +36,16 @@ macro_rules! heart {
     };
 }
 
+// Shared by menu icons and the live transport drawing. Leave the top
+// of the ring open so the arrow points clear of both digits.
+macro_rules! jump {
+    (back) => { "M8.2 3.3A7.6 7.6 0 1 1 3.7 6.4M10.9 1 8.2 3.3l2.7 2.3" };
+    (forward) => { "M11.8 3.3A7.6 7.6 0 1 0 16.3 6.4M9.1 1l2.7 2.3-2.7 2.3" };
+    (15) => { "M5.8 9.5 7.7 8v6M14 8h-3.1l-.25 2.55C15 9 15.7 15.8 10.4 13.6" };
+    (30) => { "M5.3 8.45C8.7 6.5 10 10.5 7 11 10 11.3 9 15.6 5.2 13.55M11 10a1.8 2 0 0 1 3.6 0v2a1.8 2 0 0 1-3.6 0z" };
+}
+pub(crate) use jump;
+
 macro_rules! repeat {
     () => {
         "M4 9.5V8.3A2.8 2.8 0 0 1 6.8 5.5H15.5M13.2 3.2l2.3 2.3-2.3 2.3M16 10.5v1.2a2.8 2.8 0 0 1-2.8 2.8H4.5M6.8 16.8l-2.3-2.3 2.3-2.3"
@@ -87,6 +97,8 @@ glyphs! {
     Pause => solid!("M5.5 3.8h3.2v12.4H5.5zM11.3 3.8h3.2v12.4h-3.2z"),
     Previous => solid!("M15.5 4.7v10.6c0 .5-.6.8-1 .5l-7.3-5.3a.6.6 0 0 1 0-1l7.3-5.3c.4-.3 1 0 1 .5zM4.3 4.2h1.7v11.6H4.3z"),
     Next => solid!("M4.5 4.7v10.6c0 .5.6.8 1 .5l7.3-5.3a.6.6 0 0 0 0-1L5.5 4.2c-.4-.3-1 0-1 .5zM14 4.2h1.7v11.6H14z"),
+    Back15 => concat!(line!(jump!(back)), line!(jump!(15), "1.25")),
+    Forward30 => concat!(line!(jump!(forward)), line!(jump!(30), "1.25")),
     Shuffle => line!("M3 6h2.5c4 0 5 8 9 8H17M3 14h2.5c1.5 0 2.6-1.1 3.5-2.5M11 8.5C11.9 7.1 13 6 14.5 6H17M14.9 3.8 17.1 6l-2.2 2.2M14.9 11.8l2.2 2.2-2.2 2.2"),
     Repeat => line!(repeat!()),
     RepeatOne => line!(concat!(repeat!(), "M8.9 8.9l1.3-1v4.3")),

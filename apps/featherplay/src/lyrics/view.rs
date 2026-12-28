@@ -310,6 +310,19 @@ fn lyric_rows(
 
 fn status(s: &State) -> El {
     let look = &s.look;
+    if super::unrequested(s) {
+        let label = s.tr("Look for lyrics");
+        let ask = col()
+            .key("episode-lyrics-request")
+            .w_full()
+            .grow(1.)
+            .center()
+            .child(
+                button::pill(look, Say::new("episode-lyrics", &label), false, None)
+                    .on_press(super::ask),
+            );
+        return crate::ui::motion::pane(ask, s.wheel.reduced.get());
+    }
     let message = s.tr(status_text(s));
     let Some(sheet) = s
         .lyrics
@@ -364,6 +377,9 @@ fn status(s: &State) -> El {
 pub(super) fn status_text(s: &State) -> &'static str {
     if s.current().is_none() {
         "Play a song to see its lyrics here"
+    } else if super::unrequested(s) {
+        /* tr */
+        "Podcast episode"
     } else if super::status(s) == Match::Looking {
         "Finding lyrics…"
     } else if super::status(s) == Match::Failed {

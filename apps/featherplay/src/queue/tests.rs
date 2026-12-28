@@ -667,3 +667,25 @@ fn the_lyrics_button_and_its_key_bring_the_words_back_from_under_up_next() {
         }
     }
 }
+
+#[cfg(feature = "probe")]
+#[test]
+fn episode_counts_distinguish_mixed_queues_and_the_current_entry() {
+    let s = crate::probe::start("still-listening-now-playing", true).unwrap();
+    let p = s.player.as_deref().unwrap();
+    assert_eq!(super::track_count(p.upcoming.iter(), false), "5 episodes");
+    assert_eq!(
+        super::track_count(p.current.iter().chain(p.upcoming.iter()), true),
+        "Starts with 6 episodes"
+    );
+    let mut music = p.current.clone().unwrap();
+    music.video_type = featherplay_core::model::VideoType::Song;
+    assert_eq!(
+        super::track_count([&music, &p.upcoming[0]].into_iter(), false),
+        "2 items"
+    );
+    assert_eq!(
+        super::track_count([&music, &p.upcoming[0]].into_iter(), true),
+        "Starts with 2 items"
+    );
+}

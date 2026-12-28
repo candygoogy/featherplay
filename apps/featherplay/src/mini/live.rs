@@ -701,7 +701,7 @@ pub(crate) fn tick(s: &mut State) {
     let zoom = zoom(s);
     let kept = s.settings.mini_place.clone();
     s.mini.host.corner = s.settings.mini_corner;
-    let words = s.settings.lyrics && s.settings.mini_lyrics;
+    let words = super::wants_lyrics(s);
     s.mini.host.layout = layout(s);
     let put = s.mini.host.place(words, zoom, opening, kept.as_ref());
     keep(s, put);

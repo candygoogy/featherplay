@@ -24,6 +24,7 @@ pub(crate) struct Order {
     repeat: Lit,
     /// The 1 in Repeat.
     one: Swell,
+    episode: Swell,
     /// The bar saw the state before, so that what changes now is news.
     known: bool,
 }
@@ -42,6 +43,7 @@ pub(crate) struct Drawn {
     shuffle: [f32; 2],
     repeat: [f32; 2],
     one: f32,
+    episode: f32,
     song: [f32; 2],
 }
 
@@ -74,10 +76,13 @@ impl Order {
     pub(crate) fn step(
         &mut self,
         (shuffle, repeat): (bool, RepeatMode),
+        episode: bool,
         tick: Tick,
         seen: bool,
         still: bool,
     ) -> bool {
+        self.episode
+            .step(episode, speed::TOUCH, tick, seen && !still);
         let starts = seen && shuffle && !self.shuffle.on;
         self.shuffle.step(shuffle, tick, seen, still);
         self.repeat
@@ -89,7 +94,7 @@ impl Order {
     }
 
     pub(crate) fn moving(&self) -> bool {
-        self.shuffle.moving() || self.repeat.moving() || self.one.moving()
+        self.shuffle.moving() || self.repeat.moving() || self.one.moving() || self.episode.moving()
     }
 
     pub(crate) fn drawn(&self, song: [f32; 2]) -> Drawn {
@@ -97,6 +102,7 @@ impl Order {
             shuffle: self.shuffle.at(),
             repeat: self.repeat.at(),
             one: self.one.value(),
+            episode: self.episode.value(),
             song,
         };
         // Nobody shows the colour, so it moves nothing.
@@ -115,9 +121,14 @@ pub(super) fn poll(s: &mut State, tx: &Tx) -> bool {
     let modes = (s.player.as_deref()).map_or_else(Default::default, |p| (p.shuffle, p.repeat));
     let (tick, still) = (Tick::from(tx), s.wheel.reduced.get());
     let visible = super::visible(s);
+    let episode = is_episode(s.current());
     let order = &mut s.controls.order;
     let seen = visible && std::mem::replace(&mut order.known, true);
-    order.step(modes, tick, seen, still)
+    order.step(modes, episode, tick, seen, still)
+}
+
+pub(crate) fn is_episode(track: Option<&featherplay_core::model::Track>) -> bool {
+    track.is_some_and(|t| t.video_type == featherplay_core::model::VideoType::Episode)
 }
 
 /// What the buttons say, and the icon of Repeat.
@@ -216,10 +227,15 @@ pub(crate) fn button<A: 'static>(
         return button::round(look, inks, Spot::Order, say, glyph, on);
     }
     let ground = look.light.order;
-    let shuffles = glyph == Glyph::Shuffle;
+    let shuffles = matches!(glyph, Glyph::Shuffle | Glyph::Back15);
+    let jump = matches!(glyph, Glyph::Back15 | Glyph::Forward30);
     let dim = if say.live() { 1. } else { 0.42 };
     let hover = if say.live() { inks.ink } else { inks.ink2 };
     let draw = move |m: &Drawn, shape: Shape, ink: Color| {
+        if m.episode >= 1. {
+            return shape;
+        }
+        let ink = ink.alpha(1. - m.episode);
         if shuffles {
             strands(shape, m.shuffle[1], ink)
         } else {
@@ -240,6 +256,18 @@ pub(crate) fn button<A: 'static>(
         // over both, so that nothing shines through while one takes over.
         let plain = |ink: Color| {
             layer(Box::new(move |m, shape| {
+                use crate::ui::parts::glyph::jump;
+                let shape = if m.episode > 0. {
+                    let (ring, digits) = if shuffles {
+                        (jump!(back), jump!(15))
+                    } else {
+                        (jump!(forward), jump!(30))
+                    };
+                    let colour = ink.alpha(m.episode);
+                    line(shape, ring, colour).stroke_svg(digits, 1.25, LineCap::Round, colour)
+                } else {
+                    shape
+                };
                 if part(m) < 1. {
                     draw(m, shape, ink)
                 } else {
@@ -257,11 +285,15 @@ pub(crate) fn button<A: 'static>(
             if shuffles || m.one <= 0. {
                 return shape;
             }
-            line(shape, "M8.9 8.9l1.3-1v4.3", ink.alpha(there * m.one))
+            line(
+                shape,
+                "M8.9 8.9l1.3-1v4.3",
+                ink.alpha(there * m.one * (1. - m.episode)),
+            )
         }));
         let ground = followers.live(now, move |at| {
             let m = order(at);
-            ink(m.song, dark, ground).alpha(DISC * part(m) * dim)
+            ink(m.song, dark, ground).alpha(DISC * part(m) * dim * (1. - m.episode))
         });
         let out = (size - GROUND) * 0.5;
         let round = el()
@@ -280,5 +312,5 @@ pub(crate) fn button<A: 'static>(
             .child(over)
             .child(song)
     });
-    base.checked(on)
+    if jump { base } else { base.checked(on) }
 }

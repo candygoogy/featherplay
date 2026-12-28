@@ -51,6 +51,11 @@ pub(super) fn view(s: &State, span: f32) -> El {
     } else {
         tabs::Kind::Tab
     };
+    // Inside a horizontal scroller the short tabs won't shrink to make
+    // room for a long neighbour. Share only the space left after each
+    // label fits. Keep equal tabs whenever that already works.
+    let spare = (space - widths.iter().sum::<f32>()).max(0.) / count as f32;
+    let uneven = widths.iter().any(|&min| min > width);
     let active = items
         .iter()
         .find(|(choice, _, _)| tab(s) == *choice)
@@ -59,6 +64,7 @@ pub(super) fn view(s: &State, span: f32) -> El {
         .into_iter()
         .zip(widths)
         .map(|((choice, key, label), minimum)| {
+            let width = if uneven { minimum + spare } else { width };
             let item = target(&look, Say::new(key, &label), true)
                 .size(width, HIGH)
                 .min_w(minimum)
@@ -115,6 +121,11 @@ fn zooming_an_open_queue_keeps_the_selected_tab_in_view() {
         rt.update(move |s, _| s.settings.zoom = zoom);
         rt.step_headless(0.1);
         let [x, _, width, _] = rt.presented("queue-tabs").unwrap().0;
+        let [first, _, _, _] = rt.presented("queue-tab-up-next").unwrap().0;
+        assert!(
+            first >= x - 1.,
+            "Up next starts at {first}, before {x} at {zoom}%"
+        );
         let [left, _, w, _] = rt.presented("queue-tab-comments").unwrap().0;
         assert!(
             left >= x - 1. && left + w <= x + width + 1.,

@@ -459,7 +459,26 @@ fn transport(b: &Tools<'_>, p: &Places, whys: &Whys) -> Vec<El> {
             glyph,
         )
     };
-    if let Some(at) = shuffle {
+    let episode = order::is_episode(s.current());
+    let jump = |at, key, name, glyph, delta| {
+        let name = s.tr(name);
+        let say = Say::new(key, &name).can(whys.skip());
+        let base = b.lay(order(say, false, glyph), at, say);
+        if say.can == Can::Yes {
+            super::of_song(base, move |s, _| s.seek_by(delta))
+        } else {
+            base
+        }
+    };
+    if let Some(at) = shuffle.filter(|_| episode) {
+        out.push(jump(
+            at,
+            "back-15",
+            "Back 15 seconds",
+            Glyph::Back15,
+            -15_000,
+        ));
+    } else if let Some(at) = shuffle {
         let on = player.is_some_and(|p| p.shuffle);
         let name = s.tr(order::shuffles(on));
         let say = Say::new("shuffle", &name).hint("Ctrl S").can(whys.order());
@@ -511,7 +530,15 @@ fn transport(b: &Tools<'_>, p: &Places, whys: &Whys) -> Vec<El> {
             s.send(Action::Next);
         }),
     );
-    if let Some(at) = repeat {
+    if let Some(at) = repeat.filter(|_| episode) {
+        out.push(jump(
+            at,
+            "forward-30",
+            "Forward 30 seconds",
+            Glyph::Forward30,
+            30_000,
+        ));
+    } else if let Some(at) = repeat {
         let mode = player.map_or(RepeatMode::Off, |p| p.repeat);
         let (name, glyph) = order::repeats(mode);
         let name = s.tr(name);
@@ -521,6 +548,8 @@ fn transport(b: &Tools<'_>, p: &Places, whys: &Whys) -> Vec<El> {
         out.push(b.place(base, at, say, move |s, _| {
             s.send(Action::SetRepeat(next_repeat(mode)));
         }));
+    }
+    if repeat.is_some() {
         out.push(lyrics_button(b, p.beside_play(p.outside), whys));
     }
     out
