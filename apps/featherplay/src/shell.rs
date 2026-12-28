@@ -681,6 +681,10 @@ fn close_dialog(s: &State, (width, height): (f32, f32)) -> El {
                 .gap(3.)
                 .child(
                     dialog::title(s, &heading)
+                        .key("close-heading")
+                        .focusable(true)
+                        .tab_index(-1)
+                        .keyboard_focus_only()
                         .max_lines(1)
                         .help_when_truncated(&heading),
                 )
@@ -701,7 +705,17 @@ fn close_dialog(s: &State, (width, height): (f32, f32)) -> El {
         } else {
             s.tr("Hide in tray")
         };
+        // A lost tray must not put Quit under the next press of Enter.
         let hides = dialog::answer(s, "hide", &hide, true)
+            .on_unmount(|s: &mut State, tx| {
+                if s.confirm_close
+                    && !desktop::can_hide(s)
+                    && tx.focused() != Some("remember-close")
+                {
+                    tx.focus("close-heading", tx.focus_visible());
+                }
+                tx.live_only();
+            })
             .description(s.tr("Hide the window without changing playback"))
             .on_entry(|s, _| choose_close(s, CloseAction::Tray));
         dialog::answers(room, [(&quit, quits), (&hide, hides)])

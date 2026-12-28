@@ -29,6 +29,30 @@ fn in_sight(rt: &Runtime<State>, key: &str) -> bool {
 }
 
 #[test]
+fn losing_a_tray_setting_does_not_hand_enter_to_start_minimised() {
+    let _scope = HeadlessScopeGuard::enter();
+    for name in ["When I close the window", "Turn off the mini player"] {
+        let mut rt = small(150, |s| s.desktop.has_tray = true);
+        let _actions = rt.state.transport.capture_actions();
+        let before = rt.state.settings.clone();
+        let (tab, entry) = table::find(name).unwrap();
+        rt.update(|s, _| page::land(s, tab, entry));
+        settle(&mut rt);
+        let key = format!("pref-{name}");
+        rt.update(|_, tx| tx.focus(key.clone(), true));
+        settle(&mut rt);
+        assert_eq!(rt.presented_focus_key(), Some(key.as_str()));
+
+        rt.state.post().send(|s| s.desktop.has_tray = false);
+        rt.frame(0.);
+        assert!(rt.find(&key).is_none());
+        assert_eq!(rt.presented_focus_key(), Some("preferences-search"));
+        press(&mut rt, Key::Enter);
+        assert!(rt.state.settings == before);
+    }
+}
+
+#[test]
 fn every_answer_is_in_its_row_and_can_be_pressed_in_every_language() {
     let _scope = HeadlessScopeGuard::enter();
     // Install the catalogue before asking it for the languages to visit.

@@ -187,6 +187,16 @@ pub(crate) fn poll(s: &mut State, tx: &mut Tx) -> bool {
             .jump(f32::from(s.settings.discord_options.live_lyrics));
         return false;
     }
+    // The nearest remaining row can be Start minimised. Don't give a
+    // vanished tray control's next Enter to that switch.
+    if !crate::desktop::can_hide(s)
+        && matches!(
+            tx.focused(),
+            Some("pref-When I close the window" | "pref-Turn off the mini player")
+        )
+    {
+        tx.focus("preferences-search", tx.focus_visible());
+    }
     super::frame::follow(s, tx);
     let gone = s.preferences.open.filter(|open| !open.stands(s));
     if let Some(open) = gone {

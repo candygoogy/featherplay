@@ -479,6 +479,39 @@ fn playback_changes_leave_the_close_targets_in_place() {
 }
 
 #[test]
+fn losing_the_tray_does_not_turn_hide_into_quit() {
+    use featherplay_store::CloseAction;
+    let _scope = HeadlessScopeGuard::enter();
+    for ring in [false, true] {
+        let mut rt = window("still-home");
+        rt.state.settings.close_action = CloseAction::Ask;
+        let sent = actions(&mut rt, |rt| {
+            assert!(matches!(rt.request_close(), rune::CloseResponse::Defer));
+            rt.frame(0.);
+            rt.update(|_, tx| tx.focus("hide", ring));
+            rt.frame(0.1);
+            assert_eq!(rt.presented_focus_key(), Some("hide"));
+
+            rt.state.post().send(|s| s.desktop.has_tray = false);
+            rt.frame(0.1);
+            assert!(rt.find("hide").is_none());
+            press(rt, Key::Enter);
+            assert!(rt.state.confirm_close && !rt.state.quit);
+            assert_eq!(rt.presented_focus_key(), Some("close-heading"));
+            assert_eq!(rt.state.settings.close_action, CloseAction::Ask);
+            press(rt, Key::Tab);
+            assert_eq!(rt.presented_focus_key(), Some("quit"));
+            press(rt, Key::Escape);
+            assert!(!rt.state.confirm_close && !rt.state.quit);
+        });
+        assert!(!sent.iter().any(|a| matches!(
+            a,
+            Action::Account(AccountAction::Set(Change::CloseAction(_)))
+        )));
+    }
+}
+
+#[test]
 fn closing_remembers_only_the_checked_choice_and_asks_again_after_cancel() {
     use featherplay_store::CloseAction;
     let _scope = HeadlessScopeGuard::enter();
