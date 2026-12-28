@@ -2025,6 +2025,14 @@ msgstr ""
 msgid "1 hour"
 msgstr ""
 
+#: src/controls/panels.rs:257 src/controls/panels.rs:601 src/desktop/live.rs:397
+msgid "No time estimate yet"
+msgstr ""
+
+#: src/controls/panels.rs:603
+msgid "You can extend the timer up to 12 hours."
+msgstr ""
+
 #: src/controls/panels.rs:433
 msgid "+15 min"
 msgstr ""

@@ -12,10 +12,13 @@ use std::time::Duration;
 use super::bar::Places;
 use super::more;
 use crate::ui::parts::button::{On, Spot, pill, round};
-use crate::ui::parts::menu::{self, Row};
+use crate::ui::parts::menu;
 use crate::ui::parts::pop::{Aimed as _, Entry as _};
 use crate::ui::parts::{self, Glyph, Inks, Say, pop};
-use crate::ui::tokens::Type;
+use crate::ui::{
+    motion,
+    tokens::{Type, height, radius, space::ROW_REACH},
+};
 use crate::{State, chrome};
 
 mod speakers;
@@ -36,6 +39,13 @@ pub(super) struct Open {
     pub from: &'static str,
     /// The row of More that it took the place of, and leads back to.
     back: Option<&'static str>,
+}
+
+/// Keep the countdown and its buttons where they were until the panel has
+/// closed. An answer from the timer can arrive in the first frame of the exit.
+pub(super) struct Closing {
+    open: Open,
+    countdown: Option<String>,
 }
 
 pub(crate) fn play_on(s: &mut State) {
@@ -140,7 +150,10 @@ pub(crate) fn toggle_more(s: &mut State) {
 
 fn set(s: &mut State, open: Option<Open>) {
     if let Some(next) = open {
-        let last = s.controls.last_panel.replace(next);
+        let last = s
+            .controls
+            .panel
+            .or_else(|| s.controls.last_panel.take().map(|p| p.open));
         if last.is_some_and(|last| last.from != next.from) {
             s.controls.pop.restart(s.wheel.reduced.get());
         } else if s.controls.panel.is_none() {
@@ -153,6 +166,13 @@ fn set(s: &mut State, open: Option<Open>) {
             s.controls.pop.turn();
         }
         s.held = Default::default();
+    } else if let Some(open) = s.controls.panel {
+        let countdown = s
+            .controls
+            .sleep
+            .filter(|_| open.panel == Panel::Sleep)
+            .map(|timer| sleep_line(s, timer, album(s)));
+        s.controls.last_panel = Some(Box::new(Closing { open, countdown }));
     }
     let lists = |open: Option<Open>| open.is_some_and(|open| open.panel == Panel::PlayOn);
     let had = lists(std::mem::replace(&mut s.controls.panel, open));
@@ -205,10 +225,12 @@ fn pause_time(now: LocalTime, left: Duration, format: ClockFormat) -> String {
 }
 
 pub(super) fn sleep_changed(s: &mut State, timer: Option<SleepState>) {
-    // The controller sends the exact time left only when the displayed minute
-    // changes. Adding it to the clock on each popup open would move the deadline.
-    if let Some(t) = timer.filter(|t| t.kind == SleepKind::Time && !t.fading) {
-        s.controls.sleep_at = pause_time(local_time(), t.left, clock_format());
+    // The controller sends only visible changes. Adding a previous estimate
+    // to the clock on each popup open would move the deadline.
+    if let Some(t) = timer.filter(|t| t.kind == SleepKind::Time && !t.fading)
+        && let Some(left) = t.left
+    {
+        s.controls.sleep_at = pause_time(local_time(), left, clock_format());
     }
     s.controls.sleep = timer;
 }
@@ -216,6 +238,9 @@ pub(super) fn sleep_changed(s: &mut State, timer: Option<SleepState>) {
 fn sleep_line(s: &State, timer: SleepState, album: bool) -> String {
     if timer.fading {
         return s.tr("Fading out");
+    }
+    if timer.left.is_none() {
+        return s.tr("No time estimate yet");
     }
     let minutes = timer.minutes;
     match timer.kind {
@@ -237,15 +262,25 @@ const CLEAR: f32 = 8.;
 /// under it.
 pub(crate) fn popup(s: &State, cx: &Cx<State>) -> Option<El> {
     let live = s.controls.panel;
-    let open = live.or(s.controls.last_panel.filter(|_| s.controls.pop.shown()))?;
+    let open = live.or_else(|| {
+        s.controls
+            .last_panel
+            .as_ref()
+            .filter(|_| s.controls.pop.shown())
+            .map(|p| p.open)
+    })?;
     let look = &s.look;
     let window = cx.window_size();
     let [bar_x, bar_y, bar_w, _] = super::outer(window);
+    let room = bar_y - CLEAR - chrome::BELOW;
+    // At full zoom the shortest window leaves 254 points. Keep both timer
+    // actions in sight even with a two-line countdown and three end choices.
+    let compact = open.panel == Panel::Sleep && room < 306.;
     let p = &Places::new(window.0);
     let (label, wide, rows) = match open.panel {
         Panel::More => ("More", menu::WIDTH, more::view(s, p)),
         Panel::Speed => ("Playback speed", 348., speed(s)),
-        Panel::Sleep => ("Sleep timer", menu::PANEL, sleep(s)),
+        Panel::Sleep => ("Sleep timer", menu::PANEL, sleep(s, compact)),
         Panel::PlayOn => ("Play on", menu::PANEL, speakers::view(s)),
     };
     let wide = wide.min(bar_w);
@@ -293,7 +328,16 @@ pub(crate) fn popup(s: &State, cx: &Cx<State>) -> Option<El> {
                 escape
             });
         }
-        base = base.role("dialog").child(menu::head(look, &label, back));
+        let head = if matches!(open.panel, Panel::Speed | Panel::Sleep) {
+            menu::head(look, &label, None)
+                .pr(4.)
+                .child(el().grow(1.))
+                .children(back)
+        } else {
+            menu::head(look, &label, back)
+        };
+        let head = if compact { head.h(height::TAB) } else { head };
+        base = base.role("dialog").child(head);
     }
     let base = base.child(menu::guarded(
         // As tall as its rows, and shorter where the window is.
@@ -331,10 +375,7 @@ pub(crate) fn popup(s: &State, cx: &Cx<State>) -> Option<El> {
         base
     };
     // As tall as its rows, from its foot up.
-    let inside = col()
-        .size(wide, bar_y - CLEAR - chrome::BELOW)
-        .justify_end()
-        .child(base);
+    let inside = col().size(wide, room).justify_end().child(base);
     let ground = look.menu(el()).key("bar-popup-ground");
     Some(s.controls.pop.view(
         &s.presses,
@@ -353,7 +394,43 @@ pub(super) fn speed_label(value: u8) -> String {
 /// Short choices side by side.
 fn side_by_side(choices: impl IntoIterator<Item = El>) -> El {
     let choices = choices.into_iter().map(|el| el.px(0.).grow(1.).min_w(0.));
-    row().w_full().py(4.).px(6.).gap(4.).children(choices)
+    row()
+        .w_full()
+        .py(6.)
+        .px(ROW_REACH)
+        .gap(6.)
+        .children(choices)
+}
+
+/// The row reaches past the pills on both sides. Its trailing mark keeps the
+/// same measure even before the first choice.
+fn choice_row(s: &State, say: Say<'_>, chosen: bool) -> El {
+    let look = &s.look;
+    let mark = row().size(16., 16.).radius(8.).center();
+    let check = mark
+        .clone()
+        .fill(look.solid)
+        .child(Glyph::Check.el(14., look.on_solid));
+    let ring = mark
+        .border(1.5, look.ink3)
+        .child(motion::lit(check, chosen, s.wheel.reduced.get()))
+        .a11y_hidden();
+    let style = if chosen { Type::RowTitle } else { Type::Text };
+    let label = parts::say(say.name, style, look.ink)
+        .grow(1.)
+        .min_w(0.)
+        .help_when_truncated(say.name);
+    let base = parts::target(look, say, true)
+        .role("menuitemradio")
+        .checked(chosen)
+        .w_full()
+        .min_h(height::MENU)
+        .px(ROW_REACH)
+        .gap(12.)
+        .radius(radius::FIELD)
+        .hover(look.hover)
+        .press(look.tone_hover);
+    motion::row(base).child(label).child(ring)
 }
 
 fn current_entry(s: &State) -> Option<featherplay_core::queue::EntryId> {
@@ -412,13 +489,22 @@ fn speed(s: &State) -> Vec<El> {
         let key = format!("speed-{value}");
         let name = speed_label(value);
         let say = Say::new(&key, &name);
-        pill(&s.look, say, selected, None)
+        let mark = row()
+            .pin(Some(0.), Some(0.), Some(0.), Some(0.))
+            .radius(radius::control(height::TAB))
+            .fill(s.look.solid)
+            .group_fill(s.look.solid.mix(s.look.on_solid, 0.1))
+            .center()
+            .child(parts::say(&name, Type::Button, s.look.on_solid))
+            .a11y_hidden();
+        pill(&s.look, say, false, None)
+            .child(motion::lit(mark, selected, s.wheel.reduced.get()))
             .checked(selected)
             .on_aimed_press(current_entry, choose(Some(value)))
     });
     let mut out = Vec::new();
     if target.is_some() {
-        out.push(menu::sub(&s.look, &s.tr("This show")));
+        out.push(menu::sub(&s.look, &s.tr("This show")).pt(0.).pb(2.));
     }
     out.push(side_by_side(choices));
     if target.is_some() {
@@ -426,12 +512,8 @@ fn speed(s: &State) -> Vec<El> {
             "Use default speed ({})",
             speed_label(s.settings.playback_speed)
         );
-        let row = Row {
-            chosen: Some(rate.is_none()),
-            ..Row::default()
-        };
         out.push(
-            menu::item(&s.look, Say::new("speed-default", &label), row)
+            choice_row(s, Say::new("speed-default", &label), rate.is_none())
                 .on_aimed_press(current_entry, choose(None)),
         );
     }
@@ -446,7 +528,7 @@ pub(super) fn album(s: &State) -> bool {
     })
 }
 
-fn sleep(s: &State) -> Vec<El> {
+fn sleep(s: &State, compact: bool) -> Vec<El> {
     let look = &s.look;
     let timer = s.controls.sleep;
     let player = s.player.as_deref().filter(|p| p.current.is_some());
@@ -459,23 +541,42 @@ fn sleep(s: &State) -> Vec<El> {
         })
     };
     let short = |key: &str, label: &'static str, action| {
-        set(pill(look, Say::new(key, &s.tr(label)), false, None), action)
+        let name = s.tr(label);
+        let say = Say::new(key, &name);
+        if action == SleepAction::AddQuarter
+            && let Some(t) = timer
+            && !t.can_extend()
+        {
+            let why = if t.left.is_none() {
+                tr!("No time estimate yet")
+            } else {
+                tr!("You can extend the timer up to 12 hours.")
+            };
+            return pill(look, say.can(parts::Can::No(why)), false, None);
+        }
+        set(pill(look, say, false, None), action)
     };
-    let until = |key, label: &'static str, kind, action| {
-        let chosen = Some(timer.is_some_and(|t| t.kind == kind));
-        let row = Row {
-            chosen,
-            ..Row::default()
-        };
-        set(menu::item(look, Say::new(key, &s.tr(label)), row), action)
+    let end_row = |key, label: &'static str, kind| {
+        let chosen = timer.is_some_and(|t| t.kind == kind);
+        let row = choice_row(s, Say::new(key, &s.tr(label)), chosen);
+        if compact { row.min_h(height::TAB) } else { row }
     };
+    let pills = |row: El| if compact { row.py(2.) } else { row };
     let mut out = Vec::new();
-    if let Some(timer) = timer {
-        let line = parts::words(&sleep_line(s, timer, album), Type::SecondLine, look.ink2);
-        let line = col().w_full().px(10.).pb(6.).child(line);
+    let countdown = match &s.controls.last_panel {
+        Some(closing) => closing.countdown.clone(),
+        None => timer.map(|timer| sleep_line(s, timer, album)),
+    };
+    if let Some(text) = &countdown {
+        let line = parts::words(text, Type::SecondLine, look.ink2);
+        let line = col()
+            .w_full()
+            .px(ROW_REACH)
+            .pb(if compact { 0. } else { 2. })
+            .child(line);
         out.push(line);
     }
-    out.push(side_by_side(
+    let presets = side_by_side(
         [
             (15, "15 min"),
             (30, "30 min"),
@@ -486,26 +587,29 @@ fn sleep(s: &State) -> Vec<El> {
             let key = format!("sleep-{minutes}");
             short(&key, label, SleepAction::Minutes(minutes))
         }),
-    ));
+    );
+    // The first focus ring needs four points above it inside the scroller.
+    // Borrow from the lower gap so the active timer footer stays in reach.
+    out.push(if compact {
+        presets.pt(4.).pb(0.)
+    } else {
+        presets
+    });
     if let Some(p) = player {
         if let Some(entry) = p.queue.current
             && let Some(starts) = crate::browse::podcasts::chapters(s)
         {
-            let label = s.tr("End of chapter");
-            let row = Row {
-                chosen: Some(timer.is_some_and(|t| t.kind == SleepKind::ChapterEnd)),
-                ..Row::default()
-            };
             out.push(
-                menu::item(look, Say::new("sleep-chapter", &label), row).on_aimed_press(
-                    current_entry,
-                    move |s: &mut State, tx| {
-                        if pop::meant(s, tx) && s.send(Action::SleepChapter(entry, starts.clone()))
-                        {
-                            close(s);
-                        }
-                    },
-                ),
+                end_row(
+                    "sleep-chapter",
+                    /* tr */ "End of chapter",
+                    SleepKind::ChapterEnd,
+                )
+                .on_aimed_press(current_entry, move |s: &mut State, tx| {
+                    if pop::meant(s, tx) && s.send(Action::SleepChapter(entry, starts.clone())) {
+                        close(s);
+                    }
+                }),
             );
         }
         let (kind, action) = (SleepKind::SongEnd, SleepAction::SongEnd);
@@ -514,7 +618,7 @@ fn sleep(s: &State) -> Vec<El> {
         } else {
             "End of song"
         };
-        out.push(until("sleep-song", end, kind, action));
+        out.push(set(end_row("sleep-song", end, kind), action));
         if !p.radio {
             let label = if album {
                 /* tr */
@@ -524,15 +628,17 @@ fn sleep(s: &State) -> Vec<El> {
                 "End of list"
             };
             let (kind, action) = (SleepKind::ListEnd, SleepAction::ListEnd);
-            out.push(until("sleep-list", label, kind, action));
+            out.push(set(end_row("sleep-list", label, kind), action));
         }
     }
-    if timer.is_some() {
-        out.push(menu::line(look));
-        out.push(side_by_side([
+    if countdown.is_some() {
+        if !compact {
+            out.push(menu::line(look));
+        }
+        out.push(pills(side_by_side([
             short("sleep-add", "+15 min", SleepAction::AddQuarter),
             short("sleep-off", "Turn off", SleepAction::Off),
-        ]));
+        ])));
     }
     out
 }
@@ -549,6 +655,68 @@ fn pause_time_uses_the_exact_time_left_across_midnight() {
     let left = Duration::from_millis(22 * 60_000 + 200);
     assert_eq!(pause_time(now, left, ClockFormat::H12), "12:13 AM");
     assert_eq!(pause_time(now, left, ClockFormat::H24), "00:13");
+}
+
+#[cfg(all(test, feature = "probe"))]
+#[test]
+fn choices_line_up_and_the_timer_reply_does_not_move_a_closing_row() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    for (page, pill, choice) in [
+        ("still-listening-sleep", "sleep-15", "sleep-chapter"),
+        ("still-listening-speed", "speed-50", "speed-default"),
+    ] {
+        let mut s = crate::probe::start(page, true).unwrap();
+        s.settings.reduce_motion = featherplay_store::ReduceMotion::Off;
+        let mut rt = crate::probe::mount(s, (480., 600.));
+        crate::probe::ceilings::settle(&mut rt);
+        let elements = rt.elements();
+        let edge = rt.presented(pill).unwrap().0[0];
+        for path in ["/bar-popup/", choice] {
+            let label = elements
+                .iter()
+                .find(|e| e.path.contains(path) && e.text.is_some())
+                .unwrap();
+            assert!(
+                (label.rect[0] - edge).abs() < 0.5,
+                "{page}: {path} at {:?}, pills at {edge}",
+                label.rect
+            );
+        }
+        if page.ends_with("sleep") {
+            let before = rt.presented("bar-popup").unwrap().0;
+            rt.update(|s, _| {
+                close(s);
+                sleep_changed(
+                    s,
+                    Some(SleepState {
+                        kind: SleepKind::SongEnd,
+                        minutes: 5,
+                        left: Some(Duration::from_secs(300)),
+                        fading: false,
+                    }),
+                );
+            });
+            rt.frame(0.);
+            assert_eq!(rt.presented("bar-popup-gone").unwrap().0, before);
+            assert!(featherplay_core::i18n::select("pt-BR"));
+            rt.update(|s, _| {
+                s.settings.zoom = 150;
+                open(s, Panel::Sleep, "more");
+            });
+            crate::probe::ceilings::settle(&mut rt);
+            let [_, top, _, high] = rt.presented("bar-popup-content").unwrap().0;
+            let [_, y, _, h] = rt.presented("sleep-off").unwrap().0;
+            assert!(y + h <= top + high, "timer buttons below the fold");
+            rt.update(|s, _| sleep_changed(s, None));
+            crate::probe::ceilings::settle(&mut rt);
+            let top = rt.presented("bar-popup-content").unwrap().0[1];
+            let first = rt.presented("sleep-30").unwrap().0[1];
+            assert!(
+                first >= top + 4.,
+                "clipped preset ring at {first} below {top}"
+            );
+        }
+    }
 }
 
 #[cfg(all(test, feature = "probe"))]

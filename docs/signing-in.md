@@ -66,8 +66,8 @@ If you cancel or the change fails, you can keep typing where you left off.
 
 To remove it, choose your name in the sidebar, then **Sign out**, and **Sign out** again in
 the question that follows. This also clears the library cache and the podcast positions,
-played marks and episode details saved while signed in. Profiles under the same system account
-share one saved sign-in. Signing out removes it for all of them.
+played marks, show speeds and episode details saved while signed in. Profiles under the
+same system account share one saved sign-in. Signing out removes it for all of them.
 
 If someone else will sign in here, turn on **Also stop playback and clear the
 queue, pins, listening stats, unfinished imports and old logs** before you confirm. This

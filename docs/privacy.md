@@ -221,15 +221,16 @@ featherplay tries again at the next start. Changes to an import are saved in sep
 contain song details. At startup featherplay tries to delete any left without a main
 file. It keeps those belonging to damaged imports too.
 
-On this PC, featherplay keeps up to 256 unfinished podcast positions and 1,000
-played marks across all listeners. The latest 12 unfinished entries can also hold
-the title, artist, show, date, duration and cover address. If the file reaches
-512 KiB, display details go first, then the oldest played marks. Episodes with
-no saved mark appear unplayed. Version 0.12 can read the positions but loses
-played marks and display details on its next save.
+On this PC, featherplay keeps up to 256 unfinished podcast positions, 1,000
+played marks and 64 show speeds across all listeners. The latest 12 unfinished
+entries can also hold the title, artist, show, date, duration and cover address.
+If the file reaches 512 KiB, display details go first, then the oldest played
+marks and finally show speeds. Episodes with no saved mark appear unplayed.
+Version 0.12 can read the positions but drops played marks, display details and
+show speeds on its next save.
 
 Signing out of YouTube Music removes the session, the library pages and the
-podcast positions, marks and details saved while signed in. The queue, the pins, the
+podcast positions, marks, show speeds and details saved while signed in. The queue, the pins, the
 listening history, the unfinished imports (damaged ones too) and the older logs go only if you
 turn on **Also stop playback and clear the queue, pins, listening
 stats, unfinished imports and old logs** when it asks.
@@ -251,8 +252,9 @@ the sign-in, you can **Try again** until a new sign-in may have replaced it.
 
 If you sign in again without signing out, featherplay refreshes the lists it can
 get from the service. It keeps local details such as your hidden shortcuts, recent
-picks and podcast positions. If your session expires and someone signs in with
-another account without signing out first, they can see this copy's local lists.
+picks, podcast positions, recent episode titles and show speeds. If your session
+expires and someone signs in with another account without signing out first,
+they can see this copy's local lists.
 Positions saved while signed out stay separate.
 
 On Windows, featherplay also removes the sign-in window's browser data. If Windows keeps

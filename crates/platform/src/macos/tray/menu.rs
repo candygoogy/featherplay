@@ -304,9 +304,9 @@ impl TrayMenu {
             while self.sleep.remove_at(0).is_some() {}
             for entry in &new.entries {
                 let _ = match entry {
-                    Some((c, text)) => {
+                    Some((c, text, enabled)) => {
                         self.sleep
-                            .append(&MenuItem::with_id(c.id(), text, true, None))
+                            .append(&MenuItem::with_id(c.id(), text, *enabled, None))
                     }
                     None => self.sleep.append(&PredefinedMenuItem::separator()),
                 };

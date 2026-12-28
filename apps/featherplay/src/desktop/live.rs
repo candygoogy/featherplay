@@ -389,9 +389,12 @@ impl Desktop {
     fn refresh_menu(&mut self, enabled: bool) {
         self.menu.language = i18n::selected();
         self.menu.sleep = (enabled || self.timer.is_some()).then(|| SleepMenu {
+            can_extend: self.timer.is_some_and(SleepState::can_extend),
             left: self.timer.map(|t| {
                 if t.fading {
                     tr!("Fading out").into()
+                } else if t.left.is_none() {
+                    tr!("No time estimate yet").into()
                 } else {
                     tr!("{} min left", t.minutes)
                 }

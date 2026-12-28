@@ -102,6 +102,8 @@ impl RoomMenu {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SleepMenu {
     pub episode: bool,
+    /// Adding time would extend the current timer.
+    pub can_extend: bool,
     /// While it runs, the time left: "24 min left", "Fading out".
     pub left: Option<String>,
     /// The end of the current album (`Some(true)`) or other list (`Some(false)`).
@@ -264,8 +266,8 @@ pub struct SleepLabels {
     pub item: String,
     /// Greyed with nothing playing, unless it runs.
     pub enabled: bool,
-    /// The submenu's entries in order; `None` is a separator.
-    pub entries: Vec<Option<(TrayChoice, &'static str)>>,
+    /// Choice, label and whether the entry is enabled. `None` is a separator.
+    pub entries: Vec<Option<(TrayChoice, &'static str, bool)>>,
 }
 
 /// The labels for the player's state `s`.
@@ -298,32 +300,33 @@ pub fn labels(s: &MenuState) -> Labels {
 /// and the song's and the list's end.
 fn sleep_labels(m: &SleepMenu, has_track: bool) -> SleepLabels {
     let mut entries = Vec::new();
+    let item = |choice, text| Some((choice, text, choice != TrayChoice::SleepAdd || m.can_extend));
     if m.left.is_some() {
-        entries.push(Some((TrayChoice::SleepAdd, tr!("Add 15 min"))));
-        entries.push(Some((TrayChoice::SleepOff, tr!("Turn off"))));
+        entries.push(item(TrayChoice::SleepAdd, tr!("Add 15 min")));
+        entries.push(item(TrayChoice::SleepOff, tr!("Turn off")));
         entries.push(None);
     }
     entries.extend([
-        Some((TrayChoice::Sleep15, tr!("Pause in 15 min"))),
-        Some((TrayChoice::Sleep30, tr!("Pause in 30 min"))),
-        Some((TrayChoice::Sleep45, tr!("Pause in 45 min"))),
-        Some((TrayChoice::Sleep60, tr!("Pause in 1 hour"))),
+        item(TrayChoice::Sleep15, tr!("Pause in 15 min")),
+        item(TrayChoice::Sleep30, tr!("Pause in 30 min")),
+        item(TrayChoice::Sleep45, tr!("Pause in 45 min")),
+        item(TrayChoice::Sleep60, tr!("Pause in 1 hour")),
         None,
-        Some((
+        item(
             TrayChoice::SleepSongEnd,
             if m.episode {
                 tr!("Pause at the end of this episode")
             } else {
                 tr!("Pause at the end of this song")
             },
-        )),
+        ),
     ]);
     let list = match m.list {
         Some(true) => Some(tr!("Pause at the end of this album")),
         Some(false) => Some(tr!("Pause at the end of this list")),
         None => None,
     };
-    entries.extend(list.map(|text| Some((TrayChoice::SleepListEnd, text))));
+    entries.extend(list.map(|text| item(TrayChoice::SleepListEnd, text)));
     SleepLabels {
         item: match &m.left {
             Some(left) => tr!("Sleep timer · {}", left),
@@ -548,6 +551,7 @@ mod tests {
         let s = MenuState {
             sleep: Some(SleepMenu {
                 episode: false,
+                can_extend: false,
                 left: None,
                 list: Some(false),
             }),
@@ -561,16 +565,18 @@ mod tests {
             sleep.entries.last(),
             Some(&Some((
                 TrayChoice::SleepListEnd,
-                "Pause at the end of this list"
+                "Pause at the end of this list",
+                true
             )))
         );
     }
 
     #[test]
     fn a_running_sleep_timer_says_whats_left_and_offers_more_and_off() {
-        let s = MenuState {
+        let mut s = MenuState {
             sleep: Some(SleepMenu {
                 episode: false,
+                can_extend: true,
                 left: Some("24 min left".into()),
                 list: None,
             }),
@@ -580,12 +586,30 @@ mod tests {
         assert_eq!(sleep.item, "Sleep timer · 24 min left");
         // Nothing playing, but it runs: it can still be turned off.
         assert!(sleep.enabled);
-        assert_eq!(sleep.entries[0], Some((TrayChoice::SleepAdd, "Add 15 min")));
-        assert_eq!(sleep.entries[1], Some((TrayChoice::SleepOff, "Turn off")));
+        assert_eq!(
+            sleep.entries[0],
+            Some((TrayChoice::SleepAdd, "Add 15 min", true))
+        );
+        assert_eq!(
+            sleep.entries[1],
+            Some((TrayChoice::SleepOff, "Turn off", true))
+        );
         // A radio: no list's end.
-        let list_end =
-            |e: &Option<(TrayChoice, &str)>| matches!(e, Some((TrayChoice::SleepListEnd, _)));
-        assert!(!sleep.entries.iter().any(list_end));
+        assert!(
+            !sleep
+                .entries
+                .iter()
+                .any(|e| matches!(e, Some((TrayChoice::SleepListEnd, ..))))
+        );
+        let timer = s.sleep.as_mut().unwrap();
+        timer.left = Some("720 min left".into());
+        timer.can_extend = false;
+        let capped = labels(&s).sleep.unwrap();
+        assert_eq!(
+            capped.entries[0],
+            Some((TrayChoice::SleepAdd, "Add 15 min", false))
+        );
+        assert_eq!(capped.entries[1], sleep.entries[1]);
     }
 
     #[test]

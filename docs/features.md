@@ -130,11 +130,13 @@ If YouTube asks you to wait, **Post** becomes available again when the wait ends
   has no match, focus returns to **Find**.
 - For an episode with a known show, **More > Playback speed** changes the speed
   for this show on this PC. Choose **Use default speed** to follow the usual speed
-  again. Music and other shows keep their own speed. When you skip into or out
+  again. A check beside the default means this show follows your usual speed.
+  Music and other shows keep their own speed. When you skip into or out
   of a show with its own speed, playback switches without a fade.
 - If **Sleep timer** is on, open an episode with chapters to make **End of chapter**
   available in the timer. Seeking picks the end of the new chapter. The last chapter
   ends with the episode. Changing tracks cancels the chapter timer.
+  You can set the timer while the episode loads, even for a chapter in the last minute.
 - After you listen here, **Continue listening** on Home shows up to six
   unfinished episodes, up to two per show. A line on the cover shows your progress.
   Choose one to resume it on this PC. Choose **Hide from Home**
@@ -472,6 +474,11 @@ rest** again to continue with that visibility.
 - Turn on the sleep timer in Settings > Playback to add it to **More** in the player
   bar and the tray menu. Fade out and pause in 15, 30, 45 or 60 minutes, or at the end
   of the song, album or playlist. In a room, a guest's timer pauses only their player.
+  The playlist estimate uses each show's speed, your usual speed for music and
+  any saved episode positions. If you finish an episode and it comes up again, it
+  starts from the beginning. **+15 min** extends the estimate by a quarter hour,
+  stopping at 12 hours. If a length is missing or at least 12 hours remain,
+  the button is disabled and the timer keeps the end you chose.
   The pause time follows your system's 12-hour or 24-hour clock, as do Stats and the
   times shown when an import or update check has to wait.
 - In Settings > Sound > **Streaming quality**, **High** prefers Opus and **Standard**

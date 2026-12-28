@@ -30,7 +30,7 @@ use super::{Controller, UiEvent};
 const FADE_STEP: Duration = Duration::from_millis(250);
 /// What "+15 min" adds.
 const MORE: Duration = Duration::from_secs(15 * 60);
-/// The longest a timer runs: "+15 min" stops adding there.
+/// The longest timed pause. A song or list can last longer.
 const MOST: Duration = Duration::from_secs(12 * 60 * 60);
 
 /// What the bar's popup and the tray menu ask of the timer.
@@ -57,8 +57,7 @@ pub enum SleepKind {
     ListEnd,
 }
 
-/// The running timer, as the bar and the tray show it. Sent (`UiEvent::Sleep`) when the
-/// kind, the minutes or the fade change, so at most once a minute between choices.
+/// The running timer, sent when the bar or the tray needs to change.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SleepState {
     pub kind: SleepKind,
@@ -66,8 +65,15 @@ pub struct SleepState {
     pub minutes: u32,
     /// The music is fading out.
     pub fading: bool,
-    /// The time left when this was sent, for the popup's clock time.
-    pub left: Duration,
+    /// None while a length is missing. A known estimate can reach zero
+    /// while the last song is still playing.
+    pub left: Option<Duration>,
+}
+
+impl SleepState {
+    pub fn can_extend(self) -> bool {
+        more(self.left).is_some()
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -95,47 +101,96 @@ pub(super) struct SleepTimer {
     /// How long this fade lasts: the Fade out setting, or less when less was left as it
     /// started, so it always starts from the full volume.
     fade_span: Duration,
-    /// The kind, minutes and fade last sent.
-    shown: Option<(SleepKind, u32, bool)>,
+    /// The extension can become available within the same displayed minute.
+    shown: Option<(SleepKind, u32, bool, bool)>,
     list: ListTime,
 }
 
-/// The songs of the list that will still play after the current one, until autoplay. Only a
-/// queue edit, a move to another song or a change of what the player passes over (`rules`)
-/// can change this sum. The current position and playback speed stay live.
+/// The listening time after the current song, until autoplay. Changing
+/// listener, speeds or episode starts can change it without a queue edit.
 #[derive(Debug, Default)]
 struct ListTime {
     revision: u64,
     rules: u64,
+    pace: Option<(u8, u64)>,
     index: usize,
     songs: usize,
     length: Duration,
+    incomplete: bool,
 }
 
 impl ListTime {
-    fn left(&mut self, player: &Player) -> (usize, Duration) {
-        self.count(player.queue(), player.rules(), |t| player.passes_over(t))
+    fn left(&mut self, player: &Player, usual: Option<u8>) -> (usize, Duration) {
+        // Rooms at a shared pace play every entry at 1x without local starts.
+        let pace = usual.map(|speed| (speed, player.episode_timing_revision()));
+        let mut episodes = None;
+        self.count(player.queue(), player.rules(), pace, |t| {
+            if player.passes_over(t) {
+                return None;
+            }
+            let mut length = t.duration.unwrap_or_default();
+            let Some(mut speed) = usual else {
+                return Some(length);
+            };
+            if t.video_type == VideoType::Episode {
+                let (progress, resumed) = episodes.get_or_insert_with(|| {
+                    (player.episode_progress(), std::collections::HashSet::new())
+                });
+                if let Some(at) = progress.position(&t.id).filter(|at| !at.is_zero()) {
+                    // A shelf can round 10:50 down to 10 min. The recent card
+                    // keeps the stream's length after the last listen.
+                    if let Some(end) = progress
+                        .recent
+                        .iter()
+                        .find(|card| card.id == t.id)
+                        .and_then(|card| card.duration)
+                        && (length.is_zero()
+                            || length == Duration::from_secs(end.as_secs() / 60 * 60))
+                    {
+                        length = end;
+                    }
+                    // Finishing the first copy clears the saved start.
+                    if progress.tracking.as_ref() != Some(&t.id)
+                        && resumed.insert(t.id.clone())
+                        && at < length
+                    {
+                        length -= at;
+                    }
+                }
+                if let Some(rate) = t.podcast_id().and_then(|id| progress.speeds.get(id)) {
+                    speed = *rate;
+                }
+            }
+            Some(length.div_f64(f64::from(speed.max(25)) / 100.))
+        })
     }
 
     fn count(
         &mut self,
         queue: &Queue,
         rules: u64,
-        passed_over: impl Fn(&Track) -> bool,
+        pace: Option<(u8, u64)>,
+        length: impl FnMut(&Track) -> Option<Duration>,
     ) -> (usize, Duration) {
         let (_, index) = queue.all();
-        if self.revision != queue.revision() || self.index != index || self.rules != rules {
+        if self.revision != queue.revision()
+            || self.index != index
+            || self.rules != rules
+            || self.pace != pace
+        {
             let upcoming = queue.upcoming();
             let list = &upcoming[..queue.autoplay_start().unwrap_or(upcoming.len())];
             let mut left = Self {
                 revision: queue.revision(),
                 rules,
+                pace,
                 index,
                 ..Self::default()
             };
-            for t in list.iter().filter(|t| !passed_over(t)) {
+            for duration in list.iter().filter_map(length) {
                 left.songs += 1;
-                left.length += t.duration.unwrap_or_default();
+                left.length += duration;
+                left.incomplete |= duration.is_zero();
             }
             *self = left;
         }
@@ -163,9 +218,10 @@ fn song_left(length: Option<Duration>, position: Duration) -> Option<Duration> {
     Some(length?.saturating_sub(position))
 }
 
-/// What's left after "+15 min" with `left` to go: 15 minutes more, 12 hours at most.
-pub fn more(left: Duration) -> Duration {
-    (left + MORE).min(MOST)
+/// Keep the chosen end unless a timed pause would give the listener more time.
+fn more(left: Option<Duration>) -> Option<Duration> {
+    let left = left?;
+    (left < MOST).then(|| (left + MORE).min(MOST))
 }
 
 /// How long until a timer with `left` to go next needs the loop: the minutes shown change,
@@ -196,7 +252,10 @@ impl Controller {
             SleepAction::SongEnd => Mode::SongEnd,
             SleepAction::ListEnd => Mode::ListEnd,
             SleepAction::AddQuarter => {
-                Mode::At(now + more(self.sleep_left(now).unwrap_or_default()))
+                let Some(extended) = more(self.sleep_left(now)) else {
+                    return;
+                };
+                Mode::At(now + extended)
             }
             SleepAction::Off => Mode::Off,
         };
@@ -231,14 +290,9 @@ impl Controller {
     pub(super) fn sleep_after_seek(&mut self) {
         if let Mode::Chapter(entry, _) = self.sleep.mode {
             let at = self.player.position();
-            let duration = self.player.queue().current().and_then(|t| t.duration);
-            let end = self
-                .sleep
-                .chapters
-                .iter()
-                .copied()
-                .find(|&t| t > at)
-                .filter(|&t| duration.is_none_or(|length| t < length));
+            // A whole-minute listing can end before the final cue. Keep
+            // the cue and check it against the live length in sleep_left.
+            let end = self.sleep.chapters.iter().copied().find(|&t| t > at);
             self.sleep.mode = Mode::Chapter(entry, end);
         }
     }
@@ -307,7 +361,7 @@ impl Controller {
                 self.sleep_done();
                 return;
             }
-            Mode::Chapter(_, Some(_)) if left.is_zero() => {
+            Mode::Chapter(_, Some(end)) if self.player.position() >= end => {
                 if playing {
                     self.pause_here(Input::Toggle);
                 }
@@ -315,8 +369,7 @@ impl Controller {
                 return;
             }
             Mode::SongEnd | Mode::ListEnd | Mode::Chapter(..) => {
-                let arm =
-                    self.sleep.mode != Mode::ListEnd || self.sleep.list.left(&self.player).0 == 0;
+                let arm = self.sleep.mode != Mode::ListEnd || self.list_left().0 == 0;
                 if arm != self.sleep.armed {
                     self.sleep.armed = arm;
                     self.feed(Input::PauseAtEnd(arm));
@@ -349,7 +402,7 @@ impl Controller {
                 self.audio.set_volume(self.engine_volume() * level);
             }
         }
-        self.push_sleep(known.unwrap_or_default());
+        self.push_sleep(known);
     }
 
     /// Stops the timer: the window's pill goes, and so does a pause at the song's end not
@@ -359,7 +412,7 @@ impl Controller {
         if self.sleep.quiet && self.player.wants_play() {
             self.sleep_volume_back();
         }
-        self.push_sleep(Duration::ZERO);
+        self.push_sleep(None);
     }
 
     /// Before a new choice: no fade (the volume back), no pause at the song's end.
@@ -389,28 +442,36 @@ impl Controller {
         Duration::from_secs(u64::from(self.settings.sleep_fade))
     }
 
-    /// The time left in listening time (at the speed), or `None` while off, or for a song or
-    /// a list while the current song's length isn't known yet (a song's end still pauses
-    /// it, without a fade). For a list, from the later songs' lengths known (one without
-    /// counts as 0).
+    fn list_left(&mut self) -> (usize, Duration) {
+        let usual = (!self.together.at_room_pace()).then_some(self.settings.playback_speed);
+        self.sleep.list.left(&self.player, usual)
+    }
+
+    /// Time left at the listening speed. A missing length keeps the chosen
+    /// end but gives no estimate for a fade or an extension.
     fn sleep_left(&mut self, now: Instant) -> Option<Duration> {
-        let song = || {
-            let length = self.player.queue().current().and_then(|t| t.duration);
-            song_left(length, self.player.position())
-        };
+        let length = self.player.queue().current().and_then(|t| t.duration);
+        let song = || song_left(length, self.player.position());
         let song_time = match self.sleep.mode {
             Mode::Off => return None,
             Mode::At(end) => return Some(end.saturating_duration_since(now)),
-            Mode::Chapter(_, Some(end)) => end.saturating_sub(self.player.position()),
-            Mode::Chapter(_, None) | Mode::SongEnd => song()?,
-            Mode::ListEnd => song()? + self.sleep.list.left(&self.player).1,
+            Mode::Chapter(_, Some(end)) if length.is_none_or(|d| end < d) => {
+                end.saturating_sub(self.player.position())
+            }
+            Mode::Chapter(..) | Mode::SongEnd | Mode::ListEnd => song()?,
         };
-        let speed = self.effective_speed().max(0.25);
-        Some(song_time.div_f32(speed))
+        let mut left = song_time.div_f32(self.effective_speed().max(0.25));
+        if self.sleep.mode == Mode::ListEnd {
+            left += self.list_left().1;
+            if self.sleep.list.incomplete {
+                return None;
+            }
+        }
+        Some(left)
     }
 
-    /// Sends the window the timer's state when its kind, minutes or fade changed.
-    fn push_sleep(&mut self, left: Duration) {
+    /// Sends the window any visible change to the timer.
+    fn push_sleep(&mut self, left: Option<Duration>) {
         let news = self.sleep.news(left);
         self.tell_window(news);
     }
@@ -430,12 +491,11 @@ impl SleepTimer {
             return ControlFlow::Continue(());
         }
         // Turned off (Turn off, the tray, the setting): the window's pill goes.
-        ControlFlow::Break(self.news(Duration::ZERO))
+        ControlFlow::Break(self.news(None))
     }
 
-    /// What to tell the window with `left` to go: the timer's state when its kind, minutes or
-    /// fade changed since the last time, else nothing.
-    fn news(&mut self, left: Duration) -> Option<UiEvent> {
+    /// Only changes to the countdown or its controls need a new event.
+    fn news(&mut self, left: Option<Duration>) -> Option<UiEvent> {
         let state = match self.mode {
             Mode::Off => None,
             Mode::At(_) => Some(SleepKind::Time),
@@ -445,11 +505,11 @@ impl SleepTimer {
         }
         .map(|kind| SleepState {
             kind,
-            minutes: minutes_left(left),
+            minutes: minutes_left(left.unwrap_or_default()),
             fading: self.fading,
             left,
         });
-        let key = state.map(|s| (s.kind, s.minutes, s.fading));
+        let key = state.map(|s| (s.kind, s.minutes, s.fading, s.can_extend()));
         (key != self.shown).then(|| {
             self.shown = key;
             UiEvent::Sleep(state)
@@ -481,7 +541,8 @@ mod tests {
         use crate::controller::tests::track;
 
         let mut time = ListTime::default();
-        let mut left = |queue: &Queue| time.count(queue, 0, |_| false);
+        let mut left =
+            |queue: &Queue| time.count(queue, 0, None, |t| Some(t.duration.unwrap_or_default()));
         let mut queue = Queue::new();
         let mut unknown = track("b");
         unknown.duration = None;
@@ -500,6 +561,10 @@ mod tests {
         assert_eq!(left(&queue), (0, Duration::ZERO));
         queue.play_next_upcoming(&[0]);
         assert_eq!(left(&queue), (1, secs(200)));
+        assert_eq!(
+            time.count(&queue, 0, None, |_| panic!("counted an unchanged list")),
+            (1, secs(200))
+        );
     }
 
     /// The list's last song that will play is its end, whatever it's followed by and also
@@ -532,6 +597,205 @@ mod tests {
         c.sleep_check();
         assert!(c.player.pauses_at_end());
         assert_eq!(c.sleep_left(Instant::now()), Some(secs(200)));
+
+        // The listed length can pass before the audio ends.
+        c.settings.sleep_fade = 0;
+        let now = std::time::SystemTime::now();
+        c.player.handle(Input::Resolved {
+            id: track("a").id,
+            result: Ok(featherplay_core::player::StreamInfo {
+                expires_at: now + secs(3600),
+                duration: Some(secs(200)),
+            }),
+        });
+        c.player.handle(Input::AudioStarted);
+        c.player.handle(Input::Tick {
+            position: secs(200),
+            now,
+            music_end: None,
+        });
+        c.sleep_check();
+        assert_eq!(c.sleep.shown, Some((SleepKind::ListEnd, 1, false, true)));
+    }
+
+    #[cfg(feature = "test-support")]
+    #[tokio::test]
+    async fn a_chapter_timer_armed_before_resolve_keeps_the_last_minute_cue() {
+        use crate::controller::tests::{offline, track};
+        use featherplay_core::player::StreamInfo;
+        use std::time::SystemTime;
+
+        let home = crate::test_home("chapter-rounded");
+        let mut c = offline(featherplay_store::Paths::from_home(&home)).await;
+        let mut t = track("episode");
+        t.video_type = VideoType::Episode;
+        t.duration = Some(secs(600));
+        c.player.handle(Input::PlayTracks {
+            tracks: vec![t.clone()],
+            start: 0,
+            radio: false,
+        });
+        let entry = c.player.queue().current_id().unwrap();
+        c.sleep_chapter(entry, Arc::from([secs(0), secs(620)]));
+        let now = SystemTime::now();
+        c.player.handle(Input::Resolved {
+            id: t.id,
+            result: Ok(StreamInfo {
+                expires_at: now + secs(3600),
+                duration: Some(secs(650)),
+            }),
+        });
+        c.sleep_check();
+        assert_eq!(c.sleep_left(Instant::now()), Some(secs(620)));
+        c.player.handle(Input::AudioStarted);
+        c.player.handle(Input::Tick {
+            position: secs(621),
+            now,
+            music_end: None,
+        });
+        c.sleep_check();
+        assert!(!c.player.wants_play());
+        assert_eq!(c.sleep.mode, Mode::Off);
+    }
+
+    #[cfg(feature = "test-support")]
+    #[tokio::test]
+    async fn a_saved_start_in_the_last_minute_counts_once_in_the_list() {
+        use crate::controller::tests::{offline, track};
+
+        let home = crate::test_home("sleep-same-episode");
+        let mut c = offline(featherplay_store::Paths::from_home(&home)).await;
+        let mut episode = track("twice");
+        episode.video_type = VideoType::Episode;
+        c.player.restore_episode_marks(
+            serde_json::from_value(serde_json::json!([{
+                "owner": "signed-out", "id": "twice", "position_ms": 620000
+            }]))
+            .unwrap(),
+        );
+        episode.duration = Some(secs(600));
+        c.player.handle(Input::PlayTracks {
+            tracks: vec![track("song"), episode.clone(), episode.clone()],
+            start: 0,
+            radio: false,
+        });
+        c.sync_episode_owner();
+        assert_eq!(c.list_left(), (2, secs(1200)));
+        episode.duration = Some(secs(650));
+        c.player.supply_episode_cards(&[episode]);
+        assert_eq!(c.list_left(), (2, secs(30 + 650)));
+        c.player.handle(Input::Next);
+        assert_eq!(c.list_left(), (1, secs(650)));
+    }
+
+    #[cfg(feature = "test-support")]
+    #[tokio::test]
+    async fn adding_time_cannot_shorten_a_long_show_or_replace_its_end() {
+        use crate::controller::tests::{offline, track};
+
+        let home = crate::test_home("sleep-long-list");
+        let mut c = offline(featherplay_store::Paths::from_home(&home)).await;
+        let episode = |id| Track {
+            video_type: VideoType::Episode,
+            duration: Some(secs(7 * 3600)),
+            ..track(id)
+        };
+        c.player.handle(Input::PlayTracks {
+            tracks: vec![track("song"), episode("first"), episode("second")],
+            start: 0,
+            radio: false,
+        });
+        c.sleep_action(SleepAction::ListEnd);
+        assert_eq!(c.sleep_left(Instant::now()), Some(secs(50_600)));
+        c.sleep_action(SleepAction::AddQuarter);
+        assert_eq!(c.sleep.mode, Mode::ListEnd);
+        assert_eq!(c.sleep_left(Instant::now()), Some(secs(50_600)));
+
+        // A missing length is not a zero-minute episode.
+        let mut later = episode("later");
+        later.duration = None;
+        c.player.handle(Input::PlayTracks {
+            tracks: vec![track("song"), later],
+            start: 0,
+            radio: false,
+        });
+        c.sleep_action(SleepAction::ListEnd);
+        c.sleep_action(SleepAction::AddQuarter);
+        assert_eq!(c.sleep.mode, Mode::ListEnd);
+        assert_eq!(c.sleep_left(Instant::now()), None);
+        assert!(!c.player.pauses_at_end());
+        c.player.handle(Input::SetRefused(track("later").id, true));
+        assert_eq!(c.sleep_left(Instant::now()), Some(secs(200)));
+
+        // A stale press arriving after Turn off must not start a new timer.
+        c.sleep_action(SleepAction::Off);
+        c.sleep_action(SleepAction::AddQuarter);
+        assert_eq!(c.sleep.mode, Mode::Off);
+    }
+
+    #[cfg(feature = "test-support")]
+    #[tokio::test]
+    async fn list_time_and_add_quarter_follow_the_speed_of_each_show_and_song() {
+        use crate::controller::tests::{offline, track};
+        use featherplay_core::model::{EpisodeRef, PlaylistId, ShowRef};
+
+        let home = crate::test_home("sleep-show-speed");
+        let mut c = offline(featherplay_store::Paths::from_home(&home)).await;
+        c.player.restore_episode_marks(
+            serde_json::from_str(r#"[{"owner":"signed-out","id":"later","position_ms":30000}]"#)
+                .unwrap(),
+        );
+        let mut episode = track("episode");
+        let id = PlaylistId("MPSPPLshow".into());
+        episode.video_type = VideoType::Episode;
+        episode.duration = Some(secs(120));
+        episode.episode = Some(Arc::new(EpisodeRef {
+            show: Some(Arc::new(ShowRef {
+                id: id.clone(),
+                title: "Show".into(),
+                thumbnail: None,
+            })),
+            date: None,
+        }));
+        let mut music = track("song");
+        music.duration = Some(secs(3600));
+        c.player.handle(Input::PlayTracks {
+            tracks: vec![episode.clone(), music],
+            start: 0,
+            radio: false,
+        });
+        c.sync_episode_owner();
+        assert!(c.player.set_show_speed(&id, Some(200)));
+        c.sync_show_speed();
+        c.sleep_action(SleepAction::ListEnd);
+        assert_eq!(c.sleep_left(Instant::now()), Some(secs(3660)));
+        let before = Instant::now();
+        c.sleep_action(SleepAction::AddQuarter);
+        let Mode::At(end) = c.sleep.mode else {
+            panic!("expected a wall timer")
+        };
+        assert!((before + secs(4560)..=Instant::now() + secs(4560)).contains(&end));
+
+        episode.id = track("later").id;
+        let later = episode.id.clone();
+        c.player.handle(Input::Enqueue(vec![episode]));
+        c.sleep_action(SleepAction::ListEnd);
+        assert_eq!(c.sleep_left(Instant::now()), Some(secs(3705)));
+        let edit = c.player.mark_episode(later, true).unwrap();
+        assert_eq!(c.sleep_left(Instant::now()), Some(secs(3720)));
+        assert!(c.player.undo_episode(edit));
+        assert_eq!(c.sleep_left(Instant::now()), Some(secs(3705)));
+        assert!(c.player.set_show_speed(&id, Some(50)));
+        c.sync_show_speed();
+        assert_eq!(c.sleep_left(Instant::now()), Some(secs(4020)));
+        c.player.handle(Input::Next);
+        c.sync_show_speed();
+        assert_eq!(c.sleep_left(Instant::now()), Some(secs(3780)));
+        c.settings.playback_speed = 150;
+        c.sync_show_speed();
+        assert_eq!(c.sleep_left(Instant::now()), Some(secs(2580)));
+        c.player.set_episode_owner(Some("2"));
+        assert_eq!(c.sleep_left(Instant::now()), Some(secs(2480)));
     }
 
     #[cfg(feature = "test-support")]
@@ -661,8 +925,24 @@ mod tests {
 
     #[test]
     fn more_time_stops_at_twelve_hours() {
-        assert_eq!(more(secs(10 * 60)), secs(25 * 60));
-        assert_eq!(more(secs(12 * 3600 - 60)), secs(12 * 3600));
+        assert_eq!(more(Some(secs(10 * 60))), Some(secs(25 * 60)));
+        assert_eq!(more(Some(secs(12 * 3600 - 60))), Some(secs(12 * 3600)));
+        for left in [None, Some(MOST), Some(secs(50_600)), Some(Duration::MAX)] {
+            assert_eq!(more(left), None);
+        }
+
+        let mut timer = SleepTimer {
+            mode: Mode::ListEnd,
+            ..Default::default()
+        };
+        for (left, enabled) in [(MOST, false), (MOST - secs(1), true)] {
+            let Some(UiEvent::Sleep(Some(state))) = timer.news(Some(left)) else {
+                panic!("the button didn't update with {left:?} left");
+            };
+            assert_eq!(state.minutes, 720);
+            assert_eq!(state.can_extend(), enabled);
+        }
+        assert!(timer.news(Some(MOST - secs(2))).is_none());
     }
 
     #[test]
@@ -684,7 +964,7 @@ mod tests {
             ..SleepTimer::default()
         };
         assert!(matches!(
-            timer.news(secs(15 * 60)),
+            timer.news(Some(secs(15 * 60))),
             Some(UiEvent::Sleep(Some(_)))
         ));
         assert!(timer.off_tick().is_continue(), "running, the tick goes on");

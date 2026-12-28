@@ -638,7 +638,7 @@ fn the_sleep_timer_is_set_from_more_and_then_from_its_word() {
         kind: SleepKind::Time,
         minutes: 24,
         fading: false,
-        left: Duration::from_secs(23 * 60 + 10),
+        left: Some(Duration::from_secs(23 * 60 + 10)),
     };
     report(&mut rt, UiEvent::Sleep(Some(timer)));
     let at = rt.state.controls.sleep_at.clone();
@@ -653,12 +653,40 @@ fn the_sleep_timer_is_set_from_more_and_then_from_its_word() {
     };
     report(&mut rt, UiEvent::Sleep(Some(list)));
     assert!(shows(&rt, "Pauses when this album ends (in 135 min)"));
+    let add_disabled = |rt: &Runtime<State>| rt.find_by_role("button", "+15 min").unwrap().disabled;
+    assert!(!add_disabled(&rt));
+    for secs in [50_600, 43_200] {
+        let long = SleepState {
+            minutes: (secs as u32).div_ceil(60),
+            left: Some(Duration::from_secs(secs)),
+            ..list
+        };
+        report(&mut rt, UiEvent::Sleep(Some(long)));
+        assert!(add_disabled(&rt));
+    }
+    assert!(rt.accessibility_tree().nodes.iter().any(|(_, n)| {
+        n.author_id() == Some("sleep-add")
+            && n.description().unwrap_or_default().contains("12 hours")
+    }));
+    rt.click("sleep-add");
+    assert!(rt.find("bar-popup").is_some());
+    report(
+        &mut rt,
+        UiEvent::Sleep(Some(SleepState {
+            left: None,
+            minutes: 1,
+            ..list
+        })),
+    );
+    assert!(add_disabled(&rt));
+    assert!(shows(&rt, "No time estimate yet"));
     let fading = SleepState {
         fading: true,
         ..timer
     };
     report(&mut rt, UiEvent::Sleep(Some(fading)));
     assert!(shows(&rt, "Fading out"));
+    assert!(!add_disabled(&rt));
     rt.key(Key::Tab.into());
     rt.click("sleep-off");
     assert!(rt.find("bar-popup").is_none());
@@ -1233,7 +1261,7 @@ fn every_state_keeps_the_places_and_more_holds_the_rest() {
                         kind: SleepKind::Time,
                         minutes: 135,
                         fading: false,
-                        left: Duration::from_secs(135 * 60),
+                        left: Some(Duration::from_secs(135 * 60)),
                     };
                     report(&mut rt, UiEvent::Sleep(Some(timer)));
                 }
@@ -1678,7 +1706,7 @@ fn the_words_after_the_artist_make_room_for_each_other() {
         kind: SleepKind::SongEnd,
         minutes: 3,
         fading: false,
-        left: Duration::from_secs(180),
+        left: Some(Duration::from_secs(180)),
     };
     for width in [860., 1100., 1568.] {
         let mut rt = window(width);

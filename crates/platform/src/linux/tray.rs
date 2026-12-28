@@ -186,7 +186,7 @@ impl ksni::Tray for Item {
                 .entries
                 .iter()
                 .map(|e| match e {
-                    Some((c, text)) => item(*c, text, true),
+                    Some((c, text, enabled)) => item(*c, text, *enabled),
                     None => MenuItem::Separator,
                 })
                 .collect();

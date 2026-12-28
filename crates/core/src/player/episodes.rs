@@ -163,6 +163,7 @@ impl Mark {
 #[derive(Default)]
 pub(super) struct Episodes {
     marks: EpisodeMarks,
+    timing: u64,
     dirty: bool,
     publish: bool,
     undo: Option<Undo>,
@@ -337,6 +338,7 @@ impl Player {
                 show_speed: Some(u64::from(value)),
             });
         }
+        self.episodes.timing += 1;
         self.episodes.dirty = true;
         self.episodes.publish = true;
         true
@@ -354,6 +356,7 @@ impl Player {
     /// Install the local file at startup, before the first input.
     pub fn restore_episode_marks(&mut self, marks: EpisodeMarks) {
         self.episodes.marks = marks;
+        self.episodes.timing += 1;
         self.episodes.publish = true;
         self.episodes.undo = None;
     }
@@ -384,6 +387,7 @@ impl Player {
                 self.position = Duration::ZERO;
             }
             self.episodes.automatic = false;
+            self.episodes.timing += 1;
             self.episodes.owner = owner.map(str::to_owned);
             self.episodes.waiting = waiting;
             self.episodes.undo = None;
@@ -426,6 +430,9 @@ impl Player {
                 && m.card.is_none()
                 && let Some(t) = tracks.iter().find(|t| t.id == m.id).and_then(card)
             {
+                if t.duration.is_some() {
+                    e.timing += 1;
+                }
                 m.card = Some(t);
                 e.publish = true;
                 e.dirty = true;
@@ -433,20 +440,24 @@ impl Player {
         }
     }
 
+    /// A list estimate depends on this listener's saved starts and show speeds.
+    pub fn episode_timing_revision(&self) -> u64 {
+        self.episodes.timing
+    }
+
+    pub fn episode_progress(&self) -> EpisodeProgress {
+        let e = &self.episodes;
+        e.owner
+            .as_deref()
+            .map_or_else(EpisodeProgress::default, |owner| {
+                let mut progress = e.marks.progress(owner);
+                progress.tracking.clone_from(&e.current);
+                progress
+            })
+    }
+
     pub fn changed_episode_progress(&mut self) -> Option<EpisodeProgress> {
-        let e = &mut self.episodes;
-        if !std::mem::take(&mut e.publish) {
-            return None;
-        }
-        Some(
-            e.owner
-                .as_deref()
-                .map_or_else(EpisodeProgress::default, |owner| {
-                    let mut progress = e.marks.progress(owner);
-                    progress.tracking.clone_from(&e.current);
-                    progress
-                }),
-        )
+        std::mem::take(&mut self.episodes.publish).then(|| self.episode_progress())
     }
 
     /// Edit only the bookmark. The running entry relinquishes it until
@@ -594,6 +605,7 @@ impl Episodes {
             }
             marks.push(mark);
         }
+        self.timing += 1;
         self.dirty = true;
     }
 

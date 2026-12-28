@@ -119,8 +119,7 @@ pub(crate) struct Controls {
     /// Off by Mute, rather than turned down to nothing.
     silenced: bool,
     panel: Option<panels::Open>,
-    /// The one that is open or on its way out, and how far it is.
-    last_panel: Option<panels::Open>,
+    last_panel: Option<Box<panels::Closing>>,
     pop: crate::ui::parts::pop::Pop,
     /// The song that could not be played.
     failed: Option<TrackId>,
