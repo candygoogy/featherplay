@@ -28,10 +28,10 @@ pub(crate) struct Fetch {
     pub heads: HeadCache,
 }
 
-/// Starts a voice: its decoder thread opens `src`, then sends `Msg::Ready` and decodes ahead
-/// until the ring is full. The thread holds `fetch.rt` so a cancelled download can still
-/// wind down after the engine is gone. `silences_known`: the app has the track's silences,
-/// so it isn't scanned for them.
+/// The decoder thread opens `src`, sends `Msg::Ready` once the mixer can start, and
+/// decodes ahead until the ring is full. It holds `fetch.rt` so a cancelled download can
+/// still wind down after the engine is gone. With `silences_known` the app already has
+/// the track's silences, so it isn't scanned for them.
 pub(crate) fn spawn(
     id: u64,
     src: StreamSource,
@@ -159,7 +159,10 @@ fn decode(
         return Err("decoder: no ring".into());
     };
     let _ = v.stages.ready.set(Instant::now());
-    let _ = tx.send(Msg::Ready { voice: v.id });
+    #[cfg(not(target_os = "linux"))]
+    let _ = tx.send(Msg::Ready { voice });
+    #[cfg(target_os = "linux")]
+    let mut start = Some(Msg::Ready { voice });
 
     let mut batch: Vec<Sample> = Vec::with_capacity(BATCH);
     // What goes into the ring next (the batch after skip silence), and how much of it has.
@@ -172,6 +175,10 @@ fn decode(
     // The decoder reached the end of the stream (until the next seek).
     let mut at_end = false;
     loop {
+        #[cfg(target_os = "linux")]
+        if let Some(msg) = start.take_if(|_| v.can_start(slots, channels, rate, controls.speed())) {
+            let _ = tx.send(msg);
+        }
         // About to wait with the ring full (or the stream read): time for the tail scan,
         // which never waits on the network. Seeks wait meanwhile (~0.1 s).
         let idle = v.room(slots) < BATCH as u64 || (at_end && sent == out.len());
@@ -236,11 +243,21 @@ fn decode(
                         format!("seek to {:.1} s failed: {e}", to.as_secs_f64())
                     })),
                 };
-            let _ = tx.send(Msg::SeekDone {
-                voice: v.id,
-                seq,
-                error,
-            });
+            // A preload may have sent Ready already. Loading it at a saved position
+            // discards that buffer, so now SeekDone is what lets the mixer start.
+            // A later seek replaces that reply. Errors still go out immediately.
+            #[cfg(target_os = "linux")]
+            if v.ramp_in.load(Ordering::Relaxed)
+                && v.attach.load(Ordering::SeqCst) == 0
+                && !matches!(start, Some(Msg::Ready { .. }))
+            {
+                start = None;
+                if error.is_none() {
+                    start = Some(Msg::SeekDone { voice, seq, error });
+                    continue;
+                }
+            }
+            let _ = tx.send(Msg::SeekDone { voice, seq, error });
             continue;
         }
 

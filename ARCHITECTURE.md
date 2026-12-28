@@ -822,7 +822,9 @@ In order, from the decoded samples to the device:
    position stays in track time. A separate scan (`crates/audio/src/scan.rs`) finds the
    silences of the whole track for the seek bar's marks.
 2. **The ring**, a lock-free buffer between the decoder thread and the audio thread
-   (`voice.rs`).
+   (`voice.rs`). On Linux ALSA can ask for two 50 ms periods back to back as output
+   starts. The decoder buffers 100 ms of playback before the mixer starts, allowing
+   for speed and resampling, or the rest of the track if it's shorter.
 3. **Speed** (`crates/audio/src/stretch.rs`), a time-stretcher that keeps the pitch. At
    1.0x it passes samples through untouched, and a voice holds none until the speed first
    leaves 1.0x: the engine thread makes one then and hands it over, as the audio thread

@@ -99,6 +99,9 @@ It needs no OpenSSL: its TLS is built in. With `ca-certificates` installed, it t
 certificates your system trusts, a company's own included; without it, it still starts and
 uses the Mozilla roots it carries.
 
+At the start of a song, featherplay buffers enough audio for the first 100 ms of
+playback so ALSA can fill both output periods at once.
+
 ## Known limits
 
 - **No tray on stock GNOME**, which shows no tray icons without an extension. Closing the

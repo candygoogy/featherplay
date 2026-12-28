@@ -80,6 +80,34 @@ impl VoiceShared {
         slots.len() - (self.write.load(Ordering::Relaxed) - read)
     }
 
+    /// ALSA can take both of its ~50 ms periods in back-to-back callbacks. Count
+    /// 100 ms at the song's rate, which may differ from the device's. Never wait
+    /// for more than the track or the ring can hold.
+    #[cfg(target_os = "linux")]
+    pub(super) fn can_start(
+        &self,
+        slots: &Slots,
+        channels: ChannelCount,
+        rate: SampleRate,
+        speed: f32,
+    ) -> bool {
+        if self.failed.load(Ordering::Relaxed) {
+            return false;
+        }
+        let room = self.room(slots);
+        // A resampler reads the frame after the one it outputs. At other speeds
+        // the stretcher also needs its next 40 ms sequence and 12 ms search window.
+        let frames = if speed == 1.0 {
+            rate.get().div_ceil(10) + 1
+        } else {
+            crate::stretch::startup_frames(rate.get(), speed)
+        };
+        let wanted = u64::from(frames) * u64::from(channels.get());
+        self.end.load(Ordering::Relaxed) != NO_END
+            || room < super::BATCH as u64
+            || slots.len() - room >= wanted
+    }
+
     /// Appends `samples`; the caller checked `room`.
     pub(super) fn push(&self, slots: &Slots, samples: &[Sample]) {
         let w = self.write.load(Ordering::Relaxed);
@@ -146,6 +174,50 @@ mod tests {
 
     fn ramp(from: usize, n: usize) -> Vec<Sample> {
         (from..from + n).map(|i| i as Sample).collect()
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn alsa_can_fill_its_first_buffer_without_waiting_for_the_decoder() {
+        use crate::resample::Resampled;
+
+        for speed in [1.0, 2.0] {
+            let v = std::sync::Arc::new(VoiceShared::new(1, "test".into()));
+            let channels = ChannelCount::new(2).unwrap();
+            let rate = SampleRate::new(48_000).unwrap();
+            v.set_format(channels, rate);
+            let slots = v.slots.get().unwrap();
+            for _ in 0..6 {
+                if v.can_start(slots, channels, rate, speed) {
+                    break;
+                }
+                v.push(slots, &[0.5; BATCH]);
+            }
+            assert!(v.can_start(slots, channels, rate, speed));
+            let (tx, _rx) = mpsc::channel();
+            let controls = playing();
+            controls.set_speed(speed);
+            let src = v.source(controls, tx).unwrap();
+            // Two 50 ms callbacks at 44.1 kHz, without another push in between.
+            let mut src = Resampled::new(src, rate, SampleRate::new(44_100).unwrap());
+            let mut buffer = vec![0.0; 4410 * 2];
+            for period in buffer.chunks_mut(2205 * 2) {
+                assert!(src.add_to(period));
+            }
+            assert_eq!(
+                buffer.iter().position(|&s| (s - 0.5).abs() > 1e-6),
+                None,
+                "speed {speed}"
+            );
+
+            v.push(slots, &[0.5; BATCH]);
+            v.push(slots, &[0.5; BATCH]);
+            v.publish_seek(0);
+            v.push(slots, &[0.5; 16]);
+            assert!(!v.can_start(slots, channels, rate, speed));
+            v.mark_end(false);
+            assert!(v.can_start(slots, channels, rate, speed));
+        }
     }
 
     #[test]

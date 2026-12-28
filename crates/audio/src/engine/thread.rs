@@ -55,7 +55,7 @@ const KNOWN: usize = 4;
 
 struct Voice {
     shared: Arc<VoiceShared>,
-    /// The decoder has opened the stream and knows the format.
+    /// The decoder has opened the stream and the mixer may start taking audio.
     ready: bool,
     /// Attach to the mixer only after this load seek finished, so no audio from before
     /// `start_at` is heard.
@@ -812,6 +812,8 @@ impl Engine {
         let next = self
             .preloaded
             .as_ref()
+            // A gapless join must wait for the same initial buffer as an ordinary start.
+            .filter(|p| !cfg!(target_os = "linux") || p.ready)
             .filter(|p| self.join.as_deref() == Some(p.shared.url.as_str()))
             .map(|p| p.shared.clone());
         v.shared.set_next(next);

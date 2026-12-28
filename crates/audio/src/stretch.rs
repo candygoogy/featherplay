@@ -21,6 +21,15 @@ pub(crate) const MAX_SPEED: f32 = 2.0;
 const SEQUENCE_SECONDS: f64 = 0.040;
 const OVERLAP_SECONDS: f64 = 0.010;
 const SEEK_SECONDS: f64 = 0.012;
+
+/// Source frames for the first two 50 ms ALSA callbacks, including lookahead
+/// for the final sequence. Only used when stretching is active.
+#[cfg(target_os = "linux")]
+pub(crate) fn startup_frames(rate: u32, speed: f32) -> u32 {
+    let seconds = 0.1 * f64::from(speed) + SEQUENCE_SECONDS + SEEK_SECONDS;
+    (seconds * f64::from(rate)).ceil() as u32
+}
+
 /// The coarse search compares every 4th frame, each the sum of 4.
 const DECIMATION: usize = 4;
 /// The fine search tries this many frames either side of the coarse winner.
