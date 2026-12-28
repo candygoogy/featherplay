@@ -9,7 +9,7 @@ use crate::{DesktopLyrics, MiniCorner, MiniPlace, Paths, WindowPlace, atomic};
 
 /// The settings file layout this build writes. Raise it with each change that needs a
 /// migration, and add that step to `MIGRATIONS`.
-pub const SCHEMA: u32 = 4;
+pub const SCHEMA: u32 = 5;
 
 /// User settings, stored in `config/settings.toml`. Missing keys and values of the wrong
 /// type take their defaults (see `load`); unknown keys are ignored, and dropped on save,
@@ -850,6 +850,17 @@ pub struct DiscordOptions {
     pub links: bool,
     /// A "Play song" button that opens the song (Pear's "Play on …").
     pub play_button: bool,
+    /// Opt in to timed lyrics in the activity, independently of showing lyrics locally.
+    #[serde(deserialize_with = "lenient")]
+    pub live_lyrics: bool,
+    #[serde(deserialize_with = "lenient")]
+    pub romanize_lyrics: bool,
+    /// Empty uses the default. The text may contain personal information.
+    #[serde(deserialize_with = "lenient")]
+    pub lyric_format: String,
+    /// Positive values show lines sooner, in milliseconds of song time.
+    #[serde(deserialize_with = "lenient")]
+    pub lyric_offset_ms: i32,
     /// User-supplied Discord application ID; empty uses featherplay's compiled-in default.
     #[serde(deserialize_with = "lenient")]
     pub custom_app_id: String,
@@ -865,6 +876,9 @@ impl std::fmt::Debug for DiscordOptions {
             .field("status_text", &self.status_text)
             .field("links", &self.links)
             .field("play_button", &self.play_button)
+            .field("live_lyrics", &self.live_lyrics)
+            .field("romanize_lyrics", &self.romanize_lyrics)
+            .field("lyric_offset_ms", &self.lyric_offset_ms)
             .field(
                 "custom_app_id",
                 &if self.custom_app_id.trim().is_empty() {
@@ -878,6 +892,17 @@ impl std::fmt::Debug for DiscordOptions {
 }
 
 impl DiscordOptions {
+    pub const MAX_LYRIC_OFFSET_MS: i32 = 10_000;
+    pub const DEFAULT_LYRIC_FORMAT: &'static str = "🎵 {lyrics}";
+
+    /// The template is a single line. An empty field restores the default.
+    pub fn valid_lyric_format(value: &str) -> bool {
+        value.is_empty()
+            || (value.len() <= 128
+                && value.contains("{lyrics}")
+                && !value.contains(char::is_control))
+    }
+
     /// The longest pause timeout, a day.
     pub const MAX_MINUTES: u32 = 24 * 60;
 
@@ -910,6 +935,10 @@ impl Default for DiscordOptions {
             status_text: DiscordStatusText::default(),
             links: true,
             play_button: true,
+            live_lyrics: false,
+            romanize_lyrics: false,
+            lyric_format: String::new(),
+            lyric_offset_ms: 0,
             custom_app_id: String::new(),
         }
     }
@@ -937,6 +966,8 @@ pub enum DiscordStatusText {
     Artist,
     #[default]
     Title,
+    /// The current line, falling back to the title during gaps.
+    Lyric,
 }
 
 /// Reads a value, or takes the default when it isn't one featherplay knows (a newer
@@ -1072,6 +1103,8 @@ const MIGRATIONS: [fn(&mut toml::Table); SCHEMA as usize] = [
     },
     // 3 -> 4: nothing to rewrite. Schema 4 adds `use_saved_proxy_auth`, and the higher number
     // makes 0.11.1 and earlier keep it when they save over this build's file, as for schema 2.
+    |_| {},
+    // 4 -> 5: preserve the new Discord lyrics options when an older copy saves.
     |_| {},
 ];
 

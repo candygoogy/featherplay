@@ -48,6 +48,7 @@ fn open_all(s: &mut State) {
     p.scrobbling = true;
     p.keep_listening_stats = true;
     p.discord_options.clear_on_pause = true;
+    p.discord_options.live_lyrics = true;
     p.colour_theme = ColourTheme::Nord;
     p.shortcuts = true;
     p.hotkeys = Some(editor::default_keys());
@@ -120,6 +121,8 @@ fn landed(rt: &Runtime<State>, tab: Tab, e: &table::Entry) {
         "Port" => "pref-edit-Port",
         "Minutes" => "pref-edit-Minutes",
         "Custom app ID" => "pref-edit-DiscordId",
+        "Lyric format" => "pref-edit-LyricFormat",
+        "Lyrics offset" => "pref-edit-LyricOffset",
         "Proxy" => "pref-edit-Proxy",
         _ => own.as_str(),
     };
@@ -158,6 +161,8 @@ fn a_setting_that_waits_for_another_one_says_so_and_leads_there() {
                 let typed = match e.name {
                     "Port" => id == "pref-edit-Port",
                     "Custom app ID" => id == "pref-edit-DiscordId",
+                    "Lyric format" => id == "pref-edit-LyricFormat",
+                    "Lyrics offset" => id == "pref-edit-LyricOffset",
                     "Access token" => id == "pref-token-copy",
                     _ => false,
                 };

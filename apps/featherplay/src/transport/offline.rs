@@ -91,6 +91,7 @@ fn local(action: &Action) -> bool {
                 | Change::SleepFade(_)
         ),
         Action::Account(_)
+        | Action::DiscordLyric(_)
         | Action::Speakers(_)
         | Action::PastListens(_)
         | Action::Together(_)
@@ -199,6 +200,7 @@ fn offline_actions_cannot_touch_shared_credentials_or_enable_services() {
     }
     assert!(local(&Action::Toggle));
     assert!(local(&Action::Quit));
+    assert!(!local(&Action::DiscordLyric(None)));
 }
 
 #[test]

@@ -22,6 +22,8 @@ pub(super) enum Field {
     Colour,
     Port,
     DiscordId,
+    LyricFormat,
+    LyricOffset,
     Minutes,
     Proxy,
     Token,
@@ -31,7 +33,7 @@ pub(super) enum Field {
     ProxyPassword,
 }
 
-pub(super) const FIELDS: usize = 10;
+pub(super) const FIELDS: usize = 12;
 
 /// What the fields under a row are typed for. They close once it is another
 /// one, and nothing in them is ever sent to that.
@@ -117,10 +119,12 @@ fn port(text: &str) -> Result<u16, &'static str> {
 impl Field {
     /// Those that stand in a row. The others are secrets under one, and go
     /// when that closes.
-    const ROWS: [Self; 5] = [
+    const ROWS: [Self; 7] = [
         Self::Colour,
         Self::Port,
         Self::DiscordId,
+        Self::LyricFormat,
+        Self::LyricOffset,
         Self::Minutes,
         Self::Proxy,
     ];
@@ -135,6 +139,8 @@ impl Field {
             Self::Colour => "Accent",
             Self::Port => "Port",
             Self::DiscordId => "Custom app ID",
+            Self::LyricFormat => "Lyric format",
+            Self::LyricOffset => "Lyrics offset",
             Self::Minutes => "Minutes",
             Self::Proxy => "Proxy",
             Self::Token => Open::Token.of(),
@@ -149,6 +155,8 @@ impl Field {
             Self::Colour => p.custom_accent.to_string(),
             Self::Port => p.local_api_port.to_string(),
             Self::DiscordId => p.discord_options.custom_app_id.clone(),
+            Self::LyricFormat => p.discord_options.lyric_format.clone(),
+            Self::LyricOffset => p.discord_options.lyric_offset_ms.to_string(),
             Self::Minutes => p.discord_options.clear_after_minutes.to_string(),
             Self::Proxy => featherplay_proxy::split_credentials(&p.proxy)
                 .ok()
@@ -162,7 +170,12 @@ impl Field {
     fn secure(self) -> bool {
         !matches!(
             self,
-            Self::Colour | Self::Port | Self::Minutes | Self::Proxy
+            Self::Colour
+                | Self::Port
+                | Self::Minutes
+                | Self::Proxy
+                | Self::LyricFormat
+                | Self::LyricOffset
         )
     }
 
@@ -182,6 +195,30 @@ impl Field {
                     .ok_or("Type a colour as # and 6 letters or digits, like #4390EE.")?,
             ),
             Self::Port => Change::LocalApiPort(port(v)?),
+            Self::LyricFormat => {
+                if !DiscordOptions::valid_lyric_format(v) {
+                    return Err(
+                        /* tr */
+                        "Include {lyrics} on one line of up to 128 bytes, or leave it blank.",
+                    );
+                }
+                Change::DiscordOptions(DiscordOptions {
+                    lyric_format: v.into(),
+                    ..p.discord_options.clone()
+                })
+            }
+            Self::LyricOffset => {
+                let max = DiscordOptions::MAX_LYRIC_OFFSET_MS;
+                let offset = v
+                    .parse::<i32>()
+                    .ok()
+                    .filter(|n| (-max..=max).contains(n))
+                    .ok_or(/* tr */ "Enter milliseconds from -10000 to 10000.")?;
+                Change::DiscordOptions(DiscordOptions {
+                    lyric_offset_ms: offset,
+                    ..p.discord_options.clone()
+                })
+            }
             Self::DiscordId | Self::Minutes => {
                 let mut o = p.discord_options.clone();
                 if self == Self::DiscordId {

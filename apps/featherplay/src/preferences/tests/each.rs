@@ -56,6 +56,8 @@ const SWITCHES: &[(&str, Edit)] = turns! {
     "Reconnect automatically" => discord_options.auto_reconnect;
     "Links" => discord_options.links;
     "Play song button" => discord_options.play_button;
+    "Live lyrics" => discord_options.live_lyrics;
+    "Romanize lyrics" => discord_options.romanize_lyrics;
     "Clear after a pause" => discord_options.clear_on_pause;
     "Frosted glass" => frosted_glass;
     "Show library as a list" => library_list_view;
@@ -168,6 +170,8 @@ const OTHERS: &[&str] = &[
     "Clear listening stats",
     "Clear activity",
     "Custom app ID",
+    "Lyric format",
+    "Lyrics offset",
     "Forget suggestions",
     LOGIN,
     "Show in the app menu",

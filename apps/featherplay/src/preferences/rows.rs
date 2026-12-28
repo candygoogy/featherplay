@@ -51,6 +51,10 @@ pub(super) fn row(f: &Form<'_>, e: &Entry) -> Row {
         "Desktop lyrics" if !floats(f.s) => services::strip,
         "Quick search from anywhere" if !hears_keys(f.s) => services::command,
         "Reconnect automatically"
+        | "Live lyrics"
+        | "Romanize lyrics"
+        | "Lyric format"
+        | "Lyrics offset"
         | "Play song button"
         | "Links"
         | "Time"
@@ -256,7 +260,11 @@ fn plain(f: &Form<'_>, e: &Entry) -> Row {
         "Stats" => go(f, e, /* tr */ "Open", Page::Stats),
 
         "Custom app ID" => {
-            let empty = f.tr("Default (featherplay)");
+            let empty = if services::has_discord(s) {
+                f.tr("Default (featherplay)")
+            } else {
+                f.tr("Application ID")
+            };
             f.typed(e, Field::DiscordId, 230., &empty)
         }
 

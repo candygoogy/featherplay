@@ -7334,9 +7334,81 @@ msgstr "Adicionar token…"
 msgid "The listens couldn't be brought in. Try again later."
 msgstr "Não foi possível importar as escutas. Tente novamente mais tarde."
 
-#: src/preferences/services.rs:461
-msgid "This build has no Discord app ID."
-msgstr "Esta compilação não possui um ID de app do Discord."
+#: src/preferences/editor.rs:142 src/preferences/rows.rs:56 src/preferences/services.rs:507 src/preferences/table.rs:573 src/preferences/tests.rs:124 src/preferences/tests.rs:164 src/preferences/tests/each.rs:173 src/preferences/tests/edits.rs:407
+msgid "Lyric format"
+msgstr "Formato da letra"
+
+#: src/preferences/editor.rs:143 src/preferences/rows.rs:57 src/preferences/services.rs:515 src/preferences/table.rs:577 src/preferences/tests.rs:125 src/preferences/tests.rs:165 src/preferences/tests/each.rs:174
+msgid "Lyrics offset"
+msgstr "Ajuste de tempo da letra"
+
+#: src/preferences/editor.rs:201
+msgid "Include {lyrics} on one line of up to 128 bytes, or leave it blank."
+msgstr "Inclua {lyrics} em uma única linha de até 128 bytes ou deixe o campo em branco."
+
+#: src/preferences/editor.rs:216
+msgid "Enter milliseconds from -10000 to 10000."
+msgstr "Digite um valor de -10000 a 10000 milissegundos."
+
+#: src/preferences/rows.rs:54 src/preferences/services.rs:497 src/preferences/table.rs:564 src/preferences/table.rs:572 src/preferences/table.rs:576 src/preferences/table.rs:580 src/preferences/table.rs:1101 src/preferences/tests/each.rs:59
+msgid "Live lyrics"
+msgstr "Letra ao vivo"
+
+#: src/preferences/rows.rs:55 src/preferences/services.rs:502 src/preferences/table.rs:568 src/preferences/tests/each.rs:60
+msgid "Romanize lyrics"
+msgstr "Romanizar letra"
+
+#: src/preferences/rows.rs:266
+msgid "Application ID"
+msgstr "ID do aplicativo"
+
+#: src/preferences/services.rs:463
+msgid "Developer Portal"
+msgstr "Portal do Desenvolvedor"
+
+#: src/preferences/services.rs:468
+msgid "Enter your Discord application ID under Custom app ID to connect."
+msgstr "Para conectar, informe o ID do seu aplicativo do Discord em ID de app personalizado."
+
+#: src/preferences/services.rs:553
+msgid "Listening to the current lyric"
+msgstr "Ouvindo o verso atual"
+
+#: src/preferences/services/card.rs:131
+msgid "A little light along the way"
+msgstr "Um pouco de luz pelo caminho"
+
+#: src/preferences/services/card.rs:256
+msgid "Turn on Show lyrics in Lyrics to share synced lines."
+msgstr "Ative Mostrar letra em Letras para compartilhar versos sincronizados."
+
+#: src/preferences/services/card.rs:258
+msgid "The preview uses a sample lyric."
+msgstr "A prévia usa um verso de exemplo."
+
+#: src/preferences/table.rs:565
+msgid "Show the current line on the song card. Fast lines may be skipped."
+msgstr "Mostra o verso atual no cartão da música. Versos rápidos podem ser pulados."
+
+#: src/preferences/table.rs:566
+msgid "Needs Show lyrics. When Discord status is on, lyrics can load in the background and the current line goes to Discord. During gaps the usual song details return."
+msgstr "Requer Mostrar letra. Com o status no Discord ativo, a letra pode ser carregada em segundo plano e o verso atual é enviado ao Discord. Nos intervalos, voltam os dados da música."
+
+#: src/preferences/table.rs:569
+msgid "Use Latin letters when available."
+msgstr "Usa o alfabeto latino quando disponível."
+
+#: src/preferences/table.rs:570
+msgid "Uses readings in the lyrics file first. Other lines may go to Google Translate, including in the background."
+msgstr "Dá preferência à pronúncia no arquivo da letra. Outros versos podem ser enviados ao Google Tradutor, mesmo em segundo plano."
+
+#: src/preferences/table.rs:574
+msgid "Use {lyrics}, {title} and {artist}. Leave blank for the default."
+msgstr "Use {lyrics}, {title} e {artist}. Deixe em branco para usar o padrão."
+
+#: src/preferences/table.rs:578
+msgid "Milliseconds. Positive shows lines earlier, negative later."
+msgstr "Em milissegundos. Valores positivos adiantam os versos e negativos os atrasam."
 
 #: src/preferences/services.rs:464
 msgid "Connecting to Discord…"

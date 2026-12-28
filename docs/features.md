@@ -586,6 +586,16 @@ All off until you turn them on, except Match song volumes.
 - Turn on **Discord status** under Settings > Discord to share what you're playing.
   **Custom app ID** lets you show your own application's name. **Clear after a pause**
   removes the song from your status after a minute by default.
+- Under **Settings > Discord**, try **Live lyrics** with sharing off to see a sample.
+  Enable **Show lyrics** in Lyrics and **Discord status** in Discord to share the current
+  synced line on the song card. To see it in the member list too, choose **Status text >
+  Listening to the current lyric**. Fast lines can be skipped. Pauses, gaps and songs
+  without synced lyrics use the ordinary card. Tracks supplied by a room host keep the
+  ordinary card too. **Romanize lyrics** uses Latin letters when available, independently
+  of your local lyrics display. **Lyric format** accepts `{lyrics}` with optional `{artist}` and
+  `{title}` plus your own text or emoji. Clear it to restore the default. **Lyrics offset**
+  applies only to Discord. Enter 500 to show lines half a second earlier or -500 for later.
+  See [what gets shared](privacy.md) for background lookup and romanization.
 - A [local API](local-api.md) for Stream Deck plugins, stream overlays and scripts, and
   [Amuse](local-api.md#amuse) support for the Amuse widget are both off until you turn them
   on in Settings > Network.

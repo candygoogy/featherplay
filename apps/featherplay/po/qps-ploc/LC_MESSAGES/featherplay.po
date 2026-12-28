@@ -6378,9 +6378,81 @@ msgstr "[Add token…]"
 msgid "The listens couldn't be brought in. Try again later."
 msgstr "[The listens couldn't be brought in. Try again later.]"
 
-#: src/preferences/services.rs:461
-msgid "This build has no Discord app ID."
-msgstr "[This build has no Discord app ID.]"
+#: src/preferences/editor.rs:142 src/preferences/rows.rs:56 src/preferences/services.rs:507 src/preferences/table.rs:573 src/preferences/tests.rs:124 src/preferences/tests.rs:164 src/preferences/tests/each.rs:173 src/preferences/tests/edits.rs:407
+msgid "Lyric format"
+msgstr "[Lyric format]"
+
+#: src/preferences/editor.rs:143 src/preferences/rows.rs:57 src/preferences/services.rs:515 src/preferences/table.rs:577 src/preferences/tests.rs:125 src/preferences/tests.rs:165 src/preferences/tests/each.rs:174
+msgid "Lyrics offset"
+msgstr "[Lyrics offset]"
+
+#: src/preferences/editor.rs:201
+msgid "Include {lyrics} on one line of up to 128 bytes, or leave it blank."
+msgstr "[Include {lyrics} on one line of up to 128 bytes, or leave it blank.]"
+
+#: src/preferences/editor.rs:216
+msgid "Enter milliseconds from -10000 to 10000."
+msgstr "[Enter milliseconds from -10000 to 10000.]"
+
+#: src/preferences/rows.rs:54 src/preferences/services.rs:497 src/preferences/table.rs:564 src/preferences/table.rs:572 src/preferences/table.rs:576 src/preferences/table.rs:580 src/preferences/table.rs:1101 src/preferences/tests/each.rs:59
+msgid "Live lyrics"
+msgstr "[Live lyrics]"
+
+#: src/preferences/rows.rs:55 src/preferences/services.rs:502 src/preferences/table.rs:568 src/preferences/tests/each.rs:60
+msgid "Romanize lyrics"
+msgstr "[Romanize lyrics]"
+
+#: src/preferences/rows.rs:266
+msgid "Application ID"
+msgstr "[Application ID]"
+
+#: src/preferences/services.rs:463
+msgid "Developer Portal"
+msgstr "[Developer Portal]"
+
+#: src/preferences/services.rs:468
+msgid "Enter your Discord application ID under Custom app ID to connect."
+msgstr "[Enter your Discord application ID under Custom app ID to connect.]"
+
+#: src/preferences/services.rs:553
+msgid "Listening to the current lyric"
+msgstr "[Listening to the current lyric]"
+
+#: src/preferences/services/card.rs:131
+msgid "A little light along the way"
+msgstr "[A little light along the way]"
+
+#: src/preferences/services/card.rs:256
+msgid "Turn on Show lyrics in Lyrics to share synced lines."
+msgstr "[Turn on Show lyrics in Lyrics to share synced lines.]"
+
+#: src/preferences/services/card.rs:258
+msgid "The preview uses a sample lyric."
+msgstr "[The preview uses a sample lyric.]"
+
+#: src/preferences/table.rs:565
+msgid "Show the current line on the song card. Fast lines may be skipped."
+msgstr "[Show the current line on the song card. Fast lines may be skipped.]"
+
+#: src/preferences/table.rs:566
+msgid "Needs Show lyrics. When Discord status is on, lyrics can load in the background and the current line goes to Discord. During gaps the usual song details return."
+msgstr "[Needs Show lyrics. When Discord status is on, lyrics can load in the background and the current line goes to Discord. During gaps the usual song details return.]"
+
+#: src/preferences/table.rs:569
+msgid "Use Latin letters when available."
+msgstr "[Use Latin letters when available.]"
+
+#: src/preferences/table.rs:570
+msgid "Uses readings in the lyrics file first. Other lines may go to Google Translate, including in the background."
+msgstr "[Uses readings in the lyrics file first. Other lines may go to Google Translate, including in the background.]"
+
+#: src/preferences/table.rs:574
+msgid "Use {lyrics}, {title} and {artist}. Leave blank for the default."
+msgstr "[Use {lyrics}, {title} and {artist}. Leave blank for the default.]"
+
+#: src/preferences/table.rs:578
+msgid "Milliseconds. Positive shows lines earlier, negative later."
+msgstr "[Milliseconds. Positive shows lines earlier, negative later.]"
 
 #: src/preferences/services.rs:464
 msgid "Connecting to Discord…"

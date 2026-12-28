@@ -467,3 +467,75 @@ proptest! {
         }
     }
 }
+
+#[test]
+fn discord_live_lyrics_keep_the_song_time_art_and_button_and_never_expand_the_line() {
+    let np = playing();
+    let mut o = DiscordOptions {
+        live_lyrics: true,
+        status_text: DiscordStatusText::Lyric,
+        lyric_format: "♫ {lyrics} • {artist}".into(),
+        ..Default::default()
+    };
+    let base = card(&np, read_at(), &o);
+    assert_eq!(base.status_text, DiscordStatusText::Title);
+    let mut lyric = discord::Lyric {
+        track_id: "vid123".into(),
+        text: "  A {title}\nremains  ".into(),
+    };
+    let mut c = base.clone();
+    discord::add_lyric(&mut c, &np, &o, &lyric);
+    assert_eq!(c.details, "Windowlicker — Aphex Twin");
+    assert_eq!(c.state.as_deref(), Some("♫ A {title} remains • Aphex Twin"));
+    assert_eq!(c.state_url, None);
+    assert_eq!(c.details_url, base.details_url);
+    assert_eq!((c.start, c.end), (base.start, base.end));
+    assert_eq!(c.image, base.image);
+    assert_eq!(c.button, base.button);
+    let json = serde_json::to_value(discord::activity(&c)).unwrap();
+    assert_eq!(json["status_display_type"], 1);
+    assert_eq!(json["type"], 2);
+    assert!(!format!("{lyric:?}").contains("remains"));
+    assert!(!format!("{o:?}").contains("{lyrics}"));
+
+    o.status_text = DiscordStatusText::Artist;
+    let mut artist = card(&np, read_at(), &o);
+    discord::add_lyric(&mut artist, &np, &o, &lyric);
+    assert_eq!(artist.state, base.state);
+    assert_eq!(artist.state_url, base.state_url);
+    assert!(artist.details.contains("remains"));
+
+    o.status_text = DiscordStatusText::Title;
+    o.lyric_format = "invalid".into();
+    lyric.text = "雪".repeat(200);
+    let mut long = base.clone();
+    discord::add_lyric(&mut long, &np, &o, &lyric);
+    let text = long.state.unwrap();
+    assert!(text.starts_with("🎵 雪") && text.len() <= 128);
+}
+
+#[test]
+fn discord_live_lyrics_are_opt_in_and_require_a_matching_playing_song() {
+    let mut np = playing();
+    let mut o = DiscordOptions::default();
+    let mut line = discord::Lyric {
+        track_id: "vid123".into(),
+        text: "a line".into(),
+    };
+    fn ordinary(np: &NowPlaying, o: &DiscordOptions, lyric: &discord::Lyric) {
+        let base = card(np, read_at(), o);
+        let mut c = base.clone();
+        discord::add_lyric(&mut c, np, o, lyric);
+        assert_eq!(c, base);
+    }
+    ordinary(&np, &o, &line);
+    o.live_lyrics = true;
+    np.playing = false;
+    ordinary(&np, &o, &line);
+    np.playing = true;
+    line.track_id = "other".into();
+    ordinary(&np, &o, &line);
+    line.track_id = "vid123".into();
+    line.text = " \n ".into();
+    ordinary(&np, &o, &line);
+}

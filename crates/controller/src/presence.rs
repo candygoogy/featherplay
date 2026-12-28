@@ -29,7 +29,7 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime};
 
-use featherplay_integrations::discord::{Card, SendError, card, fallback_art};
+use featherplay_integrations::discord::{Card, Lyric, SendError, add_lyric, card, fallback_art};
 use featherplay_integrations::{Discord, NowPlaying};
 use featherplay_store::{DiscordOptions, Settings};
 
@@ -118,6 +118,7 @@ pub(crate) fn off_status() -> Status {
 
 enum Msg {
     Show(NowPlaying),
+    Lyric(Option<Lyric>),
     /// `Show` for a song without its sound yet: another follows when it starts.
     Loading(NowPlaying),
     Options(DiscordOptions),
@@ -187,6 +188,10 @@ impl Presence {
         } else {
             Msg::Show(np)
         });
+    }
+
+    pub fn lyric(&self, line: Option<Lyric>) {
+        let _ = self.tx.send(Msg::Lyric(line));
     }
 
     pub fn set_options(&self, options: &DiscordOptions) {
@@ -359,6 +364,9 @@ struct Worker<C: Connect> {
     paused_since: Option<Instant>,
     /// What the profile shows now.
     shown: Option<Card>,
+    /// The same card before adding a lyric. Fast lines never restart the song's debounce.
+    shown_song: Option<Card>,
+    lyric: Option<Lyric>,
     /// `shown` is a song playing.
     shown_playing: bool,
     pace: Pace,
@@ -398,6 +406,8 @@ impl<C: Connect> Worker<C> {
             use_fallback: false,
             paused_since: None,
             shown: None,
+            shown_song: None,
+            lyric: None,
             shown_playing: false,
             pace: Pace::default(),
             due: None,
@@ -448,6 +458,9 @@ impl<C: Connect> Worker<C> {
                     self.use_fallback = false;
                     self.refused = None;
                 }
+                if new_track || !np.playing || self.loading {
+                    self.lyric = None;
+                }
                 let resumed = np.playing && was.is_some_and(|w| !w.playing);
                 if new_track || resumed {
                     self.hidden = false;
@@ -459,7 +472,22 @@ impl<C: Connect> Worker<C> {
                 };
                 self.latest = Some((np, wall));
             }
+            Msg::Lyric(line) => {
+                if self.options.live_lyrics
+                    && !self.loading
+                    && let Some((np, _)) = &self.latest
+                    && np.playing
+                    && line
+                        .as_ref()
+                        .is_none_or(|l| Some(&l.track_id) == np.track_id.as_ref())
+                {
+                    self.lyric = line;
+                }
+            }
             Msg::Options(o) => {
+                if !o.live_lyrics {
+                    self.lyric = None;
+                }
                 if o.auto_reconnect && !self.options.auto_reconnect {
                     self.retry_at = None;
                     self.backoff = FIRST_RETRY;
@@ -484,6 +512,7 @@ impl<C: Connect> Worker<C> {
                 }
             }
             Msg::Unsaid => {
+                self.lyric = None;
                 self.latest = None;
                 self.paused_since = None;
             }
@@ -669,7 +698,19 @@ impl<C: Connect> Worker<C> {
         let pauses = !playing && self.shown_playing && self.shown.is_some();
         let resumes = playing && !self.shown_playing && self.shown.is_some();
         let most = LIMIT - usize::from(!pauses && !resumes);
-        let ready = self.pace.ready(&want, !pauses, self.loading, most, now);
+        // Debounce the song, then read only the latest line when a slot opens.
+        // Spread lyric-only updates evenly, keeping a slot for pause or resume.
+        let mut ready = self.pace.ready(&want, !pauses, self.loading, most, now);
+        let song = want.clone();
+        if let (Some(card), Some((np, _)), Some(lyric)) = (&mut want, &self.latest, &self.lyric) {
+            add_lyric(card, np, &self.options, lyric);
+            if self.shown.is_some()
+                && same_shown(&song, &self.shown_song)
+                && let Some(last) = self.pace.sent.back()
+            {
+                ready = ready.max(*last + LIMIT_TIME / (LIMIT as u32 - 1));
+            }
+        }
         if self.unanswered.is_none() && same_shown(&want, &self.shown) {
             return false;
         }
@@ -767,6 +808,7 @@ impl<C: Connect> Worker<C> {
                     None => log!("Discord: cleared"),
                 }
                 self.shown = want;
+                self.shown_song = song;
                 self.shown_playing = playing;
                 self.refused = None;
                 false
@@ -995,6 +1037,80 @@ mod tests {
         fn clears(&self) -> usize {
             self.fake.seen().clears
         }
+    }
+
+    fn line(song: &str, text: &str) -> Msg {
+        Msg::Lyric(Some(Lyric {
+            track_id: song.into(),
+            text: text.into(),
+        }))
+    }
+
+    #[test]
+    fn discord_fast_lines_share_slots_and_never_queue_old_text() {
+        let mut r = rig(
+            true,
+            DiscordOptions {
+                live_lyrics: true,
+                ..Default::default()
+            },
+        );
+        r.paced(Msg::Show(np("a", true)), 0, 250);
+        for i in 1..=100 {
+            r.paced(line("a", &format!("line {i}")), i * 250, (i + 1) * 250);
+        }
+        assert_eq!(
+            r.sets(),
+            6,
+            "one song, then one current line every five seconds"
+        );
+        assert_eq!(
+            r.fake.seen().sets.last().unwrap().state.as_deref(),
+            Some("🎵 line 100")
+        );
+        r.paced(Msg::Show(np("a", false)), 25_100, 25_200);
+        assert_eq!(
+            r.fake.seen().sets.last().unwrap().state.as_deref(),
+            Some("Artist")
+        );
+        assert_eq!(r.w.silent, 0);
+        assert!(
+            r.fake
+                .seen()
+                .updates
+                .windows(LIMIT + 1)
+                .all(|w| w[LIMIT] - w[0] >= LIMIT_TIME)
+        );
+    }
+
+    #[test]
+    fn discord_lines_cannot_resurrect_cleared_or_previous_songs() {
+        let mut r = rig(
+            true,
+            DiscordOptions {
+                live_lyrics: true,
+                ..Default::default()
+            },
+        );
+        r.send(Msg::Show(np("a", true)), 0);
+        r.send(line("a", "one"), 5);
+        assert_eq!(
+            r.fake.seen().sets.last().unwrap().state.as_deref(),
+            Some("🎵 one")
+        );
+        r.send(Msg::Lyric(None), 10);
+        assert_eq!(r.profile(), "Song a");
+        r.send(line("a", "two"), 11);
+        r.send(Msg::Clear, 12);
+        r.send(line("a", "hidden"), 13);
+        assert!(r.w.shown.is_none());
+        r.send(Msg::Show(np("b", true)), 14);
+        r.send(line("a", "late"), 15);
+        assert_eq!(r.profile(), "Song b");
+        r.send(line("b", "new"), 16);
+        r.send(Msg::Options(DiscordOptions::default()), 17);
+        assert_eq!(r.profile(), "Song b");
+        assert!(r.w.lyric.is_none());
     }
 
     #[test]

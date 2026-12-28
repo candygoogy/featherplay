@@ -31,7 +31,7 @@ mod window;
 pub(crate) use form::close_list as close_dropdown;
 pub(crate) use frame::{LISTED, Room, beside, escape, head, numbered, sections, seek};
 pub(crate) use page::{interrupt, list_key, page_key, poll, view, wheel};
-pub(crate) use services::open as open_link;
+pub(crate) use services::{has_discord, open as open_link};
 #[cfg(all(feature = "perf-harness", not(feature = "probe")))]
 pub(crate) use update::{perf_about, perf_check, perf_restart};
 #[cfg(not(feature = "probe"))]
@@ -204,6 +204,9 @@ impl Open {
 
 pub(crate) fn event(s: &mut State, event: &UiEvent) {
     services::event(s, event);
+    if matches!(event, UiEvent::Discord(_)) && s.settings.discord_options.live_lyrics {
+        crate::lyrics::sync(s);
+    }
     #[cfg(not(feature = "probe"))]
     update::event(s, event);
 }
@@ -420,6 +423,8 @@ pub(crate) fn save(s: &mut State, change: Change) -> bool {
         | Change::LyricsRomanization(_)
         | Change::LyricsLrclib(_)
         | Change::LyricsWordTimed(_)
+        | Change::Discord(_)
+        | Change::DiscordOptions(_)
         | Change::MiniLyrics(_) => crate::lyrics::sync(s),
         _ => {}
     }

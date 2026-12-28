@@ -396,3 +396,37 @@ fn a_saved_sign_in_is_not_shown_and_its_form_opens_where_it_was_found() {
     let node = nodes.find(|n| n.author_id() == Some(ask.as_str())).unwrap();
     assert!(node.label().unwrap().starts_with("Change"));
 }
+
+#[test]
+fn discord_lyrics_validate_the_format_and_offset_and_preview_without_sharing() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut rt = window(|s| {
+        s.settings.discord = false;
+        s.settings.discord_options.live_lyrics = true;
+    });
+    to_row(&mut rt, "Lyric format");
+    types(&mut rt, Field::LyricFormat, "missing the placeholder");
+    press(&mut rt, Key::Enter);
+    assert!(
+        rt.state
+            .preferences
+            .drafts
+            .wrong(Field::LyricFormat)
+            .is_some()
+    );
+    types(&mut rt, Field::LyricFormat, "♪ {lyrics}");
+    press(&mut rt, Key::Enter);
+    assert_eq!(rt.state.settings.discord_options.lyric_format, "♪ {lyrics}");
+    assert!(
+        rt.elements()
+            .iter()
+            .any(|el| el.text.as_deref() == Some("♪ A little light along the way"))
+    );
+    types(&mut rt, Field::LyricOffset, "10001");
+    press(&mut rt, Key::Enter);
+    assert_eq!(rt.state.settings.discord_options.lyric_offset_ms, 0);
+    types(&mut rt, Field::LyricOffset, "-750");
+    press(&mut rt, Key::Enter);
+    assert_eq!(rt.state.settings.discord_options.lyric_offset_ms, -750);
+    assert!(!rt.state.settings.discord);
+}

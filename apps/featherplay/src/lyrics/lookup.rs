@@ -588,7 +588,7 @@ pub(super) struct Decorations {
     pub translated: Rows,
     pub romanized: Rows,
     /// What the rows were laid for, and whether what lacked was asked for then.
-    laid: Option<(bool, Language, bool, bool)>,
+    laid: Option<(bool, Language, bool, Option<(Language, bool)>)>,
     /// The language of the translations that show.
     said: Language,
     /// What is asked for now, or failed and isn't asked again for these lines.
@@ -749,8 +749,20 @@ fn chosen_kinds(s: &State) -> (Language, bool) {
     (target, set.lyrics && set.lyrics_romanization)
 }
 
-/// What the translator is asked for. The words only leave this PC while a line
-/// can be seen with what is added to it.
+/// Read the same cache without adding romanized rows to the local player.
+pub(super) fn reading<'a>(s: &'a State, index: usize, original: &str) -> Option<&'a str> {
+    let l = &s.lyrics;
+    if let Some(local) = &l.sheet.as_ref()?.companion {
+        return local.rows.get(index)?.as_deref();
+    }
+    l.extra
+        .known(&l.request.as_ref()?.id, None)?
+        .get(&same_text(original))?
+        .as_deref()
+}
+
+/// Translations are only requested for visible lines. Discord romanization
+/// is an independent opt-in and never requests a translation.
 pub(super) fn wanted(s: &State) -> Option<(Language, bool)> {
     let (target, romanize) = chosen_kinds(s);
     let l = &s.lyrics;
@@ -760,9 +772,14 @@ pub(super) fn wanted(s: &State) -> Option<(Language, bool)> {
     if l.loading.is_some() && l.request.as_ref().is_some_and(|k| k.words) {
         return None;
     }
-    let romanize = romanize && sheet.companion.is_none();
+    let visible = super::added_visible(s);
+    let target = target.filter(|_| visible);
+    let discord = super::discord::enabled(s)
+        && s.settings.discord_options.romanize_lyrics
+        && l.karaoke_ready();
+    let romanize = ((romanize && visible) || discord) && sheet.companion.is_none();
     let any = sheet.rank() > 0 || !l.lines().is_empty();
-    let asks = any && (target.is_some() || romanize) && super::added_visible(s);
+    let asks = any && (target.is_some() || romanize);
     asks.then_some((target, romanize))
 }
 
@@ -783,7 +800,7 @@ pub(super) fn decorate(s: &mut State) {
         return;
     };
     let synced = !l.lines().is_empty();
-    let laid = Some((synced, target, romanize, asks));
+    let laid = Some((synced, target, romanize, wanted.filter(|_| asks)));
     // Every update of the player comes by here.
     if l.extra.laid == laid {
         return;

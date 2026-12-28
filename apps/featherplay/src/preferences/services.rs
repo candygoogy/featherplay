@@ -114,7 +114,7 @@ pub(super) fn event(s: &mut State, event: &UiEvent) {
 }
 
 /// A build without Discord's application ID can never send anything.
-pub(super) fn has_discord(s: &State) -> bool {
+pub(crate) fn has_discord(s: &State) -> bool {
     s.preferences.services.discord != Some(Status::Unavailable)
 }
 
@@ -458,8 +458,14 @@ pub(super) fn discord(f: &Form<'_>, e: &Entry) -> Row {
     let text = match status {
         Some(Status::Unavailable) => {
             return f
-                .quiet(&f.tr("Unavailable"))
-                .text(f.tr("This build has no Discord app ID."));
+                .press(
+                    "pref-discord-portal",
+                    /* tr */ "Developer Portal",
+                    |s| {
+                        open(s, "https://discord.com/developers/applications");
+                    },
+                )
+                .text(f.tr("Enter your Discord application ID under Custom app ID to connect."));
         }
         _ if !on => return f.toggle(e, |p| p.discord, Change::Discord),
         Some(Status::Connecting) => "Connecting to Discord…",
@@ -488,6 +494,25 @@ pub(super) fn discord_row(f: &Form<'_>, e: &Entry) -> Row {
         "Reconnect automatically" => f.switch(e, o.auto_reconnect, |s| {
             discord_option(s, |o| o.auto_reconnect = !o.auto_reconnect);
         }),
+        "Live lyrics" => f
+            .switch(e, o.live_lyrics, |s| {
+                discord_option(s, |o| o.live_lyrics = !o.live_lyrics);
+            })
+            .part(card::LYRICS),
+        "Romanize lyrics" => f
+            .switch(e, o.romanize_lyrics, |s| {
+                discord_option(s, |o| o.romanize_lyrics = !o.romanize_lyrics);
+            })
+            .part(card::LYRICS),
+        "Lyric format" => f
+            .typed(
+                e,
+                Field::LyricFormat,
+                230.,
+                DiscordOptions::DEFAULT_LYRIC_FORMAT,
+            )
+            .part(card::LYRICS),
+        "Lyrics offset" => f.typed(e, Field::LyricOffset, 96., "0").part(card::LYRICS),
         "Play song button" => f
             .switch(e, o.play_button, |s| {
                 discord_option(s, |o| o.play_button = !o.play_button);
@@ -523,6 +548,10 @@ pub(super) fn discord_row(f: &Form<'_>, e: &Entry) -> Row {
                     (DiscordStatusText::App, "Listening to featherplay"),
                     (DiscordStatusText::Artist, "Listening to the artist"),
                     (DiscordStatusText::Title, "Listening to the song title"),
+                    (
+                        DiscordStatusText::Lyric,
+                        /* tr */ "Listening to the current lyric",
+                    ),
                 ],
                 |p, status_text| {
                     Change::DiscordOptions(DiscordOptions {
