@@ -112,7 +112,10 @@ pub(in crate::queue) fn view(s: &State, room: Room) -> El {
         if let Some((read, reason)) = &t.failed
             && !matches!(read, Read::Replies(_))
         {
-            list = list.child(empty(s, &failure(s, *reason), Some(retry(s, read.clone()))));
+            list = list.child(
+                empty(s, &failure(s, *reason), Some(retry(s, read.clone())))
+                    .key("comments-read-error"),
+            );
         }
         if !t.previous.is_empty() {
             list = list.child(
@@ -143,7 +146,12 @@ pub(in crate::queue) fn view(s: &State, room: Room) -> El {
     } else {
         list = list.child(loading(s));
     }
-    list.child(el().w_full().h(room.end + 8.).a11y_hidden())
+    list.child(
+        el().key("comments-end")
+            .w_full()
+            .h(room.end + 8.)
+            .a11y_hidden(),
+    )
 }
 
 fn loading(s: &State) -> El {

@@ -265,15 +265,20 @@ impl Thread {
             }
             // A continuation consisting entirely of a reply just posted
             // still advances the cursor, unlike an ordinary duplicate page.
-            let caught_up = removed
-                || page.rows.iter().any(|r| {
-                    self.posted.contains(&r.id)
-                        && old.rows.iter().any(|old| {
-                            r.id == old.id && r.parent == old.parent && r.channel == old.channel
-                        })
-                });
-            page.rows.retain(|r| !old.rows.iter().any(|o| o.id == r.id));
-            if page.rows.is_empty() && !empty_end && !caught_up {
+            let mut caught_up = Vec::new();
+            page.rows.retain(|r| {
+                let Some(known) = old.rows.iter().find(|o| o.id == r.id) else {
+                    return true;
+                };
+                if self.posted.contains(&r.id)
+                    && r.parent == known.parent
+                    && r.channel == known.channel
+                {
+                    caught_up.push(r.id.clone());
+                }
+                false
+            });
+            if page.rows.is_empty() && !empty_end && !removed && caught_up.is_empty() {
                 return Err(Failure::Invalid);
             }
             let full = old.rows.len() + page.rows.len() > 500
@@ -312,6 +317,10 @@ impl Thread {
                 self.used.push_back(cursor.clone());
             }
             if !full {
+                // A later refresh can now remove these like any other server row.
+                for id in caught_up {
+                    self.posted.remove(&id);
+                }
                 old.rows.extend(page.rows);
                 return Ok(Rows::Extended);
             }
@@ -332,41 +341,18 @@ impl Thread {
             && let Some(old) = &self.page
             && page.actor.as_ref().map(|a| a.scope()) == old.actor.as_ref().map(|a| a.scope())
         {
-            // Keep acknowledged posts while Top catches up, and the loaded
-            // replies of parents which are still on this page.
+            // Expansion is a display choice. Only acknowledged posts that
+            // haven't appeared in the feed yet can outlive a refresh.
             let mut ids: HashSet<_> = page.rows.iter().map(|r| r.id.clone()).collect();
             let mut bytes = page.rows.iter().map(Comment::bytes).sum::<usize>();
-            for parent in &mut page.rows {
-                if self.expanded.contains(&parent.id)
-                    && let Some(previous) = self.row(&parent.id)
-                    && old
-                        .rows
-                        .iter()
-                        .any(|r| r.parent.as_ref() == Some(&parent.id))
-                {
-                    let rest = bytes - parent.bytes();
-                    let original = parent.more.take();
-                    parent.more.clone_from(&previous.more);
-                    if rest + parent.bytes() > 4 * 1024 * 1024 {
-                        parent.more = original;
-                    }
-                    bytes = rest + parent.bytes();
-                }
-            }
             self.posted.retain(|id| !ids.contains(id));
             let mut added = 0;
             for r in &old.rows {
-                if ids.contains(&r.id) || page.rows.len() == 500 {
-                    continue;
-                }
-                let keep = match &r.parent {
-                    None => self.posted.contains(&r.id),
-                    Some(parent) => {
-                        ids.contains(parent)
-                            && (self.expanded.contains(parent) || self.posted.contains(&r.id))
-                    }
-                };
-                if !keep || bytes + r.bytes() > 4 * 1024 * 1024 {
+                if !self.posted.contains(&r.id)
+                    || r.parent.as_ref().is_some_and(|id| !ids.contains(id))
+                    || page.rows.len() == 500
+                    || bytes + r.bytes() > 4 * 1024 * 1024
+                {
                     continue;
                 }
                 bytes += r.bytes();
@@ -392,7 +378,7 @@ impl Thread {
     }
 }
 
-fn visible(s: &State) -> bool {
+pub(crate) fn visible(s: &State) -> bool {
     tab(s) == Tab::Comments && !s.hidden && there(s)
 }
 

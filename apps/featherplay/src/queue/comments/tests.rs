@@ -11,9 +11,6 @@ fn offline_comment_retry_wakes_the_account_and_reloads_when_connected() {
     rt.update(|s, _| {
         s.transport.catalog.set(Source::Unreachable);
         s.event(UiEvent::Unreachable);
-        if !s.queue_visible() {
-            s.toggle_queue();
-        }
     });
     rt.step_headless(0.1);
     assert!(matches!(&*rt.state.source(), Source::Unreachable));
@@ -31,6 +28,7 @@ fn offline_comment_retry_wakes_the_account_and_reloads_when_connected() {
         s.transport.catalog.set(online);
         s.event(UiEvent::Account { signed_in: true });
     });
+    assert!(visible(&rt.state), "reconnecting closed the discussion");
     let end = Instant::now() + Duration::from_secs(3);
     loop {
         rt.frame(0.01);
@@ -134,6 +132,58 @@ fn lazy_read_is_unique_and_a_closed_tab_or_changed_account_rejects_late_answers(
     sync(&mut s);
     late(&mut s);
     assert!(!ready(&s));
+}
+
+#[test]
+fn refresh_replaces_expanded_replies_and_their_cursor_but_keeps_a_new_post() {
+    let mut s = crate::probe::start("still-comments", true).unwrap();
+    let t = s.queue.comments.thread.as_mut().unwrap();
+    let mut fresh = t.page.clone().unwrap();
+    let parent = fresh.rows[0].id.clone();
+    let replies = Read::Replies(parent.clone());
+    let reply = |id: &str| Comment {
+        id: id.into(),
+        parent: Some(parent.clone()),
+        ..Default::default()
+    };
+    let old = Page {
+        actor: fresh.actor.clone(),
+        rows: vec![reply("old")],
+        ..Default::default()
+    };
+    t.accept(&replies, t.cursor(&replies).unwrap(), old)
+        .unwrap();
+    assert!(t.expanded.contains(&parent) && t.cursor(&replies).is_none());
+    fresh.rows[0].more = Some(Cursor::fixture(73));
+    t.accept(&Read::Refresh, None, fresh.clone()).unwrap();
+    assert!(t.row("old").is_none(), "a deleted reply survived Refresh");
+    assert!(t.cursor(&replies).unwrap() == fresh.rows[0].more);
+    assert!(t.insert_created(reply("caught-up")));
+    let next = Page {
+        actor: fresh.actor.clone(),
+        rows: vec![reply("caught-up")],
+        ..Default::default()
+    };
+    t.accept(&replies, t.cursor(&replies).unwrap(), next)
+        .unwrap();
+    t.accept(&Read::Refresh, None, fresh.clone()).unwrap();
+    assert!(
+        t.row("caught-up").is_none(),
+        "continued reply stayed pinned"
+    );
+    assert!(t.insert_created(reply("mine")));
+    fresh.rows[0].more = None;
+    t.accept(&Read::Refresh, None, fresh.clone()).unwrap();
+    assert!(t.row("mine").is_some() && t.cursor(&replies).is_none());
+    let mut echoed = fresh.clone();
+    echoed.rows.push(Comment {
+        text: "from the server".into(),
+        ..reply("mine")
+    });
+    t.accept(&Read::Refresh, None, echoed).unwrap();
+    assert_eq!(t.row("mine").unwrap().text, "from the server");
+    t.accept(&Read::Refresh, None, fresh).unwrap();
+    assert!(t.row("mine").is_none());
 }
 
 #[test]

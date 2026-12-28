@@ -1167,6 +1167,13 @@ impl State {
         if account::hold(self, &event) {
             return;
         }
+        // Re-entering the library dismisses its sheets. Keep an open discussion
+        // through a lost connection and the account's reply to Try again.
+        let keep_comments = self.queue_sheet_open()
+            && queue::comments::visible(self)
+            && (matches!(event, UiEvent::Unreachable)
+                || matches!(event, UiEvent::Account { signed_in: true })
+                    && matches!(&*self.origin, Source::Unreachable));
         let account_changed = matches!(
             event,
             UiEvent::Account { .. }
@@ -1207,6 +1214,9 @@ impl State {
             other => other,
         };
         self.deliver(event);
+        if keep_comments && !self.queue_visible() {
+            self.toggle_queue();
+        }
     }
 
     fn deliver(&mut self, mut event: UiEvent) {
