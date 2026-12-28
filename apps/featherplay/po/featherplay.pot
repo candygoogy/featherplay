@@ -9332,7 +9332,7 @@ msgstr ""
 
 
 #: src/queue/comments/compose.rs:118
-msgid "Changing accounts clears comment drafts. A pending comment may still arrive. Choose again to continue."
+msgid "Changing accounts clears comment drafts. A pending comment may still be posted. Choose again to continue."
 msgstr ""
 
 #: src/queue/comments/compose.rs:325
@@ -9372,7 +9372,7 @@ msgid "YouTube declined this change."
 msgstr ""
 
 #: src/queue/comments/compose.rs:431
-msgid "Nothing sent. Check your channel and refresh."
+msgid "Nothing was sent. Check your account and refresh."
 msgstr ""
 
 #: src/queue/comments/compose.rs:442
@@ -9408,7 +9408,7 @@ msgid "Shorten your comment to 10,000 characters."
 msgstr ""
 
 #: src/queue/comments/compose.rs:556
-msgid "The original changed or is missing. You can still copy your draft."
+msgid "That comment changed or was removed. You can still copy your draft."
 msgstr ""
 
 #: src/queue/comments/compose.rs:564
@@ -9515,11 +9515,11 @@ msgid "No notes for this episode"
 msgstr ""
 
 #: src/browse/view/episode.rs:182
-msgid "Couldn’t change the episode order."
+msgid "Couldn't change the episode order."
 msgstr ""
 
 #: src/browse/view/episode.rs:183
-msgid "Couldn’t load more episodes."
+msgid "Couldn't load more episodes."
 msgstr ""
 
 #: src/browse/view/library.rs:1333
@@ -9579,7 +9579,7 @@ msgid "Lyrics offset"
 msgstr ""
 
 #: src/preferences/editor.rs:201
-msgid "Include {lyrics} on one line of up to 128 bytes, or leave it blank."
+msgid "Include {lyrics} on one short line, or leave it blank."
 msgstr ""
 
 #: src/preferences/editor.rs:216
@@ -9623,7 +9623,7 @@ msgid "Google Translate may receive lyrics to put them in Latin letters."
 msgstr ""
 
 #: src/preferences/table.rs:570
-msgid "Uses readings in the file first. Other lines can go to Google Translate in the background."
+msgid "Uses readings that come with the lyrics first. Other lines can go to Google Translate in the background."
 msgstr ""
 
 #: src/preferences/table.rs:574

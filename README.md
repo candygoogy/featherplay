@@ -125,9 +125,10 @@ For the rest, it downloads yt-dlp and Deno in the background on first run.
 
 ### Signing in
 
-Without an account you can browse Home, artists, albums and public playlists,
-start a radio and read lyrics. Choose **Sign in** in the sidebar for Library,
-Liked songs, History, playlists and podcasts.
+Without an account you can search music, videos and podcasts, browse Home, artists,
+albums and public playlists, start a radio, read lyrics and read comments. Choose
+**Sign in** in the sidebar for Library, Liked songs, History, your playlists and
+saved podcasts.
 
 On Windows, **Sign in with Google** opens Google's page in Edge WebView2.
 You can also use Edge, Chrome, Brave or Vivaldi. Linux adds Chromium and Firefox.

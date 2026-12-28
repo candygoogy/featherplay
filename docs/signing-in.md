@@ -80,7 +80,7 @@ two ways say so and you paste from any browser instead.
 
 featherplay saves the session in your system's credential store and uses it with YouTube
 and YouTube Music.
-It's still an unofficial client using YouTube Music in a way Google doesn't support; if that
+It's still an unofficial player using YouTube Music in a way Google doesn't support; if that
 worries you, sign in with a second account. To keep your password out of featherplay's
 windows entirely, choose **Use Microsoft Edge** (or another browser) and sign in there.
 

@@ -16,7 +16,7 @@ In Listen together the usual playback permissions apply. Use the row menu to cop
 text or a link, visit the channel, or open the exact comment on YouTube to report it.
 A screen reader names the author you’re replying to and announces **Edit comment** for an edit.
 
-You can read without a channel. **Create one** opens YouTube in your browser.
+You can read without a channel. If you're signed in without one, **Create one** opens YouTube in your browser.
 After setting up your channel there, refresh Comments. The player never creates
 a channel for you. Check your channel name and handle in the editor before posting.
 If featherplay can’t verify your channel, choose **Account** to check which account is active.
@@ -28,7 +28,7 @@ Ctrl+Enter sends (Command+Enter on Mac). Escape cancels and asks before
 discarding your changes.
 When writing a new comment, press `Tab` to move from the text to **Cancel** and **Post**.
 After **Cancel** or **Discard**, focus returns to **Reply**, the comment menu or **Add a comment**.
-Closing the tab keeps your draft for that recording until you change accounts or quit.
+Closing the tab keeps your draft for that recording until you change accounts, sign out or quit.
 Open a saved draft to resume typing where you left off.
 If the app cannot confirm delivery, check the thread before sending again.
 
@@ -62,7 +62,7 @@ If the app cannot confirm delivery, check the thread before sending again.
   Press `Ctrl+K`, then `Tab` and `Space` to switch. In a narrow window, open Search
   to find the switch below the field. A lit globe means **All videos** is on.
   Switching searches the same words again.
-  While it's on, suggestions come from recent video searches on this device.
+  While it's on, suggestions come from recent video searches in this session.
   Both `Enter` and `Ctrl+Enter` search. The switch starts off each time you open
   featherplay or change accounts. Quick search stays on Music.
 - Choose **Play** on an artist's page to hear the top songs first, then the rest of the
@@ -115,8 +115,8 @@ If the app cannot confirm delivery, check the thread before sending again.
   In its menu choose **Mark as played** or **Mark as unplayed**. Both reset the
   saved position without interrupting playback. Choose **Undo** to restore it.
   In a show’s sort menu, **Hide played** lasts for that visit.
-- Jump back 15 seconds or forward 30 in the player bar, Now playing or Mini.
-  In a narrow window both jumps are in **More**. Shuffle and repeat stay in
+- Jump back 15 seconds or forward 30 in the player bar, on Now playing or in the mini player.
+  In a narrow window both jumps move to **More**. In the main window, **Shuffle** and **Repeat** stay in
   **More** for episodes at every width.
 - Near the end of a show, the player loads one more page in the order you
       chose. Editing the queue or changing the show filter stops automatic additions.
@@ -500,7 +500,8 @@ All off until you turn them on, except Match song volumes.
 - Left-click the tray icon or press `Ctrl+M` for the mini player. It starts small.
   Point at the player or press `Tab` to show the diagonal arrows in the top right.
   Choose **Make larger** or **Make smaller**. The player remembers the size you choose.
-  Both sizes and the tray menu have **Shuffle** and **Repeat**. With nothing playing,
+  Both sizes and the tray menu have **Shuffle** and **Repeat** (for podcast episodes,
+  the mini player shows **Back 15 seconds** and **Forward 30 seconds** instead). With nothing playing,
   the mini player shows **Open featherplay**. Turn on **Mini player lyrics** in
   Settings > Lyrics for synced lines.
   On Windows, press **Keep on top** and drag the mini player where you want it to open.

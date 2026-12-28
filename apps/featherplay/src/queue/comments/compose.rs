@@ -118,7 +118,7 @@ pub(crate) fn warn(s: &mut State) -> bool {
     }
     if c.busy() || !c.drafts.is_empty() {
         c.warning = true;
-        s.notice(s.tr(/* tr */ "Changing accounts clears comment drafts. A pending comment may still arrive. Choose again to continue."));
+        s.notice(s.tr(/* tr */ "Changing accounts clears comment drafts. A pending comment may still be posted. Choose again to continue."));
         return true;
     }
     false
@@ -575,7 +575,7 @@ pub(super) fn composer(s: &State, t: &Thread, page: &Page) -> El {
             Outcome::Cancelled =>
             /* tr */
             {
-                "Nothing sent. Check your channel and refresh."
+                "Nothing was sent. Check your account and refresh."
             }
         });
         panel = panel.child(words(&text, Type::Text, s.look.light.ink).role("status"));
@@ -821,7 +821,7 @@ pub(super) fn editor(s: &State, t: &Thread, page: &Page, at: Option<usize>) -> E
             editor = editor.child(words(
                 &s.tr(
                     /* tr */
-                    "The original changed or is missing. You can still copy your draft.",
+                    "That comment changed or was removed. You can still copy your draft.",
                 ),
                 Type::Text,
                 s.look.ink,

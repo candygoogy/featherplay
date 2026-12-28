@@ -7343,8 +7343,8 @@ msgid "Lyrics offset"
 msgstr "Ajuste de tempo da letra"
 
 #: src/preferences/editor.rs:201
-msgid "Include {lyrics} on one line of up to 128 bytes, or leave it blank."
-msgstr "Inclua {lyrics} em uma única linha de até 128 bytes ou deixe o campo em branco."
+msgid "Include {lyrics} on one short line, or leave it blank."
+msgstr "Inclua {lyrics} em uma única linha curta ou deixe o campo em branco."
 
 #: src/preferences/editor.rs:216
 msgid "Enter milliseconds from -10000 to 10000."
@@ -7391,8 +7391,8 @@ msgid "Google Translate may receive lyrics to put them in Latin letters."
 msgstr "O Google Tradutor pode receber a letra para transcrevê-la em letras latinas."
 
 #: src/preferences/table.rs:570
-msgid "Uses readings in the file first. Other lines can go to Google Translate in the background."
-msgstr "Usa primeiro a pronúncia do arquivo. Outros versos podem ser enviados ao Google Tradutor em segundo plano."
+msgid "Uses readings that come with the lyrics first. Other lines can go to Google Translate in the background."
+msgstr "Usa primeiro a pronúncia que vem com a letra. Outros versos podem ser enviados ao Google Tradutor em segundo plano."
 
 #: src/preferences/table.rs:574
 msgid "Use {lyrics}, {title} and {artist}. Leave blank for the default."
@@ -12660,7 +12660,7 @@ msgstr "Não foi possível sintonizar a rádio"
 
 
 msgid "Offline. Check your connection."
-msgstr "Sem conexão. Verifique a rede."
+msgstr "Offline. Verifique sua conexão."
 
 msgid "Comments are turned off."
 msgstr "Os comentários estão desativados."
@@ -12681,7 +12681,7 @@ msgid "Couldn't load comments."
 msgstr "Não foi possível carregar os comentários."
 
 msgid "Play a song to see comments."
-msgstr "Toque uma música para ver os comentários."
+msgstr "Reproduza uma música para ver os comentários."
 
 msgid "Earlier comments"
 msgstr "Comentários anteriores"
@@ -12714,7 +12714,7 @@ msgid "Verified"
 msgstr "Verificado"
 
 msgid "Hearted by the creator"
-msgstr "O criador marcou com um coração"
+msgstr "Coração do criador"
 
 msgid "Show less"
 msgstr "Mostrar menos"
@@ -12768,7 +12768,7 @@ msgid "Search all of YouTube"
 msgstr "Pesquisar em todo o YouTube"
 
 msgid "Search for “{}” on YouTube"
-msgstr "Pesquisar “{}” no YouTube"
+msgstr "Pesquisar por “{}” no YouTube"
 
 msgid "Try a different search."
 msgstr "Tente outra pesquisa."
@@ -12782,8 +12782,8 @@ msgstr[0] "{n} vídeo encontrado"
 msgstr[1] "{n} vídeos encontrados"
 
 
-msgid "Changing accounts clears comment drafts. A pending comment may still arrive. Choose again to continue."
-msgstr "Ao trocar de conta, os rascunhos serão apagados. Um comentário pendente ainda poderá chegar. Escolha de novo para continuar."
+msgid "Changing accounts clears comment drafts. A pending comment may still be posted. Choose again to continue."
+msgstr "Trocar de conta apaga os rascunhos de comentário. Um comentário pendente ainda pode ser publicado. Escolha novamente para continuar."
 
 msgid "Delete this comment and its replies?"
 msgstr "Excluir este comentário e as respostas?"
@@ -12792,7 +12792,7 @@ msgid "This can't be undone."
 msgstr "Não é possível desfazer essa ação."
 
 msgid "Sign in to comment"
-msgstr "Entre para comentar"
+msgstr "Faça login para comentar"
 
 msgid "Sending…"
 msgstr "Enviando…"
@@ -12807,13 +12807,13 @@ msgid "We couldn't confirm whether this was sent."
 msgstr "Não foi possível confirmar o envio."
 
 msgid "Sign in again to comment."
-msgstr "Entre novamente para comentar."
+msgstr "Faça login novamente para comentar."
 
 msgid "YouTube declined this change."
 msgstr "O YouTube recusou esta alteração."
 
-msgid "Nothing sent. Check your channel and refresh."
-msgstr "Nada foi enviado. Confira seu canal e atualize."
+msgid "Nothing was sent. Check your account and refresh."
+msgstr "Nada foi enviado. Verifique sua conta e atualize."
 
 msgid "Check again"
 msgstr "Verificar de novo"
@@ -12839,8 +12839,8 @@ msgstr "Editar comentário"
 msgid "Shorten your comment to 10,000 characters."
 msgstr "Reduza seu comentário para 10.000 caracteres."
 
-msgid "The original changed or is missing. You can still copy your draft."
-msgstr "O original mudou ou não está mais disponível. Você ainda pode copiar o rascunho."
+msgid "That comment changed or was removed. You can still copy your draft."
+msgstr "Esse comentário mudou ou foi removido. Você ainda pode copiar o rascunho."
 
 msgid "Sending again could create a duplicate."
 msgstr "Enviar de novo pode duplicar o comentário."
@@ -12858,10 +12858,10 @@ msgid "Remove dislike"
 msgstr "Remover não gostei"
 
 msgid "Like comment"
-msgstr "Gostei do comentário"
+msgstr "Curtir comentário"
 
 msgid "Dislike comment"
-msgstr "Não gostei do comentário"
+msgstr "Marcar como não gostei"
 
 msgid "Reply"
 msgstr "Responder"
@@ -12876,7 +12876,7 @@ msgid "Delete this comment?"
 msgstr "Excluir este comentário?"
 
 msgid "Posting publicly as {}"
-msgstr "Publicando em público como {}"
+msgstr "Comentário público como {}"
 
 msgid "Post"
 msgstr "Publicar"
@@ -12930,11 +12930,11 @@ msgid "No notes for this episode"
 msgstr "Este episódio não tem notas"
 
 #: src/browse/view/episode.rs:182
-msgid "Couldn’t change the episode order."
+msgid "Couldn't change the episode order."
 msgstr "Não foi possível mudar a ordem dos episódios."
 
 #: src/browse/view/episode.rs:183
-msgid "Couldn’t load more episodes."
+msgid "Couldn't load more episodes."
 msgstr "Não foi possível carregar mais episódios."
 
 #: src/browse/view/library.rs:1333

@@ -199,7 +199,7 @@ impl Field {
                 if !DiscordOptions::valid_lyric_format(v) {
                     return Err(
                         /* tr */
-                        "Include {lyrics} on one line of up to 128 bytes, or leave it blank.",
+                        "Include {lyrics} on one short line, or leave it blank.",
                     );
                 }
                 Change::DiscordOptions(DiscordOptions {

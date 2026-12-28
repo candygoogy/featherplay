@@ -184,8 +184,8 @@ pub(super) fn footer(s: &State, mut page: El) -> El {
     let read = data.show_retry.unwrap_or(Read::More);
     if data.show_retry.is_some() {
         let message = match read {
-            Read::Order(_) => s.tr("Couldn’t change the episode order."),
-            Read::More => s.tr("Couldn’t load more episodes."),
+            Read::Order(_) => s.tr("Couldn't change the episode order."),
+            Read::More => s.tr("Couldn't load more episodes."),
         };
         page = page.child(parts::words(&message, Type::Text, s.look.ink2).mt(12.));
     }

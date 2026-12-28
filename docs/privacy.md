@@ -8,19 +8,23 @@ for the older version.
 
 ## Comments
 
-Opening **Comments** asks www.youtube.com for the current video’s discussion.
-It uses your selected session when signed in. While the tab stays visible it follows
+Opening **Comments** asks www.youtube.com for the current video's discussion.
+It uses your selected session when signed in, and also checks your active channel on
+both YouTube Music and YouTube (reusing that check across pages until the connection
+route changes, and checking again before sending). While the tab stays visible it follows
 the playing recording. Scrolling can load profile pictures from YouTube and Google
 image hosts without account headers. Discussion pages and pictures stay in memory
-and are cleared on account changes or exit. They are never sent to a listening room.
-Signed-in participation compares the active YouTube Music and YouTube channels
-and shows the channel before sending. Comments and replies can be public. Editing or
+and are cleared on sign-out, account changes or exit (pictures also clear when you
+leave the tab or hide the window). They are never sent to a listening room.
+Before you post, reply, edit, delete or vote, featherplay shows your active channel
+and sends the action to www.youtube.com once. Comments and replies can be public. Editing or
 deleting a comment cannot recall notifications already sent. Drafts are held only
 in memory and cleared on sign-out, account change or exit. A public action is never
 retried automatically, even if the answer is lost.
 
-Links open in your browser after confirmation. Its account can differ from the
-one you use in featherplay.
+Links in comments and comment menus open in your browser after confirmation.
+**Create one** opens www.youtube.com directly in your browser. Your browser's account
+can differ from the one you use in featherplay.
 
 ## What featherplay connects to
 
@@ -202,7 +206,7 @@ services, the local API token and your proxy's username and password there.
 
 | | Windows | Linux |
 |---|---|---|
-| Settings, including translation, romanization, pins, any custom proxy URL and Discord app ID. The queue and the name and ID of the playlist, album or artist you started from. Waiting scrobbles and their account names, lyrics choices and timing, blocked artists and podcast positions | `%APPDATA%\featherplay` | `~/.config/featherplay` |
+| Settings, including translation, romanization, pins, any custom proxy URL, Discord app ID, Discord lyric format and mini player size. The queue, any radio tuning choices and the name and ID of the playlist, album or artist you started from. Waiting scrobbles and their account names, lyrics choices and timing, blocked artists, and podcast positions, played marks and recent episode details | `%APPDATA%\featherplay` | `~/.config/featherplay` |
 | Listening history for the Stats page, with the song playing now in a file of its own until it ends (stored locally, with optional ListenBrainz import and artist photo lookups as described above) | `%APPDATA%\featherplay\stats` | `~/.config/featherplay/stats` |
 | Playlist imports that aren't finished: the names of the playlists and songs in your file, what was found for them, up to 20 lines of the file that weren't songs, and a hash that tells whether you are in the same account (nobody can read your account in it). Folders in your file are left out. Once the import is complete or you remove it, featherplay deletes the main file first | `%APPDATA%\featherplay\imports` | `~/.config/featherplay/imports` |
 | Covers, your account's photo, library pages, suggestions for Home shortcuts, your last picks in Quick search (separately for each identity and for use without an account), where the last 500 songs played with Skip silence on are silent (by video ID; **Clear listening stats** leaves it), helpers and, on Windows, WebView2 sign-in data | `%LOCALAPPDATA%\featherplay` | `~/.cache/featherplay` |

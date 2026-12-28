@@ -567,7 +567,7 @@ pub(super) static SECTIONS: [Section; COUNT] = [
                     .words("discord status synced lines"),
                 row("Romanize lyrics")
                     .text("Google Translate may receive lyrics to put them in Latin letters.")
-                    .sent("Uses readings in the file first. Other lines can go to Google Translate in the background.")
+                    .sent("Uses readings that come with the lyrics first. Other lines can go to Google Translate in the background.")
                     .words("discord status")
                     .under("Live lyrics"),
                 row("Lyric format")
