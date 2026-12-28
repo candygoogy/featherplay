@@ -213,6 +213,18 @@ fn a_shuffled_list_extended_after_songs_were_added_keeps_them_last() {
     assert_eq!(ids(q.upcoming()).last(), Some(&"x"));
 }
 
+#[test]
+fn a_removed_song_does_not_move_later_pages_past_the_end_of_a_shuffled_list() {
+    let mut q = Queue::new();
+    q.replace(tracks(&["a", "b"]), 0, false);
+    q.set_shuffle(true, 7);
+    q.enqueue(tracks(&["keep", "remove"]));
+    assert!(q.remove_items(&[2]));
+    q.extend_list(tracks(&["c"]), None);
+    q.set_shuffle(false, 0);
+    assert_eq!(ids(q.upcoming()), ["b", "c", "keep"]);
+}
+
 /// Up next cleared while a long playlist's later pages still arrive: they don't fill it
 /// again. A new play from a list takes them once more.
 #[test]

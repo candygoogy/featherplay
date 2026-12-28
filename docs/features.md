@@ -235,6 +235,7 @@ rest** again to continue with that visibility.
   doesn't change that, nor does a long playlist that is still loading.
   If you're waiting for Autoplay, the song you add can start right away. If you've
   paused, it waits for **Play**.
+- **Add to queue** puts songs after the playlist, even if some of it is still loading.
 - Drag songs, album covers or playlist covers between two songs in **Up next**.
   You can drag covers from Search, Library and the shelves on Home, Explore and
   artist pages. Drop songs or covers on the **Up next** button to add them at the end.

@@ -144,19 +144,19 @@ pub struct Queue {
     /// What a list does when it runs out. A radio continues whatever it is, except with
     /// Repeat All.
     list_end: ListEnd,
-    /// Entry keys in queued order. Only kept while shuffle is on; may hold stale keys.
+    /// Entry keys in queued order while shuffle is on. A song can keep its place while resting.
     original: Vec<EntryId>,
-    /// Keys of the entries a radio continuation appended; may hold stale keys.
+    /// Keys of the entries a radio continuation appended, including those that rest.
     continued: HashSet<EntryId>,
     /// Autoplay's songs that were to come before the queue stopped going on by itself
     /// (`settle`), in their order. They are saved with the queue, so any change of them or
     /// their places gives it a new revision.
     resting: Vec<Resting>,
     /// Keys of the entries Add to queue put at the end (`enqueue`) and that still wait
-    /// there, which a list's later tracks go before (`extend_list`); may hold stale keys.
+    /// there, which a list's later tracks go before (`extend_list`).
     added: HashSet<EntryId>,
     /// Keys of the entries the user put in one by one or as a list, with Play next or Add
-    /// to queue, wherever they are now; may hold stale keys.
+    /// to queue, wherever they are now.
     picked: HashSet<EntryId>,
     /// Keys of the entries Play next put ahead of the rest. They stay there, in that order,
     /// through a shuffle and a list's later tracks (`promised_ahead`), until they play or
@@ -442,8 +442,10 @@ impl Queue {
                 })
                 .map(|(i, _)| i)
                 .collect();
-            self.resting
-                .retain(|r| !r.track.ids().any(|id| come.contains(id)));
+            let mut resting = std::mem::take(&mut self.resting);
+            let replaced = resting.extract_if(.., |r| r.track.ids().any(|id| come.contains(id)));
+            self.forget(replaced.map(|r| r.key));
+            self.resting = resting;
             self.remove_items(&again);
         }
         let own = |k: &EntryId| !self.continued.contains(k) && !self.added.contains(k);
@@ -595,10 +597,8 @@ impl Queue {
             return false;
         }
         let base = self.index + 1;
-        for &i in gone {
-            let id = self.keys[base + i];
-            self.forget(&id);
-        }
+        let keys = self.entry_ids();
+        self.forget(gone.iter().map(move |&i| keys[base + i]));
         self.take_out(gone);
         true
     }
@@ -628,7 +628,8 @@ impl Queue {
     /// Autoplay's songs that rest don't come back.
     fn drop_resting(&mut self) {
         if !self.resting.is_empty() {
-            self.resting.clear();
+            let resting = std::mem::take(&mut self.resting);
+            self.forget(resting.into_iter().map(|r| r.key));
             self.tracks.bump();
         }
     }
@@ -639,17 +640,28 @@ impl Queue {
         self.drop_resting();
         let keep = (self.index + 1).min(self.tracks.len());
         self.tracks.keep_first(keep);
-        for id in Arc::make_mut(&mut self.keys).split_off(keep) {
-            self.forget(&id);
-        }
+        let gone = Arc::make_mut(&mut self.keys).split_off(keep);
+        self.forget(gone.into_iter());
     }
 
-    /// An entry is no more, so nothing is known of it either.
-    fn forget(&mut self, id: &EntryId) {
-        self.continued.remove(id);
-        self.added.remove(id);
-        self.picked.remove(id);
-        self.promised.remove(id);
+    /// Only permanent removals come here. A forgotten key still in queued order would
+    /// count as a list entry and could put a later page after songs added to the queue.
+    fn forget(&mut self, gone: impl Iterator<Item = EntryId>) {
+        let mut removed = self
+            .shuffle
+            .then(|| HashSet::with_capacity(gone.size_hint().0));
+        for id in gone {
+            self.continued.remove(&id);
+            self.added.remove(&id);
+            self.picked.remove(&id);
+            self.promised.remove(&id);
+            if let Some(removed) = &mut removed {
+                removed.insert(id);
+            }
+        }
+        if let Some(removed) = removed.filter(|set| !set.is_empty()) {
+            self.original.retain(|id| !removed.contains(id));
+        }
     }
 
     /// Turning shuffle on (or on again) shuffles the upcoming tracks with `seed`.
@@ -1101,10 +1113,7 @@ impl Queue {
     /// Drops the upcoming tracks a continuation appended. Returns whether any were.
     pub fn drop_upcoming_continuation(&mut self) -> bool {
         let gone = self.upcoming_continuation();
-        if !gone.is_empty() {
-            self.take_out(&gone);
-        }
-        !gone.is_empty()
+        self.remove_items(&gone)
     }
 
     /// Which of `upcoming()` a continuation appended.
@@ -1276,4 +1285,40 @@ fn is_row(rows: &[usize], base: usize, at: usize) -> bool {
 /// Whether `t` is the music video `video` and knows no song version yet.
 fn lacks_song_version(t: &Track, video: &TrackId) -> bool {
     t.id == *video && t.video_type == VideoType::MusicVideo && t.counterpart.is_none()
+}
+
+#[test]
+fn a_shuffled_queue_only_keeps_the_keys_of_songs_that_can_still_play() {
+    let song = |id: &str| Track {
+        id: TrackId(id.into()),
+        title: id.into(),
+        artists: Vec::new(),
+        album: None,
+        duration: None,
+        video_type: VideoType::Song,
+        thumbnail: None,
+        like: LikeStatus::Indifferent,
+        like_known: false,
+        counterpart: None,
+        library: None,
+        explicit: false,
+    };
+    let mut q = Queue::new();
+    q.replace(vec![song("current")], 0, false);
+    q.set_shuffle(true, 7);
+    q.append_continuation(vec![song("later"), song("waiting")]);
+    q.rest();
+    q.extend_list(vec![song("later")], None);
+    assert_eq!((q.original.len(), q.continued.len()), (3, 1));
+    q.wake();
+    assert_eq!(q.queued_indices(), [0, 1, 2]);
+    for _ in 0..100 {
+        q.follow_host(vec![song("guest"); 50]);
+        q.append_continuation(vec![song("auto")]);
+        assert!(q.drop_upcoming_continuation());
+        q.append_continuation(vec![song("rest")]);
+        q.rest();
+    }
+    q.clear_upcoming();
+    assert_eq!((q.original.len(), q.continued.len()), (1, 0));
 }
