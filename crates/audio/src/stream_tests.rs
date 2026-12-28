@@ -29,6 +29,8 @@ struct Log {
     sent: AtomicU64,
     /// Replies which advertise a nonempty range but send a complete empty body.
     empty: AtomicU32,
+    /// Break off every range after the first byte.
+    truncate: std::sync::atomic::AtomicBool,
     /// Requests left to refuse with a 403 (the ad gate).
     refuse: AtomicU32,
     /// Refuse with a 403 every request from this byte on (0: none), as for a URL served
@@ -158,6 +160,10 @@ fn answer(conn: TcpStream, data: &[u8], log: &Log, delivery: Delivery) {
         )
     };
     if conn.write_all(head.as_bytes()).is_err() {
+        return;
+    }
+    if log.truncate.load(Ordering::SeqCst) {
+        let _ = conn.write_all(&[data[a as usize]]);
         return;
     }
     let rate = match delivery {

@@ -17,8 +17,9 @@ For 0.11.1, see [Troubleshooting for that version](https://github.com/candygoogy
 ## Playback stopped working
 
 If the connection drops, featherplay retries the download. If it still can't reach
-YouTube, check your connection and press **Play**. If YouTube is limiting requests,
-wait a little first. The song and queue stay in place, even if you were seeking.
+YouTube or each reply cuts off after a few bytes, check your connection and
+press **Play**. If YouTube is limiting requests, wait a little first. The song
+and queue stay in place, even if you were seeking.
 
 If the disk is full, free some space. If featherplay can't write to the audio cache,
 check that you can create files in the [cache folder](privacy.md#where-it-keeps-things).

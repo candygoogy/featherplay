@@ -41,6 +41,10 @@ const JUMP_AHEAD: u64 = 2 << 20;
 /// at the end of a Range response, on a seek jump, on error, or at EOF.
 const WRITE_COALESCE: usize = 64 << 10;
 
+/// One first retry's worth of audio at 128 kbit/s. A connection that breaks
+/// after a trickle of bytes must not renew the retry budget indefinitely.
+const RETRY_PROGRESS: u64 = 4 << 10;
+
 /// How the download begins.
 pub(crate) enum First {
     /// An already-sent response for the first chunk (it told the length).
@@ -409,6 +413,8 @@ async fn run(
         };
         // A claimed head may have supplied the entire first range already.
         let handed_over = response.is_some() && start > 0;
+        // A shorter range (the tail or a small hole after a seek) counts in full.
+        let progress = start.saturating_add(RETRY_PROGRESS).min(end);
         let mut resp = match response.take() {
             Some(r) => r,
             None => match get_range(&client, &url, start, end).await {
@@ -488,20 +494,21 @@ async fn run(
                             return write_failed(e);
                         }
                     }
-                    failures = 0;
+                    if new_end >= progress {
+                        failures = 0;
+                    }
                     if cursor >= len {
                         break;
                     }
                 }
-                Ok(None) if handed_over || cursor > start || !buf.is_empty() => {
+                Ok(None) if handed_over || cursor + buf.len() as u64 >= progress => {
                     if let Err(e) = flush_buf(&shared, &file, &mut buf, &mut cursor).await {
                         return write_failed(e);
                     }
                     break;
                 }
                 empty_or_error => {
-                    // A clean EOF with no bytes would otherwise keep requesting
-                    // the very same range forever, without even a retry delay.
+                    // A clean EOF with little or no data can also start a request loop.
                     if let Err(we) = flush_buf(&shared, &file, &mut buf, &mut cursor).await {
                         return write_failed(we);
                     }
@@ -510,6 +517,9 @@ async fn run(
                         return fail(Failure::network(match empty_or_error {
                             Err(e) => {
                                 format!("stream read failed at byte {cursor}: {}", e.without_url())
+                            }
+                            _ if cursor > start => {
+                                format!("short stream response at byte {cursor}")
                             }
                             _ => format!("empty stream response at byte {cursor}"),
                         }));

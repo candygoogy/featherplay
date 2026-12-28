@@ -282,6 +282,35 @@ fn repeated_empty_ranges_fail_after_the_normal_retry_budget() {
 }
 
 #[test]
+fn repeated_truncated_ranges_cannot_buy_another_retry_with_one_byte() {
+    use std::io::Read;
+
+    let server = serve(vec![42; 8], 1 << 20, Duration::ZERO);
+    server.log.truncate.store(true, Ordering::SeqCst);
+    let url = server.url.clone();
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let env = env();
+        let (mut media, _, error) = env.open(&url);
+        let _ = media.read_exact(&mut [0; 8]);
+        let _ = tx.send(error.lock().unwrap().take());
+    });
+    let failure = rx
+        .recv_timeout(Duration::from_secs(6))
+        .expect("truncated stream hung");
+    let starts = server.log.starts.lock().unwrap();
+    assert_eq!(
+        starts.len(),
+        1 + crate::http::RETRY_DELAYS.len(),
+        "{starts:?}"
+    );
+    assert_eq!(
+        failure.expect("no error").kind,
+        featherplay_core::failure::FailKind::Network
+    );
+}
+
+#[test]
 fn a_stream_that_stalls_once_resumes_where_it_stopped() {
     let data = fixture("tone-10s-frag.m4a");
     let half = data.len() as u64 / 2;
