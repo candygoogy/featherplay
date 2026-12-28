@@ -222,7 +222,7 @@ pub(crate) fn collection_open(s: &State) -> bool {
                 Detail::Playlist(_)
                     | Detail::ArtistList(..)
                     | Detail::Album(_)
-                    | Detail::Episode(_)
+                    | Detail::Episode(..)
             )
         )
 }

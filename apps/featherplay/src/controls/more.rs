@@ -146,7 +146,7 @@ pub(super) fn view(s: &State, p: &Places) -> Vec<El> {
             Glyph::Info,
             |s| {
                 if let Some(t) = s.current() {
-                    crate::browse::open_episode(s, t.id.clone());
+                    crate::browse::episode_details(s, t.clone());
                 }
             },
         );

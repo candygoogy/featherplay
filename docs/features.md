@@ -142,7 +142,7 @@ If YouTube asks you to wait, **Post** becomes available again when the wait ends
   Choose one to resume it on this PC. Choose **Hide from Home**
   in the shelf menu to hide it without losing progress. Bring it back in
   **Settings > Look > Continue listening**.
-- The second line shows how much time is left. A check marks a finished episode.
+- The second line shows how much time is left. A check after the title marks a finished episode.
   In its menu choose **Mark as played** or **Mark as unplayed**. Both reset the
   saved position without interrupting playback. Choose **Undo** to restore it.
   In a show’s sort menu, **Hide played** lasts for that visit.
@@ -160,7 +160,8 @@ If YouTube asks you to wait, **Post** becomes available again when the wait ends
   **Copy link** in that menu gives you the YouTube Music episode page. Paste it in
   Search to reopen the notes.
   Select anywhere on a chapter or timestamp row to jump there. If another item is playing, the
-  episode starts at the time you chose.
+  episode starts at the time you chose. When you start an episode from its details,
+  **Playing from** on Home and in **Up next** opens the show if it’s known.
 - **Liked songs** also has the videos you liked that aren't songs, when there are any: choose
   **Videos** above the list. **Play**, **Shuffle**, Find and sorting go by the list you see, so
   playing your songs never plays a video.

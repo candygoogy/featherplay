@@ -3766,6 +3766,81 @@ fn scrolling_songs_leave_only_the_pinned_tools_ink_at_the_top() {
 
 #[cfg(feature = "probe")]
 #[test]
+fn episode_details_keep_the_cover_from_the_show_on_the_playable_track() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let mut s = crate::probe::start("still-podcast", true).unwrap();
+    s.browse.content.subtitle = s.browse.content.title.clone();
+    let Rows::Playlist(p) = &mut s.browse.content.groups[0].rows else {
+        panic!("show")
+    };
+    let episode = Arc::make_mut(p.tracks[0].episode.as_mut().unwrap());
+    let square = "demo://california-lullabye";
+    Arc::make_mut(episode.show.as_mut().unwrap()).thumbnail = Some(square.into());
+    let mut rt = still(s, (1280., 900.));
+    assert_eq!(
+        rt.elements()
+            .iter()
+            .filter(|e| e.text.as_deref() == Some("Soundings"))
+            .count(),
+        1
+    );
+    rt.click("browse-details-0-0");
+    wait_for(&mut rt, "episode page", |rt| {
+        rt.find("episode-time-1").is_some()
+    });
+    assert_eq!(rt.state.browse.content.cover.as_deref(), Some(square));
+    assert_eq!(
+        rt.state.browse_song(0, 0).unwrap().square_thumbnail(),
+        Some(square)
+    );
+    assert_eq!(
+        rt.elements()
+            .iter()
+            .filter(|e| !e.exiting && e.text.as_deref() == Some("Soundings"))
+            .count(),
+        1,
+        "the episode heading already links to the show"
+    );
+    let mut actions = rt.state.transport.capture_actions();
+    rt.click("browse-play-0");
+    rt.state.transport.restore_actions();
+    let Ok(featherplay_controller::controller::Action::QueueFrom(
+        QueueAction::PlayFrom { tracks, from, .. },
+        ..,
+    )) = actions.try_recv()
+    else {
+        panic!("missing episode play")
+    };
+    assert_eq!(
+        from,
+        PlayingFrom::on_page(
+            "Soundings",
+            Place::Playlist(PlaylistId("MPSPPLSoundings".into()))
+        )
+    );
+    assert_eq!(tracks[0].artists[0].name, "Soundings");
+}
+
+#[cfg(feature = "probe")]
+#[test]
+fn load_more_keeps_the_episodes_already_on_screen_at_full_opacity() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let s = crate::probe::start("still-podcast", true).unwrap();
+    let mut rt = crate::shell::app(s).headless_runtime((1100., 760.), rune::Env::new(true, 1.));
+    for _ in 0..60 {
+        rt.frame(1. / 60.);
+    }
+    assert_eq!(rt.presented("browse-row-0-3").unwrap().1, 1.);
+    rt.click("show-more");
+    wait_for(&mut rt, "two more episodes", |rt| {
+        rt.presented("browse-row-0-5").is_some()
+    });
+    assert_eq!(rt.presented("browse-row-0-3").unwrap().1, 1.);
+    assert!(rt.presented("browse-row-0-5").unwrap().1 < 1.);
+}
+
+#[cfg(feature = "probe")]
+#[test]
 fn podcast_hide_played_keeps_paging_and_restores_the_visit() {
     let _scope = rune::tooling::HeadlessScopeGuard::enter();
     let mut rt = still(crate::probe::start("podcast", true).unwrap(), (1100., 760.));

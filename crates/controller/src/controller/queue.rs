@@ -6,7 +6,9 @@ use std::ops::Range;
 use std::sync::Arc;
 use std::time::Duration;
 
-use featherplay_core::model::{AlbumId, ArtistId, LikeStatus, PlaylistId, Track, TrackId};
+use featherplay_core::model::{
+    AlbumId, ArtistId, LikeStatus, PlaylistId, Track, TrackId, VideoType,
+};
 use featherplay_core::player::{Input, More};
 use featherplay_core::queue::{EntryId, Queue};
 use featherplay_core::radio::{RadioPage, Tuning};
@@ -163,6 +165,19 @@ impl PlayingFrom {
             return true;
         }
         false
+    }
+
+    /// A single episode links to its show. Its own title is already on the player.
+    pub fn episode(track: &Track) -> Self {
+        if track.video_type == VideoType::Episode
+            && let Some(show) = track.episode.as_ref().and_then(|e| e.show.as_ref())
+            && !show.title.is_empty()
+            && !show.id.0.is_empty()
+        {
+            Self::on_page(&show.title, Place::Playlist(show.id.clone()))
+        } else {
+            Self::default()
+        }
     }
 
     /// A source with no page of its own: a radio, Autoplay.
@@ -447,8 +462,7 @@ pub fn back_to_inputs(queue: &Queue, track: &Track, at: Duration) -> Vec<Input> 
 }
 
 /// Where a queue started from `tracks` came from: a radio is named after the track it
-/// started from, a queue from one album after the album, whose page shows it. Anything
-/// else is unknown.
+/// started from, an episode after its show and a queue from one album after the album.
 pub fn playing_from(tracks: &[Track], start: usize, radio: bool) -> PlayingFrom {
     if radio {
         return tracks
@@ -456,6 +470,11 @@ pub fn playing_from(tracks: &[Track], start: usize, radio: bool) -> PlayingFrom 
             .or(tracks.first())
             .map(|t| PlayingFrom::named(tr!("{} radio", t.display_title())))
             .unwrap_or_default();
+    }
+    if let [episode] = tracks
+        && episode.video_type == VideoType::Episode
+    {
+        return PlayingFrom::episode(episode);
     }
     let mut albums = tracks.iter().map(|t| t.album.as_ref());
     match albums.next() {
@@ -533,7 +552,13 @@ impl Controller {
             | QueueAction::PlayAfter { .. }
             | QueueAction::Enqueue(_)) => {
                 if self.player.queue().current().is_none() {
-                    self.playing_from = PlayingFrom::default();
+                    self.playing_from = match &edit {
+                        QueueAction::PlayNext(t) => PlayingFrom::episode(t),
+                        QueueAction::Enqueue(tracks) if tracks.len() == 1 => {
+                            PlayingFrom::episode(&tracks[0])
+                        }
+                        _ => PlayingFrom::default(),
+                    };
                 }
                 if let Some(input) = add_input(edit) {
                     self.input(input);
@@ -559,7 +584,7 @@ impl Controller {
                     .is_none_or(|t| t.id != track.id)
                 {
                     let id = track.id.clone();
-                    self.playing_from = PlayingFrom::named(track.title.clone());
+                    self.playing_from = PlayingFrom::episode(&track);
                     self.input(Input::PlayTracks {
                         tracks: vec![*track],
                         start: 0,

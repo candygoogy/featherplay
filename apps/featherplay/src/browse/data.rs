@@ -716,11 +716,29 @@ pub(super) async fn load(source: &Source, request: Request) -> Result<Content, A
                 SearchFilter::Episodes => tracks(r.episodes),
             })
         }
-        Request::List(Detail::Episode(id)) => {
-            let (track, notes) = source.episode(&id).await?;
+        Request::List(Detail::Episode(id, show)) => {
+            let (mut track, notes) = source.episode(&id).await?;
+            // A show page often knows a larger square than the episode's
+            // byline. Keep it on the track that goes on into the queue.
+            if let Some(show) = show {
+                let episode = Arc::make_mut(track.episode.get_or_insert_with(Default::default));
+                if let Some(own) = &mut episode.show {
+                    if own.id == show.id && show.thumbnail.is_some() {
+                        Arc::make_mut(own).thumbnail.clone_from(&show.thumbnail);
+                    }
+                } else {
+                    if track.artists.is_empty() {
+                        track.artists.push(ArtistRef {
+                            id: None,
+                            name: show.title.clone(),
+                        });
+                    }
+                    episode.show = Some(show);
+                }
+            }
             Content {
                 title: track.title.clone(),
-                cover: track.thumbnail.clone(),
+                cover: track.square_thumbnail().map(str::to_owned),
                 notes: Some(Box::new(notes)),
                 ..Content::single(tracks(vec![track]))
             }

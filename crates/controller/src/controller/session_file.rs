@@ -351,6 +351,15 @@ impl SessionSaves {
             .zip(saved.queue_tag)
             .is_some_and(|(owner, tag)| Some(owner.marker(tag)) == saved.rating_owner);
         self.playing_from = saved.playing_from.take();
+        // In 0.12 the Play menu used a lone episode's title as its own source.
+        if let [track] = saved.session.queue.as_slice()
+            && !saved.session.radio
+            && track.video_type == featherplay_core::model::VideoType::Episode
+            && track.episode.is_none()
+        {
+            self.playing_from
+                .take_if(|from| from.page.is_none() && from.label == track.title);
+        }
         self.restoring = saved.queue_tag;
         let guest = self.persistent && self.owner.is_none() && saved.rating_owner.is_none();
         if !matches && !guest && saved.session.tuning.take().is_some() {
@@ -568,6 +577,27 @@ mod tests {
             start: 0,
             radio: false,
         }
+    }
+
+    #[test]
+    fn an_episode_saved_by_the_old_play_menu_does_not_name_itself_as_its_source() {
+        let (_home, paths) = home("episode-source");
+        let mut p = player();
+        p.handle(episode());
+        let mut saves = SessionSaves::new(paths.clone());
+        // 0.12.0 saved no show, just the title of the single selection.
+        saves.set_playing_from(Some(super::PlayedFrom {
+            label: "a".into(),
+            page: None,
+        }));
+        saves.save_now(&p);
+        let mut loaded = SessionSaves::new(paths.clone());
+        assert_eq!(loaded.load().unwrap().queue[0].title, "a");
+        assert!(loaded.playing_from.is_none());
+        assert_eq!(
+            load_session(&paths).unwrap().playing_from.unwrap().label,
+            "a"
+        );
     }
 
     fn start_episode(p: &mut Player) {

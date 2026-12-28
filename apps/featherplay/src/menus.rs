@@ -1051,7 +1051,7 @@ fn apply(s: &mut State, tx: &mut Tx, pick: Pick) {
                 browse::open_place(s, Place::Artist(id));
             }
         }
-        Pick::Episode => browse::open_episode(s, t.id),
+        Pick::Episode => browse::episode_details(s, t),
         Pick::MarkEpisode(played) => {
             s.send(Action::MarkEpisode(t.id, played, origin));
         }

@@ -81,7 +81,10 @@ impl Tab {
 #[derive(Clone, PartialEq)]
 enum Detail {
     Playlist(PlaylistId),
-    Episode(featherplay_core::model::TrackId),
+    Episode(
+        featherplay_core::model::TrackId,
+        Option<Arc<featherplay_core::model::ShowRef>>,
+    ),
     ArtistList(PlaylistId, Arc<ArtistSummary>),
     Album(AlbumId),
     Artist(ArtistId),
@@ -904,7 +907,12 @@ pub(crate) fn open_place(s: &mut State, place: Place) {
 }
 
 pub(crate) fn open_episode(s: &mut State, id: featherplay_core::model::TrackId) {
-    open(s, Detail::Episode(id));
+    open(s, Detail::Episode(id, None));
+}
+
+pub(crate) fn episode_details(s: &mut State, track: Track) {
+    let show = track.episode.and_then(|e| e.show.clone());
+    open(s, Detail::Episode(track.id, show));
 }
 
 fn open(s: &mut State, detail: Detail) {
@@ -1480,7 +1488,7 @@ fn receive(s: &mut State, generation: u64, origin: Arc<Source>, update: Update) 
                 tell_home(&mut s.home, b.tab, items, complete);
             }
             if let Some(notes) = &data.notes
-                && let Some(Detail::Episode(id)) = &b.detail
+                && let Some(Detail::Episode(id, _)) = &b.detail
             {
                 b.chapters.remember(id, notes);
             }

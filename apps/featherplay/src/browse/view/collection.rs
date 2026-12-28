@@ -310,7 +310,8 @@ pub(super) fn header(s: &State, layout: Layout) -> El {
     } else {
         plain(known.map_or(&data.title, |(name, _)| name)).into_owned()
     };
-    let info = layout.info(s, &kind, &name, if liked { "" } else { by });
+    let same_show = data.podcast && plain(by).trim().eq_ignore_ascii_case(name.trim());
+    let info = layout.info(s, &kind, &name, if liked || same_show { "" } else { by });
     let n = data.groups.first().map_or(0, |g| g.rows.len());
     let room = layout.text_width();
     let compact = room < 320.;

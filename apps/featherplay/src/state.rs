@@ -779,7 +779,11 @@ impl State {
         let Some(track) = tracks.get(start) else {
             return false;
         };
-        let from = PlayingFrom::named(track.title.clone());
+        let from = if tracks.len() == 1 && track.video_type == VideoType::Episode {
+            PlayingFrom::episode(track)
+        } else {
+            PlayingFrom::named(track.title.clone())
+        };
         self.edit_queue(
             QueueAction::PlayFrom {
                 tracks,

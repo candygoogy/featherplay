@@ -1,10 +1,10 @@
 //! Episode details are read only when opened. Queue entries keep the parent and date.
-use featherplay_core::model::{EpisodeRef, LikeStatus, Track, TrackId, VideoType};
+use featherplay_core::model::{LikeStatus, Track, TrackId, VideoType};
 use serde_json::Value;
 use std::sync::Arc;
 use std::time::Duration;
 
-use super::playlists::{episode_date, episode_length, find_first, linked_show, runs_of};
+use super::playlists::{episode_byline, episode_date, episode_length, find_first, runs_of};
 use super::{available, best_raw, check_error, non_empty, text};
 use crate::ApiError;
 
@@ -34,11 +34,13 @@ pub fn episode_page(raw: &str, id: &TrackId) -> Result<(Track, Notes), ApiError>
     {
         return Err(bad());
     }
-    let mut show = linked_show(runs_of(h.get("straplineTextOne")));
-    if let Some(show) = &mut show {
+    let mut artists = Vec::new();
+    let mut episode = episode_byline(runs_of(h.get("straplineTextOne")), &mut artists);
+    let details = Arc::make_mut(&mut episode);
+    if let Some(show) = &mut details.show {
         Arc::make_mut(show).thumbnail = super::playlists::square_cover(h.get("straplineThumbnail"));
     }
-    let date = episode_date(h);
+    details.date = episode_date(h);
     let duration_text = text(h.pointer("/progress/musicPlaybackProgressRenderer/durationText"));
     let duration = duration_text
         .as_deref()
@@ -55,14 +57,16 @@ pub fn episode_page(raw: &str, id: &TrackId) -> Result<(Track, Notes), ApiError>
     let track = Track {
         id: id.clone(),
         title: text(h.get("title")).and_then(non_empty).ok_or_else(bad)?,
-        artists: vec![],
+        artists,
         album: None,
         duration,
         video_type: VideoType::Episode,
-        thumbnail: best_raw(h.pointer("/thumbnail/musicThumbnailRenderer/thumbnail/thumbnails")),
+        thumbnail: super::playlists::square_cover(h.get("thumbnail")).or_else(|| {
+            best_raw(h.pointer("/thumbnail/musicThumbnailRenderer/thumbnail/thumbnails"))
+        }),
         like: LikeStatus::Indifferent,
         like_known: false,
-        episode: Some(Arc::new(EpisodeRef { show, date })),
+        episode: Some(episode),
         counterpart: None,
         library: None,
         explicit: false,
@@ -231,6 +235,9 @@ mod tests {
         let (track, notes) = episode_page(&raw, &TrackId("part1".into())).unwrap();
         assert_eq!(track.square_thumbnail(), Some("square"));
         assert_eq!(track.thumbnail.as_deref(), Some("still"));
+        assert!(
+            matches!(track.artists.as_slice(), [artist] if artist.id.is_none() && artist.name == "Voyages")
+        );
         let data = track.episode.unwrap();
         assert_eq!(track.duration.unwrap().as_secs(), 754);
         assert_eq!(data.show.as_ref().unwrap().id.0, "MPSPPLsea");
@@ -385,6 +392,7 @@ mod tests {
         }}}).to_string();
         let (track, notes) = episode_page(&raw, &TrackId("ep1".into())).unwrap();
         assert_eq!(track.duration, Some(Duration::from_secs(14880)));
+        assert!(track.artists.is_empty());
         assert!(notes.chapters);
         assert_eq!(
             notes.times,

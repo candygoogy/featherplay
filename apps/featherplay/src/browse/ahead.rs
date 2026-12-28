@@ -51,7 +51,7 @@ impl Detail {
             }
             Self::Album(id) => !id.0.is_empty(),
             Self::Artist(id) => !id.0.is_empty(),
-            Self::Episode(id) => !id.0.is_empty(),
+            Self::Episode(id, _) => !id.0.is_empty(),
             Self::Releases(..) => false,
         }
     }

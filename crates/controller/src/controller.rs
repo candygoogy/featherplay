@@ -1600,7 +1600,30 @@ mod tests {
 
     #[cfg(feature = "test-support")]
     #[tokio::test]
+    async fn only_an_empty_queue_takes_its_source_from_an_added_episode() {
+        use crate::fixtures::{FixtureSet, Fixtures};
+        let (episode, _) = Fixtures::load_set(FixtureSet::Demo)
+            .unwrap()
+            .episode(&id("soundings00"))
+            .unwrap();
+        for edit in [
+            QueueAction::PlayNext(episode.clone()),
+            QueueAction::Enqueue(vec![episode.clone()]),
+        ] {
+            let home = crate::test_home("episode-added");
+            let mut c = offline(Paths::from_home(&home)).await;
+            c.queue_action(edit);
+            assert_eq!(c.queue_info().playing_from.label, "Soundings");
+            c.playing_from = PlayingFrom::named("My picks");
+            c.queue_action(QueueAction::PlayNext(episode.clone()));
+            assert_eq!(c.queue_info().playing_from.label, "My picks");
+        }
+    }
+
+    #[cfg(feature = "test-support")]
+    #[tokio::test]
     async fn episode_chapter_selects_once_and_then_preserves_the_queue() {
+        use featherplay_core::model::{EpisodeRef, PlaylistId, ShowRef};
         let home = crate::test_home("chapter");
         let mut c = offline(Paths::from_home(&home)).await;
         c.player.restore_episode_marks(
@@ -1611,15 +1634,34 @@ mod tests {
             .set_episode_owner(Some(featherplay_core::player::SIGNED_OUT));
         let mut episode = track("episode");
         episode.video_type = VideoType::Episode;
+        assert_eq!(PlayingFrom::episode(&episode), PlayingFrom::default());
+        let show = ShowRef {
+            id: PlaylistId("MPSPPLsea".into()),
+            title: "Voyages".into(),
+            thumbnail: None,
+        };
+        let from =
+            PlayingFrom::on_page(&show.title, crate::place::Place::Playlist(show.id.clone()));
+        episode.episode = Some(Arc::new(EpisodeRef {
+            show: Some(Arc::new(show)),
+            date: None,
+        }));
         let chapter =
             |seconds| QueueAction::Chapter(Box::new(episode.clone()), Duration::from_secs(seconds));
         c.player.handle(Input::Enqueue(vec![track("other")]));
         c.queue_action(chapter(80));
         assert_eq!(c.player.queue().current().unwrap().id, episode.id);
         assert_eq!(c.player.position(), Duration::from_secs(80));
+        assert_eq!(c.queue_info().playing_from, from);
+        c.persist_now();
+        let mut saved = session_file::SessionSaves::new(Paths::from_home(&home));
+        assert_eq!(saved.load().unwrap().queue[0].episode, episode.episode);
+        assert_eq!(saved.playing_from.map(PlayingFrom::from), Some(from));
         c.player.handle(Input::Enqueue(vec![track("next")]));
+        c.playing_from = PlayingFrom::named("My picks");
         c.queue_action(chapter(0));
         assert!(c.player.position().is_zero());
+        assert_eq!(c.queue_info().playing_from.label, "My picks");
         assert_eq!(c.player.queue().upcoming().last().unwrap().id, id("next"));
     }
 

@@ -884,7 +884,8 @@ pub(super) fn episode(r: &Value, artists: Vec<ArtistRef>) -> Option<Track> {
         album: None,
         duration: length,
         video_type: kind.map_or(VideoType::Episode, video_type),
-        thumbnail: best_raw(get_path(r, ROW_THUMBNAIL_KEYS)),
+        thumbnail: square_cover(r.get("thumbnail"))
+            .or_else(|| best_raw(get_path(r, ROW_THUMBNAIL_KEYS))),
         like: LikeStatus::Indifferent,
         like_known: false,
         episode: kind

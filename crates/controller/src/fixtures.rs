@@ -547,11 +547,18 @@ impl Fixtures {
 
     pub(crate) fn episode(&self, id: &TrackId) -> Result<(Track, convert::Notes), ApiError> {
         let p = self.playlist(&PlaylistId(demo::SHOW.into()))?;
-        let t = p
+        let mut t = p
             .tracks
             .into_iter()
             .find(|t| t.id == *id)
             .ok_or(ApiError::NotFound)?;
+        // The episode header names the show. Its list names the channel instead.
+        if let Some(show) = t.episode.as_ref().and_then(|e| e.show.as_ref()) {
+            t.artists = vec![featherplay_core::model::ArtistRef {
+                id: None,
+                name: show.title.clone(),
+            }];
+        }
         let mut notes=convert::Notes{
             text:"For fifty years the lightship marked a shifting sandbank in the North Sea. We join her last crew on deck and listen to the sound that guided ships through the fog.\n\nField recordings by June Hale. Visit the maritime archive for photographs from the voyage.".into(),
             links:vec!["https://example.org/archive".into()],..Default::default()

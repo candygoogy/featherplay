@@ -10,7 +10,7 @@ pub(super) fn header(s: &State, layout: Layout) -> El {
     let Some(t) = s.browse_song(0, 0) else {
         return el();
     };
-    let art = s.image_in(t.thumbnail.as_deref(), layout.side, 8.);
+    let art = s.image_in(t.square_thumbnail(), layout.side, 8.);
     let mut info = layout.info(s, &s.tr("Episode"), &plain(&t.title), "");
     let episode = t.episode.as_deref();
     if let Some(show) = episode.and_then(|e| e.show.as_ref()) {

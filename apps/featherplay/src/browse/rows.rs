@@ -321,6 +321,19 @@ pub(super) fn list(s: &State, group: usize, n: usize, tracks: bool, width: f32) 
     // including duplicates. New pages only append to that underlying order.
     let key = move |s: &State, slot: usize| {
         let index = s.browse.order.index(slot).unwrap_or(slot);
+        // Load more starts a new request on the same visit. Keep those
+        // rows mounted, but recognise a different episode at this index
+        // when the service sends back the opposite order.
+        let b = &s.browse;
+        if b.content.podcast
+            && let Some(track) = b
+                .content
+                .groups
+                .get(group)
+                .and_then(|g| g.rows.tracks()?.get(index))
+        {
+            return format!("show-{}-{group}-{index}-{}", b.visit, track.id.0);
+        }
         format!("{generation}-{group}-{index}")
     };
     let cell = move |s: &State, slot: usize, size: f32| {
@@ -347,6 +360,18 @@ pub(super) fn list(s: &State, group: usize, n: usize, tracks: bool, width: f32) 
                 .map(|t| song(s, t, width, pick)),
         }
         .unwrap_or_else(el);
+        if b.content.podcast {
+            // Only rows that change places on a sort or Hide played take
+            // on new ink. Keep the virtual key of each episode.
+            let place = col()
+                .key(format!("episode-slot-{slot}"))
+                .w_full()
+                .child(item);
+            return col().w_full().child(motion::answers(
+                place,
+                b.order.finding || s.wheel.reduced.get(),
+            ));
+        }
         match &b.order.gap {
             Some(gap) if group == 0 => gap.row(item, slot),
             _ => item,
@@ -975,9 +1000,11 @@ impl Song {
             .help_when_truncated(&by.text);
         let ink = if played { t.dim } else { t.text };
         let name_line = parts::say(&name, Type::RowTitle, ink.alpha(alpha));
-        let mut name_line = list::lit(&s.look, name_line, &told.title.found)
-            .w_full()
-            .help_when_truncated(&name);
+        let mut name_line =
+            list::lit(&s.look, name_line, &told.title.found).help_when_truncated(&name);
+        if !played {
+            name_line = name_line.w_full();
+        }
         if let Some(sign) = playing.filter(|_| skip.is_none()) {
             name_line = sign.title(name_line);
         }
@@ -986,8 +1013,11 @@ impl Song {
                 .w_full()
                 .center_y()
                 .gap(6.)
-                .child(Icon::Check.element(16., t.dim))
-                .child(name_line.shrink().min_w(0.));
+                .child(name_line.shrink().min_w(0.))
+                .child(motion::answers(
+                    Icon::Check.element(16., t.dim).key("episode-played"),
+                    s.wheel.reduced.get(),
+                ));
         }
         let mut details = col()
             .pl(12.)
@@ -1087,7 +1117,7 @@ impl Song {
                 move |s| pick.at(s),
                 move |s: &mut State, _| {
                     if let Some(track) = pick.track(s) {
-                        super::open_episode(s, track.id.clone());
+                        super::episode_details(s, track.into_owned());
                     }
                 },
             );
