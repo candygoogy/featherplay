@@ -358,6 +358,8 @@ rest** again to continue with that visibility.
   out of radio and Autoplay. **SponsorBlock** skips intros and outros that listeners
   have marked in music videos.
 - featherplay opens paused, with your queue, song and position, and never starts on its own.
+  If the latest position cannot be matched to the queue, playback resumes from the position saved with the queue.
+  If it can't read which songs Autoplay added, it keeps them as ordinary queue entries.
 - **Not for me** in the song menu marks a song as disliked on YouTube Music. Choose **Remove
   “Not for me”** to undo it. **Skip songs marked “Not for me”** in Settings > Playback passes
   over them unless you pick one yourself.

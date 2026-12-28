@@ -95,7 +95,7 @@ struct SessionIn {
     queue: Vec<Track>,
     #[serde(default, deserialize_with = "marks")]
     room: Vec<usize>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "marks")]
     continued: Vec<usize>,
     #[serde(default, deserialize_with = "marks")]
     picked: Vec<usize>,
@@ -108,13 +108,18 @@ struct SessionIn {
     radio: bool,
     shuffle: bool,
     repeat: RepeatMode,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "tag")]
     queue_tag: Option<u64>,
     // A malformed or newer marker must not discard an otherwise playable queue.
     #[serde(default)]
     rating_owner: Option<serde_json::Value>,
     #[serde(default)]
     playing_from: Option<serde_json::Value>,
+}
+
+/// Without a valid tag, keep the queue but ignore any later position file.
+fn tag<'de, D: serde::Deserializer<'de>>(read: D) -> Result<Option<u64>, D::Error> {
+    Ok(serde_json::Value::deserialize(read)?.as_u64())
 }
 
 /// Broken marks are none. The queue is worth more than they are.

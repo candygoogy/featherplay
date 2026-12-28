@@ -899,11 +899,15 @@ fn session_roundtrip() {
 
     // Marks that cannot be read are none, and the queue is there.
     for broken in ["null", "false", "[-1]", "[1,2.4]"] {
-        let marks = format!(r#""picked":{broken},"promised":{broken},"queued":{broken},"index""#);
-        let text = old.replace(r#""index""#, &marks);
-        fs::write(p.config.join("session.json"), text).unwrap();
-        let read = load_session(&p).map(|l| l.session);
-        assert_eq!(read.as_ref(), Some(&restored.session), "{broken}");
+        for marks in [
+            format!(r#""picked":{broken},"promised":{broken},"queued":{broken},"index""#),
+            format!(r#""continued":{broken},"index""#),
+        ] {
+            let text = old.replace(r#""index""#, &marks);
+            fs::write(p.config.join("session.json"), text).unwrap();
+            let read = load_session(&p).map(|l| l.session);
+            assert_eq!(read.as_ref(), Some(&restored.session), "{marks}");
+        }
     }
 
     fs::write(p.config.join("session.json"), "{\"queue\": [").unwrap();
@@ -1366,6 +1370,17 @@ fn a_stale_damaged_or_untied_position_file_leaves_the_sessions_position() {
     assert_eq!(loaded(), s, "a position past the queue");
     fs::write(&position_file, "{\"queue_tag\":9,\"index\":").unwrap();
     assert_eq!(loaded(), s, "a damaged position file");
+
+    // Damage to the tag in the queue should lose only the separate position.
+    save_session_position(&at(1), 9, &p).unwrap();
+    let mut json: serde_json::Value = serde_json::from_slice(&fs::read(&whole).unwrap()).unwrap();
+    for bad in [r#""9""#, "9.0", "-1", "true", "[9]", "{}"] {
+        json["queue_tag"] = serde_json::from_str(bad).unwrap();
+        fs::write(&whole, json.to_string()).unwrap();
+        let kept = load_session(&p).expect("a damaged tag should leave the queue playable");
+        assert_eq!(kept.queue_tag, None, "{bad}");
+        assert_eq!(kept.session, s, "{bad}");
+    }
 
     // As 0.7.0 writes it: no tag, so no position file of any run goes with it.
     fs::write(&whole, serde_json::to_vec(&s).unwrap()).unwrap();
