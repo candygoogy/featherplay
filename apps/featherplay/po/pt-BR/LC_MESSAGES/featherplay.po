@@ -386,6 +386,10 @@ msgstr "Não foi possível reproduzir esta música. Verifique sua conexão."
 msgid "Check your connection, then press Play to try again."
 msgstr "Verifique a conexão e pressione Reproduzir para tentar de novo."
 
+#: ../../crates/core/src/failure.rs:248
+msgid "Check your proxy login in Settings, then press Play."
+msgstr "Confira o login do proxy em Configurações e pressione Reproduzir."
+
 #: ../../crates/core/src/failure.rs:228
 msgid "YouTube is limiting requests. Wait, then press Play."
 msgstr "O YouTube limitou os pedidos. Aguarde e pressione Reproduzir."

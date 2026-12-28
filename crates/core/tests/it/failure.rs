@@ -137,6 +137,7 @@ fn notices_are_plain_words_without_tool_names() {
         Notice::Unavailable,
         Notice::CouldNotPlay,
         Notice::Network,
+        Notice::ProxyLogin,
         Notice::RateLimited,
         Notice::Cache { full: true },
         Notice::Cache { full: false },

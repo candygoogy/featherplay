@@ -115,6 +115,7 @@ impl Controller {
             | Notice::CouldNotPlay
             | Notice::BotCheck { .. }
             | Notice::Network
+            | Notice::ProxyLogin
             | Notice::Cache { .. }
             | Notice::RateLimited => self.tell(said, None),
             // With Copy diagnostics, for a report: the cause is on the user's side, and

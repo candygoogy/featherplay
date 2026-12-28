@@ -28,6 +28,8 @@ pub enum FailKind {
     BotCheck { signed_in: bool },
     /// YouTube didn't answer after several tries. Other songs need the same connection.
     Network,
+    /// The configured proxy rejected the connection (HTTP 407).
+    ProxyLogin,
     /// YouTube asked us to wait (HTTP 429). Trying other songs would
     /// only send it more requests.
     RateLimited,
@@ -42,6 +44,7 @@ impl FailKind {
             Self::Setup(fault) => StopCause::Setup(fault),
             Self::BotCheck { signed_in } => StopCause::BotCheck { signed_in },
             Self::Network => StopCause::Network,
+            Self::ProxyLogin => StopCause::ProxyLogin,
             Self::RateLimited => StopCause::RateLimited,
             Self::Cache { full } => StopCause::Cache { full },
             Self::Unavailable | Self::Refused | Self::Broken | Self::Other => return None,
@@ -113,6 +116,7 @@ pub enum StopCause {
     /// The resolver broke for at least one of them.
     Broken,
     Network,
+    ProxyLogin,
     RateLimited,
     Cache {
         full: bool,
@@ -160,6 +164,7 @@ pub enum Notice {
     Unavailable,
     CouldNotPlay,
     Network,
+    ProxyLogin,
     RateLimited,
     Cache {
         full: bool,
@@ -217,6 +222,7 @@ pub fn notice(cause: StopCause, helpers_tried: bool) -> Notice {
         StopCause::Unavailable => Notice::Unavailable,
         StopCause::Other => Notice::CouldNotPlay,
         StopCause::Network => Notice::Network,
+        StopCause::ProxyLogin => Notice::ProxyLogin,
         StopCause::RateLimited => Notice::RateLimited,
         StopCause::Cache { full } => Notice::Cache { full },
         StopCause::Setup(fault) => Notice::HelpersFailed(fault),
@@ -235,6 +241,9 @@ impl Notice {
             Notice::Unavailable => crate::tr!("This song isn't available."),
             Notice::CouldNotPlay => crate::tr!("Couldn't play this song. Check your connection."),
             Notice::Network => crate::tr!("Check your connection, then press Play to try again."),
+            Notice::ProxyLogin => {
+                crate::tr!("Check your proxy login in Settings, then press Play.")
+            }
             Notice::RateLimited => {
                 crate::tr!("YouTube is limiting requests. Wait, then press Play.")
             }

@@ -25,6 +25,8 @@ If this happens while finding or buffering the next song, the current
 song keeps playing. If the change is less than five seconds away,
 playback stops there until you press **Play**.
 
+If the proxy needs a login, check **Settings > Network > Proxy** and press **Play**.
+
 If the disk is full, free some space. If featherplay can't write to the audio cache,
 check that you can create files in the [cache folder](privacy.md#where-it-keeps-things).
 Press **Play** to try the same song again. A missing audio cache is recreated.

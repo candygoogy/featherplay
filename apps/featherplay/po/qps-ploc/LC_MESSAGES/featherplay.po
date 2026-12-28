@@ -282,6 +282,10 @@ msgstr "[Couldn't play this song. Check your connection.]"
 msgid "Check your connection, then press Play to try again."
 msgstr "[Check your connection, then press Play to try again.]"
 
+#: ../../crates/core/src/failure.rs:248
+msgid "Check your proxy login in Settings, then press Play."
+msgstr "[Check your proxy login in Settings, then press Play.]"
+
 #: ../../crates/core/src/failure.rs:228
 msgid "YouTube is limiting requests. Wait, then press Play."
 msgstr "[YouTube is limiting requests. Wait, then press Play.]"

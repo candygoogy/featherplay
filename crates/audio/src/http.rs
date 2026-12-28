@@ -153,9 +153,8 @@ pub(crate) async fn get_range(
 fn status_error(status: StatusCode, start: u64) -> Failure {
     let kind = match status {
         StatusCode::TOO_MANY_REQUESTS => FailKind::RateLimited,
-        StatusCode::REQUEST_TIMEOUT | StatusCode::PROXY_AUTHENTICATION_REQUIRED => {
-            FailKind::Network
-        }
+        StatusCode::REQUEST_TIMEOUT => FailKind::Network,
+        StatusCode::PROXY_AUTHENTICATION_REQUIRED => FailKind::ProxyLogin,
         _ if status.is_server_error() => FailKind::Network,
         _ => FailKind::Other,
     };
@@ -206,6 +205,14 @@ mod tests {
             "{error}"
         );
         assert!(!error.detail.contains("videoplayback"), "{error}");
+    }
+
+    #[test]
+    fn a_proxy_login_problem_asks_for_a_settings_change() {
+        let e = status_error(StatusCode::PROXY_AUTHENTICATION_REQUIRED, 0);
+        let cause = e.kind.immediate_stop().expect("stay on this song");
+        let text = featherplay_core::failure::notice(cause, false).text();
+        assert!(text.contains("proxy") && text.contains("Play"), "{text}");
     }
 
     /// A refusal's byte is read back from the error `get_range` gives for it; no other
