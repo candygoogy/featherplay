@@ -1593,7 +1593,7 @@
     container-type: size;
     mask-image: linear-gradient(transparent, #000 24px, #000 calc(100% - 24px), transparent); /* taste-skill-ignore: the app's own UI */
   }
-  /* No lyrics (NoLyrics): on the panel's own ground, s5 in, a tile with the microphone, what
+  /* No lyrics (NoLyrics): on the panel's own ground, s5 in, a tile with the lyrics icon, what
      happened in the display face at t-display-xs, and where featherplay looked. */
   .side-none {
     display: none;

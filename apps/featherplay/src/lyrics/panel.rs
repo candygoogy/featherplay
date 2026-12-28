@@ -6,9 +6,9 @@ use super::{Page, State};
 pub(super) struct Panel {
     preferred: bool,
     hold: bool,
-    /// The microphone opened the song from the library, and goes back there.
+    /// The Lyrics button opened the song from the library, and goes back there.
     way_back: bool,
-    /// The pointer or the keyboard is on the microphone, which shows a line.
+    /// The pointer or the keyboard is on the Lyrics button, which shows a line.
     peek: bool,
 }
 
@@ -118,9 +118,9 @@ pub(crate) fn toggle(s: &mut State) {
     }
 }
 
-/// The bar's microphone and its shortcut. Pressed twice, it leaves you where
+/// The bar's Lyrics button and its shortcut. Pressed twice, it leaves you where
 /// you were.
-pub(crate) fn microphone(s: &mut State) {
+pub(crate) fn from_bar(s: &mut State) {
     if s.lyrics.panel.way_back && s.page.is_stage() && !covered(s) {
         s.back();
         return;
@@ -134,7 +134,7 @@ pub(super) fn peeking(s: &State) -> bool {
     s.lyrics.panel.peek && !s.hidden
 }
 
-/// Looks the words up while the microphone's tip shows.
+/// Looks the words up while the Lyrics button's tip shows.
 pub(crate) fn peek(s: &mut State, on: bool) {
     if s.lyrics.panel.peek != on {
         s.lyrics.panel.peek = on;

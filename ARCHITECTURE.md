@@ -87,7 +87,7 @@ Under `apps/featherplay/src/`, start with these modules.
   a narrow or medium window and the sidebar's drawer. A reply to an earlier edit asks
   `State::library`, which names the page wherever it is. That card takes the input from all but
   the player bar. Where the cover, the words and Up next do not fit side by side, Up next lies
-  over the words or has their place. `song::words` says which, and the microphone then puts Up
+  over the words or has their place. `song::words` says which, and the Lyrics button then puts Up
   next away. `stage.rs` and `shell.rs` only draw what its `Frame` hands them.
   `stage::next` draws Up next as one surface, whatever its shape. Home and Explore fit
   their shelves to the visible column. The shell also passes the width the page regains

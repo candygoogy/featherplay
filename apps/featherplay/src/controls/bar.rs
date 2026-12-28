@@ -521,7 +521,7 @@ fn transport(b: &Tools<'_>, p: &Places, whys: &Whys) -> Vec<El> {
         out.push(b.place(base, at, say, move |s, _| {
             s.send(Action::SetRepeat(next_repeat(mode)));
         }));
-        out.push(microphone(b, p.beside_play(p.outside), whys));
+        out.push(lyrics_button(b, p.beside_play(p.outside), whys));
     }
     out
 }
@@ -637,7 +637,7 @@ fn heart(b: &Tools<'_>, p: &Places, whys: &Whys) -> Option<El> {
 }
 
 /// Where the words are not on the page, its tip shows the line that is sung.
-fn microphone(b: &Tools<'_>, at: (f32, f32), whys: &Whys) -> El {
+fn lyrics_button(b: &Tools<'_>, at: (f32, f32), whys: &Whys) -> El {
     let s = b.s;
     let on = lyrics::on_page(s) || lyrics::on_side(s);
     let name = lyrics::toggle_label(s);
@@ -653,8 +653,8 @@ fn microphone(b: &Tools<'_>, at: (f32, f32), whys: &Whys) -> El {
     };
     let say = Say::new("bar-lyrics", &name).hint("Ctrl L").can(can);
     let lit = if on { On::Tone } else { On::Off };
-    let base = b.round(Spot::Bar, at, say, Glyph::Microphone, lit, |s, _| {
-        lyrics::microphone(s);
+    let base = b.round(Spot::Bar, at, say, Glyph::Lyrics, lit, |s, _| {
+        lyrics::from_bar(s);
     });
     if can != Can::Yes {
         return base;
@@ -1090,7 +1090,7 @@ pub(crate) fn bar(s: &State, cx: &mut Cx<State>, lit: Option<Lit>) -> El {
             )
             .children(
                 p.narrow()
-                    .then(|| microphone(&b, (p.before_edge(46.), p.middle), &whys)),
+                    .then(|| lyrics_button(&b, (p.before_edge(46.), p.middle), &whys)),
             )
     } else {
         empty(s, &p)

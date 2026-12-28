@@ -618,7 +618,7 @@ fn wide_home_fills_a_short_queue_from_the_same_radio_without_replaying_queued_ro
 /// Up next has the place of the words there, also when it was opened over them.
 #[cfg(all(test, feature = "probe"))]
 #[test]
-fn the_microphone_and_its_key_bring_the_words_back_from_under_up_next() {
+fn the_lyrics_button_and_its_key_bring_the_words_back_from_under_up_next() {
     use crate::Page;
     use rune::{Env, Key, KeyEvent, Mods};
     let _scope = HeadlessScopeGuard::enter();

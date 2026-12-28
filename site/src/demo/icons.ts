@@ -1,5 +1,4 @@
-// The app's own icons (apps/featherplay/ui/theme.slint, `Icons`): one 24 px grid, 1.6 px
-// rounded strokes, filled glyphs for the transport.
+// The replica uses a 24-unit grid except for Lyrics, on the player's 20-unit grid.
 export const icons = {
   search: "M10.5 4.5 a6 6 0 1 0 0.01 0 Z M15 15 L19.5 19.5",
   home: "M4.5 10 L12 4 L19.5 10 V19 A1 1 0 0 1 18.5 20 H14.5 V14.5 H9.5 V20 H5.5 A1 1 0 0 1 4.5 19 Z",
@@ -38,7 +37,7 @@ export const icons = {
   repeat: "M4.5 11.5 V10 A3 3 0 0 1 7.5 7 H19 M16.5 4.5 L19 7 L16.5 9.5 M19.5 12.5 V14 A3 3 0 0 1 16.5 17 H5 M7.5 14.5 L5 17 L7.5 19.5",
   volume: "M4 9.5 H7.5 L12 5.5 V18.5 L7.5 14.5 H4 Z M15.5 9.5 A3.5 3.5 0 0 1 15.5 14.5 M18 7 A7 7 0 0 1 18 17",
   queue: "M4 6.5 H15 M4 11.5 H15 M4 16.5 H10 M14 14 V20 L19 17 Z",
-  lyrics: "M12 3.5 a3 3 0 0 0 -3 3 V11.5 a3 3 0 0 0 6 0 V6.5 a3 3 0 0 0 -3 -3 Z M6 11 A6 6 0 0 0 18 11 M12 17 V20.5",
+  lyrics: "M8.8 4.5C5.5 5.2 3.2 8.3 3.2 12v3.2h5.3v-5H6.4c.3-1.6 1.1-2.8 2.4-3.7zM16.8 4.5c-3.3.7-5.6 3.8-5.6 7.5v3.2h5.3v-5h-2.1c.3-1.6 1.1-2.8 2.4-3.7z",
   note: "M11.5 17 V4.5 C13 6.5 17 6.5 17.5 10.5 M11.5 17 a2.5 2.5 0 1 1 -5 0 a2.5 2.5 0 1 1 5 0 Z",
   close: "M6.5 6.5 L17.5 17.5 M17.5 6.5 L6.5 17.5",
   // Home's card (pages/home/hero.slint): Start radio, Go to artist, and where a song plays

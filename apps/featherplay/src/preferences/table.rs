@@ -375,7 +375,7 @@ pub(super) static SECTIONS: [Section; COUNT] = [
         tab: Tab::Lyrics,
         name: "Lyrics",
         hint: /* tr */ "Words, timing, translations",
-        glyph: Glyph::Microphone,
+        glyph: Glyph::Lyrics,
         starts: false,
         asks: None,
         groups: &[

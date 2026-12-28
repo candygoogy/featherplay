@@ -290,7 +290,7 @@ fn dispatch_key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
     }
     if command && event.is_command('l') && s.settings.lyrics {
         if !tx.key_repeat() {
-            lyrics::microphone(s);
+            lyrics::from_bar(s);
         }
         return true;
     }

@@ -38,7 +38,7 @@ pub(crate) use mount::{page_opacity, page_place, page_view, poll_page};
 #[cfg(all(test, feature = "probe"))]
 pub(crate) use options::open as choose;
 pub(crate) use panel::{
-    Match, covered, destination, entering, failure, microphone, none, peek, poll_panel, searched,
+    Match, covered, destination, entering, failure, from_bar, none, peek, poll_panel, searched,
     showing, status, sung, toggle,
 };
 #[cfg(all(test, feature = "probe"))]
@@ -614,7 +614,7 @@ pub(crate) fn toggle_label(s: &State) -> String {
 }
 
 /// The desktop strip can show additions only with timed lines. The
-/// microphone's tip shows only the line itself.
+/// Lyrics button's tip shows only the line itself.
 fn added_visible(s: &State) -> bool {
     on_page(s)
         || on_side(s)

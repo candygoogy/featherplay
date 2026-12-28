@@ -465,7 +465,7 @@ impl Frame {
         );
         let on = if on { On::Tone } else { On::Off };
         let inks = Inks::plain(look);
-        button::round(look, inks, Spot::Tool, say, Glyph::Microphone, on)
+        button::round(look, inks, Spot::Tool, say, Glyph::Lyrics, on)
             .on_press(|m: &mut T| m.issue(Command::Expand))
             .absolute(EDGE, BUTTONS - TOOL * 0.5)
     }

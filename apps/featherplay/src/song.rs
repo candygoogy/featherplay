@@ -845,7 +845,7 @@ fn tools(s: &State, f: &Frame) -> El {
 fn lyrics_button(s: &State, small: bool, available: f32) -> (El, f32) {
     let name = s.tr("Lyrics");
     let style = tokens::Type::Button.style();
-    let glyph = (!small).then_some(Glyph::Microphone);
+    let glyph = (!small).then_some(Glyph::Lyrics);
     let width = controls::measured(&name, style.size, style.weight) + if small { 32. } else { 58. };
     let on = lyrics::on_page(s);
     let reason = if !s.settings.lyrics {
@@ -870,14 +870,7 @@ fn lyrics_button(s: &State, small: bool, available: f32) -> (El, f32) {
     } else {
         let lit = if on { On::Tone } else { On::Off };
         (
-            round(
-                &s.look,
-                tool_inks(s),
-                Spot::Tool,
-                say,
-                Glyph::Microphone,
-                lit,
-            ),
+            round(&s.look, tool_inks(s), Spot::Tool, say, Glyph::Lyrics, lit),
             36.,
         )
     };

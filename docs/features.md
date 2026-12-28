@@ -268,7 +268,8 @@ rest** again to continue with that visibility.
 - **Repeat the list** plays what you chose again: a playlist, an album, a mix or a single song,
   with what you added to the queue. Until you turn it off, a radio adds no more songs and
   Autoplay waits. **Repeat this song** stays on the one that plays.
-- For lyrics, press **Lyrics** beside the arrow at the top of the song's page, or `Ctrl+L`.
+- For lyrics, press the quotation marks in the player bar, **Lyrics** at the top of the
+  song's page or `Ctrl+L`.
   Press it again to hide all the lines on the page. Point at **Lyrics** to see
   why there are none. **More** (⋯) has pictures of the page's views, such as
   **Cover and words**. With the focus on a picture, `Left` and `Right` switch views. `Up` and `Down` return

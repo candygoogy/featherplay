@@ -903,7 +903,7 @@ fn a_miss_gives_the_page_to_the_cover_and_a_press_looks_again() {
         );
     };
     explains(&rt, "No lyrics for this song");
-    // There is nothing to show, and the microphone says so.
+    // There is nothing to show, and the Lyrics button says so.
     rt.click("bar-lyrics");
     arrive(&mut rt);
     assert_eq!((rt.state.page, cover(&rt)), (Page::Lyrics, large));
@@ -920,7 +920,7 @@ fn a_miss_gives_the_page_to_the_cover_and_a_press_looks_again() {
     rt.click("now-cover");
     arrive(&mut rt);
     assert_eq!(rt.state.page, Page::Home);
-    // The microphone opens the lines, and leaves you where you were.
+    // The Lyrics button opens the lines, and leaves you where you were.
     for page in [Page::Lyrics, Page::Home] {
         rt.click("bar-lyrics");
         arrive(&mut rt);
