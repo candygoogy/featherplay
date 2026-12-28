@@ -24,6 +24,10 @@ If the disk is full, free some space. If featherplay can't write to the audio ca
 check that you can create files in the [cache folder](privacy.md#where-it-keeps-things).
 Press **Play** to try the same song again. A missing audio cache is recreated.
 
+If three songs in a row break off in the first few seconds, playback stops
+even with **Repeat the list** on. Try another song with **Next** or
+**Previous**. A manual skip clears earlier failures.
+
 If playback still fails, update featherplay. If the latest version fails too,
 [open an issue](https://github.com/candygoogy/featherplay/issues) with the text from
 **Settings > About > Copy diagnostics**.

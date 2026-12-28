@@ -19,7 +19,7 @@ use crate::failure::{FailKind, Failure, StopCause, stop_cause};
 use crate::filters::ListenFilters;
 pub use crate::model::ListEnd;
 use crate::model::{LikeStatus, RepeatMode, Session, SessionPosition, Track, TrackId, VideoType};
-use crate::queue::{BackAction, EntryId, Queue};
+use crate::queue::{BackAction, Queue};
 use crate::scrobble::{ScrobbleTracker, eligible, heard_threshold};
 
 /// Playback stops after this many tracks in a row fail to resolve or play. Songs YouTube
@@ -412,11 +412,9 @@ pub struct Player {
     fade_in: Option<Duration>,
     /// `TrackStarted` was sent for the current queue entry.
     announced: bool,
-    /// The failures in a row since a track last started, oldest first. One that failed itself
-    /// must be really heard first (`Effect::Heard`), or it would start and break off for ever.
+    /// Oldest first, until a song plays through or is heard long enough (`Effect::Heard`).
+    /// First sound alone would let short broken tracks take turns starting forever.
     failures: Vec<FailKind>,
-    /// The entry that failed last.
-    failed: Option<EntryId>,
     /// The play ids YouTube refuses (`Input::SetRefused`).
     refused: HashSet<TrackId>,
     /// `Input::SetFilters`.
@@ -484,7 +482,6 @@ impl Player {
             fade_in: None,
             announced: false,
             failures: Vec::new(),
-            failed: None,
             refused: HashSet::new(),
             filters: ListenFilters::default(),
             passed_refused: false,
@@ -1194,7 +1191,6 @@ impl Player {
         }
         self.queue.set_repeat(self.repeat);
         self.leave_current(LeftBy::Picked, out);
-        self.failures.clear();
         self.play_intent = true;
         self.enter_track(out);
     }
@@ -1240,7 +1236,6 @@ impl Player {
             self.queue.set_shuffle(self.shuffle, seed);
         }
         self.queue.replace(tracks, start, radio);
-        self.failures.clear();
         self.told_refused = false;
         self.preload = Preload::Idle;
         self.parked = None;
@@ -1539,6 +1534,7 @@ impl Player {
         }
         let left = self.prefs.listening_time(end.saturating_sub(self.position));
         let fade = self.prefs.listening_time(span).min(left.max(MIN_FADE));
+        self.failures.clear();
         self.expired_retries = 0;
         if self.move_on() {
             self.fade_in = Some(fade);
@@ -1590,9 +1586,6 @@ impl Player {
             return;
         }
         *started = true;
-        if self.failed != self.queue.current_id() {
-            self.failures.clear();
-        }
         if self.play_intent {
             self.status = Status::Playing;
         }
@@ -1631,6 +1624,7 @@ impl Player {
             // The previous track's stream ended before the engine took the fade over.
             return;
         }
+        self.failures.clear();
         self.expired_retries = 0;
         self.episodes.complete();
         if std::mem::take(&mut self.pause_at_end) {
@@ -1675,6 +1669,7 @@ impl Player {
             }
             return;
         }
+        self.failures.clear();
         self.expired_retries = 0;
         if !self.move_on() {
             return;
@@ -1891,7 +1886,6 @@ impl Player {
     fn fail(&mut self, failure: Failure, out: &mut Vec<Effect>) {
         self.close_listen(LeftBy::Stopped, out);
         self.failures.push(failure.kind);
-        self.failed = self.queue.current_id();
         self.phase = Phase::Empty;
         self.stream = None;
         if failure.kind.immediate_stop().is_some() {
@@ -1911,6 +1905,11 @@ impl Player {
                 self.rules += 1;
             }
             self.passed_refused = true;
+            if self.repeat == RepeatMode::One {
+                // There is no other candidate until the listener changes songs.
+                self.stop(failure.detail, out);
+                return;
+            }
         }
         if self.failures.len() - refused >= MAX_FAILURES {
             let detail = format!(
@@ -1949,6 +1948,9 @@ impl Player {
     /// out, and the next one fades in once it loads. Otherwise it's paused now, since the
     /// next one may take a resolve (~10 s) before its `Load` replaces it in the engine.
     fn leave_current(&mut self, by: LeftBy, out: &mut Vec<Effect>) {
+        // An explicit choice starts a new streak, even after a short listen.
+        // A failure that advances the queue goes through `fail` instead.
+        self.failures.clear();
         self.close_listen(by, out);
         self.fade_in = self.skip_fade().filter(|_| self.wants_play());
         if matches!(self.phase, Phase::Loaded { .. }) {

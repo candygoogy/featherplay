@@ -776,6 +776,24 @@ fn a_broken_resolver_stops_as_broken_with_the_raw_text_for_the_log() {
     assert!(stop.detail.contains("Broken c"), "{}", stop.detail);
 }
 
+/// A person chose to leave B and D early. Only actual back-to-back failures count.
+#[test]
+fn a_manual_skip_after_first_sound_breaks_the_failure_streak() {
+    let mut p = Player::new(prefs(true, true));
+    run(&mut p, play(tracks(&["a", "b", "c", "d", "e", "f"])));
+    for (broken, heard) in [("a", "b"), ("c", "d")] {
+        run(&mut p, err(broken));
+        run(&mut p, ok(heard));
+        run(&mut p, Input::AudioStarted);
+        run(&mut p, tick(secs(3), t0() + secs(3)));
+        assert_eq!(p.status(), &Status::Playing);
+        run(&mut p, Input::Next);
+    }
+    let fx = run(&mut p, err("e"));
+    assert_eq!(resolves(&fx), ["f"]);
+    assert!(stop_of(&fx).is_none());
+}
+
 /// A blocked helper download or a network outage affects the whole queue. Stop on the
 /// requested song so Play retries it.
 #[test]

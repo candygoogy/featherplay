@@ -111,6 +111,20 @@ fn the_last_song_refused_stops_as_unavailable() {
     assert_eq!(told(&fx), 0, "the stop's own words");
 }
 
+#[test]
+fn repeating_one_refused_song_stops_without_another_request() {
+    let mut p = player();
+    run(
+        &mut p,
+        Input::SetRepeat(featherplay_core::model::RepeatMode::One),
+    );
+    play(&mut p, &["a", "b"], 0);
+    let fx = run(&mut p, refused("a"));
+    assert_eq!(stopped(&fx), Some(StopCause::Unavailable), "{fx:?}");
+    assert!(resolves(&fx).is_empty());
+    assert_eq!(current(&p).as_deref(), Some("a"));
+}
+
 /// So many refused in a row that YouTube likely refuses every song for now: it stops, so a
 /// radio can't fetch continuation after continuation.
 #[test]

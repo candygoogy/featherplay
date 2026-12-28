@@ -470,6 +470,26 @@ fn songs_that_rest_keep_their_order_through_edits() {
     assert_eq!(back(&mut p), ["x1", "m2", "x2", "m1", "x3", "x4"]);
 }
 
+/// Two damaged tracks in Repeat All must not take turns starting forever.
+#[test]
+fn short_starts_across_tracks_still_count_as_failures() {
+    let mut p = Player::new(prefs(ListEnd::Restart));
+    p.handle(Input::SetRepeat(RepeatMode::All));
+    p.handle(list(&["a", "b"], 0));
+    for song in ["a", "b", "a"] {
+        assert_eq!(current(&p).as_deref(), Some(song));
+        p.handle(ok(song));
+        p.handle(Input::AudioStarted);
+        assert_eq!(p.status(), &Status::Playing);
+        p.handle(Input::AudioFailed {
+            failure: Failure::other("broken audio"),
+            position: std::time::Duration::from_secs(1),
+        });
+    }
+    assert!(matches!(p.status(), Status::Stopped(_)), "{:?}", p.status());
+    assert_eq!(current(&p).as_deref(), Some("a"));
+}
+
 /// A song that starts and breaks off at once is no better than one that never starts. One
 /// that was really heard goes on however often it breaks off.
 #[test]
