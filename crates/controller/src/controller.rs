@@ -575,15 +575,16 @@ impl Controller {
         }
         match action {
             Action::DiscordLyric(line) => {
-                if let Some(presence) = &self.presence {
-                    let line = line.filter(|line| {
+                if let Some(presence) = &self.presence
+                    && line.as_ref().is_none_or(|sheet| {
                         self.settings.lyrics
                             && self.settings.discord_options.live_lyrics
                             && self.player.queue().current().is_some_and(|track| {
-                                track.id.0 == line.track_id
-                                    && matches!(self.room_songs.word(track), Word::Say(_))
+                                track.id.0 == sheet.track_id
+                                    && track.video_type != featherplay_core::model::VideoType::Room
                             })
-                    });
+                    })
+                {
                     presence.lyric(line);
                 }
             }
@@ -1179,6 +1180,12 @@ impl Controller {
     fn push_now_playing(&mut self) {
         self.push_state();
         let Some(track) = self.player.queue().current() else {
+            if self.settings.discord_options.live_lyrics
+                && self.shown.take().is_some()
+                && let Some(p) = &self.presence
+            {
+                p.unsaid();
+            }
             return;
         };
         // Loading with the intent to play shows playing, so the play/pause buttons offer
@@ -1203,7 +1210,12 @@ impl Controller {
                     Word::Say(_) => presence.show(&np, np.playing && !audible),
                     Word::Never => presence.unsaid(),
                     // It may take long: not the last song meanwhile.
-                    Word::Wait if self.room_songs.missed(&track.id) => presence.unsaid(),
+                    Word::Wait
+                        if self.settings.discord_options.live_lyrics
+                            || self.room_songs.missed(&track.id) =>
+                    {
+                        presence.unsaid()
+                    }
                     Word::Wait => {}
                 }
             }

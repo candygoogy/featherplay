@@ -589,12 +589,14 @@ All off until you turn them on, except Match song volumes.
 - Under **Settings > Discord**, try **Live lyrics** with sharing off to see a sample.
   Enable **Show lyrics** in Lyrics and **Discord status** in Discord to share the current
   synced line on the song card. To see it in the member list too, choose **Status text >
-  Listening to the current lyric**. Fast lines can be skipped. Pauses, gaps and songs
-  without synced lyrics use the ordinary card. Tracks supplied by a room host keep the
-  ordinary card too. **Romanize lyrics** uses Latin letters when available, independently
-  of your local lyrics display. **Lyric format** accepts `{lyrics}` with optional `{artist}` and
-  `{title}` plus your own text or emoji. Clear it to restore the default. **Lyrics offset**
-  applies only to Discord. Enter 500 to show lines half a second earlier or -500 for later.
+  Listening to the current lyric**. Allow about seven seconds between lines. Fast lines
+  can be skipped to leave room for a new song or a pause. Pauses, gaps, songs without
+  synced lyrics and tracks supplied by a room host use the ordinary card.
+  **Romanize lyrics** is off by default. It can send lines to Google Translate to put
+  them in Latin letters. This choice is separate from the lyrics on your screen.
+  **Lyric format** accepts `{lyrics}` with optional `{artist}` and `{title}` plus your
+  own text or emoji. Clear it to restore the default. **Lyrics offset** applies only to
+  Discord. Enter 500 to show lines half a second earlier or -500 for later.
   See [what gets shared](privacy.md) for background lookup and romanization.
 - A [local API](local-api.md) for Stream Deck plugins, stream overlays and scripts, and
   [Amuse](local-api.md#amuse) support for the Amuse widget are both off until you turn them

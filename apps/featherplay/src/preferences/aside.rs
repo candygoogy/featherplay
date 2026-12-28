@@ -12,7 +12,7 @@ use featherplay_store::LyricsSize;
 use rune::{El, Family, Pixels, Span, TextStyle, Tx, col, el, row, text};
 
 use super::form::Form;
-use super::services::{card, has_discord};
+use super::services::card;
 use super::table::{self, Tab, section};
 use crate::ui::light::{Band, cast};
 use crate::ui::motion;
@@ -40,7 +40,7 @@ impl Side {
     pub(super) fn of(s: &State, tab: Tab) -> Self {
         match tab {
             Tab::Lyrics if s.settings.lyrics => Self::Sample,
-            Tab::Discord if has_discord(s) => Self::Sample,
+            Tab::Discord if card::available(s) => Self::Sample,
             Tab::Keyboard => Self::Keys,
             _ if section(tab).asks.is_some() => Self::Answer,
             _ => Self::Alone,

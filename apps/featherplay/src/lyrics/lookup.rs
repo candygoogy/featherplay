@@ -585,10 +585,11 @@ type Known = HashMap<String, Option<String>>;
 #[derive(Default)]
 pub(super) struct Decorations {
     pub revision: u64,
+    pub readings: u64,
     pub translated: Rows,
     pub romanized: Rows,
     /// What the rows were laid for, and whether what lacked was asked for then.
-    laid: Option<(bool, Language, bool, Option<(Language, bool)>)>,
+    laid: Option<(bool, Wanted, Option<Wanted>)>,
     /// The language of the translations that show.
     said: Language,
     /// What is asked for now, or failed and isn't asked again for these lines.
@@ -599,6 +600,8 @@ pub(super) struct Decorations {
     turned: u64,
     answers: VecDeque<(TrackId, HashMap<Language, Known>)>,
 }
+
+type Wanted = (Language, bool);
 
 impl Decorations {
     /// Another song, or no one sees it. What was answered is kept.
@@ -649,6 +652,9 @@ impl Decorations {
             self.answers.pop_front();
         }
         self.answers.push_back((song.clone(), kinds));
+        if kind.is_none() {
+            self.readings = self.readings.wrapping_add(1);
+        }
         self.laid = None;
     }
 
@@ -800,7 +806,7 @@ pub(super) fn decorate(s: &mut State) {
         return;
     };
     let synced = !l.lines().is_empty();
-    let laid = Some((synced, target, romanize, wanted.filter(|_| asks)));
+    let laid = Some((synced, (target, romanize), wanted.filter(|_| asks)));
     // Every update of the player comes by here.
     if l.extra.laid == laid {
         return;
@@ -838,7 +844,12 @@ pub(super) fn decorate(s: &mut State) {
                 (Ok(client), None) => client.romanize(&asked, &lines).await,
                 (Err(e), _) => Err(e),
             };
-            post.send(move |s: &mut State| answered(s, id, kind, &asked, answer.ok()));
+            post.send(move |s: &mut State| {
+                if kind.is_none() {
+                    super::discord::received(s);
+                }
+                answered(s, id, kind, &asked, answer.ok());
+            });
         }));
         l.extra.jobs.insert(kind, (id, Some(job)));
     }

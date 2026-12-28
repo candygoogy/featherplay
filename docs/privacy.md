@@ -88,8 +88,9 @@ one you use in featherplay.
   **Unison** (Better Lyrics' community lyrics, unison.betterlyrics.org), for lyrics timed by
   the word, only with **Lyrics timed by the word** on (Settings > Lyrics, or **Word by word**
   in **More** on the song's page, off by default) and while lyrics are on screen, on the
-  desktop or enabled for Discord, at the same time as LRCLIB. Lyrictified gets the song's title and nothing else: not the artist, no
-  cookies, no account; a title it doesn't hold is kept there, to be looked up on its side.
+  desktop or enabled for Discord, at the same time as LRCLIB. Lyrictified gets only the
+  song's title. It receives no artist, cookies or account details. It keeps titles it
+  doesn't recognise to look them up later.
   Unison gets the song's YouTube video ID, and for a music video it has nothing for, once more
   the title, artist, album and length; nothing else: no cookies, no account, no name.
   Off, neither is contacted;
@@ -99,13 +100,14 @@ one you use in featherplay.
   original's title, with up to three of the song's artists), and in **Choose other lyrics…** the
   words you search for. If LRCLIB doesn't answer and YouTube Music returns plain lyrics or
   says it has none, featherplay can ask LRCLIB once more after a minute while the lyrics
-  view stays open or Discord lyrics stay enabled. If both services fail, there's no automatic retry.
+  view stays open. If both services fail, there's no automatic retry.
   With **Lyrics timed by the word** on, lyrics you picked in an older version are asked
   for once more, by their number on LRCLIB;
 - **Google Translate**, while lyrics are on screen and **Translate** or **Romanize** is
   on. This includes desktop lyrics. Turning on **Romanize lyrics** under Discord also
-  allows romanization of synced lyrics in the background while sharing is enabled. **Translate** sends the first eight lines, then
-  the rest unless Google detects the chosen language. This includes translations
+  lets Google receive synced lines in the background while sharing is enabled.
+  **Translate** sends the first eight lines, then the rest unless Google detects the
+  chosen language. This includes translations
   already in the lyrics. **Romanize** uses matching Japanese or Korean readings
   that share a timestamp with the original lines. Otherwise, including for plain
   lyrics, it sends lines in other scripts for a reading in Latin letters.

@@ -27,7 +27,8 @@ pub(crate) struct Transport {
     controller_actions: UnboundedSender<Action>,
     pub commands: UnboundedSender<UiCommand>,
     pub events: mpsc::Receiver<UiEvent>,
-    pub settings: Settings,
+    // The window already holds its own working copy inline.
+    pub settings: Box<Settings>,
     pub catalog: Catalog,
     pub runtime: Handle,
     pub startup: Startup,
@@ -266,7 +267,7 @@ impl Transport {
             actions,
             commands,
             events,
-            settings,
+            settings: Box::new(settings),
             catalog,
             runtime,
             startup,

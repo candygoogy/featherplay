@@ -310,7 +310,7 @@ pub(super) fn start(page: &str, dark: bool) -> Result<State, String> {
             crate::preferences::preview_discord(&mut s);
             s.settings.lyrics = true;
             s.settings.discord_options.live_lyrics = true;
-            s.settings.discord_options.status_text = featherplay_store::DiscordStatusText::Lyric;
+            s.settings.discord_options.lyric_status = true;
             s.navigate(Page::Settings);
         }
         "settings" | "settings-discord" => {

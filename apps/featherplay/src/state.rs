@@ -215,7 +215,7 @@ const _: () = assert!(std::mem::size_of::<State>() <= 12 * 1024);
 
 impl State {
     pub fn new(transport: Transport, waker: Arc<OnceLock<Wake>>) -> Self {
-        let settings = transport.settings.clone();
+        let settings = transport.settings.as_ref().clone();
         let language = i18n::Language::new(&settings);
         #[cfg(not(feature = "probe"))]
         if let Some(themes) = ui::read_themes(&featherplay_store::Paths::resolve().themes(), false)
@@ -1326,7 +1326,9 @@ impl State {
             };
             run(self);
             // A cover or search update that stays in place needs no new view.
-            let in_place = self.art.landed_in_place() | self.search.stayed_in_place();
+            let in_place = self.art.landed_in_place()
+                | self.search.stayed_in_place()
+                | std::mem::take(&mut self.lyrics.quiet_reply);
             changed |= !in_place;
             if i == 63 {
                 (self.post.wake)();
@@ -1484,8 +1486,7 @@ impl State {
         } else {
             tx.cancel_wake(CROSSING);
         }
-        let sharing = lyrics::discord::enabled(self);
-        if (!hidden || secondary || sharing)
+        if (!hidden || secondary)
             && let Some(p) = &self.player
             && p.audible
             && p.playing
@@ -1500,13 +1501,8 @@ impl State {
             // motion is reduced.
             let side = lyrics::on_side(self);
             let next_cue = |ms| {
-                let panel = side
-                    .then(|| self.lyrics.next_change(ms, self.wheel.reduced.get()))
-                    .flatten();
-                let discord = sharing
-                    .then(|| lyrics::discord::next_change(self, ms))
-                    .flatten();
-                panel.into_iter().chain(discord).min()
+                side.then(|| self.lyrics.next_change(ms, self.wheel.reduced.get()))
+                    .flatten()
             };
             let mut cue = next_cue(self.position_ms);
             let crossed = cue.is_some_and(|at| next >= at) || next < self.position_ms;
@@ -1546,7 +1542,7 @@ impl State {
         } else {
             tx.cancel_wake(CLOCK);
         }
-        if sharing || self.lyrics.published.is_some() {
+        if self.settings.discord_options.live_lyrics || self.lyrics.published.is_some() {
             lyrics::discord::publish(self);
         }
         // Only a state change can start or carry a colour transition.

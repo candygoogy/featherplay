@@ -458,14 +458,8 @@ pub(super) fn discord(f: &Form<'_>, e: &Entry) -> Row {
     let text = match status {
         Some(Status::Unavailable) => {
             return f
-                .press(
-                    "pref-discord-portal",
-                    /* tr */ "Developer Portal",
-                    |s| {
-                        open(s, "https://discord.com/developers/applications");
-                    },
-                )
-                .text(f.tr("Enter your Discord application ID under Custom app ID to connect."));
+                .quiet(&f.tr("Unavailable"))
+                .text(f.tr("This build has no Discord app ID."));
         }
         _ if !on => return f.toggle(e, |p| p.discord, Change::Discord),
         Some(Status::Connecting) => "Connecting to Discord…",
@@ -496,6 +490,8 @@ pub(super) fn discord_row(f: &Form<'_>, e: &Entry) -> Row {
         }),
         "Live lyrics" => f
             .switch(e, o.live_lyrics, |s| {
+                s.preferences.drafts.drop(Field::LyricFormat);
+                s.preferences.drafts.drop(Field::LyricOffset);
                 discord_option(s, |o| o.live_lyrics = !o.live_lyrics);
             })
             .part(card::LYRICS),
@@ -543,19 +539,24 @@ pub(super) fn discord_row(f: &Form<'_>, e: &Entry) -> Row {
         "Status text" => f
             .pick(
                 e,
-                o.status_text,
+                (!(o.live_lyrics && o.lyric_status)).then_some(o.status_text),
                 [
-                    (DiscordStatusText::App, "Listening to featherplay"),
-                    (DiscordStatusText::Artist, "Listening to the artist"),
-                    (DiscordStatusText::Title, "Listening to the song title"),
+                    (Some(DiscordStatusText::App), "Listening to featherplay"),
+                    (Some(DiscordStatusText::Artist), "Listening to the artist"),
                     (
-                        DiscordStatusText::Lyric,
-                        /* tr */ "Listening to the current lyric",
+                        Some(DiscordStatusText::Title),
+                        "Listening to the song title",
                     ),
-                ],
+                ]
+                .into_iter()
+                .chain(
+                    o.live_lyrics
+                        .then_some((None, /* tr */ "Listening to the current lyric")),
+                ),
                 |p, status_text| {
                     Change::DiscordOptions(DiscordOptions {
-                        status_text,
+                        lyric_status: status_text.is_none(),
+                        status_text: status_text.unwrap_or(p.discord_options.status_text),
                         ..p.discord_options.clone()
                     })
                 },

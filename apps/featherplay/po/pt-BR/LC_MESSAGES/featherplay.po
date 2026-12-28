@@ -7358,17 +7358,9 @@ msgstr "Letra ao vivo"
 msgid "Romanize lyrics"
 msgstr "Romanizar letra"
 
-#: src/preferences/rows.rs:266
-msgid "Application ID"
-msgstr "ID do aplicativo"
-
-#: src/preferences/services.rs:463
-msgid "Developer Portal"
-msgstr "Portal do Desenvolvedor"
-
-#: src/preferences/services.rs:468
-msgid "Enter your Discord application ID under Custom app ID to connect."
-msgstr "Para conectar, informe o ID do seu aplicativo do Discord em ID de app personalizado."
+#: src/preferences/services.rs:461
+msgid "This build has no Discord app ID."
+msgstr "Esta compilação não possui um ID de app do Discord."
 
 #: src/preferences/services.rs:553
 msgid "Listening to the current lyric"
@@ -7380,27 +7372,27 @@ msgstr "Um pouco de luz pelo caminho"
 
 #: src/preferences/services/card.rs:256
 msgid "Turn on Show lyrics in Lyrics to share synced lines."
-msgstr "Ative Mostrar letra em Letras para compartilhar versos sincronizados."
+msgstr "Ative Mostrar letras em Letras para compartilhar versos sincronizados."
 
 #: src/preferences/services/card.rs:258
 msgid "The preview uses a sample lyric."
 msgstr "A prévia usa um verso de exemplo."
 
 #: src/preferences/table.rs:565
-msgid "Show the current line on the song card. Fast lines may be skipped."
-msgstr "Mostra o verso atual no cartão da música. Versos rápidos podem ser pulados."
+msgid "Preview the current line here. Sharing needs Discord status and Show lyrics."
+msgstr "Confira o verso atual aqui. Para compartilhar, ative Status no Discord e Mostrar letras."
 
 #: src/preferences/table.rs:566
-msgid "Needs Show lyrics. When Discord status is on, lyrics can load in the background and the current line goes to Discord. During gaps the usual song details return."
-msgstr "Requer Mostrar letra. Com o status no Discord ativo, a letra pode ser carregada em segundo plano e o verso atual é enviado ao Discord. Nos intervalos, voltam os dados da música."
+msgid "Fast lines may be skipped. Lyrics can load in the background."
+msgstr "Versos rápidos podem ser pulados. A letra pode ser carregada em segundo plano."
 
 #: src/preferences/table.rs:569
-msgid "Use Latin letters when available."
-msgstr "Usa o alfabeto latino quando disponível."
+msgid "Google Translate may receive lyrics to put them in Latin letters."
+msgstr "O Google Tradutor pode receber a letra para transcrevê-la em letras latinas."
 
 #: src/preferences/table.rs:570
-msgid "Uses readings in the lyrics file first. Other lines may go to Google Translate, including in the background."
-msgstr "Dá preferência à pronúncia no arquivo da letra. Outros versos podem ser enviados ao Google Tradutor, mesmo em segundo plano."
+msgid "Uses readings in the file first. Other lines can go to Google Translate in the background."
+msgstr "Usa primeiro a pronúncia do arquivo. Outros versos podem ser enviados ao Google Tradutor em segundo plano."
 
 #: src/preferences/table.rs:574
 msgid "Use {lyrics}, {title} and {artist}. Leave blank for the default."

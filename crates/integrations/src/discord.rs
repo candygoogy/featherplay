@@ -99,9 +99,10 @@ pub fn card(np: &NowPlaying, read_at: SystemTime, o: &DiscordOptions) -> Card {
             .filter(|_| o.links),
         start,
         end,
-        status_text: match o.status_text {
-            DiscordStatusText::Lyric => DiscordStatusText::Title,
-            other => other,
+        status_text: if o.live_lyrics && o.lyric_status {
+            DiscordStatusText::Title
+        } else {
+            o.status_text
         },
         button: song
             .filter(|_| o.play_button)
@@ -122,16 +123,37 @@ impl std::fmt::Debug for Lyric {
     }
 }
 
+/// Strips control characters and BiDi overrides and collapses whitespace to single spaces.
+fn clean_inline(s: &str) -> String {
+    let stripped: String = s
+        .chars()
+        .map(|c| match c {
+            '\n' | '\r' | '\t' | '\u{2028}' | '\u{2029}' => ' ',
+            c => c,
+        })
+        .filter(|&c| {
+            !c.is_control()
+                && !matches!(
+                    c,
+                    '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{206f}'
+                )
+        })
+        .collect();
+    stripped.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 /// Render the two text fields for both the preview and the actual activity.
 /// Expand only the template, never placeholders inside titles or lyrics.
 pub fn add_lyric(card: &mut Card, np: &NowPlaying, options: &DiscordOptions, lyric: &Lyric) {
     if !options.live_lyrics || !np.playing || np.track_id.as_ref() != Some(&lyric.track_id) {
         return;
     }
-    let text = lyric.text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let text = clean_inline(&lyric.text);
     if text.is_empty() {
         return;
     }
+    let title = clean_inline(&np.title);
+    let artist = clean_inline(&np.artist);
     let format = options.lyric_format.trim();
     let format = if !format.is_empty() && DiscordOptions::valid_lyric_format(format) {
         format
@@ -143,18 +165,27 @@ pub fn add_lyric(card: &mut Card, np: &NowPlaying, options: &DiscordOptions, lyr
     for piece in pieces {
         let replacement = [
             ("lyrics}", text.as_str()),
-            ("title}", &np.title),
-            ("artist}", &np.artist),
+            ("title}", title.as_str()),
+            ("artist}", artist.as_str()),
         ]
         .into_iter()
         .find_map(|(key, value)| piece.strip_prefix(key).map(|rest| (value, rest)));
         let (value, rest) = replacement.unwrap_or(("{", piece));
-        rendered.push_str(value);
+        rendered.push_str(truncate_utf8(value, MAX_FIELD));
         rendered.push_str(rest);
+        if rendered.len() >= MAX_FIELD {
+            break;
+        }
     }
+    let Some(rendered) = field(&rendered) else {
+        return;
+    };
     // An artist status needs the artist in the state field. In other modes
     // put both credits on the first line and give the lyric the whole second line.
-    if options.status_text == DiscordStatusText::Artist && card.state.is_some() {
+    if !options.lyric_status
+        && options.status_text == DiscordStatusText::Artist
+        && card.state.is_some()
+    {
         card.details = field(&format!(
             "{} · {rendered}",
             truncate_utf8(&card.details, 60)
@@ -162,18 +193,24 @@ pub fn add_lyric(card: &mut Card, np: &NowPlaying, options: &DiscordOptions, lyr
         .unwrap_or_else(|| card.details.clone());
     } else {
         if let Some(artist) = &card.state {
-            card.details = truncate_utf8(&format!("{} — {artist}", card.details), MAX_FIELD).into();
+            card.details = truncate_utf8(&format!("{} · {artist}", card.details), MAX_FIELD).into();
         }
-        card.state = field(&rendered);
+        card.state = Some(rendered);
         card.state_url = None;
-        card.status_text = options.status_text;
+        // Discord calls the second line "state", normally the artist.
+        card.status_text = if options.lyric_status {
+            DiscordStatusText::Artist
+        } else {
+            options.status_text
+        };
     }
 }
 
 /// `s` trimmed and cut to Discord's limit, padded to its minimum with blank braille
 /// (as Pear does, so a one-letter title isn't refused); `None` when it's empty.
 fn field(s: &str) -> Option<String> {
-    let s = truncate_utf8(s.trim(), MAX_FIELD);
+    let clean = clean_inline(s);
+    let s = truncate_utf8(&clean, MAX_FIELD);
     if s.is_empty() {
         return None;
     }
@@ -191,7 +228,7 @@ pub fn activity(card: &Card) -> Activity<'_> {
         .activity_type(ActivityType::Listening)
         .status_display_type(match card.status_text {
             DiscordStatusText::App => StatusDisplayType::Name,
-            DiscordStatusText::Artist | DiscordStatusText::Lyric => StatusDisplayType::State,
+            DiscordStatusText::Artist => StatusDisplayType::State,
             DiscordStatusText::Title => StatusDisplayType::Details,
         })
         .details(card.details.as_str());
@@ -479,15 +516,16 @@ pub fn timeline(np: &NowPlaying, read_at: SystemTime) -> Option<(i64, i64)> {
         return None;
     }
     let ms = |d: Duration| i64::try_from(d.as_millis()).ok();
-    let listening = |d: Duration| {
-        if np.speed > 0.0 && np.speed != 1.0 {
-            d.div_f64(f64::from(np.speed))
-        } else {
-            d
+    let listening = |d: Duration| -> Option<Duration> {
+        if !np.speed.is_finite() || np.speed <= 0.0 || np.speed == 1.0 {
+            return Some(d);
         }
+        Duration::try_from_secs_f64(d.as_secs_f64() / f64::from(np.speed)).ok()
     };
-    let start = ms(read_at.duration_since(UNIX_EPOCH).ok()?)? - ms(listening(np.position))?;
-    Some((start, start + ms(listening(duration))?))
+    let now = ms(read_at.duration_since(UNIX_EPOCH).ok()?)?;
+    let start = now.checked_sub(ms(listening(np.position)?)?)?;
+    let end = start.checked_add(ms(listening(duration)?)?)?;
+    Some((start, end))
 }
 
 /// `prefix` + `id`, or `None` when there's no id or the URL is too long. A cut URL would

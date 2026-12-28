@@ -8,8 +8,10 @@ use serde::{Deserialize, Serialize};
 use crate::{DesktopLyrics, MiniCorner, MiniPlace, Paths, WindowPlace, atomic};
 
 /// The settings file layout this build writes. Raise it with each change that needs a
-/// migration, and add that step to `MIGRATIONS`.
-pub const SCHEMA: u32 = 5;
+/// migration, and add that step to `MIGRATIONS`. A new key alone needs no higher number: an
+/// older version saving over a higher one brings back the account and pins it had cleared
+/// (`save`).
+pub const SCHEMA: u32 = 4;
 
 /// User settings, stored in `config/settings.toml`. Missing keys and values of the wrong
 /// type take their defaults (see `load`); unknown keys are ignored, and dropped on save,
@@ -853,13 +855,17 @@ pub struct DiscordOptions {
     /// Opt in to timed lyrics in the activity, independently of showing lyrics locally.
     #[serde(deserialize_with = "lenient")]
     pub live_lyrics: bool,
+    /// Separate from status_text so older builds keep this choice and can
+    /// still edit the ordinary status.
+    #[serde(deserialize_with = "lenient")]
+    pub lyric_status: bool,
     #[serde(deserialize_with = "lenient")]
     pub romanize_lyrics: bool,
     /// Empty uses the default. The text may contain personal information.
-    #[serde(deserialize_with = "lenient")]
+    #[serde(deserialize_with = "lenient_lyric_format")]
     pub lyric_format: String,
     /// Positive values show lines sooner, in milliseconds of song time.
-    #[serde(deserialize_with = "lenient")]
+    #[serde(deserialize_with = "lenient_lyric_offset")]
     pub lyric_offset_ms: i32,
     /// User-supplied Discord application ID; empty uses featherplay's compiled-in default.
     #[serde(deserialize_with = "lenient")]
@@ -877,6 +883,7 @@ impl std::fmt::Debug for DiscordOptions {
             .field("links", &self.links)
             .field("play_button", &self.play_button)
             .field("live_lyrics", &self.live_lyrics)
+            .field("lyric_status", &self.lyric_status)
             .field("romanize_lyrics", &self.romanize_lyrics)
             .field("lyric_offset_ms", &self.lyric_offset_ms)
             .field(
@@ -900,7 +907,19 @@ impl DiscordOptions {
         value.is_empty()
             || (value.len() <= 128
                 && value.contains("{lyrics}")
-                && !value.contains(char::is_control))
+                && !value.chars().any(|c| {
+                    c.is_control()
+                        || matches!(
+                            c,
+                            '\u{061c}'
+                                | '\u{200e}'
+                                | '\u{200f}'
+                                | '\u{2028}'
+                                | '\u{2029}'
+                                | '\u{202a}'..='\u{202e}'
+                                | '\u{2066}'..='\u{206f}'
+                        )
+                }))
     }
 
     /// The longest pause timeout, a day.
@@ -936,6 +955,7 @@ impl Default for DiscordOptions {
             links: true,
             play_button: true,
             live_lyrics: false,
+            lyric_status: false,
             romanize_lyrics: false,
             lyric_format: String::new(),
             lyric_offset_ms: 0,
@@ -966,8 +986,6 @@ pub enum DiscordStatusText {
     Artist,
     #[default]
     Title,
-    /// The current line, falling back to the title during gaps.
-    Lyric,
 }
 
 /// Reads a value, or takes the default when it isn't one featherplay knows (a newer
@@ -1073,6 +1091,31 @@ where
         .unwrap_or_default())
 }
 
+fn lenient_lyric_format<'de, D>(d: D) -> Result<String, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = toml::Value::deserialize(d)?;
+    Ok(value
+        .as_str()
+        .map(str::trim)
+        .filter(|s| DiscordOptions::valid_lyric_format(s))
+        .map(str::to_owned)
+        .unwrap_or_default())
+}
+
+fn lenient_lyric_offset<'de, D>(d: D) -> Result<i32, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = toml::Value::deserialize(d)?;
+    let max = i64::from(DiscordOptions::MAX_LYRIC_OFFSET_MS);
+    Ok(value
+        .as_integer()
+        .map(|n| n.clamp(-max, max) as i32)
+        .unwrap_or(0))
+}
+
 fn file(p: &Paths) -> PathBuf {
     p.config.join("settings.toml")
 }
@@ -1103,8 +1146,6 @@ const MIGRATIONS: [fn(&mut toml::Table); SCHEMA as usize] = [
     },
     // 3 -> 4: nothing to rewrite. Schema 4 adds `use_saved_proxy_auth`, and the higher number
     // makes 0.11.1 and earlier keep it when they save over this build's file, as for schema 2.
-    |_| {},
-    // 4 -> 5: preserve the new Discord lyrics options when an older copy saves.
     |_| {},
 ];
 
@@ -1592,6 +1633,79 @@ mod tests {
                 "{bad}"
             );
             assert_eq!(s.volume, 0.5, "{bad}");
+        }
+    }
+
+    #[test]
+    fn discord_lyric_settings_reject_hostile_templates_and_clamp_offset() {
+        for bad in [
+            "plain text without placeholder",
+            "line1\n{lyrics}",
+            "line1\u{2028}{lyrics}",
+            "line1\u{2029}{lyrics}",
+            "\u{202e}{lyrics}",
+            "\u{2066}{lyrics}\u{2069}",
+            &format!("{} {{lyrics}}", "a".repeat(130)),
+        ] {
+            assert!(!DiscordOptions::valid_lyric_format(bad), "{bad:?}");
+            let doc = toml::Value::Table(toml::Table::from_iter([(
+                "lyric_format".into(),
+                toml::Value::String(bad.into()),
+            )]));
+            let o: DiscordOptions = toml::from_str(&toml::to_string(&doc).unwrap()).unwrap();
+            assert_eq!(o.lyric_format, "", "{bad:?}");
+        }
+        let huge: DiscordOptions = toml::from_str("lyric_offset_ms = 999999\n").unwrap();
+        assert_eq!(huge.lyric_offset_ms, DiscordOptions::MAX_LYRIC_OFFSET_MS);
+        let neg: DiscordOptions = toml::from_str("lyric_offset_ms = -999999\n").unwrap();
+        assert_eq!(neg.lyric_offset_ms, -DiscordOptions::MAX_LYRIC_OFFSET_MS);
+        let overflow: DiscordOptions =
+            toml::from_str("lyric_offset_ms = 9999999999999\n").unwrap();
+        assert_eq!(overflow.lyric_offset_ms, DiscordOptions::MAX_LYRIC_OFFSET_MS);
+        let underflow: DiscordOptions =
+            toml::from_str("lyric_offset_ms = -9999999999999\n").unwrap();
+        assert_eq!(
+            underflow.lyric_offset_ms,
+            -DiscordOptions::MAX_LYRIC_OFFSET_MS
+        );
+        for bad in [
+            "live_lyrics = \"yes\"",
+            "lyric_status = 1",
+            "romanize_lyrics = []",
+            "lyric_format = 42",
+            "lyric_offset_ms = \"soon\"",
+            "lyric_offset_ms = 1.5",
+        ] {
+            let o: DiscordOptions = toml::from_str(bad).unwrap();
+            assert_eq!(o, DiscordOptions::default(), "{bad}");
+        }
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn discord_lyric_settings_always_satisfy_bounds_and_roundtrip(
+            format in proptest::prelude::any::<String>(),
+            offset in proptest::prelude::any::<i64>(),
+            live in proptest::bool::ANY,
+            status in proptest::bool::ANY,
+            romanize in proptest::bool::ANY,
+        ) {
+            let mut table = toml::Table::new();
+            table.insert("live_lyrics".into(), toml::Value::Boolean(live));
+            table.insert("lyric_status".into(), toml::Value::Boolean(status));
+            table.insert("romanize_lyrics".into(), toml::Value::Boolean(romanize));
+            table.insert("lyric_format".into(), toml::Value::String(format));
+            table.insert("lyric_offset_ms".into(), toml::Value::Integer(offset));
+            let text = toml::to_string(&toml::Value::Table(table)).unwrap();
+            let loaded: DiscordOptions = toml::from_str(&text).unwrap();
+            let max = DiscordOptions::MAX_LYRIC_OFFSET_MS;
+            proptest::prop_assert!(DiscordOptions::valid_lyric_format(&loaded.lyric_format));
+            proptest::prop_assert!((-max..=max).contains(&loaded.lyric_offset_ms));
+            proptest::prop_assert_eq!(loaded.live_lyrics, live);
+            proptest::prop_assert_eq!(loaded.lyric_status, status);
+            proptest::prop_assert_eq!(loaded.romanize_lyrics, romanize);
+            let again: DiscordOptions = toml::from_str(&toml::to_string(&loaded).unwrap()).unwrap();
+            proptest::prop_assert_eq!(again, loaded);
         }
     }
 }

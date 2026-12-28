@@ -562,12 +562,12 @@ pub(super) static SECTIONS: [Section; COUNT] = [
             ], ..GROUP },
             Group { name: /* tr */ "Synced lyrics", rows: &[
                 row("Live lyrics")
-                    .text("Show the current line on the song card. Fast lines may be skipped.")
-                    .sent("Needs Show lyrics. When Discord status is on, lyrics can load in the background and the current line goes to Discord. During gaps the usual song details return.")
-                    .words("discord status mewsic"),
+                    .text("Preview the current line here. Sharing needs Discord status and Show lyrics.")
+                    .sent("Fast lines may be skipped. Lyrics can load in the background.")
+                    .words("discord status synced lines"),
                 row("Romanize lyrics")
-                    .text("Use Latin letters when available.")
-                    .sent("Uses readings in the lyrics file first. Other lines may go to Google Translate, including in the background.")
+                    .text("Google Translate may receive lyrics to put them in Latin letters.")
+                    .sent("Uses readings in the file first. Other lines can go to Google Translate in the background.")
                     .words("discord status")
                     .under("Live lyrics"),
                 row("Lyric format")
@@ -1000,13 +1000,13 @@ impl Entry {
         self.asks
     }
 
-    /// The keys of the global hotkeys are there once those are on.
+    /// Options that fold into their switch.
     pub(super) fn opens(&self) -> bool {
-        self.under == HOTKEYS
+        matches!(self.under, HOTKEYS | "Live lyrics")
     }
 
     pub(super) fn folded(&self, s: &State) -> bool {
-        self.opens() && s.settings.hotkeys.is_none()
+        self.opens() && !opens(s, self.under)
     }
 
     /// Set in under the setting it depends on, in the same group.
@@ -1026,7 +1026,7 @@ impl Entry {
     /// The searches for music offer it. The keys of the global hotkeys are named
     /// like what they do.
     pub(super) fn offered(&self, s: &State) -> bool {
-        !self.opens() && self.name != "Quick search" && self.available(s)
+        self.under != HOTKEYS && self.name != "Quick search" && self.available(s)
     }
 
     /// Whether this PC has such a thing at all.

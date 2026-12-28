@@ -402,8 +402,23 @@ fn discord_lyrics_validate_the_format_and_offset_and_preview_without_sharing() {
     let _scope = HeadlessScopeGuard::enter();
     let mut rt = window(|s| {
         s.settings.discord = false;
-        s.settings.discord_options.live_lyrics = true;
+        s.preferences.services.discord =
+            Some(featherplay_controller::presence::Status::Unavailable);
     });
+    to_row(&mut rt, "Live lyrics");
+    let named = |rt: &Runtime<State>, name: &str| {
+        rt.accessibility_tree()
+            .nodes
+            .iter()
+            .any(|(_, node)| node.label() == Some(name))
+    };
+    assert!(named(&rt, "Live lyrics"));
+    assert!(!named(&rt, "Romanize lyrics"));
+    rt.update(|_, tx| tx.focus("pref-Live lyrics", true));
+    settle(&mut rt);
+    press(&mut rt, Key::Enter);
+    assert!(rt.state.settings.discord_options.live_lyrics);
+    assert!(named(&rt, "Romanize lyrics"));
     to_row(&mut rt, "Lyric format");
     types(&mut rt, Field::LyricFormat, "missing the placeholder");
     press(&mut rt, Key::Enter);

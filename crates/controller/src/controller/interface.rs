@@ -73,8 +73,8 @@ impl Action {
 /// What the window asks for (pages, the bar). The integrations still send `UiCommand`s.
 #[derive(Debug)]
 pub enum Action {
-    /// From the timed lyrics view. Never a playback request.
-    DiscordLyric(Option<featherplay_integrations::discord::Lyric>),
+    /// One timed sheet per song, also used with the window hidden.
+    DiscordLyric(Option<Arc<crate::presence::TimedLyrics>>),
     /// The transport, as the media keys send it.
     Toggle,
     Next,

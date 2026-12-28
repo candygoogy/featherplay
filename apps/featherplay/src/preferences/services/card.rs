@@ -44,7 +44,7 @@ fn sample() -> NowPlaying {
 fn status(o: &DiscordOptions, card: &discord::Card) -> String {
     let named = match card.status_text {
         DiscordStatusText::App => None,
-        DiscordStatusText::Artist | DiscordStatusText::Lyric => card.state.as_deref(),
+        DiscordStatusText::Artist => card.state.as_deref(),
         DiscordStatusText::Title => Some(card.details.as_str()),
     };
     match named {
@@ -73,7 +73,7 @@ fn lit(look: &Look, part: &'static str, reach: f32, node: El) -> El {
 }
 
 /// The list of members, with the status in it.
-fn members(look: &Look, status: &str) -> El {
+fn members(look: &Look, status: El) -> El {
     let face = || el().size(30., 30.).radius(15.).fill(look.tone);
     let blank = |wide: f32| el().w_frac(wide).h(8.).radius(4.).fill(look.tone);
     let other = || {
@@ -85,14 +85,13 @@ fn members(look: &Look, status: &str) -> El {
             .child(col().grow(1.).gap(6.).child(blank(0.6)).child(blank(0.38)))
     };
     let you = face().center().child(Glyph::Artist.el(16., look.ink2));
-    let said = parts::say(status, Type::SecondLine, look.ink2);
     let you = row().w_full().gap(10.).center_y().child(you).child(
         col()
             .grow(1.)
             .flex_basis(0.)
             .min_w(0.)
             .child(parts::say(tr!("You"), Type::Button, look.ink))
-            .child(lit(look, STATUS, 4., row().items_start()).child(said)),
+            .child(lit(look, STATUS, 4., row().items_start()).child(status)),
     );
     let list = col()
         .w_full()
@@ -111,32 +110,41 @@ fn members(look: &Look, status: &str) -> El {
     }
 }
 
+/// A local sample is also available on builds without an application ID.
+pub(in crate::preferences) fn available(s: &State) -> bool {
+    super::has_discord(s) || s.settings.discord_options.live_lyrics
+}
+
 /// Among the rows, or larger and with the list of members beside them.
 pub(in crate::preferences) fn view(f: &Form<'_>) -> El {
     let (s, look): (&State, _) = (f.s, f.look);
     let beside = f.side == Side::Sample;
     let o = &s.settings.discord_options;
-    // Paused it shows what friends will see again on resume.
+    let sharing = s.settings.discord && super::has_discord(s);
     let track = s.current().map_or_else(sample, |track| {
-        now_playing(track, true, Duration::from_millis(s.position_ms))
+        let playing = !sharing || s.player.as_ref().is_some_and(|p| p.playing);
+        now_playing(track, playing, Duration::from_millis(s.position_ms))
     });
     let mut card = discord::card(&track, SystemTime::now(), o);
     // Allow a local preview before enabling sharing, including on builds without an app ID.
-    let sharing = s.settings.discord && super::has_discord(s);
     let sample_line = o.live_lyrics && (!sharing || s.current().is_none());
+    let mut has_line = false;
     if o.live_lyrics {
         let lyric = if sample_line {
             Some(discord::Lyric {
                 track_id: track.track_id.clone().unwrap_or_default(),
                 text: tr!("A little light along the way").into(),
             })
-        } else if crate::lyrics::discord::enabled(s) {
+        } else if crate::lyrics::discord::enabled(s)
+            && s.player.as_ref().is_some_and(|p| p.audible && !p.loading)
+        {
             crate::lyrics::discord::preview(s)
         } else {
             None
         };
         if let Some(lyric) = lyric {
             discord::add_lyric(&mut card, &track, o, &lyric);
+            has_line = true;
         }
     }
     let line = |value: &str, style, colour, linked: bool| {
@@ -163,7 +171,18 @@ pub(in crate::preferences) fn view(f: &Form<'_>) -> El {
             card.state_url.is_some(),
         ));
     }
-    let song = lit(look, LYRICS, 4., col().items_start()).child(song);
+    // A switch changes the preview. Neither the clock nor typing in
+    // the format field should start that change again.
+    let still = s.wheel.reduced.get();
+    let answer = |el: El| {
+        let mode = match (has_line, o.lyric_status) {
+            (true, true) => "preview-lyric-status",
+            (true, false) => "preview-lyric",
+            (false, _) => "preview-title",
+        };
+        motion::answers(el.key(mode), still)
+    };
+    let song = lit(look, LYRICS, 4., col().items_start()).child(answer(song));
     let at = times::moment(track.position.as_millis() as u64);
     let time = match (card.start, card.end, track.duration) {
         (_, Some(_), Some(total)) => {
@@ -194,7 +213,7 @@ pub(in crate::preferences) fn view(f: &Form<'_>) -> El {
     if let Some(p) = s
         .player
         .as_deref()
-        .filter(|p| p.playing && (time.is_some() || o.live_lyrics))
+        .filter(|p| p.playing && !s.hidden && time.is_some())
     {
         let ms = (1_000 - s.position_ms % 1_000) as f32 / p.speed.clamp(0.1, 4.);
         f.cx.wake_at_unix(f.cx.unix_ms() + ms.ceil() as i64);
@@ -208,7 +227,8 @@ pub(in crate::preferences) fn view(f: &Form<'_>) -> El {
         .children(time.map(|time| lit(look, TIME, 6., time)));
     let side = if beside { 108. } else { 72. };
     let cover = parts::cover::cover(look, side, art::playing_pixels(s));
-    let heading = status(o, &card);
+    let status = status(o, &card);
+    let heading = || answer(small(&status));
     let activity = row()
         .w_full()
         .gap(if beside { 18. } else { 14. })
@@ -230,7 +250,7 @@ pub(in crate::preferences) fn view(f: &Form<'_>) -> El {
     .role("group")
     .label(tr!("Discord preview"))
     .gap(10.)
-    .child(lit(look, STATUS, 6., row().items_start()).child(small(&heading)))
+    .child(lit(look, STATUS, 6., row().items_start()).child(heading()))
     .child(activity);
     if let Some(edge) = look.edge {
         face = face.border(1., edge);
@@ -252,11 +272,12 @@ pub(in crate::preferences) fn view(f: &Form<'_>) -> El {
         )));
     }
     let mut under = Vec::new();
-    if o.live_lyrics && !s.settings.lyrics {
-        under.push(f.note(tr!("Turn on Show lyrics in Lyrics to share synced lines.")));
-    } else if sample_line {
-        under.push(f.note(tr!("The preview uses a sample lyric.")));
-    }
+    let hint = if !s.settings.lyrics {
+        tr!("Turn on Show lyrics in Lyrics to share synced lines.")
+    } else {
+        tr!("The preview uses a sample lyric.")
+    };
+    let explain = o.live_lyrics && (!s.settings.lyrics || sample_line);
     if card.button.is_some() {
         under.push(f.note(tr!("Discord shows this button to others, not to you.")));
     }
@@ -267,13 +288,25 @@ pub(in crate::preferences) fn view(f: &Form<'_>) -> El {
     } else if s.current().is_none() {
         under.push(f.note(tr!("Nothing is playing, so a sample song stands in.")));
     }
+    let gap = if beside { 4. } else { 8. };
+    let bottom = if under.is_empty() { 0. } else { gap };
+    let hint = col()
+        .key("discord-line-hint")
+        .w_full()
+        .pb(bottom)
+        .child(f.note(hint));
+    let hint = if explain { hint } else { hint.a11y_hidden() };
+    let notes = col()
+        .w_full()
+        .child(motion::opens(hint, explain, still))
+        .child(col().w_full().gap(gap).children(under));
     if beside {
         return col()
             .w_full()
             .gap(14.)
             .child(face)
-            .child(members(look, &heading))
-            .child(col().px(2.).gap(4.).children(under));
+            .child(members(look, heading()))
+            .child(notes.px(2.));
     }
     col()
         .w_full()
@@ -281,7 +314,7 @@ pub(in crate::preferences) fn view(f: &Form<'_>) -> El {
         .pb(6.)
         .gap(8.)
         .child(face)
-        .children(under)
+        .child(notes)
 }
 
 #[cfg(test)]

@@ -187,8 +187,8 @@ pub(crate) struct Lyrics {
     picker: options::Picker,
     extra: lookup::Decorations,
     strip: strip::Host,
-    /// The last line sent to the presence worker, including its track.
-    pub(crate) published: Option<featherplay_integrations::discord::Lyric>,
+    pub(crate) published: Option<discord::Published>,
+    pub(crate) quiet_reply: bool,
 }
 
 impl Lyrics {
@@ -724,6 +724,7 @@ pub(crate) fn sync(s: &mut State) {
             s.lyrics.loading = Some(Job(task::boxed_on(&s.transport.runtime, async move {
                 let songs = task::blocking(|| LyricsChoices::load(&Paths::resolve())).await;
                 post.send(move |s: &mut State| {
+                    discord::received(s);
                     if s.lyrics.generation != generation {
                         return;
                     }
@@ -757,6 +758,7 @@ pub(crate) fn sync(s: &mut State) {
                     let answer = post.clone();
                     lookup::fetch(source, track, key, choice.pick, move |sheet, done| {
                         post.send(move |s: &mut State| {
+                            discord::received(s);
                             if s.lyrics.generation == generation {
                                 install(s, sheet, done);
                             }
@@ -829,7 +831,11 @@ fn install(s: &mut State, mut sheet: Arc<Sheet>, done: bool) {
     } else {
         l.again
     };
-    if done && sheet.outage && l.sheet.as_ref().is_none_or(|old| !stays || old.rank() < 2) {
+    if done
+        && sheet.outage
+        && l.sheet.as_ref().is_none_or(|old| !stays || old.rank() < 2)
+        && (lines_visible(s) || desktop_visible(s))
+    {
         lookup::again_later(s);
     }
     let l = &mut s.lyrics;

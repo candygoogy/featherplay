@@ -14,6 +14,7 @@ fn search_words_can_span_headings_help_and_choices() {
     let _scope = HeadlessScopeGuard::enter();
     let mut rt = sized(480., |_| {});
     for (query, name) in [
+        ("discord timing delay", "Lyrics offset"),
         ("sound balance", "Balance"),
         ("between songs", "Skip silence"),
         ("adjust vocal", "Equalizer"),

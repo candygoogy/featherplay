@@ -260,11 +260,7 @@ fn plain(f: &Form<'_>, e: &Entry) -> Row {
         "Stats" => go(f, e, /* tr */ "Open", Page::Stats),
 
         "Custom app ID" => {
-            let empty = if services::has_discord(s) {
-                f.tr("Default (featherplay)")
-            } else {
-                f.tr("Application ID")
-            };
+            let empty = f.tr("Default (featherplay)");
             f.typed(e, Field::DiscordId, 230., &empty)
         }
 

@@ -154,6 +154,7 @@ fn settings_defaults_when_missing() {
                 links: true,
                 play_button: true,
                 live_lyrics: false,
+                lyric_status: false,
                 romanize_lyrics: false,
                 lyric_format: String::new(),
                 lyric_offset_ms: 0,
@@ -282,6 +283,7 @@ fn every_setting_changed() -> Settings {
             links: false,
             play_button: false,
             live_lyrics: true,
+            lyric_status: true,
             romanize_lyrics: true,
             lyric_format: "🎧 {lyrics} • {artist}".into(),
             lyric_offset_ms: -350,
@@ -670,6 +672,29 @@ fn settings_unknown_keys_ignored_and_bad_file_falls_back_to_defaults() {
         assert_eq!(load_text(&p, bad), quiet_settings(), "{bad:?}");
     }
     assert_eq!(load_text(&p, "volume = \"loud\"\n"), Settings::default());
+}
+
+#[test]
+fn discord_lyrics_are_private_on_upgrade_and_keep_the_file_format() {
+    let home = TestHome::new("discord-lyrics-upgrade");
+    let p = home.paths();
+    let mut settings = load_text(
+        &p,
+        "schema = 4\ndiscord = true\n[discord_options]\nstatus_text = 'artist'\n",
+    );
+    let o = &mut settings.discord_options;
+    assert!(!o.live_lyrics && !o.romanize_lyrics && !o.lyric_status);
+    assert_eq!(o.status_text, DiscordStatusText::Artist);
+    o.live_lyrics = true;
+    o.lyric_status = true;
+    settings.save(&p).unwrap();
+    let saved = settings_file(&p);
+    // 0.12 saving over a higher number would bring back a cleared account and pins.
+    assert_eq!(saved["schema"].as_integer(), Some(4));
+    let options = &saved["discord_options"];
+    assert_eq!(options["status_text"].as_str(), Some("artist"));
+    assert_eq!(options["lyric_status"].as_bool(), Some(true));
+    assert_eq!(Settings::load(&p), settings);
 }
 
 #[test]

@@ -413,6 +413,27 @@ proptest! {
     }
 
     #[test]
+    fn discord_lyric_field_is_a_whole_prefix_or_padded_single_character(
+        text in "[^\\s\\p{Cc}\\u{061c}\\u{200e}\\u{200f}\\u{202a}-\\u{202e}\\u{2066}-\\u{206f}]{1,160}"
+    ) {
+        let o = DiscordOptions { live_lyrics: true, lyric_format: "{lyrics}".into(), ..Default::default() };
+        let np = playing();
+        let mut c = card(&np, read_at(), &o);
+        let line = discord::Lyric { track_id: "vid123".into(), text };
+        discord::add_lyric(&mut c, &np, &o, &line);
+        let sent = c.state.unwrap();
+        prop_assert!(sent.len() <= 128 && sent.chars().count() >= 2);
+        if line.text.chars().count() == 1 {
+            prop_assert_eq!(sent.trim_end_matches('\u{2800}'), line.text.trim_end_matches('\u{2800}'));
+        } else {
+            prop_assert!(line.text.starts_with(&sent));
+            if let Some(next) = line.text[sent.len()..].chars().next() {
+                prop_assert!(sent.len() + next.len_utf8() > 128);
+            }
+        }
+    }
+
+    #[test]
     fn art_url_structured_ytimg_urls(
         id in token_strategy(1, 32),
         variant in prop::sample::select(&["hqdefault.jpg", "sddefault.jpg", "maxresdefault.jpg"][..]),
@@ -473,7 +494,7 @@ fn discord_live_lyrics_keep_the_song_time_art_and_button_and_never_expand_the_li
     let np = playing();
     let mut o = DiscordOptions {
         live_lyrics: true,
-        status_text: DiscordStatusText::Lyric,
+        lyric_status: true,
         lyric_format: "♫ {lyrics} • {artist}".into(),
         ..Default::default()
     };
@@ -485,7 +506,7 @@ fn discord_live_lyrics_keep_the_song_time_art_and_button_and_never_expand_the_li
     };
     let mut c = base.clone();
     discord::add_lyric(&mut c, &np, &o, &lyric);
-    assert_eq!(c.details, "Windowlicker — Aphex Twin");
+    assert_eq!(c.details, "Windowlicker · Aphex Twin");
     assert_eq!(c.state.as_deref(), Some("♫ A {title} remains • Aphex Twin"));
     assert_eq!(c.state_url, None);
     assert_eq!(c.details_url, base.details_url);
@@ -498,6 +519,7 @@ fn discord_live_lyrics_keep_the_song_time_art_and_button_and_never_expand_the_li
     assert!(!format!("{lyric:?}").contains("remains"));
     assert!(!format!("{o:?}").contains("{lyrics}"));
 
+    o.lyric_status = false;
     o.status_text = DiscordStatusText::Artist;
     let mut artist = card(&np, read_at(), &o);
     discord::add_lyric(&mut artist, &np, &o, &lyric);
@@ -506,6 +528,13 @@ fn discord_live_lyrics_keep_the_song_time_art_and_button_and_never_expand_the_li
     assert!(artist.details.contains("remains"));
 
     o.status_text = DiscordStatusText::Title;
+    o.lyric_format = "{lyrics}".into();
+    for single in ["I", "月", "🎵"] {
+        lyric.text = single.into();
+        let mut tiny = base.clone();
+        discord::add_lyric(&mut tiny, &np, &o, &lyric);
+        assert_eq!(tiny.state, Some(format!("{single}\u{2800}")));
+    }
     o.lyric_format = "invalid".into();
     lyric.text = "雪".repeat(200);
     let mut long = base.clone();
@@ -538,4 +567,65 @@ fn discord_live_lyrics_are_opt_in_and_require_a_matching_playing_song() {
     line.track_id = "vid123".into();
     line.text = " \n ".into();
     ordinary(&np, &o, &line);
+}
+
+#[test]
+fn discord_live_lyrics_keep_state_on_long_whitespace_title_and_strip_controls() {
+    let np = NowPlaying {
+        title: " ".repeat(140),
+        artist: "Artist\n\u{202e}spoof".into(),
+        ..playing()
+    };
+    let o = DiscordOptions {
+        live_lyrics: true,
+        lyric_status: true,
+        lyric_format: "{title}{lyrics}".into(),
+        ..Default::default()
+    };
+    let mut c = card(&np, read_at(), &o);
+    let line = discord::Lyric {
+        track_id: "vid123".into(),
+        text: "hello\x00\x1b\u{202e}world".into(),
+    };
+    discord::add_lyric(&mut c, &np, &o, &line);
+    let state = c.state.expect("lyric state must not vanish");
+    assert!(state.contains("hello"), "{state:?}");
+    assert!(
+        !state
+            .chars()
+            .any(|ch| ch.is_control() || matches!(ch, '\u{202e}' | '\u{2066}'..='\u{2069}')),
+        "{state:?}"
+    );
+    assert!(
+        !c.details
+            .chars()
+            .any(|ch| ch.is_control() || matches!(ch, '\u{202e}' | '\u{2066}'..='\u{2069}')),
+        "{:?}",
+        c.details
+    );
+}
+
+#[test]
+fn discord_timeline_handles_extreme_speeds_and_durations_without_panicking() {
+    for speed in [
+        f32::NAN,
+        f32::INFINITY,
+        f32::NEG_INFINITY,
+        f32::MIN_POSITIVE,
+        -1.0,
+        0.0,
+    ] {
+        let np = NowPlaying {
+            speed,
+            ..playing()
+        };
+        let _ = timeline(&np, read_at());
+    }
+    let huge = NowPlaying {
+        position: Duration::from_secs(10),
+        duration: Some(Duration::MAX),
+        speed: 1.0,
+        ..playing()
+    };
+    assert_eq!(timeline(&huge, read_at()), None);
 }

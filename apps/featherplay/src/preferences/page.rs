@@ -12,7 +12,7 @@ use rune::{Color, Cx, El, Key, KeyEvent, ScrollPos, Span, TextEdit, Tx, col, el,
 use super::aside::{self, BETWEEN, Side};
 use super::filter::Query;
 use super::form::{Form, Row};
-use super::services::{card, has_discord};
+use super::services::card;
 use super::table::{
     self, COUNT, Entry, Group, ON_SCREEN, PROFILE, SECTIONS, Section, Tab, section,
 };
@@ -181,7 +181,10 @@ pub(crate) fn poll(s: &mut State, tx: &mut Tx) -> bool {
         p.last = None;
         p.stood = None;
         p.arrival.land();
-        p.keys.jump(f32::from(s.settings.hotkeys.is_some()));
+        p.keys.open.jump(f32::from(s.settings.hotkeys.is_some()));
+        p.lyrics
+            .open
+            .jump(f32::from(s.settings.discord_options.live_lyrics));
         return false;
     }
     super::frame::follow(s, tx);
@@ -212,17 +215,28 @@ pub(crate) fn poll(s: &mut State, tx: &mut Tx) -> bool {
     if open && p.keys_were != s.settings.hotkeys {
         p.keys_were.clone_from(&s.settings.hotkeys);
     }
-    let (to, was) = (f32::from(open), p.keys.value());
-    if moves && p.tab == Tab::Keyboard {
-        p.keys.go(to, speed::MOVE, tx.clock());
-        p.keys.step(tx.clock());
-    } else {
-        p.keys.jump(to);
+    let mut moving = p.arrival.step((&*tx).into());
+    for (fold, tab, show) in [
+        (&mut p.keys, Tab::Keyboard, open),
+        (
+            &mut p.lyrics,
+            Tab::Discord,
+            s.settings.discord_options.live_lyrics,
+        ),
+    ] {
+        let (to, was) = (f32::from(show), fold.open.value());
+        if moves && p.tab == tab {
+            fold.open.go(to, speed::MOVE, tx.clock());
+            fold.open.step(tx.clock());
+        } else {
+            fold.open.jump(to);
+        }
+        if fold.open.value() != was {
+            fold.ink.at(&fold.open.value());
+        }
+        moving |= fold.open.moving();
     }
-    if p.keys.value() != was {
-        p.keys_ink.at(&p.keys.value());
-    }
-    if p.arrival.step((&*tx).into()) | p.keys.moving() {
+    if moving {
         tx.wake_after(Duration::ZERO);
     }
     let tidied = super::editor::tidy(s, tx);
@@ -353,7 +367,8 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>, (width, height): (f32, f32), g
         of: "",
         reads: false,
     };
-    prefs.keys_ink.clear();
+    prefs.keys.ink.clear();
+    prefs.lyrics.ink.clear();
     let body = if searching {
         let mut found: Vec<_> = SECTIONS
             .iter()
@@ -539,14 +554,20 @@ fn whole_group(f: &Form<'_>, group: &'static Group, rows: &[&'static Entry]) -> 
     });
     let mut all = panel(s);
     if f.side == Side::Alone {
-        if group.name == PROFILE && has_discord(s) {
+        if group.name == PROFILE && card::available(s) {
             all = all.child(card::view(f).px(INSET));
         }
         if group.name == ON_SCREEN && s.settings.lyrics {
             all = all.child(aside::sample(f).mx(INSET).mt(INSET).mb(6.));
         }
     }
-    let mut keys = col().key("global-keys").w_full();
+    let mut keys = col()
+        .key(if s.preferences.tab == Tab::Discord {
+            "discord-lyrics-options"
+        } else {
+            "global-keys"
+        })
+        .w_full();
     let under = rows.iter().filter(|e| e.opens()).count();
     for (i, e) in rows.iter().enumerate() {
         if e.name == table::LICENCES {
@@ -616,7 +637,12 @@ impl Place {
         };
         let p = &s.preferences;
         let ink = move |open: &f32| crate::ui::motion::seen(*open, row, share);
-        el.live_opacity(&p.keys_ink.live(&p.keys.value(), ink))
+        let fold = if p.tab == Tab::Discord {
+            &p.lyrics
+        } else {
+            &p.keys
+        };
+        el.live_opacity(&fold.ink.live(&fold.open.value(), ink))
     }
 }
 

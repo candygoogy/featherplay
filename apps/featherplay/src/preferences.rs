@@ -101,10 +101,9 @@ pub(crate) struct Preferences {
     /// the time from when that one is.
     asked: Option<&'static str>,
     resting: Option<(&'static str, f64)>,
-    /// How far the rows under Global hotkeys are open, their ink, and the keys
-    /// that they show while they close.
-    keys: Trail,
-    keys_ink: Followers<f32>,
+    keys: Fold,
+    lyrics: Fold,
+    /// The keys still shown while their rows close.
     keys_were: Option<featherplay_store::Hotkeys>,
     /// The rows that show their answer under them.
     told: std::collections::BTreeSet<&'static str>,
@@ -200,6 +199,12 @@ impl Open {
     fn shows(self, s: &State) -> bool {
         s.preferences.open == Some(self) && self.stands(s)
     }
+}
+
+#[derive(Default)]
+struct Fold {
+    open: Trail,
+    ink: Followers<f32>,
 }
 
 pub(crate) fn event(s: &mut State, event: &UiEvent) {
@@ -384,6 +389,9 @@ pub(crate) fn save(s: &mut State, change: Change) -> bool {
         crate::desktop::apply_shortcut(s, &previous);
         return false;
     }
+    let lyrics_changed = matches!(change, Change::Discord(_) | Change::DiscordOptions(_))
+        && (s.settings.discord_options.live_lyrics
+            || matches!(&change, Change::DiscordOptions(o) if o.live_lyrics));
     change.apply(&mut s.settings);
     #[cfg(not(feature = "probe"))]
     if matches!(
@@ -423,9 +431,8 @@ pub(crate) fn save(s: &mut State, change: Change) -> bool {
         | Change::LyricsRomanization(_)
         | Change::LyricsLrclib(_)
         | Change::LyricsWordTimed(_)
-        | Change::Discord(_)
-        | Change::DiscordOptions(_)
         | Change::MiniLyrics(_) => crate::lyrics::sync(s),
+        _ if lyrics_changed => crate::lyrics::sync(s),
         _ => {}
     }
     true
