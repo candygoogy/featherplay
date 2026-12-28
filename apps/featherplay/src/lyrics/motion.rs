@@ -240,6 +240,11 @@ impl Follow {
         item.live_offset(&offsets[band(i, active)])
     }
 
+    /// The extra lines are still moving to their new places.
+    pub(super) fn placing(&self) -> bool {
+        self.reveal.borrow().left.moving()
+    }
+
     pub(super) fn prepare(&self, active: Option<usize>, reduced: bool) {
         let centre = active.unwrap_or(0);
         self.emphasis
@@ -662,6 +667,31 @@ mod tests {
         assert_eq!(l.next_change(40_000, true), Some(41_800));
         assert_eq!(l.active(41_799), Some(38));
         assert_eq!(l.active(41_800), None);
+    }
+
+    #[test]
+    fn a_translation_keeps_the_line_being_pressed() {
+        let _scope = HeadlessScopeGuard::enter();
+        for translate in [false, true] {
+            let mut rt = runtime::<true>();
+            rt.set_system_reduced_motion(false);
+            rt.update(|s, _| {
+                crate::queue::preview_lyrics(s);
+                long_sheet(s);
+            });
+            rt.frame(0.6);
+            let (x, y) = rt.find("lyric-8").unwrap();
+            rt.pointer_down(x, y);
+            if translate {
+                additions(&mut rt, false, true);
+            }
+            rt.pointer_up(x, y);
+            rt.frame(0.);
+            assert_eq!(
+                rt.state.position_ms, 9_030,
+                "seek with translation: {translate}"
+            );
+        }
     }
 
     #[test]

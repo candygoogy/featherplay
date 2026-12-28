@@ -516,6 +516,10 @@ fn lyric(
         col()
             .key(format!("lyric-{index}-words"))
             .child(line.w_full())
+    } else if !l.follow.placing() {
+        // Keep the next cue measurable without a second layout. While a
+        // translation moves, its new spacing must be measured at the cue.
+        line.key(format!("lyric-{index}-words"))
     } else {
         line
     };

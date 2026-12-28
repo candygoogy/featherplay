@@ -3,7 +3,7 @@
 //! 6 with synced lyrics on the song's page.
 use std::collections::BTreeSet;
 
-use featherplay_store::BarVisualizer;
+use featherplay_store::{BarVisualizer, ReduceMotion};
 use rune::{Runtime, tooling::HeadlessScopeGuard};
 
 use super::{STEP, clock_current, counting_window, play_ten_seconds, set_song_ms, start_playing};
@@ -45,6 +45,33 @@ fn song_in_the_bar_commits_at_most_twice_in_10_seconds() {
 fn song_over_the_window_commits_at_most_twice_in_10_seconds() {
     let commits = views("still-now-playing", Page::NowPlaying, false, |_| ());
     assert!(commits <= COMMIT_LIMIT, "{commits} commits");
+}
+
+#[test]
+fn a_line_beside_home_follows_without_building_home_twice() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut state = super::super::start("still-home", true).unwrap();
+    state.player.as_mut().unwrap().playing = false;
+    state.settings.reduce_motion = ReduceMotion::Off;
+    state.settings.queue_open = true;
+    crate::queue::preview_lyrics(&mut state);
+    super::super::wait(&mut state, |s| Ok(lyrics::ready(s))).unwrap();
+
+    // In the middle of the song the next line must move the scroll position.
+    let mut rt = counting_window(state, (1568., 980.), true, 1.);
+    let start = 73_050;
+    let started = start_playing(&mut rt, start);
+    let cue = rt.state.lyrics.next_change(start, false).unwrap();
+    let offset = |rt: &Runtime<State>| rt.scroll_offset_f64("lyrics-lines").unwrap().1;
+    let before = offset(&rt);
+    let builds = rt.state.scene.builds.get();
+    set_song_ms(&mut rt, started, cue + 1);
+    for _ in 0..12 {
+        rt.frame(STEP);
+    }
+    assert!(offset(&rt) > before, "the next line did not move");
+    let views = rt.state.scene.builds.get() - builds;
+    assert!(views <= 1, "{views} Home builds at one lyric cue");
 }
 
 #[test]
