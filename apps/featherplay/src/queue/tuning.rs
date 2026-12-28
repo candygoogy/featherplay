@@ -98,6 +98,7 @@ pub(super) fn view(s: &State, width: f32) -> Option<(El, f32)> {
         .key(STRIP)
         .size(span, TAB)
         .scroll_x()
+        .scroll_margin(FADE)
         .clip_fade(
             if left { FADE } else { 0. },
             0.,
@@ -116,7 +117,12 @@ pub(super) fn view(s: &State, width: f32) -> Option<(El, f32)> {
                 tx.live_only();
             }
         })
-        .child(group);
+        .child(group)
+        .child(crate::ui::parts::reveal_on_width(
+            STRIP,
+            span,
+            Some(format!("tune-{}", tuning.selected)),
+        ));
     let mut line = row().w_full().h(TAB).px(ROW_REACH).child(strip);
     for (show, dir, key, label, icon, x) in [
         (
@@ -188,6 +194,38 @@ pub(super) fn view(s: &State, width: f32) -> Option<(El, f32)> {
     }
     let body = motion::fits(body.clip_y(), height, still);
     Some((motion::answers(body, still), height))
+}
+
+#[cfg(all(test, feature = "probe"))]
+#[test]
+fn a_narrower_radio_reveals_focus_then_selection_and_respects_manual_scroll() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    for focus in [true, false] {
+        let mut s = crate::probe::start("still-recorded-queue", true).unwrap();
+        let tuning = s.player.as_mut().unwrap().queue.tuning.as_mut().unwrap();
+        std::sync::Arc::make_mut(tuning).selected = if focus { 0 } else { 4 };
+        let mut rt = crate::probe::reduced(s, (480., 600.));
+        if focus {
+            rt.update(|_, tx| tx.focus("tune-4", true));
+            rt.step_headless(0.1);
+        }
+        rt.update(|s, _| s.settings.zoom = 150);
+        rt.step_headless(0.1);
+        if focus {
+            assert_eq!(rt.presented_focus_key(), Some("tune-4"));
+        }
+        let [left, _, width, _] = rt.presented(STRIP).unwrap().0;
+        let [x, _, w, _] = rt.presented("tune-4").unwrap().0;
+        assert!(
+            x >= left + FADE - 1. && x + w <= left + width - FADE + 1.,
+            "choice {x} + {w} behind arrows in {left} + {width}, focused {focus}"
+        );
+        rt.update(|_, tx| tx.scroll_to_instant(STRIP, 0., 0.));
+        rt.step_headless(0.2);
+        rt.update(|s, _| s.player.as_mut().unwrap().queue.tuning_failed = Some(2));
+        rt.step_headless(0.2);
+        assert!(rt.state.queue.tune_offset < 1., "undid a manual scroll");
+    }
 }
 
 #[cfg(all(test, feature = "probe"))]

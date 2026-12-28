@@ -301,7 +301,9 @@ pub(super) fn list(s: &State, group: usize, n: usize, tracks: bool, width: f32) 
         };
         let pick = b.pick(group, index);
         let item = match &g.rows {
-            Rows::Cards(items) => items.get(index).map(|item| card(s, item, size, pick)),
+            Rows::Cards(items) => items
+                .get(index)
+                .map(|item| card(s, item, size, pick, false)),
             rows => rows
                 .tracks()
                 .and_then(|v| v.get(index))
@@ -404,7 +406,7 @@ pub(super) fn shelf(s: &State, group: usize, n: usize, width: f32, mut heading: 
                         s.browse.content.groups.get(group).map(|g| &g.rows)
                     && let Some(item) = items.get(index)
                 {
-                    return card(s, item, side, pick)
+                    return card(s, item, side, pick, true)
                         .scroll_snap_align(rune::ScrollSnapAlign::Start);
                 }
                 el()
@@ -446,7 +448,8 @@ pub(super) fn shelf(s: &State, group: usize, n: usize, width: f32, mut heading: 
             }
             tx.live_only();
         })
-        .child(tiles);
+        .child(tiles)
+        .child(crate::ui::parts::reveal_on_width(key.clone(), span, None));
     // On remount the saved card may be beyond the mounted snap targets.
     let strip = if saved > 0. {
         strip.child(
@@ -493,7 +496,7 @@ pub(super) fn shelf(s: &State, group: usize, n: usize, width: f32, mut heading: 
     col().w(span).gap(9.).child(heading).child(strip)
 }
 
-fn card(s: &State, item: &HomeItem, size: f32, pick: Pick) -> El {
+fn card(s: &State, item: &HomeItem, size: f32, pick: Pick, shelf: bool) -> El {
     let (image, caption) = match item {
         HomeItem::Album(a) => (
             s.image(a.thumbnail.as_deref(), size),
@@ -567,7 +570,11 @@ fn card(s: &State, item: &HomeItem, size: f32, pick: Pick) -> El {
     .on_secondary_press(crate::menus::opener::secondary(menu))
     .on_press(move |s: &mut State| pick.activate(s, Action::Play));
     let button = carry::cover(
-        button,
+        if shelf {
+            button.no_focus_ring()
+        } else {
+            button
+        },
         item,
         move |s| {
             let b = &s.browse;
@@ -583,7 +590,19 @@ fn card(s: &State, item: &HomeItem, size: f32, pick: Pick) -> El {
     );
     // The virtual cell's key changes on every read. Keep the focus target
     // inside it, as for songs, so Back can find the same result again.
-    el().w(size).child(super::watch_card(s, button, item))
+    let cell = el().w(size).child(super::watch_card(s, button, item));
+    if !shelf {
+        return cell;
+    }
+    // A shelf clips at the exact card edge. Draw inside the cover
+    // above the artwork so the ring stays clear of the title too.
+    cell.child(
+        el().absolute(0., 0.)
+            .size(size, size)
+            .radius(frame.corner(size))
+            .focus_ring_for(key, 2., -2., s.look.ink)
+            .a11y_hidden(),
+    )
 }
 
 fn song(s: &State, track: &Track, width: f32, pick: Pick) -> El {
@@ -1287,6 +1306,57 @@ mod tests {
             index: 0,
         };
         col().w(width).child(song(s, track, width, pick))
+    }
+
+    #[test]
+    fn an_album_at_the_shelf_edge_keeps_a_whole_keyboard_outline() {
+        fn inset(el: &El, key: &str) -> bool {
+            if let Some(style) = el.cold.get()
+                && (el.key_ref() == Some(key) || style.focus.ring_for.as_deref() == Some(key))
+                && let Some(ring) = style.focus.ring
+                && ring.width > 0.
+                && ring.width + ring.offset <= 0.
+            {
+                return true;
+            }
+            el.children.iter().any(|child| inset(child, key))
+        }
+        let _scope = HeadlessScopeGuard::enter();
+        let s = crate::probe::start("still-artist", true).unwrap();
+        let Rows::Cards(items) = &s.browse.content.groups[1].rows else {
+            panic!("no album shelf")
+        };
+        let pick = Pick {
+            generation: s.browse.generation,
+            revision: s.browse.order.revision,
+            group: 1,
+            index: 0,
+        };
+        let cell = card(&s, &items[0], 148., pick, true);
+        let key = format!("browse-card-1-0-{}", data::card_id(&items[0]));
+        assert!(inset(&cell, &key), "outside the shelf clip");
+    }
+
+    #[test]
+    fn zoom_keeps_the_focused_album_in_view_on_both_axes() {
+        let _scope = HeadlessScopeGuard::enter();
+        let s = crate::probe::start("still-artist", true).unwrap();
+        let mut rt = crate::probe::reduced(s, (480., 600.));
+        let key = "browse-card-1-2-demo-album-she-dreams-in-blue";
+        rt.update(move |_, tx| {
+            tx.scroll_into_view(key);
+            tx.focus(key, true);
+        });
+        rt.step_headless(0.25);
+        rt.update(|s, _| s.settings.zoom = 150);
+        rt.step_headless(0.3);
+        assert_eq!(rt.presented_focus_key(), Some(key));
+        let card = rt
+            .elements()
+            .into_iter()
+            .find(|e| e.key.as_deref() == Some(key))
+            .unwrap();
+        assert!(card.visible[2] >= card.rect[2] - 1. && card.visible[3] >= card.rect[3] - 1.);
     }
 
     #[test]

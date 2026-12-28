@@ -502,6 +502,7 @@ All off until you turn them on, except Match song volumes.
   the global hotkeys that are on, as you set them. Older spellings such as
   `control+alt+ArrowRight` appear as `Ctrl+Alt+→` here and in Settings.
 - The underline marks the open tab, for example **Up next**, **Related** or **Lyrics**.
+  An outline shows which tab has keyboard focus.
   With a tab focused, `Left` and `Right` open the next tab in that direction.
   On pages such as Stats, the filled button marks the active filter.
 - Open an album with `Enter` and the focus moves to **Play**, or to the first
@@ -622,6 +623,8 @@ All off until you turn them on, except Match song volumes.
   to zoom in or out. On keyboards with plus above equals, use `Ctrl+Shift+=`.
   `Ctrl+Shift+0` returns to 100%. On Windows, you can also use `Ctrl+Shift+R`
   if Windows reserves `Ctrl+Shift+0` for switching input languages.
+  When the window gets narrower, the keyboard focus stays visible on album shelves,
+  queue tabs and radio choices. On a shelf, the outline follows the cover to either edge.
   Changing zoom closes an open song menu or
   player bar menu, including **Play on**. **Reduce motion** can follow the system or stay on
   or off. **High contrast** is black and white, dark or light as Appearance says.

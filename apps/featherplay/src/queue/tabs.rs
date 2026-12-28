@@ -59,7 +59,7 @@ pub(super) fn view(s: &State, span: f32) -> El {
         .into_iter()
         .zip(widths)
         .map(|((choice, key, label), minimum)| {
-            let item = target(&look, Say::new(key, &label), false)
+            let item = target(&look, Say::new(key, &label), true)
                 .size(width, HIGH)
                 .min_w(minimum)
                 .shrink()
@@ -80,13 +80,47 @@ pub(super) fn view(s: &State, span: f32) -> El {
     group
         .scroll_x()
         .scroll_x_wheel(true)
-        .on_mount(move |_: &mut State, tx| {
-            if let Some(key) = active {
-                tx.scroll_into_view_in("queue-tabs", key)
-            }
-            tx.live_only();
-        })
         .children(items)
+        .child(crate::ui::parts::reveal_on_width(
+            "queue-tabs",
+            span,
+            active.map(str::to_owned),
+        ))
+}
+
+#[cfg(all(test, feature = "probe"))]
+#[test]
+fn the_keyboard_outline_fits_inside_the_tab_strip() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let s = crate::probe::start("still-queue", true).unwrap();
+    let tabs = view(&s, 288.);
+    let last = tabs
+        .children
+        .iter()
+        .find(|e| e.key_ref() == Some("queue-tab-comments"))
+        .unwrap();
+    let ring = last.cold.get().unwrap().focus.ring.unwrap();
+    assert!(ring.width > 0. && ring.width + ring.offset <= 0.);
+}
+
+#[cfg(all(test, feature = "probe"))]
+#[test]
+fn zooming_an_open_queue_keeps_the_selected_tab_in_view() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let mut s = crate::probe::start("still-comments", true).unwrap();
+    s.settings.language = "pt-BR".into();
+    crate::i18n::Language::new(&s.settings);
+    let mut rt = crate::probe::reduced(s, (480., 600.));
+    for zoom in [100, 150, 100, 150] {
+        rt.update(move |s, _| s.settings.zoom = zoom);
+        rt.step_headless(0.1);
+        let [x, _, width, _] = rt.presented("queue-tabs").unwrap().0;
+        let [left, _, w, _] = rt.presented("queue-tab-comments").unwrap().0;
+        assert!(
+            left >= x - 1. && left + w <= x + width + 1.,
+            "Comments at {left} + {w} in {x} + {width} at {zoom}%"
+        );
+    }
 }
 
 #[cfg(all(test, feature = "probe"))]

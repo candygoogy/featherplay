@@ -31,6 +31,26 @@ use super::{motion, tokens};
 use crate::State;
 pub(crate) use glyph::Glyph;
 
+/// Remount this marker on a width change, leaving keyboard focus on its item.
+/// Redrawing at the same width must leave a hand-scrolled row alone.
+pub(crate) fn reveal_on_width(scope: impl Into<String>, span: f32, selected: Option<String>) -> El {
+    let scope = scope.into();
+    el().key(format!("{scope}-width-{span}"))
+        .absolute(0., 0.)
+        .size(0., 0.)
+        .on_mount(move |_: &mut State, tx| {
+            if tx.focus_visible()
+                && tx.focus_within(&scope)
+                && let Some(key) = tx.focused()
+            {
+                tx.scroll_into_view(key.to_owned());
+            } else if let Some(key) = &selected {
+                tx.scroll_into_view_in(&scope, key);
+            }
+            tx.live_only();
+        })
+}
+
 /// Whether a control can be used now.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) enum Can<'a> {
