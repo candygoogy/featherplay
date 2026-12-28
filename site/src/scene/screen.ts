@@ -54,7 +54,7 @@ float rounded(vec2 p,vec2 b,float r){
 }
 // Signed circle of confusion, relative to a 1600 px gate. Negative is near.
 float coc(float z){
-  float aperture=mix(mix(4.,12.,approach),mix(18.,37.,inside),dive);
+  float aperture=mix(mix(2.4,12.,approach),mix(18.,37.,inside),dive);
   float blur=aperture*(z-focus)/max(.01,z);
   return .5+clamp(blur,-23.,23.)/48.;
 }
