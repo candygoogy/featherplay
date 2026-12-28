@@ -57,6 +57,16 @@ for (const theme of ["dark", "light"] as const) {
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   for (const theme of ["dark", "light"] as const) {
+    test(`axe finds no violations anywhere on the page (${theme})`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
+      await page.goto("/");
+      await ready(page);
+      await expect(page.locator(".shapes [data-seg]")).toHaveAttribute("data-glide-on", "");
+      // (The row of cards is turned with the buttons under it, which axe can't know: below.spec.ts presses them.)
+      const all = await new AxeBuilder({ page }).withTags(tags).disableRules(["target-size", "scrollable-region-focusable"]).analyze();
+      const scrolled = await new AxeBuilder({ page }).withRules(["scrollable-region-focusable"]).exclude("[data-cards]").analyze();
+      expect([...all.violations, ...scrolled.violations].map((v) => `${v.id}: ${v.nodes.length} (${v.nodes[0]?.target.join(" ")})`)).toEqual([]);
+    });
     test(`axe finds no violations on the opening at any stop, its player, its sheet or its list of sections (${theme})`, async ({ page }) => {
       test.setTimeout(60_000);
       await page.emulateMedia({ colorScheme: theme });

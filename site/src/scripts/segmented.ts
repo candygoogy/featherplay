@@ -13,7 +13,7 @@ function place(track: HTMLElement) {
   const pill = track.querySelector<HTMLElement>("[data-seg-pill]");
   // Inside a block that sits out a theme switch (content-visibility: hidden) it would force
   // that block's layout; theme.ts places it again when the block is shown.
-  if (!lit || !pill || (track.checkVisibility && !track.checkVisibility())) return;
+  if (!lit || !pill || track.checkVisibility?.() === false) return;
   const input = track.querySelector<HTMLInputElement>("input:checked");
   if (!input) {
     lit.style.clipPath = `inset(${PAD}px 100% ${PAD}px 0 round 999px)`;
@@ -43,15 +43,14 @@ export function refreshSegmented(root: ParentNode = document): void {
 /** Wires every segmented control on the page, once each. */
 export function initSegmented(): void {
   onThemeShow(refreshSegmented);
-  // A new size (shown, fonts in, a resize) moves the pill at once; only a pick travels.
+  // The first size, and a new one (shown, fonts in, a resize), moves the pill at once; only a pick travels.
   resize ??= new ResizeObserver((entries) => {
     for (const e of entries) {
       const t = e.target as HTMLElement;
-      const moving = [...t.querySelectorAll<HTMLElement>("[data-seg-lit], [data-seg-pill]")];
-      for (const m of moving) m.style.transition = "none";
+      delete t.dataset.glideOn;
       place(t);
       t.getBoundingClientRect();
-      for (const m of moving) m.style.transition = "";
+      t.dataset.glideOn = "";
     }
   });
   for (const track of document.querySelectorAll<HTMLElement>("[data-seg]")) {
@@ -61,7 +60,12 @@ export function initSegmented(): void {
     place(track);
     track.addEventListener("change", () => place(track));
     resize.observe(track);
-    // The first placement doesn't travel; every pick after it glides.
-    requestAnimationFrame(() => requestAnimationFrame(() => (track.dataset.glideOn = "")));
+    // A page translator writes over the labels: the lit copy, drawn from its attributes, follows.
+    const words = track.querySelectorAll(".seg-word");
+    new MutationObserver(() => words.forEach((w, i) => words[i + words.length / 2]?.setAttribute("data-word", w.textContent!))).observe(track, {
+      characterData: true,
+      childList: true,
+      subtree: true,
+    });
   }
 }

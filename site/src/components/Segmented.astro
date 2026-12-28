@@ -52,10 +52,10 @@ const glyphs: Record<NonNullable<Option["icon"]>, string> = {
 const glyph = (o: Option) =>
   o.icon ? `<svg class="seg-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">${glyphs[o.icon]}</svg>` : "";
 const where = (o: Option) => (o.phone === false ? "on-desk" : o.phone === "only" ? "on-phone" : undefined);
-const words = (o: Option) =>
-  typeof o.phone === "string" && o.phone !== "only"
-    ? `<span class="seg-word on-desk">${o.label}</span><span class="seg-word on-phone">${o.phone}</span>`
-    : `<span class="seg-word">${o.label}</span>`;
+/** A word, or the lit copy's: drawn, not written, so that the page holds each word once. */
+const word = (text: string, drawn: boolean, on = "") => `<span class="seg-word${on}"${drawn ? ` data-word="${text}"` : ""}>${drawn ? "" : text}</span>`;
+const words = (o: Option, drawn = false) =>
+  typeof o.phone === "string" && o.phone !== "only" ? word(o.label, drawn, " on-desk") + word(o.phone, drawn, " on-phone") : word(o.label, drawn);
 ---
 
 <fieldset class:list={["segmented", `tone-${tone}`, { compact, "stretch-phone": stretch === "phone" }, className]} {...attrs}>
@@ -76,7 +76,7 @@ const words = (o: Option) =>
         options.map((o) => (
           <span class:list={["seg-option", where(o)]}>
             <Fragment set:html={glyph(o)} />
-            <Fragment set:html={words(o)} />
+            <Fragment set:html={words(o, true)} />
           </span>
         ))
       }
@@ -280,6 +280,9 @@ const words = (o: Option) =>
     color: var(--seg-ink-on);
     pointer-events: none;
     clip-path: inset(3px 100% 3px 0 round 999px);
+  }
+  .lit :global(.seg-word)::before {
+    content: attr(data-word);
   }
   .track[data-glide-on] .pill {
     transition:

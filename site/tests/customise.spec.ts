@@ -198,11 +198,21 @@ const box = (page: Page, sel: string, value: string) =>
     return { left: l.offsetLeft, right: l.offsetLeft + l.offsetWidth };
   });
 
+test("a translated page's picked choice is translated too", async ({ page }) => {
+  await open(page);
+  const lit = page.locator("#yours .themes [data-seg-lit] .seg-word").first();
+  const before = await lit.getAttribute("data-word");
+  // (As a translator does: the text goes into an element of its own.)
+  await page.locator("#yours .themes label .seg-word").first().evaluate((w) => w.replaceChildren(Object.assign(document.createElement("font"), { textContent: "Wie die Seite" })));
+  await expect(lit).toHaveAttribute("data-word", "Wie die Seite");
+  expect(before).not.toBe("Wie die Seite");
+});
+
 test("the segmented controls' pill glides to the pick, by click or by the arrows", async ({ page }) => {
   await open(page);
   const sel = "#yours .themes";
   await expect.poll(() => pill(page, sel)).toEqual(await box(page, sel, "page"));
-  // The first placement doesn't travel; picks glide from two frames after it (segmented.ts).
+  // The first placement doesn't travel; picks glide from then on (segmented.ts).
   await expect(page.locator(`${sel} [data-seg][data-glide-on]`)).toBeAttached();
   // On its way: not yet there a frame later...
   const early = await pickAndRead(page, sel, "light");
