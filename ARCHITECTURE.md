@@ -321,8 +321,10 @@ Under `apps/featherplay/src/`, start with these modules.
   length, so the line stays where it is while the song runs.
   What the app says by itself is one card on the bar's upper edge (`messages.rs`): what it is
   about, what happened to that, and up to three covers that are held already (`art::held`).
-  `State::tell` takes a `Message`. A short one goes after 4 s, or 9 s with a button, and only
-  while it can be read. What takes a while keeps its place and its number moves
+  `State::tell` takes a `Message`. A short one goes after 4 s, or 6 s with an action.
+  The timer restarts when the pointer or focus leaves the card. Every card with
+  an action has a Close button. On an update it does the same as Later.
+  What takes a while keeps its place and its number moves
   (`Mark::Part`, `State::worked`). What failed stays until it is closed (`Message::failed`),
   and a short one may stand in for it. After those come `preferences/recovery.rs` and
   `preferences/announcement.rs`, which are asked and not told. `messages/moves.rs` moves the

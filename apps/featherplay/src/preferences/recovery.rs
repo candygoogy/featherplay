@@ -326,6 +326,27 @@ mod tests {
     }
 
     #[test]
+    fn a_long_file_warning_keeps_close_below_the_title_bar() {
+        let _scope = HeadlessScopeGuard::enter();
+        let mut s = crate::probe::start("still-home", true).unwrap();
+        s.settings.language = "pt-BR".into();
+        s.settings.zoom = 150;
+        crate::i18n::Language::new(&s.settings);
+        let old = std::path::Path::new("config").join("settings.toml.broken-20261226-154348");
+        s.event(UiEvent::FilesHeld(FileProblem::DamagedSettings(old)));
+        let mut rt = crate::browse::tests::still(s, (480., 600.));
+        rt.step_headless(0.5);
+        let [_, y, _, _] = rt.presented("recovery-close").unwrap().0;
+        assert!(y >= crate::chrome::HEIGHT, "Close starts at {y}");
+        let [left, _, width, _] = rt.presented("notice-details").unwrap().0;
+        let [x, _, w, _] = rt.presented("recovery-action").unwrap().0;
+        assert!((left + width - x - w).abs() <= 1.);
+        rt.click("recovery-close");
+        rt.frame(0.1);
+        assert!(rt.find("recovery-close").is_none());
+    }
+
+    #[test]
     fn file_warnings_keep_the_privacy_details_and_wait_for_dismissal() {
         let _scope = HeadlessScopeGuard::enter();
         let file = "settings.toml.broken-20261226-154348";

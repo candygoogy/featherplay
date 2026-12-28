@@ -182,7 +182,7 @@ pub(crate) fn message(s: &State) -> Option<Message> {
         Some(line) => Message::of(heading, tr!("New: {}", line)),
         None => Message::line(heading),
     };
-    let mut message = message.update();
+    let mut message = message.update().close("dismiss-notice", defer);
     if !matches!(banner, Banner::Unverified | Banner::CannotInstall) {
         let notes = release.clone();
         let act = move |s: &mut State| press(s, &notes, banner, true);
@@ -229,4 +229,8 @@ fn an_update_waits_for_a_pause_and_can_be_called_back() {
     rt.click("sidebar-update");
     assert!(rt.find("notice-later").is_some());
     assert!(rt.find("sidebar-update").is_none());
+    rt.click("dismiss-notice");
+    rt.frame(0.);
+    assert!(rt.find("notice-later").is_none());
+    assert!(rt.find("sidebar-update").is_some());
 }

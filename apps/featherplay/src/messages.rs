@@ -30,7 +30,7 @@ const TURNS: WakeKey = WakeKey::new(u64::from_be_bytes(*b"msg-turn"));
 /// that was meant for the last one still comes in this time.
 const TURN: f64 = 0.6;
 /// How long one stays, and how long with something to do.
-const STAYS: [f64; 2] = [4., 9.];
+const STAYS: [f64; 2] = [4., 6.];
 /// The longest one waits for a pointer to leave its place.
 const WAITS: f64 = 3.;
 
@@ -256,6 +256,7 @@ impl Message {
         strong: bool,
         act: impl Fn(&mut State) + 'static,
     ) -> Self {
+        self.close.get_or_insert("dismiss-notice");
         self.acts.push(Act {
             key,
             name: name.into(),
@@ -842,7 +843,7 @@ pub(crate) fn poll(s: &mut State, tx: &mut Tx) -> bool {
     let lift = lift(s);
     s.messages.stage.lift(lift, now);
     if let Some((id, message)) = next {
-        let lay = Lay::new(&message, s.messages.room.get().most);
+        let lay = Lay::in_room(&message, s.messages.room.get(), lift);
         let stage = &mut s.messages.stage;
         if stage.shows() == Some(id) {
             dirty = stage.change(message, lay.size, now);

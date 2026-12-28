@@ -242,8 +242,9 @@ rest** again to continue with that visibility.
 - **Clear** beside **Added by you** or the earlier songs clears only those. Earlier songs
   you clear can't be brought back.
 - After you add songs, remove them, clear the queue or move several, choose **Undo** or press
-  `Ctrl+Z` while the message shows over the player bar. It works until you change the
-  queue again.
+  `Ctrl+Z` before the message disappears or you change the queue again.
+- Messages with **Undo** stay above the player bar for six seconds. For more time,
+  point at the message or move keyboard focus to it. **Close** keeps your change.
 - If more of a list can't be loaded, choose **Try again** at the end.
 
 ## Listen

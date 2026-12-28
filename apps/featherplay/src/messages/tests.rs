@@ -182,15 +182,15 @@ fn a_message_waits_for_a_hand_and_goes_without_a_frame_in_between() {
         assert!(w >= 44. && h >= 32., "{w} by {h} at {width}");
         // It only waits for its end now.
         let wake = rt.next_wake().unwrap().as_secs_f64();
-        assert!((8.8..9.).contains(&wake), "a frame in {wake} at {width}");
-        // Nine seconds begin again when the pointer leaves.
+        assert!((5.8..6.).contains(&wake), "a frame in {wake} at {width}");
+        // Six seconds begin again when the pointer leaves.
         rt.frame(5.);
         rt.pointer_move(x + w * 0.5, y + 2.);
         rt.frame(0.);
         rt.frame(20.);
         rt.pointer_move(4., 4.);
         rt.frame(0.);
-        rt.frame(8.5);
+        rt.frame(5.5);
         assert!(rt.state.said().is_some(), "left early at {width}");
         rt.frame(0.6);
         rest(&mut rt);
@@ -200,6 +200,28 @@ fn a_message_waits_for_a_hand_and_goes_without_a_frame_in_between() {
         rt.frame(1.);
         assert_eq!(rt.wake_deadline(), None);
     }
+}
+
+#[test]
+fn closing_a_saved_message_does_not_undo_it() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut rt = window((480., 600.));
+    rt.update(|s, _| {
+        s.tell(
+            Message::of("A song", "Saved to favourites")
+                .undo("Undo".into(), |_| panic!("Close must leave the song saved")),
+        );
+    });
+    rest(&mut rt);
+    rt.update(|_, tx| tx.focus("dismiss-notice", true));
+    rest(&mut rt);
+    assert_eq!(rt.presented_focus_key(), Some("dismiss-notice"));
+    rt.frame(20.);
+    assert!(rt.find("notice-undo").is_some());
+    rt.key(Key::Enter.into());
+    rt.key_up(Key::Enter.into());
+    rest(&mut rt);
+    assert!(rt.find("notice").is_none());
 }
 
 /// What was done is said first, and what failed is there again after it. Time in which
@@ -365,12 +387,16 @@ fn the_card_keeps_to_its_place_at_every_width() {
                     let [ax, ay, aw, ah] = place(&rt, "notice-act");
                     assert!(ax >= x + 8. && ax + aw <= x + w - 8., "{ax}, {aw}: {at}");
                     assert!(ay + ah <= y + h - 8., "{ay}, {ah}: {at}");
+                    let [cx, cy, cw, ch] = place(&rt, "dismiss-notice");
+                    assert!(cx + cw <= x + w && cy + ch <= y + h, "{at}");
+                    assert!(ax + aw <= cx || cy + ch <= ay, "{at}");
                     let all = rt.elements().into_iter();
                     let words =
                         all.filter(|e| e.path.contains("/said/") && !e.path.contains("notice-act"));
                     for e in words.filter(|e| e.text.is_some()) {
                         let [tx, ty, tw, th] = e.rect;
-                        let clear = tx + tw <= ax || ty + th <= ay;
+                        let clear =
+                            (tx + tw <= ax || ty + th <= ay) && (tx + tw <= cx || ty + th <= cy);
                         assert!(clear && ty >= y && ty + th <= y + h, "{:?}: {at}", e.text);
                     }
                     rt.update(|s, _| s.dismiss_notice());
