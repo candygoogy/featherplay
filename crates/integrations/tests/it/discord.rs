@@ -522,12 +522,12 @@ fn discord_live_lyrics_are_opt_in_and_require_a_matching_playing_song() {
         track_id: "vid123".into(),
         text: "a line".into(),
     };
-    let ordinary = |np, o, lyric| {
+    fn ordinary(np: &NowPlaying, o: &DiscordOptions, lyric: &discord::Lyric) {
         let base = card(np, read_at(), o);
         let mut c = base.clone();
         discord::add_lyric(&mut c, np, o, lyric);
         assert_eq!(c, base);
-    };
+    }
     ordinary(&np, &o, &line);
     o.live_lyrics = true;
     np.playing = false;
