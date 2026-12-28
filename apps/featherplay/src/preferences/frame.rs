@@ -327,8 +327,12 @@ pub(super) fn follow(s: &mut State, tx: &mut Tx) {
     if now != p.last.as_deref() {
         p.last = now.map(str::to_owned);
     }
-    // Somebody with a mouse may have left it out of sight.
-    if was != stands && (tx.focus_visible() || tx.text_focused()) {
+    // Opening Settings changes the available space too. A search jump
+    // checks the focus itself once the row is in place.
+    if was != stands
+        && !matches!(p.aim, Some((super::page::Aim::Row(_), _)))
+        && (tx.focus_visible() || tx.text_focused())
+    {
         clear_of_bar(super::page::list_key(s), tx);
     }
 }
@@ -357,14 +361,27 @@ pub(super) fn clear_of_bar(list: &'static str, tx: &mut Tx) {
     if !tx.focus_within(list) {
         return;
     }
-    let Some(at) = tx.focused().map(str::to_owned) else {
-        return;
-    };
+    if let Some(at) = tx.focused() {
+        reveal(list, at.to_owned(), None, tx);
+    }
+}
+
+/// Show the control and, when there is room, the correction below it.
+pub(super) fn reveal(list: &'static str, at: String, through: Option<&str>, tx: &mut Tx) {
     let top = Rc::new(Cell::new(None));
     let found = top.clone();
     tx.read_layout(list, move |_: &mut State, rect, tx| {
         found.set(rect.map(|[_, y, ..]| y));
         tx.live_only();
+    });
+    let bottom = through.map(|key| {
+        let edge = Rc::new(Cell::new(None));
+        let found = edge.clone();
+        tx.read_layout(key, move |_: &mut State, rect, tx| {
+            found.set(rect.map(|[_, y, _, h]| y + h));
+            tx.live_only();
+        });
+        edge
     });
     tx.read_layout(at.clone(), move |s: &mut State, rect, tx| {
         tx.live_only();
@@ -372,6 +389,9 @@ pub(super) fn clear_of_bar(list: &'static str, tx: &mut Tx) {
         let (Some(top), Some([_, y, _, h])) = (top.get(), rect) else {
             return;
         };
+        let h = bottom
+            .and_then(|b| b.get())
+            .map_or(h, |edge| h.max(edge - y));
         // The scroll fade in ui::from_edge begins below the pinned title.
         const FADE: f32 = 24.;
         let inset = if at == PICKER {

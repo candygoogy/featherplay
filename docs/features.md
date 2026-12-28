@@ -615,6 +615,8 @@ All off until you turn them on, except Match song volumes.
   `Up` and `Down` go through the sections, `Right` or `Enter` goes
   to the settings, and `Escape` goes back. Opening a section
   ends a search. In a narrow window the sections are in the menu at the title.
+  After you type a value, press `Enter` or choose **Save**. If the value is invalid,
+  the field stays in view with a hint below it.
 - **Start when you sign in to Windows** in Settings > General is off by default. Turn it
   on to open featherplay paused when you sign in. With **Start in the tray** it shows
   only the tray icon.
@@ -743,7 +745,9 @@ All off until you turn them on, except Match song volumes.
   **Now playing side panel** controls whether Up next opens with the song.
 - **Language** in Settings > General follows the system by default. Choose English or
   Português (Brasil) to switch immediately. Untranslated text appears in English.
+  A correction under a setting changes language too, while the value you typed stays in place.
 - **Search settings** looks through all eleven sections. When the section list is hidden,
   **Back to music** sits to the left of the search field. In a wide window, help appears
   beside the settings, with previews for lyrics and Discord. Music search also suggests
   settings unless you turn off **Show settings in search suggestions** in Settings > General.
+  Choose a suggested setting to open its section with the row highlighted.

@@ -2,6 +2,8 @@
 //! is a draft until Save or Enter, and Escape puts back what was saved. What
 //! is wrong with it stands under it.
 
+use std::borrow::Cow;
+
 use featherplay_controller::controller::{AccountAction, Action, ApiKeys, Change, Token};
 use featherplay_core::tr;
 use featherplay_integrations::{local_api::AMUSE_PORT, parse_hotkey, same_hotkey};
@@ -62,7 +64,9 @@ pub(super) struct Drafts {
     /// The one that has the focus. It is being typed even where it is as it
     /// was saved.
     at: Option<Field>,
-    wrong: Option<(Field, String)>,
+    // A built-in hint follows the app language. The layout probe can supply
+    // an arbitrary line of its own.
+    wrong: Option<(Field, Cow<'static, str>)>,
     pub made_for: For,
 }
 
@@ -80,15 +84,18 @@ impl Drafts {
         self.edits[field as usize].take().is_some()
     }
 
-    pub(super) fn fail(&mut self, field: Field, why: String) {
-        self.wrong = Some((field, why));
+    pub(super) fn fail(&mut self, field: Field, why: impl Into<Cow<'static, str>>) {
+        self.wrong = Some((field, why.into()));
     }
 
     pub(super) fn wrong(&self, field: Field) -> Option<&str> {
         self.wrong
             .as_ref()
             .filter(|(at, _)| *at == field)
-            .map(|(_, why)| why.as_str())
+            .map(|(_, why)| match why {
+                Cow::Borrowed(id) => featherplay_core::i18n::text("", id),
+                Cow::Owned(text) => text.as_str(),
+            })
     }
 }
 
@@ -256,7 +263,7 @@ impl Field {
         })
     }
 
-    pub(super) fn commit(self, s: &mut State) {
+    fn commit(self, s: &mut State, tx: &mut Tx) {
         if s.page != crate::Page::Settings
             || s.preferences.drafts.edits[self as usize].is_none()
             || !table::usable(s, self.of())
@@ -275,10 +282,27 @@ impl Field {
                 }
             }
             Err(why) => {
-                let why = s.tr(why);
+                // The first rejection reveals itself on mount. A second
+                // submit of the same draft already has a line to measure.
+                if s.preferences.drafts.wrong(self).is_some() {
+                    self.show_correction(s, tx);
+                }
                 s.preferences.drafts.fail(self, why);
             }
         }
+    }
+
+    fn correction_key(self) -> String {
+        format!("pref-correction-{self:?}")
+    }
+
+    fn show_correction(self, s: &State, tx: &mut Tx) {
+        super::frame::reveal(
+            super::page::list_key(s),
+            self.key(),
+            Some(&self.correction_key()),
+            tx,
+        );
     }
 
     fn submit(self, s: &mut State, tx: &mut Tx) {
@@ -289,7 +313,7 @@ impl Field {
             Self::ProxyUser => tx.focus(Self::ProxyPassword.key(), true),
             Self::ProxyPassword => save_login(s, tx),
             _ => {
-                self.commit(s);
+                self.commit(s, tx);
                 if s.preferences.drafts.edits[self as usize].is_none() {
                     self.stay(tx);
                 }
@@ -458,7 +482,7 @@ pub(super) fn save_keys(s: &mut State, tx: &mut Tx) {
         } else {
             Field::ApiKey
         };
-        let why = s.tr("The API key and shared secret each need 32 characters (0-9, a-f or A-F). Copy both again from last.fm/api/accounts.");
+        let why = /* tr */ "The API key and shared secret each need 32 characters (0-9, a-f or A-F). Copy both again from last.fm/api/accounts.";
         s.preferences.drafts.fail(at, why);
         return;
     }
@@ -475,7 +499,7 @@ pub(super) fn save_token(s: &mut State, tx: &mut Tx) {
     }
     let token = s.preferences.drafts.text(Field::Token).to_owned();
     if token.is_empty() {
-        let why = s.tr("Paste your user token first.");
+        let why = /* tr */ "Paste your user token first.";
         s.preferences.drafts.fail(Field::Token, why);
     } else if s.send(Action::Account(AccountAction::ListenbrainzSave(Token(
         token,
@@ -503,7 +527,7 @@ pub(super) fn save_login(s: &mut State, tx: &mut Tx) {
         return shut(s, tx);
     }
     let Some(auth) = ProxyAuth::from_raw_pair(user, password) else {
-        let why = s.tr("Enter a username or password, or click Remove to clear saved credentials.");
+        let why = /* tr */ "Enter a username or password, or click Remove to clear saved credentials.";
         s.preferences.drafts.fail(Field::ProxyUser, why);
         return;
     };
@@ -600,15 +624,25 @@ impl Form<'_> {
         let key = format!("pref-save-{field:?}");
         let save = self.tr("Save");
         let say = Say::new(&key, &save).can(self.can());
-        self.does(setting::act(self.look, say, true), move |s| field.commit(s))
+        self.acts(setting::act(self.look, say, true), move |s, tx| {
+            field.commit(s, tx)
+        })
     }
 
     pub(super) fn wrong_in(&self, field: Field) -> Option<El> {
-        self.s
-            .preferences
-            .drafts
-            .wrong(field)
-            .map(|why| self.wrong(why))
+        let note = self.wrong(self.s.preferences.drafts.wrong(field)?);
+        if !Field::ROWS.contains(&field) {
+            return Some(note);
+        }
+        Some(
+            note.key(field.correction_key())
+                .on_mount(move |s: &mut State, tx| {
+                    if tx.focus_within(&super::page::row_key(field.of())) {
+                        field.show_correction(s, tx);
+                    }
+                    tx.live_only();
+                }),
+        )
     }
 }
 

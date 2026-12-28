@@ -520,7 +520,7 @@ pub(super) fn accent(f: &Form<'_>, e: &Entry) -> Row {
     row.answers = answers;
     row.safe = Some(at);
     if own_accent(f.s) {
-        row = row.under([colour(f)]).under(f.wrong_in(Field::Colour));
+        row = row.under([colour(f)]);
     }
     row
 }
@@ -662,7 +662,9 @@ fn colour(f: &Form<'_>) -> El {
     let shown = row().w_full().gap(16.).center_y().flex_wrap();
     let shown = shown.child(typed).children(seen);
     let base = col().w_full().pt(2.).gap(12.).child(line).child(shown);
-    base.child(f.note(&told))
+    // A rejected draft hasn't been drawn. Explain how to fix it in the
+    // place that normally describes the chosen colour.
+    base.child(f.wrong_in(Field::Colour).unwrap_or_else(|| f.note(&told)))
 }
 
 pub(super) fn zoom(f: &Form<'_>, e: &Entry) -> Row {

@@ -139,6 +139,75 @@ fn the_window_follows_a_colour_that_is_dragged_and_keeps_only_the_last() {
 }
 
 #[test]
+fn rejected_values_show_the_correction_above_the_player() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut rt = sized(480., |s| {
+        open_all(s);
+        s.settings.accent = featherplay_store::Accent::Custom;
+        s.settings.colour_theme = ColourTheme::Default;
+        s.settings.zoom = 150;
+    });
+    rt.set_viewport((480., 600.), 1.);
+    let _actions = rt.state.transport.capture_actions();
+    for (field, name, bad) in [
+        (Field::Colour, "Accent", "#12"),
+        (Field::Port, "Port", "0"),
+        (Field::Proxy, "Proxy", "wrong address"),
+        (Field::Minutes, "Minutes", "-1"),
+        (Field::LyricFormat, "Lyric format", "oops"),
+        (Field::LyricOffset, "Lyrics offset", "10001"),
+        (Field::DiscordId, "Custom app ID", "123"),
+    ] {
+        if field == Field::Proxy {
+            // Reject two drafts in turn without leaving the same page.
+            assert!(rt.presented("pref-correction-Port").is_some());
+        } else {
+            let (tab, entry) = table::find(name).unwrap();
+            rt.update(|s, _| page::land(s, tab, entry));
+            settle(&mut rt);
+        }
+        let key = field.key();
+        let bar = rt.state.wheel.bar_top.get();
+        types(&mut rt, field, bad);
+        for save in [false, true] {
+            if save {
+                press(&mut rt, Key::Tab);
+                assert_eq!(
+                    rt.presented_focus_key(),
+                    Some(format!("pref-save-{field:?}").as_str())
+                );
+            }
+            // Leave room for the focused control, but not the correction.
+            let target = rt.presented_focus_key().unwrap().to_owned();
+            let top = rt.presented(LIST).unwrap().0[1];
+            let h = rt.presented(&target).unwrap().0[3];
+            rt.update(|_, tx| tx.scroll_key_to(target, bar - top - h - 12.));
+            settle(&mut rt);
+            press(&mut rt, Key::Enter);
+            let why = rt.state.preferences.drafts.wrong(field).unwrap();
+            let hint = format!("pref-correction-{field:?}");
+            assert!(rt.presented(&hint).is_some());
+            if field == Field::Proxy {
+                assert!(rt.presented("pref-correction-Port").is_none());
+                assert_eq!(draft(&rt, Field::Port), "0");
+            }
+            let all = rt.elements();
+            let note = all.iter().find(|e| e.text.as_deref() == Some(why)).unwrap();
+            let [_, y, _, h] = note.rect;
+            let [_, title, _, height] = rt.presented(frame::PICKER).unwrap().0;
+            assert!(
+                rt.presented(&key).unwrap().0[1] >= title + height + 24.,
+                "{field:?}"
+            );
+            assert!(
+                y + h <= bar + 1. && !note.text_cut,
+                "{field:?} from Save {save}"
+            );
+        }
+    }
+}
+
+#[test]
 fn unblocking_an_artist_returns_to_the_list_button() {
     let _scope = HeadlessScopeGuard::enter();
     let mut rt = window(|s| {
@@ -432,6 +501,32 @@ fn a_saved_sign_in_is_not_shown_and_its_form_opens_where_it_was_found() {
     let mut nodes = tree.nodes.iter().map(|(_, node)| node);
     let node = nodes.find(|n| n.author_id() == Some(ask.as_str())).unwrap();
     assert!(node.label().unwrap().starts_with("Change"));
+}
+
+#[test]
+fn a_rejected_value_keeps_its_hint_in_the_current_language() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut rt = window(open_all);
+    let _actions = rt.state.transport.capture_actions();
+    to_row(&mut rt, "Lyrics offset");
+    let field = Field::LyricOffset;
+    types(&mut rt, field, "10001");
+    press(&mut rt, Key::Enter);
+    for language in ["pt-BR", "en"] {
+        rt.update(|s, _| assert!(save(s, Change::Language(language.into()))));
+        settle(&mut rt);
+        let hint = rt.state.tr("Enter milliseconds from -10000 to 10000.");
+        assert_eq!(draft(&rt, field), "10001");
+        assert_eq!(
+            rt.state.preferences.drafts.wrong(field),
+            Some(hint.as_str())
+        );
+        assert!(
+            rt.elements()
+                .iter()
+                .any(|e| !e.exiting && e.text.as_deref() == Some(hint.as_str()))
+        );
+    }
 }
 
 #[test]

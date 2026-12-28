@@ -259,28 +259,22 @@ fn aim(s: &mut State, tx: &mut Tx) {
     };
     let list = list_key(s);
     let p = &mut s.preferences;
-    let last = tries == 1;
-    let view = p.position.viewport[1];
-    let done = match aim {
+    match aim {
         Aim::Offset(y) => {
             tx.scroll_to_instant(list, 0., y);
-            (p.position.offset[1] - y).abs() < 0.5
+            if tries > 1 && (p.position.offset[1] - y).abs() >= 0.5 {
+                p.aim = Some((aim, tries - 1));
+                tx.request_poll();
+            }
         }
-        // A row may be taller than what is left of the page.
-        Aim::Row(_) if last => {
-            super::frame::clear_of_bar(list, tx);
-            true
-        }
+        Aim::Row(_) if tries == 1 => super::frame::clear_of_bar(list, tx),
         Aim::Row(name) => {
-            tx.scroll_key_to(row_key(name), view * 0.34);
-            // Once the row is drawn it takes the focus, which may scroll by
-            // itself, so this is aimed at again from there.
-            false
+            tx.scroll_key_to(row_key(name), p.position.viewport[1] * 0.34);
+            // Measure the focus after the jump. Another poll in this frame
+            // still sees the old position and can undo the jump.
+            p.aim = Some((aim, 1));
+            tx.wake_after(Duration::ZERO);
         }
-    };
-    if !done && !last {
-        p.aim = Some((aim, tries - 1));
-        tx.request_poll();
     }
 }
 
