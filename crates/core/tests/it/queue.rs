@@ -133,6 +133,33 @@ fn move_and_remove_adjust_upcoming() {
 }
 
 #[test]
+fn moves_count_only_the_rows_left_before_the_play_next_and_autoplay_boundaries() {
+    let mut q = Queue::new();
+    q.replace(tracks(&["a", "b", "c", "d", "e", "f", "g", "h"]), 1, false);
+    q.restore_picks(&[2, 3], &[2, 3]);
+    q.restore_continuation_indices(&[5, 6, 7]);
+    let keys = q.entry_ids();
+    // Drop both Play next rows just before autoplay. They no longer come first.
+    assert!(q.move_items(&[0, 1], 1));
+    assert_eq!(ids(q.upcoming()), ["e", "c", "d", "f", "g", "h"]);
+    assert!(q.promised_indices().is_empty());
+    assert_eq!(q.autoplay_start(), Some(3));
+
+    // Bring a block spanning the divider to the front. Both autoplay rows
+    // are now among the list's own, even though the block kept their order.
+    assert!(q.move_items(&[2, 3, 4], 0));
+    assert_eq!(ids(q.upcoming()), ["d", "f", "g", "e", "c", "h"]);
+    assert_eq!(q.picked_indices(), [2, 3, 4, 6]);
+    assert_eq!(q.continuation_indices(), [7]);
+
+    assert!(q.move_items(&[0, 2, 5], 3));
+    assert_eq!(ids(q.upcoming()), ["f", "e", "c", "d", "g", "h"]);
+    let expected = [0, 1, 5, 4, 2, 3, 6, 7].map(|i| keys[i]);
+    assert_eq!(q.entry_ids().as_slice(), expected);
+    assert_eq!(q.continuation_indices(), [7]);
+}
+
+#[test]
 fn needs_continuation_only_for_radio() {
     let mut q = Queue::new();
     q.replace(tracks(&["a", "b", "c"]), 0, false);
@@ -545,6 +572,61 @@ fn shared_entries_are_copied_only_when_they_change() {
     assert_eq!(shown.len(), 4);
 }
 
+#[test]
+fn clearing_a_long_queue_releases_the_space_for_its_entry_ids() {
+    for shared in [false, true] {
+        let mut q = Queue::new();
+        q.replace(vec![track("song"); 5000], 1, false);
+        let first = q.entry_ids()[..2].to_vec();
+        let shown = shared.then(|| q.entry_ids());
+        q.clear_upcoming();
+        let kept = q.entry_ids();
+        assert_eq!(kept.as_slice(), first);
+        if let Some(shown) = shown {
+            assert_eq!(shown.len(), 5000);
+        }
+        assert!(
+            kept.capacity() < 2500,
+            "still holds {} IDs",
+            kept.capacity()
+        );
+        q.clear_upcoming();
+        assert!(std::sync::Arc::ptr_eq(&kept, &q.entry_ids()));
+    }
+}
+
+#[test]
+fn removing_all_but_two_upcoming_songs_releases_the_space_between_them() {
+    let gone: Vec<_> = (0..4998).filter(|&i| i != 4 && i != 4997).collect();
+    for shared in [false, true] {
+        let mut q = Queue::new();
+        let mut songs = vec![track("song"); 5000];
+        songs[6] = track("next");
+        songs[4999] = track("last");
+        q.replace(songs, 1, false);
+        let kept = [0, 1, 6, 4999].map(|i| q.entry_ids()[i]);
+        let shown = shared.then(|| (q.shared().0, q.entry_ids()));
+
+        assert!(q.remove_items(&gone));
+        let (songs, from) = q.shared();
+        let keys = q.entry_ids();
+        assert_eq!(from, 2);
+        assert_eq!(ids(&songs), ["song", "song", "next", "last"]);
+        assert_eq!(keys.as_slice(), kept);
+        if let Some((old_songs, old_keys)) = shown {
+            assert_eq!(old_songs.len(), 5000);
+            assert_eq!(old_keys.len(), 5000);
+            assert_eq!(old_keys[4999], kept[3]);
+        }
+        assert!(
+            songs.capacity() < 2500 && keys.capacity() < 2500,
+            "still holds space for {} songs and {} IDs",
+            songs.capacity(),
+            keys.capacity()
+        );
+    }
+}
+
 /// What Play next put ahead stays next, in that order, when shuffle is turned off with
 /// songs of the list unplayed before the current one, and when a later page of the list
 /// comes. A song it took from the end is no longer one the list goes on before.
@@ -812,6 +894,38 @@ fn shuffle_off_after_a_restart_is_an_edit() {
 }
 
 proptest::proptest! {
+    /// Marks from a saved session name occurrences, even with repeated songs,
+    /// duplicate positions and positions that no longer exist.
+    #[test]
+    fn saved_marks_stay_on_the_same_songs_through_repeat_all(
+        songs in proptest::collection::vec(0..4u8, 0..24),
+        start in 0..24usize,
+        autoplay in proptest::collection::vec(0..32usize, 0..40),
+        picks in proptest::collection::vec(0..32usize, 0..40),
+    ) {
+        let mut q = Queue::new();
+        q.replace(songs.iter().map(|n| track(&n.to_string())).collect(), start, true);
+        q.restore_continuation_indices(&autoplay);
+        q.restore_picks(&picks, &[]);
+        let original = q.shared();
+        let entries = q.entry_ids();
+        let marked = |rows: &[usize]| (0..songs.len()).filter(|i| rows.contains(i)).collect::<Vec<_>>();
+        let kept: Vec<_> = (0..songs.len())
+            .filter(|&i| i < original.1 || !autoplay.contains(&i))
+            .map(|i| entries[i])
+            .collect();
+        q.set_repeat(RepeatMode::All);
+        q.settle();
+        let shown = q.entry_ids();
+        q.set_repeat(RepeatMode::Off);
+        q.settle();
+        prop_assert_eq!(&*shown, &kept);
+        prop_assert_eq!(q.entry_ids(), entries);
+        prop_assert_eq!(q.shared(), original);
+        prop_assert_eq!(q.continuation_indices(), marked(&autoplay));
+        prop_assert_eq!(q.picked_indices(), marked(&picks));
+    }
+
     /// A batch has the same final order as inserting the picks individually and moving
     /// each of them just past the anchor. Entry identity matters with duplicates, and
     /// shuffle remembers the insertion order even when the play order was moved.

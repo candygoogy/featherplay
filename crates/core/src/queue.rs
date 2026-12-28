@@ -49,9 +49,9 @@ impl Tracks {
 
     /// Move the tail only once. If a reader holds the old entries, copy them straight
     /// into their final positions with room for the new ones.
-    fn insert_many(&mut self, at: usize, tracks: Vec<Track>) {
+    fn insert_many(&mut self, at: usize, tracks: impl ExactSizeIterator<Item = Track>) {
         if self.list.is_empty() {
-            self.set(tracks.into());
+            self.set(Arc::new(tracks.collect()));
         } else if let Some(list) = Arc::get_mut(&mut self.list) {
             list.splice(at..at, tracks);
             self.bump();
@@ -62,24 +62,6 @@ impl Tracks {
             list.extend(tracks);
             list.extend_from_slice(tail);
             self.set(list.into());
-        }
-    }
-
-    /// Keeps the first `len` entries, copying only those when the rest are shared.
-    fn keep_first(&mut self, len: usize) {
-        if len >= self.list.len() {
-            return;
-        }
-        self.bump();
-        match Arc::get_mut(&mut self.list) {
-            Some(list) => {
-                list.truncate(len);
-                // Clearing a long playlist can leave only the current track.
-                if len < list.capacity() / 2 {
-                    list.shrink_to_fit();
-                }
-            }
-            None => self.list = Arc::new(self.list[..len].to_vec()),
         }
     }
 }
@@ -192,12 +174,12 @@ impl Queue {
         self.radio = radio;
         self.tuning = None;
         self.station = self.revision();
-        self.original.clear();
-        self.continued.clear();
-        self.resting.clear();
-        self.added.clear();
-        self.picked.clear();
-        self.promised.clear();
+        self.original = Vec::new();
+        self.continued = HashSet::new();
+        self.resting = Vec::new();
+        self.added = HashSet::new();
+        self.picked = HashSet::new();
+        self.promised = HashSet::new();
         self.list_cleared = false;
         if self.shuffle {
             self.original = self.keys.to_vec();
@@ -509,21 +491,19 @@ impl Queue {
         if !self.can_move(from, to) {
             return false;
         }
-        let rest: Vec<usize> = (0..self.upcoming().len())
-            .filter(|i| from.binary_search(i).is_err())
-            .collect();
-        let order: Vec<usize> = [&rest[..to], from, &rest[to..]].concat();
+        // In the rows left behind, each boundary shifts by the number
+        // of selected rows before it. The selection is already sorted.
+        let left_before = |end| end - from.partition_point(|&row| row < end);
         let base = self.index + 1;
         // What was to come next and goes further down no longer is.
-        let ahead = self.promised_ahead();
-        if to > rest.partition_point(|&i| i < ahead) {
+        if to > left_before(self.promised_ahead()) {
             for &i in from {
                 self.promised.remove(&self.keys[base + i]);
             }
         }
         // One of autoplay's that goes in among the list's own is one of those.
         if let Some(at) = self.autoplay_start()
-            && rest.get(to).is_some_and(|&next| next < at)
+            && to < left_before(at)
         {
             for &i in from.iter().filter(|&&i| i >= at) {
                 if self.continued.remove(&self.keys[base + i]) {
@@ -531,7 +511,24 @@ impl Queue {
                 }
             }
         }
-        self.reorder(base, order);
+        let start = from[0];
+        let count = from.len();
+        if from[count - 1] == start + count - 1 {
+            // Moving one block only changes the rows between its two positions.
+            let span = base + start.min(to)..base + start.max(to) + count;
+            let left = if start < to { count } else { start - to };
+            self.tracks[span.clone()].rotate_left(left);
+            Arc::make_mut(&mut self.keys)[span].rotate_left(left);
+        } else {
+            let len = self.upcoming().len();
+            let mut selected = from.iter().copied().peekable();
+            let mut rest = (0..len).filter(|i| selected.next_if_eq(i).is_none());
+            let mut order = Vec::with_capacity(len);
+            order.extend(rest.by_ref().take(to));
+            order.extend_from_slice(from);
+            order.extend(rest);
+            self.reorder(base, order);
+        }
         true
     }
 
@@ -620,15 +617,12 @@ impl Queue {
             && base + first + gone.len() == self.tracks.len()
         {
             // Autoplay's songs mostly are the whole end: a shared queue isn't copied for it.
-            self.tracks.keep_first(base + first);
-            Arc::make_mut(&mut self.keys).truncate(base + first);
+            self.keep_first(base + first);
             return;
         }
-        let mut at = 0..;
-        self.tracks
-            .retain(|_| !is_row(gone, base, at.next().unwrap()));
-        let mut at = 0..;
-        Arc::make_mut(&mut self.keys).retain(|_| !is_row(gone, base, at.next().unwrap()));
+        self.tracks.bump();
+        remove_rows(&mut self.tracks.list, base, gone);
+        remove_rows(&mut self.keys, base, gone);
     }
 
     /// Autoplay's songs that rest don't come back.
@@ -645,9 +639,16 @@ impl Queue {
         self.list_cleared = true;
         self.drop_resting();
         let keep = (self.index + 1).min(self.tracks.len());
-        self.tracks.keep_first(keep);
-        let gone = Arc::make_mut(&mut self.keys).split_off(keep);
-        self.forget(gone.into_iter());
+        if keep < self.tracks.len() {
+            self.forget(self.entry_ids()[keep..].iter().copied());
+            self.keep_first(keep);
+        }
+    }
+
+    fn keep_first(&mut self, len: usize) {
+        self.tracks.bump();
+        truncate_shared(&mut self.tracks.list, len);
+        truncate_shared(&mut self.keys, len);
     }
 
     /// Only permanent removals come here. A forgotten key still in queued order would
@@ -667,6 +668,17 @@ impl Queue {
         }
         if let Some(removed) = removed.filter(|set| !set.is_empty()) {
             self.original.retain(|id| !removed.contains(id));
+            shrink_sparse(&mut self.original);
+        }
+        for marks in [
+            &mut self.continued,
+            &mut self.added,
+            &mut self.picked,
+            &mut self.promised,
+        ] {
+            if marks.len() < marks.capacity() / 2 {
+                marks.shrink_to_fit();
+            }
         }
     }
 
@@ -981,11 +993,13 @@ impl Queue {
         if of.is_empty() {
             return Vec::new();
         }
-        self.keys
-            .iter()
-            .enumerate()
-            .filter_map(|(i, key)| of.contains(key).then_some(i))
-            .collect()
+        let mut positions = Vec::with_capacity(of.len().min(self.keys.len()));
+        for (i, key) in self.keys.iter().enumerate() {
+            if of.contains(key) {
+                positions.push(i);
+            }
+        }
+        positions
     }
 
     /// Restores the autoplay marks for queue positions saved with a session, after `replace`
@@ -993,8 +1007,7 @@ impl Queue {
     /// positions past its end (a hand-edited file) are ignored.
     pub fn restore_continuation_indices(&mut self, indices: &[usize]) {
         let before = self.continued.len();
-        self.continued
-            .extend(indices.iter().filter_map(|&i| self.keys.get(i).copied()));
+        mark_positions(&mut self.continued, &self.keys, indices);
         if before != self.continued.len() {
             self.tracks.bump();
         }
@@ -1002,17 +1015,10 @@ impl Queue {
 
     /// The same for what the user put there. A promise past the current track holds on.
     pub fn restore_picks(&mut self, picked: &[usize], promised: &[usize]) {
-        let ids = |of: &[usize]| -> Vec<EntryId> {
-            of.iter()
-                .filter_map(|&i| self.keys.get(i).copied())
-                .collect()
-        };
-        let (picked, promised) = (ids(picked), ids(promised));
-        if !picked.is_empty() {
+        if mark_positions(&mut self.picked, &self.keys, picked) {
             self.tracks.bump();
         }
-        self.picked.extend(picked);
-        self.promised.extend(promised);
+        mark_positions(&mut self.promised, &self.keys, promised);
     }
 
     /// Every queue position in queued order while shuffled, for saving with a session.
@@ -1021,8 +1027,9 @@ impl Queue {
             return Vec::new();
         }
         let at: HashMap<_, _> = self.keys.iter().zip(0..).collect();
-        let queued = self.original.iter().filter_map(|key| at.get(key).copied());
-        queued.collect()
+        let mut queued = Vec::with_capacity(self.keys.len());
+        queued.extend(self.original.iter().filter_map(|key| at.get(key).copied()));
+        queued
     }
 
     /// Shuffled as it was saved, with the queued order to go back to. Unless `queued` has each
@@ -1070,34 +1077,37 @@ impl Queue {
             key: self.keys[base + i],
             place: base + i - before,
         });
-        let resting: Vec<_> = resting.collect();
+        let mut resting: Vec<_> = resting.collect();
         self.take_out(&gone);
         // Those from before come after them: they were further down.
-        self.resting.splice(0..0, resting);
+        resting.append(&mut self.resting);
+        self.resting = resting;
     }
 
     fn wake(&mut self) {
-        let resting = std::mem::take(&mut self.resting);
-        let first = (self.index + 1).min(self.tracks.len()) + self.promised_ahead();
-        // From the end, and none after the one that follows it, so they keep their order.
-        let mut at = self.tracks.len();
-        for run in resting.chunk_by(|a, b| a.place == b.place).rev() {
-            at = run[0].place.clamp(first, at);
-            let tracks = run.iter().map(|r| r.track.clone()).collect();
-            self.tracks.insert_many(at, tracks);
-            let keys = run.iter().map(|r| r.key);
-            Arc::make_mut(&mut self.keys).splice(at..at, keys);
+        if self.resting.is_empty() {
+            return;
         }
+        let mut resting = std::mem::take(&mut self.resting);
         if self.shuffle {
             // In queued order they come last, as they did (`rest` left their keys there), and
             // those from before the shuffle as they stand.
             let mut late: Vec<_> = resting.iter().map(|r| r.key).collect();
-            let mut own = std::mem::take(&mut self.original);
-            sort_queued(&mut late, &own, |key| *key);
+            sort_queued(&mut late, &self.original, |key| *key);
             let woken: HashSet<_> = late.iter().copied().collect();
-            own.retain(|key| !woken.contains(key));
-            own.append(&mut late);
-            self.original = own;
+            self.original.retain(|key| !woken.contains(key));
+            self.original.append(&mut late);
+        }
+        let first = (self.index + 1).min(self.tracks.len()) + self.promised_ahead();
+        // Take each run from the end, no later than the one after it. Move the
+        // songs straight back into the list without copying their titles and covers.
+        let mut at = self.tracks.len();
+        while let Some(run) = resting.chunk_by(|a, b| a.place == b.place).next_back() {
+            at = run[0].place.clamp(first, at);
+            let start = resting.len() - run.len();
+            Arc::make_mut(&mut self.keys).splice(at..at, run.iter().map(|r| r.key));
+            self.tracks
+                .insert_many(at, resting.drain(start..).map(|r| r.track));
         }
     }
 
@@ -1197,7 +1207,7 @@ impl Queue {
         for resting in self.resting.iter_mut().filter(|r| r.place >= at) {
             resting.place += tracks.len();
         }
-        self.tracks.insert_many(at, tracks);
+        self.tracks.insert_many(at, tracks.into_iter());
         Arc::make_mut(&mut self.keys).splice(at..at, keys.clone());
         if self.shuffle {
             self.original.splice(queued_at..queued_at, keys);
@@ -1277,8 +1287,66 @@ impl Queue {
     }
 }
 
+/// Add saved marks directly to their set. Return whether any position was valid.
+fn mark_positions(marked: &mut HashSet<EntryId>, keys: &[EntryId], positions: &[usize]) -> bool {
+    let mut ids = positions
+        .iter()
+        .filter_map(|&i| keys.get(i).copied())
+        .peekable();
+    if ids.peek().is_none() {
+        return false;
+    }
+    marked.reserve(positions.len().min(keys.len().saturating_sub(marked.len())));
+    marked.extend(ids);
+    true
+}
+
+/// A reader may still hold the whole playlist. Copy only the entries we keep.
+fn truncate_shared<T: Clone>(list: &mut Arc<Vec<T>>, len: usize) {
+    if let Some(entries) = Arc::get_mut(list) {
+        entries.truncate(len);
+        shrink_sparse(entries);
+    } else {
+        *list = Arc::new(list[..len].to_vec());
+    }
+}
+
+/// The rows to remove are in order. With a reader, copy only the runs between them.
+fn remove_rows<T: Clone>(list: &mut Arc<Vec<T>>, base: usize, gone: &[usize]) {
+    let positions = gone.iter().map(|&i| base + i);
+    if let Some(entries) = Arc::get_mut(list) {
+        let mut positions = positions.peekable();
+        let mut at = 0;
+        entries.retain(|_| {
+            let keep = positions.next_if_eq(&at).is_none();
+            at += 1;
+            keep
+        });
+        shrink_sparse(entries);
+    } else {
+        let mut kept = Vec::with_capacity(list.len() - gone.len());
+        let mut from = 0;
+        for at in positions {
+            kept.extend_from_slice(&list[from..at]);
+            from = at + 1;
+        }
+        kept.extend_from_slice(&list[from..]);
+        *list = Arc::new(kept);
+    }
+}
+
+/// A long playlist can be down to a handful of songs after an edit.
+fn shrink_sparse<T>(entries: &mut Vec<T>) {
+    if entries.len() < entries.capacity() / 2 {
+        entries.shrink_to_fit();
+    }
+}
+
 /// Puts `entries` in queued order, those it doesn't have last.
 fn sort_queued<T>(entries: &mut [T], queued: &[EntryId], key: impl Fn(&T) -> EntryId) {
+    if entries.len() < 2 {
+        return;
+    }
     let at: HashMap<_, _> = queued.iter().zip(0..).collect();
     entries.sort_by_key(|entry| at.get(&key(entry)).copied().unwrap_or(usize::MAX));
 }
@@ -1288,18 +1356,14 @@ fn rows_of(rows: &[usize], len: usize) -> bool {
     rows.is_sorted_by(|a, b| a < b) && rows.last().is_some_and(|&last| last < len)
 }
 
-fn is_row(rows: &[usize], base: usize, at: usize) -> bool {
-    at >= base && rows.binary_search(&(at - base)).is_ok()
-}
-
 /// Whether `t` is the music video `video` and knows no song version yet.
 fn lacks_song_version(t: &Track, video: &TrackId) -> bool {
     t.id == *video && t.video_type == VideoType::MusicVideo && t.counterpart.is_none()
 }
 
-#[test]
-fn a_shuffled_queue_only_keeps_the_keys_of_songs_that_can_still_play() {
-    let song = |id: &str| Track {
+#[cfg(test)]
+fn song(id: &str) -> Track {
+    Track {
         id: TrackId(id.into()),
         title: id.into(),
         artists: Vec::new(),
@@ -1312,7 +1376,22 @@ fn a_shuffled_queue_only_keeps_the_keys_of_songs_that_can_still_play() {
         counterpart: None,
         library: None,
         explicit: false,
-    };
+    }
+}
+
+#[test]
+fn replacing_the_queue_releases_the_space_for_resting_songs() {
+    let mut q = Queue::new();
+    q.replace(vec![song("same"); 5000], 0, true);
+    q.restore_continuation_indices(&(1..5000).collect::<Vec<_>>());
+    q.rest();
+    assert_eq!(q.resting.len(), 4999);
+    q.replace(vec![song("new")], 0, false);
+    assert_eq!((q.resting.capacity(), q.continued.capacity()), (0, 0));
+}
+
+#[test]
+fn a_shuffled_queue_only_keeps_the_keys_of_songs_that_can_still_play() {
     let mut q = Queue::new();
     q.replace(vec![song("current")], 0, false);
     q.set_shuffle(true, 7);

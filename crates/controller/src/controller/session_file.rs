@@ -48,7 +48,7 @@ pub(super) struct EpisodeFile {
 /// A session to save: whole, or only its position while the queue is the one last saved
 /// whole. Each with the tag of that whole save.
 pub(super) enum SessionCopy {
-    Whole(Session, u64, Option<[u8; 32]>, Option<PlayedFrom>),
+    Whole(Box<Session>, u64, Option<[u8; 32]>, Option<PlayedFrom>),
     Position(SessionPosition, u64),
 }
 
@@ -423,7 +423,7 @@ impl SessionSaves {
         if !self.persistent {
             session.tuning = None;
         }
-        SessionCopy::Whole(session, tag, owner, self.playing_from.clone())
+        SessionCopy::Whole(Box::new(session), tag, owner, self.playing_from.clone())
     }
 }
 
@@ -514,7 +514,7 @@ mod tests {
             shuffle: false,
             repeat: RepeatMode::Off,
         };
-        SessionCopy::Whole(session, 1, None, None)
+        SessionCopy::Whole(Box::new(session), 1, None, None)
     }
 
     fn track(id: &str) -> Track {
