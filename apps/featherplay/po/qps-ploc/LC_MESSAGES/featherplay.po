@@ -9330,3 +9330,132 @@ msgstr "[All videos]"
 #: src/search/view.rs:934
 msgid "Search for “{}” on YouTube"
 msgstr "[Search for “{}” on YouTube]"
+
+
+#: src/queue/comments/compose.rs:118
+msgid "Changing accounts clears comment drafts. A pending comment may still arrive. Choose again to continue."
+msgstr "[Changing accounts clears comment drafts. A pending comment may still arrive. Choose again to continue.]"
+
+#: src/queue/comments/compose.rs:325
+msgid "Delete this comment and its replies?"
+msgstr "[Delete this comment and its replies?]"
+
+#: src/queue/comments/compose.rs:357
+msgid "This can't be undone."
+msgstr "[This can't be undone.]"
+
+#: src/queue/comments/compose.rs:375
+msgid "Sign in to comment"
+msgstr "[Sign in to comment]"
+
+#: src/queue/comments/compose.rs:392
+msgid "Posting as {}"
+msgstr "[Posting as {}]"
+
+#: src/queue/comments/compose.rs:397
+msgid "Sending…"
+msgstr "[Sending…]"
+
+#: src/queue/comments/compose.rs:405
+msgid "Sent"
+msgstr "[Sent]"
+
+#: src/queue/comments/compose.rs:410
+msgid "Held for review"
+msgstr "[Held for review]"
+
+#: src/queue/comments/compose.rs:415
+msgid "We couldn't confirm whether this was sent."
+msgstr "[We couldn't confirm whether this was sent.]"
+
+#: src/queue/comments/compose.rs:420
+msgid "Sign in again to comment."
+msgstr "[Sign in again to comment.]"
+
+#: src/queue/comments/compose.rs:425
+msgid "YouTube declined this change."
+msgstr "[YouTube declined this change.]"
+
+#: src/queue/comments/compose.rs:431
+msgid "Nothing sent. Check your channel and refresh."
+msgstr "[Nothing sent. Check your channel and refresh.]"
+
+#: src/queue/comments/compose.rs:442
+msgid "Check again"
+msgstr "[Check again]"
+
+#: src/queue/comments/compose.rs:449
+msgid "Discard a draft to start another."
+msgstr "[Discard a draft to start another.]"
+
+#: src/queue/comments/compose.rs:461 src/queue/comments/compose.rs:510
+msgid "Draft for {}"
+msgstr "[Draft for {}]"
+
+#: src/queue/comments/compose.rs:471
+msgid "Add a comment"
+msgstr "[Add a comment]"
+
+#: src/queue/comments/compose.rs:503
+msgid "Reply to {}"
+msgstr "[Reply to {}]"
+
+#: src/queue/comments/compose.rs:518
+msgid "Comment"
+msgstr "[Comment]"
+
+#: src/queue/comments/compose.rs:549
+msgid "Shorten your comment to 10,000 characters."
+msgstr "[Shorten your comment to 10,000 characters.]"
+
+#: src/queue/comments/compose.rs:556
+msgid "The original changed or is missing. You can still copy your draft."
+msgstr "[The original changed or is missing. You can still copy your draft.]"
+
+#: src/queue/comments/compose.rs:564
+msgid "Sending again could create a duplicate."
+msgstr "[Sending again could create a duplicate.]"
+
+#: src/queue/comments/compose.rs:572
+msgid "See current discussion"
+msgstr "[See current discussion]"
+
+#: src/queue/comments/compose.rs:575
+msgid "Keep draft"
+msgstr "[Keep draft]"
+
+#: src/queue/comments/compose.rs:584
+msgid "Discard"
+msgstr "[Discard]"
+
+#: src/queue/comments/compose.rs:590
+msgid "Send again"
+msgstr "[Send again]"
+
+#: src/queue/comments/compose.rs:594
+msgid "Save changes"
+msgstr "[Save changes]"
+
+#: src/queue/comments/compose.rs:599
+msgid "Reply publicly"
+msgstr "[Reply publicly]"
+
+#: src/queue/comments/compose.rs:604
+msgid "Post publicly"
+msgstr "[Post publicly]"
+
+#: src/queue/comments/compose.rs:656
+msgid "Remove dislike"
+msgstr "[Remove dislike]"
+
+#: src/queue/comments/compose.rs:662
+msgid "Like comment"
+msgstr "[Like comment]"
+
+#: src/queue/comments/compose.rs:668
+msgid "Dislike comment"
+msgstr "[Dislike comment]"
+
+#: src/queue/comments/compose.rs:700
+msgid "Reply"
+msgstr "[Reply]"

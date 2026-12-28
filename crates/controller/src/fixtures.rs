@@ -848,5 +848,6 @@ pub(crate) fn comments(
         }
         page.more = Some(Cursor::fixture(2));
     }
+    page.fixture_actions();
     page
 }

@@ -13,6 +13,12 @@ It uses your selected session when signed in. While the tab stays visible it fol
 the playing recording. Scrolling can load profile pictures from YouTube and Google
 image hosts without account headers. Discussion pages and pictures stay in memory
 and are cleared on account changes or exit. They are never sent to a listening room.
+Signed-in participation compares the active YouTube Music and YouTube channels
+and shows the channel before sending. Comments and replies can be public. Editing or
+deleting a comment cannot recall notifications already sent. Drafts are held only
+in memory and cleared on sign-out, account change or exit. A public action is never
+retried automatically, even if the answer is lost.
+
 Links open in your browser after confirmation. Its account can differ from the
 one you use in featherplay.
 

@@ -104,6 +104,21 @@ proptest! {
 }
 
 #[test]
+fn a_deleted_last_reply_leaves_an_empty_append_only_for_that_parent() {
+    let mut answer = json!({"onResponseReceivedEndpoints":[{"appendContinuationItemsAction":{"targetId":"comment-replies-item-one"}}]});
+    let empty = page(&answer, VIDEO, Some("one")).unwrap();
+    assert!(empty.rows.is_empty() && empty.more.is_none());
+    assert!(page(&answer, VIDEO, Some("two")).is_err());
+    assert!(page(&answer, VIDEO, None).is_err());
+    answer["onResponseReceivedEndpoints"][0]["appendContinuationItemsAction"]["continuationItems"] =
+        json!({});
+    assert!(page(&answer, VIDEO, Some("one")).is_err());
+    answer["onResponseReceivedEndpoints"][0] =
+        json!({"reloadContinuationItemsCommand":{"targetId":"comment-replies-item-one"}});
+    assert!(page(&answer, VIDEO, Some("one")).is_err());
+}
+
+#[test]
 fn appended_replies_have_a_single_view_model_wrapper() {
     let mut d = data();
     let cmd = &mut d["onResponseReceivedEndpoints"][0]["reloadContinuationItemsCommand"];

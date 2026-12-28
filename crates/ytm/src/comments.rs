@@ -23,6 +23,8 @@ impl Cursor {
 
 #[derive(Clone, Default)]
 pub struct Page {
+    pub actor: Option<Actor>,
+    pub forms: Forms,
     pub count: String,
     pub paused: bool,
     pub sorts: [Option<Cursor>; 2],
@@ -41,6 +43,8 @@ pub enum Vote {
 
 #[derive(Clone, Default)]
 pub struct Comment {
+    pub state_key: String,
+    pub forms: Forms,
     pub id: String,
     pub parent: Option<String>,
     pub author: String,
@@ -105,6 +109,8 @@ pub fn web(raw: &str) -> Option<reqwest::Url> {
 impl Comment {
     pub fn bytes(&self) -> usize {
         std::mem::size_of::<Self>()
+            + self.state_key.len()
+            + self.forms.bytes()
             + self.text.len()
             + self.id.len()
             + self.author.len()
@@ -129,5 +135,202 @@ impl Comment {
                         }
                 })
                 .sum::<usize>()
+    }
+}
+
+// The application can choose an intent, never a service route or a token.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Actor {
+    pub id: String,
+    pub name: String,
+    pub handle: String,
+    pub photo: Option<String>,
+    pub(crate) session: u64,
+    pub(crate) identity: crate::Identity,
+}
+
+#[derive(Clone, Default)]
+pub struct Forms {
+    pub(crate) origin: Option<std::sync::Arc<Origin>>,
+    pub(crate) post: Option<String>,
+    pub(crate) reply: Option<String>,
+    pub(crate) edit: Option<(String, String)>,
+    pub(crate) delete: Option<String>,
+    pub(crate) votes: [Option<String>; 4],
+    pub(crate) own: bool,
+    pub(crate) mention: String,
+}
+
+#[derive(Clone,PartialEq,Eq)]
+pub struct AuthorScope(u64,crate::Identity,String);
+
+impl Actor {
+    pub fn scope(&self)->AuthorScope{AuthorScope(self.session,self.identity.clone(),self.id.clone())}
+}
+
+impl Forms {
+    pub fn edit_text(&self) -> Option<&str> {
+        self.edit.as_ref().map(|(_, text)| text.as_str())
+    }
+    pub fn mention(&self) -> &str {
+        &self.mention
+    }
+    pub fn bytes(&self) -> usize {
+        self.mention.len()
+            +self.origin.as_ref().map_or(0,|o|o.cursor.0.len()+o.video.len()+o.parent.as_ref().map_or(0,String::len))
+            + self.edit.as_ref().map_or(0, |(a, b)| a.len() + b.len())
+            + [&self.post, &self.reply, &self.delete]
+                .into_iter()
+                .chain(&self.votes)
+                .flatten()
+                .map(String::len)
+                .sum::<usize>()
+    }
+
+    pub fn allows(&self, action: Action) -> bool {
+        self.token(action).is_some()
+    }
+    pub(crate) fn token(&self, action: Action) -> Option<&str> {
+        match action {
+            Action::Post => self.post.as_deref(),
+            Action::Reply => self.reply.as_deref(),
+            Action::Edit => self.edit.as_ref().map(|(param, _)| param.as_str()),
+            Action::Delete => self.delete.as_deref(),
+            Action::Like => self.votes[0].as_deref(),
+            Action::Dislike => self.votes[1].as_deref(),
+            Action::Unlike => self.votes[2].as_deref(),
+            Action::Undislike => self.votes[3].as_deref(),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Action {
+    Post,
+    Reply,
+    Edit,
+    Delete,
+    Like,
+    Dislike,
+    Unlike,
+    Undislike,
+}
+impl Action {
+    pub fn vote(self) -> Option<Vote> {
+        match self {
+            Self::Like => Some(Vote::Like),
+            Self::Dislike => Some(Vote::Dislike),
+            Self::Unlike | Self::Undislike => Some(Vote::None),
+            _ => None,
+        }
+    }
+    pub fn editor(self) -> bool {
+        matches!(self, Self::Post | Self::Reply | Self::Edit)
+    }
+}
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Outcome {
+    Sent,
+    Held,
+    Refused,
+    Expired,
+    Wait(u64),
+    Unknown,
+    Cancelled,
+}
+
+pub(crate) struct Origin {
+    pub video:String,
+    pub cursor:Cursor,
+    pub parent:Option<String>,
+}
+
+pub struct Submission {
+    pub(crate) origin:Option<std::sync::Arc<Origin>>,
+    pub(crate) baseline:Option<String>,
+    pub(crate) actor: Actor,
+    pub(crate) action: Action,
+    pub(crate) id: Option<String>,
+    pub(crate) token: String,
+    pub(crate) text: String,
+    pub(crate) state_key: String,
+}
+
+pub fn valid_text(text: &str) -> bool {
+    text.len()<=40000 && text.encode_utf16().count()<=10000 &&
+    text.chars().any(|c|c.is_alphanumeric() || (!c.is_whitespace() && !c.is_control() && !matches!(c,
+        '\u{ad}'|'\u{34f}'|'\u{61c}'|'\u{115f}'..='\u{1160}'|'\u{17b4}'..='\u{17b5}'|'\u{180b}'..='\u{180f}'|'\u{200b}'..='\u{200f}'|'\u{202a}'..='\u{202e}'|'\u{2060}'..='\u{206f}'|'\u{2800}'|'\u{3164}'|'\u{fe00}'..='\u{fe0f}'|'\u{feff}'|'\u{ffa0}'|'\u{e0000}'..='\u{e0fff}')))
+}
+
+impl Page {
+    pub fn submission(&self, action: Action, id: Option<&str>, text: &str) -> Option<Submission> {
+        let actor = self.actor.as_ref()?;
+        if action.editor() && (self.paused || !valid_text(text)) {
+            return None;
+        }
+        let (forms, state_key) = match (action, id) {
+            (Action::Post, None) => (&self.forms, String::new()),
+            (Action::Post, Some(_)) | (_, None) => return None,
+            (_, Some(id)) => {
+                let row = self.rows.iter().find(|r| r.id == id)?;
+                if !row.allows(actor, action) {
+                    return None;
+                }
+                (&row.forms, row.state_key.clone())
+            }
+        };
+        Some(Submission {
+            origin:forms.origin.clone(),
+            baseline:forms.edit_text().map(str::to_owned),
+            actor: actor.clone(),
+            action,
+            id: id.map(str::to_owned),
+            token: forms.token(action)?.into(),
+            text: text.into(),
+            state_key,
+        })
+    }
+}
+
+impl Comment {
+    pub fn allows(&self, actor: &Actor, action: Action) -> bool {
+        self.forms.allows(action)
+            && match action {
+                Action::Edit | Action::Delete => {
+                    self.forms.own && self.channel.as_ref() == Some(&actor.id)
+                }
+                Action::Unlike => self.vote == Vote::Like,
+                Action::Undislike => self.vote == Vote::Dislike,
+                Action::Like => self.vote != Vote::Like,
+                Action::Dislike => self.vote != Vote::Dislike,
+                Action::Reply => true,
+                Action::Post => false,
+            }
+    }
+}
+
+impl Page {
+    /// The offline probe has neither a real channel nor real capabilities.
+    pub fn fixture_actions(&mut self) {
+        let actor = Actor {
+            id: "UCabcdefghijklmnopqrstuv".into(),
+            handle: "@mira".into(),
+            name: "Mira".into(),
+            photo: None,
+            session: 0,
+            identity: Default::default(),
+        };
+        self.forms.post = Some("fixture".into());
+        for row in &mut self.rows {
+            row.forms.votes = std::array::from_fn(|_| Some("fixture".into()));
+            row.forms.reply = Some("fixture".into());
+            if row.author == "@mira" {
+                row.forms.own = true;
+                row.channel = Some(actor.id.clone());
+                row.forms.edit = Some(("fixture".into(), row.text.clone()));
+                row.forms.delete = Some("fixture".into());
+            }
+        }
+        self.actor = Some(actor);
     }
 }

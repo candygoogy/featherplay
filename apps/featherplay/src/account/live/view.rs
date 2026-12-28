@@ -166,7 +166,11 @@ pub(in crate::account) fn act(s: &mut State, tx: &mut Tx, revision: u64, act: Ac
             s.account.transition(Now::Reconnecting);
             send(s, Action::Reconnect);
         }
-        Act::AskOut => s.account.ask_out(),
+        Act::AskOut => {
+            if !crate::queue::comments::compose::warn(s) {
+                s.account.ask_out()
+            }
+        }
         Act::Clear(on) => s.account.clear = on,
         Act::Stay => super::stay(s),
         Act::Out => {

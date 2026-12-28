@@ -590,6 +590,9 @@ fn pick(s: &mut State, identity: &Identity) {
     let a = &s.account;
     let listed = a.identities.iter().find(|item| item.identity == *identity);
     if listed.is_some_and(|item| a.ask || !item.active) {
+        if crate::queue::comments::compose::warn(s) {
+            return;
+        }
         switch(s, identity.clone());
     }
 }

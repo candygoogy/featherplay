@@ -1,6 +1,7 @@
 //! Only follow the comments section of the requested recording. View models
 //! define the order. The independently ordered mutations supply their content.
 mod body;
+pub(crate) mod forms;
 use crate::comments::{Comment, Cursor, Failure, Page, Vote, identifier};
 use body::clean;
 use serde_json::Value;
@@ -145,7 +146,12 @@ fn row(item: &Value, index: &Entities<'_>, video: &str, parent: Option<&str>) ->
     let channel = author["channelId"]
         .as_str()
         .filter(|s| s.len() == 24 && s.starts_with("UC") && identifier(s));
+    let toolbar_surface =
+        read("toolbarSurfaceKey", "engagementToolbarSurfaceEntityPayload").unwrap_or(&Value::Null);
+    let commands = forms::forms(toolbar_surface, author["isCurrentUser"] == true);
     Some(Comment {
+        state_key: opaque(&model["toolbarStateKey"]).unwrap_or_default().into(),
+        forms: commands,
         id: id.into(),
         parent: parent.map(str::to_owned),
         text,
@@ -175,6 +181,7 @@ fn row(item: &Value, index: &Entities<'_>, video: &str, parent: Option<&str>) ->
 }
 
 fn header(h: &Value, page: &mut Page) {
+    page.forms = forms::post(h);
     page.count = clean(
         &super::text(h.get("countText")).unwrap_or_default(),
         80,
@@ -270,6 +277,7 @@ pub(crate) fn page(data: &Value, video: &str, parent: Option<&str>) -> Result<Pa
     let endpoints = data["onResponseReceivedEndpoints"]
         .as_array()
         .ok_or(Failure::Invalid)?;
+    let mut empty_replies = false;
     for endpoint in endpoints.iter().take(32) {
         let Some(cmd) = endpoint
             .get("reloadContinuationItemsCommand")
@@ -288,6 +296,17 @@ pub(crate) fn page(data: &Value, video: &str, parent: Option<&str>) -> Result<Pa
         if !matches {
             continue;
         }
+        // The reply count may lag behind a deletion. A matching append
+        // with no items closes that branch, even if the field is omitted.
+        if parent.is_some()
+            && endpoint.get("reloadContinuationItemsCommand").is_none()
+            && cmd
+                .get("continuationItems")
+                .is_none_or(|v| v.as_array().is_some_and(Vec::is_empty))
+        {
+            empty_replies = true;
+            continue;
+        }
         let items = cmd["continuationItems"]
             .as_array()
             .ok_or(Failure::Invalid)?;
@@ -295,7 +314,9 @@ pub(crate) fn page(data: &Value, video: &str, parent: Option<&str>) -> Result<Pa
             r.page.more = Some(next)
         }
     }
-    if r.page.rows.is_empty() && (!r.header || r.skipped) {
+    if r.page.rows.is_empty()
+        && (r.skipped || !(r.header || empty_replies && r.page.more.is_none()))
+    {
         return Err(Failure::Invalid);
     }
     if r.page.rows.iter().map(Comment::bytes).sum::<usize>() > 4 * 1024 * 1024 {

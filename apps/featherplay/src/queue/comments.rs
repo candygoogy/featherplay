@@ -1,4 +1,5 @@
 //! One discussion, requested only while the listener can see it.
+pub(crate) mod compose;
 mod pictures;
 mod view;
 use super::{State, Tab, tab, there};
@@ -35,6 +36,7 @@ impl Drop for Pending {
 
 #[derive(Default)]
 pub(super) struct Discussion {
+    compose: compose::Compose,
     generation: u64,
     thread: Option<Box<Thread>>,
     pending: Option<Pending>,
@@ -110,6 +112,7 @@ impl Thread {
             page.newest = *newest;
             if let Some(old) = &self.page {
                 if page.sorts.iter().all(Option::is_none) {
+                    page.forms = old.forms.clone();
                     page.sorts = old.sorts.clone();
                 }
                 if page.count.is_empty() {
@@ -119,6 +122,9 @@ impl Thread {
         }
         if append {
             let old = self.page.as_mut().ok_or(Failure::Invalid)?;
+            if page.actor.as_ref().map(|a| &a.id) != old.actor.as_ref().map(|a| &a.id) {
+                return Err(Failure::Unverified);
+            }
             page.rows.retain(|r| !old.rows.iter().any(|o| o.id == r.id));
             if page.rows.is_empty() {
                 return Err(Failure::Invalid);
@@ -182,6 +188,7 @@ fn visible(s: &State) -> bool {
 
 impl Discussion {
     fn cancel(&mut self) {
+        self.compose.cancel();
         if self.pending.take().is_some() {
             self.generation = self.generation.wrapping_add(1);
             if let Some(t) = self.thread.as_mut() {
@@ -201,6 +208,12 @@ impl Discussion {
 
 pub(super) fn account(s: &mut State, event: &UiEvent) {
     let d = &mut s.queue.comments;
+    if matches!(
+        event,
+        UiEvent::Account { signed_in: false } | UiEvent::Identity(_) | UiEvent::AskIdentity
+    ) {
+        d.compose = Default::default();
+    }
     if matches!(event, UiEvent::Unreachable) {
         d.cancel();
         if let Some(t) = d.thread.as_mut() {
@@ -270,7 +283,7 @@ fn request(s: &mut State, read: Read) {
     }
     let post = s.post();
     let d = &mut s.queue.comments;
-    if d.pending.is_some() {
+    if d.pending.is_some() || d.compose.busy() {
         return;
     }
     let Some(t) = d.thread.as_mut() else { return };

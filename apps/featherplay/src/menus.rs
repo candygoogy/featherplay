@@ -454,7 +454,8 @@ pub(crate) fn popup_open(s: &State) -> bool {
 }
 
 pub(crate) fn visible(s: &State) -> bool {
-    s.menus.shortcuts
+    crate::queue::comments::compose::asking(s)
+        || s.menus.shortcuts
         || s.menus.album.is_some()
         || s.menus.open.song.is_some()
         || s.menus.open.card.is_some()
@@ -462,6 +463,9 @@ pub(crate) fn visible(s: &State) -> bool {
 }
 
 pub(crate) fn close(s: &mut State) -> bool {
+    if crate::queue::comments::compose::cancel_delete(s) {
+        return true;
+    }
     s.menus.picker_return = None;
     let list = playlists::close(s);
     let menu = leave(s);
@@ -902,7 +906,9 @@ pub(crate) fn panel(s: &State, window: (f32, f32)) -> Option<El> {
         }
         return Some(frame(s, width, &s.tr("Keyboard shortcuts"), 520., list));
     }
-    album_actions::panel(s, width).or_else(|| playlists::panel(s, window))
+    crate::queue::comments::compose::confirmation(s, width)
+        .or_else(|| album_actions::panel(s, width))
+        .or_else(|| playlists::panel(s, window))
 }
 
 #[derive(Clone, Copy)]

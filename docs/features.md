@@ -12,6 +12,12 @@ Choose **Top** or **Newest** when offered, expand replies or press a time to see
 In Listen together the usual playback permissions apply. Use the row menu to copy
 text or a link, visit the channel, or open the exact comment on YouTube to report it.
 
+When signed in, check **Posting as** before you post, reply or vote. Press a vote
+again to remove it. Your own comments have **Edit** and **Delete** in the row menu
+when YouTube offers them. Delete asks first. Enter adds a line in the editor.
+Closing the tab keeps your draft for that recording until you change accounts or quit.
+If the app cannot confirm delivery, check the thread before sending again.
+
 ## Find your music
 
 - Without an account, you can search, browse artists, albums and public playlists, start a

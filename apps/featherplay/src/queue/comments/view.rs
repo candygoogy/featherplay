@@ -11,14 +11,14 @@ use crate::ui::{
     tokens::Type,
 };
 use featherplay_core::model::VideoType;
-use featherplay_ytm::comments::{Destination, Vote};
+use featherplay_ytm::comments::Destination;
 use rune::{El, GrowthSpec, Tx, col, el, row};
 use std::rc::Rc;
 
-fn word(s: &State, key: &str, name: &str) -> El {
+pub(super) fn word(s: &State, key: &str, name: &str) -> El {
     button::words(Inks::lit(&s.look), &s.look, Say::new(key, name), false)
 }
-fn icon(s: &State, key: &str, name: &str, glyph: Glyph, on: On) -> El {
+pub(super) fn icon(s: &State, key: &str, name: &str, glyph: Glyph, on: On) -> El {
     button::round(
         &s.look,
         Inks::lit(&s.look),
@@ -236,7 +236,7 @@ fn head(s: &State, t: &Thread, page: &Page) -> El {
             light.ink2,
         ))
     }
-    head
+    head.child(super::compose::composer(s, t, page))
 }
 
 #[derive(Clone, Copy)]
@@ -409,22 +409,7 @@ fn comment(s: &State, t: &Thread, page: &Page, n: usize, generation: u64) -> El 
             }),
         );
     }
-    let mut actions = row().center_y().flex_wrap().gap(6.);
-    let likes = if r.vote == Vote::Like && !r.liked.is_empty() {
-        &r.liked
-    } else {
-        &r.likes
-    };
-    actions = actions
-        .child(
-            if r.vote == Vote::Like {
-                Glyph::Approved
-            } else {
-                Glyph::ThumbUp
-            }
-            .el(17., light.ink2),
-        )
-        .child(say(likes, Type::SecondLine, light.ink2));
+    let mut actions = super::compose::actions(s, page, r, n, generation);
     if r.more.is_some()
         || page
             .rows
@@ -619,5 +604,5 @@ fn options(s: &State, t: &Thread, r: &Comment, n: usize, generation: u64) -> El 
             }));
         }
     }
-    menu
+    super::compose::own(s, t, r, generation, menu)
 }

@@ -12,13 +12,8 @@ const ROOT: &str = "https://www.youtube.com/youtubei/v1/";
 
 impl YtMusic {
     fn discussion_client(&self) -> Result<Client, Failure> {
-        featherplay_proxy::client()
-            .http1_only()
-            .connect_timeout(Duration::from_secs(5))
-            .timeout(Duration::from_secs(20))
+        discussion_builder()
             .default_headers(http::identity_headers(self.identity()))
-            .redirect(reqwest::redirect::Policy::none())
-            .retry(reqwest::retry::never())
             .build()
             .map_err(|_| Failure::Offline)
     }
@@ -57,7 +52,7 @@ impl YtMusic {
         match res.status().as_u16() {
             200 => {}
             401 | 403 => return Err(Failure::Restricted),
-            429 => return Err(wait(&res)),
+            429 => return Err(Failure::Wait(cooldown(&res))),
             _ => return Err(Failure::Offline),
         }
         let raw = http::sized_body(res).await.map_err(|_| Failure::Invalid)?;
@@ -86,15 +81,291 @@ impl YtMusic {
         let data = self
             .discussion_read(&http, "next", json!({"continuation":cursor.0}), false)
             .await?;
-        page(&data, video, parent)
+        let mut page = page(&data, video, parent)?;
+        if self.signed_in() {
+            page.actor = Some(self.comment_actor(&http).await?);
+            let origin=std::sync::Arc::new(crate::comments::Origin{video:video.into(),cursor,parent:parent.map(str::to_owned)});
+            page.forms.origin=Some(origin.clone());
+            for row in &mut page.rows {row.forms.origin=Some(origin.clone());}
+        }
+        if page.rows.iter().map(crate::comments::Comment::bytes).sum::<usize>()>4*1024*1024 {return Err(Failure::Invalid)}
+        Ok(page)
     }
 }
 
-fn wait(res: &reqwest::Response) -> Failure {
-    Failure::Wait(
-        res.headers()
-            .get("Retry-After")
-            .and_then(|v| v.to_str().ok()?.parse().ok())
-            .unwrap_or(60),
-    )
+fn discussion_builder() -> reqwest::ClientBuilder {
+    featherplay_proxy::client()
+        .http1_only()
+        .connect_timeout(Duration::from_secs(5))
+        .timeout(Duration::from_secs(20))
+        .redirect(reqwest::redirect::Policy::none())
+        .retry(reqwest::retry::never())
+}
+fn cooldown(res: &reqwest::Response) -> u64 {
+    res.headers()
+        .get("Retry-After")
+        .and_then(|v| v.to_str().ok()?.parse().ok())
+        .unwrap_or(60)
+}
+
+use crate::comments::{Action, Actor, Outcome, Submission};
+use crate::convert::comments::forms;
+
+impl YtMusic {
+    /// Reports only whether each account menu carries an unambiguous active
+    /// channel, for the opt-in coordinator check.
+    pub async fn comment_evidence(&self, expected: &str) -> Result<(bool, bool, bool), Failure> {
+        if !self.signed_in() {
+            return Err(Failure::Unverified);
+        }
+        let music = self
+            .account_menu_raw()
+            .await
+            .map_err(|_| Failure::Unverified)?;
+        let music = answer(&music, true)?;
+        let http = self.discussion_client()?;
+        let web = self
+            .discussion_read(&http, "account/account_menu", json!({}), false)
+            .await?;
+        Ok((
+            forms::matches_channel(&music, expected),
+            forms::matches_channel(&web, expected),
+            forms::actor(&music, &web, self.session_number(), self.identity().clone())
+                .is_some_and(|a| a.id == expected),
+        ))
+    }
+
+    async fn comment_actor(&self, http: &Client) -> Result<Actor, Failure> {
+        if !self.signed_in() {
+            return Err(Failure::Unverified);
+        }
+        let music = self
+            .account_menu_raw()
+            .await
+            .map_err(|_| Failure::Unverified)?;
+        let music = answer(&music, true)?;
+        let web = self
+            .discussion_read(http, "account/account_menu", json!({}), false)
+            .await?;
+        forms::actor(&music, &web, self.session_number(), self.identity().clone())
+            .ok_or(Failure::Unverified)
+    }
+
+    /// The caller invalidates the guard when the view, entry, account or
+    /// editor changes. Once sent, the HTTP operation must run to completion.
+    pub async fn send_comment(
+        &self,
+        send: Submission,
+        current: impl Fn() -> bool + Send + Sync,
+    ) -> Outcome {
+        if !current()
+            || !self.signed_in()
+            || send.actor.session != self.session_number()
+            || send.actor.identity != *self.identity()
+        {
+            return Outcome::Cancelled;
+        }
+        let Ok(http) = self.discussion_client() else {
+            return Outcome::Cancelled;
+        };
+        // A held editor, a vote changed elsewhere, or a removed parent can
+        // invalidate the row. Read its own cursor and take only the fresh form.
+        let Some(origin)=&send.origin else{return Outcome::Cancelled};
+        let fresh=match self.comments(&origin.video,Some(&origin.cursor),origin.parent.as_deref()).await {
+            Ok(page) if current()=>page,
+            Err(Failure::Wait(n))=>return Outcome::Wait(n),
+            _=>return Outcome::Cancelled,
+        };
+        let Some(latest)=fresh.submission(send.action,send.id.as_deref(),&send.text) else{return Outcome::Cancelled};
+        if latest.actor.scope()!=send.actor.scope() || latest.actor.handle!=send.actor.handle || latest.baseline!=send.baseline {
+            return Outcome::Cancelled
+        }
+        let send=latest;
+        let (path, body) = payload(&send);
+        let Ok(request) = self.discussion_request(&http, path, body) else {
+            return Outcome::Cancelled;
+        };
+        let result = deliver(request, &send, current).await;
+        if result == Outcome::Expired {
+            return match self
+                .write_result::<()>(Err(crate::ApiError::AuthExpired))
+                .await
+            {
+                Err(crate::ApiError::AuthExpired) => Outcome::Expired,
+                _ => Outcome::Refused,
+            };
+        }
+        result
+    }
+}
+
+fn payload(send: &Submission) -> (&'static str, Value) {
+    match send.action {
+        Action::Post => (
+            "comment/create_comment",
+            json!({"commentText":send.text,"createCommentParams":send.token}),
+        ),
+        Action::Reply => (
+            "comment/create_comment_reply",
+            json!({"commentText":send.text,"createReplyParams":send.token}),
+        ),
+        Action::Edit => (
+            "comment/update_comment",
+            json!({"commentText":send.text,"updateCommentParams":send.token}),
+        ),
+        _ => (
+            "comment/perform_comment_action",
+            json!({"actions":[send.token]}),
+        ),
+    }
+}
+
+async fn deliver(
+    request: reqwest::RequestBuilder,
+    send: &Submission,
+    current: impl Fn() -> bool,
+) -> Outcome {
+    if !current() {
+        return Outcome::Cancelled;
+    }
+    let Ok(response) = request.send().await else {
+        return Outcome::Unknown;
+    };
+    match response.status().as_u16() {
+        401 | 403 => Outcome::Expired,
+        429 => Outcome::Wait(cooldown(&response)),
+        400 | 404 | 409 => Outcome::Refused,
+        200 => {
+            let Ok(raw) = http::sized_body(response).await else {
+                return Outcome::Unknown;
+            };
+            let Ok(data) = serde_json::from_str::<Value>(&raw) else {
+                return Outcome::Unknown;
+            };
+            forms::outcome(&data, send)
+        }
+        _ => Outcome::Unknown,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{
+        io::{Read, Write},
+        net::TcpListener,
+        sync::atomic::{AtomicUsize, Ordering},
+    };
+
+    fn send() -> Submission {
+        Submission {
+            actor: Actor {
+                id: "UCabcdefghijklmnopqrstuv".into(),
+                handle: "@test".into(),
+                name: "Test".into(),
+                session: 1,
+                identity: Default::default(),
+                photo: None,
+            },
+            action: Action::Post,
+            id: None,
+            text: "hello".into(),
+            token: "opaque".into(),
+            state_key: String::new(),
+            origin:None,baseline:None,
+        }
+    }
+
+    /// A redirect, a disconnect after reading the body, a malformed 200 and a
+    /// throttle must each result in precisely one request reaching the server.
+    #[tokio::test]
+    async fn never_replay_a_public_write() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let hits = std::sync::Arc::new(AtomicUsize::new(0));
+        let count = hits.clone();
+        let server = std::thread::spawn(move || {
+            let end = std::time::Instant::now() + Duration::from_secs(4);
+            while std::time::Instant::now() < end && count.load(Ordering::SeqCst) < 5 {
+                let Ok((mut stream, _)) = listener.accept() else {
+                    std::thread::sleep(Duration::from_millis(5));
+                    continue;
+                };
+                stream.set_nonblocking(false).unwrap();
+                stream
+                    .set_read_timeout(Some(Duration::from_secs(1)))
+                    .unwrap();
+                stream
+                    .set_write_timeout(Some(Duration::from_secs(1)))
+                    .unwrap();
+                let mut bytes = Vec::new();
+                let mut buf = [0; 512];
+                while !bytes.ends_with(b"}") && bytes.len() < 8192 {
+                    let n = stream.read(&mut buf).unwrap();
+                    if n == 0 {
+                        break;
+                    }
+                    bytes.extend_from_slice(&buf[..n]);
+                }
+                let index = count.fetch_add(1, Ordering::SeqCst);
+                let (status, body) = match index {
+                    0 => continue,
+                    1 => ("307 Temporary Redirect", ""),
+                    2 => ("200 OK", "{}"),
+                    3 => ("429 Too Many Requests", ""),
+                    _ => (
+                        "200 OK",
+                        r#"{"actions":[{"createCommentAction":{"actionResult":{"status":"STATUS_FAILED"}}}]}"#,
+                    ),
+                };
+                write!(stream,"HTTP/1.1 {status}\r\nConnection: close\r\nLocation: http://{addr}/again\r\nRetry-After: 80\r\nContent-Length: {}\r\n\r\n{body}",body.len()).unwrap();
+            }
+        });
+        let http = discussion_builder()
+            .no_proxy()
+            .timeout(Duration::from_secs(1))
+            .build()
+            .unwrap();
+        let request = || {
+            http.post(format!("http://{addr}/once"))
+                .json(&payload(&send()).1)
+        };
+        assert_eq!(
+            deliver(request(), &send(), || false).await,
+            Outcome::Cancelled
+        );
+        for (i, want) in [
+            Outcome::Unknown,
+            Outcome::Unknown,
+            Outcome::Unknown,
+            Outcome::Wait(80),
+            Outcome::Refused,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            assert_eq!(deliver(request(), &send(), || true).await, want);
+            assert_eq!(hits.load(Ordering::SeqCst), i + 1);
+        }
+        server.join().unwrap();
+    }
+    #[test]
+    fn only_a_matching_signed_in_channel_and_target_are_evidence() {
+        let menu = |id: &str| json!({"actions":[{"openPopupAction":{"popup":{"multiPageMenuRenderer":{"header":{"activeAccountHeaderRenderer":{"accountName":{"simpleText":"Name"},"channelHandle":{"simpleText":"@test"},"channelId":id}}}}}}]});
+        let send = send();
+        let music = menu(&send.actor.id);
+        let verified = |web: &Value| forms::actor(&music, web, 1, Default::default()).is_some();
+        assert!(verified(&music));
+        assert!(!verified(&menu("")));
+        assert!(!verified(&menu("UCabcdefghijklmnopqrstuw")));
+        let mut out = music.clone();
+        out["responseContext"] = json!({"mainAppWebResponseContext":{"loggedOut":true}});
+        assert!(!verified(&out));
+        let mut data = json!({"actions":[{"createCommentAction":{"actionResult":{"status":"STATUS_SUCCEEDED"}}}],"frameworkUpdates":{"entityBatchUpdate":{"mutations":[{"payload":{"commentEntityPayload":{"key":"new","author":{"isCurrentUser":true,"channelId":send.actor.id},"properties":{"commentId":"new","content":{"content":"hello"}}}}}]}}});
+        assert_eq!(forms::outcome(&data, &send), Outcome::Sent);
+        data["frameworkUpdates"]["entityBatchUpdate"]["mutations"][0]["payload"]["commentEntityPayload"]
+            ["author"]["isCurrentUser"] = json!(false);
+        assert_eq!(forms::outcome(&data, &send), Outcome::Unknown);
+    }
 }

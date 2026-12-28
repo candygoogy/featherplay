@@ -203,6 +203,9 @@ fn dispatch_key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
     if !s.ready() || s.asking() || menus::visible(s) || controls::busy(s) {
         return false;
     }
+    if event.key == Key::Escape && crate::queue::comments::compose::escape(s) {
+        return true;
+    }
     if account::pending(s) {
         if event.key == Key::Escape {
             account::use_default(s);

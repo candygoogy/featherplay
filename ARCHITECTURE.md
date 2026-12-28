@@ -203,6 +203,10 @@ Under `apps/featherplay/src/`, start with these modules.
   discovers the exact recording’s section with a field mask, then follows its opaque
   cursors. The converter joins rows by entity keys. Account, queue entry and view
   changes invalidate late responses. Avatars bypass the cover cache and disk.
+  The editor holds up to eight in-memory drafts by sign-in, channel, recording
+  and target. Public actions bypass the controller’s retry queues. They re-read
+  the target form and compare the active Music and WEB channel IDs before one
+  redirect-free request. A lost acknowledgement leaves the outcome unknown.
   `queue/related.rs` keeps the answers of the last 32 songs and the requests still on their way,
   so a song is asked about once per account by itself. One that failed is asked for again on a
   later visit, when the song's sound comes through after a stall, or with Try again.
