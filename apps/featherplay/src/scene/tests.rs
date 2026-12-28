@@ -1134,12 +1134,14 @@ fn a_window_that_gets_lower_keeps_the_focus_clear_of_the_bar() {
                 }
             }
         };
-        let had = (0..80).find_map(|_| {
+        // Allow one pass through the controls, including those before the list.
+        let stops = rt.elements().iter().filter(|e| e.focusable).count();
+        let had = (0..stops).find_map(|_| {
             rt.key(Key::Tab.into());
             settle(&mut rt);
             place(&rt).filter(|on| on.2 > bar(&rt) - 60.)
         });
-        let had = had.expect("nothing low on the page took the focus");
+        let had = had.unwrap_or_else(|| panic!("{width}: nothing low on the page took the focus"));
         let mut height = from;
         while height > to {
             height -= step;

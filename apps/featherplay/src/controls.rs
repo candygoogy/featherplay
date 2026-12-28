@@ -20,6 +20,8 @@ pub(crate) use light::{Tones, even, own, tone};
 mod more;
 mod now_playing;
 pub(crate) mod order;
+#[cfg(all(test, feature = "probe"))]
+pub(crate) use now_playing::metadata_ready;
 pub(crate) use now_playing::{artist_photo, release};
 mod panels;
 #[cfg(feature = "probe")]

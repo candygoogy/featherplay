@@ -1295,7 +1295,12 @@ fn episode_lists_and_other_peoples_playlists_allow_picks_without_edits() {
         wait_for(&mut rt, id, |rt| perf_ready(&rt.state).unwrap());
         rt.frame(0.25);
         assert!(!has_picks(&rt.state), "{id}");
-        let [x, y, _, h] = rt.presented("browse-row-0-0").unwrap().0;
+        let key = if playlist(&rt.state).is_some() {
+            "playlist-pick-0"
+        } else {
+            "browse-row-0-0"
+        };
+        let [x, y, _, h] = rt.presented(key).unwrap().0;
         rt.pointer_down(x + 100., y + h / 2.);
         rt.pointer_up(x + 100., y + h / 2.);
         rt.frame(0.1);

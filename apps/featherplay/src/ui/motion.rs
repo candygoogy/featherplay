@@ -1287,6 +1287,7 @@ mod tests {
         use crate::State;
         use featherplay_store::ThemeMode;
         use rune::{App, AppSpec, el};
+        use std::time::{Duration, Instant};
 
         let _scope = HeadlessScopeGuard::enter();
         let size = (64., 64.);
@@ -1306,7 +1307,18 @@ mod tests {
                 .unwrap()
                 .r
         };
+        // The first poll asks for the album and artist photo. Those
+        // replies and the sidebar's playlists each commit a new view.
         rt.frame(0.);
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while !crate::home::settled(&rt.state) || !crate::controls::metadata_ready(&rt.state) {
+            assert!(
+                Instant::now() < deadline,
+                "waiting for the sidebar and song details"
+            );
+            std::thread::park_timeout(Duration::from_millis(5));
+            rt.frame(0.);
+        }
         let dark = fill(&rt);
         rt.state.post().send(|s| s.system_dark = false);
         rt.frame(0.);

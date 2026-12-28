@@ -103,6 +103,14 @@ impl<K: Clone + Eq + Hash, V> Reads<K, V> {
     }
 }
 
+#[cfg(all(test, feature = "probe"))]
+pub(crate) fn metadata_ready(s: &State) -> bool {
+    let releases = &s.controls.releases;
+    releases.known.pending.is_none()
+        && releases.photos.pending.is_none()
+        && releases.albums.pending.is_none()
+}
+
 /// Reads what the page shows and the song came without, only while it is seen.
 pub(super) fn poll(s: &mut State) {
     let home = s.page == crate::Page::Home && s.signed_in;
