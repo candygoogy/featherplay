@@ -254,7 +254,7 @@ impl Soft {
 
 /// Makes a picture of it, without anything that would be called, and without a
 /// way of its own to come. Nobody who looks for a button finds the one in it.
-fn plain(el: &mut El) {
+pub(crate) fn plain(el: &mut El) {
     el.handlers = Default::default();
     if let Some(key) = el.key_ref().map(|key| format!("{key}-leaves")) {
         el.set_key(key);

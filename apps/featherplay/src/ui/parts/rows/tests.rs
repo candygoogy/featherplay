@@ -279,6 +279,34 @@ fn a_menu_opened_again_shows_what_has_the_focus() {
     }
 }
 
+#[test]
+fn turning_from_more_keeps_ink_on_the_ground_and_only_one_live_list() {
+    let _scope = HeadlessScopeGuard::enter();
+    let menu = &MENUS[0];
+    let mut rt = window("still-queue", (480., 900.));
+    press(&mut rt, "more");
+    crate::probe::ceilings::settle(&mut rt);
+    let [_, y, _, h] = rows(&rt, menu).0.unwrap();
+    for (from, to) in [
+        ("more-speed", "bar-popup-back"),
+        ("bar-popup-back", "more-speed"),
+    ] {
+        press(&mut rt, from);
+        for frame in 1..=48 {
+            rt.frame(1. / 120.);
+            let (ground, items) = rows(&rt, menu);
+            let [_, top, _, high] = ground.unwrap();
+            assert!((top + high - y - h).abs() < 1., "moving foot at {frame}");
+            assert!(
+                items.values().any(|(.., seen)| *seen > 0.2),
+                "empty after {from}, frame {frame}"
+            );
+            assert!(rt.find(from).is_none());
+            assert!(rt.find(to).is_some());
+        }
+    }
+}
+
 /// The lists of Settings share a name. One that opens while another goes comes out of its own
 /// button, and not out of where that was.
 #[test]

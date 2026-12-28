@@ -19,6 +19,7 @@ use crate::ui::motion::{self, Glides, Swell, Tick, speed};
 use crate::{State, ui::Theme};
 
 mod soft;
+pub(crate) use soft::plain;
 mod table;
 pub(crate) use table::{Surface, window};
 

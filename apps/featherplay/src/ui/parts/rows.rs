@@ -135,6 +135,16 @@ impl Rows {
         self.draw();
     }
 
+    /// The outgoing list holds until the new one has ink on the ground.
+    pub(crate) fn strongest(&self) -> f32 {
+        self.0
+            .rows
+            .borrow()
+            .iter()
+            .map(|row| row.seen.get())
+            .fold(0., f32::max)
+    }
+
     /// Whether any row is still fading up behind the ground edge.
     pub(crate) fn moving(&self) -> bool {
         self.0.rows.borrow().iter().any(|row| row.rise.moving())

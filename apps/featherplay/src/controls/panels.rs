@@ -46,6 +46,7 @@ pub(super) struct Open {
 pub(super) struct Closing {
     open: Open,
     countdown: Option<String>,
+    rows: Option<parts::rows::Rows>,
 }
 
 pub(crate) fn play_on(s: &mut State) {
@@ -154,16 +155,27 @@ fn set(s: &mut State, open: Option<Open>) {
             .controls
             .panel
             .or_else(|| s.controls.last_panel.take().map(|p| p.open));
+        let reduced = s.wheel.reduced.get();
         if last.is_some_and(|last| last.from != next.from) {
-            s.controls.pop.restart(s.wheel.reduced.get());
-        } else if s.controls.panel.is_none() {
-            // It may still be on its way out, and then not as large as this one.
-            if last.is_some_and(|last| last.panel != next.panel) && s.controls.pop.shown() {
-                s.controls.pop.turn();
+            s.controls.pop.restart(reduced);
+        } else {
+            if let Some(open) = last.filter(|last| last.panel != next.panel)
+                && s.controls.pop.shown()
+            {
+                let rows = s.controls.pop.turn(reduced);
+                // A very early reversal can arrive before any new row was
+                // visible. Keep the picture that was actually on screen.
+                if rows.strongest() >= 0.4 || s.controls.last_panel.is_none() {
+                    s.controls.last_panel = Some(Box::new(Closing {
+                        open,
+                        countdown: None,
+                        rows: Some(rows),
+                    }));
+                }
             }
-            s.controls.pop.open(false, s.wheel.reduced.get());
-        } else if s.controls.panel != Some(next) {
-            s.controls.pop.turn();
+            if s.controls.panel.is_none() {
+                s.controls.pop.open(false, reduced);
+            }
         }
         s.held = Default::default();
     } else if let Some(open) = s.controls.panel {
@@ -172,7 +184,11 @@ fn set(s: &mut State, open: Option<Open>) {
             .sleep
             .filter(|_| open.panel == Panel::Sleep)
             .map(|timer| sleep_line(s, timer, album(s)));
-        s.controls.last_panel = Some(Box::new(Closing { open, countdown }));
+        s.controls.last_panel = Some(Box::new(Closing {
+            open,
+            countdown,
+            rows: None,
+        }));
     }
     let lists = |open: Option<Open>| open.is_some_and(|open| open.panel == Panel::PlayOn);
     let had = lists(std::mem::replace(&mut s.controls.panel, open));
@@ -273,10 +289,71 @@ pub(crate) fn popup(s: &State, cx: &Cx<State>) -> Option<El> {
     let window = cx.window_size();
     let [bar_x, bar_y, bar_w, _] = super::outer(window);
     let room = bar_y - CLEAR - chrome::BELOW;
+    let p = &Places::new(window.0);
+    let from = if open.from == "more" {
+        Some([
+            bar_x + p.more(),
+            bar_y + p.middle - 18.,
+            super::bar::TOOL.0,
+            36.,
+        ])
+    } else {
+        rune::memo::window_layout(open.from)
+    };
+    let from = s.controls.pop.opener(from);
+    let list = |open, live| {
+        let (base, wide) = contents(s, cx, open, live);
+        let middle = from.map_or(bar_x + bar_w * 0.5, |[x, _, w, _]| x + w * 0.5);
+        let left = (middle - wide * 0.5).clamp(bar_x, (bar_x + bar_w - wide).max(bar_x));
+        (base, wide, left.floor())
+    };
+    let (base, wide, left) = list(open, live.is_some());
+    let base = if live.is_some() {
+        // The modal receives these keys instead of the window, as song menus do.
+        menu::at_chosen(base).chain_on_key_preview(|s: &mut State, event, tx| {
+            s.controls.scrub.is_none()
+                && s.controls.volume_drag.is_none()
+                && crate::appearance::zoom_key(s, event, tx)
+        })
+    } else {
+        base
+    };
+    // As tall as its rows, from its foot up.
+    let inside = col().size(wide, room).justify_end().child(base);
+    let ground = look.menu(el()).key("bar-popup-ground");
+    let mut popup = s.controls.pop.view(
+        &s.presses,
+        live.is_some(),
+        window,
+        (from.map(pop::seed), [left, chrome::BELOW]),
+        crate::frosted::Surface::Panel.apply(s, ground),
+        inside,
+    );
+    if live.is_some()
+        && s.controls.pop.turning()
+        && let Some(old) = &s.controls.last_panel
+        && let Some(rows) = &old.rows
+    {
+        let (base, wide, left) = list(old.open, false);
+        let picture = col()
+            .size(wide, room)
+            .justify_end()
+            .child(base)
+            .absolute(left, chrome::BELOW);
+        popup = popup.child(s.controls.pop.leaving(window, rows, picture));
+    }
+    Some(popup)
+}
+
+fn contents(s: &State, cx: &Cx<State>, open: Open, live: bool) -> (El, f32) {
+    let look = &s.look;
+    let window = cx.window_size();
+    let [_, bar_y, bar_w, _] = super::outer(window);
+    let room = bar_y - CLEAR - chrome::BELOW;
     // At full zoom the shortest window leaves 254 points. Keep both timer
     // actions in sight even with a two-line countdown and three end choices.
-    let compact = open.panel == Panel::Sleep && room < 306.;
     let p = &Places::new(window.0);
+    let compact = open.panel == Panel::Sleep && room < 306.;
     let (label, wide, rows) = match open.panel {
         Panel::More => ("More", menu::WIDTH, more::view(s, p)),
         Panel::Speed => ("Playback speed", 348., speed(s)),
@@ -286,26 +363,22 @@ pub(crate) fn popup(s: &State, cx: &Cx<State>) -> Option<El> {
     let wide = wide.min(bar_w);
     let label = s.tr(label);
     // On its way out it is no longer the menu, which gives the focus back.
-    let key = if live.is_some() {
-        "bar-popup"
-    } else {
-        "bar-popup-gone"
-    };
+    let key = if live { "bar-popup" } else { "bar-popup-gone" };
     let mut base = menu::on(col().hit(), key, &label, open.from, wide)
         .shrink()
         .min_h(0.);
-    if live.is_some() && s.controls.pop.can_measure_on_layout() {
+    if live && s.controls.pop.can_measure_on_layout() {
         // The ground has not moved yet. Learn where it is going without
         // laying out the whole window twice.
         base = base.on_layout_tx(|s: &mut State, rect, tx| {
             s.controls.pop.fits(rect);
             tx.live_only();
         });
-    } else if let Some(rect) = cx.layout(key) {
+    } else if live && let Some(rect) = cx.layout(key) {
         // When the ground appears at full size it needs the new bounds now.
         s.controls.pop.fits(rect);
     }
-    if live.is_some() {
+    if live {
         base = base
             .modal_tx(true, |s: &mut State, tx| {
                 // Keep this input inside the modal. The posted close changes
@@ -363,40 +436,7 @@ pub(crate) fn popup(s: &State, cx: &Cx<State>) -> Option<El> {
             })
             .children(rows),
     ));
-    let from = if open.from == "more" {
-        Some([
-            bar_x + p.more(),
-            bar_y + p.middle - 18.,
-            super::bar::TOOL.0,
-            36.,
-        ])
-    } else {
-        rune::memo::window_layout(open.from)
-    };
-    let from = s.controls.pop.opener(from);
-    let middle = from.map_or(bar_x + bar_w * 0.5, |[x, _, w, _]| x + w * 0.5);
-    let left = (middle - wide * 0.5).clamp(bar_x, (bar_x + bar_w - wide).max(bar_x));
-    let base = if live.is_some() {
-        // The modal receives these keys instead of the window, as song menus do.
-        menu::at_chosen(base).chain_on_key_preview(|s: &mut State, event, tx| {
-            s.controls.scrub.is_none()
-                && s.controls.volume_drag.is_none()
-                && crate::appearance::zoom_key(s, event, tx)
-        })
-    } else {
-        base
-    };
-    // As tall as its rows, from its foot up.
-    let inside = col().size(wide, room).justify_end().child(base);
-    let ground = look.menu(el()).key("bar-popup-ground");
-    Some(s.controls.pop.view(
-        &s.presses,
-        live.is_some(),
-        window,
-        (from.map(pop::seed), [left.floor(), chrome::BELOW]),
-        crate::frosted::Surface::Panel.apply(s, ground),
-        inside,
-    ))
+    (base, wide)
 }
 
 pub(super) fn speed_label(value: u8) -> String {
@@ -576,8 +616,8 @@ fn sleep(s: &State, compact: bool) -> Vec<El> {
     let pills = |row: El| if compact { row.py(2.) } else { row };
     let mut out = Vec::new();
     let countdown = match &s.controls.last_panel {
-        Some(closing) => closing.countdown.clone(),
-        None => timer.map(|timer| sleep_line(s, timer, album)),
+        Some(closing) if s.controls.panel.is_none() => closing.countdown.clone(),
+        _ => timer.map(|timer| sleep_line(s, timer, album)),
     };
     if let Some(text) = &countdown {
         let line = parts::words(text, Type::SecondLine, look.ink2);

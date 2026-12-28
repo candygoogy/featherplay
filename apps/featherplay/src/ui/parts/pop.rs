@@ -273,14 +273,54 @@ impl Pop {
     }
 
     /// Another list takes its place, from the size that it has now.
-    pub(crate) fn turn(&mut self) {
+    pub(crate) fn turn(&mut self, reduced: bool) -> Rows {
         self.news.set(Some(true));
         let mut places = self.places.get();
         places.was = between(places.was, places.to, self.turn.value());
         self.places.set(places);
         self.turn = Swell::default();
-        self.rows = Rows::default();
-        self.opening.reink();
+        if reduced {
+            self.opening.jump(true);
+            self.turn = Swell::there();
+        } else {
+            self.opening.reink();
+        }
+        std::mem::take(&mut self.rows)
+    }
+
+    pub(crate) fn turning(&self) -> bool {
+        self.turn.value() < 1.
+    }
+
+    /// Keep a picture of the old list clipped to their common ground.
+    /// Its own scroll stays put. No old command or focus target survives.
+    pub(crate) fn leaving(&self, window: (f32, f32), rows: &Rows, mut old: El) -> El {
+        let now = self.at();
+        let places = self.places.clone();
+        let shape = self.followers.live(&now, move |at| places.get().at(at)[1]);
+        let places = self.places.clone();
+        let back = self.followers.live(&now, move |at| {
+            let [x, y, ..] = places.get().at(at)[1];
+            [-x, -y]
+        });
+        let incoming = self.rows.clone();
+        let ink = self.followers.live(&now, move |at| {
+            if at.turn == 1. {
+                0.
+            } else {
+                (1. - incoming.strongest()).powi(2) * there(at.open[0])
+            }
+        });
+        rows.show(&mut old, false);
+        crate::frosted::plain(&mut old);
+        el().size(window.0, window.1)
+            .absolute(0., 0.)
+            .clip_rounded(CORNER)
+            .live_rect(&shape)
+            .live_opacity(&ink)
+            .inert()
+            .a11y_hidden()
+            .child(old.live_offset(&back))
     }
 
     /// What it holds is this large. Until that is known it is not to be seen.
