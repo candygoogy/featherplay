@@ -9476,3 +9476,65 @@ msgstr "[You need a YouTube channel to comment.]"
 #: src/queue/comments/compose.rs:465
 msgid "Create one"
 msgstr "[Create one]"
+
+#: src/browse/rows.rs:955 src/menus/song.rs:152
+msgid "Episode details"
+msgstr "[Episode details]"
+
+#: src/browse/view.rs:805 src/browse/view/collection.rs:535
+msgid "Find in loaded episodes"
+msgstr "[Find in loaded episodes]"
+
+#: src/browse/view.rs:992
+msgid "No podcasts found"
+msgstr "[No podcasts found]"
+
+#: src/browse/view.rs:993
+msgid "No episodes found"
+msgstr "[No episodes found]"
+
+#: src/browse/view/collection.rs:490
+msgid "{n} episode loaded"
+msgid_plural "{n} episodes loaded"
+msgstr[0] "[{n} episode loaded]"
+msgstr[1] "[{n} episodes loaded]"
+
+#: src/browse/view/episode.rs:86
+msgid "Chapters"
+msgstr "[Chapters]"
+
+#: src/browse/view/episode.rs:88
+msgid "Timestamps"
+msgstr "[Timestamps]"
+
+#: src/browse/view/episode.rs:126
+msgid "Episode notes"
+msgstr "[Episode notes]"
+
+#: src/browse/view/episode.rs:128
+msgid "No notes for this episode"
+msgstr "[No notes for this episode]"
+
+#: src/browse/view/episode.rs:182
+msgid "Couldn’t change the episode order."
+msgstr "[Couldn’t change the episode order.]"
+
+#: src/browse/view/episode.rs:183
+msgid "Couldn’t load more episodes."
+msgstr "[Couldn’t load more episodes.]"
+
+#: src/browse/view/library.rs:1333
+msgid "Find podcasts"
+msgstr "[Find podcasts]"
+
+#: src/browse/view/sort.rs:45
+msgid "Oldest first"
+msgstr "[Oldest first]"
+
+#: src/menus/song.rs:161
+msgid "Go to show"
+msgstr "[Go to show]"
+
+#: src/quick/view.rs:577
+msgid "Play podcast"
+msgstr "[Play podcast]"

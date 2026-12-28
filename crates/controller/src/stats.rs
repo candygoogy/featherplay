@@ -643,6 +643,7 @@ pub fn track(r: &PlayRecord) -> Track {
         thumbnail: r.thumb.clone(),
         like: LikeStatus::Indifferent,
         like_known: false,
+        episode: None,
         counterpart: None,
         explicit: false,
         library: None,

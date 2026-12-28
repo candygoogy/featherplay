@@ -9,6 +9,9 @@
 //!
 //! `demo.json` names the songs by their slug, which is also their cover's and lyrics' file name.
 
+#[path = "podcasts.rs"]
+mod podcasts;
+pub(super) use podcasts::SHOW;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -196,6 +199,7 @@ impl Demo {
                 LikeStatus::Indifferent
             },
             like_known: false,
+            episode: None,
             counterpart: None,
             explicit: false,
             library: None,
@@ -340,6 +344,7 @@ impl Demo {
                 },
                 tracks,
                 pages: 1,
+                show_order: None,
                 missing_shelf: false,
                 entries: Vec::new(),
                 added: Vec::new(),
@@ -364,6 +369,7 @@ impl Demo {
             summary: self.summary_of(p),
             tracks: self.tracks(&p.tracks),
             pages: 1,
+            show_order: None,
             missing_shelf: false,
             entries,
             added: Vec::new(),
@@ -470,6 +476,7 @@ impl Demo {
                     album: None,
                     like: LikeStatus::Indifferent,
                     like_known: false,
+                    episode: None,
                     video_type: VideoType::UserVideo,
                     library: None,
                     counterpart: None,
@@ -480,6 +487,8 @@ impl Demo {
             SearchFilter::Songs | SearchFilter::Videos => out.songs = self.radio(),
             SearchFilter::Albums => out.albums = self.library_albums(),
             SearchFilter::Artists => out.artists = self.library_artists(),
+            SearchFilter::Podcasts => out.podcasts = vec![self.show(false).summary],
+            SearchFilter::Episodes => out.episodes = self.show(false).tracks,
             SearchFilter::Playlists => out.playlists = self.library_playlists(),
         }
         out

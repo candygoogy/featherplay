@@ -61,6 +61,7 @@ impl Action {
                 | Self::BackTo { .. }
                 | Self::Queue(
                     QueueAction::PlayFrom { .. }
+                        | QueueAction::Chapter(..)
                         | QueueAction::RadioFrom { .. }
                         | QueueAction::Replay(_)
                         | QueueAction::SkipTo(_)

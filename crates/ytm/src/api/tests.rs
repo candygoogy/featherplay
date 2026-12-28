@@ -1131,3 +1131,29 @@ async fn a_consent_page_is_not_an_expired_session() {
         serve_once("HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n<html>Consent</html>".into());
     assert!(matches!(api.renew(&page).await, Err(ApiError::Parse(_))));
 }
+
+#[tokio::test]
+async fn a_show_stops_at_a_repeat_or_bad_page_without_requesting_another() {
+    use serde_json::json;
+    let mut page: serde_json::Value =
+        serde_json::from_str(include_str!("../../tests/fixtures/podcast_show.json")).unwrap();
+    let shelf=page.pointer_mut("/contents/twoColumnBrowseResultsRenderer/secondaryContents/sectionListRenderer/contents/0/musicShelfRenderer").unwrap();
+    let repeat = json!([{"nextContinuationData":{"continuation":"next"}}]);
+    shelf["continuations"] = repeat.clone();
+    let first = page.to_string();
+    for answer in [
+        Ok(json!({"continuationContents":{"musicShelfContinuation":{"contents":[], "continuations":repeat}}}).to_string()),
+        Ok(json!({"onResponseReceivedActions":[{"appendContinuationItemsAction":{"continuationItems":[]}}]}).to_string()),
+        Err(ApiError::Network("offline".into())),
+    ]{
+        let (p,rest)=convert::playlist_first(&first,&PlaylistId("MPSPPLtest".into())).unwrap();
+        let mut once=Some(answer);
+        let mut parts=0;
+        let result=follow_playlist(p,rest,|token|{
+            assert_eq!(token,"next");
+            std::future::ready(once.take().expect("asked twice"))
+        },&mut |_|{parts+=1;ControlFlow::Continue(())}).await;
+        assert!(result.is_err());
+        assert_eq!(parts,1);
+    }
+}

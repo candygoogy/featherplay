@@ -52,7 +52,7 @@ If the app cannot confirm delivery, check the thread before sending again.
   An unrelated playlist edit leaves the highlighted suggestion in place in both Music and **All videos**.
   Search results open on **All**, with a top result when YouTube Music provides one.
   Click the picture or name to open the top result. With the picture focused, press `Enter`.
-  Filter by songs, videos, albums, artists or playlists. Videos play as audio.
+  Filter by songs, videos, albums, artists, playlists, podcasts or episodes. Videos play as audio.
   Switching back to a filter shows its last complete results for that search, even if
   nothing matched.
   You can also paste a YouTube or YouTube Music link.
@@ -107,6 +107,12 @@ If the app cannot confirm delivery, check the thread before sending again.
 - In **Library > Podcasts**, open a saved show or look for **New episodes** and
   **Episodes for later** when available. Start an unfinished episode again to pick up
   where you left off on this PC.
+- Search for **Podcasts** or **Episodes** even when signed out. On a show, use
+  **Newest first** or **Oldest first** when offered. **Find** searches titles and dates
+  already on the page. **Load more** keeps your search and adds another page.
+- Choose **Episode details** on a row or in its menu to read notes and open links.
+  Select a chapter or timestamp to jump there. If another item is playing, the
+  episode starts at the time you chose.
 - **Liked songs** also has the videos you liked that aren't songs, when there are any: choose
   **Videos** above the list. **Play**, **Shuffle**, Find and sorting go by the list you see, so
   playing your songs never plays a video.

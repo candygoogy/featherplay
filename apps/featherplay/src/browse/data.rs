@@ -38,6 +38,9 @@ pub(super) struct Content {
     pub groups: Vec<Group>,
     pub releases: Option<Box<ReleaseGrid>>,
     pub podcast: bool,
+    pub notes: Option<Box<featherplay_ytm::convert::Notes>>,
+    pub show_rest: Option<Box<featherplay_ytm::PlaylistRest>>,
+    pub show_retry: Option<super::podcasts::Read>,
     pub partial: bool,
     pub consent_required: bool,
     /// The Library's All: a group for each kind.
@@ -134,6 +137,16 @@ pub(super) enum Rows {
     Cards(Vec<HomeItem>),
 }
 
+pub(super) fn episode_matches(track: &Track, words: &[Vec<char>]) -> bool {
+    let title = track.display_title();
+    let date = track
+        .episode
+        .as_ref()
+        .and_then(|e| e.date.as_deref())
+        .unwrap_or_default();
+    words.iter().all(|w| holds(&title, w) || holds(date, w))
+}
+
 pub(super) fn compact_tracks(tracks: &mut Vec<Track>) {
     for track in tracks.iter_mut() {
         track.artists.shrink_to_fit();
@@ -172,8 +185,22 @@ impl Rows {
         }
     }
 
+    /// On a show the maker is shared by the whole page. Its rows display
+    /// the episode's title and date. The two account feeds still show artists.
+    pub fn show(&self) -> bool {
+        matches!(self, Self::Playlist(p) if bare_playlist_id(&p.summary.id.0).starts_with("MPSP"))
+    }
+
     pub fn visible(&self, query: &str, sort: PlaylistSort, dir: SortDirection) -> Vec<usize> {
         match self {
+            Self::Playlist(p) if self.show() => {
+                let mut shown = playlist_tools::visible_order(&p.tracks, &p.added, "", sort, dir);
+                let words = playlist_tools::words(query);
+                if !words.is_empty() {
+                    shown.retain(|&i| episode_matches(&p.tracks[i], &words));
+                }
+                shown
+            }
             Self::Playlist(p) => {
                 playlist_tools::visible_order(&p.tracks, &p.added, query, sort, dir)
             }
@@ -660,6 +687,8 @@ pub(super) async fn load(source: &Source, request: Request) -> Result<Content, A
                         ("Artists", cards(r.artists, HomeItem::Artist)),
                         ("Videos", tracks(r.videos)),
                         ("Playlists", cards(r.playlists, HomeItem::Playlist)),
+                        ("Podcasts", cards(r.podcasts, HomeItem::Playlist)),
+                        ("Episodes", tracks(r.episodes)),
                     ]
                     .into_iter()
                     .filter(|(_, rows)| rows.len() > 0)
@@ -682,7 +711,18 @@ pub(super) async fn load(source: &Source, request: Request) -> Result<Content, A
                 SearchFilter::Albums => cards(r.albums, HomeItem::Album),
                 SearchFilter::Artists => cards(r.artists, HomeItem::Artist),
                 SearchFilter::Playlists => cards(r.playlists, HomeItem::Playlist),
+                SearchFilter::Podcasts => cards(r.podcasts, HomeItem::Playlist),
+                SearchFilter::Episodes => tracks(r.episodes),
             })
+        }
+        Request::List(Detail::Episode(id)) => {
+            let (track, notes) = source.episode(&id).await?;
+            Content {
+                title: track.title.clone(),
+                cover: track.thumbnail.clone(),
+                notes: Some(Box::new(notes)),
+                ..Content::single(tracks(vec![track]))
+            }
         }
         Request::List(Detail::Artist(id)) => Content::artist(source.artist(&id).await?),
         Request::List(Detail::Album(id)) => {

@@ -37,6 +37,77 @@ async fn live_podcast_library() {
     println!("Podcast library: {} entries", shows.rows.len());
 }
 
+/// One public test show. Each invocation checks current membership and the
+/// header toggle. Only a separate, explicit step may write.
+#[tokio::test]
+#[ignore = "live: needs an identity, test show and step"]
+async fn live_podcast_step() {
+    let Ok(show) = std::env::var("FEATHERPLAY_PODCAST_SHOW") else {
+        return;
+    };
+    let step = std::env::var("FEATHERPLAY_PODCAST_STEP").unwrap_or_else(|_| "check".into());
+    assert!(matches!(step.as_str(), "check" | "save" | "remove"));
+    assert!(
+        show.starts_with("MPSPPL")
+            && (17..=68).contains(&show.len())
+            && show
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
+    );
+    let id = featherplay_core::model::PlaylistId(show);
+    let identity = featherplay_ytm::Identity::from_key(
+        &std::env::var("FEATHERPLAY_IDENTITY").expect("identity key required"),
+    )
+    .expect("identity key");
+    let yt = connect().await;
+    // Keep service details out of diagnostics, even if a step fails.
+    assert!(
+        yt.accounts()
+            .await
+            .map_err(|_| ())
+            .expect("account list")
+            .iter()
+            .any(|a| a.identity == identity),
+        "identity is not listed"
+    );
+    let yt = yt.as_identity(&identity).map_err(|_| ()).expect("client");
+    let (page, rest) = yt
+        .playlist_first(&id)
+        .await
+        .map_err(|_| ())
+        .expect("show header");
+    let shows = yt
+        .library_podcasts()
+        .await
+        .map_err(|_| ())
+        .expect("podcast library");
+    let present = shows.rows.iter().any(|p| p.id == id);
+    let same = page.summary.id == id;
+    println!(
+        "matching show {same}, save toggle {:?}, order {}, next {}, library complete {}, present {present}",
+        page.saved,
+        page.show_order.is_some(),
+        rest.is_some(),
+        shows.complete
+    );
+    if step == "check" {
+        return;
+    }
+    let remove = step == "remove";
+    assert!(
+        same && shows.complete && present == remove && page.saved == Some(remove),
+        "check the header and library before changing this show"
+    );
+    if remove {
+        yt.remove_playlist_from_library(&id).await
+    } else {
+        yt.save_playlist_to_library(&id).await
+    }
+    .map_err(|_| ())
+    .expect("show change was not confirmed");
+    println!("request accepted, check again");
+}
+
 /// Where the `live_record_*` tests write: `FEATHERPLAY_RECORD_DIR`. Unset, `test` is
 /// skipped, saying so, before any request.
 fn record_dir(test: &str) -> Option<std::path::PathBuf> {

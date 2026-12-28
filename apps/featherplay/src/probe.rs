@@ -336,6 +336,26 @@ pub(super) fn start(page: &str, dark: bool) -> Result<State, String> {
                 .next()
                 .ok_or("Missing artist")?,
         )),
+        "podcast" => browse::open_place(
+            &mut s,
+            featherplay_controller::place::Place::Playlist(featherplay_core::model::PlaylistId(
+                "MPSPPLSoundings".into(),
+            )),
+        ),
+        "episode" => browse::open_episode(
+            &mut s,
+            featherplay_core::model::TrackId("soundings00".into()),
+        ),
+        "search-podcasts" => browse::search_filtered(
+            &mut s,
+            "soundings".into(),
+            featherplay_ytm::SearchFilter::Podcasts,
+        ),
+        "search-episodes" => browse::search_filtered(
+            &mut s,
+            "soundings".into(),
+            featherplay_ytm::SearchFilter::Episodes,
+        ),
         "search" => {
             browse::search(&mut s, "music".into());
         }

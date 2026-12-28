@@ -9475,3 +9475,65 @@ msgstr ""
 #: src/queue/comments/compose.rs:465
 msgid "Create one"
 msgstr ""
+
+#: src/browse/rows.rs:955 src/menus/song.rs:152
+msgid "Episode details"
+msgstr ""
+
+#: src/browse/view.rs:805 src/browse/view/collection.rs:535
+msgid "Find in loaded episodes"
+msgstr ""
+
+#: src/browse/view.rs:992
+msgid "No podcasts found"
+msgstr ""
+
+#: src/browse/view.rs:993
+msgid "No episodes found"
+msgstr ""
+
+#: src/browse/view/collection.rs:490
+msgid "{n} episode loaded"
+msgid_plural "{n} episodes loaded"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/browse/view/episode.rs:86
+msgid "Chapters"
+msgstr ""
+
+#: src/browse/view/episode.rs:88
+msgid "Timestamps"
+msgstr ""
+
+#: src/browse/view/episode.rs:126
+msgid "Episode notes"
+msgstr ""
+
+#: src/browse/view/episode.rs:128
+msgid "No notes for this episode"
+msgstr ""
+
+#: src/browse/view/episode.rs:182
+msgid "Couldn’t change the episode order."
+msgstr ""
+
+#: src/browse/view/episode.rs:183
+msgid "Couldn’t load more episodes."
+msgstr ""
+
+#: src/browse/view/library.rs:1333
+msgid "Find podcasts"
+msgstr ""
+
+#: src/browse/view/sort.rs:45
+msgid "Oldest first"
+msgstr ""
+
+#: src/menus/song.rs:161
+msgid "Go to show"
+msgstr ""
+
+#: src/quick/view.rs:577
+msgid "Play podcast"
+msgstr ""

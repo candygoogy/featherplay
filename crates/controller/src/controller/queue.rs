@@ -19,6 +19,8 @@ use crate::place::Place;
 
 #[derive(Debug)]
 pub enum QueueAction {
+    /// A single selection and seek. Check the playing id on the controller thread.
+    Chapter(Box<Track>, Duration),
     RadioFrom {
         page: RadioPage,
         start: usize,
@@ -544,6 +546,26 @@ impl Controller {
                     self.input(Input::Insert { tracks, row });
                 }
             }
+            QueueAction::Chapter(track, at) => {
+                if self
+                    .player
+                    .queue()
+                    .current()
+                    .is_none_or(|t| t.id != track.id)
+                {
+                    let id = track.id.clone();
+                    self.playing_from = PlayingFrom::named(track.title.clone());
+                    self.input(Input::PlayTracks {
+                        tracks: vec![*track],
+                        start: 0,
+                        radio: false,
+                    });
+                    if self.player.queue().current().is_none_or(|t| t.id != id) {
+                        return;
+                    }
+                }
+                self.input(Input::SeekTo(at));
+            }
             QueueAction::Replay(track) => self.input(Input::Replay(track)),
             QueueAction::SkipTo(id) => {
                 if let Some(row) = self.player.queue().rows(&[id]).pop() {
@@ -680,6 +702,7 @@ mod tests {
             thumbnail: None,
             like: LikeStatus::Indifferent,
             like_known: false,
+            episode: None,
             counterpart: None,
             explicit: false,
             library: None,

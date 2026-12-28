@@ -251,6 +251,7 @@ mod tests {
             thumbnail: None,
             like: LikeStatus::Like,
             like_known: false,
+            episode: None,
             counterpart: None,
             explicit: false,
             library: None,

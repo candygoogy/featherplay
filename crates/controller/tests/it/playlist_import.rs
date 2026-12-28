@@ -420,6 +420,7 @@ fn answer((title, artists, album, seconds): &Row, video: bool) -> Answer {
         thumbnail: None,
         like: LikeStatus::Indifferent,
         like_known: false,
+        episode: None,
         counterpart: None,
         library: None,
         explicit: false,

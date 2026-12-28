@@ -145,7 +145,7 @@ fn base64(bytes: &[u8]) -> String {
 }
 
 /// A reload token for `id` and `params`, with `noise` (a number field) before each.
-fn token(id: &str, params: &str, noise: Option<u64>) -> String {
+pub(super) fn token(id: &str, params: &str, noise: Option<u64>) -> String {
     let mut inner = Vec::new();
     if let Some(n) = noise {
         varint(1 << 3, &mut inner);

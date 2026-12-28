@@ -123,6 +123,12 @@ Under `apps/featherplay/src/`, start with these modules.
   completed answers for up to six recent searches, for five minutes. Each visit has
   its own answers for All and the filters. All supplies the top result. A new search
   for the same words gets its own answer.
+  A show keeps its next shelf with the visit. `browse/podcasts.rs` requests one
+  page on Load more or starts a new order from a matching service menu. The
+  queue keeps the order at Play. Only the small `Track.episode` reference goes
+  into a session. Opening details reads the notes in `ytm/src/convert/episode.rs`.
+  A chapter selection reaches the controller as one action so a new episode
+  can resolve at that time without seeking the previous track.
   `browse/view/library.rs` is the Library's page, one
   shelf for all kinds: it builds only the cards in sight, and takes its room from
   `Shelf::room`, which the shell sets. A kind that was read is there at once on the way back

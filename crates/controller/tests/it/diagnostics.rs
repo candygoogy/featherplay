@@ -153,6 +153,7 @@ async fn a_played_song_is_in_the_log_by_its_id_alone() {
             thumbnail: None,
             like: LikeStatus::Indifferent,
             like_known: false,
+            episode: None,
             counterpart: None,
             explicit: false,
             library: None,

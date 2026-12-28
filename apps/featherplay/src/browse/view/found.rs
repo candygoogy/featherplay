@@ -12,13 +12,19 @@ use crate::ui::{
 use featherplay_ytm::HomeItem;
 use rune::{El, el, row};
 
-const FILTERS: [(SearchFilter, &str, &str); 6] = [
+const FILTERS: [(SearchFilter, &str, &str); 8] = [
     (SearchFilter::All, "All", "search-all"),
     (SearchFilter::Songs, "Songs", "search-songs"),
     (SearchFilter::Albums, "Albums", "search-albums"),
     (SearchFilter::Artists, "Artists", "search-artists"),
     (SearchFilter::Videos, "Videos", "search-videos"),
     (SearchFilter::Playlists, "Playlists", "search-playlists"),
+    (SearchFilter::Podcasts, "Podcasts", "search-podcasts"),
+    (
+        SearchFilter::Episodes,
+        /* tr */ "Episodes",
+        "search-episodes",
+    ),
 ];
 fn slot(filter: SearchFilter) -> Option<usize> {
     FILTERS.iter().position(|f| f.0 == filter)

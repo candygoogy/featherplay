@@ -574,6 +574,7 @@ fn plays(item: &HomeItem) -> &'static str {
         },
         HomeItem::Album(_) => tr!("Play album"),
         HomeItem::Artist(_) => tr!("Play artist"),
+        HomeItem::Playlist(p) if p.id.0.starts_with("MPSP") => tr!("Play podcast"),
         HomeItem::Playlist(_) => tr!("Play playlist"),
     }
 }

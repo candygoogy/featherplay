@@ -2023,6 +2023,118 @@ fn a_podcast_show_reads_as_a_playlist() {
 }
 
 #[test]
+fn a_show_continues_on_its_own_shelf() {
+    let rows = |range: std::ops::Range<u32>| {
+        range
+            .map(|n| {
+                json!({
+                    "musicMultiRowListItemRenderer": {
+                        "title": {"runs":[{"text": format!("Episode {n}")}]},
+                        "onTap": {"watchEndpoint":{"videoId":format!("episode{n}")}}
+                    }
+                })
+            })
+            .collect::<Vec<_>>()
+    };
+    let mut page = fixture_json("podcast_show");
+    let shelf = page
+        .pointer_mut(SHELF_ROWS.strip_suffix("/contents").unwrap())
+        .unwrap();
+    shelf["contents"] = json!(rows(0..20));
+    shelf["continuations"] = json!([{"nextContinuationData":{"continuation":"older"}}]);
+    let id = PlaylistId("MPSPPLLIpuogIsAZQ".into());
+    let (first, rest) = convert::playlist_first(&page.to_string(), &id).unwrap();
+    assert_eq!(first.tracks.len(), 20);
+    let rest = rest.expect("20 episodes and the next shelf");
+    assert_eq!(rest.token(), "older");
+    let page = json!({"continuationContents":{"musicShelfContinuation":{
+        "contents":rows(19..120)
+    }}});
+    let (more, end) = rest.read(&page.to_string()).unwrap();
+    assert_eq!(more.tracks.len(), 100);
+    assert_eq!(more.tracks[0].id.0, "episode20");
+    assert_eq!(
+        more.tracks[0]
+            .episode
+            .as_ref()
+            .unwrap()
+            .show
+            .as_ref()
+            .unwrap()
+            .id,
+        id
+    );
+    assert_eq!(more.tracks[99].artists, first.tracks[0].artists);
+    assert!(end.is_none());
+}
+
+#[test]
+fn show_order_requires_both_reloads_on_the_same_show() {
+    let mut page = fixture_json("podcast_show");
+    let id = PlaylistId("MPSPPLtest".into());
+    let item = |title: &str, show: &str, params: &str| {
+        json!({"menuNavigationItemRenderer":{
+            "text":{"simpleText":title},
+            "navigationEndpoint":{"browseSectionListReloadEndpoint":{"continuation":{"reloadContinuationData":{
+                "continuation":crate::discography::token(show,params,None)
+            }}}}
+        }})
+    };
+    for (target, params, available) in [
+        ("MPSPPLother", "earlier", false),
+        ("MPSPPLtest", "latest", false),
+        ("MPSPPLtest", "earlier", true),
+    ] {
+        let list = page
+            .pointer_mut(
+                "/contents/twoColumnBrowseResultsRenderer/secondaryContents/sectionListRenderer",
+            )
+            .unwrap();
+        list["header"] = json!({"chipCloudRenderer":{"chips":[{"chipCloudChipRenderer":{
+            "text":{"simpleText":"Oldest"},
+            "navigationEndpoint":{"openPopupAction":{"popup":{"menuPopupRenderer":{"items":[
+                item("Latest",&id.0,"latest"),item("Oldest",target,params)
+            ]}}}}
+        }}]}});
+        let order = convert::playlist_first(&page.to_string(), &id)
+            .unwrap()
+            .0
+            .show_order;
+        assert_eq!(order.is_some(), available);
+        if let Some(o) = order {
+            assert!(o.oldest_first);
+            assert_eq!(o.oldest, "earlier");
+            assert_eq!(o.newest, "latest");
+        }
+    }
+}
+
+#[test]
+fn show_saves_need_both_writes_for_this_list() {
+    let mut page = fixture_json("podcast_show");
+    let id = PlaylistId("MPSPPLtest".into());
+    let saved = |page: &Value| {
+        convert::playlist_first(&page.to_string(), &id)
+            .unwrap()
+            .0
+            .saved
+    };
+    assert_eq!(saved(&page), None);
+    let buttons = "/contents/twoColumnBrowseResultsRenderer/tabs/0/tabRenderer/content/sectionListRenderer/contents/0/musicResponsiveHeaderRenderer/buttons";
+    for on in [true, false] {
+        *page.pointer_mut(buttons).unwrap() = json!([{"toggleButtonRenderer":{
+            "isToggled":on,
+            "defaultServiceEndpoint":{"likeEndpoint":{"status":"LIKE","target":{"playlistId":"PLtest"}}},
+            "toggledServiceEndpoint":{"likeEndpoint":{"status":"INDIFFERENT","target":{"playlistId":"PLtest"}}}
+        }}]);
+        assert_eq!(saved(&page), Some(on));
+        page.pointer_mut(buttons).unwrap()[0]["toggleButtonRenderer"]["defaultServiceEndpoint"]["likeEndpoint"]
+            ["target"]["playlistId"] = json!("other");
+        assert_eq!(saved(&page), None);
+    }
+}
+
+#[test]
 fn new_episodes_can_be_a_shelf_without_a_playlist_header() {
     let mut page = fixture_json("podcast_show");
     page["contents"]["twoColumnBrowseResultsRenderer"]["tabs"] = Value::Null;
@@ -2523,4 +2635,51 @@ fn an_unrecognized_song_shelf_is_cut_but_an_empty_one_is_complete() {
     assert!(unknown.cut());
     let (empty, _) = convert::playlist_first(&fixture("playlist_recap"), &id).unwrap();
     assert!(empty.tracks.is_empty() && !empty.cut());
+}
+
+#[test]
+fn podcast_search_keeps_the_episode_in_one_group_and_the_date_out_of_the_credit() {
+    let link = |id: &str| json!({"browseEndpoint":{"browseId":id}});
+    let col =
+        |runs: Value| json!({"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":runs}}});
+    let show = json!({"musicResponsiveListItemRenderer":{
+        "navigationEndpoint":link("MPSPPLshow0000000"),
+        "flexColumns":[col(json!([{"text":"Soundings"}]))]
+    }});
+    let episode = json!({"musicResponsiveListItemRenderer":{
+        "playlistItemData":{"videoId":"track"},
+        "flexColumns":[col(json!([{"text":"The lightship","navigationEndpoint":link("MPEDtrack")}])),
+        col(json!([{"text":"Jan 5"},{"text":" • "},{"text":"Soundings","navigationEndpoint":link("MPSPPLshow0000000")}]))]
+    }});
+    for rows in [
+        vec![show.clone()],
+        vec![episode.clone()],
+        vec![show.clone(), episode.clone(), episode.clone()],
+    ] {
+        let page = json!({"contents":{"tabbedSearchResultsRenderer":{"tabs":[{"tabRenderer":{"content":{"sectionListRenderer":{"contents":[{"musicShelfRenderer":{"contents":rows}}]}}}}]}}});
+        let found = convert::search_all(&page.to_string()).unwrap();
+        assert!(found.songs.is_empty());
+        assert_eq!(found.podcasts.len(), usize::from(rows.contains(&show)));
+        assert_eq!(found.episodes.len(), usize::from(rows.contains(&episode)));
+        if let Some(t) = found.episodes.first() {
+            assert_eq!(t.artists[0].name, "Soundings");
+            assert!(t.artists[0].id.is_none());
+            let ep = t.episode.as_ref().unwrap();
+            assert_eq!(ep.date.as_deref(), Some("Jan 5"));
+            assert_eq!(ep.show.as_ref().unwrap().id.0, "MPSPPLshow0000000");
+        }
+    }
+    let suggested =
+        json!({"contents":[{"searchSuggestionsSectionRenderer":{"contents":[show,episode]}}]});
+    let results = convert::search_suggestions(&suggested.to_string())
+        .unwrap()
+        .results;
+    assert_eq!(results.len(), 2);
+    assert!(matches!(
+        results[0].item,
+        featherplay_ytm::HomeItem::Playlist(_)
+    ));
+    assert!(
+        matches!(&results[1].item,featherplay_ytm::HomeItem::Track(t) if t.video_type==VideoType::Episode)
+    );
 }

@@ -39,6 +39,10 @@ one you use in featherplay.
   than a few seconds goes in your account's History, as it does from the web player, with
   **Add what I play to my history** on (Settings > Account, on by default). Off or signed
   out, featherplay reports no plays.
+- Opening **Episode details** asks YouTube Music for the episode and its notes.
+  Choosing an external link in the notes opens that address in your browser.
+  The queue can keep the show's name and ID and the episode date. Notes stay
+  in memory while you browse.
 - **Stats** looks up artist photos on YouTube Music. When a visible artist has no
   channel ID, for example after a ListenBrainz import, featherplay sends the artist's
   name to YouTube Music search to find the photo, as it did in 0.11.1.

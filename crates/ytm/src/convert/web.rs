@@ -131,6 +131,7 @@ fn upload(video: &Value) -> Option<Track> {
         thumbnail: best_raw(video.pointer("/thumbnail/thumbnails")),
         like: LikeStatus::Indifferent,
         like_known: false,
+        episode: None,
         counterpart: None,
         explicit: false,
         library: None,

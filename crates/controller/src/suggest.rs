@@ -487,6 +487,7 @@ mod tests {
             thumbnail: Some("https://example.test/song".into()),
             like: featherplay_core::model::LikeStatus::Indifferent,
             like_known: false,
+            episode: None,
             counterpart: None,
             explicit: false,
             library: None,

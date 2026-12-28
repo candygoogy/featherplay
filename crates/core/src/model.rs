@@ -72,7 +72,22 @@ pub struct AlbumRef {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ShowRef {
+    pub id: PlaylistId,
+    pub title: String,
+}
+
+/// Small enough to travel with a queue entry. Notes stay on the open page.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EpisodeRef {
+    pub show: Option<Arc<ShowRef>>,
+    pub date: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Track {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub episode: Option<Arc<EpisodeRef>>,
     pub id: TrackId,
     pub title: String,
     pub artists: Vec<ArtistRef>,

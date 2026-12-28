@@ -376,6 +376,7 @@ pub(super) fn header(s: &State, layout: Layout) -> El {
     }
     let saved = match &data.toggle {
         Some(Toggle::Album(_, saved)) => Some(*saved),
+        _ if data.podcast && s.signed_in => data.as_playlist().and_then(|p| p.saved),
         _ => playlist(s)
             .filter(|p| !p.summary.owned)
             .and_then(|p| p.saved.or_else(|| (!s.signed_in).then_some(false))),
@@ -485,7 +486,9 @@ pub(super) fn tools(s: &State, width: f32, choice: Option<&super::liked::Choice>
     let b = &s.browse;
     let data = &b.content;
     let n = data.groups.first().map_or(0, |g| g.rows.len());
-    let count = if data.podcast {
+    let count = if data.show_rest.is_some() {
+        trn!("{n} episode loaded" | "{n} episodes loaded" % n)
+    } else if data.podcast {
         trn!("{n} episode" | "{n} episodes" % n)
     } else {
         trn!("{n} song" | "{n} songs" % n)
@@ -516,19 +519,29 @@ pub(super) fn tools(s: &State, width: f32, choice: Option<&super::liked::Choice>
     }
     if choice.is_none() && !data.length.is_zero() && width > 340. {
         let time = duration(data.length);
-        bar = bar.child(
-            crate::ui::figures::in_line(muted(&s.theme, &time), &time)
-                .min_w(0.)
-                .shrink()
-                .help_when_truncated(&time),
-        );
+        // Preserve the full loaded count when both labels would be cut.
+        let fits = !data.podcast || {
+            let count_width = slots::wide(&count, crate::ui::font(14., 650.), 2.);
+            let time_width = crate::ui::figures::wide(&time, Type::SecondLine);
+            count_width + time_width + 36. + super::sort::wide(s, width) + 4. * 8. <= width
+        };
+        if fits {
+            bar = bar.child(
+                crate::ui::figures::in_line(muted(&s.theme, &time), &time)
+                    .min_w(0.)
+                    .shrink()
+                    .help_when_truncated(&time),
+            );
+        }
     }
     bar = bar.child(el().grow(1.));
     if data.plays.any() && width > 360. {
         bar = bar.child(muted(&s.theme, &s.tr("Plays")).mr(130.));
     }
     if playlist {
-        let name = s.tr(if data.podcast {
+        let name = s.tr(if data.show_rest.is_some() {
+            "Find in loaded episodes"
+        } else if data.podcast {
             "Find an episode"
         } else {
             "Find in playlist"
@@ -615,7 +628,9 @@ fn save(s: &State, saved: bool) -> El {
             if s.browse.generation != generation {
                 return;
             }
-            if playlist(s).is_some()
+            if s.browse.content.podcast {
+                crate::browse::podcasts::save(s, saved);
+            } else if playlist(s).is_some()
                 && let Some(source) = s.browse.source.clone()
             {
                 crate::playlists::toggle_library(s, source);

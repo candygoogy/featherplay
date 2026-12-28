@@ -55,16 +55,20 @@ pub(super) struct Sought {
     pub words: Vec<Vec<char>>,
     /// A playlist's also reads the albums, and titles as they were written.
     whole: bool,
+    pub show: bool,
 }
 
 impl Sought {
     pub fn of(s: &State) -> Self {
         let b = &s.browse;
         let query = b.order.find.text.trim();
-        let rows = b.content.groups.first().filter(|_| !query.is_empty());
+        let rows = b.content.groups.first();
         rows.map_or_else(Self::default, |group| Self {
             words: group.rows.words(query),
-            whole: matches!(group.rows, Rows::Playlist(_)),
+            whole: !query.is_empty()
+                && matches!(group.rows, Rows::Playlist(_))
+                && !group.rows.show(),
+            show: group.rows.show(),
         })
     }
 
@@ -80,6 +84,19 @@ impl Sought {
 
     /// `column` is whether the row has the album at another place.
     pub fn song(&self, track: &Track, column: bool) -> Told {
+        if self.show {
+            let date = track
+                .episode
+                .as_ref()
+                .and_then(|e| e.date.as_deref())
+                .unwrap_or_default();
+            let by = Line::of(date, &self.words);
+            return Told {
+                title: Line::of(&plain(&track.display_title()), &self.words),
+                kept: !by.found.is_empty(),
+                by,
+            };
+        }
         let by = data::artists(&track.artists);
         let by = plain(&by);
         let album = track.album.as_ref().map_or("", |a| &a.title);

@@ -346,6 +346,7 @@ pub(super) fn watch_track(
         thumbnail,
         like: LikeStatus::Indifferent,
         like_known: false,
+        episode: None,
         counterpart: None,
         explicit: false,
         library: None,

@@ -18,7 +18,7 @@ use super::explicit::{
     same_song_edition, song_bucket,
 };
 use super::home::{card_author, watch_track};
-use super::playlists::{flex_column, playlist_row, runs_of};
+use super::playlists::{episode_byline, flex_column, playlist_row, runs_of};
 use super::radio::{browse_target, byline};
 use super::{
     Extra, PLAY_WATCH_ENDPOINT, ROW_THUMBNAILS, Skipped, album_ref, album_summary,
@@ -55,6 +55,7 @@ pub fn search_songs(raw: &str) -> Result<Vec<Track>, ApiError> {
                 thumbnail: best(&s.thumbnails),
                 like: LikeStatus::Indifferent,
                 like_known: false,
+                episode: None,
                 counterpart: None,
                 explicit,
                 library: extra.rows.get(&id).and_then(|r| r.library.clone()),
@@ -231,7 +232,7 @@ pub fn search_playlists(raw: &str) -> Result<Vec<PlaylistSummary>, ApiError> {
 /// The suggestions while a query is typed (`music/get_search_suggestions`): a section of
 /// completions (predictions, and signed in, past searches), then one of direct results.
 /// Read from raw JSON: ytmapi-rs 0.3.3 parses the completions only. A row that opens
-/// nothing featherplay shows (a podcast, an episode) is left out; a reply without sections
+/// nothing featherplay shows is left out; a reply without sections
 /// (a query too short to suggest for) has none.
 pub fn search_suggestions(raw: &str) -> Result<SearchSuggestions, ApiError> {
     let v = json(raw)?;
@@ -322,7 +323,9 @@ fn suggested_result(r: &Value) -> Option<SuggestedResult> {
         runs
     };
     let thumbnail = best_raw(r.pointer(ROW_THUMBNAILS));
-    let item = if let Some(w) = r
+    let item = if let Some(track) = episode_result(r) {
+        HomeItem::Track(track)
+    } else if let Some(w) = r
         .pointer("/navigationEndpoint/watchEndpoint")
         .or_else(|| r.pointer(PLAY_WATCH_ENDPOINT))
     {
@@ -338,6 +341,64 @@ fn suggested_result(r: &Value) -> Option<SuggestedResult> {
     Some(SuggestedResult { item, subtitle })
 }
 
+fn episode_result(row: &Value) -> Option<Track> {
+    let run = runs_of(flex_column(row, 0)).first()?;
+    let page = browse_target(run)
+        .or_else(|| browse_target(row))
+        .and_then(|(id, _)| id.strip_prefix("MPED"));
+    let watch = row
+        .pointer(PLAY_WATCH_ENDPOINT)
+        .or_else(|| row.pointer("/navigationEndpoint/watchEndpoint"));
+    let id = watch
+        .and_then(|w| w.get("videoId"))
+        .or_else(|| row.pointer("/playlistItemData/videoId"))?
+        .as_str()?;
+    let kind = watch
+        .and_then(|w| {
+            w.pointer("/watchEndpointMusicSupportedConfigs/watchEndpointMusicConfig/musicVideoType")
+        })
+        .and_then(Value::as_str);
+    if id.is_empty()
+        || page.is_some_and(|p| p != id)
+        || (page.is_none() && kind != Some("MUSIC_VIDEO_TYPE_PODCAST_EPISODE"))
+    {
+        return None;
+    }
+    if super::playlists::greyed_out(row) {
+        return None;
+    }
+    let runs = runs_of(flex_column(row, 1));
+    let mut artists = byline(runs).0;
+    let episode = episode_byline(runs, &mut artists);
+    Some(Track {
+        id: TrackId(id.into()),
+        title: non_empty(text(flex_column(row, 0))?)?,
+        artists,
+        album: None,
+        duration: super::playlists::row_duration(row, VideoType::Episode).or_else(|| {
+            runs.last()
+                .and_then(|r| super::playlists::episode_length(run_text(r)))
+        }),
+        video_type: VideoType::Episode,
+        thumbnail: best_raw(row.pointer(ROW_THUMBNAILS)),
+        like: LikeStatus::Indifferent,
+        like_known: false,
+        episode: Some(episode),
+        counterpart: None,
+        explicit: has_explicit_badge(row, "badges"),
+        library: None,
+    })
+}
+
+fn public_show(id: &str) -> bool {
+    id.strip_prefix("MPSPPL").is_some_and(|tail| {
+        (11..=62).contains(&tail.len())
+            && tail
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+    })
+}
+
 fn browse_result(
     id: &str,
     page: &str,
@@ -345,6 +406,9 @@ fn browse_result(
     byline_runs: &[Value],
     thumbnail: Option<String>,
 ) -> Option<HomeItem> {
+    if id.starts_with("MPSP") && !public_show(id) {
+        return None;
+    }
     Some(match page {
         "MUSIC_PAGE_TYPE_ALBUM" | "MUSIC_PAGE_TYPE_AUDIOBOOK" => HomeItem::Album(AlbumSummary {
             id: AlbumId(id.to_string()),
@@ -359,6 +423,20 @@ fn browse_result(
             id: ArtistId(id.to_string()),
             name: title,
             thumbnail,
+        }),
+        _ if id.starts_with("MPSP") => HomeItem::Playlist(PlaylistSummary {
+            id: PlaylistId(id.into()),
+            title,
+            author: byline_runs
+                .iter()
+                .find(|r| browse_target(r).is_some_and(|(id, _)| id.starts_with("UC")))
+                .map(|r| run_text(r).to_owned())
+                .or_else(|| card_author(byline_runs)),
+            count: None,
+            views: None,
+            avatar: None,
+            thumbnail,
+            owned: false,
         }),
         "MUSIC_PAGE_TYPE_PLAYLIST" => HomeItem::Playlist(PlaylistSummary {
             id: PlaylistId(bare_playlist_id(id).to_string()),
@@ -407,6 +485,9 @@ pub fn search_all(raw: &str) -> Result<crate::SearchResults, ApiError> {
     if let Some(HomeItem::Track(t)) = &out.top {
         seen.insert(t.id.clone());
     }
+    out.episodes.retain(|t| seen.insert(t.id.clone()));
+    let mut shows = std::collections::HashSet::new();
+    out.podcasts.retain(|p| shows.insert(p.id.clone()));
     let songs = out
         .songs
         .into_iter()
@@ -453,6 +534,20 @@ fn search_card(card: &Value) -> Option<HomeItem> {
     let by = runs_of(card.get("subtitle"));
     let by = by.get(2..).unwrap_or_default();
     let art = best_raw(card.pointer(ROW_THUMBNAILS));
+    if let Some((id, _)) = browse_target(run)
+        && let Some(video) = id.strip_prefix("MPED")
+    {
+        let w = card
+            .pointer("/onTap/watchEndpoint")
+            .or_else(|| card.pointer(PLAY_WATCH_ENDPOINT))?;
+        let mut t = watch_track(w, title, byline(by).0, None, art)?;
+        if video != t.id.0 {
+            return None;
+        }
+        t.video_type = VideoType::Episode;
+        t.episode = Some(episode_byline(by, &mut t.artists));
+        return Some(HomeItem::Track(t));
+    }
     if let Some((id, page)) = browse_target(run) {
         return (!id.trim().is_empty())
             .then(|| browse_result(id, page, title, by, art))
@@ -463,6 +558,9 @@ fn search_card(card: &Value) -> Option<HomeItem> {
         .or_else(|| card.pointer("/onTap/watchEndpoint"))?;
     let (artists, album) = byline(by);
     let mut track = watch_track(watch, title, artists, album, art)?;
+    if track.video_type == VideoType::Episode {
+        track.episode = Some(episode_byline(by, &mut track.artists));
+    }
     track.explicit = has_explicit_badge(card, "badges");
     Some(HomeItem::Track(track))
 }
@@ -472,7 +570,10 @@ fn add_result(out: &mut crate::SearchResults, row: &Value, inside_top: bool) {
         let title = flex_column(r, 0);
         let first = runs_of(title).first();
         let runs = runs_of(flex_column(r, 1));
-        if let Some((id, page)) = browse_target(r).or_else(|| first.and_then(browse_target)) {
+        if let Some(track) = episode_result(r) {
+            Some(HomeItem::Track(track))
+        } else if let Some((id, page)) = browse_target(r).or_else(|| first.and_then(browse_target))
+        {
             let Some(name) = text(title).and_then(non_empty) else {
                 return;
             };
@@ -509,6 +610,8 @@ fn add_result(out: &mut crate::SearchResults, row: &Value, inside_top: bool) {
         {
             out.videos.push(t)
         }
+        Some(HomeItem::Track(t)) if t.video_type == VideoType::Episode => out.episodes.push(t),
+        Some(HomeItem::Playlist(p)) if p.id.0.starts_with("MPSP") => out.podcasts.push(p),
         Some(HomeItem::Track(t)) => out.songs.push(t),
         Some(HomeItem::Album(a)) => out.albums.push(a),
         Some(HomeItem::Playlist(p)) => out.playlists.push(p),

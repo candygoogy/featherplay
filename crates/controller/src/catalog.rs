@@ -279,6 +279,39 @@ impl Source {
         }
     }
 
+    pub async fn show_sorted(
+        &self,
+        id: &PlaylistId,
+        params: &str,
+        oldest: bool,
+    ) -> Result<(Playlist, Option<PlaylistRest>), ApiError> {
+        match self {
+            Source::Unreachable => Err(unreachable()),
+            Source::Live(api) | Source::SignedOut(api) => api.show_sorted(id, params, oldest).await,
+            Source::Fixtures(f) => f.show_sorted(id, oldest),
+        }
+    }
+    pub async fn show_more(
+        &self,
+        rest: PlaylistRest,
+    ) -> Result<(featherplay_ytm::convert::PageRows, Option<PlaylistRest>), ApiError> {
+        match self {
+            Source::Unreachable => Err(unreachable()),
+            Source::Live(api) | Source::SignedOut(api) => api.show_more(rest).await,
+            Source::Fixtures(f) => f.show_more(rest),
+        }
+    }
+    pub async fn episode(
+        &self,
+        id: &TrackId,
+    ) -> Result<(Track, featherplay_ytm::convert::Notes), ApiError> {
+        match self {
+            Source::Unreachable => Err(unreachable()),
+            Source::Live(api) | Source::SignedOut(api) => api.episode(id).await,
+            Source::Fixtures(f) => f.episode(id),
+        }
+    }
+
     pub async fn album(&self, id: &AlbumId) -> Result<Album, ApiError> {
         match self {
             Source::Unreachable => Err(unreachable()),

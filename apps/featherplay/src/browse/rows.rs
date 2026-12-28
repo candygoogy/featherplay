@@ -851,17 +851,33 @@ impl Song {
         );
         let seek =
             matches!(self, Self::Browse(_)) && episode && current(s, track) && !s.following();
-        let show_album = width >= 640.
-            && !seek
-            && !matches!(s.browse.detail, Some(super::Detail::Album(_)) if s.library() == Page::List);
         let sought = match self {
             Self::Browse(_) => Sought::of(s),
             _ => Sought::default(),
         };
+        let show_album = width >= 640.
+            && !sought.show
+            && !seek
+            && !matches!(s.browse.detail, Some(super::Detail::Album(_)) if s.library() == Page::List);
         let told = sought.song(track, show_album && self.added(s).is_none());
         let name = told.title.text;
         let mut by = told.by;
-        let mut label = format!("{name} · {}", by.text);
+        if !sought.show
+            && let Some(info) = &track.episode
+        {
+            let date = info.date.as_deref().unwrap_or_default();
+            if matches!(self, Self::Browse(_)) && s.library() == Page::Search {
+                let show = info.show.as_ref().map(|p| plain(&p.title));
+                by = Line::of(date, &[]).then(" · ", show.as_deref().unwrap_or(&by.text), &[]);
+            } else {
+                by = by.then(" · ", date, &[]);
+            }
+        }
+        let mut label = if by.text.is_empty() {
+            name.clone()
+        } else {
+            format!("{name} · {}", by.text)
+        };
         if let Some(reason) = &skip {
             label.push_str(" · ");
             label.push_str(reason);
@@ -870,7 +886,13 @@ impl Song {
         crate::playing::tell(s, &mut label, playing);
         let (group, mut tile) = self.frame(s, &label);
         let narrow = width < 520.;
-        let right = if narrow { 100. } else { 156. };
+        let right = if episode {
+            116.
+        } else if narrow {
+            100.
+        } else {
+            156.
+        };
         let alpha = if skip.is_some() { 0.45 } else { 1. };
         // Somebody looks for the artist, so why it is passed over comes after that.
         let instead = skip.as_ref().filter(|_| !told.kept);
@@ -948,6 +970,27 @@ impl Song {
                     .center_y()
                     .child(time),
             );
+        }
+        if track.video_type == VideoType::Episode {
+            let key = self.key("details");
+            let label = s.tr("Episode details");
+            let info = list::tool(
+                &s.look,
+                parts::Say::new(&key, &label),
+                parts::Glyph::Info,
+                None,
+                false,
+            )
+            .absolute((right - space::ROW_REACH - 66. - list::ACTION).max(0.), 12.)
+            .on_aimed_press(
+                move |s| pick.at(s),
+                move |s: &mut State, _| {
+                    if let Some(track) = pick.track(s) {
+                        super::open_episode(s, track.id.clone());
+                    }
+                },
+            );
+            tools = tools.child(info);
         }
         if rate {
             let liked = crate::menus::rating(s, track) == LikeStatus::Like;

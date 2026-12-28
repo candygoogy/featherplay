@@ -24,6 +24,7 @@ fn track(title: &str, seconds: u64) -> Track {
         thumbnail: None,
         like: LikeStatus::Indifferent,
         like_known: false,
+        episode: None,
         counterpart: None,
         library: None,
         explicit: false,

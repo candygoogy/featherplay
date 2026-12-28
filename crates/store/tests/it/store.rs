@@ -819,6 +819,7 @@ fn song(id: &str, title: &str) -> Track {
         thumbnail: None,
         like: LikeStatus::Indifferent,
         like_known: false,
+        episode: None,
         counterpart: None,
         explicit: false,
         library: None,
@@ -832,6 +833,7 @@ fn session_roundtrip() {
     assert_eq!(load_session(&p), None);
 
     let first = Track {
+        episode: None,
         id: TrackId("aaa".into()),
         title: "First".into(),
         artists: vec![
@@ -858,6 +860,20 @@ fn session_roundtrip() {
         explicit: true,
     };
     let second = Track {
+        video_type: VideoType::Episode,
+        episode: Some(
+            featherplay_core::model::EpisodeRef {
+                show: Some(
+                    featherplay_core::model::ShowRef {
+                        id: featherplay_core::model::PlaylistId("MPSPPLtest".into()),
+                        title: "The crossing".into(),
+                    }
+                    .into(),
+                ),
+                date: Some("Dec 12".into()),
+            }
+            .into(),
+        ),
         artists: first.artists.clone(),
         ..song("bbb", &"long ".repeat(60))
     };

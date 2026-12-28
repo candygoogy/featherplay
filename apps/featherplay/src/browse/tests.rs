@@ -1225,17 +1225,32 @@ fn find_marks_in_every_list_what_made_a_row_stay() {
         super::open(s, Detail::Playlist(PlaylistId("MPSPPLLIpuogIsAZQ".into())));
     };
     let mut rt = open("playlist", 700., &show);
-    rt.update(|s, _| first(s));
+    let date = "September 26";
+    rt.update(|s, _| {
+        first(s);
+        let Rows::Playlist(list) = &mut s.browse.content.groups[0].rows else {
+            unreachable!()
+        };
+        let episode = list.tracks[0].episode.get_or_insert_default();
+        Arc::make_mut(episode).date = Some(date.into());
+        s.browse.reorder();
+    });
     settle(&mut rt);
     assert!(rt.state.browse.content.podcast);
-    let was = wide(&rt, artist).unwrap();
-    find(&mut rt, "zeph road");
-    if wide(&rt, artist).is_none_or(|now| now < was + 0.1) {
-        lost.push("an episode".to_owned());
+    let was = wide(&rt, date).unwrap();
+    find(&mut rt, "september road");
+    assert_eq!(playlist_order(&rt.state), Some([0].as_slice()));
+    // RowTitle is already semibold. Check its marked range directly.
+    let row = marks::Sought::of(&rt.state).song(rt.state.browse_song(0, 0).unwrap(), false);
+    assert!(matches!(row.title.found.as_slice(), [r] if *r == (7..11)));
+    assert!(matches!(row.by.found.as_slice(), [r] if *r == (0..9)));
+    assert!(wide(&rt, "Quasar Road").is_some());
+    if wide(&rt, date).is_none_or(|now| now < was + 0.1) {
+        lost.push("an episode's date".to_owned());
     }
-    find(&mut rt, "juniper");
-    if wide(&rt, both).is_none() {
-        lost.push("the album of an episode".to_owned());
+    for hidden in ["zeph road", "juniper"] {
+        find(&mut rt, hidden);
+        assert_eq!(playlist_order(&rt.state), Some([].as_slice()), "{hidden}");
     }
 
     // Cards and lines of the Library, which look for the words together.
@@ -1280,8 +1295,7 @@ fn episode_lists_and_other_peoples_playlists_allow_picks_without_edits() {
         wait_for(&mut rt, id, |rt| perf_ready(&rt.state).unwrap());
         rt.frame(0.25);
         assert!(!has_picks(&rt.state), "{id}");
-        let key = format!("{}-0-0", rt.state.browse.generation);
-        let [x, y, _, h] = rt.presented(&key).unwrap().0;
+        let [x, y, _, h] = rt.presented("browse-row-0-0").unwrap().0;
         rt.pointer_down(x + 100., y + h / 2.);
         rt.pointer_up(x + 100., y + h / 2.);
         rt.frame(0.1);
@@ -3747,4 +3761,88 @@ fn scrolling_songs_leave_only_the_pinned_tools_ink_at_the_top() {
     let (b, after) = ink(323.);
     assert!(b > a);
     assert_eq!(before, after);
+}
+
+#[cfg(feature = "probe")]
+#[test]
+fn podcast_order_find_more_details_and_chapter() {
+    use featherplay_controller::controller::Action;
+    use rune::{Key, tooling::HeadlessScopeGuard};
+    let _scope = HeadlessScopeGuard::enter();
+    let mut rt = still(crate::probe::start("podcast", true).unwrap(), (1280., 900.));
+    wait_for(&mut rt, "show", |rt| rt.find("browse-sort").is_some());
+    rt.click("browse-sort");
+    rt.frame(0.);
+    rt.click("order-oldest");
+    wait_for(&mut rt, "oldest episodes", |rt| {
+        rt.state
+            .browse_song(0, 0)
+            .is_some_and(|t| t.id.0 == "soundings05")
+    });
+    rt.click("playlist-find");
+    rt.frame(0.);
+    type_key(&mut rt, Key::Text("lightship".into()), rune::Mods::NONE);
+    rt.frame(0.);
+    assert_eq!(playlist_order(&rt.state), Some([].as_slice()));
+    rt.click("show-more");
+    wait_for(&mut rt, "last episode", |rt| {
+        playlist_order(&rt.state) == Some([5].as_slice())
+    });
+    assert!(rt.find("show-more").is_none());
+    rt.click("browse-details-0-5");
+    wait_for(&mut rt, "chapters", |rt| {
+        rt.find("episode-time-1").is_some()
+    });
+    assert!(rt.find("episode-link-0").is_some());
+    let mut actions = rt.state.transport.capture_actions();
+    rt.click("episode-time-1");
+    rt.state.transport.restore_actions();
+    let Ok(Action::QueueFrom(QueueAction::Chapter(t, at), ..)) = actions.try_recv() else {
+        panic!("missing chapter selection")
+    };
+    assert_eq!(t.id.0, "soundings00");
+    assert_eq!(at.as_secs(), 268);
+    rt.update(|s, _| s.back());
+    wait_for(&mut rt, "back to the filtered show", |rt| {
+        playlist_order(&rt.state) == Some([5].as_slice())
+    });
+}
+
+#[cfg(feature = "probe")]
+#[test]
+fn podcast_search_opens_a_show_and_saves_only_with_a_known_toggle() {
+    use rune::{Key, tooling::HeadlessScopeGuard};
+    let _scope = HeadlessScopeGuard::enter();
+    let mut rt = still(
+        crate::probe::start("search-podcasts", true).unwrap(),
+        (1280., 900.),
+    );
+    wait_for(&mut rt, "podcast results", |rt| {
+        perf_ready(&rt.state).unwrap()
+    });
+    rt.focus_by_role_in("page-content", "button", "Soundings");
+    type_key(&mut rt, Key::Enter, rune::Mods::NONE);
+    wait_for(&mut rt, "show", |rt| rt.state.browse.content.podcast);
+    for expected in [true, false] {
+        rt.click("browse-save");
+        wait_for(&mut rt, "confirmed membership", |rt| {
+            playlist_rows(&rt.state).and_then(|p| p.saved) == Some(expected)
+        });
+    }
+    rt.update(|s, _| {
+        let Rows::Playlist(p) = &mut s.browse.content.groups[0].rows else {
+            panic!("expected a show")
+        };
+        p.saved = None;
+    });
+    rt.frame(0.);
+    assert!(rt.find("browse-save").is_none());
+    rt.update(|s, _| s.back());
+    wait_for(&mut rt, "search", |rt| {
+        rt.state.library() == Page::Search && perf_ready(&rt.state).unwrap()
+    });
+    assert!(matches!(
+        rt.state.browse.search,
+        Some((_, SearchFilter::Podcasts))
+    ));
 }

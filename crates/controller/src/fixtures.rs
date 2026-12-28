@@ -363,6 +363,7 @@ impl Fixtures {
             },
             tracks,
             pages: 1,
+            show_order: None,
             missing_shelf: false,
             entries: Vec::new(),
             added: Vec::new(),
@@ -410,6 +411,11 @@ impl Fixtures {
         if convert::bare_playlist_id(&id.0) == convert::LIKED_VIDEOS {
             return self.liked_videos();
         }
+        if let Some(d) = &self.demo
+            && id.0 == demo::SHOW
+        {
+            return Ok(d.show(false));
+        }
         if convert::podcast_playlist(&id.0) {
             let name = if convert::account_playlist(&id.0) {
                 "podcast_show_vl"
@@ -446,6 +452,7 @@ impl Fixtures {
             summary: convert::playlist_summary(&raw, id)?,
             tracks,
             pages: 1,
+            show_order: None,
             missing_shelf: false,
             entries,
             added,
@@ -468,6 +475,9 @@ impl Fixtures {
         &self,
         id: &PlaylistId,
     ) -> Result<(Playlist, Option<PlaylistRest>), ApiError> {
+        if self.demo.is_some() && id.0 == demo::SHOW {
+            return self.show_sorted(id, false);
+        }
         if self.demo.is_some()
             || convert::account_playlist(&id.0)
             || !convert::bare_playlist_id(&id.0).starts_with("RD")
@@ -481,12 +491,91 @@ impl Fixtures {
         convert::playlist_first(first, id)
     }
 
+    pub(crate) fn show_sorted(
+        &self,
+        id: &PlaylistId,
+        oldest: bool,
+    ) -> Result<(Playlist, Option<PlaylistRest>), ApiError> {
+        let Some(d) = self.demo.as_ref().filter(|_| id.0 == demo::SHOW) else {
+            return Err(ApiError::NotFound);
+        };
+        let mut p = d.show(oldest);
+        let token = if oldest { "oldest" } else { "latest" };
+        let page = serde_json::json!({"contents":{"twoColumnBrowseResultsRenderer":{
+            "tabs":[{"tabRenderer":{"content":{"sectionListRenderer":{"contents":[{"musicResponsiveHeaderRenderer":{"title":{"simpleText":"Soundings"}}}]}}}}],
+            "secondaryContents":{"sectionListRenderer":{"contents":[{"musicShelfRenderer":{"contents":[],"continuations":[{"nextContinuationData":{"continuation":token}}]}}]}}
+        }}});
+        let (_, rest) = convert::playlist_first(&page.to_string(), id)?;
+        p.tracks.truncate(4);
+        Ok((p, rest))
+    }
+
+    pub(crate) fn show_more(
+        &self,
+        rest: PlaylistRest,
+    ) -> Result<(convert::PageRows, Option<PlaylistRest>), ApiError> {
+        let Some(d) = self.demo.as_ref().filter(|_| rest.id().0 == demo::SHOW) else {
+            return Err(ApiError::NotFound);
+        };
+        let mut p = d.show(rest.token() == "oldest");
+        let tracks = p.tracks.split_off(4);
+        Ok((
+            convert::PageRows {
+                tracks,
+                entries: vec![],
+                added: vec![],
+                gone: 0,
+                gone_at: vec![],
+                token: None,
+            },
+            None,
+        ))
+    }
+
+    pub(crate) fn episode(&self, id: &TrackId) -> Result<(Track, convert::Notes), ApiError> {
+        let p = self.playlist(&PlaylistId(demo::SHOW.into()))?;
+        let t = p
+            .tracks
+            .into_iter()
+            .find(|t| t.id == *id)
+            .ok_or(ApiError::NotFound)?;
+        let mut notes=convert::Notes{
+            text:"For fifty years the lightship marked a shifting sandbank in the North Sea. We join her last crew on deck and listen to the sound that guided ships through the fog.\n\nField recordings by June Hale. Visit the maritime archive for photographs from the voyage.".into(),
+            links:vec!["https://example.org/archive".into()],..Default::default()
+        };
+        if id.0.ends_with("00") {
+            notes.chapters = true;
+            notes.times = [
+                (0, "Leaving the harbour"),
+                (268, "A floating lighthouse"),
+                (787, "Inside the lantern room"),
+                (1572, "The last watch"),
+                (2391, "Back on shore"),
+            ]
+            .into_iter()
+            .map(|(at, label)| (std::time::Duration::from_secs(at), label.into()))
+            .collect();
+        }
+        Ok((t, notes))
+    }
+
     /// The mix recording's pages after `rest`, each handed to `each`, to the end of its list.
     pub fn playlist_rest(
         &self,
         mut rest: PlaylistRest,
         mut each: impl FnMut(PlaylistPart) -> ControlFlow<()>,
     ) -> Result<usize, ApiError> {
+        if rest.id().0 == demo::SHOW {
+            let (rows, _) = self.show_more(rest)?;
+            let _ = each(PlaylistPart::More {
+                tracks: rows.tracks,
+                entries: rows.entries,
+                added: rows.added,
+                gone: 0,
+                gone_at: vec![],
+            });
+            return Ok(2);
+        }
         let pages = self.pages("playlist_mix")?;
         while let Some(page) = pages.get(rest.pages()) {
             let read = rest.pages() + 1;
@@ -561,6 +650,10 @@ impl Fixtures {
             }
             SearchFilter::Playlists => {
                 out.playlists = convert::search_playlists(&self.raw("search_playlists")?)?
+            }
+            SearchFilter::Podcasts => out.podcasts = self.library_podcasts()?,
+            SearchFilter::Episodes => {
+                out.episodes = self.playlist(&PlaylistId("MPSPPLtest".into()))?.tracks
             }
             SearchFilter::Albums => out.albums = self.library_albums()?,
             SearchFilter::Artists => out.artists = self.library_artists()?,

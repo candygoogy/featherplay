@@ -1,6 +1,8 @@
 //! Playlists (including liked songs) and library
 
+use featherplay_core::model::{EpisodeRef, ShowRef};
 use std::collections::HashSet;
+use std::sync::Arc;
 use std::time::Duration;
 
 use featherplay_core::model::{
@@ -29,7 +31,12 @@ const PLAYLIST_COLUMNS: &str = "/contents/twoColumnBrowseResultsRenderer";
 const PLAYLIST_SHELF: &str = "/contents/twoColumnBrowseResultsRenderer/secondaryContents/sectionListRenderer/contents/0/musicPlaylistShelfRenderer";
 const PLAYLIST_SHELF_ROWS: &str = "/contents/twoColumnBrowseResultsRenderer/secondaryContents/sectionListRenderer/contents/0/musicPlaylistShelfRenderer/contents";
 /// A podcast show's page (`MPSP…`): its episodes, in a plain shelf.
-const SHOW_ROWS: &str = "/contents/twoColumnBrowseResultsRenderer/secondaryContents/sectionListRenderer/contents/0/musicShelfRenderer/contents";
+const SHOW_LIST: &str =
+    "/contents/twoColumnBrowseResultsRenderer/secondaryContents/sectionListRenderer";
+fn show_shelf(v: &Value) -> Option<&Value> {
+    v.pointer(SHOW_LIST)?
+        .pointer("/contents/0/musicShelfRenderer")
+}
 /// The show's channel, under its title.
 const SHOW_CHANNEL: &str = "/musicResponsiveHeaderRenderer/straplineTextOne/runs/0";
 const APPENDED_ROWS: &str =
@@ -135,7 +142,7 @@ pub fn playlist_tracks(pages: &[String]) -> Result<Vec<Track>, ApiError> {
 /// video is: a playlist that has a song twice has it as two entries. A mix's row is new
 /// only when its video is (`by_video`): going round, the service may number a song it
 /// listed already as a new entry, and a mix never means a song twice.
-#[derive(Default)]
+#[derive(Default, Clone)]
 struct Listed {
     entries: HashSet<Box<str>>,
     videos: HashSet<Box<str>>,
@@ -206,11 +213,20 @@ fn continuation_token(rows: &[Value]) -> Option<String> {
 /// Follows a playlist's pages to the end of its list, a page at a time as they come, the
 /// first one included: `read` for its new songs and the next page's token, or `next_token`
 /// for the token alone.
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct PlaylistPaging {
+    shelf: Option<Box<ShowShelf>>,
     listed: Listed,
+    tokens: HashSet<String>,
+    empty_pages: usize,
     /// The pages read so far.
     pages: usize,
+}
+
+#[derive(Clone, Default)]
+struct ShowShelf {
+    channel: Option<ArtistRef>,
+    show: Option<Arc<ShowRef>>,
 }
 
 impl PlaylistPaging {
@@ -254,16 +270,42 @@ impl PlaylistPaging {
             gone_at: vec![],
             token: None,
         };
-        let rows = match playlist_rows(v) {
-            Some(rows) => rows,
-            None if first && v.pointer(PLAYLIST_COLUMNS).is_some() => return Ok(none()),
-            None if !first && no_contents(v) => return Ok(none()),
-            None => {
-                return Err(ApiError::Parse(format!(
-                    "playlist page has no rows ({})",
-                    layout(v)
-                )));
+        // A plain shelf has its own continuation protocol. Never treat a
+        // missing or mismatched continuation as the end of a show.
+        let shelf = if first {
+            show_shelf(v).filter(|_| v.pointer(PLAYLIST_SHELF).is_none())
+        } else if self.shelf.is_some() {
+            Some(
+                get_path(v, SHELF_CONTINUATION)
+                    .ok_or_else(|| ApiError::Parse("missing episode continuation".into()))?,
+            )
+        } else {
+            None
+        };
+        let rows = match shelf {
+            Some(s) => {
+                if first {
+                    self.shelf = Some(Box::new(ShowShelf {
+                        channel: show_channel(v),
+                        ..Default::default()
+                    }));
+                }
+                s.get("contents")
+                    .and_then(Value::as_array)
+                    .map(Vec::as_slice)
+                    .ok_or_else(|| ApiError::Parse("missing episode rows".into()))?
             }
+            None => match playlist_rows(v) {
+                Some(rows) => rows,
+                None if first && v.pointer(PLAYLIST_COLUMNS).is_some() => return Ok(none()),
+                None if !first && no_contents(v) => return Ok(none()),
+                None => {
+                    return Err(ApiError::Parse(format!(
+                        "playlist page has no rows ({})",
+                        layout(v)
+                    )));
+                }
+            },
         };
         let mut tracks = Vec::new();
         let mut entries = Vec::new();
@@ -289,7 +331,7 @@ impl PlaylistPaging {
                     self.listed.entries.reserve(rem);
                 }
             }
-            if !self.listed.add_ids(entry, video) {
+            if self.shelf.is_none() && !self.listed.add_ids(entry, video) {
                 any_again = true;
                 continue;
             }
@@ -302,7 +344,21 @@ impl PlaylistPaging {
             if track.is_none() {
                 gone_at.push(tracks.len() + gone_at.len());
             }
-            if let Some(track) = track {
+            if let Some(mut track) = track {
+                if let Some(state) = &self.shelf {
+                    if !self.listed.videos.insert(track.id.0.as_str().into()) {
+                        continue;
+                    }
+                    if track.artists.is_empty() {
+                        track.artists.extend(state.channel.clone());
+                    }
+                    if track.video_type == VideoType::Episode
+                        && let Some(show) = &state.show
+                    {
+                        Arc::make_mut(track.episode.get_or_insert_with(Default::default)).show =
+                            Some(show.clone());
+                    }
+                }
                 if tracks.is_empty() {
                     let rem = (rows.len() - i).min(RESERVE_LIMIT);
                     tracks.reserve(rem);
@@ -318,10 +374,31 @@ impl PlaylistPaging {
                 added.push(added_of_data(data));
             }
         }
-        let token = if !any_new && any_again {
+        let token = if let Some(shelf) = shelf {
+            let next = shelf_token_of(shelf);
+            if let Some(token) = &next
+                && !self.tokens.insert(token.clone())
+            {
+                return Err(ApiError::Parse("repeated episode continuation".into()));
+            }
+            if !first && tracks.is_empty() && gone_at.is_empty() {
+                None
+            } else {
+                next
+            }
+        } else if !any_new && any_again {
             None
         } else {
-            continuation_token(rows)
+            if any_new {
+                self.empty_pages = 0;
+            } else {
+                self.empty_pages += 1;
+            }
+            if self.empty_pages >= 3 {
+                None
+            } else {
+                continuation_token(rows).filter(|t| self.tokens.insert(t.clone()))
+            }
         };
         Ok(PageRows {
             tracks,
@@ -374,12 +451,12 @@ pub(crate) fn first_page(
     paging.listed.by_video = bare.0.starts_with("RD");
     let rows = paging.read_rows(&v, true);
     let (editable, saved) = if super::podcast_playlist(&bare.0) {
-        (false, None)
+        (false, show_saved(&v, &bare))
     } else {
         (editable(&v), saved(&v))
     };
     let header = page_header(&v, &bare, rows.as_ref().ok().map(|r| r.tracks.as_slice()));
-    let channel = show_channel(&v);
+    let show_order = show_order(&v, &bare).map(Box::new);
     let privacy = privacy(&v, &bare);
     let missing_shelf = playlist_rows(&v).is_none();
     let summary = summary_or(v, bare, header)?;
@@ -391,10 +468,19 @@ pub(crate) fn first_page(
         gone_at,
         token,
     } = rows?;
-    // A show's episodes are its channel's.
-    if let Some(channel) = channel {
-        for t in tracks.iter_mut().filter(|t| t.artists.is_empty()) {
-            t.artists = vec![channel.clone()];
+    if summary.id.0.starts_with("MPSP") {
+        let show = Arc::new(ShowRef {
+            id: summary.id.clone(),
+            title: summary.title.clone(),
+        });
+        if let Some(shelf) = &mut paging.shelf {
+            shelf.show = Some(show.clone());
+        }
+        for t in tracks
+            .iter_mut()
+            .filter(|t| t.video_type == VideoType::Episode)
+        {
+            Arc::make_mut(t.episode.get_or_insert_with(Default::default)).show = Some(show.clone());
         }
     }
     let rest = token.map(|token| PlaylistRest {
@@ -404,6 +490,7 @@ pub(crate) fn first_page(
         songs: None,
     });
     let first = Playlist {
+        show_order,
         summary,
         tracks,
         pages: 1,
@@ -518,6 +605,7 @@ fn editable(first_page: &Value) -> bool {
 /// Where a playlist read so far goes on (`playlist_first`): the next page's token, and the
 /// rows listed so far, so the pages after leave out the ones they hand out again. Read on
 /// with `YtMusic::playlist_rest`, or a page at a time with `read`.
+#[derive(Clone)]
 pub struct PlaylistRest {
     id: PlaylistId,
     paging: PlaylistPaging,
@@ -581,7 +669,7 @@ impl std::fmt::Debug for PlaylistRest {
 fn playlist_rows(v: &Value) -> Option<&[Value]> {
     v.pointer(PLAYLIST_SHELF_ROWS)
         .or_else(|| v.pointer(APPENDED_ROWS))
-        .or_else(|| v.pointer(SHOW_ROWS))
+        .or_else(|| show_shelf(v)?.get("contents"))
         .and_then(Value::as_array)
         .map(Vec::as_slice)
 }
@@ -648,11 +736,22 @@ fn listed_song(r: &Value, data: Option<&Value>) -> Option<Track> {
     if kind.ends_with("PRIVATELY_OWNED_TRACK") {
         return None;
     }
-    let video_type = video_type(kind);
+    let video_type = if col0_runs
+        .first()
+        .and_then(browse_target)
+        .is_some_and(|(page, _)| page.strip_prefix("MPED") == Some(id))
+    {
+        VideoType::Episode
+    } else {
+        video_type(kind)
+    };
     let col1 = flex.get(1).and_then(flex_column_text);
     let col1_runs = runs_of(col1);
     let (mut artists, _) = byline(col1_runs);
+    let episode =
+        (video_type == VideoType::Episode).then(|| episode_byline(col1_runs, &mut artists));
     if artists.is_empty()
+        && episode.is_none()
         && let Some(name) = col1_runs
             .first()
             .and_then(|run| run.get("text"))
@@ -660,7 +759,6 @@ fn listed_song(r: &Value, data: Option<&Value>) -> Option<Track> {
             .map(str::trim)
             .filter(|s| !s.is_empty())
     {
-        // A podcast episode names its show, which links to a podcast page.
         artists.push(ArtistRef {
             id: None,
             name: name.to_string(),
@@ -707,6 +805,7 @@ fn listed_song(r: &Value, data: Option<&Value>) -> Option<Track> {
         thumbnail: best_raw(get_path(r, ROW_THUMBNAIL_KEYS)),
         like: rating.unwrap_or(LikeStatus::Indifferent),
         like_known: rating.is_some(),
+        episode,
         counterpart: None,
         explicit: super::explicit::has_explicit_badge(r, "badges"),
         library: super::library::row_library(r),
@@ -780,6 +879,14 @@ pub(super) fn episode(r: &Value, artists: Vec<ArtistRef>) -> Option<Track> {
         thumbnail: best_raw(get_path(r, ROW_THUMBNAIL_KEYS)),
         like: LikeStatus::Indifferent,
         like_known: false,
+        episode: kind
+            .is_none_or(|k| video_type(k) == VideoType::Episode)
+            .then(|| {
+                Arc::new(EpisodeRef {
+                    date: episode_date(r),
+                    show: linked_show(runs_of(r.get("subtitle"))),
+                })
+            }),
         counterpart: None,
         explicit: false,
         library: None,
@@ -788,7 +895,7 @@ pub(super) fn episode(r: &Value, artists: Vec<ArtistRef>) -> Option<Track> {
 
 /// Episode labels may have a leading bullet. Only accept a clock with minutes
 /// and seconds or a full length in words, never a bare number.
-fn episode_length(label: &str) -> Option<Duration> {
+pub(super) fn episode_length(label: &str) -> Option<Duration> {
     let label = label.trim();
     let label = label.strip_prefix('•').unwrap_or(label).trim_start();
     let Some((first, rest)) = label.split_once(':') else {
@@ -1443,6 +1550,113 @@ fn saved_list(card: &Value) -> Option<PlaylistId> {
         .map(|id| PlaylistId(id.to_string()))
 }
 
+pub(super) fn episode_byline(runs: &[Value], artists: &mut Vec<ArtistRef>) -> Arc<EpisodeRef> {
+    artists.retain(|a| a.id.is_some());
+    let show = linked_show(runs);
+    let date = runs
+        .iter()
+        .take_while(|r| browse_target(r).is_none())
+        .filter_map(|r| r.get("text")?.as_str().map(str::trim))
+        .find(|s| s.chars().any(|c| c.is_ascii_digit()) && !s.contains(':'))
+        .map(str::to_owned);
+    if artists.is_empty()
+        && let Some(show) = &show
+    {
+        artists.push(ArtistRef {
+            id: None,
+            name: show.title.clone(),
+        });
+    }
+    Arc::new(EpisodeRef { show, date })
+}
+
+pub(super) fn episode_date(row: &Value) -> Option<String> {
+    let runs = runs_of(row.get("subtitle"));
+    let last = runs.last()?;
+    if last.get("navigationEndpoint").is_some() {
+        return None;
+    }
+    non_empty(last.get("text")?.as_str()?.trim().to_owned())
+}
+
+pub(super) fn linked_show(runs: &[Value]) -> Option<Arc<ShowRef>> {
+    runs.iter().find_map(|r| {
+        let (id, _) = browse_target(r)?;
+        let title = non_empty(r.get("text")?.as_str()?.trim().to_owned())?;
+        (id.starts_with("MPSP") && id.len() > 4).then(|| {
+            Arc::new(ShowRef {
+                id: PlaylistId(id.into()),
+                title,
+            })
+        })
+    })
+}
+
+// Guest buttons open a sign-in prompt. Only an explicit toggle with both
+// directions naming this show's backing playlist is evidence of membership.
+fn show_saved(page: &Value, id: &PlaylistId) -> Option<bool> {
+    let list = id.0.strip_prefix("MPSP").filter(|s| !s.is_empty())?;
+    let header = page
+        .pointer(PLAYLIST_HEADER_ITEM)?
+        .get("musicResponsiveHeaderRenderer")?;
+    header.get("buttons")?.as_array()?.iter().find_map(|b| {
+        let t = b.get("toggleButtonRenderer")?;
+        for (endpoint, status) in [
+            ("defaultServiceEndpoint", "LIKE"),
+            ("toggledServiceEndpoint", "INDIFFERENT"),
+        ] {
+            let action = t.get(endpoint)?.get("likeEndpoint")?;
+            if action.pointer("/target/playlistId")?.as_str()? != list
+                || action.get("status")?.as_str()? != status
+            {
+                return None;
+            }
+        }
+        t.get("isToggled")?.as_bool()
+    })
+}
+
+fn show_order(page: &Value, id: &PlaylistId) -> Option<crate::ShowOrder> {
+    if !id.0.starts_with("MPSP") {
+        return None;
+    }
+    let chip = page
+        .pointer(SHOW_LIST)?
+        .pointer("/header/chipCloudRenderer/chips/0/chipCloudChipRenderer")?;
+    let items = chip
+        .pointer("/navigationEndpoint/openPopupAction/popup/menuPopupRenderer/items")?
+        .as_array()?;
+    let target = |label: &str| {
+        items.iter().find_map(|item| {
+            let row = item.get("menuNavigationItemRenderer")?;
+            if text(row.get("text"))? != label {
+                return None;
+            }
+            let command = row.pointer("/navigationEndpoint/browseSectionListReloadEndpoint")?;
+            let token = command
+                .pointer("/continuation/reloadContinuationData/continuation")?
+                .as_str()?;
+            let target = super::reload_target(token)?;
+            if target.id != id.0 {
+                return None;
+            }
+            target.params.filter(|p| !p.is_empty())
+        })
+    };
+    let oldest_first = match text(chip.get("text"))?.as_str() {
+        "Latest" => false,
+        "Oldest" => true,
+        _ => return None,
+    };
+    let newest = target("Latest")?;
+    let oldest = target("Oldest")?;
+    (oldest != newest).then_some(crate::ShowOrder {
+        oldest_first,
+        newest,
+        oldest,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::HashSet;
@@ -1586,6 +1800,151 @@ mod tests {
         let parsed = episode(&ep, Vec::new()).expect("episode");
         assert_eq!(parsed.id.0, "ep1");
         assert_eq!(parsed.video_type, VideoType::Song);
+    }
+
+    #[test]
+    fn episode_paging_stops_on_empty_duplicate_or_looping_continuations() {
+        let ep_row = |id: &str| {
+            json!({
+                "musicMultiRowListItemRenderer": {
+                    "title": {"runs": [{"text": id}]},
+                    "onTap": {"watchEndpoint": {"videoId": id}}
+                }
+            })
+        };
+        let show_first = json!({
+            "contents": {
+                "twoColumnBrowseResultsRenderer": {
+                    "secondaryContents": {
+                        "sectionListRenderer": {
+                            "contents": [{
+                                "musicShelfRenderer": {
+                                    "contents": [ep_row("ep1")],
+                                    "continuations": [{"nextContinuationData": {"continuation": "tok1"}}]
+                                }
+                            }]
+                        }
+                    }
+                }
+            }
+        });
+        let show_cont = |items: Value, tok: &str| {
+            json!({
+                "continuationContents": {
+                    "musicShelfContinuation": {
+                        "contents": items,
+                        "continuations": [{"nextContinuationData": {"continuation": tok}}]
+                    }
+                }
+            })
+            .to_string()
+        };
+        // Empty continuation with fresh token must stop instead of endless Load more.
+        let mut paging = PlaylistPaging::default();
+        assert_eq!(
+            paging
+                .read(&show_first.to_string())
+                .unwrap()
+                .token
+                .as_deref(),
+            Some("tok1")
+        );
+        assert_eq!(
+            paging.read(&show_cont(json!([]), "tok2")).unwrap().token,
+            None
+        );
+
+        // All-duplicate continuation with fresh token must stop.
+        let mut paging = PlaylistPaging::default();
+        let _ = paging.read(&show_first.to_string()).unwrap();
+        assert_eq!(
+            paging
+                .read(&show_cont(json!([ep_row("ep1")]), "tok2"))
+                .unwrap()
+                .token,
+            None
+        );
+
+        // Automatic episode list / playlist: self-looping cursor and empty continuation must stop.
+        let cont_only = |tok: &str| {
+            json!({
+                "onResponseReceivedActions": [{
+                    "appendContinuationItemsAction": {
+                        "continuationItems": [{
+                            "continuationItemRenderer": {
+                                "continuationEndpoint": {"continuationCommand": {"token": tok}}
+                            }
+                        }]
+                    }
+                }]
+            })
+            .to_string()
+        };
+        let mut paging = PlaylistPaging::default();
+        let first_list = json!({
+            "onResponseReceivedActions": [{
+                "appendContinuationItemsAction": {
+                    "continuationItems": [
+                        ep_row("ep1"),
+                        {"continuationItemRenderer": {"continuationEndpoint": {"continuationCommand": {"token": "loop"}}}}
+                    ]
+                }
+            }]
+        })
+        .to_string();
+        assert_eq!(
+            paging.read(&first_list).unwrap().token.as_deref(),
+            Some("loop")
+        );
+        // Same cursor returned again with a row -> must not loop forever.
+        let second_same_tok = json!({
+            "onResponseReceivedActions": [{
+                "appendContinuationItemsAction": {
+                    "continuationItems": [
+                        ep_row("ep2"),
+                        {"continuationItemRenderer": {"continuationEndpoint": {"continuationCommand": {"token": "loop"}}}}
+                    ]
+                }
+            }]
+        })
+        .to_string();
+        assert_eq!(paging.read(&second_same_tok).unwrap().token, None);
+        // Normal playlist survives empty pages in the middle, then stops after 3 empty pages in a row.
+        let mut paging = PlaylistPaging::default();
+        let _ = paging.read(&first_list).unwrap();
+        assert_eq!(
+            paging.read(&cont_only("e1")).unwrap().token.as_deref(),
+            Some("e1")
+        );
+        assert_eq!(
+            paging.read(&cont_only("e2")).unwrap().token.as_deref(),
+            Some("e2")
+        );
+        // A new row resets the consecutive empty-page counter.
+        let resume = json!({
+            "onResponseReceivedActions": [{
+                "appendContinuationItemsAction": {
+                    "continuationItems": [
+                        ep_row("ep2"),
+                        {"continuationItemRenderer": {"continuationEndpoint": {"continuationCommand": {"token": "after"}}}}
+                    ]
+                }
+            }]
+        })
+        .to_string();
+        assert_eq!(
+            paging.read(&resume).unwrap().token.as_deref(),
+            Some("after")
+        );
+        assert_eq!(
+            paging.read(&cont_only("e3")).unwrap().token.as_deref(),
+            Some("e3")
+        );
+        assert_eq!(
+            paging.read(&cont_only("e4")).unwrap().token.as_deref(),
+            Some("e4")
+        );
+        assert_eq!(paging.read(&cont_only("e5")).unwrap().token, None);
     }
 
     proptest! {

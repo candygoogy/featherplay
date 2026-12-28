@@ -172,6 +172,7 @@ pub(super) fn panel_track(r: &Value) -> Option<Track> {
         // The watch playlist carries no rating.
         like: LikeStatus::Indifferent,
         like_known: false,
+        episode: None,
         counterpart: None,
         explicit: super::explicit::has_explicit_badge(r, "badges"),
         library: super::library::row_library(r),

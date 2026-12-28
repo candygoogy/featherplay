@@ -33,6 +33,7 @@ pub(crate) fn track() -> Track {
         thumbnail: Some("https://example.com/cover.jpg".into()),
         like: LikeStatus::Indifferent,
         like_known: false,
+        episode: None,
         counterpart: None,
         explicit: false,
         library: None,

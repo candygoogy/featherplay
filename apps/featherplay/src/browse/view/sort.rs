@@ -32,7 +32,30 @@ fn open(s: &mut State) {
 
 const FIELD: f32 = 280.;
 
+fn show_order(s: &State) -> Option<bool> {
+    s.browse
+        .content
+        .as_playlist()?
+        .show_order
+        .as_ref()
+        .map(|order| order.oldest_first)
+}
+fn direction(oldest: bool) -> &'static str {
+    if oldest {
+        /* tr */
+        "Oldest first"
+    } else {
+        /* tr */
+        "Newest first"
+    }
+}
+
 fn chosen(s: &State) -> String {
+    if let Some(oldest) = show_order(s)
+        && s.browse.order.sort == PlaylistSort::Custom
+    {
+        return s.tr(direction(oldest));
+    }
     let options = choices(s);
     let order = &s.browse.order;
     let choice = options.iter().find(|c| c.0 == order.sort);
@@ -51,10 +74,14 @@ pub(super) fn wide(s: &State, width: f32) -> f32 {
         18. + 8. + word + 8. + 16.
     };
     let name = s.tr("Custom order");
-    let bare = measure(&name);
+    let bare = if show_order(s).is_some() {
+        measure(&s.tr(direction(true))).max(measure(&s.tr(direction(false))))
+    } else {
+        measure(&name)
+    };
     let room = width - FIELD - 8.;
     if room >= bare {
-        return measure(&format!("{name} ↓")).min(room);
+        return bare.max(measure(&format!("{name} ↓"))).min(room);
     }
     // Beside the sidebar Find can yield one button's width for the name.
     if s.class() != crate::ui::size::Class::Narrow && room + 36. >= bare {
@@ -95,6 +122,7 @@ pub(super) fn button(s: &State, width: f32) -> El {
         }
         false
     })
+    .disabled(show_order(s).is_some() && s.browse.loading())
     .on_press(open);
     let size = wide(s, width);
     if size == 36. {
@@ -131,9 +159,23 @@ pub(super) fn menu(s: &State) -> El {
         .focus_group()
         .focus_group_axis(FocusGroupAxis::Vertical)
         .focus_group_wrap(true);
-    for &(sort, label) in choices(s) {
-        let active = s.browse.order.sort == sort;
-        let key = format!("order-{sort:?}");
+    let show = show_order(s);
+    let dates = show
+        .into_iter()
+        .flat_map(|_| [false, true])
+        .map(|oldest| (PlaylistSort::Custom, direction(oldest), Some(oldest)));
+    let ordinary = choices(s)
+        .iter()
+        .copied()
+        .filter(|(sort, _)| show.is_none() || *sort != PlaylistSort::Custom)
+        .map(|(sort, label)| (sort, label, None));
+    for (sort, label, date) in dates.chain(ordinary) {
+        let active = s.browse.order.sort == sort && date.is_none_or(|d| show == Some(d));
+        let key = match date {
+            Some(true) => "order-oldest".into(),
+            Some(false) => "order-newest".into(),
+            None => format!("order-{sort:?}"),
+        };
         let name = if active { chosen(s) } else { s.tr(label) };
         let mut item = hit(t, &key, &name)
             .role("menuitem")
@@ -157,6 +199,11 @@ pub(super) fn menu(s: &State) -> El {
                 return;
             }
             close(s);
+            if let Some(oldest) = date {
+                use crate::browse::podcasts::{self, Read};
+                podcasts::read(s, Read::Order(oldest));
+                return;
+            }
             let order = &mut s.browse.order;
             // Rune also permits reversing a playlist order by picking it again.
             order.direction = if order.sort == sort && order.direction == SortDirection::Ascending {

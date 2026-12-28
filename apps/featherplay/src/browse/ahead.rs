@@ -51,6 +51,7 @@ impl Detail {
             }
             Self::Album(id) => !id.0.is_empty(),
             Self::Artist(id) => !id.0.is_empty(),
+            Self::Episode(id) => !id.0.is_empty(),
             Self::Releases(..) => false,
         }
     }
@@ -151,6 +152,22 @@ impl Browse {
             && !self.content.partial
             && at.elapsed() < RECENT
         {
+            if self.content.notes.is_some()
+                && self
+                    .ahead
+                    .shown
+                    .iter()
+                    .filter(|(_, _, c)| c.notes.is_some())
+                    .count()
+                    >= 3
+                && let Some(at) = self
+                    .ahead
+                    .shown
+                    .iter()
+                    .position(|(_, _, c)| c.notes.is_some())
+            {
+                self.ahead.shown.remove(at);
+            }
             if self.ahead.shown.len() == KEPT {
                 self.ahead.shown.remove(0);
             }

@@ -146,6 +146,24 @@ fn actions(s: &State, track: &Track) -> Vec<Option<El>> {
     ));
     items.push(None);
     let links = items.len();
+    if track.video_type == featherplay_core::model::VideoType::Episode {
+        items.push(item(
+            "song-episode",
+            /* tr */ "Episode details",
+            Icon::Link,
+            Pick::Episode,
+        ));
+        if let Some(show) = track.episode.as_ref().and_then(|e| e.show.as_ref())
+            && !browse::at_place(s, &Place::Playlist(show.id.clone()))
+        {
+            items.push(item(
+                "song-show",
+                /* tr */ "Go to show",
+                Icon::Album,
+                Pick::Show,
+            ));
+        }
+    }
     for (i, artist) in track.artists.iter().enumerate() {
         let Some(id) = &artist.id else { continue };
         if id.0.is_empty() || browse::at_place(s, &Place::Artist(id.clone())) {

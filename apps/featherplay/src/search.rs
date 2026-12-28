@@ -272,7 +272,14 @@ fn show_history(s: &mut State) {
     }
 }
 
+pub(crate) fn find_podcasts(s: &mut State, tx: &mut Tx) {
+    focus(s, tx);
+    s.search.videos = false;
+    s.browse.podcast_search = true;
+}
+
 pub(crate) fn focus(s: &mut State, tx: &mut Tx) {
+    s.browse.podcast_search = false;
     crate::shell::close_sidebar(s);
     s.hide_compact_queue();
     s.uncover_for_search();
@@ -310,6 +317,7 @@ pub(crate) fn dismiss(s: &mut State) -> bool {
     search.wants_play = false;
     let open = search.count() > 0 || search.sheet_open;
     search.sheet_open = false;
+    s.browse.podcast_search = false;
     search.cancel();
     search.surface.reset();
     search.suggester.close();
@@ -459,6 +467,8 @@ pub(crate) fn result_subtitle(
     let label = match (&result.item, kind) {
         (HomeItem::Track(_), "Song") => tr!("Song"),
         (HomeItem::Track(_), "Video") => tr!("Video"),
+        (HomeItem::Track(_), "Episode") => tr!("Episode"),
+        (HomeItem::Playlist(_), "Podcast") => tr!("Podcast"),
         (HomeItem::Album(_), "Album") => tr!("Album"),
         (HomeItem::Album(_), "Single") => tr!("Single"),
         (HomeItem::Album(_), "EP") => tr!("EP"),
@@ -676,6 +686,8 @@ fn toggle(s: &mut State, tx: &mut Tx) {
 fn typed(s: &mut State, query: String) {
     let filter = if s.search.videos {
         SearchFilter::AllVideos
+    } else if s.browse.podcast_search {
+        SearchFilter::Podcasts
     } else {
         SearchFilter::All
     };
@@ -694,6 +706,7 @@ fn submit_query(s: &mut State, query: String, filter: SearchFilter) {
     dismiss(s);
     s.search.edit.clear();
     match classify(&query) {
+        Query::Destination(Link::Episode(id)) => browse::open_episode(s, id),
         Query::Destination(Link::Album(id)) => browse::open_place(s, Place::Album(id)),
         Query::Destination(Link::Artist(id)) => browse::open_place(s, Place::Artist(id)),
         Query::Destination(Link::Playlist(id)) => browse::open_place(s, Place::Playlist(id)),

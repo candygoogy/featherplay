@@ -593,6 +593,7 @@ fn song(n: u32) -> Track {
         thumbnail: None,
         like: LikeStatus::Indifferent,
         like_known: false,
+        episode: None,
         counterpart: None,
         explicit: false,
         library: None,

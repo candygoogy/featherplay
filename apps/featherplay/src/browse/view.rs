@@ -19,6 +19,7 @@ use crate::ui::{Icon, body, button, icon_button, motion, muted, scroll, section,
 
 mod artist;
 mod collection;
+mod episode;
 mod found;
 pub(super) use collection::portrait;
 pub(super) use found::search_side;
@@ -151,6 +152,8 @@ pub(crate) fn view(
         } else {
             let head = if artist {
                 artist::header(s, layout)
+            } else if b.content.notes.is_some() {
+                episode::header(s, layout)
             } else {
                 collection::header(s, layout)
             };
@@ -214,7 +217,12 @@ pub(crate) fn collection_open(s: &State) -> bool {
     s.library() == Page::List
         && matches!(
             s.browse.detail,
-            Some(Detail::Playlist(_) | Detail::ArtistList(..) | Detail::Album(_))
+            Some(
+                Detail::Playlist(_)
+                    | Detail::ArtistList(..)
+                    | Detail::Album(_)
+                    | Detail::Episode(_)
+            )
         )
 }
 
@@ -290,6 +298,9 @@ fn results(s: &State, width: f32, gutter: f32, head: Option<El>, height: f32) ->
             } else if sortable {
                 b.shelf.lead.set(s.class().lead());
             }
+            if let Some(notes) = &data.notes {
+                return page.child(episode::body(s, notes));
+            }
             let waiting = b.task.is_some() && b.tried.is_none() && empty_groups(s);
             let choice = liked::choice(s);
             if sortable {
@@ -329,7 +340,13 @@ fn results(s: &State, width: f32, gutter: f32, head: Option<El>, height: f32) ->
                 }
                 section = section.child(places.absolute(0., over));
             }
-            return page.child(groups(section));
+            let section = groups(section);
+            let section = if data.podcast {
+                episode::footer(s, section)
+            } else {
+                section
+            };
+            return page.child(section);
         } else if let Some(Detail::Releases(d)) = &b.detail {
             page = page.child(crate::ui::page_title(t, &s.tr(d.title())));
             let generation = b.generation;
@@ -846,7 +863,10 @@ fn clear_filter(s: &mut State, tx: &mut Tx) {
 fn find(s: &State, width: f32) -> El {
     let b = &s.browse;
     let t = &s.theme;
-    let label = s.tr(if b.content.podcast {
+    let label = s.tr(if b.content.show_rest.is_some() {
+        /* tr */
+        "Find in loaded episodes"
+    } else if b.content.podcast {
         "Find an episode"
     } else {
         "Find in playlist"
@@ -1067,6 +1087,8 @@ fn empty(s: &State) -> String {
                     SearchFilter::Artists => s.tr("No artists found"),
                     SearchFilter::Videos | SearchFilter::AllVideos => s.tr("No videos found"),
                     SearchFilter::Playlists => s.tr("No playlists found"),
+                    SearchFilter::Podcasts=>s.tr("No podcasts found"),
+                    SearchFilter::Episodes=>s.tr("No episodes found"),
                 };
             }
             "No matches"

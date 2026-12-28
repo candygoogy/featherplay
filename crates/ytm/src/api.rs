@@ -50,7 +50,8 @@ use ytmapi_rs::common::{
 use ytmapi_rs::query::library::GetLibrarySortOrder;
 use ytmapi_rs::query::playlist::{DuplicateHandlingMode, PrivacyStatus};
 use ytmapi_rs::query::search::{
-    AlbumsFilter, ArtistsFilter, FilteredSearch, PlaylistsFilter, SongsFilter, VideosFilter,
+    AlbumsFilter, ArtistsFilter, EpisodesFilter, FilteredSearch, PlaylistsFilter, PodcastsFilter,
+    SongsFilter, VideosFilter,
 };
 use ytmapi_rs::query::{
     AddPlaylistItemsQuery, CreatePlaylistQuery, DeletePlaylistQuery, EditPlaylistQuery,
@@ -442,6 +443,14 @@ impl YtMusic {
                 let query: SearchQuery<FilteredSearch<ArtistsFilter>> = q.into();
                 out.artists = convert::search_artists(&self.raw(&query).await?)?;
             }
+            SearchFilter::Podcasts | SearchFilter::Episodes => {
+                let mut results = convert::search_all(&self.search_raw(q, f).await?)?;
+                if f == SearchFilter::Podcasts {
+                    out.podcasts = std::mem::take(&mut results.podcasts);
+                } else {
+                    out.episodes = std::mem::take(&mut results.episodes);
+                }
+            }
             SearchFilter::Playlists => {
                 let query: SearchQuery<FilteredSearch<PlaylistsFilter>> = q.into();
                 out.playlists = convert::search_playlists(&self.raw(&query).await?)?;
@@ -500,7 +509,22 @@ impl YtMusic {
                 let query: SearchQuery<FilteredSearch<PlaylistsFilter>> = q.into();
                 self.raw(&query).await
             }
+            SearchFilter::Podcasts => {
+                let query: SearchQuery<FilteredSearch<PodcastsFilter>> = q.into();
+                self.raw(&query).await
+            }
+            SearchFilter::Episodes => {
+                let query: SearchQuery<FilteredSearch<EpisodesFilter>> = q.into();
+                self.raw(&query).await
+            }
         }
+    }
+
+    pub async fn episode(&self, id: &TrackId) -> Result<(Track, convert::Notes), ApiError> {
+        let raw = self
+            .browse_raw(&format!("MPED{}", id.0), None, None)
+            .await?;
+        convert::episode_page(&raw, id)
     }
 
     /// What YouTube Music suggests while `q` is typed: completions, then a few direct
@@ -658,7 +682,7 @@ impl YtMusic {
                 None => Ok(1),
             };
         }
-        let query = playlist_query(id);
+        let query = playlist_query(&first.summary.id);
         let base = Post::of(&query);
         let base = &base;
         let private = convert::account_playlist(&id.0);
@@ -709,6 +733,48 @@ impl YtMusic {
             },
             ok => ok,
         }
+    }
+
+    /// One explicitly requested page. The caller keeps its cursor for Retry.
+    pub async fn show_more(
+        &self,
+        rest: PlaylistRest,
+    ) -> Result<(convert::PageRows, Option<PlaylistRest>), ApiError> {
+        if !convert::podcast_playlist(&rest.id().0) {
+            return Err(ApiError::NotFound);
+        }
+        let query = playlist_query(rest.id());
+        let raw = self
+            .playlist_page(
+                &Post::of(&query),
+                convert::account_playlist(&rest.id().0),
+                rest.token().to_string(),
+            )
+            .await?;
+        rest.read(&raw)
+    }
+
+    pub async fn show_sorted(
+        &self,
+        id: &PlaylistId,
+        params: &str,
+        oldest: bool,
+    ) -> Result<(Playlist, Option<PlaylistRest>), ApiError> {
+        if !id.0.starts_with("MPSP") || params.is_empty() {
+            return Err(ApiError::NotFound);
+        }
+        let raw = self.browse_raw(&id.0, Some(params), None).await?;
+        let result = convert::first_page(&raw, id, false)?;
+        if result
+            .0
+            .show_order
+            .as_ref()
+            .is_none_or(|order| order.oldest_first != oldest)
+            || result.0.missing_shelf
+        {
+            return Err(ApiError::Parse("unconfirmed episode order".into()));
+        }
+        Ok(result)
     }
 
     /// The rest of a playlist from where `playlist_first` stopped, a page at a time as

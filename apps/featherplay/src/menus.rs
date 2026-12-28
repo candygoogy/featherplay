@@ -922,6 +922,8 @@ enum Pick {
     Add,
     Save,
     Artist(usize),
+    Episode,
+    Show,
     Album,
     Block(bool),
     Speakers,
@@ -1015,6 +1017,12 @@ fn apply(s: &mut State, tx: &mut Tx, pick: Pick) {
         Pick::Artist(i) => {
             if let Some(id) = t.artists.get(i).and_then(|artist| artist.id.clone()) {
                 browse::open_place(s, Place::Artist(id));
+            }
+        }
+        Pick::Episode => browse::open_episode(s, t.id),
+        Pick::Show => {
+            if let Some(show) = t.episode.as_ref().and_then(|e| e.show.as_ref()) {
+                browse::open_place(s, Place::Playlist(show.id.clone()));
             }
         }
         Pick::Album => {

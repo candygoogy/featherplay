@@ -1328,6 +1328,9 @@ fn nothing(s: &State) -> El {
     let tab = s.browse.tab;
     let action = if matches!(tab, Tab::All | Tab::Playlists) {
         home::act(s, "library-first", "New playlist").on_press(crate::playlists::create)
+    } else if tab == Tab::Podcasts {
+        home::act(s, "library-first", /* tr */ "Find podcasts")
+            .on_press(crate::search::find_podcasts)
     } else {
         home::act(s, "library-first", "Find music").on_press(crate::search::focus)
     };

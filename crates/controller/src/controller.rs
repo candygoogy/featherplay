@@ -1507,6 +1507,31 @@ mod tests {
         assert!(!c.player.wants_play());
     }
 
+    #[cfg(feature = "test-support")]
+    #[tokio::test]
+    async fn episode_chapter_selects_once_and_then_preserves_the_queue() {
+        let home = crate::test_home("chapter");
+        let mut c = offline(Paths::from_home(&home)).await;
+        c.player.restore_episode_marks(
+            serde_json::from_str(r#"[{"owner":"signed-out","id":"episode","position_ms":120000}]"#)
+                .unwrap(),
+        );
+        c.player
+            .set_episode_owner(Some(featherplay_core::player::SIGNED_OUT));
+        let mut episode = track("episode");
+        episode.video_type = VideoType::Episode;
+        let chapter =
+            |seconds| QueueAction::Chapter(Box::new(episode.clone()), Duration::from_secs(seconds));
+        c.player.handle(Input::Enqueue(vec![track("other")]));
+        c.queue_action(chapter(80));
+        assert_eq!(c.player.queue().current().unwrap().id, episode.id);
+        assert_eq!(c.player.position(), Duration::from_secs(80));
+        c.player.handle(Input::Enqueue(vec![track("next")]));
+        c.queue_action(chapter(0));
+        assert!(c.player.position().is_zero());
+        assert_eq!(c.player.queue().upcoming().last().unwrap().id, id("next"));
+    }
+
     /// In the middle of a song the ticks come once a second: what is done between two of them
     /// finds the engine's position all the same.
     #[cfg(feature = "test-support")]
@@ -1603,6 +1628,7 @@ mod tests {
             thumbnail: None,
             like: LikeStatus::Indifferent,
             like_known: false,
+            episode: None,
             counterpart: None,
             explicit: false,
             library: None,

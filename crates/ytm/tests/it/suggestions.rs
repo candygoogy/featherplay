@@ -337,3 +337,35 @@ proptest::proptest! {
         assert!(at("other-edition") < at(&clean));
     }
 }
+
+#[test]
+fn podcast_suggestions_keep_both_destinations_without_art() {
+    let show = browse(
+        "MPSPPLtest0000000",
+        "MUSIC_PAGE_TYPE_PODCAST_SHOW_DETAIL_PAGE",
+    );
+    let row = |endpoint: Value, title: Value, by: Value| {
+        json!({"musicResponsiveListItemRenderer":{
+            "navigationEndpoint":endpoint,"flexColumns":[column(title),column(by)]
+        }})
+    };
+    let raw = reply(
+        vec![],
+        vec![
+            row(show.clone(), json!([{"text":"Voyages"}]), json!([])),
+            row(
+                json!({"watchEndpoint":{"videoId":"part1"}}),
+                json!([{"text":"Crossing","navigationEndpoint":browse("MPEDpart1","MUSIC_PAGE_TYPE_PODCAST_EPISODE_DETAIL_PAGE")}]),
+                json!([{"text":"Dec 12"},{"text":" · "},{"text":"Voyages","navigationEndpoint":show}]),
+            ),
+        ],
+    );
+    let out = convert::search_suggestions(&raw).unwrap();
+    assert!(matches!(&out.results[0].item,HomeItem::Playlist(p) if p.id.0=="MPSPPLtest0000000"));
+    let HomeItem::Track(t) = &out.results[1].item else {
+        panic!("missing episode")
+    };
+    assert_eq!(t.video_type, VideoType::Episode);
+    assert_eq!(t.episode.as_ref().unwrap().date.as_deref(), Some("Dec 12"));
+    assert_eq!(t.artists[0].name, "Voyages");
+}

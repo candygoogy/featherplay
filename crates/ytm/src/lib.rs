@@ -27,6 +27,8 @@ pub enum SearchFilter {
     Albums,
     Artists,
     Playlists,
+    Podcasts,
+    Episodes,
     All,
 }
 
@@ -34,6 +36,10 @@ pub enum SearchFilter {
 /// All keeps the service's top card and separate song and video groups.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct SearchResults {
+    #[serde(default)]
+    pub podcasts: Vec<PlaylistSummary>,
+    #[serde(default)]
+    pub episodes: Vec<Track>,
     #[serde(default)]
     pub top: Option<HomeItem>,
     #[serde(default)]
@@ -136,6 +142,9 @@ pub struct Album {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Playlist {
+    /// Only a live show page can advertise a change of order.
+    #[serde(skip)]
+    pub show_order: Option<Box<ShowOrder>>,
     pub summary: PlaylistSummary,
     pub tracks: Vec<Track>,
     /// How many responses it was read from: the first page and its continuations.
@@ -694,3 +703,11 @@ impl fmt::Display for ApiError {
 }
 
 impl std::error::Error for ApiError {}
+
+/// Verified browse parameters for both directions of this show's menu.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ShowOrder {
+    pub oldest_first: bool,
+    pub newest: String,
+    pub oldest: String,
+}

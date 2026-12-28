@@ -7,6 +7,7 @@ pub(crate) mod flight;
 mod liked;
 mod marks;
 mod plays;
+mod podcasts;
 pub(crate) mod rows;
 mod saves;
 #[cfg(test)]
@@ -80,6 +81,7 @@ impl Tab {
 #[derive(Clone, PartialEq)]
 enum Detail {
     Playlist(PlaylistId),
+    Episode(featherplay_core::model::TrackId),
     ArtistList(PlaylistId, Arc<ArtistSummary>),
     Album(AlbumId),
     Artist(ArtistId),
@@ -119,6 +121,8 @@ pub(crate) struct Browse {
     flight: Option<flight::Flight>,
     tab: Tab,
     search: Option<(String, SearchFilter)>,
+    /// A search started by Find podcasts in the empty library.
+    pub(crate) podcast_search: bool,
     // The Music tab to return to when All videos is turned off.
     music_tab: Option<SearchFilter>,
     video_status: Option<(u64, bool)>,
@@ -860,6 +864,10 @@ pub(crate) fn open_place(s: &mut State, place: Place) {
     }
 }
 
+pub(crate) fn open_episode(s: &mut State, id: featherplay_core::model::TrackId) {
+    open(s, Detail::Episode(id));
+}
+
 fn open(s: &mut State, detail: Detail) {
     if matches!(&detail, Detail::Playlist(id) if s.browse.saves.gone(&id.0)) {
         return;
@@ -1284,6 +1292,7 @@ enum Update {
     Shelf(usize, Content),
     ShelfFailed(usize),
     Part(PlaylistPart),
+    ShowRest(Box<featherplay_ytm::PlaylistRest>),
     End(Result<(), ApiError>),
 }
 
@@ -1326,6 +1335,11 @@ async fn fetch(
     }?;
     emit(update);
     if let Some(rest) = rest {
+        // Shows keep their cursor on the page until the listener asks for more.
+        if podcast_playlist(&rest.id().0) {
+            emit(Update::ShowRest(Box::new(rest)));
+            return Ok(());
+        }
         source
             .playlist_rest(rest, |part| {
                 emit(Update::Part(part));
@@ -1389,6 +1403,9 @@ fn receive(s: &mut State, generation: u64, origin: Arc<Source>, update: Update) 
     }
     let playing = s.player.as_ref().and_then(|p| p.current.as_ref());
     match update {
+        Update::ShowRest(rest) if active && b.content.podcast => {
+            b.content.show_rest = Some(rest);
+        }
         Update::Loaded(mut data) if active => {
             let cached = data.preview;
             let complete = !data.partial;
@@ -1463,7 +1480,7 @@ fn receive(s: &mut State, generation: u64, origin: Arc<Source>, update: Update) 
             b.reorder();
         }
         Update::Part(PlaylistPart::First(mut p)) if active => {
-            b.received_first = true;
+            b.received_first = !podcast_playlist(&p.summary.id.0);
             catalog.drop_removed(&p.summary.id, &mut p.tracks, &mut p.entries, &mut p.added);
             // A retry leaves the old rows usable until this reply. Ratings and
             // counts can change without changing which occurrence a pick names.
@@ -1477,6 +1494,12 @@ fn receive(s: &mut State, generation: u64, origin: Arc<Source>, update: Update) 
             s.menus.apply_confirmed_ratings(&mut p.tracks);
             b.shelf.coming.here(0, b.tried.is_some() && !still);
             let mut data = Content::playlist(p);
+            if data.podcast
+                && let Some(Detail::Playlist(id)) = &mut b.detail
+                && let Some(show) = data.list_id()
+            {
+                id.clone_from(show);
+            }
             b.settle(&mut data);
             b.content = data;
             if let Some(p) = b.content.as_playlist() {
@@ -1751,7 +1774,8 @@ impl Pick {
                     PlayingFrom::on_page(label, place)
                 });
                 if let Some(from) = from {
-                    let streaming = matches!(&group.rows, Rows::Playlist(_))
+                    let streaming = !b.content.podcast
+                        && matches!(&group.rows, Rows::Playlist(_))
                         && b.received_first
                         && b.task.is_some()
                         && custom_order(s);

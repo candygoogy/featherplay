@@ -909,7 +909,9 @@ impl State {
                 home::queue_started(&mut self.home, from.page.clone());
                 self.transport.catalog.replace_queue();
             }
-            Action::Play { .. } => {
+            Action::QueueFrom(QueueAction::Chapter(track, _), ..)
+                if self.current().is_some_and(|t| t.id == track.id) => {}
+            Action::QueueFrom(QueueAction::Chapter(..), ..) | Action::Play { .. } => {
                 home::queue_started(&mut self.home, None);
                 self.transport.catalog.replace_queue();
             }

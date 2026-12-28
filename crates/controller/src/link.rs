@@ -13,6 +13,7 @@ pub mod elsewhere;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Link {
     Track(TrackId),
+    Episode(TrackId),
     Playlist(PlaylistId),
     Album(AlbumId),
     Artist(ArtistId),
@@ -75,7 +76,10 @@ pub fn parse(text: &str) -> Option<Link> {
         (_, ["shorts", id]) => video(id),
         (_, ["playlist"]) => playlist(&param("list")?),
         (Site::Music, ["channel", id]) => artist(id),
-        (Site::Music, ["browse", id]) => album(id).or_else(|| show(id)),
+        (Site::Music, ["browse", id]) => album(id).or_else(|| show(id)).or_else(|| {
+            let id = id.strip_prefix("MPED")?;
+            (id.len() == 11 && id_chars(id)).then(|| Link::Episode(TrackId(id.into())))
+        }),
         _ => None,
     }
 }
@@ -133,6 +137,7 @@ pub fn track_link(id: &TrackId) -> String {
 pub fn share_link(to: &Link) -> String {
     match to {
         Link::Track(id) => track_link(id),
+        Link::Episode(id) => format!("https://music.youtube.com/browse/MPED{}", id.0),
         Link::Playlist(id) if id.0.starts_with("MPSP") => {
             format!("https://music.youtube.com/browse/{}", id.0)
         }
@@ -358,6 +363,7 @@ mod tests {
         fn a_shared_link_reads_back(
             to in proptest::prop_oneof![
                 id(11).prop_map(|v| Link::Track(TrackId(v))),
+                id(11).prop_map(|v| Link::Episode(TrackId(v))),
                 id(32).prop_map(|v| Link::Playlist(PlaylistId(format!("PL{v}")))),
                 id(33).prop_map(|v| Link::Playlist(PlaylistId(format!("OLAK5uy_{v}")))),
                 id(11).prop_map(|v| Link::Album(AlbumId(format!("MPREb_{v}")))),

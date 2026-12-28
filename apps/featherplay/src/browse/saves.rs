@@ -377,6 +377,9 @@ impl Browse {
         if let Some(Rows::Playlist(p)) = data.groups.first_mut().map(|g| &mut g.rows)
             && let Some(on) = &mut p.saved
         {
+            if data.podcast {
+                data.saving = self.saving.contains(&p.summary.id);
+            }
             now(&p.summary.id.0, on);
         }
         self.saves
