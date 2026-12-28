@@ -35,25 +35,58 @@ pub(super) fn view(s: &State, span: f32) -> El {
         .focus_group_axis(FocusGroupAxis::Horizontal)
         .size(span, HIGH)
         .gap(4.);
-    let width = (span - (count - 1) as f32 * 4.) / count as f32;
-    let items = items.into_iter().map(|(choice, key, label)| {
-        let minimum =
-            crate::ui::parts::slots::wide(&label, crate::ui::tokens::Type::RowTitle.style(), 8.);
-        let item = target(&look, Say::new(key, &label), false)
-            .size(width.max(minimum), HIGH)
-            .shrink_by(0.)
-            .px(4.);
-        tabs::item(
-            &look,
-            item,
-            &label,
-            tab(s) == choice,
-            tabs::Kind::Tab,
-            s.wheel.reduced.get(),
-        )
-        .on_press(move |s: &mut State| super::select(s, choice))
-    });
-    group.scroll_x().scroll_x_wheel(true).children(items)
+    let space = span - (count - 1) as f32 * 4.;
+    let width = space / count as f32;
+    let mut widths = items
+        .iter()
+        .map(|(_, _, label)| {
+            crate::ui::parts::slots::wide(label, crate::ui::tokens::Type::RowTitle.style(), 8.)
+        })
+        .collect::<Vec<_>>();
+    let kind = if widths.iter().sum::<f32>() > space {
+        for ((_, _, label), w) in items.iter().zip(&mut widths) {
+            *w = crate::ui::parts::slots::wide(label, crate::ui::tokens::Type::Label.style(), 4.);
+        }
+        tabs::Kind::Compact
+    } else {
+        tabs::Kind::Tab
+    };
+    let active = items
+        .iter()
+        .find(|(choice, _, _)| tab(s) == *choice)
+        .map(|(_, key, _)| *key);
+    let items = items
+        .into_iter()
+        .zip(widths)
+        .map(|((choice, key, label), minimum)| {
+            let item = target(&look, Say::new(key, &label), false)
+                .size(width, HIGH)
+                .min_w(minimum)
+                .shrink()
+                .px(4.);
+            tabs::item(
+                &look,
+                item,
+                &label,
+                tab(s) == choice,
+                kind,
+                s.wheel.reduced.get(),
+            )
+            .on_press(move |s: &mut State, tx: &mut rune::Tx| {
+                super::select(s, choice);
+                tx.scroll_into_view_in("queue-tabs", key);
+            })
+        });
+    group
+        .scroll_x()
+        .scroll_x_wheel(true)
+        .on_mount(move |_: &mut State, tx| {
+            if let Some(key) = active {
+                tx.scroll_into_view_in("queue-tabs", key)
+            }
+            tx.live_only();
+        })
+        .children(items)
 }
 
 #[cfg(all(test, feature = "probe"))]

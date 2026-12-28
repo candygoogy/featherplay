@@ -236,6 +236,22 @@ fn comments_stay_reachable_with_or_without_lyrics() {
 }
 
 #[test]
+fn portuguese_selection_is_in_view_at_the_narrowest_zoom() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let mut s = crate::probe::start("still-comments", true).unwrap();
+    s.settings.language = "pt-BR".into();
+    crate::i18n::Language::new(&s.settings);
+    let mut rt = crate::shell::app(s).headless_runtime((320., 400.), rune::Env::new(true, 1.5));
+    rt.frame(0.);
+    let [x, _, width, _] = rt.presented("queue-tabs").unwrap().0;
+    let [left, _, w, _] = rt.presented("queue-tab-comments").unwrap().0;
+    assert!(
+        left >= x - 1. && left + w <= x + width + 1.,
+        "tab {left}+{w}, group {x}+{width}"
+    );
+}
+
+#[test]
 fn older_replies_are_appended_only_once_and_a_loop_ends() {
     let s = crate::probe::start("still-queue", true).unwrap();
     let mut t = Thread::new(target(&s).unwrap(), s.source());
