@@ -96,6 +96,7 @@ If the app cannot confirm delivery, check the thread before sending again.
   bookmark beside Play or from the playlist menu.
 - Library opens on **All**. Choose **Playlists**, **Albums**, **Artists**, **Songs** or
   **Podcasts** to see one kind. **Songs** has two lists, **Liked** and **In your library**.
+  In a narrow window, look below those tabs for **Shuffle** and **Play**.
   Filter as you type. **Sort by** offers A to Z and Z to A, and in some lists also by
   artist or newest first. **Card size** beside it changes between a list and small, medium
   or large cards. **Show library as a list** in Settings > Look does the same
@@ -109,6 +110,7 @@ If the app cannot confirm delivery, check the thread before sending again.
 - **Liked songs** also has the videos you liked that aren't songs, when there are any: choose
   **Videos** above the list. **Play**, **Shuffle**, Find and sorting go by the list you see, so
   playing your songs never plays a video.
+  If you like a song while looking at **Videos**, return to **Songs** to see it.
 - Type the start of a name to jump to it. `Ctrl`+click selects several cards or songs,
   `Shift`+click selects a range and `Ctrl+A` selects all. Play them, queue them, add their
   songs to a playlist or drag cards to the pins in the sidebar.

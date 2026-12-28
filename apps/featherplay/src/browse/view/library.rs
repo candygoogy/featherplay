@@ -365,7 +365,7 @@ fn id_at(b: &Browse, (group, slot): At) -> Option<&str> {
 /// Where a card or song begins, from the top of the page.
 fn place(s: &State, m: &Measure, blocks: &[Block], (group, slot): (usize, usize)) -> f32 {
     if s.browse.tab.songs() {
-        return m.body() + SONGS_HEAD + slot as f32 * height::SONG;
+        return m.body() + song_head(s, m).height + slot as f32 * height::SONG;
     }
     let head = if s.browse.content.all { HEAD } else { 0. };
     let mut y = m.body();
@@ -1471,12 +1471,18 @@ fn body(s: &State, m: &Measure) -> El {
     base.children(trouble).children(waiting(s, m.grid))
 }
 
-fn songs(s: &State, m: &Measure) -> El {
-    let look = &s.look;
+struct SongHead {
+    total: usize,
+    shown: usize,
+    lists: [(Tab, &'static str, String); 2],
+    height: f32,
+}
+
+/// The first song and its scroll position follow the same header.
+fn song_head(s: &State, m: &Measure) -> SongHead {
     let b = &s.browse;
     let total = b.content.groups.first().map_or(0, |g| g.rows.len());
-    let n = b.order.shown.as_ref().map_or(total, Vec::len);
-    let mut head = row().w(m.grid).h(SONGS_HEAD).center_y();
+    let shown = b.order.shown.as_ref().map_or(total, Vec::len);
     let lists = [
         (Tab::Liked, "library-liked", "Liked"),
         (Tab::Songs, "library-saved", "In your library"),
@@ -1491,6 +1497,41 @@ fn songs(s: &State, m: &Measure) -> El {
         };
         (tab, key, name)
     });
+    let tabs = lists
+        .iter()
+        .map(|(.., name)| crate::ui::figures::wide(name, Type::RowTitle))
+        .sum::<f32>()
+        + 4. * space::TAB_REACH
+        + 4.;
+    // The Shuffle tool, two gaps, and a pill wide enough for Play or Pause.
+    let play = 2. * 14. + 18. + 8. + super::collection::play_width(s);
+    let controls = 36. + 2. * 8. + play;
+    let stacked = shown != 0 && !s.following() && tabs - space::TAB_REACH + controls > m.grid;
+    let mut height = SONGS_HEAD;
+    if tabs > m.grid + 0.5 {
+        // The two tabs themselves wrap in the narrowest grid.
+        height += height::TAB + 4.;
+    }
+    if stacked {
+        height += height::TAB + 8.;
+    }
+    SongHead {
+        total,
+        shown,
+        lists,
+        height,
+    }
+}
+
+fn songs(s: &State, m: &Measure) -> El {
+    let look = &s.look;
+    let b = &s.browse;
+    let SongHead {
+        total,
+        shown: n,
+        lists,
+        height,
+    } = song_head(s, m);
     let lists = tabs(
         s,
         "library-list",
@@ -1499,12 +1540,22 @@ fn songs(s: &State, m: &Measure) -> El {
         Some(usize::from(b.tab == Tab::Songs)),
     )
     .0;
-    head = head.child(lists).child(el().grow(1.));
+    let stacked = height > SONGS_HEAD;
+    let mut head = if stacked {
+        col().justify_center().items_start().gap(4.)
+    } else {
+        row().center_y().gap(8.)
+    }
+    .w(m.grid)
+    .h(height)
+    .child(lists);
     if n != 0 && !s.following() {
         let first = b.pick(0, b.order.index(0).unwrap_or_default());
         let shuffle = s.tr("Shuffle");
         let (play, plays, act) = play_all(s, first);
-        head = head
+        let buttons = row()
+            .center_y()
+            .justify_end()
             .gap(8.)
             .child(
                 tool(
@@ -1525,6 +1576,11 @@ fn songs(s: &State, m: &Measure) -> El {
                 )
                 .on_press(act),
             );
+        head = head.child(if stacked {
+            buttons.w_full()
+        } else {
+            buttons.grow(1.)
+        });
     }
     // The way to the other list is there whatever became of this one.
     let mut page = col().w_full().child(head);
@@ -2410,6 +2466,32 @@ mod tests {
         assert_eq!(rt.presented_focus_key(), Some(row.as_str()));
         type_key(&mut rt, Key::Text(" ".into()), Mods::NONE);
         assert!(rt.state.browse.shelf.picks.any());
+    }
+
+    #[cfg(feature = "probe")]
+    #[test]
+    fn both_song_tabs_and_playback_fit_a_zoomed_library() {
+        let _scope = rune::tooling::HeadlessScopeGuard::enter();
+        let mut rt = crate::browse::tests::opened("songs");
+        assert!(featherplay_core::i18n::select("pt-BR"));
+        rt.set_viewport((480., 600.), 1.);
+        for zoom in [100, 150, 100] {
+            rt.update(move |s, _| s.settings.zoom = zoom);
+            rt.step_headless(0.25);
+            let area = |key| rt.presented(key).unwrap().0;
+            let [x, _, w, _] = area("library-tools");
+            let [px, py, pw, ph] = area("library-play");
+            let [sx, sy, _, _] = area("library-shuffle");
+            let [lx, ly, lw, lh] = area("library-saved");
+            assert!(
+                px + pw <= x + w + 1.,
+                "Play at {px} + {pw} in {x} + {w} at {zoom}%"
+            );
+            assert!(ly + lh <= sy || lx + lw <= sx, "tabs overlap Shuffle");
+            let first = rt.state.browse.order.index(0).unwrap();
+            let [_, y, _, _] = area(&format!("{SONG}{first}"));
+            assert!(py + ph <= y + 1., "Play overlaps the first song");
+        }
     }
 
     /// At rest for what it is called, and then for the words beside how many

@@ -265,6 +265,36 @@ fn liked_picks_follow_the_visible_songs_through_ratings_counts_sort_and_find() {
 }
 
 #[test]
+fn a_song_liked_while_browsing_videos_appears_back_in_songs() {
+    use featherplay_controller::controller::UiEvent;
+    use featherplay_core::model::LikeStatus;
+
+    let _scope = HeadlessScopeGuard::enter();
+    let mut rt = home(1100., 3);
+    open_songs(&mut rt);
+    // The fixture is the list after the like. The first read predates it.
+    let id = ids(&rt.state)[0].clone();
+    rt.update(|s, _| {
+        match &mut s.browse.content.groups[0].rows {
+            Rows::Tracks(v) => std::sync::Arc::make_mut(v).retain(|t| t.id != id),
+            Rows::Playlist(p) => p.tracks.retain(|t| t.id != id),
+            Rows::Cards(_) => unreachable!(),
+        }
+        s.browse.reorder();
+    });
+    press(&mut rt, VIDEOS);
+    let videos = ids(&rt.state);
+    rt.update(|s, _| s.event(UiEvent::RatingResult(id.clone(), Some(LikeStatus::Like))));
+    rt.frame(0.);
+    assert_eq!(ids(&rt.state), videos);
+    press(&mut rt, SONGS);
+    assert!(
+        ids(&rt.state).contains(&id),
+        "used the list from before the like"
+    );
+}
+
+#[test]
 fn play_and_find_go_by_the_list_that_is_shown() {
     let _scope = HeadlessScopeGuard::enter();
     let mut rt = home(1100., 3);

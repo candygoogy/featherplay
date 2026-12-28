@@ -257,9 +257,7 @@ pub(super) fn first(s: &mut State, source: &Arc<Source>, request: &Request) -> O
 /// A like was given or taken: what was read before isn't the list any more.
 pub(crate) fn rated(s: &mut State) {
     s.browse.liked.ahead = None;
-    if on(s) == Some(false) {
-        s.browse.liked.other = None;
-    }
+    s.browse.liked.other = None;
 }
 
 /// The other list, on the same page: its cover and the choice stay where they are.
