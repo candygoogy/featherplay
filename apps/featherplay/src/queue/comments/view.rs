@@ -111,12 +111,12 @@ pub(in crate::queue) fn view(s: &State, room: Room) -> El {
                 ),
             );
         }
-    } else if let Some((read, f)) = &t.failed {
+    } else if let Some((_, f)) = &t.failed {
         let again = (!matches!(
             f,
             Failure::Disabled | Failure::Restricted | Failure::Unavailable
         ))
-        .then(|| retry(s, read.clone()));
+        .then(|| retry(s, Read::First));
         list = list.child(empty(s, &failure(s, *f), again));
     } else {
         list = list.child(motion::waiting(
@@ -146,6 +146,81 @@ fn empty(s: &State, text: &str, action: Option<El>) -> El {
         .children(action)
 }
 
+// Only translate complete display phrases. WEB supplies these in English.
+// No dates, ordering, counts or permissions are inferred from the captions.
+fn caption(raw: &str, locale: &str) -> String {
+    if locale == "pt-BR"
+        && raw.len() <= 48
+        && let Some(local) = portuguese(raw)
+    {
+        return local;
+    }
+    raw.to_owned()
+}
+fn portuguese(raw: &str) -> Option<String> {
+    let (label, edited) = raw
+        .strip_suffix(" (edited)")
+        .map_or((raw, ""), |s| (s, " (editado)"));
+    let text = match label {
+        "just now" => "agora".to_owned(),
+        "yesterday" => "ontem".to_owned(),
+        "last week" => "semana passada".to_owned(),
+        _ => {
+            let (n, unit) = label.split_once(' ')?;
+            if n.is_empty() || n.len() > 15 || !n.bytes().all(|b| b.is_ascii_digit() || b == b',') {
+                return None;
+            }
+            if matches!(unit, "comment" | "comments" | "Comment" | "Comments") && edited.is_empty()
+            {
+                let noun = if n == "1" {
+                    "comentário"
+                } else {
+                    "comentários"
+                };
+                return Some(format!("{} {noun}", n.replace(',', ".")));
+            }
+            if n.len() > 6 || n.contains(',') {
+                return None;
+            }
+            let unit = match unit.strip_suffix(" ago")? {
+                "second" => "segundo",
+                "seconds" => "segundos",
+                "minute" => "minuto",
+                "minutes" => "minutos",
+                "hour" => "hora",
+                "hours" => "horas",
+                "day" => "dia",
+                "days" => "dias",
+                "week" => "semana",
+                "weeks" => "semanas",
+                "month" => "mês",
+                "months" => "meses",
+                "year" => "ano",
+                "years" => "anos",
+                _ => return None,
+            };
+            format!("há {n} {unit}")
+        }
+    };
+    Some(format!("{text}{edited}"))
+}
+
+#[test]
+fn only_known_service_captions_change_in_portuguese() {
+    for (input, local) in [
+        ("2 days ago", "há 2 dias"),
+        ("1 month ago (edited)", "há 1 mês (editado)"),
+        ("yesterday", "ontem"),
+        ("1,234 comments", "1.234 comentários"),
+        ("yesterday?", "yesterday?"),
+        ("hours ago", "hours ago"),
+        ("9999999 years ago", "9999999 years ago"),
+    ] {
+        assert_eq!(caption(input, "pt-BR"), local);
+        assert_eq!(caption(input, "en"), input);
+    }
+}
+
 fn head(s: &State, t: &Thread, page: &Page) -> El {
     let light = s.look.light;
     let mut head = col().key("discussion-head").w_full().gap(8.).px(8.).py(12.);
@@ -155,23 +230,30 @@ fn head(s: &State, t: &Thread, page: &Page) -> El {
             VideoType::MusicVideo | VideoType::UserVideo => "Video",
             _ => "Song",
         });
-        if !s.page.is_stage() {
-            let name = track.display_title();
-            head = head
-                .child(say(&name, Type::RowTitle, light.ink).help_when_truncated(name.as_ref()));
-        }
-        let title = if page.count.is_empty() {
-            kind
+        let name = track.display_title();
+        let title = if s.page.is_stage() {
+            kind.as_str()
         } else {
-            format!("{kind} · {}", page.count)
+            name.as_ref()
         };
-        let mut line = row()
-            .w_full()
-            .center_y()
-            .gap(6.)
-            .child(say(&title, Type::Label, light.ink2).grow(1.).min_w(0.));
-        if t.reading.is_some() {
-            line = line.child(say(&s.tr("Loading…"), Type::SecondLine, light.ink2).role("status"))
+        let mut line = row().w_full().center_y().gap(8.).child(
+            say(title, Type::RowTitle, light.ink)
+                .grow(1.)
+                .min_w(0.)
+                .help_when_truncated(format!("{kind} · {name}")),
+        );
+        let count = if t.reading.is_some() {
+            s.tr("Loading…")
+        } else {
+            caption(&page.count, featherplay_core::i18n::selected())
+        };
+        if !count.is_empty() {
+            line = line.child(
+                say(&count, Type::Label, light.ink2)
+                    .role("status")
+                    .min_w(0.)
+                    .shrink(),
+            );
         }
         head = head.child(
             line.child(
@@ -187,8 +269,7 @@ fn head(s: &State, t: &Thread, page: &Page) -> El {
         );
     }
     if page.sorts.iter().any(Option::is_some) {
-        let mut controls = row()
-            .role("radiogroup")
+        let mut controls = parts::choice::filters(row())
             .label(s.tr("Sort by"))
             .gap(6.)
             .flex_wrap();
@@ -330,9 +411,13 @@ fn comment(s: &State, t: &Thread, page: &Page, n: usize, generation: u64) -> El 
                 .help_when_truncated(&r.author),
         )
         .child(
-            say(&r.when, Type::SecondLine, light.ink2)
-                .min_w(0.)
-                .shrink(),
+            say(
+                &caption(&r.when, featherplay_core::i18n::selected()),
+                Type::SecondLine,
+                light.ink2,
+            )
+            .min_w(0.)
+            .shrink(),
         )
         .child(el().grow(1.));
     let id = r.id.clone();

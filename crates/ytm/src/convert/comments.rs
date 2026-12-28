@@ -5,6 +5,7 @@ pub(crate) mod forms;
 use crate::comments::{Comment, Cursor, Failure, Page, Vote, identifier};
 use body::clean;
 use serde_json::Value;
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
 pub(crate) fn answer(raw: &str, signed: bool) -> Result<Value, Failure> {
@@ -82,7 +83,40 @@ fn short(v: &Value) -> String {
     clean(v.as_str().unwrap_or_default(), 128, true)
 }
 
-type Entities<'a> = HashMap<(&'a str, &'a str), &'a Value>;
+type Entities<'a> = HashMap<(&'a str, &'a str), Cow<'a, Value>>;
+
+// Sparse mutations can refresh counts or a vote without resending the author
+// and text. Never splice action forms or combine contradictory identities.
+fn update(old: &mut Cow<'_, Value>, patch: &Value, kind: &str) -> Result<(), Failure> {
+    if old.as_ref() == patch {
+        return Ok(());
+    }
+    if !matches!(
+        kind,
+        "commentEntityPayload" | "engagementToolbarStateEntityPayload"
+    ) {
+        return Err(Failure::Invalid);
+    }
+    let entry = old.to_mut();
+    for (name, value) in patch.as_object().ok_or(Failure::Invalid)? {
+        if matches!(name.as_str(), "properties" | "author" | "toolbar") && entry.get(name).is_some()
+        {
+            let target = entry[name].as_object_mut().ok_or(Failure::Invalid)?;
+            for (key, field) in value.as_object().ok_or(Failure::Invalid)? {
+                if (name == "author"
+                    || matches!(key.as_str(), "commentId" | "parentCommentId" | "videoId"))
+                    && target.get(key).is_some_and(|v| v != field)
+                {
+                    return Err(Failure::Invalid);
+                }
+                target.insert(key.clone(), field.clone());
+            }
+        } else {
+            entry[name] = value.clone();
+        }
+    }
+    Ok(())
+}
 
 fn entities(data: &Value) -> Result<Entities<'_>, Failure> {
     let mut index = HashMap::new();
@@ -101,12 +135,13 @@ fn entities(data: &Value) -> Result<Entities<'_>, Failure> {
                 let Some(key) = opaque(&value["key"]) else {
                     continue;
                 };
-                if mutation["entityKey"].as_str().is_some_and(|k| k != key)
-                    || index
-                        .insert((kind.as_str(), key), value)
-                        .is_some_and(|old| old != value)
-                {
+                if mutation["entityKey"].as_str().is_some_and(|k| k != key) {
                     return Err(Failure::Invalid);
+                }
+                if let Some(old) = index.get_mut(&(kind.as_str(), key)) {
+                    update(old, value, kind)?;
+                } else {
+                    index.insert((kind.as_str(), key), Cow::Borrowed(value));
                 }
             }
         }
@@ -117,7 +152,9 @@ fn entities(data: &Value) -> Result<Entities<'_>, Failure> {
 fn row(item: &Value, index: &Entities<'_>, video: &str, parent: Option<&str>) -> Option<Comment> {
     let outer = &item["commentViewModel"];
     let model = outer.get("commentViewModel").unwrap_or(outer);
-    let read = |field: &str, kind: &str| index.get(&(kind, model[field].as_str()?)).copied();
+    let read = |field: &str, kind: &'static str| {
+        index.get(&(kind, model[field].as_str()?)).map(Cow::as_ref)
+    };
     let entity = read("commentKey", "commentEntityPayload")?;
     let p = &entity["properties"];
     let id = p["commentId"].as_str()?;
@@ -178,6 +215,20 @@ fn row(item: &Value, index: &Entities<'_>, video: &str, parent: Option<&str>) ->
         replies: short(&toolbar["replyCount"]),
         more: None,
     })
+}
+
+impl Comment {
+    /// The edit acknowledgement already matched the complete unmodified body,
+    /// channel and row ID. Keep the row and its open replies in place.
+    pub fn accept_edit(&mut self, text: &str, video: &str) {
+        if let Some((_, baseline)) = &mut self.forms.edit
+            && let Some((display, links)) = body::read(&serde_json::json!({"content":text}), video)
+        {
+            text.clone_into(baseline);
+            self.text = display;
+            self.links = links;
+        }
+    }
 }
 
 fn header(h: &Value, page: &mut Page) {

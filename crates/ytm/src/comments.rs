@@ -88,17 +88,28 @@ pub(crate) fn identifier(id: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
 }
 
+pub(crate) fn is_bidi(c: char) -> bool {
+    matches!(
+        c,
+        '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{206f}'
+    )
+}
+
 pub fn web(raw: &str) -> Option<reqwest::Url> {
     if raw.len() > 2048
         || raw.contains(['\\', '@'])
-        || raw.chars().any(|c| c.is_control() || c.is_whitespace())
+        || raw
+            .chars()
+            .any(|c| c.is_control() || c.is_whitespace() || is_bidi(c))
         || !raw.starts_with("https://") && !raw.starts_with("http://")
     {
         return None;
     }
     let url = reqwest::Url::parse(raw).ok()?;
-    let host = url.domain()?;
+    let host = url.domain()?.trim_end_matches('.');
     (host.contains('.')
+        && !host.starts_with('.')
+        && !host.contains("..")
         && !host.ends_with(".local")
         && !host.ends_with(".localhost")
         && url.username().is_empty()
@@ -161,11 +172,13 @@ pub struct Forms {
     pub(crate) mention: String,
 }
 
-#[derive(Clone,PartialEq,Eq)]
-pub struct AuthorScope(u64,crate::Identity,String);
+#[derive(Clone, PartialEq, Eq)]
+pub struct AuthorScope(u64, crate::Identity, String);
 
 impl Actor {
-    pub fn scope(&self)->AuthorScope{AuthorScope(self.session,self.identity.clone(),self.id.clone())}
+    pub fn scope(&self) -> AuthorScope {
+        AuthorScope(self.session, self.identity.clone(), self.id.clone())
+    }
 }
 
 impl Forms {
@@ -177,7 +190,9 @@ impl Forms {
     }
     pub fn bytes(&self) -> usize {
         self.mention.len()
-            +self.origin.as_ref().map_or(0,|o|o.cursor.0.len()+o.video.len()+o.parent.as_ref().map_or(0,String::len))
+            + self.origin.as_ref().map_or(0, |o| {
+                o.cursor.0.len() + o.video.len() + o.parent.as_ref().map_or(0, String::len)
+            })
             + self.edit.as_ref().map_or(0, |(a, b)| a.len() + b.len())
             + [&self.post, &self.reply, &self.delete]
                 .into_iter()
@@ -240,14 +255,14 @@ pub enum Outcome {
 }
 
 pub(crate) struct Origin {
-    pub video:String,
-    pub cursor:Cursor,
-    pub parent:Option<String>,
+    pub video: String,
+    pub cursor: Cursor,
+    pub parent: Option<String>,
 }
 
 pub struct Submission {
-    pub(crate) origin:Option<std::sync::Arc<Origin>>,
-    pub(crate) baseline:Option<String>,
+    pub(crate) origin: Option<std::sync::Arc<Origin>>,
+    pub(crate) baseline: Option<String>,
     pub(crate) actor: Actor,
     pub(crate) action: Action,
     pub(crate) id: Option<String>,
@@ -280,8 +295,8 @@ impl Page {
             }
         };
         Some(Submission {
-            origin:forms.origin.clone(),
-            baseline:forms.edit_text().map(str::to_owned),
+            origin: forms.origin.clone(),
+            baseline: forms.edit_text().map(str::to_owned),
             actor: actor.clone(),
             action,
             id: id.map(str::to_owned),
@@ -332,5 +347,50 @@ impl Page {
             }
         }
         self.actor = Some(actor);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use proptest::prelude::*;
+
+    #[test]
+    fn web_rejects_trailing_dot_local_hosts_and_bidi_controls() {
+        for bad in [
+            "https://localhost./",
+            "https://printer.local./status",
+            "https://foo.localhost./bar",
+            "https://example.com/\u{202e}fdp.exe",
+            "https://example.com/\u{2066}path",
+            "javascript:alert(1)",
+            "file:///etc/hosts",
+            "https://127.0.0.1/admin",
+        ] {
+            assert!(web(bad).is_none(), "should reject {bad:?}");
+        }
+        assert!(web("https://example.com/path?a=1").is_some());
+    }
+
+    proptest! {
+        #[test]
+        fn web_only_accepts_public_http_domains_without_controls(
+            raw in prop_oneof![
+                any::<String>(),
+                any::<String>().prop_map(|s| format!("https://{s}")),
+            ]
+        ) {
+            if let Some(url) = web(&raw) {
+                prop_assert!(matches!(url.scheme(), "http" | "https"));
+                prop_assert!(url.username().is_empty() && url.password().is_none());
+                let host = url.domain().unwrap().trim_end_matches('.');
+                prop_assert!(
+                    host.contains('.')
+                        && !host.ends_with(".local")
+                        && !host.ends_with(".localhost")
+                );
+                prop_assert!(!raw.chars().any(|c| c.is_control() || is_bidi(c)));
+            }
+        }
     }
 }

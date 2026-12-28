@@ -46,6 +46,22 @@ fn orphan_wrong_target_and_conflicting_identity_cannot_supply_a_row() {
 }
 
 #[test]
+fn sparse_counts_keep_their_author_and_cannot_replace_it() {
+    let mut d = data();
+    d["frameworkUpdates"]["entityBatchUpdate"]["mutations"].as_array_mut().unwrap().push(
+        json!({"entityKey":"one","payload":{"commentEntityPayload":{"key":"one","toolbar":{"likeCountNotliked":"42"}}}}));
+    let shown = page(&d, VIDEO, None).unwrap();
+    let row = &shown.rows[0];
+    assert_eq!(
+        (&*row.author, &*row.text, &*row.likes),
+        ("one", "one", "42")
+    );
+    d["frameworkUpdates"]["entityBatchUpdate"]["mutations"][3]["payload"]["commentEntityPayload"]
+        ["author"] = json!({"displayName":"other"});
+    assert!(page(&d, VIDEO, None).is_err());
+}
+
+#[test]
 fn sorting_and_nested_paging_are_distinct() {
     let mut d = data();
     let cmd = &mut d["onResponseReceivedEndpoints"][0]["reloadContinuationItemsCommand"];

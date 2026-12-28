@@ -36,6 +36,7 @@ impl Drop for Pending {
 
 #[derive(Default)]
 pub(super) struct Discussion {
+    active: bool,
     compose: compose::Compose,
     generation: u64,
     thread: Option<Box<Thread>>,
@@ -94,31 +95,39 @@ impl Thread {
 
     fn accept(&mut self, read: &Read, at: Option<Cursor>, mut page: Page) -> Result<(), Failure> {
         let append = matches!(read, Read::Next | Read::Replies(_));
-        if append && let Some(cursor) = at.as_ref() {
-            if self.used.contains(cursor) {
-                return Err(Failure::Invalid);
-            }
-            if self.used.len() == 128 {
-                self.used.pop_front();
-            }
-            self.used.push_back(cursor.clone());
+        // A refresh, a sort or a return to an earlier page starts a new walk.
+        if !append {
+            self.used.clear();
+        } else if at.as_ref().is_some_and(|cursor| self.used.contains(cursor)) {
+            return Err(Failure::Invalid);
         }
         let fresh = |c: &Cursor| !self.used.contains(c) && Some(c) != at.as_ref();
         page.more = page.more.filter(fresh);
         for r in &mut page.rows {
             r.more = r.more.take().filter(fresh)
         }
+        // Continuations can omit the heading, even when going back a page.
+        if matches!(read, Read::Sort(_) | Read::Earlier)
+            && let Some(old) = &self.page
+        {
+            page.newest = old.newest;
+            if page.sorts.iter().all(Option::is_none) {
+                if page
+                    .actor
+                    .as_ref()
+                    .zip(old.actor.as_ref())
+                    .is_some_and(|(a, b)| a.scope() == b.scope())
+                {
+                    page.forms = old.forms.clone();
+                }
+                page.sorts = old.sorts.clone();
+            }
+            if page.count.is_empty() {
+                page.count.clone_from(&old.count)
+            }
+        }
         if let Read::Sort(newest) = read {
             page.newest = *newest;
-            if let Some(old) = &self.page {
-                if page.sorts.iter().all(Option::is_none) {
-                    page.forms = old.forms.clone();
-                    page.sorts = old.sorts.clone();
-                }
-                if page.count.is_empty() {
-                    page.count.clone_from(&old.count)
-                }
-            }
         }
         if append {
             let old = self.page.as_mut().ok_or(Failure::Invalid)?;
@@ -146,13 +155,19 @@ impl Thread {
                 if full {
                     return Err(Failure::Unavailable);
                 }
-                parent.more = page.more;
-                old.rows.extend(page.rows);
+                parent.more = page.more.take();
                 self.expanded.insert(id.clone());
-                return Ok(());
+            } else if !full {
+                old.more = page.more.take();
+            }
+            // Only a successful append consumes its cursor. Try again needs it.
+            if let Some(cursor) = &at {
+                if self.used.len() == 128 {
+                    self.used.pop_front();
+                }
+                self.used.push_back(cursor.clone());
             }
             if !full {
-                old.more = page.more;
                 old.rows.extend(page.rows);
                 return Ok(());
             }
@@ -163,20 +178,16 @@ impl Thread {
             page.sorts = old.sorts.clone();
             page.newest = old.newest;
             page.count.clone_from(&old.count);
+        } else if matches!(read, Read::Earlier) {
+            self.previous.pop_back();
         } else {
-            self.used.clear();
-            if matches!(read, Read::Earlier) {
-                self.previous.pop_back();
-            } else {
-                self.previous.clear()
-            }
+            self.previous.clear()
         }
         self.start = at;
         self.expanded.clear();
         self.long.clear();
         self.menu = None;
         self.open = None;
-        self.pictures = Default::default();
         self.page = Some(page);
         Ok(())
     }
@@ -188,6 +199,7 @@ fn visible(s: &State) -> bool {
 
 impl Discussion {
     fn cancel(&mut self) {
+        self.active = false;
         self.compose.cancel();
         if self.pending.take().is_some() {
             self.generation = self.generation.wrapping_add(1);
@@ -196,7 +208,10 @@ impl Discussion {
             }
         }
         if let Some(t) = self.thread.as_mut() {
-            t.pictures.cancel()
+            t.pictures = Default::default();
+            if let Source::Live(api) | Source::SignedOut(api) = &*t.source {
+                api.release_comments();
+            }
         }
     }
     fn reset(&mut self) {
@@ -226,7 +241,7 @@ pub(super) fn account(s: &mut State, event: &UiEvent) {
 
 pub(super) fn sync(s: &mut State) {
     if !visible(s) {
-        if s.queue.comments.pending.is_some() || s.queue.comments.thread.is_some() {
+        if s.queue.comments.active {
             s.queue.comments.cancel();
         }
         return;
@@ -252,9 +267,11 @@ pub(super) fn sync(s: &mut State) {
         && (Arc::ptr_eq(&source, &t.source) || matches!(&*source, Source::Unreachable))
         && (t.page.is_some() || t.failed.is_some() || d.pending.is_some())
     {
+        d.active = true;
         return;
     }
     d.reset();
+    d.active = true;
     d.thread = Some(Box::new(Thread::new(target, source)));
     request(s, Read::First);
 }
@@ -314,6 +331,9 @@ fn request(s: &mut State, read: Read) {
             let Some(t) = d.thread.as_mut() else { return };
             t.reading = None;
             match result.and_then(|page| t.accept(&read, cursor, page)) {
+                // Replies extend the rows in place. Remounting their parent
+                // would send keyboard focus past the entire discussion.
+                Ok(()) if matches!(read, Read::Replies(_)) => {}
                 Ok(()) => {
                     t.pictures.cancel();
                     d.generation = d.generation.wrapping_add(1);

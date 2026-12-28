@@ -303,7 +303,10 @@ fn finish(s: &mut State, valid: &Arc<AtomicBool>, result: Outcome) {
             }
         }
     }
-    if (sent && send.key.action.editor() || result==Outcome::Unknown && send.key.action.vote().is_some()) && super::visible(s) {
+    if (sent && send.key.action.editor()
+        || result == Outcome::Unknown && send.key.action.vote().is_some())
+        && super::visible(s)
+    {
         request(s, Read::First)
     }
 }
@@ -452,7 +455,7 @@ pub(super) fn composer(s: &State, t: &Thread, page: &Page) -> El {
             s.look.light.ink,
         ))
     }
-    if c.draft().is_none_or(|v|v.key.channel!=actor.scope()) {
+    if c.draft().is_none_or(|v| v.key.channel != actor.scope()) {
         for (i, draft) in c
             .drafts
             .iter()
@@ -613,7 +616,11 @@ pub(super) fn composer(s: &State, t: &Thread, page: &Page) -> El {
             let can = if enabled { Can::Yes } else { Can::Busy };
             let mut submit = button::pill(
                 &s.look,
-                Say::new(&format!("comment-submit-{generation}-{}",draft.revision), &name).can(can),
+                Say::new(
+                    &format!("comment-submit-{generation}-{}", draft.revision),
+                    &name,
+                )
+                .can(can),
                 true,
                 None,
             );
@@ -630,7 +637,7 @@ pub(super) fn composer(s: &State, t: &Thread, page: &Page) -> El {
     }
     panel.child(motion::opens(
         editor,
-        c.draft().is_some_and(|v|v.key.channel==actor.scope()),
+        c.draft().is_some_and(|v| v.key.channel == actor.scope()),
         s.wheel.reduced.get(),
     ))
 }
@@ -643,7 +650,7 @@ pub(super) fn actions(s: &State, page: &Page, r: &Comment, n: usize, generation:
         .filter(|p| p.key.id.as_ref() == Some(&r.id))
         .and_then(|p| p.key.action.vote())
         .unwrap_or(r.vote);
-    let mut line = row().center_y().flex_wrap().gap(5.);
+    let mut line = row().center_y().min_h(32.).flex_wrap().gap(8.);
     for up in [true, false] {
         let (action, label, glyph, on) = match (up, vote) {
             (true, Vote::Like) => (
@@ -683,8 +690,13 @@ pub(super) fn actions(s: &State, page: &Page, r: &Comment, n: usize, generation:
                     },
                 ),
             );
-        } else {
-            line = line.child(glyph.el(17., s.look.light.ink2))
+        } else if up || actor(page).is_some() {
+            line = line.child(
+                rune::el()
+                    .size(32., 32.)
+                    .center()
+                    .child(glyph.el(18., s.look.light.ink2)),
+            )
         }
         if up {
             let count = if vote == Vote::Like && !r.liked.is_empty() {

@@ -9,6 +9,8 @@ If you installed 0.11.1, see the [guide for that version](https://github.com/can
 Open **Comments** beside **Related** in Up next. The discussion follows the recording
 you hear, even when paused. A song and its music video can have different comments.
 Choose **Top** or **Newest** when offered, expand replies or press a time to seek.
+Use Left and Right to switch the order. After opening replies, press `Tab` to move to the first reply.
+Use **Load more** for the next page. In a long discussion, **Earlier comments** takes you back with the same sort order.
 In Listen together the usual playback permissions apply. Use the row menu to copy
 text or a link, visit the channel, or open the exact comment on YouTube to report it.
 

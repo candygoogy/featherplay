@@ -10,12 +10,60 @@ use std::time::Duration;
 const FIELDS: &str = "currentVideoEndpoint/watchEndpoint/videoId,responseContext/mainAppWebResponseContext/loggedOut,contents/twoColumnWatchNextResults/results/results/contents/itemSectionRenderer(sectionIdentifier,contents(continuationItemRenderer/continuationEndpoint/continuationCommand/token,messageRenderer/text))";
 const ROOT: &str = "https://www.youtube.com/youtubei/v1/";
 
+// YtMusic::as_identity constructs a new pool even within a cookie session.
+// Dropping idle sockets leaves only the last read-only channel decision.
+#[derive(Default)]
+pub(super) struct Pool {
+    http: Option<(u64, Client)>,
+    checked: Option<(u64, Result<Actor, Failure>)>,
+}
+
+impl Pool {
+    fn cached(&self, route: u64, first: bool) -> Option<Result<Actor, Failure>> {
+        let (id, actor) = self.checked.as_ref()?;
+        (*id == route && (!first || actor.is_ok())).then(|| actor.clone())
+    }
+}
+
+fn authorize(
+    mut page: Page,
+    actor: Result<Actor, Failure>,
+    writing: bool,
+) -> Result<Page, Failure> {
+    // WEB already proved that this is a signed-in feed. Missing evidence
+    // about the posting channel disables participation only.
+    page.actor = if writing { Some(actor?) } else { actor.ok() };
+    Ok(page)
+}
+
 impl YtMusic {
     fn discussion_client(&self) -> Result<Client, Failure> {
-        discussion_builder()
+        let mut pool = self
+            .discussion
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let route = featherplay_proxy::route();
+        if let Some((id, client)) = &pool.http
+            && *id == route
+        {
+            return Ok(client.clone());
+        }
+        let client = discussion_builder()
             .default_headers(http::identity_headers(self.identity()))
             .build()
-            .map_err(|_| Failure::Offline)
+            .map_err(|_| Failure::Offline)?;
+        pool.http = Some((route, client.clone()));
+        Ok(client)
+    }
+
+    /// Drop idle WEB connections on tab close. An action already on the wire
+    /// keeps its own handle until the reply arrives.
+    pub fn release_comments(&self) {
+        self.discussion
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .http
+            .take();
     }
 
     fn discussion_request(
@@ -65,6 +113,16 @@ impl YtMusic {
         at: Option<&Cursor>,
         parent: Option<&str>,
     ) -> Result<Page, Failure> {
+        self.comments_page(video, at, parent, false).await
+    }
+
+    async fn comments_page(
+        &self,
+        video: &str,
+        at: Option<&Cursor>,
+        parent: Option<&str>,
+        writing: bool,
+    ) -> Result<Page, Failure> {
         if !video_id(video) || at.is_none() && parent.is_some() {
             return Err(Failure::Unavailable);
         }
@@ -83,12 +141,43 @@ impl YtMusic {
             .await?;
         let mut page = page(&data, video, parent)?;
         if self.signed_in() {
-            page.actor = Some(self.comment_actor(&http).await?);
-            let origin=std::sync::Arc::new(crate::comments::Origin{video:video.into(),cursor,parent:parent.map(str::to_owned)});
-            page.forms.origin=Some(origin.clone());
-            for row in &mut page.rows {row.forms.origin=Some(origin.clone());}
+            let route = featherplay_proxy::route();
+            let cached = self
+                .discussion
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .cached(route, at.is_none());
+            let checked = match cached {
+                Some(previous) if !writing => previous,
+                _ => {
+                    let result = self.comment_actor(&http).await;
+                    self.discussion
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner)
+                        .checked = Some((route, result.clone()));
+                    result
+                }
+            };
+            page = authorize(page, checked, writing)?;
+            let origin = std::sync::Arc::new(crate::comments::Origin {
+                video: video.into(),
+                cursor,
+                parent: parent.map(str::to_owned),
+            });
+            page.forms.origin = Some(origin.clone());
+            for row in &mut page.rows {
+                row.forms.origin = Some(origin.clone());
+            }
         }
-        if page.rows.iter().map(crate::comments::Comment::bytes).sum::<usize>()>4*1024*1024 {return Err(Failure::Invalid)}
+        if page
+            .rows
+            .iter()
+            .map(crate::comments::Comment::bytes)
+            .sum::<usize>()
+            > 4 * 1024 * 1024
+        {
+            return Err(Failure::Invalid);
+        }
         Ok(page)
     }
 }
@@ -170,17 +259,32 @@ impl YtMusic {
         };
         // A held editor, a vote changed elsewhere, or a removed parent can
         // invalidate the row. Read its own cursor and take only the fresh form.
-        let Some(origin)=&send.origin else{return Outcome::Cancelled};
-        let fresh=match self.comments(&origin.video,Some(&origin.cursor),origin.parent.as_deref()).await {
-            Ok(page) if current()=>page,
-            Err(Failure::Wait(n))=>return Outcome::Wait(n),
-            _=>return Outcome::Cancelled,
+        let Some(origin) = &send.origin else {
+            return Outcome::Cancelled;
         };
-        let Some(latest)=fresh.submission(send.action,send.id.as_deref(),&send.text) else{return Outcome::Cancelled};
-        if latest.actor.scope()!=send.actor.scope() || latest.actor.handle!=send.actor.handle || latest.baseline!=send.baseline {
-            return Outcome::Cancelled
+        let fresh = match self
+            .comments_page(
+                &origin.video,
+                Some(&origin.cursor),
+                origin.parent.as_deref(),
+                true,
+            )
+            .await
+        {
+            Ok(page) if current() => page,
+            Err(Failure::Wait(n)) => return Outcome::Wait(n),
+            _ => return Outcome::Cancelled,
+        };
+        let Some(latest) = fresh.submission(send.action, send.id.as_deref(), &send.text) else {
+            return Outcome::Cancelled;
+        };
+        if latest.actor.scope() != send.actor.scope()
+            || latest.actor.handle != send.actor.handle
+            || latest.baseline != send.baseline
+        {
+            return Outcome::Cancelled;
         }
-        let send=latest;
+        let send = latest;
         let (path, body) = payload(&send);
         let Ok(request) = self.discussion_request(&http, path, body) else {
             return Outcome::Cancelled;
@@ -257,6 +361,28 @@ mod tests {
         sync::atomic::{AtomicUsize, Ordering},
     };
 
+    #[test]
+    fn unavailable_channel_keeps_signed_rows_but_cannot_authorize_a_write() {
+        let mut page = Page::default();
+        page.rows.push(crate::comments::Comment {
+            id: "one".into(),
+            ..Default::default()
+        });
+        let mut pool = Pool {
+            checked: Some((7, Err(Failure::Unverified))),
+            ..Default::default()
+        };
+        let failed = pool.cached(7, false).unwrap();
+        assert!(pool.cached(7, true).is_none());
+        let shown = authorize(page, failed.clone(), false).unwrap();
+        assert_eq!(shown.rows[0].id, "one");
+        assert!(shown.actor.is_none());
+        assert!(authorize(shown, failed, true).is_err());
+        pool.checked = Some((7, Ok(send().actor)));
+        assert!(pool.cached(7, true).unwrap().is_ok());
+        assert!(pool.cached(8, false).is_none());
+    }
+
     fn send() -> Submission {
         Submission {
             actor: Actor {
@@ -272,8 +398,38 @@ mod tests {
             text: "hello".into(),
             token: "opaque".into(),
             state_key: String::new(),
-            origin:None,baseline:None,
+            origin: None,
+            baseline: None,
         }
+    }
+
+    #[test]
+    fn edit_and_vote_must_match_their_target_before_changing_a_row() {
+        let mut edit = send();
+        edit.action = Action::Edit;
+        edit.id = Some("own".into());
+        let mut data = json!({
+            "actions":[{"updateCommentAction":{"actionResult":{"status":"STATUS_SUCCEEDED"}}}],
+            "frameworkUpdates":{"entityBatchUpdate":{"mutations":[{"payload":{"commentEntityPayload":{
+                "key":"k","properties":{"commentId":"other","content":{"content":"hello"}},
+                "author":{"channelId":edit.actor.id,"isCurrentUser":true}
+            }}}]}}
+        });
+        assert_eq!(forms::outcome(&data, &edit), Outcome::Unknown);
+        data["frameworkUpdates"]["entityBatchUpdate"]["mutations"][0]["payload"]["commentEntityPayload"]
+            ["properties"]["commentId"] = json!("own");
+        assert_eq!(forms::outcome(&data, &edit), Outcome::Sent);
+        edit.action = Action::Like;
+        edit.state_key = "target".into();
+        let vote = json!({
+          "actionResults":[{"performCommentActionResult":{"status":"STATUS_SUCCEEDED"}}],
+          "frameworkUpdates":{"entityBatchUpdate":{"mutations":[{"payload":{"engagementToolbarStateEntityPayload":{
+              "key":"target","likeState":"TOOLBAR_LIKE_STATE_LIKED"
+          }}}]}}
+        });
+        assert_eq!(forms::outcome(&vote, &edit), Outcome::Sent);
+        edit.action = Action::Unlike;
+        assert_eq!(forms::outcome(&vote, &edit), Outcome::Unknown);
     }
 
     /// A redirect, a disconnect after reading the body, a malformed 200 and a

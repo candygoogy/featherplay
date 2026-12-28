@@ -1,6 +1,38 @@
 use super::*;
 
 #[test]
+fn expanding_replies_keeps_focus_in_the_discussion() {
+    use rune::Key;
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let s = crate::probe::start("still-comments", true).unwrap();
+    let mut rt = crate::probe::reduced(s, (840., 760.));
+    rt.update(|_, tx| tx.focus("comment-replies-0", true));
+    rt.step_headless(0.1);
+    assert_eq!(rt.presented_focus_key(), Some("comment-replies-0"));
+    crate::probe::press(&mut rt, Key::Enter);
+    let end = Instant::now() + Duration::from_secs(3);
+    while rt.state.queue.comments.pending.is_some() {
+        assert!(Instant::now() < end, "the offline reply did not arrive");
+        std::thread::park_timeout(Duration::from_millis(5));
+        rt.frame(0.005);
+    }
+    rt.step_headless(0.1);
+    assert!(
+        rt.state
+            .queue
+            .comments
+            .thread
+            .as_ref()
+            .unwrap()
+            .row("reply")
+            .is_some()
+    );
+    assert_eq!(rt.presented_focus_key(), Some("comment-replies-0"));
+    crate::probe::press(&mut rt, Key::Tab);
+    assert_eq!(rt.presented_focus_key(), Some("comment-menu-5"));
+}
+
+#[test]
 fn lazy_read_is_unique_and_a_closed_tab_or_changed_account_rejects_late_answers() {
     let mut s = crate::probe::start("still-queue", true).unwrap();
     sync(&mut s);
@@ -26,6 +58,119 @@ fn lazy_read_is_unique_and_a_closed_tab_or_changed_account_rejects_late_answers(
     sync(&mut s);
     late(&mut s);
     assert!(!ready(&s));
+}
+
+#[test]
+fn a_refresh_can_load_the_same_replies_and_next_page_again() {
+    let mut s = crate::probe::start("still-comments", true).unwrap();
+    let t = s.queue.comments.thread.as_mut().unwrap();
+    let first = t.page.clone().unwrap();
+    let reply = Read::Replies(first.rows[0].id.clone());
+    for (read, id) in [(&reply, "a reply"), (&Read::Next, "a comment")] {
+        let page = Page {
+            actor: first.actor.clone(),
+            rows: vec![Comment {
+                id: id.into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        t.accept(read, t.cursor(read).unwrap(), page).unwrap();
+    }
+    t.accept(&Read::First, None, first).unwrap();
+    assert!(t.cursor(&reply).is_some(), "missing reply button");
+    assert!(t.cursor(&Read::Next).is_some(), "missing Load more");
+}
+
+#[test]
+fn an_unsuccessful_page_does_not_spend_its_retry() {
+    let mut s = crate::probe::start("still-comments", true).unwrap();
+    let t = s.queue.comments.thread.as_mut().unwrap();
+    let next = Read::Next;
+    let at = t.cursor(&next).unwrap();
+    let duplicate = t.page.clone().unwrap();
+    assert!(t.accept(&next, at, duplicate).is_err());
+    let valid = Page {
+        actor: t.page.as_ref().unwrap().actor.clone(),
+        rows: vec![Comment {
+            id: "another".into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    t.accept(&next, t.cursor(&next).unwrap(), valid).unwrap();
+    assert!(t.row("another").is_some());
+}
+
+#[test]
+fn retry_after_a_page_was_hidden_requests_the_thread_again() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let mut s = crate::probe::start("still-comments", true).unwrap();
+    let t = s.queue.comments.thread.as_mut().unwrap();
+    t.page = None;
+    t.failed = Some((Read::Next, Failure::Unverified));
+    let mut rt = crate::probe::reduced(s, (840., 720.));
+    assert!(rt.presented("comments-retry").is_some());
+    rt.click("comments-retry");
+    rt.frame(0.);
+    let t = rt.state.queue.comments.thread.as_ref().unwrap();
+    assert!(matches!(t.reading, Some(Read::First)) || t.page.is_some());
+}
+
+#[test]
+fn earlier_comments_keep_the_selected_sort_and_count() {
+    let mut s = crate::probe::start("still-comments", true).unwrap();
+    let t = s.queue.comments.thread.as_mut().unwrap();
+    let first = t.page.clone().unwrap();
+    let count = first.count.clone();
+    let newest = Read::Sort(true);
+    t.accept(&newest, t.cursor(&newest).unwrap(), first)
+        .unwrap();
+    let page = Page {
+        actor: t.page.as_ref().unwrap().actor.clone(),
+        rows: (0..500)
+            .map(|id| Comment {
+                id: id.to_string(),
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    };
+    t.accept(&Read::Next, t.cursor(&Read::Next).unwrap(), page)
+        .unwrap();
+    let earlier = Page {
+        actor: t.page.as_ref().unwrap().actor.clone(),
+        rows: vec![Comment {
+            id: "earlier".into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    t.accept(&Read::Earlier, t.cursor(&Read::Earlier).unwrap(), earlier)
+        .unwrap();
+    let page = t.page.as_ref().unwrap();
+    assert!(page.newest);
+    assert_eq!(page.count, count);
+    assert!(t.cursor(&Read::Sort(false)).is_some());
+}
+
+#[test]
+fn the_comment_sort_choices_take_the_arrow_keys() {
+    use rune::Key;
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let s = crate::probe::start("still-comments", true).unwrap();
+    let mut rt = crate::probe::reduced(s, (480., 600.));
+    rt.update(|_, tx| tx.focus("comments-top", true));
+    rt.step_headless(0.1);
+    assert_eq!(rt.presented_focus_key(), Some("comments-top"));
+    crate::probe::press(&mut rt, Key::Right);
+    rt.step_headless(0.1);
+    assert_eq!(rt.presented_focus_key(), Some("comments-new"));
+    let t = rt.state.queue.comments.thread.as_ref().unwrap();
+    assert!(
+        matches!(t.reading, Some(Read::Sort(true))) || t.page.as_ref().is_some_and(|p| p.newest),
+        "Newest was not requested"
+    );
 }
 
 #[test]
@@ -62,6 +207,10 @@ fn paging_moves_a_bounded_window_and_can_recover_its_first_page() {
     .unwrap();
     assert!(t.row("0").is_some());
     assert!(t.previous.is_empty());
+    assert!(
+        t.cursor(&Read::Next).is_some(),
+        "cannot return to the next page"
+    );
 }
 
 #[test]

@@ -3,10 +3,31 @@ use super::{Pending, State, current, task};
 use crate::ui::{parts::say, tokens::Type};
 use rune::{El, Pixels, el};
 use std::collections::{HashMap, VecDeque};
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 #[derive(Default)]
+struct Pool {
+    route: u64,
+    client: OnceLock<Option<reqwest::Client>>,
+}
+impl Pool {
+    fn client(&self) -> Option<&reqwest::Client> {
+        self.client
+            .get_or_init(|| {
+                featherplay_proxy::client()
+                    .redirect(reqwest::redirect::Policy::none())
+                    .timeout(Duration::from_secs(8))
+                    .build()
+                    .ok()
+            })
+            .as_ref()
+    }
+}
+
+#[derive(Default)]
 pub(super) struct Pictures {
+    pool: Arc<Pool>,
     done: VecDeque<(String, Option<Pixels>)>,
     waiting: VecDeque<String>,
     loading: HashMap<String, Pending>,
@@ -31,7 +52,8 @@ pub(super) fn avatar(s: &State, url: Option<&str>, name: &str, side: f32) -> El 
                 .chars()
                 .find(|c| c.is_alphanumeric())
                 .unwrap_or('?')
-                .to_string(),
+                .to_uppercase()
+                .collect::<String>(),
             Type::Label,
             s.look.light.ink,
         )
@@ -88,11 +110,19 @@ fn start(s: &mut State, generation: u64) {
         let Some(url) = p.waiting.pop_front() else {
             break;
         };
+        let route = featherplay_proxy::route();
+        if route != p.pool.route {
+            p.pool = Arc::new(Pool {
+                route,
+                ..Pool::default()
+            });
+        }
+        let pool = p.pool.clone();
         let post = post.clone();
         p.loading.insert(
             url.clone(),
             Pending(task::boxed_on(&s.transport.runtime, async move {
-                let picture = fetch(&url).await;
+                let picture = fetch(&pool, &url).await;
                 post.send(move |s| {
                     if !current(s, generation) {
                         return;
@@ -113,7 +143,7 @@ fn start(s: &mut State, generation: u64) {
     }
 }
 
-async fn fetch(url: &str) -> Option<Pixels> {
+async fn fetch(pool: &Pool, url: &str) -> Option<Pixels> {
     let url = featherplay_ytm::comments::web(url)?;
     if url.scheme() != "https"
         || url.port().is_some()
@@ -127,15 +157,7 @@ async fn fetch(url: &str) -> Option<Pixels> {
     {
         return None;
     }
-    let mut res = featherplay_proxy::client()
-        .redirect(reqwest::redirect::Policy::none())
-        .timeout(Duration::from_secs(8))
-        .build()
-        .ok()?
-        .get(url)
-        .send()
-        .await
-        .ok()?;
+    let mut res = pool.client()?.get(url).send().await.ok()?;
     if !res.status().is_success() {
         return None;
     }

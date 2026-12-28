@@ -139,6 +139,7 @@ pub struct YtMusic {
     number: u64,
     /// Without the session or the identity headers: the mobile lyrics request.
     public: Arc<Mutex<(u64, reqwest::Client)>>,
+    discussion: Arc<Mutex<comments::Pool>>,
 }
 
 #[derive(Clone)]
@@ -295,6 +296,7 @@ impl YtMusic {
             identity: Identity::default(),
             number: 0,
             public: Arc::new(Mutex::new((route, http))),
+            discussion: Default::default(),
         })
     }
 
@@ -372,6 +374,7 @@ impl YtMusic {
             identity: identity.clone(),
             number,
             public: Arc::new(Mutex::new((route, public))),
+            discussion: Default::default(),
         })
     }
 
