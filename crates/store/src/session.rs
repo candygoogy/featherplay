@@ -43,6 +43,8 @@ pub struct PlayedFrom {
 /// `session.json` as written: the session, then the tag that ties the position file to it.
 #[derive(Serialize)]
 struct SessionOut<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tuning: Option<&'a featherplay_core::radio::Tuning>,
     queue: Rows<'a>,
     /// The places of a room's songs (`VideoType::Room`), saved as songs in `queue`: 0.11.1 and
     /// before set a whole file aside for a kind they don't know.
@@ -92,6 +94,7 @@ impl Serialize for Rows<'_> {
 /// which serde would read into a tree first (the whole queue, twice).
 #[derive(Deserialize)]
 struct SessionIn {
+    tuning: Option<serde_json::Value>,
     queue: Vec<Track>,
     #[serde(default, deserialize_with = "marks")]
     room: Vec<usize>,
@@ -153,6 +156,11 @@ pub fn load_session(p: &Paths) -> Option<SavedSession> {
         }
     }
     let mut session = Session {
+        tuning: read
+            .tuning
+            .and_then(|v| serde_json::from_value::<featherplay_core::radio::Tuning>(v).ok())
+            .filter(|t| t.valid())
+            .map(Into::into),
         queue: read.queue.into(),
         continued: read.continued,
         picked: read.picked,
@@ -215,6 +223,7 @@ fn write_session(
 ) -> io::Result<()> {
     let room = s.queue.iter().enumerate();
     let out = SessionOut {
+        tuning: s.tuning.as_deref(),
         queue: Rows {
             queue: &s.queue,
             owned,

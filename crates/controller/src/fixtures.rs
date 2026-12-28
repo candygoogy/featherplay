@@ -637,6 +637,13 @@ impl Fixtures {
         convert::history(&self.raw("history")?)
     }
 
+    pub fn radio_page(&self) -> Result<featherplay_core::radio::RadioPage, ApiError> {
+        if let Some(d) = &self.demo {
+            return Ok(d.radio().into());
+        }
+        convert::radio_page(&self.raw("radio")?)
+    }
+
     pub fn radio(&self) -> Result<Vec<Track>, ApiError> {
         if let Some(d) = &self.demo {
             return Ok(d.radio());

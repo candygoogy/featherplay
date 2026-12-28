@@ -20,6 +20,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use featherplay_core::model::{Track, TrackId, VideoType};
 use featherplay_core::player::{Input, Player};
+use featherplay_core::radio::RadioPage;
 use featherplay_ytm::ApiError;
 
 use super::streams::Streams;
@@ -44,7 +45,7 @@ pub(super) struct SongVersions {
     /// The videos being looked up.
     running: Vec<TrackId>,
     /// The lookups' watch playlists: (video, when, tracks). Oldest first.
-    radios: VecDeque<(TrackId, Instant, Vec<Track>)>,
+    radios: VecDeque<(TrackId, Instant, RadioPage)>,
     /// Two successive queues can ask for the same last song. Only the newest
     /// request may answer, even when the older one failed.
     pub(super) continuation: u64,
@@ -169,13 +170,13 @@ impl SongVersions {
     pub fn done(
         &mut self,
         video: &TrackId,
-        answer: Option<Vec<Track>>,
+        answer: Option<RadioPage>,
         now: Instant,
     ) -> Option<Track> {
         self.running.retain(|v| v != video);
         match answer {
             Some(tracks) => {
-                self.learn(&tracks);
+                self.learn(&tracks.tracks);
                 if self.known(video).is_none() {
                     // Not in its own watch playlist (or not a music video there).
                     self.remember(video.clone(), None);
@@ -199,7 +200,7 @@ impl SongVersions {
 
     /// A lookup's watch playlist that is the radio of `seed`, a video looked up lately or
     /// the song playing in its place.
-    pub fn radio(&self, seed: &TrackId, now: Instant) -> Option<Vec<Track>> {
+    pub fn radio(&self, seed: &TrackId, now: Instant) -> Option<RadioPage> {
         self.radios
             .iter()
             .rev()
@@ -221,6 +222,9 @@ pub(super) fn with_song_versions(mut input: Input, known: &SongVersions) -> Inpu
         | Input::FollowUpcoming(tracks)
         | Input::ExtendList { tracks, .. }
         | Input::ContinuationLoaded(_, tracks) => tracks,
+        Input::PlayRadio(page, _) | Input::RadioLoaded(_, page) | Input::TuneRadio(_, page) => {
+            &mut page.tracks
+        }
         Input::PlayNext(t) | Input::Replay(t) => std::slice::from_mut(t),
         _ => return input,
     };
@@ -291,7 +295,7 @@ impl Controller {
         let epoch = self.song_versions.rating_epoch;
         let (id, tx) = (id.clone(), self.tx.clone());
         crate::task::spawn_detached(async move {
-            let result = source.radio(&id).await;
+            let result = source.radio_page(&id).await;
             let _ = tx.send(Msg::SongVersion(id, epoch, result));
         });
     }
@@ -316,7 +320,7 @@ impl Controller {
     pub(super) fn song_version_found(
         &mut self,
         video: TrackId,
-        result: Result<Vec<Track>, ApiError>,
+        result: Result<RadioPage, ApiError>,
     ) {
         let answer = match result {
             Ok(tracks) => Some(tracks),
@@ -422,7 +426,7 @@ mod tests {
     fn found() -> SongVersions {
         let mut s = SongVersions::default();
         s.started(&id("v"));
-        s.done(&id("v"), Some(watch_playlist()), Instant::now());
+        s.done(&id("v"), Some(watch_playlist().into()), Instant::now());
         s
     }
 
@@ -434,7 +438,7 @@ mod tests {
         tracks[0].counterpart.as_mut().unwrap().like = LikeStatus::Like;
         tracks[1].like = LikeStatus::Dislike;
         let now = Instant::now();
-        versions.done(&id("v"), Some(tracks.clone()), now);
+        versions.done(&id("v"), Some(tracks.clone().into()), now);
         versions.clear_ratings();
         assert!(versions.radio(&id("v"), now).is_none());
         let mut video = typed("v", VideoType::MusicVideo);
@@ -451,7 +455,7 @@ mod tests {
         assert!(s.wants(&video));
         s.started(&id("v"));
         assert!(!s.wants(&video), "on its way");
-        let song = s.done(&id("v"), Some(watch_playlist()), Instant::now());
+        let song = s.done(&id("v"), Some(watch_playlist().into()), Instant::now());
         assert_eq!(song.map(|t| t.id), Some(id("s")));
         let mut later = video.clone();
         s.fill(&mut later);
@@ -487,8 +491,8 @@ mod tests {
     fn the_radio_after_a_lookup_is_its_watch_playlist() {
         let s = found();
         let now = Instant::now();
-        assert_eq!(s.radio(&id("v"), now), Some(watch_playlist()));
-        assert_eq!(s.radio(&id("s"), now), Some(watch_playlist()));
+        assert_eq!(s.radio(&id("v"), now), Some(watch_playlist().into()));
+        assert_eq!(s.radio(&id("s"), now), Some(watch_playlist().into()));
         assert_eq!(s.radio(&id("a"), now), None);
         assert_eq!(s.radio(&id("v"), now + RADIO_FRESH), None, "too old");
     }
@@ -518,10 +522,10 @@ mod tests {
         assert!(s.wait_for(&id("v")));
         assert!(s.wait_for(&id("v")), "held once");
         let now = Instant::now();
-        s.done(&id("v"), Some(watch_playlist()), now);
+        s.done(&id("v"), Some(watch_playlist().into()), now);
         assert_eq!(s.continuation_after(&id("v")), Some(id("v")));
         assert_eq!(s.continuation_after(&id("v")), None, "handed back once");
-        assert_eq!(s.radio(&id("v"), now), Some(watch_playlist()));
+        assert_eq!(s.radio(&id("v"), now), Some(watch_playlist().into()));
 
         s.started(&id("w"));
         assert!(s.wait_for(&id("w")));
@@ -570,8 +574,12 @@ mod tests {
     fn prune_expired_drops_stale_radios_and_keeps_fresh_ones() {
         let t0 = Instant::now();
         let mut s = SongVersions::default();
-        s.done(&id("old"), Some(watch_playlist()), t0);
-        s.done(&id("fresh"), Some(watch_playlist()), t0 + RADIO_FRESH);
+        s.done(&id("old"), Some(watch_playlist().into()), t0);
+        s.done(
+            &id("fresh"),
+            Some(watch_playlist().into()),
+            t0 + RADIO_FRESH,
+        );
         s.prune_expired(t0 + RADIO_FRESH);
         assert_eq!(s.radios.len(), 1);
         assert_eq!(s.radios[0].0, id("fresh"));
@@ -601,7 +609,7 @@ mod tests {
         versions.started(&v);
         assert!(versions.defers_stream(&player, &v));
         let song = versions
-            .done(&v, Some(watch_playlist()), Instant::now())
+            .done(&v, Some(watch_playlist().into()), Instant::now())
             .unwrap();
         assert!(!versions.defers_stream(&player, &v));
         let fx = player.handle(Input::SongVersion { video: v, song });

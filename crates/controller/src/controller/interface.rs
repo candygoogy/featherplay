@@ -60,7 +60,10 @@ impl Action {
                 | Self::Radio { .. }
                 | Self::BackTo { .. }
                 | Self::Queue(
-                    QueueAction::PlayFrom { .. } | QueueAction::Replay(_) | QueueAction::SkipTo(_)
+                    QueueAction::PlayFrom { .. }
+                        | QueueAction::RadioFrom { .. }
+                        | QueueAction::Replay(_)
+                        | QueueAction::SkipTo(_)
                 )
         )
     }

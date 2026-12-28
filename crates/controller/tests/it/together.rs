@@ -439,6 +439,7 @@ impl Side {
         };
         if !queue.is_empty() {
             let session = Session {
+                tuning: None,
                 queue: queue.into(),
                 continued: Vec::new(),
                 picked: Vec::new(),

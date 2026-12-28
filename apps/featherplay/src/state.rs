@@ -895,12 +895,16 @@ impl State {
             other => other,
         };
         if let Action::QueueFrom(edit, ..) | Action::Queue(edit) = &mut action
-            && let QueueAction::PlayFrom { from, .. } | QueueAction::Extend { from, .. } = edit
+            && let QueueAction::PlayFrom { from, .. }
+            | QueueAction::RadioFrom { from, .. }
+            | QueueAction::Extend { from, .. } = edit
         {
             self.browse.saves.mend_source(from);
         }
         match &action {
-            Action::QueueFrom(QueueAction::PlayFrom { from, .. }, ..)
+            Action::QueueFrom(QueueAction::RadioFrom { from, .. }, ..)
+            | Action::Queue(QueueAction::RadioFrom { from, .. })
+            | Action::QueueFrom(QueueAction::PlayFrom { from, .. }, ..)
             | Action::Queue(QueueAction::PlayFrom { from, .. }) => {
                 home::queue_started(&mut self.home, from.page.clone());
                 self.transport.catalog.replace_queue();

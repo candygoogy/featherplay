@@ -32,6 +32,7 @@ mod query;
 #[cfg(test)]
 mod tests;
 
+use featherplay_core::radio::{RadioChoice, RadioPage};
 use std::fmt;
 use std::future::Future;
 use std::ops::ControlFlow;
@@ -729,8 +730,20 @@ impl YtMusic {
 
     /// The first batch of the watch playlist ("radio") for `seed`.
     pub async fn radio(&self, seed: &TrackId) -> Result<Vec<Track>, ApiError> {
+        Ok(self.radio_page(seed).await?.tracks)
+    }
+
+    pub async fn radio_page(&self, seed: &TrackId) -> Result<RadioPage, ApiError> {
         let query = GetWatchPlaylistQuery::new_from_video_id(VideoID::from_raw(seed.0.as_str()));
-        convert::radio(&self.raw(&query).await?)
+        convert::radio_page(&self.raw(&query).await?)
+    }
+
+    pub async fn tune_radio(
+        &self,
+        choice: &RadioChoice,
+        token: Option<String>,
+    ) -> Result<RadioPage, ApiError> {
+        convert::radio_page(&self.raw_post(Post::radio(choice, token)).await?)
     }
 
     /// One track by its id, for a pasted link: the same watch-playlist request as `radio`,
@@ -983,13 +996,17 @@ impl YtMusic {
 
     /// The first batch of a playlist's radio: songs like the playlist's.
     pub async fn playlist_radio(&self, p: &PlaylistId) -> Result<Vec<Track>, ApiError> {
+        Ok(self.playlist_radio_page(p).await?.tracks)
+    }
+
+    pub async fn playlist_radio_page(&self, p: &PlaylistId) -> Result<RadioPage, ApiError> {
         if convert::podcast_playlist(&p.0) {
-            return Ok(Vec::new());
+            return Ok(RadioPage::default());
         }
         let query = GetWatchPlaylistQuery::new_from_playlist_id(PlaylistID::from_raw(
             convert::playlist_radio_id(&p.0),
         ));
-        convert::radio(&self.raw(&query).await?)
+        convert::radio_page(&self.raw(&query).await?)
     }
 
     /// The Home feed: the first page and at most one continuation page, and the token of

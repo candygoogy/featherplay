@@ -6,6 +6,7 @@ use featherplay_controller::catalog::Source;
 use featherplay_controller::controller::{PlayingFrom, QueueAction};
 use featherplay_controller::task;
 use featherplay_core::model::{Track, TrackId};
+use featherplay_core::radio::RadioPage;
 use tokio::task::JoinHandle;
 
 use super::{State, Tab, tab};
@@ -25,7 +26,7 @@ pub(super) struct Related {
 enum Answer {
     /// It goes on when another song plays, for the way back to this one.
     Coming(JoinHandle<()>),
-    Here(Vec<Track>),
+    Here(RadioPage),
     /// Kept while its song plays on, so that player ticks never loop requests. It may be asked
     /// for again on a later visit, once the sound comes through again, or by hand.
     Failed,
@@ -70,7 +71,7 @@ impl Related {
 
     fn cached(&self, seed: &TrackId) -> Option<&[Track]> {
         match self.of(seed)? {
-            Answer::Here(rows) => Some(rows),
+            Answer::Here(page) => Some(&page.tracks),
             _ => None,
         }
     }
@@ -125,7 +126,7 @@ fn request(s: &mut State, column: bool) {
     }
     let asked = seed.clone();
     let task = task::boxed_on(&s.transport.runtime, async move {
-        let tracks = source.radio(&seed).await.ok();
+        let tracks = source.radio_page(&seed).await.ok();
         post.send(move |s| {
             if s.queue.related.generation != generation {
                 return;
@@ -138,7 +139,7 @@ fn request(s: &mut State, column: bool) {
             let recent = &mut s.queue.related.recent;
             if let Some((id, answer)) = recent.iter_mut().find(|(id, _)| *id == seed) {
                 *answer = tracks.map_or(Answer::Failed, |mut tracks| {
-                    tracks.retain(|t| t.id != *id);
+                    tracks.tracks.retain(|t| t.id != *id);
                     Answer::Here(tracks)
                 });
             }
@@ -179,15 +180,24 @@ pub(super) fn play(s: &mut State, start: usize, source: Arc<Source>) {
         return;
     }
     let from = PlayingFrom::named(s.tr("{} radio").replace("{}", &seed.display_title()));
-    s.edit_queue(
+    let Some(Answer::Here(page)) = s.queue.related.of(&seed.id) else {
+        return;
+    };
+    let edit = if page.tuning.is_some() {
+        QueueAction::RadioFrom {
+            page: page.clone(),
+            start,
+            from,
+        }
+    } else {
         QueueAction::PlayFrom {
             tracks: tracks.to_vec(),
             start,
             radio: true,
             from,
-        },
-        source,
-    );
+        }
+    };
+    s.edit_queue(edit, source);
 }
 
 #[cfg(all(test, feature = "probe"))]
@@ -197,7 +207,7 @@ pub(super) fn fill(s: &mut State, songs: Vec<Track>) {
     s.queue
         .related
         .recent
-        .push_back((seed, Answer::Here(songs)));
+        .push_back((seed, Answer::Here(songs.into())));
 }
 
 #[cfg(all(test, feature = "probe"))]

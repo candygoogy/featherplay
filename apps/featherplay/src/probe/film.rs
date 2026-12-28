@@ -429,6 +429,25 @@ impl Film {
                     }
                 });
             }
+            "radio-off" => self.player(|p| p.queue.tuning = None),
+            "radio-pending" | "radio-failed" | "radio-selected" => {
+                let choice = number()?;
+                let pending = verb == "radio-pending";
+                let failed = verb == "radio-failed";
+                self.player(move |p| {
+                    let Some(tuning) = p.queue.tuning.as_mut() else {
+                        return;
+                    };
+                    if choice >= tuning.choices.len() {
+                        return;
+                    }
+                    p.queue.tuning_pending = pending.then_some(choice);
+                    p.queue.tuning_failed = failed.then_some(choice);
+                    if !pending && !failed {
+                        std::sync::Arc::make_mut(tuning).selected = choice;
+                    }
+                });
+            }
             "none" => self.player(|p| p.current = None),
             "title" => {
                 let title = rest.to_owned();

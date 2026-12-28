@@ -9,6 +9,9 @@ for the older version.
 ## What featherplay connects to
 
 - **YouTube Music, YouTube and Google**, for your music, covers, streams and sign-in.
+  When you tune a radio, featherplay asks YouTube Music for songs matching your choice.
+  It saves the station options, your choice and the next page token with your queue.
+  Tuning makes no changes to your account.
   When you're signed in, featherplay also uses your session on www.youtube.com to check
   which playlists already contain a song and to find liked videos missing from YouTube Music.
   If a signed-in request is refused, featherplay can ask for your account menu or

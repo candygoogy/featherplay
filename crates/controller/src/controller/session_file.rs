@@ -352,6 +352,10 @@ impl SessionSaves {
             .is_some_and(|(owner, tag)| Some(owner.marker(tag)) == saved.rating_owner);
         self.playing_from = saved.playing_from.take();
         self.restoring = saved.queue_tag;
+        let guest = self.persistent && self.owner.is_none() && saved.rating_owner.is_none();
+        if !matches && !guest && saved.session.tuning.take().is_some() {
+            self.restoring = None;
+        }
         if !matches && featherplay_core::model::clear_account_data(&mut saved.session.queue) {
             // The next save must replace the queue, not just its position.
             self.restoring = None;
@@ -415,7 +419,11 @@ impl SessionSaves {
         let tag = RandomState::new().hash_one(SystemTime::now());
         self.saved = Some((player.queue().revision(), tag));
         let owner = self.owner.as_ref().map(|o| o.marker(tag));
-        SessionCopy::Whole(player.session(), tag, owner, self.playing_from.clone())
+        let mut session = player.session();
+        if !self.persistent {
+            session.tuning = None;
+        }
+        SessionCopy::Whole(session, tag, owner, self.playing_from.clone())
     }
 }
 
@@ -494,6 +502,7 @@ mod tests {
 
     fn session(position_ms: u64) -> SessionCopy {
         let session = Session {
+            tuning: None,
             queue: Default::default(),
             continued: Vec::new(),
             picked: Vec::new(),
@@ -729,6 +738,33 @@ mod tests {
     }
 
     #[test]
+    fn tuning_stays_with_its_identity_including_signed_out_restarts() {
+        use crate::fixtures::{FixtureSet, Fixtures};
+        let (_home, paths) = home("radio-owner");
+        let page = Fixtures::load_set(FixtureSet::Recorded)
+            .unwrap()
+            .radio_page()
+            .unwrap();
+        let mut p = player();
+        p.handle(Input::PlayRadio(page, 0));
+        let mut guest = SessionSaves::new(paths.clone());
+        guest.save_now(&p);
+        assert!(guest.load().unwrap().tuning.is_some());
+        let mut login = SessionSaves::new(paths.clone());
+        login.owner = Some(RatingOwner {
+            login: 1,
+            identity: "0/123".into(),
+        });
+        assert!(login.load().unwrap().tuning.is_none());
+        login.save_now(&p);
+        assert!(login.load().unwrap().tuning.is_some());
+        assert!(guest.load().unwrap().tuning.is_none());
+        login.set_login(None, false);
+        login.save_now(&p);
+        assert!(guest.load().unwrap().tuning.is_none());
+    }
+
+    #[test]
     fn account_ratings_restart_only_for_the_same_login_and_identity() {
         let (_home, paths) = home("rating-owner");
         let account = |login, identity: &str| {
@@ -793,6 +829,7 @@ mod tests {
             ..track("video")
         }));
         let mut expected = Session {
+            tuning: None,
             queue: vec![track("before"), current, track("next")].into(),
             continued: vec![2],
             picked: vec![2],
@@ -905,6 +942,7 @@ mod tests {
     fn playback_writes_the_position_alone_and_a_queue_edit_the_whole_session() {
         let (root, paths) = home("position");
         let restored = Session {
+            tuning: None,
             queue: vec![track("a"), track("b")].into(),
             continued: Vec::new(),
             picked: Vec::new(),

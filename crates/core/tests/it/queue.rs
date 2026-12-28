@@ -1106,3 +1106,164 @@ proptest::proptest! {
         }
     }
 }
+
+fn station(ids: &[&str]) -> featherplay_core::radio::RadioPage {
+    use featherplay_core::radio::{RadioChoice, RadioPage, Tuning};
+    RadioPage {
+        tracks: tracks(ids),
+        tuning: Some(
+            Tuning {
+                choices: ["All", "Discover"]
+                    .map(|name| RadioChoice {
+                        label: name.into(),
+                        playlist: format!("RD{name}"),
+                        params: "params".into(),
+                    })
+                    .into(),
+                selected: 0,
+                original: 0,
+                continuation: None,
+            }
+            .into(),
+        ),
+        continuation: None,
+    }
+}
+
+#[test]
+fn tuning_keeps_picks_and_undo_does_not_inherit_the_new_page() {
+    let mut p = Player::new(prefs());
+    p.handle(Input::PlayRadio(
+        station(&["past", "now", "a", "b", "c", "d", "e", "f", "g"]),
+        1,
+    ));
+    let now = p.queue().current_id();
+    p.handle(Input::PlayNextUpcoming(vec![1]));
+    p.handle(Input::Insert {
+        tracks: tracks(&["mine", "mine"]),
+        row: Some(2),
+    });
+    let before = p.session();
+    let undo = p.queue().undoable();
+    p.handle(Input::TuneRadio(1, station(&["now", "mine", "past", "b"])));
+    assert_eq!(p.queue().undoable(), undo);
+    let mut answer = station(&["new", "new", "a", "other"]);
+    answer.continuation = Some("next".into());
+    let out = p.handle(Input::TuneRadio(1, answer));
+    assert_eq!(now, p.queue().current_id());
+    assert_eq!(
+        ids(p.queue().upcoming()),
+        ["b", "new", "mine", "mine", "a", "other"]
+    );
+    assert!(
+        !out.iter()
+            .any(|e| matches!(e, Effect::Pause | Effect::Load { .. }))
+    );
+    p.handle(Input::Next);
+    let mut more = station(&["extra"]);
+    more.continuation = Some("later".into());
+    p.handle(Input::RadioLoaded(id("other"), more));
+    assert_eq!(p.queue().upcoming().last().unwrap().id, id("extra"));
+    p.handle(Input::UndoUpcoming);
+    assert_eq!(p.session().queue, before.queue);
+    assert_eq!(p.session().tuning, before.tuning);
+    assert_eq!(current_id(p.queue()), Some("b"));
+}
+
+#[test]
+fn tuning_autoplay_protects_the_list_through_shuffle_repeat_and_restart() {
+    let mut p = Player::new(PlaybackPrefs {
+        list_end: ListEnd::Autoplay,
+        ..prefs()
+    });
+    p.handle(Input::PlayTracks {
+        tracks: tracks(&["now", "list"]),
+        start: 0,
+        radio: false,
+    });
+    p.handle(Input::RadioLoaded(
+        id("list"),
+        station(&["a", "b", "c", "d", "e", "f"]),
+    ));
+    p.handle(Input::SetShuffle(true));
+    p.handle(Input::TuneRadio(
+        1,
+        station(&["one", "two", "three", "four", "five", "six"]),
+    ));
+    p.handle(Input::SetShuffle(false));
+    assert_eq!(
+        ids(p.queue().upcoming()),
+        ["list", "one", "two", "three", "four", "five", "six"]
+    );
+    p.handle(Input::SetRepeat(RepeatMode::All));
+    assert!(p.queue().tuning().is_none());
+    assert_eq!(ids(p.queue().upcoming()), ["list"]);
+    let saved = p.session();
+    let out = p.handle(Input::Restore(saved));
+    assert!(
+        !out.iter()
+            .any(|e| matches!(e, Effect::FetchContinuation(_)))
+    );
+    p.handle(Input::SetRepeat(RepeatMode::One));
+    assert!(p.queue().tuning().unwrap().tuned());
+    assert_eq!(p.queue().upcoming().len(), 7);
+    p.handle(Input::SetPrefs(PlaybackPrefs {
+        list_end: ListEnd::Stop,
+        ..prefs()
+    }));
+    assert!(p.queue().tuning().is_none());
+    assert_eq!(ids(p.queue().upcoming()), ["list"]);
+}
+
+#[test]
+fn tuning_filters_automatic_songs_and_retries_a_stuck_cursor_only_on_request() {
+    use featherplay_core::{
+        filters::ListenFilters,
+        model::{ArtistRef, VideoType},
+        player::More,
+    };
+    let mut p = Player::new(prefs());
+    p.handle(Input::PlayRadio(
+        station(&["now", "a", "b", "c", "d", "e", "f"]),
+        0,
+    ));
+    let blocked = ArtistRef {
+        id: None,
+        name: "Blocked".into(),
+    };
+    p.handle(Input::SetFilters(ListenFilters {
+        artists: vec![blocked.clone()],
+        skip_explicit: true,
+    }));
+    let mut page = station(&["upload", "blocked", "explicit", "dislike", "video", "song"]);
+    page.tracks[0].video_type = VideoType::UserVideo;
+    page.tracks[1].artists.push(blocked);
+    page.tracks[2].explicit = true;
+    page.tracks[3].like = LikeStatus::Dislike;
+    page.tracks[4].video_type = VideoType::MusicVideo;
+    page.tracks[4].counterpart = Some(Box::new(track("song")));
+    page.continuation = Some("stuck".into());
+    let out = p.handle(Input::TuneRadio(1, page));
+    assert_eq!(ids(p.queue().upcoming()), ["song"]);
+    assert!(out.contains(&Effect::FetchContinuation(id("song"))));
+    let mut repeated = station(&["wrong"]);
+    repeated.continuation = Some("stuck".into());
+    let out = p.handle(Input::RadioLoaded(id("song"), repeated));
+    assert_eq!(ids(p.queue().upcoming()), ["song"]);
+    assert_eq!(p.more(), More::Failed);
+    assert!(
+        !out.iter()
+            .any(|e| matches!(e, Effect::FetchContinuation(_)))
+    );
+    assert!(p.queue().tuning().unwrap().continuation.is_none());
+    assert!(
+        p.handle(Input::RetryContinuation)
+            .contains(&Effect::FetchContinuation(id("song")))
+    );
+    p.handle(Input::Next);
+    p.handle(Input::Next);
+    p.handle(Input::Toggle);
+    p.handle(Input::TuneRadio(0, station(&["back"])));
+    assert_eq!(current_id(p.queue()), Some("back"));
+    assert!(!p.wants_play());
+}

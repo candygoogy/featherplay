@@ -182,6 +182,7 @@ pub(crate) fn asks(s: &mut State, action: &Action) {
             &from.page,
             asked.playlist.get(*start).and_then(Option::as_ref),
         ),
+        QueueAction::RadioFrom { page, start, from } => (page.tracks.get(*start), &from.page, None),
         QueueAction::Replay(track) => (Some(track), &None, None),
         QueueAction::SkipTo(id) => {
             let Some(p) = s.player.as_deref() else { return };

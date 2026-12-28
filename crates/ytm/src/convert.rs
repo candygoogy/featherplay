@@ -47,7 +47,7 @@ pub(crate) use playlists::{
     first_page, library_albums_page, library_playlists_page, library_podcasts_page,
     library_songs_page, library_subscriptions_page,
 };
-pub use radio::{radio, seed_track};
+pub use radio::{radio, radio_page, seed_track};
 pub use search::{
     search_albums, search_all, search_artists, search_playlists, search_songs, search_suggestions,
     search_videos,

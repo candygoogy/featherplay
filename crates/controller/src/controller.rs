@@ -45,6 +45,7 @@ mod speakers;
 mod startup;
 mod streams;
 mod together;
+mod tuning;
 
 use std::collections::{HashMap, VecDeque};
 use std::future::Future;
@@ -161,6 +162,7 @@ pub struct Controller {
     answered: u64,
     /// The last edit that can be undone (`Queue::undoable`), and its number.
     undoes: Option<(u64, u64)>,
+    tune: Option<tuning::Request>,
     /// The last edit that was refused (`QueueInfo::refused`).
     refused: Option<u64>,
     /// The engine's output is starved (`AudioEvent::Buffering`): the position stands still.
@@ -595,7 +597,7 @@ impl Controller {
                 let tx = self.tx.clone();
                 let asked = self.plays_asked;
                 crate::task::spawn_detached(async move {
-                    let result = origin.radio(&seed).await;
+                    let result = origin.radio_page(&seed).await;
                     let _ = tx.send(Msg::Radio(seed, asked, request, result));
                 });
             }
@@ -683,6 +685,13 @@ impl Controller {
             }
             Action::SetShuffle(on) => self.input(Input::SetShuffle(on)),
             Action::SetRepeat(mode) => self.input(Input::SetRepeat(mode)),
+            Action::QueueFrom(QueueAction::Tune { station, choice }, source, asked) => {
+                if self.ui.catalog.accepts_write(&source)
+                    && !self.together_press(together::Press::Other)
+                {
+                    self.request_tune(station, choice, asked.number, source);
+                }
+            }
             Action::QueueFrom(edit, source, asked) => {
                 let undoable = self.player.queue().undoable();
                 if self.ui.catalog.accepts_write(&source) && self.has_place(&edit, &asked.shown) {
@@ -951,7 +960,10 @@ impl Controller {
                 input
             };
             let restore = matches!(input, Input::Restore(_));
-            if matches!(input, Input::PlayTracks { .. } | Input::Restore(_)) {
+            if matches!(
+                input,
+                Input::PlayTracks { .. } | Input::PlayRadio(..) | Input::Restore(_)
+            ) {
                 self.playlist_rows = Default::default();
             }
             if matches!(input, Input::AuthExpired) {
@@ -959,7 +971,22 @@ impl Controller {
             } else {
                 self.sync_episode_owner();
             }
+            let may_switch = matches!(
+                input,
+                Input::UndoUpcoming | Input::TuneRadio(..) | Input::ClearQueueAccountData
+            );
+            let before = may_switch.then(|| self.player.queue().tuning().cloned());
             let effects = self.player.handle(with_likes(input, &self.likes));
+            if before.is_some_and(|t| t.as_ref() != self.player.queue().tuning()) {
+                self.song_versions.begin_continuation();
+            }
+            if self.player.queue().tuning().is_none()
+                || self
+                    .tune
+                    .is_some_and(|r| r.station != self.player.queue().station())
+            {
+                self.tune = None;
+            }
             if let Some(marks) = self.player.changed_episode_marks() {
                 self.episode_file.save_later(marks);
             }

@@ -9142,3 +9142,15 @@ msgstr ""
 #: src/ui/theme/custom.rs:345
 msgid "{} on {}: {}:1"
 msgstr ""
+
+#: src/queue/tuning.rs:29
+msgid "Radio tuned"
+msgstr ""
+
+#: src/queue/tuning.rs:57
+msgid "Tune the radio"
+msgstr ""
+
+#: src/queue/tuning.rs:174
+msgid "Couldn't tune the radio"
+msgstr ""

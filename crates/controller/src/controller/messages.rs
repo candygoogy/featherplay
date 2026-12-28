@@ -4,6 +4,7 @@
 use featherplay_audio::AudioEvent;
 use featherplay_core::model::{PlaylistId, Track, TrackId};
 use featherplay_core::player::{Effect, Input};
+use featherplay_core::radio::RadioPage;
 use featherplay_core::tr;
 use featherplay_integrations::sponsorblock::Segment;
 use featherplay_store::Settings;
@@ -20,6 +21,7 @@ use crate::updates;
 
 /// Results of background work.
 pub(super) enum Msg {
+    Tuned(u64, std::sync::Arc<Source>, Result<RadioPage, ApiError>),
     /// A saved file couldn't be read, so this run leaves it alone (`featherplay_store::on_held`).
     FileHeld,
     /// The settings or the queue couldn't be saved (`Controller::tell_failed_saves`).
@@ -55,14 +57,14 @@ pub(super) enum Msg {
     HelpersWait(TrackId),
     /// This song's resolve ahead got a URL with ads before the song and waits them out.
     GateWait(TrackId),
-    Continuation(TrackId, u64, u64, Result<Vec<Track>, ApiError>),
+    Continuation(TrackId, u64, u64, Result<RadioPage, ApiError>),
     Audio(u64, AudioEvent),
     Scrobbled(Sent),
     Segments(TrackId, Result<Vec<Segment>, String>),
     /// A radio's answer, with the controller and UI selections that started it.
-    Radio(TrackId, u64, u64, Result<Vec<Track>, ApiError>),
+    Radio(TrackId, u64, u64, Result<RadioPage, ApiError>),
     /// A music video's watch playlist, asked for its song version (`song_versions.rs`).
-    SongVersion(TrackId, u64, Result<Vec<Track>, ApiError>),
+    SongVersion(TrackId, u64, Result<RadioPage, ApiError>),
     /// The catalog's answer about a Listen together room's song (`together_fill`).
     TogetherFilled(TrackId, Result<Option<Track>, ApiError>),
     Rated(Box<super::ratings::Rating>, Result<(), ApiError>),
@@ -292,18 +294,25 @@ impl Controller {
                     }
                 }
             }
+            Msg::Tuned(number, source, result) => {
+                self.tuned(number, &source, result);
+                return;
+            }
             Msg::Continuation(_, request, _, _) if request != self.song_versions.continuation => {
                 return;
             }
             Msg::Continuation(last, _, epoch, result) => match result {
-                Ok(mut tracks) => {
-                    self.song_versions.check_ratings(epoch, &mut tracks);
-                    log!("continuation after {}: {} tracks", last.0, tracks.len());
-                    self.learn_song_versions(&tracks);
-                    Input::ContinuationLoaded(last, tracks)
+                Ok(mut page) => {
+                    self.song_versions.check_ratings(epoch, &mut page.tracks);
+                    if epoch != self.song_versions.rating_epoch {
+                        page.tuning = None;
+                        page.continuation = None;
+                    }
+                    self.learn_song_versions(&page.tracks);
+                    Input::RadioLoaded(last, page)
                 }
                 Err(e) => {
-                    log!("continuation after {} failed: {e}", last.0);
+                    log!("continuation after {} failed", last.0);
                     if epoch == self.song_versions.rating_epoch && e == ApiError::AuthExpired {
                         self.input(Input::AuthExpired);
                     }
@@ -388,7 +397,10 @@ impl Controller {
             }
             Msg::SongVersion(video, epoch, mut result) => {
                 if let Ok(tracks) = &mut result {
-                    self.song_versions.check_ratings(epoch, tracks);
+                    self.song_versions.check_ratings(epoch, &mut tracks.tracks);
+                    if epoch != self.song_versions.rating_epoch {
+                        tracks.tuning = None;
+                    }
                 }
                 self.song_version_found(video, result);
                 return;
@@ -429,7 +441,7 @@ impl Controller {
                 if asked != self.plays_asked
                     || !self.ui.catalog.accept_radio(
                         request,
-                        matches!(result, Ok(tracks) if !tracks.is_empty()),
+                        matches!(result, Ok(page) if !page.tracks.is_empty()),
                     ) =>
             {
                 // A later selection, another account or the room took over.
@@ -437,16 +449,13 @@ impl Controller {
                 return;
             }
             Msg::Radio(seed, _, _, result) => match result {
-                Ok(tracks) if !tracks.is_empty() => {
-                    self.learn_song_versions(&tracks);
+                Ok(page) if !page.tracks.is_empty() => {
+                    let tracks = &page.tracks;
+                    self.learn_song_versions(tracks);
                     let start = tracks.iter().position(|t| t.id == seed).unwrap_or(0);
                     log!("radio for {}: {} tracks", seed.0, tracks.len());
-                    self.playing_from = playing_from(&tracks, start, true);
-                    Input::PlayTracks {
-                        tracks,
-                        start,
-                        radio: true,
-                    }
+                    self.playing_from = playing_from(tracks, start, true);
+                    Input::PlayRadio(page, start)
                 }
                 Ok(_) => {
                     log!("radio for {} is empty", seed.0);

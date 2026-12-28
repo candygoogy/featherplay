@@ -1116,7 +1116,7 @@ pub(super) fn playlist_action(s: &mut State, tx: &mut Tx, entry: &Entry, pick: P
         menus::request(
             s,
             source.clone(),
-            move |src| async move { src.playlist_radio(&id).await },
+            move |src| async move { src.playlist_radio_page(&id).await },
             move |s, result| {
                 if !same_login(s, &source)
                     || !s.transport.catalog.still_wanted(token)
@@ -1125,12 +1125,11 @@ pub(super) fn playlist_action(s: &mut State, tx: &mut Tx, entry: &Entry, pick: P
                     return;
                 }
                 match result {
-                    Ok(tracks) if !tracks.is_empty() => {
+                    Ok(page) if !page.tracks.is_empty() => {
                         s.edit_queue(
-                            QueueAction::PlayFrom {
-                                tracks,
+                            QueueAction::RadioFrom {
+                                page,
                                 start: 0,
-                                radio: true,
                                 from,
                             },
                             source,

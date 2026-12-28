@@ -878,6 +878,9 @@ impl Controller {
         if !host && self.together.room.as_ref().is_none_or(|r| r.view.following) {
             self.plays_asked += 1;
         }
+        if !host {
+            self.tune = None;
+        }
         self.together.generation += 1;
         let generation = self.together.generation;
         let (out, outbox) = mpsc::unbounded_channel();
@@ -2691,6 +2694,49 @@ mod tests {
         // A relay that didn't count (no numbers) never skips; nor does a room that's off.
         assert!(!skip_unplayable(on, 0, 0));
         assert!(!skip_unplayable(RoomSettings::default(), 3, 3));
+    }
+
+    #[cfg(feature = "test-support")]
+    #[tokio::test]
+    async fn tuning_stays_with_the_host_and_only_the_songs_reach_guests() {
+        use crate::catalog::Source;
+        use crate::controller::tests::{offline, track};
+        use crate::fixtures::{FixtureSet, Fixtures};
+        use std::sync::Arc;
+        for host in [true, false] {
+            let home = crate::test_home("tune-room");
+            let mut c = offline(featherplay_store::Paths::from_home(&home)).await;
+            let fixtures = Arc::new(Fixtures::load_set(FixtureSet::Recorded).unwrap());
+            let src = Arc::new(Source::Fixtures(fixtures.clone()));
+            c.ui.catalog.set((*src).clone());
+            c.input(Input::PlayRadio(fixtures.radio_page().unwrap(), 0));
+            let station = c.player.queue().station();
+            c.request_tune(station, 1, 1, src.clone());
+            c.settings.listen_together_relay = "http://127.0.0.1:1".into();
+            let target = if host {
+                Target::Create
+            } else {
+                Target::Join {
+                    code: RoomCode::parse("ABCD-2345").unwrap(),
+                    token: None,
+                }
+            };
+            c.together_connect(target, Duration::from_secs(3600), host);
+            if !host {
+                c.request_tune(station, 2, 2, src.clone());
+                assert!(c.tune.is_none());
+            }
+            c.together.room.as_mut().unwrap().view.phase = Phase::Open;
+            let songs: Vec<_> = (0..7).map(|i| track(&format!("tunedtrack{i}"))).collect();
+            c.tuned(1, &src, Ok(songs.into()));
+            assert_eq!(c.player.queue().tuning().unwrap().tuned(), host);
+            if host {
+                c.together_host_check();
+                let sent = c.together.room.as_ref().unwrap().sent.as_ref().unwrap();
+                assert_eq!(sent.up_next.len(), 5);
+                assert_eq!(sent.up_next[0], "tunedtrack0");
+            }
+        }
     }
 
     /// Whatever stops the music on this PC alone (the sleep timer, an output that went away)

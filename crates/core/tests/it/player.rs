@@ -829,6 +829,7 @@ fn restore_is_paused_at_position() {
     let fx = run(
         &mut p,
         Input::Restore(Session {
+            tuning: None,
             queue: tracks(&["a", "b", "c"]).into(),
             continued: Vec::new(),
             picked: Vec::new(),
@@ -1475,6 +1476,7 @@ fn restored(index: usize, position_ms: u64) -> Player {
     run(
         &mut p,
         Input::Restore(Session {
+            tuning: None,
             queue: tracks(&["a", "b"]).into(),
             continued: Vec::new(),
             picked: Vec::new(),

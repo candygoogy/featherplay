@@ -259,6 +259,8 @@ pub enum ListEnd {
 /// Persisted by the store crate, restored by `Player`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Session {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tuning: Option<Arc<crate::radio::Tuning>>,
     /// An immutable snapshot shared with the player and Up next. The file still holds an array.
     pub queue: Arc<Vec<Track>>,
     /// Queue positions added by autoplay, so the divider survives a restart. Left out of

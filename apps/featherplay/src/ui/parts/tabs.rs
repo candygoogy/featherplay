@@ -58,6 +58,31 @@ pub(crate) fn item(
     .child(words)
 }
 
+/// Light just the chosen name. Sliding across the others would appear to
+/// select them too. Keep the button mounted for keyboard focus.
+pub(crate) fn filter(look: &Look, base: El, name: &str, selected: bool, still: bool) -> El {
+    let item = item(look, base, name, false, Kind::Filter, still)
+        .checked(selected)
+        .focus_selected(selected);
+    if !selected {
+        return item;
+    }
+    let lit = row()
+        .key("filter-chosen")
+        .pin(Some(0.), Some(0.), Some(0.), Some(0.))
+        .radius(16.)
+        .fill(look.ink)
+        .center()
+        .inert()
+        .a11y_hidden()
+        .child(
+            crate::ui::figures::label(name, Type::RowTitle, look.ground)
+                .shrink()
+                .min_w(0.),
+        );
+    item.child(motion::answers(lit, still))
+}
+
 /// The lyrics menu supplies a picture and its own caption.
 pub(crate) fn surface(
     look: &Look,

@@ -860,6 +860,7 @@ fn session_roundtrip() {
         ..song("bbb", &"long ".repeat(60))
     };
     let s = Session {
+        tuning: None,
         queue: vec![first, second].into(),
         continued: vec![1],
         picked: vec![0],
@@ -947,6 +948,7 @@ fn a_rooms_songs_are_saved_so_that_an_older_version_reads_them() {
         ..song(id, id)
     };
     let s = Session {
+        tuning: None,
         queue: vec![
             of("own", VideoType::MusicVideo),
             of("a", VideoType::Room),
@@ -1064,6 +1066,7 @@ fn a_cleared_queue_replaces_a_session_that_was_held() {
     let saved = || fs::read_to_string(p.config.join("session.json")).unwrap();
     let before = saved();
     let none = Session {
+        tuning: None,
         queue: Default::default(),
         ..s
     };
@@ -1286,6 +1289,7 @@ fn files_another_program_holds_are_waited_for_then_left_alone() {
 
 fn queued(ids: &[&str]) -> Session {
     Session {
+        tuning: None,
         queue: ids.iter().map(|id| song(id, id)).collect::<Vec<_>>().into(),
         continued: Vec::new(),
         picked: Vec::new(),
@@ -1822,4 +1826,66 @@ fn a_session_keeps_where_its_queue_came_from() {
     fs::write(&file, json.to_string()).unwrap();
     let loaded = load_session(&p).unwrap();
     assert_eq!((loaded.session, loaded.playing_from), (s, None));
+}
+
+#[test]
+fn tuning_is_optional_for_old_and_damaged_session_files() {
+    use featherplay_core::radio::{RadioChoice, Tuning};
+    let home = TestHome::new("session-tuning");
+    let paths = home.paths();
+    let mut session = queued(&["first", "next"]);
+    session.tuning = Some(
+        Tuning {
+            choices: ["All", "Deep cuts"]
+                .map(|name| RadioChoice {
+                    label: name.into(),
+                    playlist: "RDtest".into(),
+                    params: name.replace(' ', ""),
+                })
+                .into(),
+            original: 0,
+            selected: 1,
+            continuation: Some("page".into()),
+        }
+        .into(),
+    );
+    featherplay_store::save_session(&session, 1, &paths).unwrap();
+    let file = paths.config.join("session.json");
+    let raw = fs::read_to_string(&file).unwrap();
+    #[derive(serde::Deserialize)]
+    struct Previous {
+        queue: Vec<Track>,
+        index: usize,
+        radio: bool,
+        shuffle: bool,
+        repeat: RepeatMode,
+        position_ms: u64,
+    }
+    let old: Previous = serde_json::from_str(&raw).unwrap();
+    assert_eq!(old.queue, *session.queue);
+    assert_eq!(
+        (
+            old.index,
+            old.radio,
+            old.shuffle,
+            old.repeat,
+            old.position_ms
+        ),
+        (
+            session.index,
+            session.radio,
+            session.shuffle,
+            session.repeat,
+            session.position_ms
+        )
+    );
+    assert_eq!(load_session(&paths).unwrap().session, session);
+    session.tuning = None;
+    for broken in [
+        raw.replace("\"selected\":1", "\"selected\":2"),
+        raw.replace("\"page\"", &format!("\"{}\"", "x".repeat(16385))),
+    ] {
+        fs::write(&file, broken).unwrap();
+        assert_eq!(load_session(&paths).unwrap().session, session);
+    }
 }

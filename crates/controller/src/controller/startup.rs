@@ -243,10 +243,11 @@ impl Controller {
 
         if let Some(seed) = opts.play {
             let api = api.as_ref().ok_or("--play needs a signed-in session")?;
-            let tracks = api
-                .radio(&seed)
+            let page = api
+                .radio_page(&seed)
                 .await
                 .map_err(|e| format!("radio for {}: {e}", seed.0))?;
+            let tracks = &page.tracks;
             let start = tracks.iter().position(|t| t.id == seed);
             log!(
                 "radio for {}: {} tracks, seed at {start:?}",
@@ -256,11 +257,7 @@ impl Controller {
             if tracks.is_empty() {
                 return Err(format!("radio for {} is empty", seed.0));
             }
-            initial.push(Input::PlayTracks {
-                tracks,
-                start: start.unwrap_or(0),
-                radio: true,
-            });
+            initial.push(Input::PlayRadio(page, start.unwrap_or(0)));
         } else if let Some(saved) = session_file.load() {
             log!(
                 "restoring {} tracks at index {}",
@@ -328,6 +325,7 @@ impl Controller {
             shown_upcoming_key: None,
             answered: 0,
             undoes: None,
+            tune: None,
             refused: None,
             buffering: false,
             crossfade: None,
@@ -422,6 +420,7 @@ impl Controller {
             shown_upcoming_key: None,
             answered: 0,
             undoes: None,
+            tune: None,
             refused: None,
             buffering: false,
             crossfade: None,

@@ -7,6 +7,7 @@ use std::ops::ControlFlow;
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
 use featherplay_core::model::{AlbumId, ArtistId, LikeStatus, PlaylistId, Track, TrackId};
+use featherplay_core::radio::{RadioChoice, RadioPage};
 use featherplay_core::sync::{LockExt, RwLockExt};
 use featherplay_store::LibraryCache;
 use featherplay_ytm::api::{LibraryRead, SongIds};
@@ -311,6 +312,26 @@ impl Source {
         }
     }
 
+    pub async fn radio_page(&self, seed: &TrackId) -> Result<RadioPage, ApiError> {
+        match self {
+            Source::Unreachable => Err(unreachable()),
+            Source::Live(api) | Source::SignedOut(api) => api.radio_page(seed).await,
+            Source::Fixtures(f) => f.radio_page(),
+        }
+    }
+
+    pub async fn tune_radio(
+        &self,
+        choice: &RadioChoice,
+        token: Option<String>,
+    ) -> Result<RadioPage, ApiError> {
+        match self {
+            Source::Unreachable => Err(unreachable()),
+            Source::Live(api) | Source::SignedOut(api) => api.tune_radio(choice, token).await,
+            Source::Fixtures(f) => f.radio_page(),
+        }
+    }
+
     pub async fn radio(&self, seed: &TrackId) -> Result<Vec<Track>, ApiError> {
         match self {
             Source::Unreachable => Err(unreachable()),
@@ -351,11 +372,15 @@ impl Source {
 
     /// The first batch of a playlist's radio. Fixtures give the radio recording.
     pub async fn playlist_radio(&self, id: &PlaylistId) -> Result<Vec<Track>, ApiError> {
+        Ok(self.playlist_radio_page(id).await?.tracks)
+    }
+
+    pub async fn playlist_radio_page(&self, id: &PlaylistId) -> Result<RadioPage, ApiError> {
         match self {
             Source::Unreachable => Err(unreachable()),
-            Source::Live(api) | Source::SignedOut(api) => api.playlist_radio(id).await,
-            Source::Fixtures(_) if podcast_playlist(&id.0) => Ok(Vec::new()),
-            Source::Fixtures(f) => f.radio(),
+            Source::Live(api) | Source::SignedOut(api) => api.playlist_radio_page(id).await,
+            Source::Fixtures(_) if podcast_playlist(&id.0) => Ok(RadioPage::default()),
+            Source::Fixtures(f) => f.radio_page(),
         }
     }
 

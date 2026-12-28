@@ -25,6 +25,7 @@ mod room;
 mod song;
 mod tabs;
 mod travel;
+mod tuning;
 #[cfg(all(test, feature = "probe"))]
 pub(crate) use panel::ROW;
 pub(crate) use panel::{Room, card, in_list, own, view};
@@ -49,6 +50,9 @@ pub(crate) struct Queue {
     pub(crate) asked: u64,
     /// What is said of the edits that were asked for, once they were done.
     telling: Vec<Telling>,
+    // A later synchronous edit can be answered before the station changes.
+    tuning_notice: Option<Telling>,
+    tune_offset: f32,
     /// The last one whose Undo nobody can ask for any more.
     forgot: Option<u64>,
     dragging: Option<picks::Drag>,
@@ -244,6 +248,8 @@ impl Queue {
 
     fn forget(&mut self) {
         self.changed();
+        self.tuning_notice = None;
+        self.tune_offset = 0.;
         self.dragging = None;
         self.making.release();
         self.previous = Previous {
@@ -323,6 +329,10 @@ pub(crate) fn event(s: &mut State, event: &UiEvent) {
         }
         UiEvent::Player(next) => {
             let old = s.player.as_deref();
+            if old.is_none_or(|p| p.queue.station != next.queue.station) {
+                s.queue.tune_offset = 0.;
+                s.queue.tuning_notice = None;
+            }
             if old.is_none_or(|p| {
                 p.upcoming != next.upcoming
                     || p.current.as_ref().map(|t| &t.id) != next.current.as_ref().map(|t| &t.id)
@@ -472,6 +482,11 @@ pub(crate) fn say_done(s: &mut State, now: &QueueInfo) {
         (shown.queue.answered, shown.queue.undo) = (answered, undo);
     }
     outdated(s, undo);
+    if let Some(of) = s.queue.tuning_notice.take_if(|of| Some(of.number) == undo)
+        && let Some(message) = of.done
+    {
+        s.tell(message);
+    }
     let through = |of: &mut Telling| of.number <= answered;
     for of in s.queue.telling.extract_if(.., through).collect::<Vec<_>>() {
         if Some(of.number) == undo

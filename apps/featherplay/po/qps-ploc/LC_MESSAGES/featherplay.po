@@ -9143,3 +9143,15 @@ msgstr "[missing {} (or start from a theme with extends = \"catppuccin-mocha\")]
 #: src/ui/theme/custom.rs:345
 msgid "{} on {}: {}:1"
 msgstr "[{} on {}: {}:1]"
+
+#: src/queue/tuning.rs:29
+msgid "Radio tuned"
+msgstr "[Radio tuned]"
+
+#: src/queue/tuning.rs:57
+msgid "Tune the radio"
+msgstr "[Tune the radio]"
+
+#: src/queue/tuning.rs:174
+msgid "Couldn't tune the radio"
+msgstr "[Couldn't tune the radio]"

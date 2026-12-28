@@ -9,6 +9,7 @@ use std::time::Duration;
 use featherplay_core::model::{AlbumId, ArtistId, LikeStatus, PlaylistId, Track, TrackId};
 use featherplay_core::player::{Input, More};
 use featherplay_core::queue::{EntryId, Queue};
+use featherplay_core::radio::{RadioPage, Tuning};
 use featherplay_core::tr;
 use featherplay_store::PlayedFrom;
 use featherplay_store::stats::{FromKind, Source};
@@ -18,6 +19,15 @@ use crate::place::Place;
 
 #[derive(Debug)]
 pub enum QueueAction {
+    RadioFrom {
+        page: RadioPage,
+        start: usize,
+        from: PlayingFrom,
+    },
+    Tune {
+        station: u64,
+        choice: usize,
+    },
     /// These entries of Up next together, in the order they have there, right before that
     /// one, or to the end. The edits of Up next name entries and never places: the song may
     /// have changed since the window drew them. One that is no longer to come is left out.
@@ -256,6 +266,10 @@ impl PlaylistRows {
 /// What the Up next panel shows besides the tracks.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct QueueInfo {
+    pub station: u64,
+    pub tuning: Option<Arc<Tuning>>,
+    pub tuning_pending: Option<usize>,
+    pub tuning_failed: Option<usize>,
     pub playing_from: PlayingFrom,
     pub playlist: PlaylistRows,
     /// What Autoplay added after a list, as stretches of `upcoming`. A radio's own songs are
@@ -282,6 +296,10 @@ impl QueueInfo {
     /// Whether the panel looks the same with `other`.
     pub fn shows(&self, other: &Self) -> bool {
         self.playing_from == other.playing_from
+            && self.station == other.station
+            && self.tuning == other.tuning
+            && self.tuning_pending == other.tuning_pending
+            && self.tuning_failed == other.tuning_failed
             && self.autoplay == other.autoplay
             && self.added == other.added
             && self.current == other.current
@@ -330,6 +348,9 @@ pub fn with_likes(mut input: Input, likes: &HashMap<TrackId, LikeStatus>) -> Inp
         | Input::FollowUpcoming(tracks)
         | Input::ExtendList { tracks, .. }
         | Input::ContinuationLoaded(_, tracks) => tracks,
+        Input::PlayRadio(page, _) | Input::RadioLoaded(_, page) | Input::TuneRadio(_, page) => {
+            &mut page.tracks
+        }
         Input::PlayNext(track) | Input::Replay(track) => std::slice::from_mut(track),
         _ => &mut [],
     };
@@ -452,6 +473,7 @@ pub fn initial_playing_from(initial: &[Input]) -> PlayingFrom {
                 start,
                 radio,
             } => Some(playing_from(tracks, *start, *radio)),
+            Input::PlayRadio(page, start) => Some(playing_from(&page.tracks, *start, true)),
             // A radio session starts with the track it was started from.
             Input::Restore(s) => Some(playing_from(&s.queue, 0, s.radio)),
             _ => None,
@@ -480,9 +502,16 @@ impl Controller {
                 let rows = self.player.queue().rows(&rows);
                 self.input(Input::PlayNextUpcoming(rows));
             }
+            QueueAction::RadioFrom { page, start, from } => {
+                self.playing_from = from;
+                self.input(Input::PlayRadio(page, start));
+            }
+            // Only a numbered edit may issue the asynchronous request.
+            QueueAction::Tune { .. } => {}
             QueueAction::Clear => self.input(Input::ClearUpcoming),
             QueueAction::Undo(number) => {
                 if self.undo_number() == Some(number) {
+                    self.tune = None;
                     self.input(Input::UndoUpcoming);
                 }
             }
@@ -589,6 +618,8 @@ impl Controller {
 
     pub(super) fn queue_info(&self) -> QueueInfo {
         QueueInfo {
+            tuning_pending: self.tune.filter(|r| !r.failed).map(|r| r.choice),
+            tuning_failed: self.tune.filter(|r| r.failed).map(|r| r.choice),
             playlist: self.playlist_rows.clone(),
             answered: self.answered,
             undo: self.undo_number(),
@@ -605,6 +636,10 @@ impl Controller {
 pub fn queue_info(queue: &Queue, from: &PlayingFrom) -> QueueInfo {
     let list = !queue.is_radio();
     QueueInfo {
+        station: queue.station(),
+        tuning: queue.tuning().cloned(),
+        tuning_pending: None,
+        tuning_failed: None,
         playlist: PlaylistRows::default(),
         playing_from: if list && queue.current_is_autoplay() {
             PlayingFrom::named(tr!("Autoplay").to_string())

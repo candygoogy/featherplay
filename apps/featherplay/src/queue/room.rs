@@ -178,7 +178,11 @@ impl Making {
         }
         let (old, new) = (&before_it.upcoming, &now.upcoming);
         let was = before(old.ids(), new.ids());
-        if !one_edit(&was) {
+        let tuned = !new.is_empty()
+            && before_it.queue.station == now.queue.station
+            && before_it.queue.tuning.as_ref().map(|t| t.selected)
+                != now.queue.tuning.as_ref().map(|t| t.selected);
+        if !tuned && !one_edit(&was) {
             self.rest();
             return;
         }

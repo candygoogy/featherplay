@@ -12572,3 +12572,12 @@ msgstr[0] ""
 msgstr[1] ""
 "Não foi possível ler {n} importações. Os arquivos delas foram guardados à "
 "parte."
+
+msgid "Radio tuned"
+msgstr "Rádio sintonizada"
+
+msgid "Tune the radio"
+msgstr "Sintonizar a rádio"
+
+msgid "Couldn't tune the radio"
+msgstr "Não foi possível sintonizar a rádio"

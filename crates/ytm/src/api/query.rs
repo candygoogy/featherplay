@@ -264,6 +264,24 @@ pub(super) struct Post<'q> {
 }
 
 impl<'q> Post<'q> {
+    pub(super) fn radio(
+        choice: &featherplay_core::radio::RadioChoice,
+        token: Option<String>,
+    ) -> Self {
+        let post = Post {
+            path: "next",
+            header: serde_json::Map::from_iter([
+                ("playlistId".to_string(), choice.playlist.clone().into()),
+                ("params".to_string(), choice.params.clone().into()),
+            ]),
+            params: Vec::new(),
+        };
+        match token {
+            Some(t) => post.next(t),
+            None => post,
+        }
+    }
+
     pub(super) fn of(query: &'q impl PostQuery) -> Post<'q> {
         Post {
             path: query.path(),
@@ -313,4 +331,29 @@ impl ParseFrom<Post<'_>> for Unparsed {
     fn parse_from(_: ProcessedResult<Post<'_>>) -> ytmapi_rs::Result<Self> {
         Ok(Unparsed)
     }
+}
+
+#[test]
+fn tuned_radio_keeps_the_endpoint_when_paging() {
+    let choice = featherplay_core::radio::RadioChoice {
+        label: "Popular".into(),
+        playlist: "RDATtest".into(),
+        params: "data".into(),
+    };
+    let first = Post::radio(&choice, None);
+    assert_eq!(first.path, "next");
+    assert_eq!(
+        serde_json::Value::Object(first.header.clone()),
+        serde_json::json!({"playlistId":"RDATtest","params":"data"})
+    );
+    assert!(first.params.is_empty());
+    let next = Post::radio(&choice, Some("page".into()));
+    assert_eq!(next.header, first.header);
+    assert_eq!(
+        next.params,
+        vec![
+            ("ctoken", Cow::Borrowed("page")),
+            ("continuation", Cow::Borrowed("page"))
+        ]
+    );
 }

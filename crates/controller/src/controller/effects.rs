@@ -214,13 +214,28 @@ impl Controller {
     /// at once: the same request), else asked for.
     pub(super) fn fetch_continuation(&mut self, last: TrackId) -> Option<Input> {
         let request = self.song_versions.begin_continuation();
+        if let Some(tuning) = self.player.queue().tuning().filter(|t| t.tuned()).cloned() {
+            let tx = self.tx.clone();
+            let source = self.ui.catalog.source();
+            let epoch = self.song_versions.rating_epoch;
+            crate::task::spawn_detached(async move {
+                let result = source
+                    .tune_radio(
+                        &tuning.choices[tuning.selected],
+                        tuning.continuation.clone(),
+                    )
+                    .await;
+                let _ = tx.send(Msg::Continuation(last, request, epoch, result));
+            });
+            return None;
+        }
         if let Some(tracks) = self.song_versions.radio(&last, Instant::now()) {
             log!(
                 "radio continuation after {}: the song version lookup's, {} tracks",
                 last.0,
-                tracks.len()
+                tracks.tracks.len()
             );
-            return Some(Input::ContinuationLoaded(last, tracks));
+            return Some(Input::RadioLoaded(last, tracks));
         }
         if self.song_versions.wait_for(&last) {
             log!(
@@ -235,7 +250,7 @@ impl Controller {
         let epoch = self.song_versions.rating_epoch;
         let tx = self.tx.clone();
         crate::task::spawn_detached(async move {
-            let result = source.radio(&last).await;
+            let result = source.radio_page(&last).await;
             let _ = tx.send(Msg::Continuation(last, request, epoch, result));
         });
         None

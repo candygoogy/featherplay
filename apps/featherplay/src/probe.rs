@@ -193,7 +193,8 @@ pub(super) fn start(page: &str, dark: bool) -> Result<State, String> {
         // Freeze the same display state used by the reference snapshots.
         // Keep real controller playback for gesture and timing tests.
         use featherplay_controller::controller::{PlayerState, QueueInfo, UiEvent, playing_from};
-        let tracks = fixtures.radio().map_err(|e| e.to_string())?;
+        let radio = fixtures.radio_page().map_err(|e| e.to_string())?;
+        let tracks = radio.tracks;
         let (track, upcoming) = tracks.split_first().ok_or("Empty offline radio")?;
         let position = Duration::from_secs(161);
         s.event(UiEvent::Player(Box::new(PlayerState {
@@ -212,6 +213,7 @@ pub(super) fn start(page: &str, dark: bool) -> Result<State, String> {
             volume: 0.7,
             volume_asked: 0,
             queue: QueueInfo {
+                tuning: radio.tuning,
                 playing_from: playing_from(&tracks, 0, true),
                 ..Default::default()
             },

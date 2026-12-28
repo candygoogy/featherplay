@@ -4,6 +4,7 @@
 //! put after it stay put. Turning shuffle off puts the remaining upcoming tracks back in
 //! the order they were queued, including tracks added while shuffle was on.
 
+mod tuning;
 mod undo;
 
 use std::collections::{HashMap, HashSet};
@@ -139,6 +140,8 @@ pub struct Queue {
     last_pick: Option<EntryId>,
     index: usize,
     radio: bool,
+    tuning: Option<Arc<crate::radio::Tuning>>,
+    station: u64,
     shuffle: bool,
     repeat: RepeatMode,
     /// What a list does when it runs out. A radio continues whatever it is, except with
@@ -187,6 +190,8 @@ impl Queue {
         self.index = start.min(tracks.len().saturating_sub(1));
         self.tracks.set(tracks);
         self.radio = radio;
+        self.tuning = None;
+        self.station = self.revision();
         self.original.clear();
         self.continued.clear();
         self.resting.clear();
@@ -484,6 +489,7 @@ impl Queue {
 
     /// The host's songs in place of all that is to come. The listener added none of them.
     pub fn follow_host(&mut self, tracks: Vec<Track>) {
+        self.tuning = None;
         self.clear_upcoming();
         let _ = self.insert_many(self.tracks.len(), tracks, self.original.len());
     }
@@ -1049,6 +1055,7 @@ impl Queue {
         } else {
             self.drop_upcoming_continuation();
             self.drop_resting();
+            self.set_tuning(None);
         }
     }
 
@@ -1125,7 +1132,10 @@ impl Queue {
     /// included) and repeats within `tracks`. A music video and its song version count as
     /// one recording.
     pub fn append_continuation(&mut self, tracks: Vec<Track>) {
-        self.also(|without| without.append_continuation(tracks.clone()));
+        self.radio_page(tracks.into());
+    }
+
+    fn append_new(&mut self, tracks: Vec<Track>) {
         // By their place in the page, so that a song has the same key in both queues,
         // whichever of the others one of them turns away.
         let keys = self.new_keys(tracks.len());

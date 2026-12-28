@@ -1,0 +1,228 @@
+//! One horizontal radio group. Only the names come from the service.
+use featherplay_controller::controller::QueueAction;
+use rune::{El, Tx, col, el, row};
+
+use super::{Message, State, telling};
+use crate::ui::{
+    figures, motion,
+    parts::{Glyph, Inks, Say, button, choice, say, slots::Slots, tabs, target},
+    tokens::{Type, height::TAB, space::ROW_REACH},
+};
+
+const STRIP: &str = "radio-strip";
+const FADE: f32 = 44.;
+
+fn choose(s: &mut State, station: u64, choice: usize) {
+    if s.following()
+        || s.player
+            .as_ref()
+            .is_none_or(|p| p.queue.station != station || p.queue.tuning_pending == Some(choice))
+    {
+        return;
+    }
+    let source = s.source();
+    if s.edit_queue(QueueAction::Tune { station, choice }, source.clone()) {
+        s.queue.tuning_notice = Some(telling(s, &source, Message::new(s.tr("Radio tuned"))));
+    }
+}
+
+fn scroll(tx: &mut Tx, to: f32, still: bool) {
+    if still {
+        tx.scroll_to_instant(STRIP, to, 0.);
+    } else {
+        tx.scroll_to(STRIP, to, 0.);
+    }
+}
+
+fn edges(x: f32, end: f32) -> (bool, bool) {
+    (x > 0.5, x + 0.5 < end)
+}
+
+pub(super) fn view(s: &State, width: f32) -> Option<(El, f32)> {
+    if s.following() {
+        return None;
+    }
+    let q = &s.player.as_ref()?.queue;
+    let tuning = q.tuning.as_ref()?;
+    let station = q.station;
+    let still = s.wheel.reduced.get();
+    let mut look = s.look;
+    look.ink = look.light.ink;
+    look.ink2 = look.light.ink2;
+    let span = width - 2. * ROW_REACH;
+    let names = &tuning.choices;
+    let widths = names
+        .iter()
+        .map(|c| (figures::wide(&c.label, Type::RowTitle) + 24.).min(span - 2. * FADE));
+    let slots = Slots::new(widths, TAB, 4., f32::INFINITY);
+    let end = (slots.wide() - span).max(0.);
+    let at = s.queue.tune_offset.min(end);
+    let (left, right) = edges(at, end);
+    let filters = choice::filters(row().label(s.tr("Tune the radio")));
+    let chips = names
+        .iter()
+        .zip(slots.places())
+        .enumerate()
+        .map(|(i, (c, [x, w]))| {
+            let pending = q.tuning_pending == Some(i);
+            let selected = tuning.selected == i;
+            let key = format!("tune-{i}");
+            let mut button = target(&look, Say::new(&key, &c.label), true).on_press(
+                move |s: &mut State, tx: &mut Tx| {
+                    let at = s.queue.tune_offset;
+                    let to = at.max(x + w + FADE - span).min(x - FADE).clamp(0., end);
+                    if (to - at).abs() > 0.5 {
+                        scroll(tx, to, still);
+                    }
+                    choose(s, station, i);
+                },
+            );
+            if pending {
+                let line = el().key("tuning").size(18., 2.).radius(1.).fill(look.ink);
+                let mark = row()
+                    .key("tune-pending")
+                    .pin(Some(0.), None, Some(0.), Some(3.))
+                    .h(2.)
+                    .center()
+                    .child(line)
+                    .a11y_hidden();
+                button = button
+                    .busy(true)
+                    .description(s.tr("Loading…"))
+                    .child(motion::answers(mark, still));
+            }
+            tabs::filter(&look, button, &c.label, selected, still)
+        });
+    let group = slots.row(filters, "tune", None, None, still, chips);
+    let strip = row()
+        .key(STRIP)
+        .size(span, TAB)
+        .scroll_x()
+        .clip_fade(
+            if left { FADE } else { 0. },
+            0.,
+            if right { FADE } else { 0. },
+            0.,
+        )
+        .on_mount(move |_: &mut State, tx| {
+            if at > 0. {
+                tx.scroll_to_instant(STRIP, at, 0.);
+            }
+            tx.live_only();
+        })
+        .on_scroll_offset_state(move |s: &mut State, pos, tx| {
+            let old = std::mem::replace(&mut s.queue.tune_offset, pos.offset[0]);
+            if edges(old, end) == edges(pos.offset[0], end) {
+                tx.live_only();
+            }
+        })
+        .child(group);
+    let mut line = row().w_full().h(TAB).px(ROW_REACH).child(strip);
+    for (show, dir, key, label, icon, x) in [
+        (
+            left,
+            -1.,
+            "tune-left",
+            "Scroll left",
+            Glyph::Left,
+            ROW_REACH - 10.,
+        ),
+        (
+            right,
+            1.,
+            "tune-right",
+            "Scroll right",
+            Glyph::Right,
+            width - ROW_REACH - TAB + 10.,
+        ),
+    ] {
+        if show {
+            let arrow = button::round(
+                &look,
+                Inks::lit(&look),
+                button::Spot::Row,
+                Say::new(key, &s.tr(label)),
+                icon,
+                button::On::Never,
+            )
+            .fill(look.raised.alpha(1.))
+            .absolute(x, 0.)
+            .on_press(move |s: &mut State, tx: &mut Tx| {
+                let to = (s.queue.tune_offset + dir * (span - 2. * FADE)).clamp(0., end);
+                scroll(tx, to, still);
+            });
+            line = line.child(motion::answers(arrow, still));
+        }
+    }
+    let mut height = TAB + 8.;
+    let mut body = col()
+        .key(format!("tune-radio-{station}"))
+        .w_full()
+        .child(line);
+    if let Some(choice) = q.tuning_failed {
+        height += TAB;
+        let retry = button::words(
+            Inks::lit(&look),
+            &look,
+            Say::new("tune-retry", &s.tr("Try again")),
+            false,
+        )
+        .on_press(move |s: &mut State| choose(s, station, choice));
+        let words = s.tr("Couldn't tune the radio");
+        let text = say(&words, Type::SecondLine, look.ink2)
+            .grow(1.)
+            .min_w(0.)
+            .help_when_truncated(&words);
+        body = body.child(motion::answers(
+            row()
+                .key("tune-problem")
+                .w_full()
+                .h(TAB)
+                .px(ROW_REACH)
+                .gap(8.)
+                .center_y()
+                .child(text)
+                .child(retry),
+            still,
+        ));
+    }
+    let body = motion::fits(body.clip_y(), height, still);
+    Some((motion::answers(body, still), height))
+}
+
+#[cfg(all(test, feature = "probe"))]
+#[test]
+fn radio_choices_scroll_and_the_keyboard_asks_for_the_focused_choice() {
+    use featherplay_controller::controller::Action;
+    use rune::{Key, tooling::HeadlessScopeGuard};
+    let _scope = HeadlessScopeGuard::enter();
+    for size in [(480., 600.), (1568., 980.)] {
+        let s = crate::probe::start("still-recorded-queue", true).unwrap();
+        let mut rt = crate::probe::mount(s, size);
+        let mut actions = rt.state.transport.capture_actions();
+        rt.frame(0.);
+        assert!(rt.find("tune-right").is_some());
+        assert!(rt.find("tune-left").is_none());
+        rt.update(|_, tx| tx.focus("tune-0", true));
+        rt.key(Key::Right.into());
+        rt.frame(1. / 60.);
+        assert!(
+            std::iter::from_fn(|| actions.try_recv().ok()).any(|action| matches!(
+                action,
+                Action::QueueFrom(QueueAction::Tune { choice: 1, .. }, ..)
+            ))
+        );
+        rt.update(|_, tx| tx.scroll_to_instant(STRIP, 9999., 0.));
+        for _ in 0..30 {
+            rt.frame(1. / 60.);
+        }
+        assert!(rt.find("tune-left").is_some());
+        assert!(rt.find("tune-right").is_none());
+        rt.update(|s, _| s.player.as_mut().unwrap().queue.tuning_failed = Some(1));
+        rt.frame(0.);
+        assert!(rt.find("tune-retry").is_some());
+        rt.update(|s, _| s.player.as_mut().unwrap().queue.tuning = None);
+        rt.frame(0.);
+        assert!(rt.find(STRIP).is_none());
+    }
+}

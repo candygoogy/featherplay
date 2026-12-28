@@ -7,6 +7,7 @@ pub mod i18n;
 pub mod model;
 pub mod player;
 pub mod queue;
+pub mod radio;
 pub mod scrobble;
 pub mod session;
 pub mod sync;

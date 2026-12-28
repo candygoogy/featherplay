@@ -271,6 +271,10 @@ rest** again to continue with that visibility.
   the seek bar first to choose where to begin.
 - Start a radio from a song, or turn on **Autoplay similar songs when a list ends** in
   Settings > Playback. Songs you add to the queue play before Autoplay's.
+- When a radio offers choices, pick one in **Up next** or use the arrow keys in the
+  row. The current song, your picks and the original playlist stay in place. Choose
+  **All** to return to the original radio, or use **Undo** (Ctrl+Z) to go back one
+  change. The choices depend on the station and can appear during Autoplay too.
 - **Repeat the list** plays what you chose again: a playlist, an album, a mix or a single song,
   with what you added to the queue. Until you turn it off, a radio adds no more songs and
   Autoplay waits. **Repeat this song** stays on the one that plays.

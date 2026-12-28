@@ -7,6 +7,7 @@
 //! id too.
 
 mod episodes;
+use crate::radio::RadioPage;
 pub use episodes::{EpisodeMarks, SIGNED_OUT};
 
 use std::cell::Cell;
@@ -67,6 +68,9 @@ pub enum More {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Input {
+    PlayRadio(RadioPage, usize),
+    RadioLoaded(TrackId, RadioPage),
+    TuneRadio(usize, RadioPage),
     PlayTracks {
         tracks: Vec<Track>,
         start: usize,
@@ -612,6 +616,7 @@ impl Player {
         let awake = self.queue.awake();
         let queue = awake.as_ref().unwrap_or(&self.queue);
         Session {
+            tuning: queue.saved_tuning(),
             queue: queue.shared().0,
             continued: queue.continuation_indices(),
             picked: queue.picked_indices(),
@@ -667,6 +672,20 @@ impl Player {
                 start,
                 radio,
             } => self.play_tracks(tracks, start, radio, &mut out),
+            Input::PlayRadio(page, start) => {
+                self.play_tracks(page.tracks, start, true, &mut out);
+                self.queue.set_tuning(page.tuning);
+            }
+            Input::RadioLoaded(seed, page) => self.continuation_loaded(seed, page, &mut out),
+            Input::TuneRadio(choice, mut page) => {
+                self.filter_radio(&mut page.tracks);
+                if self.queue.tune(choice, page) {
+                    self.continuation_pending = false;
+                    self.continuation_for = None;
+                    self.finish_wait(&mut out);
+                    self.queue_edited(&mut out);
+                }
+            }
             Input::Toggle => self.toggle(&mut out),
             Input::Next => self.next(&mut out),
             Input::Previous => self.previous(&mut out),
@@ -697,7 +716,7 @@ impl Player {
             }
             Input::SignedIn => self.auth_expired = false,
             Input::ContinuationLoaded(seed, tracks) => {
-                self.continuation_loaded(seed, tracks, &mut out)
+                self.continuation_loaded(seed, RadioPage::from(tracks), &mut out)
             }
             Input::Restore(session) => self.restore(session, &mut out),
             Input::SetShuffle(on) => {
@@ -762,11 +781,17 @@ impl Player {
             Input::RetryContinuation => {
                 if !self.continuation_pending {
                     self.continuation_for = None;
-                    self.maybe_continue(&mut out);
+                    self.request_continuation(&mut out, true);
                 }
             }
             Input::UndoUpcoming => {
+                let before = self.queue.saved_tuning();
                 if self.queue.undo() {
+                    if self.queue.saved_tuning() != before {
+                        self.continuation_pending = false;
+                        self.continuation_for = None;
+                        self.finish_wait(&mut out);
+                    }
                     self.queue_edited(&mut out);
                 }
             }
@@ -821,7 +846,14 @@ impl Player {
                 }
             }
             Input::ClearQueueAccountData => {
-                if self.queue.clear_account_data() {
+                let tuning = self.queue.saved_tuning().is_some();
+                if tuning {
+                    self.continuation_pending = false;
+                    self.continuation_for = None;
+                    self.queue.set_tuning(None);
+                    self.finish_wait(&mut out);
+                }
+                if self.queue.clear_account_data() || tuning {
                     self.replan_preload(&mut out);
                     out.push(Effect::PersistSession);
                     out.push(Effect::StateChanged);
@@ -831,6 +863,7 @@ impl Player {
                 out.push(Effect::Pause);
                 self.restore(
                     Session {
+                        tuning: None,
                         queue: Arc::default(),
                         continued: Vec::new(),
                         picked: Vec::new(),
@@ -945,6 +978,8 @@ impl Player {
             | Input::AuthExpired
             | Input::SignedIn
             | Input::PauseAtEnd(_)
+            | Input::TuneRadio(..)
+            | Input::RadioLoaded(..)
             | Input::RetryContinuation
             | Input::ContinuationLoaded(..)
             | Input::ExtendList { .. }
@@ -969,6 +1004,7 @@ impl Player {
             | Input::Insert { tracks, .. } => tracks.is_empty(),
             Input::SkipTo(index) => *index >= queue.upcoming().len(),
             Input::PlayTracks { .. }
+            | Input::PlayRadio(..)
             | Input::Restore(_)
             | Input::Replay(_)
             | Input::PlayNext(_)
@@ -1004,6 +1040,18 @@ impl Player {
                 start,
                 radio,
             },
+            Input::PlayRadio(mut page, start) => {
+                page.tracks = songs(page.tracks);
+                Input::PlayRadio(page, start)
+            }
+            Input::TuneRadio(choice, mut page) => {
+                page.tracks = songs(page.tracks);
+                Input::TuneRadio(choice, page)
+            }
+            Input::RadioLoaded(seed, mut page) => {
+                page.tracks = songs(page.tracks);
+                Input::RadioLoaded(seed, page)
+            }
             Input::ContinuationLoaded(seed, tracks) => {
                 Input::ContinuationLoaded(seed, songs(tracks))
             }
@@ -1742,17 +1790,25 @@ impl Player {
         }
     }
 
-    fn continuation_loaded(&mut self, seed: TrackId, tracks: Vec<Track>, out: &mut Vec<Effect>) {
+    fn filter_radio(&self, tracks: &mut Vec<Track>) {
+        tracks.retain(|t| {
+            (!self.prefs.skip_non_music_in_radio || is_music(t))
+                && !passed_over(self.prefs, &self.refused, &self.filters, t)
+        });
+    }
+
+    fn continuation_loaded(&mut self, seed: TrackId, mut page: RadioPage, out: &mut Vec<Effect>) {
         if !self.continuation_pending || self.continuation_for.as_ref() != Some(&seed) {
             // An answer for a request that's no longer current (the queue was replaced).
             return;
         }
         self.continuation_pending = false;
-        let tracks: Vec<Track> = if self.prefs.skip_non_music_in_radio {
-            tracks.into_iter().filter(is_music).collect()
-        } else {
-            tracks
-        };
+        if self.queue.tuning().is_some_and(|t| t.tuned()) {
+            self.filter_radio(&mut page.tracks);
+        } else if self.prefs.skip_non_music_in_radio {
+            page.tracks.retain(is_music);
+        }
+        let tracks = &page.tracks;
         // It begins with the song it was asked for, and names the album that the card or the
         // row it was started from may have left out.
         let mut told = false;
@@ -1762,7 +1818,7 @@ impl Player {
         if told {
             out.push(Effect::PersistSession);
         }
-        self.queue.append_continuation(tracks);
+        self.queue.radio_page(page);
         out.push(Effect::StateChanged);
         self.finish_wait(out);
         if self.status != Status::Idle {
@@ -1775,6 +1831,9 @@ impl Player {
         queue.set_repeat(session.repeat);
         queue.set_list_end(self.prefs.list_end);
         queue.replace_shared(session.queue, session.index, session.radio);
+        if session.radio || self.prefs.list_end == ListEnd::Autoplay {
+            queue.set_tuning(session.tuning.filter(|t| t.valid()));
+        }
         queue.restore_continuation_indices(&session.continued);
         queue.restore_picks(&session.picked, &session.promised);
         // The saved order is already the play order, so it isn't shuffled again. The order it
@@ -2094,8 +2153,10 @@ impl Player {
             .upcoming()
             .last()
             .or(self.queue.current())
-            // The music continuation endpoint cannot supply the next episode.
-            .filter(|t| t.video_type != VideoType::Episode)
+            // An episode cannot seed a music radio. A tuned station already has a seed.
+            .filter(|t| {
+                t.video_type != VideoType::Episode || self.queue.tuning().is_some_and(|t| t.tuned())
+            })
             .map(|t| &t.id)
     }
 
@@ -2111,6 +2172,10 @@ impl Player {
     /// Whether a page is on its way. Check again at the end in case the
     /// listener changed the filters after this song started.
     fn maybe_continue(&mut self, out: &mut Vec<Effect>) -> bool {
+        self.request_continuation(out, false)
+    }
+
+    fn request_continuation(&mut self, out: &mut Vec<Effect>, retry: bool) -> bool {
         if self.continuation_pending {
             return true;
         }
@@ -2123,8 +2188,17 @@ impl Player {
         if self.continuation_for.as_ref() == Some(&last) {
             return false;
         }
-        self.continuation_pending = true;
         self.continuation_for = Some(last.clone());
+        // Missing or expired cursors require an explicit retry of this station.
+        if !retry
+            && self
+                .queue
+                .tuning()
+                .is_some_and(|t| t.tuned() && t.continuation.is_none())
+        {
+            return false;
+        }
+        self.continuation_pending = true;
         out.push(Effect::FetchContinuation(last));
         true
     }
