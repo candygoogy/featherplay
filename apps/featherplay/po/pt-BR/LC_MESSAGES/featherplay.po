@@ -4929,10 +4929,6 @@ msgstr ""
 msgid "Lyrics from LRCLIB"
 msgstr "Letra do LRCLIB"
 
-#: src/lyrics/lookup.rs:550
-msgid "Lyrics from Lyrictified"
-msgstr "Letra do Lyrictified"
-
 #: src/lyrics/lookup.rs:584
 msgid "Lyrics from Unison"
 msgstr "Letra do Unison"
@@ -5012,8 +5008,11 @@ msgstr "Palavra por palavra"
 msgid "Glow and depth"
 msgstr "Brilho e profundidade"
 
-#: src/lyrics/menu.rs:366 src/preferences/rows.rs:184
-#: src/preferences/table.rs:387 src/preferences/tests/each.rs:40
+#: src/lyrics/menu.rs:400
+msgid "Use LRCLIB"
+msgstr "Usar o LRCLIB"
+
+#: src/preferences/rows.rs:187 src/preferences/table.rs:387 src/preferences/tests/each.rs:40
 msgid "Look up synced lyrics on LRCLIB"
 msgstr "Pesquisar letras sincronizadas no LRCLIB"
 
@@ -5172,16 +5171,13 @@ msgstr "As letras não estão disponíveis no momento"
 msgid "You chose no lyrics for this song."
 msgstr "Você optou por não exibir letra para esta música."
 
-#: src/lyrics/panel.rs:165
-msgid "Searched Lyrictified, Unison, LRCLIB and YouTube Music."
-msgstr "Pesquisa realizada no Lyrictified, Unison, LRCLIB e YouTube Music."
+#: src/lyrics/panel.rs:189
+msgid "Searched Unison, LRCLIB and YouTube Music."
+msgstr "Pesquisa realizada no Unison, no LRCLIB e no YouTube Music."
 
-#: src/lyrics/panel.rs:170
-msgid ""
-"Searched Lyrictified, Unison and YouTube Music. LRCLIB is off in Settings."
-msgstr ""
-"Pesquisa realizada no Lyrictified, Unison e YouTube Music. O LRCLIB está "
-"desativado nas Configurações."
+#: src/lyrics/panel.rs:194
+msgid "Searched Unison and YouTube Music. LRCLIB is off in Settings."
+msgstr "Pesquisa realizada no Unison e no YouTube Music. O LRCLIB está desativado nas Configurações."
 
 #: src/lyrics/panel.rs:174
 msgid "Searched LRCLIB and YouTube Music."
@@ -5288,9 +5284,9 @@ msgstr "Sincronizada por verso"
 msgid "Synced unavailable"
 msgstr "Sincronizada indisponível"
 
-#: src/lyrics/view.rs:355
-msgid ", timed by {}"
-msgstr ", sincronizada por {}"
+#: src/lyrics/view.rs:407
+msgid "timed by {}"
+msgstr "sincronizada por {}"
 
 #: src/lyrics/view.rs:381
 msgid "Synced by tapping for this song"
@@ -8196,19 +8192,12 @@ msgstr ""
 "letras sincronizadas por palavra."
 
 #: src/preferences/table.rs:392
-msgid "Asks Lyrictified and Unison (Better Lyrics)."
-msgstr "Consulta o Lyrictified e o Unison (Better Lyrics)."
+msgid "Asks Unison (Better Lyrics) and uses word timings from LRCLIB when available."
+msgstr "Consulta o Unison (Better Lyrics) e usa a sincronização por palavra do LRCLIB quando disponível."
 
 #: src/preferences/table.rs:393
-msgid ""
-"Each word lights up as it's sung. While lyrics are on screen, Lyrictified "
-"gets the song's title. Unison gets its video ID, or for a music video it "
-"doesn't know, its title, artist, album and length. Off, neither is asked."
-msgstr ""
-"Cada palavra se ilumina ao ser cantada. Enquanto a letra está na tela, o "
-"Lyrictified recebe o título da música. O Unison recebe o ID do vídeo ou, no "
-"caso de um videoclipe que ele não conhece, o título, o artista, o álbum e a "
-"duração. Desativado, nenhum dos dois é consultado."
+msgid "Each word lights up as it's sung. Unison gets the video ID when lyrics are shown or shared on Discord. If it can't match a music video, it also gets the title, artist, album and length. Turn this off to stop requests to Unison."
+msgstr "Cada palavra se ilumina ao ser cantada. O Unison recebe o ID do vídeo quando a letra é exibida ou compartilhada no Discord. Se não reconhecer um videoclipe, também recebe o título, o artista, o álbum e a duração. Desative esta opção para parar de consultar o Unison."
 
 #: src/preferences/table.rs:396
 msgid "Translation"
@@ -11336,12 +11325,6 @@ msgstr "{} sobre {}: {}:1"
 #~ msgstr "karaokê, karaoke, sincronização, letras sincronizadas"
 
 #~ msgctxt "search keywords"
-#~ msgid "karaoke, word by word, syllable, Unison, Better Lyrics, Lyrictified"
-#~ msgstr ""
-#~ "karaokê, karaoke, palavra por palavra, sílaba, Unison, Better Lyrics, "
-#~ "Lyrictified"
-
-#~ msgctxt "search keywords"
 #~ msgid "translation, meaning, language, lyrics"
 #~ msgstr "tradução, significado, idioma, letras"
 
@@ -12275,13 +12258,6 @@ msgstr "{} sobre {}: {}:1"
 
 #~ msgid "Find music on Home or with Search."
 #~ msgstr "Encontre músicas na Página inicial ou com Pesquisar."
-
-#~ msgid ""
-#~ "No timing by the word for this song from Lyrictified or Unison, so its "
-#~ "lines light up whole."
-#~ msgstr ""
-#~ "Não há sincronização por palavra para esta música no Lyrictified ou "
-#~ "Unison, então as linhas acendem inteiras."
 
 #~ msgid "LRCLIB isn't answering. featherplay asks again in a minute."
 #~ msgstr ""

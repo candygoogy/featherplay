@@ -386,6 +386,8 @@ rest** again to continue with that visibility.
   **Cover and words**. With the focus on a picture, `Left` and `Right` switch views. `Up` and `Down` return
   to the other menu items.
   Synced lyrics from LRCLIB or YouTube Music follow the song. Click a line to jump to it.
+  If the lines race by in a few seconds or run past the end of the song, featherplay
+  looks for better timing. If it finds none, you can still read the words.
   When the singing stops, the last line goes dim and the lyrics stay at the end.
   Scroll to read ahead, then choose **Back to the line** to follow the song again. Turn off
   **Show lyrics** to stop lyric lookups. For remixes, live recordings and sped-up versions,
@@ -395,10 +397,13 @@ rest** again to continue with that visibility.
 - **Lyrics timed by the word** in Settings > Lyrics (**Word by word** in **More**, off by default)
   highlights each word or syllable as it's sung. The words ahead usually look dimmer.
   If the colours are too close, an underline marks the words already sung.
-  Turning it on lets featherplay ask
-  Lyrictified and Unison for word timings. LRCLIB can supply them too. Lyrics can update
-  as those services answer. Where possible, featherplay checks the words against
-  the song's lines.
+  Turning it on lets featherplay ask Unison for word timings. If you use LRCLIB,
+  featherplay uses its word timings when they match the lines. Unison waits for
+  LRCLIB to check the recording. If LRCLIB has no timing, YouTube Music gets
+  up to five seconds to check before you see Unison's lyrics. With words ready,
+  the longest wait is 35 seconds if all three LRCLIB requests take nearly ten
+  seconds each. A late reply won't switch the lyrics as you listen. Without
+  words from Unison, featherplay still waits for the song's own lyrics.
   See [Privacy](privacy.md) for what each service receives.
 - **Lyrics glow and depth** in Settings > Lyrics (**Glow and depth** in **More**, on by
   default) highlights the sung words, in the mini player too. Point at the lines or scroll
@@ -427,7 +432,8 @@ rest** again to continue with that visibility.
   featherplay try LRCLIB once more after a minute. If both services fail, use
   **More > Try again** on the song's page.
   It looks everywhere at once, and the words you have stay until better ones come.
-- In **More**, change **Text size** or use **Choose other lyrics…** to search LRCLIB.
+- In **More**, **Use LRCLIB** turns automatic lookups on or off. You can also change
+  **Text size** or use **Choose other lyrics…** to search LRCLIB.
   If no lyrics were found, the same search is called **Choose lyrics**.
   Away from the song page, results appear inside a wide Up next panel or in a dialog over a narrow one.
   Use `Tab` to reach a match and `Enter` to choose it.

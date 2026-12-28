@@ -1,4 +1,4 @@
-//! What the lyrics servers' clients share (LRCLIB, Lyrictified, Unison): a client naming
+//! What the lyrics servers' clients share (LRCLIB and Unison): a client naming
 //! featherplay, with a timeout, no cookies and redirects only within the server's own domain;
 //! and one `GET` with a cap on the body, a 404 being no answer. Translation (`enrich`) reads
 //! its answers with the same cap (`capped_body`).

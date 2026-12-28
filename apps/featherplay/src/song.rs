@@ -851,7 +851,7 @@ fn lyrics_button(s: &State, small: bool, available: f32) -> (El, f32) {
     let reason = if !s.settings.lyrics {
         Some(s.tr("Lyrics are off in Settings"))
     } else if lyrics::none(s) {
-        Some(s.tr("No lyrics for this song"))
+        Some(s.tr(lyrics::missing(s)))
     } else if s.current().is_none() {
         Some(s.tr("Play a song to see its lyrics here"))
     } else {

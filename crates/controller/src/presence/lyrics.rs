@@ -21,7 +21,8 @@ impl std::fmt::Debug for TimedLyrics {
 
 impl TimedLyrics {
     /// Song milliseconds, including blank cues to restore the usual card.
-    pub fn new(track_id: String, cues: Vec<(u64, String)>) -> Self {
+    pub fn new(track_id: String, mut cues: Vec<(u64, String)>) -> Self {
+        cues.sort_by_key(|(start, _)| *start);
         Self {
             track_id,
             cues,
@@ -56,16 +57,88 @@ impl TimedLyrics {
     ) -> (usize, Option<Instant>) {
         let limit = DiscordOptions::MAX_LYRIC_OFFSET_MS;
         let shift = i128::from(offset.clamp(-limit, limit));
-        let speed = f64::from(np.speed.clamp(0.1, 4.));
-        let elapsed = at.saturating_duration_since(sampled).mul_f64(speed);
+        let speed = if np.speed.is_finite() {
+            f64::from(np.speed.clamp(0.1, 4.))
+        } else {
+            1.0
+        };
+        let elapsed = Duration::try_from_secs_f64(
+            at.saturating_duration_since(sampled).as_secs_f64() * speed,
+        )
+        .unwrap_or(Duration::MAX);
         let ms = np.position.saturating_add(elapsed).as_millis() as i128 + shift;
         let index = self
             .cues
             .partition_point(|(start, _)| i128::from(*start) <= ms);
         let next = self.cues.get(index).and_then(|(start, _)| {
-            let ahead = (i128::from(*start) - ms) as f64 / speed;
-            at.checked_add(Duration::from_millis(ahead.ceil() as u64))
+            let delta = i128::from(*start).checked_sub(ms)?;
+            if delta <= 0 {
+                return None;
+            }
+            let ahead = (delta as f64 / speed).ceil();
+            if !ahead.is_finite() || ahead <= 0.0 || ahead >= u64::MAX as f64 {
+                return None;
+            }
+            at.checked_add(Duration::from_millis((ahead as u64).max(1)))
         });
         (index, next)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use proptest::prelude::*;
+
+    #[test]
+    fn timed_lyrics_sample_handles_nan_speed_and_unsorted_cues() {
+        let base = Instant::now();
+        let sheet = TimedLyrics::new(
+            "v1".into(),
+            vec![(5_000, "second".into()), (1_000, "first".into())],
+        );
+        let np = NowPlaying {
+            track_id: Some("v1".into()),
+            playing: true,
+            position: Duration::from_millis(2_000),
+            speed: f32::NAN,
+            ..Default::default()
+        };
+        let (index, next) = sheet.sample(&np, base, 0, base + Duration::from_millis(100));
+        assert_eq!(sheet.line(index).as_ref().map(|l| l.text.as_str()), Some("first"));
+        assert!(next.is_some_and(|t| t > base + Duration::from_millis(100)));
+    }
+
+    proptest! {
+        #[test]
+        fn timed_lyrics_sample_is_bounded_and_always_advances(
+            cues in prop::collection::vec((any::<u64>(), ".{0,32}"), 0..40),
+            pos_ms in any::<u64>(),
+            elapsed_ms in 0u64..86_400_000,
+            offset in any::<i32>(),
+            speed in prop_oneof![
+                any::<f32>(),
+                Just(f32::NAN),
+                Just(f32::INFINITY),
+                Just(f32::NEG_INFINITY),
+                Just(0.0f32),
+            ],
+        ) {
+            let base = Instant::now();
+            let at = base + Duration::from_millis(elapsed_ms);
+            let sheet = TimedLyrics::new("v1".into(), cues.clone());
+            let np = NowPlaying {
+                track_id: Some("v1".into()),
+                playing: true,
+                position: Duration::from_millis(pos_ms),
+                speed,
+                ..Default::default()
+            };
+            let (index, next) = sheet.sample(&np, base, offset, at);
+            prop_assert!(index <= cues.len());
+            if let Some(wake) = next {
+                prop_assert!(wake > at);
+            }
+        }
     }
 }

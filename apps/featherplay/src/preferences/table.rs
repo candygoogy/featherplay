@@ -389,8 +389,8 @@ pub(super) static SECTIONS: [Section; COUNT] = [
                     .sent("While lyrics are on screen, LRCLIB gets the song's title, artist, album and length. Turning this off still allows lyrics timed by the word.")
                         .under("Show lyrics"),
                 row("Lyrics timed by the word")
-                    .text("Asks Lyrictified and Unison (Better Lyrics).")
-                    .sent("Each word lights up as it's sung. While lyrics are on screen, Lyrictified gets the song's title. Unison gets its video ID, or for a music video it doesn't know, its title, artist, album and length. Off, neither is asked.")
+                    .text("Asks Unison (Better Lyrics) and uses word timings from LRCLIB when available.")
+                    .sent("Each word lights up as it's sung. Unison gets the video ID when lyrics are shown or shared on Discord. If it can't match a music video, it also gets the title, artist, album and length. Turn this off to stop requests to Unison.")
                         .under("Show lyrics"),
             ], ..GROUP },
             Group { name: "Translation", rows: &[

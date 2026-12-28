@@ -658,6 +658,14 @@ pub(crate) fn desktop_visible(s: &State) -> bool {
     s.settings.desktop_lyrics.on && desktop_offered(s)
 }
 
+pub(crate) fn missing(s: &State) -> &'static str {
+    if crate::controls::order::is_episode(s.current()) {
+        "Not found"
+    } else {
+        "No lyrics for this song"
+    }
+}
+
 /// An open panel, Mini preference or hover belongs to the previous song.
 pub(crate) fn unrequested(s: &State) -> bool {
     crate::controls::order::is_episode(s.current()) && !s.browse.episode_lyrics
@@ -913,6 +921,7 @@ fn finish_taps(s: &mut State) {
 /// its own and moves them by its own clock.
 #[derive(Clone)]
 pub(crate) struct MiniLines {
+    missing: &'static str,
     key: String,
     sheet: Option<Arc<Sheet>>,
     added: [lookup::Rows; 2],
@@ -931,6 +940,7 @@ pub(crate) struct MiniLines {
 impl PartialEq for MiniLines {
     fn eq(&self, other: &Self) -> bool {
         self.sheet.as_ref().map(Arc::as_ptr) == other.sheet.as_ref().map(Arc::as_ptr)
+            && self.missing == other.missing
             && (self.timing, self.length) == (other.timing, other.length)
             && (&self.key, self.revision, self.synced, self.state)
                 == (&other.key, other.revision, other.synced, other.state)
@@ -942,6 +952,7 @@ impl MiniLines {
     pub fn new(s: &State) -> Self {
         let l = &s.lyrics;
         Self {
+            missing: missing(s),
             key: l
                 .request
                 .as_ref()
@@ -975,7 +986,7 @@ impl MiniLines {
         let sheet = match (self.state, &self.sheet) {
             (Match::Failed, Some(sheet)) if sheet.outage => return Body::Down(key),
             (Match::Failed, _) => return Body::Failed(key),
-            (Match::Missing, _) => return Body::Missing(key),
+            (Match::Missing, _) => return Body::Missing(key, self.missing),
             (Match::Found, Some(sheet)) => sheet,
             _ => return Body::Looking(key),
         };

@@ -4328,10 +4328,6 @@ msgstr "[featherplay seems to be running already, but it isn't answering. End it
 msgid "Lyrics from LRCLIB"
 msgstr "[Lyrics from LRCLIB]"
 
-#: src/lyrics/lookup.rs:534
-msgid "Lyrics from Lyrictified"
-msgstr "[Lyrics from Lyrictified]"
-
 #: src/lyrics/lookup.rs:568
 msgid "Lyrics from Unison"
 msgstr "[Lyrics from Unison]"
@@ -4404,7 +4400,11 @@ msgstr "[Word by word]"
 msgid "Glow and depth"
 msgstr "[Glow and depth]"
 
-#: src/lyrics/menu.rs:367 src/preferences/rows.rs:184 src/preferences/table.rs:387 src/preferences/tests/each.rs:40
+#: src/lyrics/menu.rs:400
+msgid "Use LRCLIB"
+msgstr "[Use LRCLIB]"
+
+#: src/preferences/rows.rs:187 src/preferences/table.rs:387 src/preferences/tests/each.rs:40
 msgid "Look up synced lyrics on LRCLIB"
 msgstr "[Look up synced lyrics on LRCLIB]"
 
@@ -4552,13 +4552,13 @@ msgstr "[Lyrics are unavailable right now]"
 msgid "You chose no lyrics for this song."
 msgstr "[You chose no lyrics for this song.]"
 
-#: src/lyrics/panel.rs:165
-msgid "Searched Lyrictified, Unison, LRCLIB and YouTube Music."
-msgstr "[Searched Lyrictified, Unison, LRCLIB and YouTube Music.]"
+#: src/lyrics/panel.rs:189
+msgid "Searched Unison, LRCLIB and YouTube Music."
+msgstr "[Searched Unison, LRCLIB and YouTube Music.]"
 
-#: src/lyrics/panel.rs:170
-msgid "Searched Lyrictified, Unison and YouTube Music. LRCLIB is off in Settings."
-msgstr "[Searched Lyrictified, Unison and YouTube Music. LRCLIB is off in Settings.]"
+#: src/lyrics/panel.rs:194
+msgid "Searched Unison and YouTube Music. LRCLIB is off in Settings."
+msgstr "[Searched Unison and YouTube Music. LRCLIB is off in Settings.]"
 
 #: src/lyrics/panel.rs:174
 msgid "Searched LRCLIB and YouTube Music."
@@ -4656,9 +4656,9 @@ msgstr "[Timed by line]"
 msgid "Synced unavailable"
 msgstr "[Synced unavailable]"
 
-#: src/lyrics/view.rs:359
-msgid ", timed by {}"
-msgstr "[, timed by {}]"
+#: src/lyrics/view.rs:407
+msgid "timed by {}"
+msgstr "[timed by {}]"
 
 #: src/lyrics/view.rs:385
 msgid "Synced by tapping for this song"
@@ -7019,12 +7019,12 @@ msgid "While lyrics are on screen, LRCLIB gets the song's title, artist, album a
 msgstr "[While lyrics are on screen, LRCLIB gets the song's title, artist, album and length. Turning this off still allows lyrics timed by the word.]"
 
 #: src/preferences/table.rs:392
-msgid "Asks Lyrictified and Unison (Better Lyrics)."
-msgstr "[Asks Lyrictified and Unison (Better Lyrics).]"
+msgid "Asks Unison (Better Lyrics) and uses word timings from LRCLIB when available."
+msgstr "[Asks Unison (Better Lyrics) and uses word timings from LRCLIB when available.]"
 
 #: src/preferences/table.rs:393
-msgid "Each word lights up as it's sung. While lyrics are on screen, Lyrictified gets the song's title. Unison gets its video ID, or for a music video it doesn't know, its title, artist, album and length. Off, neither is asked."
-msgstr "[Each word lights up as it's sung. While lyrics are on screen, Lyrictified gets the song's title. Unison gets its video ID, or for a music video it doesn't know, its title, artist, album and length. Off, neither is asked.]"
+msgid "Each word lights up as it's sung. Unison gets the video ID when lyrics are shown or shared on Discord. If it can't match a music video, it also gets the title, artist, album and length. Turn this off to stop requests to Unison."
+msgstr "[Each word lights up as it's sung. Unison gets the video ID when lyrics are shown or shared on Discord. If it can't match a music video, it also gets the title, artist, album and length. Turn this off to stop requests to Unison.]"
 
 #: src/preferences/table.rs:396
 msgid "Translation"

@@ -81,7 +81,7 @@ fn body(s: &State) -> Body {
     let sheet = match (panel::status(s), &l.sheet) {
         (Match::Failed, Some(sheet)) if sheet.outage => return Body::Down(key),
         (Match::Failed, _) => return Body::Failed(key),
-        (Match::Missing, _) => return Body::Missing(key),
+        (Match::Missing, _) => return Body::Missing(key, super::missing(s)),
         (Match::Found, Some(sheet)) => sheet,
         _ => return Body::Looking(key),
     };

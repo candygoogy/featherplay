@@ -187,7 +187,7 @@ type Sung = (u64, u64, &'static str);
 pub(crate) fn body(song: &str, plain: bool) -> Body {
     let (lines, extra): (Vec<Sung>, &[(&str, &str)]) = match song {
         "looking" => return Body::Looking(song.into()),
-        "missing" => return Body::Missing(song.into()),
+        "missing" => return Body::Missing(song.into(), "No lyrics for this song"),
         "failed" => return Body::Failed(song.into()),
         "outage" => return Body::Down(song.into()),
         "blue" => (BLUE.to_vec(), &[]),
@@ -196,7 +196,7 @@ pub(crate) fn body(song: &str, plain: bool) -> Body {
         "harbour" => (HARBOUR.to_vec(), HARBOUR_EXTRA),
         "rain" => (RAIN.to_vec(), RAIN_EXTRA),
         "sea" => (SEA.to_vec(), SEA_EXTRA),
-        _ => return Body::Missing(song.into()),
+        _ => return Body::Missing(song.into(), "No lyrics for this song"),
     };
     let ms = Duration::from_millis;
     if plain {

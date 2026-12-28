@@ -31,7 +31,7 @@ A Cargo workspace. The app is `apps/featherplay`; the rest are libraries it uses
 | `crates/speakers` | Finds DLNA speakers, sends playback commands and serves the player's audio mix over the local network. |
 | `crates/store` | Paths, settings, the saved queue, episode positions, unfinished playlist imports, lyrics choices, listening stats and caches. Secrets go to Credential Manager on Windows, the Secret Service on Linux or the login keychain on macOS. |
 | `crates/proxy` | Which proxy a request goes through: a custom proxy from Settings (`http://`, `https://`, `socks4://`, `socks4a://`, `socks5://`, `socks5h://`), else the environment, else Windows' auto-detection, proxy script or manual proxy, looked up in the background (on Linux, custom proxy or the environment). Every HTTP client is built from its `client()` or `shared_api_client()`, with its TLS. Also the check whether the DNS sends YouTube's hosts away from Google (`dns`), and the DNS over HTTPS lookup behind "Look up YouTube directly" (`doh`). |
-| `crates/lyrics` | The LRC format, the LRCLIB lookup and its text search, the Lyrictified and Unison lookups and the TTML and enhanced LRC parsers they share (lyrics timed by the word), and the batched Google Translate client for optional translation and romanization. No disk cache, no retries. |
+| `crates/lyrics` | The LRC format, the LRCLIB lookup and its text search, the Unison lookup and the TTML and enhanced LRC parsers (lyrics timed by the word), and the batched Google Translate client for optional translation and romanization. No disk cache, no retries. |
 | `crates/lastfm` | The Last.fm client: request signing, the desktop auth flow, scrobbling and the offline queue. |
 | `crates/listenbrainz` | The ListenBrainz client: `submit-listens` (now playing, single listens, the offline queue) and `validate-token`. |
 | `crates/integrations` | The services and the commands: global hotkeys (with the quick search's), SponsorBlock, Discord presence, the Listen together client, the local API and Amuse endpoint, and `UiCommand` and `NowPlaying`, which turn the OS parts' events into commands and the playing song into what they show. |
@@ -317,7 +317,7 @@ AppImage and distribution packages.
 
 ### Live tests
 
-Tests that talk to YouTube Music, YouTube, LRCLIB, Lyrictified, Unison or GitHub are `#[ignore]`d, so CI never
+Tests that talk to YouTube Music, YouTube, LRCLIB, Unison or GitHub are `#[ignore]`d, so CI never
 runs them. Run them by hand with `--ignored`, and with `FEATHERPLAY_HOME` set to a dev home
 of your own:
 

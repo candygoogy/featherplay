@@ -313,11 +313,10 @@ The music and lyrics are free to share under the following licences.
   [opus-decoder](https://github.com/TadeuszWolfGang/Rusopus) decode the audio, and
   [rodio](https://github.com/RustAudio/rodio) and [cpal](https://github.com/RustAudio/cpal)
   play it.
-- [LRCLIB](https://lrclib.net), [Unison](https://unison.betterlyrics.org) (from
-  [Better Lyrics](https://github.com/better-lyrics/better-lyrics)) and
-  [Lyrictified](https://api.lyrictified.xyz) for lyrics, [SponsorBlock](https://sponsor.ajay.app)
-  for the segments it skips, and [Last.fm](https://www.last.fm) and
-  [ListenBrainz](https://listenbrainz.org) for scrobbling.
+- [LRCLIB](https://lrclib.net) and [Unison](https://unison.betterlyrics.org) (from
+  [Better Lyrics](https://github.com/better-lyrics/better-lyrics)) for lyrics,
+  [SponsorBlock](https://sponsor.ajay.app) for the segments it skips, and
+  [Last.fm](https://www.last.fm) and [ListenBrainz](https://listenbrainz.org) for scrobbling.
 - [Manrope](https://github.com/googlefonts/manrope) for headings, Segoe UI on Windows
   and [Inter](https://github.com/rsms/inter) for body text on Linux and macOS.
 - Everyone who sent a pull request, a translation or a bug report.

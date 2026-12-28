@@ -397,7 +397,7 @@ fn panel(s: &State, above: bool, languages: Option<bool>) -> El {
             ),
             (
                 "lyrics-library",
-                "Look up synced lyrics on LRCLIB",
+                /* tr */ "Use LRCLIB",
                 settings.lyrics_lrclib,
                 Change::LyricsLrclib,
             ),

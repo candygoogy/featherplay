@@ -7,6 +7,7 @@
     reason = "tests report skips and measurements"
 )]
 
+mod bad_answers;
 mod live;
 mod lrclib;
 mod tap;

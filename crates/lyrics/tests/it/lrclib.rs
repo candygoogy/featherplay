@@ -170,6 +170,17 @@ async fn a_failed_exact_lookup_should_still_search() {
     };
     assert!(matches!(lyrics, Lyrics::Synced(_)));
     assert_eq!(via, Via::Search { results: 20 });
+
+    // A playable alternative already arrived. A refusal ends the check.
+    let (base, count) = serve((503, String::new()), (200, SEARCH_DONT_STOP.into()), 2);
+    let client = LrcLib::with_base(&base).unwrap();
+    assert!(
+        client
+            .find_with_retry(&dont_stop(), || false)
+            .await
+            .is_err()
+    );
+    assert_eq!(count.load(Ordering::SeqCst), 1);
 }
 
 #[tokio::test]
@@ -275,6 +286,105 @@ fn serve(get: (u16, String), search: (u16, String), requests: usize) -> (String,
         }
     });
     (base, count)
+}
+
+/// An exact record can have the right length but unusable stamps. Search
+/// may return the same bad record ahead of a good one.
+#[tokio::test]
+async fn impossible_times_do_not_win_the_exact_lookup_or_the_search() {
+    let q = Query {
+        album: Some("Album".into()),
+        ..query("Song", "Artist", Some(200))
+    };
+    let record = |id: u64, text: &str| {
+        serde_json::json!({
+            "id": id, "trackName": "Song", "artistName": "Artist",
+            "duration": 200, "syncedLyrics": text,
+        })
+    };
+    let crowded: String = (0..35)
+        .map(|i| {
+            let ms = 1560 + i * 5700 / 34;
+            format!("[01:{:02}.{:03}]Paper lantern {i}\n", ms / 1000, ms % 1000)
+        })
+        .collect();
+    let good = record(2, "[00:27]Paper lantern\n[03:10]Paper bird");
+    let mut other_cut = record(1, "[00:02]Paper bird");
+    other_cut["duration"] = 220.into();
+    let mut unknown = record(1, "[00:02]Paper bird");
+    unknown["duration"] = 0.into();
+    for bad in [
+        other_cut,
+        unknown,
+        record(1, &crowded),
+        record(
+            1,
+            "[03:30]Paper lantern\n[03:32]Paper bird\n[03:34]Paper moon",
+        ),
+        record(1, "[00:02]\n[00:03]   "),
+    ] {
+        let search = serde_json::json!([bad, good]);
+        let (base, _) = serve((200, bad.to_string()), (200, search.to_string()), 2);
+        let got = LrcLib::with_base(&base).unwrap().find(&q).await.unwrap();
+        assert!(matches!(
+            got,
+            Lookup::Found {
+                via: Via::Search { .. },
+                id: Some(2),
+                lyrics: Lyrics::Synced(_),
+                ..
+            }
+        ));
+    }
+    let (base, _) = serve(
+        (200, record(1, &crowded).to_string()),
+        (200, "[]".into()),
+        2,
+    );
+    let got = LrcLib::with_base(&base).unwrap().find(&q).await.unwrap();
+    assert!(matches!(got, Lookup::Found {
+        lyrics: Lyrics::Plain(text), copied_timing: None, ..
+    } if text.lines().count() == 35));
+}
+
+#[tokio::test]
+async fn a_wrong_exact_record_must_still_search_by_title_and_artist() {
+    let q = Query {
+        album: Some("Album".into()),
+        ..query("Blue sky", "Mira", Some(200))
+    };
+    let record = |title, artist| {
+        serde_json::json!({
+            "trackName": title, "artistName": artist,
+            "duration": 200, "syncedLyrics": "[00:05]Paper moon"
+        })
+    };
+    let matching = record("Blue Sky (feat. River)", "Mira, River");
+    for (title, artist) in [("Red sky", "Mira"), ("Blue sky", "River")] {
+        let search = serde_json::json!([matching]);
+        let (base, _) = serve(
+            (200, record(title, artist).to_string()),
+            (200, search.to_string()),
+            2,
+        );
+        let got = LrcLib::with_base(&base).unwrap().find(&q).await.unwrap();
+        assert!(matches!(
+            got,
+            Lookup::Found {
+                via: Via::Search { .. },
+                ..
+            }
+        ));
+    }
+    let (base, _) = serve((200, matching.to_string()), (404, String::new()), 1);
+    let got = LrcLib::with_base(&base).unwrap().find(&q).await.unwrap();
+    assert!(matches!(
+        got,
+        Lookup::Found {
+            via: Via::Exact,
+            ..
+        }
+    ));
 }
 
 /// A record asked for by its id, as a pick from before word timing is.

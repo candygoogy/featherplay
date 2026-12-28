@@ -91,16 +91,12 @@ can differ from the one you use in featherplay.
   from the project's release files on GitHub, and only after the release's signed checksums
   match. Choose **Restart to update** on Windows or in the AppImage. For a package,
   **Install update** opens your desktop's installer.
-- **Lyrictified** (api.lyrictified.xyz, a lyrics service run by an independent developer) and
-  **Unison** (Better Lyrics' community lyrics, unison.betterlyrics.org), for lyrics timed by
-  the word, only with **Lyrics timed by the word** on (Settings > Lyrics, or **Word by word**
-  in **More** on the song's page, off by default) and while lyrics are on screen, on the
-  desktop or enabled for Discord, at the same time as LRCLIB. Lyrictified gets only the
-  song's title. It receives no artist, cookies or account details. It keeps titles it
-  doesn't recognise to look them up later.
-  Unison gets the song's YouTube video ID, and for a music video it has nothing for, once more
-  the title, artist, album and length; nothing else: no cookies, no account, no name.
-  Off, neither is contacted;
+- **Unison** (Better Lyrics' community lyrics, unison.betterlyrics.org), only with
+  **Lyrics timed by the word** on (Settings > Lyrics, or **Word by word** in **More**
+  on the song's page, off by default). While lyrics are on screen, on the desktop or
+  enabled for Discord, Unison gets the song's YouTube video ID. If it can't match a
+  music video, it also gets the title, artist, album and length. It gets no cookies
+  or account details. Turn off word timing to stop requests to Unison.
 - **LRCLIB**, for lyrics on screen, on the desktop or enabled for Discord. With **Look up synced
   lyrics on LRCLIB** off in Settings > Lyrics, it isn't contacted at all. It gets the
   song's title, artist, album and length (for a version such as a slowed or live one also the

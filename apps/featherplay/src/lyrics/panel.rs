@@ -164,7 +164,7 @@ pub(crate) fn sung(s: &State) -> Option<String> {
     }
     let l = &s.lyrics;
     match status(s) {
-        Match::Missing => Some(s.tr("No lyrics for this song")),
+        Match::Missing => Some(s.tr(super::missing(s))),
         Match::Found => {
             let line = &l.lines().get(l.active(s.position_ms)?)?.text;
             (!line.is_empty()).then(|| line.to_string())
@@ -188,11 +188,11 @@ pub(crate) fn searched(s: &State) -> &'static str {
         (true, true) =>
         /* tr */
         {
-            "Searched Lyrictified, Unison, LRCLIB and YouTube Music."
+            "Searched Unison, LRCLIB and YouTube Music."
         }
         (true, false) => {
             /* tr */
-            "Searched Lyrictified, Unison and YouTube Music. LRCLIB is off in Settings."
+            "Searched Unison and YouTube Music. LRCLIB is off in Settings."
         }
         (false, true) =>
         /* tr */

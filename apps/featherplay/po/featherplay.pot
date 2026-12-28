@@ -4327,10 +4327,6 @@ msgstr ""
 msgid "Lyrics from LRCLIB"
 msgstr ""
 
-#: src/lyrics/lookup.rs:534
-msgid "Lyrics from Lyrictified"
-msgstr ""
-
 #: src/lyrics/lookup.rs:568
 msgid "Lyrics from Unison"
 msgstr ""
@@ -4403,7 +4399,11 @@ msgstr ""
 msgid "Glow and depth"
 msgstr ""
 
-#: src/lyrics/menu.rs:367 src/preferences/rows.rs:184 src/preferences/table.rs:387 src/preferences/tests/each.rs:40
+#: src/lyrics/menu.rs:400
+msgid "Use LRCLIB"
+msgstr ""
+
+#: src/preferences/rows.rs:187 src/preferences/table.rs:387 src/preferences/tests/each.rs:40
 msgid "Look up synced lyrics on LRCLIB"
 msgstr ""
 
@@ -4551,12 +4551,12 @@ msgstr ""
 msgid "You chose no lyrics for this song."
 msgstr ""
 
-#: src/lyrics/panel.rs:165
-msgid "Searched Lyrictified, Unison, LRCLIB and YouTube Music."
+#: src/lyrics/panel.rs:189
+msgid "Searched Unison, LRCLIB and YouTube Music."
 msgstr ""
 
-#: src/lyrics/panel.rs:170
-msgid "Searched Lyrictified, Unison and YouTube Music. LRCLIB is off in Settings."
+#: src/lyrics/panel.rs:194
+msgid "Searched Unison and YouTube Music. LRCLIB is off in Settings."
 msgstr ""
 
 #: src/lyrics/panel.rs:174
@@ -4655,8 +4655,8 @@ msgstr ""
 msgid "Synced unavailable"
 msgstr ""
 
-#: src/lyrics/view.rs:359
-msgid ", timed by {}"
+#: src/lyrics/view.rs:407
+msgid "timed by {}"
 msgstr ""
 
 #: src/lyrics/view.rs:385
@@ -7018,11 +7018,11 @@ msgid "While lyrics are on screen, LRCLIB gets the song's title, artist, album a
 msgstr ""
 
 #: src/preferences/table.rs:392
-msgid "Asks Lyrictified and Unison (Better Lyrics)."
+msgid "Asks Unison (Better Lyrics) and uses word timings from LRCLIB when available."
 msgstr ""
 
 #: src/preferences/table.rs:393
-msgid "Each word lights up as it's sung. While lyrics are on screen, Lyrictified gets the song's title. Unison gets its video ID, or for a music video it doesn't know, its title, artist, album and length. Off, neither is asked."
+msgid "Each word lights up as it's sung. Unison gets the video ID when lyrics are shown or shared on Discord. If it can't match a music video, it also gets the title, artist, album and length. Turn this off to stop requests to Unison."
 msgstr ""
 
 #: src/preferences/table.rs:396

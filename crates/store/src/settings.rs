@@ -137,8 +137,8 @@ pub struct Settings {
     /// The lyrics view looks up synced lyrics on LRCLIB (on by default); off, it shows only
     /// the music service's own lyrics (timed for some songs).
     pub lyrics_lrclib: bool,
-    /// The lyrics view looks up lyrics timed by the word on Unison (by the song's video ID)
-    /// and Lyrictified (by its title). Off by default; off, neither server is asked.
+    /// Use word timing from Unison and, when enabled, LRCLIB.
+    /// Off by default. Unison is only contacted when this is on.
     pub lyrics_word_timed: bool,
     /// Show a translation from Google Translate under each lyric line. Off by default.
     pub lyrics_translation: bool,

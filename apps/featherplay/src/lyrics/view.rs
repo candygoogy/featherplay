@@ -392,7 +392,7 @@ pub(super) fn status_text(s: &State) -> &'static str {
     {
         "Lines aren't synced for this song"
     } else {
-        "No lyrics for this song"
+        super::missing(s)
     }
 }
 
@@ -410,7 +410,7 @@ pub(super) fn credits(s: &State, sheet: &lookup::Sheet, mut row: El, ink: Color)
         row = row.child(credit(
             s,
             "lyrics-curator",
-            &tr!(", timed by {}", name),
+            &format!("· {}", tr!("timed by {}", name)),
             url.as_deref(),
             ink,
         ));

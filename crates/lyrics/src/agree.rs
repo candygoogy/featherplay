@@ -13,8 +13,8 @@
 //! spellings a letter apart ("living", "livin'") still match. Lyrics in another script (Hangul
 //! or kana against their romanization) can't be compared at all: they agree.
 //!
-//! Calibrated on 35 songs (2026-12-04): every right answer from Lyrictified or Unison found 91 %
-//! of the reference's lines or more; the wrong ones (timed for another cut, or vandalised and
+//! Calibrated on 35 songs (2026-12-04): every correct answer matched at least 91 %
+//! of the reference's lines. The wrong ones (timed for another cut, or vandalised and
 //! timed 10 s late) 36 % or less.
 //!
 //! `on_the_clock_of` is the stricter question of a slowed or sped-up version: are its lines
@@ -42,6 +42,48 @@ pub fn agrees(lines: &[Line], reference: &[Line]) -> bool {
     }
     let (found, of) = found(lines, reference);
     of < MIN_LINES || found * 10 >= of * AGREE_TENTHS
+}
+
+/// Two fields of the same record should supply the same words, even
+/// when there are too few lines to compare independent providers.
+pub fn same_words(lines: &[Line], reference: &[Line]) -> bool {
+    let (found, of) = found(lines, reference);
+    if of == 0 {
+        let joined = |lines: &[Line]| lines.iter().map(|l| letters(&l.text)).collect::<String>();
+        return joined(lines) == joined(reference);
+    }
+    found * 10 >= of * AGREE_TENTHS || matches_romanization(lines, reference, of)
+}
+
+// Some records put the native script in the word file and its romanization
+// in the synced lines. Compare the shared Latin lines, but also require
+// nine in ten informative starts in both directions, one to one.
+fn matches_romanization(lines: &[Line], reference: &[Line], of: usize) -> bool {
+    use crate::enrich::has_non_latin;
+    if reference.iter().any(|l| has_non_latin(&l.text)) || !other_script(lines, reference) {
+        return false;
+    }
+    let mut reading = reference
+        .iter()
+        .filter(|l| !telling_words(&l.text).is_empty())
+        .peekable();
+    let (mut count, mut aligned, mut latin, mut matched) = (0, 0, 0, 0);
+    for line in lines {
+        let words = telling_words(&line.text);
+        if words.is_empty() {
+            continue;
+        }
+        count += 1;
+        let from = line.start.saturating_sub(ONE_CLOCK);
+        while reading.next_if(|l| l.start < from).is_some() {}
+        let pair = reading.next_if(|l| l.start.abs_diff(line.start) <= ONE_CLOCK);
+        aligned += usize::from(pair.is_some());
+        if !has_non_latin(&line.text) {
+            latin += 1;
+            matched += usize::from(pair.is_some_and(|l| mostly_in(&words, &letters(&l.text))));
+        }
+    }
+    aligned * 10 >= 9 * of.max(count) && latin >= MIN_LINES && matched * 10 >= latin * AGREE_TENTHS
 }
 
 /// How far apart lines of one clock may start in two sources.
@@ -300,6 +342,27 @@ mod tests {
             vandalised[i].text = "Send a parcel to the moon tonight".into();
         }
         assert!(!agrees(&vandalised, &reference));
+
+        // A word file in the original script and romanized synced lines.
+        let mut reading = song(500);
+        let mut native = song(700);
+        for i in [1, 5] {
+            reading[i].text = "dalbit upyeonham paran sopo".into();
+            native[i].text = "달빛 우편함 파란 소포".into();
+        }
+        let mut wrong = native.clone();
+        for i in [0, 3] {
+            wrong[i].text = "Violet postcards drifting inland".into();
+        }
+        let mut late = native.clone();
+        for line in &mut late {
+            line.start += Duration::from_secs(2);
+        }
+        for (file, want) in [(&native, true), (&wrong, false), (&late, false)] {
+            assert_eq!(same_words(file, &reading), want);
+        }
+        assert!(!same_words(&native[..7], &reading[..7]));
+        assert!(!same_words(&vandalised, &reference));
     }
 
     #[test]

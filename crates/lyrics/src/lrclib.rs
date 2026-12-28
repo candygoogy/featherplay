@@ -81,6 +81,8 @@ fn word_file<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Arc<str>>,
     })
 }
 
+type Reading = (Lyrics, Option<Companion>, bool);
+
 impl Record {
     /// Synced lines when the record has them, else its plain text (`plain_text`). `None` for
     /// an instrumental or an empty record.
@@ -91,17 +93,42 @@ impl Record {
     /// The same reading for a fresh lookup and a saved pick. The latter keeps
     /// LRCLIB's original fields, including any parallel edition.
     pub fn with_companion(&self) -> Option<(Lyrics, Option<Companion>)> {
-        self.read()
+        self.read(None)
             .map(|(lyrics, companion, _)| (lyrics, companion))
     }
 
-    fn read(&self) -> Option<(Lyrics, Option<Companion>, bool)> {
+    fn length_difference(&self, length: Option<Duration>) -> Option<f64> {
+        match (length, self.duration) {
+            (Some(want), Some(have)) if !want.is_zero() && have.is_finite() && have > 0.0 => {
+                Some((want.as_secs_f64() - have).abs())
+            }
+            _ => None,
+        }
+    }
+
+    fn read(&self, length: Option<Duration>) -> Option<Reading> {
         if self.instrumental == Some(true) {
             return None;
         }
         if let Some((lines, companion, doubled)) = self.synced_lyrics.as_deref().and_then(lrc::read)
         {
-            return Some((Lyrics::Synced(lines), companion, doubled));
+            if self
+                .length_difference(length)
+                .is_none_or(|off| off <= LENGTH_SLACK_S)
+                && plausible_timing(&lines, length)
+            {
+                return Some((Lyrics::Synced(lines), companion, doubled));
+            }
+            // The plain field can include a second edition. Keep the
+            // separated lines and their indices when dropping the timing.
+            if lines.iter().any(|line| !line.text.is_empty()) {
+                let text = if doubled || companion.is_some() {
+                    line_text(&lines)
+                } else {
+                    untimed(self.plain_lyrics.as_deref(), &lines)?
+                };
+                return Some((Lyrics::Plain(text), companion, doubled));
+            }
         }
         Some((Lyrics::Plain(self.plain_text()?.into_owned()), None, false))
     }
@@ -140,11 +167,11 @@ impl Record {
             && (self.synced_text().is_some() || self.plain_text().is_some())
     }
 
-    /// The synced lyrics, when `lyrics` would take them: some line has a time stamp.
+    /// The synced lyrics, when `lyrics` would take them: some words have a time stamp.
     fn synced_text(&self) -> Option<&str> {
         self.synced_lyrics
             .as_deref()
-            .filter(|s| lrc::has_timed_line(s))
+            .filter(|s| lrc::has_timed_words(s))
     }
 
     /// Whether its lyrics are synced, as `lyrics` would give them.
@@ -161,11 +188,7 @@ impl Record {
     }
 
     /// Keep a plain fallback for version checks without retaining the raw timed text.
-    fn found(
-        self,
-        (lyrics, companion, doubled): (Lyrics, Option<Companion>, bool),
-        via: Via,
-    ) -> (Lookup, Option<String>) {
+    fn found(self, (lyrics, companion, doubled): Reading, via: Via) -> (Lookup, Option<String>) {
         let found = Lookup::Found {
             lyrics,
             companion,
@@ -179,13 +202,63 @@ impl Record {
     }
 }
 
+fn line_text(lines: &[Line]) -> String {
+    lines
+        .iter()
+        .map(|l| l.text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Check the sorted starts of sung lines, ignoring instrumental gaps.
+/// One bad record had 35 lines in 5.7 s of a 200 s song. Require both
+/// a tiny share of the song and more than four lines per second on average
+/// so a short verse or a fast song alone still counts.
+pub fn plausible_timing(lines: &[Line], length: Option<Duration>) -> bool {
+    let mut sung = lines.iter().filter(|l| !l.text.trim().is_empty());
+    let Some(first) = sung.next() else {
+        return false;
+    };
+    let Some(length) = length.filter(|d| !d.is_zero()) else {
+        return true;
+    };
+    // Credits may run over only if at least one sung line can play.
+    if first.start >= length {
+        return false;
+    }
+    let end = length.as_secs_f64() + LENGTH_SLACK_S;
+    let mut last = first.start;
+    let mut count = 0;
+    let mut playable = 0;
+    let mut late = 0;
+    for line in std::iter::once(first).chain(sung) {
+        count += 1;
+        if line.start < length {
+            playable += 1;
+            last = line.start;
+        } else if line.start.as_secs_f64() > end {
+            late += 1;
+        }
+    }
+    // A credit or two can fall past the end of a shorter cut.
+    if late >= 3 && late * 10 >= count {
+        return false;
+    }
+    // A tolerated credit cannot spread out the lines that actually play.
+    let span = last.saturating_sub(first.start);
+    let crowded = length >= Duration::from_secs(60)
+        && playable >= 20
+        && span <= length / 20
+        && span < Duration::from_millis(250) * (playable - 1);
+    !crowded
+}
+
 /// Prefer a record's plain text, falling back to the lines already parsed for comparison.
 fn untimed(plain: Option<&str>, lines: &[Line]) -> Option<String> {
     if let Some(text) = plain.map(str::trim).filter(|t| !t.is_empty()) {
         return Some(text.to_string());
     }
-    let text: Vec<&str> = lines.iter().map(|l| l.text.as_str()).collect();
-    let text = text.join("\n");
+    let text = line_text(lines);
     let text = text.trim();
     (!text.is_empty()).then(|| text.to_string())
 }
@@ -253,15 +326,21 @@ pub fn parse_search(json: &str) -> Result<Vec<Record>, Error> {
 /// lyrics, and a length within a few seconds of the track's (any length when it's
 /// unknown). Synced before plain, then the closest length.
 pub fn best_match(records: Vec<Record>, q: &Query) -> Option<Record> {
-    let want = q.duration.map(|d| d.as_secs_f64());
-    let off = |r: &Record| match (want, r.duration) {
-        (Some(w), Some(d)) => (w - d).abs(),
-        _ => 0.0,
-    };
+    let (mut record, (lyrics, ..)) = best_reading(records, q)?;
+    // A caller reading this record on its own won't have the track length.
+    if let Lyrics::Plain(text) = lyrics {
+        record.synced_lyrics = None;
+        record.lyricsfile = None;
+        record.plain_lyrics = Some(text);
+    }
+    Some(record)
+}
+
+fn same_recording(q: &Query) -> impl Fn(&Record) -> bool {
     // The track's side of `same_title` and `same_artist`, once for all the records.
     let title = normalise(&q.title);
     let artists = artist_names(&q.artist);
-    let same = |r: &Record| {
+    move |r: &Record| {
         !title.is_empty()
             && r.track_name
                 .as_deref()
@@ -269,15 +348,36 @@ pub fn best_match(records: Vec<Record>, q: &Query) -> Option<Record> {
             && r.artist_name
                 .as_deref()
                 .is_some_and(|a| artist_names(a).iter().any(|n| artists.contains(n)))
-    };
-    records
+    }
+}
+
+// Parse a candidate just once. A nearer but unusable timing must not
+// hide another recording with good lines.
+fn best_reading(records: Vec<Record>, q: &Query) -> Option<(Record, Reading)> {
+    let off = |r: &Record| r.length_difference(q.duration);
+    let same = same_recording(q);
+    let mut candidates: Vec<_> = records
         .into_iter()
-        .filter(|r| same(r) && off(r) <= LENGTH_SLACK_S && r.has_lyrics())
-        .min_by(|a, b| {
-            (!a.synced())
-                .cmp(&!b.synced())
-                .then(off(a).total_cmp(&off(b)))
-        })
+        .filter(|r| same(r) && off(r).is_none_or(|d| d <= LENGTH_SLACK_S))
+        .collect();
+    // Unknown lengths can still supply lyrics, after known close matches.
+    candidates.sort_by(|a, b| {
+        off(a)
+            .unwrap_or(f64::INFINITY)
+            .total_cmp(&off(b).unwrap_or(f64::INFINITY))
+    });
+    let mut plain = None;
+    for record in candidates {
+        if let Some(reading) = record.read(q.duration) {
+            if matches!(reading.0, Lyrics::Synced(_)) {
+                return Some((record, reading));
+            }
+            if plain.is_none() {
+                plain = Some((record, reading));
+            }
+        }
+    }
+    plain
 }
 
 /// Two titles name the same song: equal once `normalise`d, which drops case, accents,
@@ -491,14 +591,24 @@ impl LrcLib {
         })
     }
 
-    /// The track's lyrics: the exact record when it's synced, else the best search result
-    /// (synced first), else the exact record's plain text. At most two requests, and one
-    /// more when the title names a version and the lyrics are synced (`check_version`).
+    /// Prefer exact synced lyrics with a known matching length. Otherwise try
+    /// the search for better timing before falling back to the exact record.
+    /// At most two requests, and one more for a synced version (`check_version`).
     ///
     /// A failed exact lookup doesn't end it: the search may still find the track. An error
     /// only when no lyrics were found and a request failed, since the miss isn't certain.
     pub async fn find(&self, q: &Query) -> Result<Lookup, Error> {
-        let (lookup, plain) = self.match_track(q).await?;
+        self.find_with_retry(q, || true).await
+    }
+
+    /// Like `find`, but ask whether to search after a network failure on
+    /// the exact request. An empty or mismatched reply still needs a search.
+    pub async fn find_with_retry(
+        &self,
+        q: &Query,
+        retry: impl FnOnce() -> bool,
+    ) -> Result<Lookup, Error> {
+        let (lookup, plain) = self.match_track(q, retry).await?;
         match title::version_of(&q.title) {
             Some(base) => Ok(self.check_version(q, base, lookup, plain).await),
             None => Ok(lookup),
@@ -506,7 +616,11 @@ impl LrcLib {
     }
 
     /// Keep only the plain fallback alongside synced lyrics for the version check.
-    async fn match_track(&self, q: &Query) -> Result<(Lookup, Option<String>), Error> {
+    async fn match_track(
+        &self,
+        q: &Query,
+        retry: impl FnOnce() -> bool,
+    ) -> Result<(Lookup, Option<String>), Error> {
         let mut exact = None;
         let mut failed = None;
         if let (Some(album), Some(duration)) = (&q.album, q.duration) {
@@ -522,13 +636,16 @@ impl LrcLib {
                 Err(e) => Err(e),
             };
             match record {
-                Ok(Some(r)) => match r.read() {
-                    Some(lyrics @ (Lyrics::Synced(_), ..)) => {
+                Ok(Some(r)) if same_recording(q)(&r) => match r.read(q.duration) {
+                    Some(lyrics @ (Lyrics::Synced(_), ..))
+                        if r.length_difference(q.duration).is_some() =>
+                    {
                         return Ok(r.found(lyrics, Via::Exact));
                     }
-                    plain => exact = plain.map(|l| r.found(l, Via::Exact).0),
+                    fallback => exact = fallback.map(|l| r.found(l, Via::Exact)),
                 },
-                Ok(None) => {}
+                Ok(_) => {}
+                Err(e @ Error::Network(_)) if !retry() => return Err(e),
                 Err(e) => failed = Some(e),
             }
         }
@@ -544,7 +661,7 @@ impl LrcLib {
                 )),
                 ..,
             ) => searched,
-            (_, Some(exact), _) => Ok((exact, None)),
+            (_, Some(exact), _) => Ok(exact),
             (Ok((Lookup::Missed { .. }, _)), None, Some(e)) => Err(e),
             _ => searched,
         }
@@ -613,19 +730,12 @@ impl LrcLib {
             .into_iter()
             .filter(|r| r.id != id && r.lines().is_some_and(|l| !copied(&l)))
             .collect();
-        if let Some(r) = best_match(own, q)
-            && let Some(lyrics) = r.read()
-        {
+        if let Some((r, lyrics @ (Lyrics::Synced(_), ..))) = best_reading(own, q) {
             return r.found(lyrics, Via::Search { results }).0;
         }
         // Keep the companion's exact line indices even without timing.
         let text = if companion.is_some() {
-            Some(
-                mine.iter()
-                    .map(|l| l.text.as_str())
-                    .collect::<Vec<_>>()
-                    .join("\n"),
-            )
+            Some(line_text(&mine))
         } else {
             untimed(plain.as_deref(), &mine)
         };
@@ -734,10 +844,8 @@ impl LrcLib {
         };
         let records = parse_search(&body)?;
         let results = records.len();
-        let best = best_match(records, q).and_then(|r| {
-            let lyrics = r.read()?;
-            Some(r.found(lyrics, Via::Search { results }))
-        });
+        let best =
+            best_reading(records, q).map(|(r, lyrics)| r.found(lyrics, Via::Search { results }));
         Ok(best.unwrap_or((Lookup::Missed { results }, None)))
     }
 
@@ -769,6 +877,75 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
+
+    #[test]
+    fn short_verses_fast_lines_and_stray_credits_can_still_be_timed() {
+        let verse = |n: u64, start: u64, step: u64| {
+            (0..n)
+                .map(|i| Line {
+                    start: Duration::from_millis(start + i * step),
+                    text: format!("Paper bird {i}"),
+                })
+                .collect::<Vec<_>>()
+        };
+        let length = Some(Duration::from_secs(200));
+        let short = verse(35, 1_000, 10);
+        assert!(plausible_timing(&short, Some(Duration::from_secs(20))));
+        assert!(plausible_timing(&short, None));
+        assert!(plausible_timing(&verse(4, 190_000, 0), length));
+        assert!(plausible_timing(&verse(20, 190_000, 500), length));
+        assert!(plausible_timing(&verse(100, 10_000, 200), length));
+
+        let mut crowded = verse(35, 0, 165);
+        assert!(!plausible_timing(&crowded, length));
+        crowded.extend(verse(1, 204_000, 0));
+        assert!(!plausible_timing(&crowded, length));
+
+        // Three late lines out of 31 are below a tenth. A gap isn't a line.
+        let mut lines = verse(31, 176_000, 1_000);
+        assert!(plausible_timing(&lines, length));
+        lines[0].text.clear();
+        assert!(!plausible_timing(&lines, length));
+        lines[30].text.clear();
+        assert!(plausible_timing(&lines, length));
+    }
+
+    #[test]
+    fn known_lengths_win_and_credits_alone_are_not_playable() {
+        let q = Query {
+            title: "Song".into(),
+            artist: "Artist".into(),
+            album: None,
+            duration: Some(Duration::from_secs(200)),
+        };
+        let record = |duration| Record {
+            track_name: Some(q.title.clone()),
+            artist_name: Some(q.artist.clone()),
+            duration,
+            synced_lyrics: Some("[00:05]Paper bird".into()),
+            ..Record::default()
+        };
+        for missing in [Some(0.), Some(-1.), None] {
+            let best = best_match(vec![record(missing), record(Some(201.))], &q).unwrap();
+            assert_eq!(best.duration, Some(201.));
+        }
+        let mut r = record(Some(200.));
+        r.synced_lyrics = Some("[00:01]\n[03:20]Credit\n[04:00]Echo".into());
+        assert!(!best_match(vec![r], &q).unwrap().synced());
+    }
+
+    #[test]
+    fn blank_stamps_leave_the_plain_text_or_no_match() {
+        let mut r = Record {
+            synced_lyrics: Some("[00:01]\n[00:05]   ".into()),
+            ..Record::default()
+        };
+        assert!(!r.synced() && !r.has_lyrics());
+        assert_eq!(r.lyrics(), None);
+        r.plain_lyrics = Some("Paper lantern".into());
+        assert_eq!(r.first_line().as_deref(), Some("Paper lantern"));
+        assert!(matches!(r.lyrics(), Some(Lyrics::Plain(_))));
+    }
 
     #[test]
     fn untimed_synced_lyrics_should_not_count_as_synced_or_beat_real_synced() {

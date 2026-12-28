@@ -153,9 +153,10 @@ pub(crate) fn words(text: &str) -> Option<String> {
     (!words.is_empty()).then(|| words.to_string())
 }
 
-/// Whether `parse` gives lines.
-pub(crate) fn has_timed_line(text: &str) -> bool {
-    each_timed(text, |_, _| {}).is_some()
+/// Whether the parsed lines include any words. A gap alone isn't a lyric.
+pub(crate) fn has_timed_words(text: &str) -> bool {
+    let mut sung = false;
+    each_timed(text, |_, words| sung |= !words.is_empty()).is_some() && sung
 }
 
 /// The first sung text after separating the editions, without copying every line.
@@ -399,17 +400,18 @@ pub(crate) mod tests {
             }
         }
 
-        /// `has_timed_line` and `first_words` say what `parse` would give, without it.
+        /// `has_timed_words` and `first_words` say what `parse` would give, without it.
         #[test]
         fn the_quick_reads_agree_with_parse(text in lrc_like()) {
             let lines = parse(&text);
-            prop_assert_eq!(has_timed_line(&text), lines.is_some());
+            prop_assert_eq!(each_timed(&text, |_, _| {}).is_some(), lines.is_some());
             let first = lines
                 .iter()
                 .flatten()
                 .map(|l| l.text.as_str())
                 .find(|t| !t.is_empty());
             prop_assert_eq!(first_words(&text), first);
+            prop_assert_eq!(has_timed_words(&text), first.is_some());
         }
 
         /// Well-formed timed lines, in any order, come back sorted by time; lines that share

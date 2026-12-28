@@ -177,7 +177,7 @@ impl Told {
             };
         }
         let status = status_text(s);
-        let missing = status == "No lyrics for this song";
+        let missing = status == super::missing(s);
         let status = featherplay_core::i18n::text("", status);
         let artists = track.artists.iter().map(|a| a.name.as_str());
         let artists: Vec<_> = artists.filter(|a| !a.is_empty()).collect();

@@ -1,7 +1,6 @@
 //! Song titles as YouTube Music writes them, made fit to look lyrics up by: a guest credit in
 //! brackets ("(feat. Kaguya(cv.Yuko Natsuyoshi))") is dropped, since lyrics servers file a
-//! song under its own title, and a title in two languages ("瞬間、シンフォニー。 - A Symphony
-//! of Moments") is also tried as each of its halves. Anything else ("(Live)", "(Anime ver.)",
+//! song under its own title. Anything else ("(Live)", "(Anime ver.)",
 //! "- Remastered") names another recording and stays.
 //!
 //! `version_of` tells a title naming another arrangement or tempo of a song ("Aurora Vip",
@@ -64,42 +63,6 @@ pub fn without_guests(title: &str) -> String {
 
 fn collapse(s: &str) -> String {
     crate::words::collapse(std::iter::once(s))
-}
-
-/// Whether `c` is a letter outside the Latin script (kana, kanji, Hangul, Cyrillic…).
-fn non_latin_letter(c: char) -> bool {
-    c.is_alphabetic()
-        && !c.is_ascii()
-        && !matches!(c, '\u{00C0}'..='\u{024F}' | '\u{1E00}'..='\u{1EFF}')
-}
-
-/// The two halves of a title in two languages, "<original> - <in Latin letters>" (either
-/// order): split at the first " - " when one side has letters outside the Latin script and the
-/// other has none. "Song - Remastered 2011" isn't.
-pub fn halves(title: &str) -> Option<(&str, &str)> {
-    let (a, b) = title.split_once(" - ")?;
-    let (a, b) = (a.trim(), b.trim());
-    if a.is_empty() || b.is_empty() {
-        return None;
-    }
-    let (na, nb) = (
-        a.chars().any(non_latin_letter),
-        b.chars().any(non_latin_letter),
-    );
-    (na != nb).then_some((a, b))
-}
-
-/// The titles a lyrics file of the song may have, best first: the title without its guests
-/// (`without_guests`), then, for a title in two languages, each half (`halves`). Never empty
-/// for a title with something in it.
-pub fn lookup_titles(title: &str) -> Vec<String> {
-    let whole = without_guests(title);
-    let mut titles = vec![whole.clone()];
-    if let Some((a, b)) = halves(&whole) {
-        titles.push(a.to_string());
-        titles.push(b.to_string());
-    }
-    titles
 }
 
 /// Words naming another arrangement or tempo of a song, which moves its lines in time: in a
@@ -286,34 +249,6 @@ mod tests {
     }
 
     #[test]
-    fn a_title_in_two_languages_should_also_be_tried_by_halves() {
-        assert_eq!(
-            lookup_titles("瞬間、シンフォニー。 - A Symphony of Moments"),
-            vec![
-                "瞬間、シンフォニー。 - A Symphony of Moments",
-                "瞬間、シンフォニー。",
-                "A Symphony of Moments"
-            ]
-        );
-        assert_eq!(
-            lookup_titles(
-                "Ex-Otogibanashi (月見ヤチヨ ver.) - Ex-Otogibanashi (Yachiyo Runami ver.) (feat. ChoKaguyaHime)"
-            ),
-            vec![
-                "Ex-Otogibanashi (月見ヤチヨ ver.) - Ex-Otogibanashi (Yachiyo Runami ver.)",
-                "Ex-Otogibanashi (月見ヤチヨ ver.)",
-                "Ex-Otogibanashi (Yachiyo Runami ver.)"
-            ]
-        );
-        // Latin on both sides: one recording's name, not two languages.
-        assert_eq!(
-            lookup_titles("Song - Remastered 2011"),
-            vec!["Song - Remastered 2011"]
-        );
-        assert_eq!(lookup_titles("Café - Été"), vec!["Café - Été"]);
-    }
-
-    #[test]
     fn a_title_naming_a_version_should_give_the_songs_own_title() {
         let cases = [
             ("Aurora Vip", Some("Aurora")),
@@ -456,15 +391,13 @@ mod tests {
         }
 
         #[test]
-        fn the_titles_should_never_be_empty_and_cleaning_should_settle(
+        fn removing_guests_should_keep_a_title_and_settle(
             title in r"[ a-zA-Zé瞬間ーカ()\[\].&-]{0,40}|(\PC{0,12}[(\[]\s?(feat|Ft|ft)[. ]\PC{0,12}[)\]]){1,3}",
         ) {
-            let titles = lookup_titles(&title);
-            prop_assert!(!titles.is_empty());
-            if !title.trim().is_empty() {
-                prop_assert!(titles.iter().all(|t| !t.is_empty()), "{titles:?}");
-            }
             let once = without_guests(&title);
+            if !title.trim().is_empty() {
+                prop_assert!(!once.is_empty());
+            }
             prop_assert_eq!(without_guests(&once), once.clone());
             prop_assert!(once.len() <= title.len());
         }

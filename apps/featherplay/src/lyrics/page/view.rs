@@ -494,7 +494,7 @@ impl Page {
                 tr!("Lyrics are unavailable right now"),
                 Some(tr!("LRCLIB isn't answering. Try again later.")),
             ),
-            Body::Missing(_) => (tr!("No lyrics for this song"), None),
+            Body::Missing(_, message) => (featherplay_core::i18n::text("", message), None),
             Body::Looking(_) | Body::Words(_) => {
                 let bars = [0.72, 0.88, 0.54, 0.8, 0.63]
                     .map(|share| el().size(width * share, 15.).radius(5.).fill(look.tone));

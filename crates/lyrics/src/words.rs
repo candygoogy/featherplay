@@ -1,5 +1,5 @@
 //! Lyrics timed by the word: TTML with a timed `<span>` for each word or syllable of a line (what
-//! Unison and Lyrictified serve), and enhanced LRC with a `<mm:ss.xx>` stamp before each one. Also
+//! Unison serves), and enhanced LRC with a `<mm:ss.xx>` stamp before each one. Also
 //! the lines of either when they carry no word timing, so a source can still give them as
 //! lines. Written from the formats, not from any player's code.
 
@@ -544,7 +544,7 @@ fn sung(lines: Vec<WordLine>) -> Option<Vec<WordLine>> {
 /// `[offset:±ms]` moves everything, as in `lrc::parse`.
 ///
 /// `None` if no line has word timing (`parse_enhanced_lrc_lines` keeps those).
-pub(crate) fn parse_enhanced_lrc(text: &str) -> Option<Vec<WordLine>> {
+pub fn parse_enhanced_lrc(text: &str) -> Option<Vec<WordLine>> {
     parse_enhanced_lrc_lines(text).filter(|lines| has_words(lines))
 }
 

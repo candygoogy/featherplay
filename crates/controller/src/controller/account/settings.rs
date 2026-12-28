@@ -65,7 +65,7 @@ pub enum Change {
     Lyrics(bool),
     /// The lyrics view looks up synced lyrics on LRCLIB.
     LyricsLrclib(bool),
-    /// The lyrics view looks up lyrics timed by the word on Unison and Lyrictified.
+    /// The lyrics view looks up lyrics timed by the word on Unison and LRCLIB.
     LyricsWordTimed(bool),
     /// A translation under the lyric lines.
     LyricsTranslation(bool),

@@ -78,7 +78,7 @@ pub(crate) enum Body {
     Words(Rc<Words>),
     /// Looking up the words of the song with this key.
     Looking(String),
-    Missing(String),
+    Missing(String, &'static str),
     Failed(String),
     /// Nobody knows whether it has any: LRCLIB is out.
     Down(String),
@@ -88,7 +88,7 @@ impl Body {
     fn key(&self) -> &str {
         match self {
             Self::Words(words) => &words.key,
-            Self::Looking(key) | Self::Missing(key) | Self::Failed(key) | Self::Down(key) => key,
+            Self::Looking(key) | Self::Missing(key, _) | Self::Failed(key) | Self::Down(key) => key,
         }
     }
 

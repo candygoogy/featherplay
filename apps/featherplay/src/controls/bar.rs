@@ -675,7 +675,7 @@ fn lyrics_button(b: &Tools<'_>, at: (f32, f32), whys: &Whys) -> El {
         reason = s.tr("Lyrics are off in Settings");
         Can::No(&reason)
     } else if lyrics::none(s) {
-        reason = s.tr("No lyrics for this song");
+        reason = s.tr(lyrics::missing(s));
         Can::No(&reason)
     } else {
         whys.song()

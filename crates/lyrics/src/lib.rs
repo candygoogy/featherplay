@@ -1,5 +1,5 @@
-//! Lyrics: the LRC format (`lrc`), the LRCLIB lookup (`lrclib`), the Lyrictified lookup
-//! (`lyrictified`), word-timed lyrics from Unison (`unison`) and the formats they come in
+//! Lyrics: the LRC format (`lrc`), the LRCLIB lookup (`lrclib`),
+//! word-timed lyrics from Unison (`unison`) and the formats they come in
 //! (`words`), song titles made fit to look lyrics up by (`title`), whether two sources' lines
 //! are the same lyrics timed alike (`agree`), lyrics synced by tapping (`tap`), and optional
 //! translation and romanization (`enrich`).
@@ -12,7 +12,6 @@ pub mod enrich;
 mod http;
 pub mod lrc;
 pub mod lrclib;
-pub mod lyrictified;
 pub mod parallel;
 pub mod tap;
 mod title;
