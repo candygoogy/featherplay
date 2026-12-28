@@ -366,6 +366,8 @@ rest** again to continue with that visibility.
   Focus returns to the menu button. Choose **Undo** in the message or press `Ctrl+Z`
   while the message is there.
   **Skip explicit songs** does the same for songs marked explicit by YouTube Music.
+  When the list ends in skipped songs, radio and Autoplay can still fetch more.
+  If a late batch has nothing to play either, the player stops.
   In Settings > Playback, **Blocked artists** lists
   the artists you can unblock. Nothing is sent to YouTube. In a Listen together room a guest
   hears the host's songs anyway.

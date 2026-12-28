@@ -1254,7 +1254,7 @@ impl Player {
             self.leave_current(LeftBy::Next, out);
             self.play_intent = true;
             self.enter_track(out);
-        } else if self.continuation_pending {
+        } else if self.maybe_continue(out) {
             // The last track: go on once the continuation lands.
             self.leave_current(LeftBy::Next, out);
             self.play_intent = true;
@@ -1585,7 +1585,7 @@ impl Player {
             out.push(Effect::Pause);
             if self.move_on() {
                 self.enter_track(out);
-            } else if self.continuation_pending {
+            } else if self.maybe_continue(out) {
                 // A radio whose next page is late: its first song is the one that waits.
                 self.wait_for(Phase::WaitingForContinuation, out);
             } else {
@@ -1593,7 +1593,7 @@ impl Player {
             }
         } else if self.move_on() {
             self.enter_track(out);
-        } else if self.continuation_pending {
+        } else if self.maybe_continue(out) {
             self.wait_for(Phase::WaitingForContinuation, out);
         } else {
             // End of the queue: the last track stays current, and play starts it over.
@@ -1765,7 +1765,9 @@ impl Player {
         self.queue.append_continuation(tracks);
         out.push(Effect::StateChanged);
         self.finish_wait(out);
-        self.maybe_continue(out);
+        if self.status != Status::Idle {
+            self.maybe_continue(out);
+        }
     }
 
     fn restore(&mut self, session: Session, out: &mut Vec<Effect>) {
@@ -1862,7 +1864,7 @@ impl Player {
         }
         if self.move_on() {
             self.enter_track(out);
-        } else if self.continuation_pending {
+        } else if self.maybe_continue(out) {
             self.wait_for(Phase::WaitingForContinuation, out);
         } else {
             self.stop(failure.detail, out);
@@ -2076,9 +2078,9 @@ impl Player {
     pub fn more(&self) -> More {
         if self.continuation_pending {
             More::Loading
-        } else if self.queue.needs_continuation()
-            && self.continuation_for.is_some()
+        } else if self.continuation_for.is_some()
             && self.continuation_for.as_ref() == self.continues_from()
+            && self.needs_continuation()
         {
             More::Failed
         } else {
@@ -2097,19 +2099,34 @@ impl Player {
             .map(|t| &t.id)
     }
 
-    fn maybe_continue(&mut self, out: &mut Vec<Effect>) {
-        if self.continuation_pending || !self.queue.needs_continuation() {
-            return;
+    fn needs_continuation(&self) -> bool {
+        // Even a long list can have no playable songs left. Ask for the
+        // first page then, without fetching page after page of blocked songs.
+        self.queue.needs_continuation()
+            || (self.queue.continues()
+                && self.queue.upcoming().iter().all(|t| self.passes_over(t))
+                && self.queue.autoplay_start().is_none())
+    }
+
+    /// Whether a page is on its way. Check again at the end in case the
+    /// listener changed the filters after this song started.
+    fn maybe_continue(&mut self, out: &mut Vec<Effect>) -> bool {
+        if self.continuation_pending {
+            return true;
+        }
+        if !self.needs_continuation() {
+            return false;
         }
         let Some(last) = self.continues_from().cloned() else {
-            return;
+            return false;
         };
         if self.continuation_for.as_ref() == Some(&last) {
-            return;
+            return false;
         }
         self.continuation_pending = true;
         self.continuation_for = Some(last.clone());
         out.push(Effect::FetchContinuation(last));
+        true
     }
 
     fn stream_fresh(&self) -> bool {

@@ -3,7 +3,7 @@
 
 use featherplay_core::filters::ListenFilters;
 use featherplay_core::model::{ArtistRef, Track};
-use featherplay_core::player::{Input, Player, Status};
+use featherplay_core::player::{Effect, Input, More, Player, Status};
 
 use crate::support::{current, id, ok, prefs, resolves, run, track};
 
@@ -89,19 +89,44 @@ fn blocking_the_next_tracks_artist_moves_the_preload_on() {
     assert_eq!(resolves(&fx), ["b"]);
 }
 
+#[test]
+fn a_long_blocked_tail_does_not_end_the_radio_before_its_first_page() {
+    for later in [false, true] {
+        let mut p = Player::new(prefs());
+        if !later {
+            run(&mut p, Input::SetFilters(blocking("X")));
+        }
+        let mut songs = vec![track("a")];
+        songs.extend((0..6).map(|i| by(&format!("x{i}"), "X")));
+        playing(&mut p, songs, 0, true);
+        if later {
+            run(&mut p, Input::SetFilters(blocking("X")));
+        }
+        run(&mut p, Input::AudioEnded);
+        assert_eq!(p.status(), &Status::Loading);
+        let mut page = vec![track("b")];
+        page.extend((6..11).map(|i| by(&format!("x{i}"), "X")));
+        let fx = run(&mut p, Input::ContinuationLoaded(id("x5"), page));
+        assert_eq!(current(&p).as_deref(), Some("b"));
+        assert!(fx.contains(&Effect::FetchContinuation(id("x10"))));
+    }
+}
+
 /// A radio whose next batch is all blocked doesn't fetch batch after batch: it stops.
 #[test]
 fn a_radio_of_blocked_songs_stops_after_one_continuation() {
-    let mut p = Player::new(prefs());
-    run(&mut p, Input::SetFilters(blocking("X")));
-    playing(&mut p, vec![track("a")], 0, true);
-    run(&mut p, Input::AudioEnded);
-    let batch = (0..20).map(|i| by(&format!("x{i}"), "X")).collect();
-    let fx = run(&mut p, Input::ContinuationLoaded(id("a"), batch));
-    assert_eq!(p.status(), &Status::Idle);
-    assert!(
-        !fx.iter()
-            .any(|e| matches!(e, featherplay_core::player::Effect::FetchContinuation(_))),
-        "{fx:?}"
-    );
+    for count in [1, 20] {
+        let mut p = Player::new(prefs());
+        run(&mut p, Input::SetFilters(blocking("X")));
+        playing(&mut p, vec![track("a")], 0, true);
+        run(&mut p, Input::AudioEnded);
+        let batch = (0..count).map(|i| by(&format!("x{i}"), "X")).collect();
+        let fx = run(&mut p, Input::ContinuationLoaded(id("a"), batch));
+        assert_eq!(p.status(), &Status::Idle);
+        assert_eq!(p.more(), More::Nothing, "{fx:?}");
+        assert!(
+            !fx.iter().any(|e| matches!(e, Effect::FetchContinuation(_))),
+            "{fx:?}"
+        );
+    }
 }
