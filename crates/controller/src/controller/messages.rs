@@ -214,7 +214,16 @@ impl Controller {
                         self.not_refused(&id);
                         self.streams.network_ok(&id);
                     }
-                    Err(_) if rate_limited => self.streams.network_ok(&id),
+                    Err(e) if rate_limited => {
+                        self.streams.network_ok(&id);
+                        // Page hints and videos waiting for their song version
+                        // can return below without reaching the player.
+                        self.player.note_rate_limit(
+                            id.clone(),
+                            Some(std::time::SystemTime::now()),
+                            notice::failure(e),
+                        );
+                    }
                     Err(_) => {}
                 }
                 let keep = self.in_use();

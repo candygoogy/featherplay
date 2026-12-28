@@ -1012,6 +1012,14 @@ impl Controller {
 
     /// `Effect::Resolve`: a stream that's here answers at once.
     pub(super) fn resolve(&mut self, id: TrackId) -> Option<Input> {
+        // A deferred lookup or a video without a song version can arrive
+        // here directly, without a new Resolve effect.
+        if let Some(limit) = self.player.rate_limit(&id, SystemTime::now()) {
+            return Some(Input::Resolved {
+                id,
+                result: Err(limit.clone()),
+            });
+        }
         if let Some(fixture_stream) = self.fixture_stream {
             match fixture_stream() {
                 Some(stream) => {
@@ -1548,6 +1556,44 @@ mod tests {
         let mut player = clicked();
         player.handle(Input::Toggle);
         assert!(!waits_to_play(&player, &id("a")));
+    }
+
+    #[cfg(feature = "test-support")]
+    #[tokio::test]
+    async fn a_recent_limit_applies_to_the_queue_and_to_hovering_the_same_song() {
+        let home = crate::test_home("limited-hints");
+        let mut c =
+            crate::controller::tests::offline(featherplay_store::Paths::from_home(&home)).await;
+        c.player
+            .handle(Input::Enqueue(vec![track("a"), track("b")]));
+        c.player.handle(Input::Resolved {
+            id: id("a"),
+            result: Ok(super::super::stream_info(&stream(HOURS))),
+        });
+        c.input(Input::AudioStarted);
+        let request = c.streams.resolve_of(&id("b")).unwrap();
+        let limit =
+            || featherplay_streams::classify_failure(1, "ERROR: HTTP Error 429: Too Many Requests");
+        c.message(Msg::Resolved(id("b"), request, Err(limit())));
+        c.input(Input::PlayNext(track("x")));
+        assert!(c.streams.resolve_of(&id("x")).is_some());
+        assert!(c.streams.resolve_of(&id("b")).is_none(), "further ahead");
+        c.hint_id(id("b"));
+        assert!(c.streams.resolve_of(&id("b")).is_none(), "hover");
+        c.input(Input::UndoUpcoming);
+        assert!(c.streams.resolve_of(&id("b")).is_none(), "next again");
+
+        // A failure on a row nobody has clicked never goes to the player.
+        c.prepare(vec![(id("row"), None)]);
+        let page = c.streams.resolve_of(&id("row")).unwrap();
+        c.message(Msg::Resolved(id("row"), page, Err(limit())));
+        c.hint_id(id("row"));
+        assert!(c.streams.resolve_of(&id("row")).is_none());
+        assert!(
+            matches!(c.resolve(id("row")), Some(Input::Resolved { result: Err(f), .. })
+            if f.kind == featherplay_core::failure::FailKind::RateLimited)
+        );
+        c.session_file.flush();
     }
 
     #[cfg(feature = "test-support")]

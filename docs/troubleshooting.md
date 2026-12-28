@@ -30,8 +30,9 @@ the same song again or **Next** to skip it.
 
 If YouTube is limiting requests, wait a while before pressing **Play**.
 If this happens while finding or buffering the next song, the current
-song keeps playing. If the change is less than five seconds away,
-playback stops there until you press **Play**.
+song keeps playing. For five seconds, featherplay remembers which song
+was refused, even if you edit the queue. If you reach that song in the
+meantime, playback stops there until you press **Play**.
 
 If the proxy needs a login, check **Settings > Network > Proxy** and press **Play**.
 

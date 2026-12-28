@@ -11,7 +11,7 @@ use crate::radio::RadioPage;
 pub use episodes::{EpisodeMarks, EpisodeProgress, PLAYBACK_SPEEDS, SIGNED_OUT};
 
 use std::cell::Cell;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
@@ -407,11 +407,25 @@ enum Preload {
     NoNext,
     Requested(TrackId),
     Ready(TrackId, StreamInfo),
-    /// Avoid repeating the lookup if the queue reaches this song right away.
-    Limited(TrackId, Option<SystemTime>, Failure),
     /// Requested for this id and failed, or it's the current track (Repeat One). Not
     /// retried while that id stays next.
     Done(TrackId),
+}
+
+/// A refusal belongs to the playback ID, even after it moves to another
+/// place in the queue. A reply can arrive before the first clock tick.
+struct Limit {
+    at: Option<SystemTime>,
+    failure: Failure,
+}
+
+impl Limit {
+    fn recent(&self, now: SystemTime) -> bool {
+        self.at.is_none_or(|at| {
+            now.duration_since(at)
+                .is_ok_and(|age| age < RECENT_RATE_LIMIT)
+        })
+    }
 }
 
 /// A page of skipped songs can change the last track id without giving
@@ -461,6 +475,7 @@ pub struct Player {
     expired_retries: u32,
     /// One fresh stream address per play, independent of expired URL retries.
     server_retried: bool,
+    limits: HashMap<TrackId, Limit>,
     preload: Preload,
     /// The original wait token and the tail after any ordered extensions.
     show_page: Option<(EntryId, EntryId)>,
@@ -528,6 +543,7 @@ impl Player {
             told_refused: false,
             expired_retries: 0,
             server_retried: false,
+            limits: HashMap::new(),
             preload: Preload::Idle,
             show_page: None,
             parked: None,
@@ -591,6 +607,32 @@ impl Player {
             Phase::Resolving { id, .. } => Some(id),
             _ => None,
         }
+    }
+
+    /// Hints and import previews also ask for streams while ticks are stopped.
+    pub fn rate_limit(&self, id: &TrackId, now: SystemTime) -> Option<&Failure> {
+        let limit = self.limits.get(id)?;
+        limit.recent(now).then_some(&limit.failure)
+    }
+
+    /// A row or preview supplies the time even when playback ticks are stopped.
+    /// Otherwise the player uses the last tick, or dates the reply at the next.
+    pub fn note_rate_limit(&mut self, id: TrackId, at: Option<SystemTime>, failure: Failure) {
+        if let Some(now) = at {
+            self.expire_limits(now);
+        }
+        // Answering from this table must not restart the five seconds.
+        self.limits.entry(id).or_insert(Limit {
+            at: at.or(self.now),
+            failure,
+        });
+    }
+
+    fn expire_limits(&mut self, now: SystemTime) {
+        self.limits.retain(|_, limit| {
+            limit.at.get_or_insert(now);
+            limit.recent(now)
+        });
     }
 
     /// A lookup stays useful while this song is loading, while its preload is
@@ -779,7 +821,10 @@ impl Player {
             Input::StreamsDropped(ids) => self.streams_dropped(&ids, true, &mut out),
             Input::StreamRefusedAgain(id) => self.streams_dropped(&[id], false, &mut out),
             Input::AudioFailed { failure, position } => {
-                if matches!(self.phase, Phase::Loaded { .. }) {
+                if let Phase::Loaded { id, .. } = &self.phase {
+                    if failure.kind == FailKind::RateLimited {
+                        self.note_rate_limit(id.clone(), None, failure.clone());
+                    }
                     self.follow_position(position);
                     if failure.kind == FailKind::StreamServer
                         && self.play_intent
@@ -1300,10 +1345,7 @@ impl Player {
         let next = self.next_track().map(|t| self.play_id(t));
         let planned = match &self.preload {
             Preload::Idle | Preload::NoNext => None,
-            Preload::Requested(id)
-            | Preload::Ready(id, _)
-            | Preload::Limited(id, ..)
-            | Preload::Done(id) => Some(id),
+            Preload::Requested(id) | Preload::Ready(id, _) | Preload::Done(id) => Some(id),
         };
         if planned.is_some() && planned == next.as_ref() {
             return;
@@ -1388,6 +1430,12 @@ impl Player {
     }
 
     fn toggle(&mut self, out: &mut Vec<Effect>) {
+        // A deliberate Play retries this song alone.
+        if matches!(self.status, Status::Paused | Status::Stopped(_))
+            && let Some(track) = self.queue.current()
+        {
+            self.limits.remove(played_as(self.prefs, track));
+        }
         match self.status {
             Status::Playing | Status::Loading => {
                 self.play_intent = false;
@@ -1544,14 +1592,7 @@ impl Player {
             .unwrap_or_default()
             .min(MAX_TICK_DELTA);
         self.music_end = music_end;
-        // A fast lookup can finish before the first tick.
-        if let Preload::Limited(id, at, _) = &mut self.preload
-            && now
-                .duration_since(*at.get_or_insert(now))
-                .map_or(true, |age| age >= RECENT_RATE_LIMIT)
-        {
-            self.preload = Preload::Done(id.clone());
-        }
+        self.expire_limits(now);
         self.follow_position(position);
         if self.scrobble_start_pending {
             // The track started before the first tick: start counting from now.
@@ -1645,6 +1686,10 @@ impl Player {
             self.parked = None;
             return;
         }
+        if self.limits.contains_key(&next) {
+            self.preload = Preload::Done(next);
+            return;
+        }
         self.preload = Preload::Requested(next.clone());
         out.push(Effect::Resolve(next));
     }
@@ -1713,6 +1758,15 @@ impl Player {
         result: Result<StreamInfo, Failure>,
         out: &mut Vec<Effect>,
     ) {
+        match &result {
+            Err(failure) if failure.kind == FailKind::RateLimited => {
+                self.note_rate_limit(id.clone(), None, failure.clone());
+            }
+            Ok(_) => {
+                self.limits.remove(&id);
+            }
+            Err(_) => {}
+        }
         if let Phase::Resolving { id: want, start } = &self.phase
             && *want == id
         {
@@ -1736,10 +1790,6 @@ impl Player {
                     }
                     self.preload = Preload::Ready(id, info);
                 }
-                Err(failure) if failure.kind == FailKind::RateLimited => {
-                    self.preload = Preload::Limited(id, self.now, failure);
-                }
-                // Other failures get a normal resolve when the track is reached.
                 Err(_) => self.preload = Preload::Done(id),
             }
         }
@@ -2226,15 +2276,6 @@ impl Player {
             matches!(&self.stream, Some((sid, _)) if *sid == id) && self.stream_fresh();
         match preload {
             Preload::Ready(pid, info) if pid == id => self.stream = Some((pid, info)),
-            Preload::Limited(pid, _, failure) if pid == id && !have_stream => {
-                self.position = start;
-                if self.play_intent {
-                    self.fail(failure, out);
-                } else {
-                    self.wait_for(Phase::Empty, out);
-                }
-                return;
-            }
             Preload::Requested(pid) if pid == id && !have_stream => {
                 // Its resolve is already running; wait for that answer.
                 self.position = start;
@@ -2285,6 +2326,13 @@ impl Player {
         let reusable = matches!(&self.stream, Some((sid, _)) if *sid == id) && self.stream_fresh();
         if reusable {
             self.load(id, start, out);
+        } else if let Some(limit) = self.limits.get(&id) {
+            if self.play_intent {
+                self.fail(limit.failure.clone(), out);
+            } else {
+                self.wait_for(Phase::Empty, out);
+            }
+            return;
         } else {
             self.stream = None;
             out.push(Effect::Resolve(id.clone()));

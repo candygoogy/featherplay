@@ -328,6 +328,9 @@ impl Controller {
     /// hint resolves.
     fn hint_play_id(&mut self, id: &TrackId) {
         let now = SystemTime::now();
+        if self.player.rate_limit(id, now).is_some() {
+            return;
+        }
         if let Some(stream) = self.streams.head_wanted(id, now) {
             self.audio.prefetch(&super::super::source(&stream));
         }
@@ -456,6 +459,12 @@ impl Controller {
         if self.fixture_stream.is_some() {
             return;
         }
+        // A queue edit can turn the player's preload into a hint before
+        // the next tick. Check all hint sources before they take a slot.
+        let now = SystemTime::now();
+        let allowed = |id: &TrackId| self.player.rate_limit(id, now).is_none();
+        self.streams.waiting.retain(|(id, _)| allowed(id));
+        self.streams.page_waiting.retain(allowed);
         for (id, urgent, ahead) in self.streams.start_hints() {
             if ahead == Ahead::Maybe {
                 log!("prepare {}: on screen", id.0);

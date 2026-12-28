@@ -60,6 +60,11 @@ impl Controller {
         if self.together.in_room() {
             return;
         }
+        let now = SystemTime::now();
+        if self.player.rate_limit(&track.id, now).is_some() {
+            self.aside_stopped(Notice::RateLimited.text());
+            return;
+        }
         let goes_on = match self.aside.take() {
             Some(before) => before.goes_on,
             None => self.player.wants_play(),
@@ -71,8 +76,7 @@ impl Controller {
         let number = self.asides;
         log!("listen to {} beside the queue", track.id.0);
         let kept = self.streams.usable_stream(&track.id);
-        let lasts = |stream: &&ResolvedStream| stream.expires_at > SystemTime::now() + SPARE;
-        let here = kept.filter(lasts).map(source);
+        let here = kept.filter(|s| s.expires_at > now + SPARE).map(source);
         let asked = here.is_none().then(|| {
             let (resolver, tx, id) = (self.resolver.clone(), self.tx.clone(), track.id.clone());
             let ask = async move {
@@ -200,7 +204,14 @@ impl Controller {
                 aside.asked = None;
                 match *stream {
                     Ok(stream) => self.aside_plays(source(&stream)),
-                    Err(e) if e.is_rate_limit() => self.aside_stopped(Notice::RateLimited.text()),
+                    Err(e) if e.is_rate_limit() => {
+                        self.player.note_rate_limit(
+                            aside.shown.track.id.clone(),
+                            Some(SystemTime::now()),
+                            super::notice::failure(&e),
+                        );
+                        self.aside_stopped(Notice::RateLimited.text());
+                    }
                     Err(e) => {
                         log!("listen: no stream: {e}");
                         self.aside_failed(cannot());
@@ -230,6 +241,11 @@ impl Controller {
                 return self.aside_stopped(sound_output_failed());
             }
             AudioEvent::Error(f) if f.kind == FailKind::RateLimited => {
+                self.player.note_rate_limit(
+                    aside.shown.track.id.clone(),
+                    Some(SystemTime::now()),
+                    f,
+                );
                 return self.aside_stopped(Notice::RateLimited.text());
             }
             AudioEvent::Error(f) if f.kind == FailKind::ProxyLogin => {
@@ -282,6 +298,9 @@ mod tests {
             assert!(e.is_rate_limit());
             if on_preview {
                 c.aside_news(c.asides, News::Resolved(Box::new(Err(e))));
+                let id = track("preview").id;
+                c.hint_id(id.clone());
+                assert!(c.streams.resolve_of(&id).is_none());
             } else {
                 let n = c.streams.resolve_of(&song).unwrap();
                 c.message(Msg::Resolved(song.clone(), n, Err(e)));
@@ -291,6 +310,7 @@ mod tests {
                     c.streams.resolve_of(&song).is_none(),
                     "asked again after 429"
                 );
+                c.listen(track("song"));
             }
             assert!(c.aside.is_none());
             assert!(

@@ -690,6 +690,21 @@ fn a_rate_limit_just_before_the_next_song_waits_for_play() {
 }
 
 #[test]
+fn undo_does_not_repeat_a_recently_refused_lookup() {
+    let mut p = playing(&["a", "b"]);
+    run(&mut p, failed("b", FailKind::RateLimited));
+    assert_eq!(resolves(&run(&mut p, Input::PlayNext(track("x")))), ["x"]);
+    run(&mut p, failed("x", FailKind::RateLimited));
+    let undo = run(&mut p, Input::UndoUpcoming);
+    assert_eq!(upcoming(&p), ["b"]);
+    assert!(resolves(&undo).is_empty(), "{undo:?}");
+    let end = run(&mut p, Input::AudioEnded);
+    assert!(resolves(&end).is_empty());
+    assert_eq!(stop_of(&end).unwrap().cause, StopCause::RateLimited);
+    assert_eq!(resolves(&run(&mut p, Input::Toggle)), ["b"]);
+}
+
+#[test]
 fn preload_near_expiry_is_resolved_again() {
     let mut p = playing(&["a", "b"]);
     // "b" was preloaded at the start of "a" with a URL that's expiring by its turn.
