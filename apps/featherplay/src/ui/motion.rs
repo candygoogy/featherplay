@@ -250,9 +250,20 @@ pub(crate) fn opens(el: El, open: bool, reduced: bool) -> El {
         });
         let from = one.laid.get();
         let laid = one.laid.clone();
-        let there = rune::memo::layout_with(&name, move |r| laid.set(r[3]));
         let sets_off = one.open != open;
-        if there.is_none() || sets_off && reduced {
+        let (el, mounted) = if sets_off || one.moves {
+            let there = rune::memo::layout_with(&name, move |r| laid.set(r[3]));
+            (el, there.is_some())
+        } else {
+            // At rest only the next change needs this height. Reading it in
+            // the view would build the whole page twice on first appearance.
+            let el = el.on_layout_any_exact(move |[_, _, _, h], tx| {
+                laid.set(h);
+                tx.live_only();
+            });
+            (el, true)
+        };
+        if !mounted || sets_off && reduced {
             // It comes, or changes, without a way.
             (one.open, one.moves, one.to) = (open, false, Live::new(0.));
         } else if sets_off {
@@ -1210,6 +1221,25 @@ mod checks;
 mod tests {
     use crate::ui::{Icon, Theme, icon_button};
     use rune::{Cx, El, Env, Runtime, col, tooling::HeadlessScopeGuard};
+
+    #[test]
+    fn a_closed_group_measures_without_building_the_page_again() {
+        use std::cell::Cell;
+
+        let _scope = HeadlessScopeGuard::enter();
+        let size = (480., 640.);
+        let mut rt = Runtime::new(
+            Cell::new(0),
+            |calls: &Cell<u32>, _| {
+                calls.set(calls.get() + 1);
+                col().child(super::opens(col().key("details"), false, false))
+            },
+            size,
+            Env::new(true, 1.),
+        );
+        rt.frame(0.);
+        assert_eq!(rt.state.get(), 1, "views for a closed group");
+    }
 
     #[test]
     fn a_place_opened_while_another_comes_never_jumps() {
