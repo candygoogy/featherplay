@@ -561,7 +561,7 @@ impl Look {
         let base = if t.themed || t.high_contrast {
             Base::themed(t)
         } else {
-            Base::plain(t.dark)
+            Base::plain(t)
         };
         Self::build(t, base)
     }
@@ -766,7 +766,8 @@ impl Look {
 }
 
 impl Base {
-    fn plain(dark: bool) -> Self {
+    fn plain(theme: &Theme) -> Self {
+        let dark = theme.dark;
         let pick = |night: u32, day: u32| Color::srgb(if dark { night } else { day });
         Self {
             dark,
@@ -781,7 +782,7 @@ impl Base {
             inks: [
                 pick(0xf4f4f3, 0x161615),
                 // Both need 4.5:1 on a dialog, the second even on a toned row.
-                pick(0xb8b8b6, 0x575755),
+                theme.dim,
                 pick(0x9c9c9a, 0x6b6b68),
             ],
             solid: pick(0xf7f7f6, 0x171716),

@@ -69,7 +69,13 @@ impl Theme {
             panel,
             raised,
             text: Color::srgb(p.text),
-            dim: Color::srgb(p.dim),
+            dim: Color::srgb(if selected.is_some() {
+                p.dim
+            } else if dark {
+                0xb8b8b6
+            } else {
+                0x575755
+            }),
             accent,
             playback: accent,
             on_accent: Color::srgb(p.on_solid),
@@ -188,7 +194,7 @@ impl Theme {
 
     /// The artwork worker supplies a dominant sRGB colour. Late artwork
     /// must never override a fixed swatch or a high-contrast palette.
-    pub fn with_cover(mut self, settings: &Settings, color: Color) -> Self {
+    pub fn with_cover(self, settings: &Settings, color: Color) -> Self {
         if self.theme_accent || settings.accent != Accent::Cover {
             return self;
         }
@@ -202,18 +208,8 @@ impl Theme {
             return self.with_accent(capped(color));
         }
 
-        // Secondary text takes a trace of the sleeve's hue. The seek fill
-        // and playing mark share the stronger accent, even on pale covers.
-        let tint = |light, chroma| {
-            let k = chroma / c;
-            Color::from_oklab_mapped([light, a * k, b * k, 1.])
-        };
-        let dim = tint(if self.dark { 0.72 } else { 0.47 }, (0.3 * c).min(0.035));
-        self.dim = readable(
-            dim,
-            self.dark,
-            &[self.bg, self.panel, self.raised, self.active],
-        );
+        // Only playback takes the sleeve's hue. The same words can stand
+        // next to a song row and must keep the same ink as its byline.
         let warm = super::light::title_warmth(a, b);
         let light = if self.dark {
             0.70 + 0.094 * warm
@@ -380,7 +376,7 @@ mod tests {
     }
 
     #[test]
-    fn cover_tints_secondary_text_and_keeps_playback_in_the_same_hue() {
+    fn cover_keeps_secondary_text_neutral_and_colours_playback() {
         let settings = Settings::default();
         for dark in [false, true] {
             let plain = Theme::new(&settings, dark);
@@ -388,9 +384,12 @@ mod tests {
             let [l, a, b, _] = t.playback.to_oklab();
             assert!((l - if dark { 0.70 } else { 0.50 }).abs() < 0.002);
             assert!((a.hypot(b) - 0.13).abs() < 0.002);
-            let [_, da, db, _] = t.dim.to_oklab();
-            assert!((da.hypot(db) - 0.035).abs() < 0.002);
-            assert!(a * da + b * db > 0.0045);
+            let ink = crate::ui::look::Look::new(&plain).ink2;
+            assert_eq!(plain.dim, ink);
+            assert_eq!(t.dim, ink);
+            assert_eq!(plain.with_cover(&settings, Color::srgb(0xf0d94e)).dim, ink);
+            let [_, red_a, red_b, _] = Color::srgb(0xd32f35).to_oklab();
+            assert!(a * red_a + b * red_b > 0.);
             let fixed = Settings {
                 accent: Accent::Teal,
                 ..Settings::default()
