@@ -252,3 +252,90 @@ fn concurrent_edits_while_applying_stay_in_sync_on_success_and_failure() {
     assert!(rt.state.settings.tooltips);
     assert!(rt.state.settings.mono);
 }
+
+#[test]
+fn renderer_changes_go_through_renderer_request_not_apply_settings() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut rt = sized(480., |s| {
+        s.preferences.tab = Tab::General;
+        s.settings.renderer = featherplay_store::Renderer::Gpu;
+        s.settings.zoom = 100;
+    });
+    let home = std::env::var_os("FEATHERPLAY_HOME").unwrap();
+    std::fs::create_dir_all(&home).unwrap();
+    let dir = tempfile::TempDir::new_in(home).unwrap();
+    let path = dir.path().join("renderer.json");
+    let open_and_review = |rt: &mut Runtime<State>, fields: &str| {
+        let json = format!(
+            r#"{{"format":"featherplay-settings","version":1,"device_settings_omitted":false,"settings":{{{fields}}}}}"#
+        );
+        std::fs::write(&path, json).unwrap();
+        rt.click("pref-Settings file");
+        rt.resolve_file_dialog(Some(path.clone())).unwrap();
+        wait(rt, |s| matches!(s.preferences.file, Transfer::Review(..)));
+    };
+
+    // 1. Combined file: ApplySettings must not include renderer, and a failed save must not switch it.
+    open_and_review(&mut rt, r#""renderer":"software","zoom":120"#);
+    let mut actions = rt.state.transport.capture_actions();
+    rt.click("pref-apply-file");
+    rt.frame(0.);
+    let mut applied_settings = rt.state.settings.clone();
+    applied_settings.renderer = featherplay_store::Renderer::Gpu;
+    let mut saw_apply = false;
+    let mut saw_renderer_change = false;
+    while let Ok(action) = actions.try_recv() {
+        match action {
+            Action::Account(AccountAction::ApplySettings(edit)) => {
+                saw_apply = true;
+                edit.apply(&mut applied_settings);
+            }
+            Action::Account(AccountAction::Set(Change::Renderer(_))) => {
+                saw_renderer_change = true;
+            }
+            _ => {}
+        }
+    }
+    assert!(saw_apply);
+    assert_eq!(applied_settings.renderer, featherplay_store::Renderer::Gpu);
+    assert!(!saw_renderer_change);
+    assert_eq!(rt.state.settings.renderer, featherplay_store::Renderer::Gpu);
+    rt.update(|s, _| s.event(UiEvent::SettingsApplied(false)));
+    rt.frame(0.);
+    assert_eq!(rt.state.settings.renderer, featherplay_store::Renderer::Gpu);
+    assert_eq!(rt.state.settings.zoom, 100);
+    assert!(actions.try_recv().is_err());
+
+    // 2. Renderer-only file: goes straight through renderer::request and Undo switches back.
+    open_and_review(&mut rt, r#""renderer":"software""#);
+    rt.click("pref-apply-file");
+    rt.frame(0.);
+    let mut renderer_changes = Vec::new();
+    let mut saw_apply = false;
+    while let Ok(action) = actions.try_recv() {
+        match action {
+            Action::Account(AccountAction::ApplySettings(_)) => saw_apply = true,
+            Action::Account(AccountAction::Set(Change::Renderer(r))) => renderer_changes.push(r),
+            _ => {}
+        }
+    }
+    assert!(!saw_apply);
+    assert_eq!(renderer_changes, [featherplay_store::Renderer::Software]);
+    assert_eq!(
+        rt.state.settings.renderer,
+        featherplay_store::Renderer::Software
+    );
+    for _ in 0..50 {
+        rt.frame(1. / 60.);
+    }
+    rt.click("notice-undo");
+    rt.frame(0.);
+    assert_eq!(rt.state.settings.renderer, featherplay_store::Renderer::Gpu);
+    let mut undo_renderer_changes = Vec::new();
+    while let Ok(action) = actions.try_recv() {
+        if let Action::Account(AccountAction::Set(Change::Renderer(r))) = action {
+            undo_renderer_changes.push(r);
+        }
+    }
+    assert_eq!(undo_renderer_changes, [featherplay_store::Renderer::Gpu]);
+}

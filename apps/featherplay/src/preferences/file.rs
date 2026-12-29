@@ -2,8 +2,8 @@
 //! read. Only Apply reaches the controller, with the values already checked.
 use featherplay_controller::task;
 use featherplay_core::tr;
-use featherplay_store::Settings;
 use featherplay_store::portable::{Edit, Error, File};
+use featherplay_store::{Renderer, Settings};
 use rune::{FileDialogOptions, FileDialogResult, Tx};
 
 use super::form::{Form, Row};
@@ -15,9 +15,31 @@ use crate::ui::parts::{Can, Say, setting};
 const LOAD: &str = "pref-Settings file";
 const SAVE: &str = "pref-Settings file-save";
 
+#[derive(Clone, Copy)]
+struct RendererChange {
+    from: Renderer,
+    to: Renderer,
+}
+
+impl RendererChange {
+    fn applies(self, s: &State) -> bool {
+        effective_renderer(s) == self.from
+    }
+}
+
+fn effective_renderer(s: &State) -> Renderer {
+    s.renderer.pending().unwrap_or(s.settings.renderer)
+}
+
+pub(super) struct Plan {
+    edit: Option<Edit>,
+    renderer: Option<RendererChange>,
+}
+
 pub(super) struct Applying {
     edit: Edit,
     rollback: Option<Edit>,
+    renderer: Option<RendererChange>,
     #[cfg(not(feature = "probe"))]
     updates: (bool, bool),
     line: ResultLine,
@@ -29,7 +51,7 @@ pub(super) enum Transfer {
     Idle,
     Saving,
     Reading,
-    Review(Box<Edit>, ResultLine, String, bool),
+    Review(Box<Plan>, ResultLine, String, bool),
     Applying(Box<Applying>),
 }
 
@@ -284,8 +306,10 @@ fn read(s: &mut State, result: Result<File, Error>) {
     match result {
         Ok(file) => {
             let (unknown, mut omitted) = (file.unknown, file.omitted());
+            let current_renderer = effective_renderer(s);
             let mut next = s.settings.clone();
-            if let Some(edit) = file.edit(&s.settings) {
+            next.renderer = current_renderer;
+            if let Some(edit) = file.edit(&next) {
                 edit.apply(&mut next);
             }
             if !valid_shortcuts(&next) {
@@ -297,10 +321,17 @@ fn read(s: &mut State, result: Result<File, Error>) {
             }
             let downloads = table::downloads();
             omitted |= on_this_desktop(s, &mut next, downloads);
-            if let Some(edit) = Edit::between(&s.settings, &next) {
+            let renderer = (next.renderer != current_renderer).then_some(RendererChange {
+                from: current_renderer,
+                to: next.renderer,
+            });
+            next.renderer = s.settings.renderer;
+            let edit = Edit::between(&s.settings, &next);
+            if edit.is_some() || renderer.is_some() {
                 let line = ResultLine::Loaded { unknown, omitted };
                 let ask = question(s, &next, downloads);
-                s.preferences.file = Transfer::Review(Box::new(edit), line, ask, true);
+                s.preferences.file =
+                    Transfer::Review(Box::new(Plan { edit, renderer }), line, ask, true);
             } else {
                 editor::end(s);
                 s.mention(result_message(
@@ -344,26 +375,55 @@ fn confirm(s: &mut State, tx: &mut Tx) {
     if !Open::LoadSettings.shows(s) || !matches!(s.preferences.file, Transfer::Review(..)) {
         return;
     }
-    let Transfer::Review(edit, line, asked, _) = std::mem::take(&mut s.preferences.file) else {
+    let Transfer::Review(plan, line, asked, _) = std::mem::take(&mut s.preferences.file) else {
         return;
     };
     // Another control can change while this question is open. Never
     // enable a provider on the strength of an earlier, shorter question.
     let mut next = s.settings.clone();
-    edit.apply(&mut next);
+    if let Some(edit) = &plan.edit {
+        edit.apply(&mut next);
+    }
     let now = question(s, &next, table::downloads());
     if now != asked {
-        s.preferences.file = Transfer::Review(edit, line, now, true);
+        s.preferences.file = Transfer::Review(plan, line, now, true);
         return;
     }
+    let edit = Edit::between(&s.settings, &next);
+    let current_renderer = effective_renderer(s);
+    let renderer = plan.renderer.and_then(|r| {
+        (r.to != current_renderer).then_some(RendererChange {
+            from: current_renderer,
+            to: r.to,
+        })
+    });
     editor::shut(s, tx);
-    submit(s, *edit, line);
+    if edit.is_none() && renderer.is_none() {
+        if let ResultLine::Loaded { unknown, omitted } = line {
+            s.mention(result_message(
+                s,
+                s.tr("Settings already match"),
+                unknown,
+                omitted,
+            ));
+        }
+        return;
+    }
+    submit(s, Plan { edit, renderer }, line);
 }
 
-fn submit(s: &mut State, edit: Edit, line: ResultLine) {
+fn submit(s: &mut State, plan: Plan, line: ResultLine) {
     if !matches!(s.preferences.file, Transfer::Idle) {
         return;
     }
+    let Some(edit) = plan.edit else {
+        let requested = plan.renderer.filter(|r| r.applies(s));
+        if let Some(r) = requested {
+            crate::renderer::request(s, r.to);
+        }
+        finish(s, None, requested, line);
+        return;
+    };
     if !s.send(Action::Account(AccountAction::ApplySettings(Box::new(
         edit.clone(),
     )))) {
@@ -378,6 +438,7 @@ fn submit(s: &mut State, edit: Edit, line: ResultLine) {
     s.preferences.file = Transfer::Applying(Box::new(Applying {
         edit,
         rollback,
+        renderer: plan.renderer,
         #[cfg(not(feature = "probe"))]
         updates,
         line,
@@ -404,9 +465,6 @@ fn sync_window(s: &mut State, old: &Settings) {
         crate::desktop::hush(s, false);
         s.preferences.others = crate::desktop::heard(s).contains(&crate::desktop::Got::Taken);
     }
-    if old.renderer != s.settings.renderer {
-        crate::renderer::request(s, s.settings.renderer);
-    }
     #[cfg(all(target_os = "linux", not(feature = "probe")))]
     if old.system_title_bar != s.settings.system_title_bar {
         crate::renderer::request_title_bar(s);
@@ -428,6 +486,7 @@ pub(super) fn applied(s: &mut State, ok: bool) {
     let Applying {
         edit,
         rollback,
+        renderer,
         #[cfg(not(feature = "probe"))]
         updates,
         line,
@@ -447,6 +506,14 @@ pub(super) fn applied(s: &mut State, ok: bool) {
     if (!updates.0 && s.settings.check_for_updates) || (!updates.1 && s.settings.install_updates) {
         super::update::resume(s);
     }
+    let requested = renderer.filter(|r| r.applies(s));
+    if let Some(r) = requested {
+        crate::renderer::request(s, r.to);
+    }
+    finish(s, Some(edit), requested, line);
+}
+
+fn finish(s: &mut State, edit: Option<Edit>, requested: Option<RendererChange>, line: ResultLine) {
     match line {
         ResultLine::Loaded { unknown, omitted } => {
             let message = result_message(s, s.tr("Settings loaded"), unknown, omitted);
@@ -455,7 +522,20 @@ pub(super) fn applied(s: &mut State, ok: bool) {
                     .done()
                     .topic(Topic::SettingsFile)
                     .undo(s.tr("Undo"), move |s| {
-                        submit(s, edit.reversed(), ResultLine::Undo);
+                        let renderer = requested
+                            .map(|r| RendererChange {
+                                from: r.to,
+                                to: r.from,
+                            })
+                            .filter(|r| r.applies(s));
+                        submit(
+                            s,
+                            Plan {
+                                edit: edit.map(Edit::reversed),
+                                renderer,
+                            },
+                            ResultLine::Undo,
+                        );
                     }),
             );
         }
