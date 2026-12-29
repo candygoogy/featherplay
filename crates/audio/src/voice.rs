@@ -202,6 +202,8 @@ pub(crate) struct VoiceShared {
     silences_told: AtomicBool,
     /// The first source ramps in (`ramp_in_first`).
     ramp_in: AtomicBool,
+    /// Episodes keep their pitch at any speed and never join gaplessly to music.
+    episode: AtomicBool,
     /// The song's level while "Match song volumes" is on (`f32` bits, 0..=1; `loudness_gain`).
     level: AtomicU32,
     /// A seek for the decoder thread: target and the engine's sequence number. The engine
@@ -264,6 +266,7 @@ impl VoiceShared {
             silences_known: AtomicBool::new(false),
             silences_told: AtomicBool::new(false),
             ramp_in: AtomicBool::new(false),
+            episode: AtomicBool::new(false),
             level: AtomicU32::new(1.0_f32.to_bits()),
             seek: Mutex::new(None),
             cv: Condvar::new(),
@@ -361,6 +364,15 @@ impl VoiceShared {
     /// position, so it would click in.
     pub fn ramp_in_first(&self) {
         self.ramp_in.store(true, Ordering::Relaxed);
+    }
+
+    /// Whether this voice carries a spoken episode (keeps pitch, never joins music).
+    pub fn set_episode(&self, on: bool) {
+        self.episode.store(on, Ordering::Release);
+    }
+
+    pub fn is_episode(&self) -> bool {
+        self.episode.load(Ordering::Acquire)
     }
 
     /// A fading voice goes out within `over`: sooner if its ramp is longer, never later.

@@ -50,7 +50,6 @@ impl VoiceShared {
         self.stretching.store(stretch.is_some(), Ordering::Relaxed);
         Some(RingSource {
             voice: self.clone(),
-            episode: false,
             controls,
             tx,
             attach,
@@ -94,7 +93,6 @@ impl VoiceShared {
 /// None of them moves while the source plays silence (paused or starved): a pause holds a fade.
 pub(crate) struct RingSource {
     voice: Arc<VoiceShared>,
-    pub(crate) episode: bool,
     controls: Arc<Controls>,
     tx: Sender<Msg>,
     attach: u64,
@@ -180,7 +178,8 @@ impl RingSource {
             s.set_speed(speed);
             if speed != 1.0 {
                 s.set_pitch_follows_speed(
-                    !self.episode && self.controls.pitch_follows_speed.load(Ordering::Relaxed),
+                    !self.voice.is_episode()
+                        && self.controls.pitch_follows_speed.load(Ordering::Relaxed),
                 );
             }
             s.is_idle()
@@ -496,6 +495,7 @@ impl RingSource {
             return false;
         };
         let ready = !next.stopped.load(Ordering::Relaxed)
+            && next.is_episode() == v.is_episode()
             && next.format.get() == v.format.get()
             && next.write.load(Ordering::Acquire) > 0
             && next.seek_seq.load(Ordering::Acquire) == 0;
@@ -913,9 +913,9 @@ mod tests {
         let controls = with_pitch(1.25, true);
         for (episode, expected) in [(true, 440.), (false, 550.)] {
             let v = voice();
+            v.set_episode(episode);
             let (tx, _rx) = mpsc::channel();
             let mut src = v.source(controls.clone(), tx).unwrap();
-            src.episode = episode;
             let heard = play_fed(&v, &mut src, &mut 0, 44_100);
             let hz = heard
                 .windows(2)
@@ -924,6 +924,59 @@ mod tests {
             assert!((hz - expected).abs() < 4., "episode={episode}: {hz} Hz");
             assert!((v.position().as_secs_f32() - 1.25).abs() < 0.03);
         }
+    }
+
+    #[test]
+    fn an_episode_never_joins_a_song_and_keeps_pitch_across_reattach() {
+        let controls = with_pitch(1.25, true);
+        let tone: Vec<Sample> = (0..4_410)
+            .flat_map(|i| {
+                let x = 0.4 * (std::f32::consts::TAU * 440.0 * i as f32 / 44_100.0).sin();
+                [x, x]
+            })
+            .collect();
+        for (first_ep, second_ep) in [(true, false), (false, true)] {
+            let first = voice();
+            first.set_episode(first_ep);
+            first.push(first.slots.get().unwrap(), &tone);
+            first.mark_end(false);
+            let second = voice();
+            second.set_episode(second_ep);
+            second.push(second.slots.get().unwrap(), &tone);
+            second.mark_end(false);
+            first.set_next(Some(second));
+            let (tx, rx) = mpsc::channel();
+            let src = first.source(controls.clone(), tx).unwrap();
+            let _: Vec<_> = src.collect();
+            let msgs: Vec<_> = rx.try_iter().collect();
+            assert!(
+                !msgs.iter().any(|m| matches!(m, Msg::Joined { .. })),
+                "first_ep={first_ep}, second_ep={second_ep}: unexpectedly joined"
+            );
+            assert!(
+                msgs.iter().any(|m| matches!(m, Msg::Ended { .. })),
+                "first_ep={first_ep}, second_ep={second_ep}: expected clean end"
+            );
+        }
+
+        // A second source attached to the same episode voice (as on an output
+        // device change) keeps the episode's pitch unchanged.
+        let ep = voice();
+        ep.set_episode(true);
+        let (tx, _rx) = mpsc::channel();
+        let mut first = ep.source(controls.clone(), tx.clone()).unwrap();
+        let mut next = 0;
+        let _ = play_fed(&ep, &mut first, &mut next, 11_025);
+        let mut reattached = ep.source(controls, tx).unwrap();
+        let heard = play_fed(&ep, &mut reattached, &mut next, 44_100);
+        let hz = heard
+            .windows(2)
+            .filter(|pair| pair[0] < 0. && pair[1] >= 0.)
+            .count() as f32;
+        assert!(
+            (hz - 440.).abs() < 4.,
+            "reattached episode played at {hz} Hz"
+        );
     }
 
     #[test]

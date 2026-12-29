@@ -1984,8 +1984,8 @@ impl Player {
         // skipped tracks on every tick cannot find another eligible entry.
         let current = self.queue.current()?;
         let next = self.queue.upcoming().first()?;
-        (!self.episodes.local(current)
-            && !self.episodes.local(next)
+        (current.video_type != VideoType::Episode
+            && next.video_type != VideoType::Episode
             && played_as(self.prefs, next) == id
             && same_album(current, next)
             && !passed_over(self.prefs, &self.refused, &self.filters, next)

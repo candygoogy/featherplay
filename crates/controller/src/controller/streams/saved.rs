@@ -301,7 +301,8 @@ impl Controller {
             && let Some(s) = self.streams.fresh(&id, SystemTime::now())
         {
             log!("resolve {}: kept from the last session", id.0);
-            self.audio.preload(super::super::source(s));
+            self.audio
+                .preload_track(super::super::source(s), track.video_type);
             return;
         }
         self.hint(std::slice::from_ref(track));

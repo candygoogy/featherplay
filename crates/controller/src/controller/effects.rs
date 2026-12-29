@@ -23,6 +23,16 @@ impl Controller {
             .map_or(VideoType::Other, |t| t.video_type)
     }
 
+    pub(super) fn audio_kind_of(&self, id: &TrackId) -> VideoType {
+        let (tracks, current) = self.player.queue().all();
+        let current = current.min(tracks.len());
+        tracks[current..]
+            .iter()
+            .chain(&tracks[..current])
+            .find(|t| self.player.play_id(t) == *id || t.id == *id)
+            .map_or(VideoType::Other, |t| t.video_type)
+    }
+
     pub(super) fn effect(&mut self, effect: Effect) -> Option<Input> {
         match effect {
             Effect::Resolve(id) => return self.resolve(id),
@@ -62,7 +72,7 @@ impl Controller {
                 if let Some(src) = self.source(&id) {
                     log!("preload {} ({})", id.0, self.time_left());
                     let _ = self.known_silences(&id, &src.url);
-                    self.audio.preload(src);
+                    self.audio.preload_track(src, self.audio_kind_of(&id));
                 }
             }
             Effect::JoinNext(id) => {

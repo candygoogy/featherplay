@@ -56,8 +56,6 @@ const KNOWN: usize = 4;
 
 struct Voice {
     shared: Arc<VoiceShared>,
-    /// Set on promotion, even for an already decoded preload.
-    episode: bool,
     /// The decoder has opened the stream and the mixer may start taking audio.
     ready: bool,
     /// Attach to the mixer only after this load seek finished, so no audio from before
@@ -107,7 +105,7 @@ pub(super) struct Engine {
     fading: Vec<Voice>,
     /// A preload asked for during a fade, started once the fade is over, so a fade never
     /// holds a third ring.
-    deferred_preload: Option<StreamSource>,
+    deferred_preload: Option<(StreamSource, bool)>,
     next_voice: u64,
     /// The load or crossfade being played. Seeks and gapless joins keep its number.
     load_seq: u64,
@@ -307,11 +305,11 @@ impl Engine {
                 seq,
                 episode,
             } => self.load(src, start, seq, episode),
-            Msg::Preload(src) => {
+            Msg::Preload { src, episode } => {
                 if !self.fading.is_empty() {
-                    self.deferred_preload = Some(src);
+                    self.deferred_preload = Some((src, episode));
                 } else {
-                    self.preload(src);
+                    self.preload(src, episode);
                 }
             }
             Msg::JoinNext(url) => self.join = url,
@@ -738,14 +736,14 @@ impl Engine {
                     self.fade_away(old, fade);
                 }
                 // A preload waiting for the fade to end may be this very track.
-                self.deferred_preload.take_if(|d| d.url == src.url);
+                self.deferred_preload.take_if(|(d, _)| d.url == src.url);
             }
         }
         let mut voice = self
             .preloaded
             .take_if(|p| p.shared.url == src.url)
             .unwrap_or_else(|| self.spawn_voice(src));
-        voice.episode = episode;
+        voice.shared.set_episode(episode);
         voice.loaded = Some(Instant::now());
         match start {
             Start::At(at) if !at.is_zero() => {
@@ -766,19 +764,20 @@ impl Engine {
         self.tell_silences();
     }
 
-    fn preload(&mut self, src: StreamSource) {
-        if self
-            .preloaded
-            .as_ref()
-            .is_some_and(|p| p.shared.url == src.url)
+    fn preload(&mut self, src: StreamSource, episode: bool) {
+        if let Some(p) = &self.preloaded
+            && p.shared.url == src.url
         {
+            p.shared.set_episode(episode);
             return;
         }
         if let Some(old) = self.preloaded.take() {
             old.shared.stop();
         }
         if !self.heads.limited(&src.url) {
-            self.preloaded = Some(self.spawn_voice(src));
+            let voice = self.spawn_voice(src);
+            voice.shared.set_episode(episode);
+            self.preloaded = Some(voice);
         }
     }
 
@@ -799,6 +798,7 @@ impl Engine {
             .as_ref()
             // A gapless join must wait for the same initial buffer as an ordinary start.
             .filter(|p| !cfg!(target_os = "linux") || p.ready)
+            .filter(|p| p.shared.is_episode() == v.shared.is_episode())
             .filter(|p| self.join.as_deref() == Some(p.shared.url.as_str()))
             .map(|p| p.shared.clone());
         v.shared.set_next(next);
@@ -899,8 +899,8 @@ impl Engine {
         for v in self.fading.drain(..) {
             v.shared.stop();
         }
-        if let Some(src) = self.deferred_preload.take() {
-            self.preload(src);
+        if let Some((src, episode)) = self.deferred_preload.take() {
+            self.preload(src, episode);
         }
     }
 
@@ -918,9 +918,9 @@ impl Engine {
             self.handle(Msg::Prefetch(url));
         }
         if self.fading.is_empty()
-            && let Some(src) = self.deferred_preload.take()
+            && let Some((src, episode)) = self.deferred_preload.take()
         {
-            self.preload(src);
+            self.preload(src, episode);
         }
         true
     }
@@ -946,7 +946,6 @@ impl Engine {
         );
         Voice {
             shared,
-            episode: false,
             ready: false,
             attach_after: None,
             loaded: None,
@@ -1065,8 +1064,7 @@ impl Engine {
         if !v.ready || v.attach_after.is_some() {
             return;
         }
-        if let Some(mut src) = v.shared.source(self.controls.clone(), self.tx.clone()) {
-            src.episode = v.episode;
+        if let Some(src) = v.shared.source(self.controls.clone(), self.tx.clone()) {
             sink.mixer().add(src);
         }
     }
@@ -1366,7 +1364,10 @@ mod carries_on_tests {
     #[tokio::test]
     async fn preparing_output_keeps_the_restored_preload_and_opens_only_once() {
         let mut engine = test_engine(Arc::new(Controls::new()));
-        engine.handle(Msg::Preload(crate::stream_tests::local("tone-10s.m4a")));
+        engine.handle(Msg::Preload {
+            src: crate::stream_tests::local("tone-10s.m4a"),
+            episode: false,
+        });
         let before = engine.preloaded.as_ref().unwrap().shared.id;
         assert!(engine.sink.is_none());
         engine.handle(Msg::PrepareOutput);
@@ -1397,7 +1398,7 @@ mod carries_on_tests {
         );
         let b = local("sweep-b.m4a");
         engine.join = Some(b.url.as_str().into());
-        engine.preload(b);
+        engine.preload(b, false);
         let until = Instant::now() + Duration::from_secs(4);
         let receive = || {
             rx.recv_timeout(until.saturating_duration_since(Instant::now()))

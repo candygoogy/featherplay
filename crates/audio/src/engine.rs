@@ -63,7 +63,10 @@ pub(crate) enum Msg {
         start: Start,
         seq: u64,
     },
-    Preload(StreamSource),
+    Preload {
+        src: StreamSource,
+        episode: bool,
+    },
     /// The preloaded track at this URL follows the current one with no gap; `None`: none.
     JoinNext(Option<Arc<str>>),
     FadeOut(Duration),
@@ -463,7 +466,16 @@ impl AudioEngine {
     /// Starts downloading and decoding `src` in the background, so that the next `load()` of
     /// the same URL starts at once. Replaces an earlier preload.
     pub fn preload(&self, src: StreamSource) {
-        self.send(Msg::Preload(src));
+        self.preload_track(src, VideoType::Song);
+    }
+
+    /// Like `preload`, with the queue entry's kind. Episodes always keep their pitch and
+    /// never join gaplessly to music.
+    pub fn preload_track(&self, src: StreamSource, kind: VideoType) {
+        self.send(Msg::Preload {
+            src,
+            episode: kind == VideoType::Episode,
+        });
     }
 
     /// The preloaded track at `url` follows the current one with no gap: it starts on the

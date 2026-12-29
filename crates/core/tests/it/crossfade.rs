@@ -709,3 +709,31 @@ fn mismatched_audio_joined_pauses_when_fallback_does_not_load() {
     assert_eq!(fx, [Effect::Pause]);
     assert_eq!(p.status(), &Status::Idle);
 }
+
+#[test]
+fn episodes_never_join_gaplessly_even_when_signed_out() {
+    use featherplay_core::model::VideoType;
+    for (first, second) in [
+        (VideoType::Episode, VideoType::Song),
+        (VideoType::Song, VideoType::Episode),
+        (VideoType::Episode, VideoType::Episode),
+    ] {
+        let mut a = track("a", Some("x"));
+        a.video_type = first;
+        let mut b = track("b", Some("x"));
+        b.video_type = second;
+        let mut p = Player::new(prefs(None, false));
+        run(
+            &mut p,
+            Input::PlayTracks {
+                tracks: vec![a, b],
+                start: 0,
+                radio: false,
+            },
+        );
+        run(&mut p, resolved("a", secs(200)));
+        run(&mut p, Input::AudioStarted);
+        let fx = run(&mut p, resolved("b", secs(200)));
+        assert_eq!(fx, [Effect::Preload(id("b"))], "{first:?} -> {second:?}");
+    }
+}

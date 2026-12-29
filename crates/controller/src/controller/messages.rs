@@ -260,7 +260,8 @@ impl Controller {
                             Some(_) if keep.first() == Some(&id) => {
                                 // The restored track, not loaded yet: buffer all of it, so
                                 // Play starts at once at the saved position too.
-                                self.audio.preload(source(&stream));
+                                self.audio
+                                    .preload_track(source(&stream), self.audio_kind_of(&id));
                             }
                             Some(_) => {
                                 // Not asked for yet: fetch its start, so a click plays from
