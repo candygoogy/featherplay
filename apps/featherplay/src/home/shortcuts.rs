@@ -315,7 +315,9 @@ fn update_library(home: &mut Home, items: &[HomeItem], list: LibraryList, comple
         home.playlist_answers(rows, complete);
     }
     let sc = &mut home.shortcuts;
-    sc.refreshed[slot] = complete;
+    // A pending or partial web supplement cannot undo a completed
+    // Music read. A new login starts with fresh shortcuts.
+    sc.refreshed[slot] |= complete;
     let mut entries: Vec<_> = items.iter().filter_map(Entry::card).collect();
     if list == LibraryList::Artists {
         canonical_entries(&sc.artists, &mut entries);
@@ -2848,6 +2850,33 @@ mod tests {
                 assert_eq!(rt.presented_focus_key(), Some(key.as_str()));
             }
         }
+    }
+
+    #[cfg(feature = "probe")]
+    #[test]
+    fn partial_web_lists_keep_the_finished_music_destinations_for_this_login() {
+        let mut s = crate::probe::start("home-returning", true).unwrap();
+        crate::home::reset(&mut s);
+        let id = PlaylistId("PLAfternoon123".into());
+        let HomeItem::Playlist(mut card) = Entry::new(Kind::Playlist, &id.0, "Afternoon").item()
+        else {
+            unreachable!()
+        };
+        card.owned = true;
+        s.home.playlist_cards(&[HomeItem::Playlist(card)], true);
+        s.home.web_received(false);
+        s.home.playlist_cards(&[], false);
+        let destinations = s.home.destinations().unwrap();
+        assert!(destinations.complete && s.home.own_playlists(5, false).1);
+        assert_eq!(destinations.rows[0].id, id);
+        playlist_changed(&mut s, &id, None);
+        let empty = s.home.destinations().unwrap();
+        assert!(empty.rows.is_empty() && empty.complete);
+        assert!(s.home.sidebar_playlist(&id.0).is_none());
+        crate::home::reset(&mut s);
+        s.home.playlist_cards(&[], false);
+        assert!(s.home.destinations().is_none());
+        assert!(!s.home.own_playlists(5, false).1);
     }
 
     #[cfg(feature = "probe")]
