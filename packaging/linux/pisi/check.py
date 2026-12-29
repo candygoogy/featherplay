@@ -46,7 +46,19 @@ with zipfile.ZipFile(work / "package.pisi") as package:
     check([(d.text, d.attrib) for d in meta.findall(deps)] ==
           [(d.text, d.attrib) for d in recipe.findall(deps)], "wrong runtime dependencies")
     files = ET.fromstring(package.read("files.xml"))
-    file_entries = {f.findtext("Path"): (f.findtext("Size"), f.findtext("Hash"), f.findtext("Mode")) for f in files}
+    check(files.tag == "Files", "wrong files.xml root")
+    file_entries = {}
+    for f in files:
+        check(f.tag == "File", f"unexpected files.xml element: {f.tag}")
+        rel = f.findtext("Path")
+        check(rel is not None and rel not in file_entries, f"duplicate or missing files.xml path: {rel}")
+        file_entries[rel] = (
+            f.findtext("Size"),
+            f.findtext("Hash"),
+            f.findtext("Mode"),
+            f.findtext("Uid"),
+            f.findtext("Gid"),
+        )
     check(sorted(file_entries) == sorted(expected), "wrong files.xml")
     install_tar_bytes = package.read("install.tar.xz")
     check(meta.findtext("InstallTarHash") == hashlib.sha1(install_tar_bytes).hexdigest(),
@@ -66,8 +78,10 @@ with zipfile.ZipFile(work / "package.pisi") as package:
             content = payload.extractfile(entry).read()
             digest = hashlib.sha256(content).hexdigest()
             check(digest == hashlib.sha256(data).hexdigest(), f"wrong SHA256: {name}")
-            check(file_entries[name] == (str(len(data)), hashlib.sha1(data).hexdigest(), f"0{want_mode:o}"),
-                  f"wrong files.xml entry: {name}")
+            check(
+                file_entries[name] == (str(len(data)), hashlib.sha1(data).hexdigest(), f"0{want_mode:o}", "0", "0"),
+                f"wrong files.xml entry: {name}",
+            )
             print(f"{digest}  {name}")
     check(not expected, f"missing files: {sorted(expected)}")
     check(meta.findtext("InstalledSize") == str(installed_size), "wrong InstalledSize")

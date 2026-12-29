@@ -211,25 +211,44 @@ else
     fi
 fi
 
-# The package for this distribution and architecture, if the rig has one (Arch: none).
+# The package for this distribution and architecture (Arch has none).
 deb_arch=amd64
 [ "$arch" = aarch64 ] && deb_arch=arm64
 pkg=
+pkg_pattern=
+files=()
+shopt -s nullglob
 case $os_id in
-ubuntu | debian) pkg=$(cd "$rig/release" && ls featherplay_*_"$deb_arch".deb 2>/dev/null | head -1) ;;
-fedora | opensuse-leap | opensuse-tumbleweed) pkg=$(cd "$rig/release" && ls featherplay-*."$arch".rpm 2>/dev/null | head -1) ;;
+ubuntu | debian)
+    pkg_pattern="featherplay_*_$deb_arch.deb"
+    files=("$rig"/release/featherplay_*_"$deb_arch".deb)
+    ;;
+fedora | opensuse-leap | opensuse-tumbleweed)
+    pkg_pattern="featherplay-*.$arch.rpm"
+    files=("$rig"/release/featherplay-*."$arch".rpm)
+    ;;
 pisilinux)
+    pkg_pattern="featherplay-*.$arch.pisi"
     files=("$rig"/release/featherplay-*."$arch".pisi)
+    ;;
+esac
+shopt -u nullglob
+if [ -n "$pkg_pattern" ]; then
     if [ "${#files[@]}" = 1 ] && [ -f "${files[0]}" ]; then
         pkg=${files[0]##*/}
     else
-        set_stage install
-        echo "FAIL install: missing featherplay-*.$arch.pisi in release dir" >"$rig/out/results.txt"
+        if [ "${#files[@]}" -gt 1 ]; then
+            msg="ambiguous $pkg_pattern in release dir (${#files[@]} matches)"
+        else
+            msg="missing $pkg_pattern in release dir"
+        fi
+        record_fail install
+        set_stage "$fail_stage"
+        echo "FAIL install: $msg" >"$rig/out/results.txt"
         prepend_header
         exit 1
     fi
-    ;;
-esac
+fi
 
 if [ -n "$pkg" ]; then
     if ! in_box bash /rig/scripts/package.sh install "/rig/release/$pkg"; then
