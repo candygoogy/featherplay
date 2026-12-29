@@ -67,7 +67,7 @@ pub(super) fn view(s: &State, column: &mut crate::stage::Column) -> El {
         let above = (!chosen).then(|| {
             el().w_full()
                 .pt(crate::ui::tokens::space::PAGE_GAP)
-                .child(place(s, Spot::Line, Ends::File))
+                .child(place(s, Spot::Line(width), Ends::File))
         });
         let (guide, ends) = guide::view(s, width, above);
         let page = if !chosen {
@@ -113,12 +113,12 @@ pub(super) fn view(s: &State, column: &mut crate::stage::Column) -> El {
 const REACH: f32 = 12.;
 
 enum Spot {
-    Line,
+    Line(f32),
     Stacked,
     Beside,
 }
 
-/// The place for the file, and what became of it. In a line it is one row high.
+/// The place for the file, and what became of it.
 fn place(s: &State, spot: Spot, ends: Ends) -> El {
     let look = &s.look;
     let start = &s.imports.start;
@@ -192,9 +192,13 @@ fn place(s: &State, spot: Spot, ends: Ends) -> El {
     let role = if wrong { "alert" } else { "status" };
     let key = format!("import-place-{name}-{calm}");
     let still = s.wheel.reduced.get();
-    let base = if matches!(spot, Spot::Line) {
-        // What is wrong needs the room that the button has.
-        let (beside, below) = if wrong { (None, act) } else { (act, None) };
+    let base = if let Spot::Line(width) = spot {
+        // Leave room for the instruction between the icon and a translated button.
+        let (beside, below) = if wrong || width < 352. {
+            (None, act)
+        } else {
+            (act, None)
+        };
         let words = col()
             .key(key)
             .role(role)

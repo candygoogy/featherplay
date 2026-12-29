@@ -16,6 +16,25 @@ use crate::playlists::copy::Book;
 type Shared = Arc<Mutex<Book>>;
 
 #[test]
+fn a_zoomed_import_shows_the_whole_drop_instruction_in_portuguese() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut s = crate::probe::start("still-home", true).unwrap();
+    featherplay_core::i18n::select("pt-BR");
+    open(&mut s);
+    let name = s.tr("Drop a file here");
+    let mut rt = crate::probe::reduced(s, (320., 400.));
+    rt.step_headless(0.1);
+    let title = rt
+        .elements()
+        .into_iter()
+        .find(|e| e.text.as_deref() == Some(&name))
+        .unwrap();
+    assert!(!title.text_cut, "{name} in {:?}", title.rect);
+    let [_, y, _, h] = rt.presented("import-choose").unwrap().0;
+    assert!(y + h <= rt.presented("player-bar").unwrap().0[1]);
+}
+
+#[test]
 fn a_resumed_import_appears_in_both_playlist_lists() {
     let _scope = HeadlessScopeGuard::enter();
     let folder = tempfile::tempdir().unwrap();

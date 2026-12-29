@@ -157,15 +157,20 @@ fn edged(s: &State, el: El) -> El {
 /// Between two answers.
 pub(crate) const APART: f32 = 8.;
 
+/// The width of each answer when they fit beside each other.
+pub(crate) fn answer_width<const N: usize>(room: f32, names: [&str; N]) -> Option<f32> {
+    let share = (room - APART * (N as f32 - 1.)) / N as f32;
+    let fits = |name: &str| slots::wide(name, Type::Button.style(), 14.) <= share;
+    names.into_iter().all(fits).then_some(share)
+}
+
 /// The answers of a question, the main one last. They share the line, so the
 /// question has the same two edges in all of its parts. Where a name is too
 /// long for that they stand over each other, the main one first.
 pub(crate) fn answers<const N: usize>(room: f32, all: [(&str, El); N]) -> El {
-    let share = (room - APART * (N as f32 - 1.)) / N as f32;
-    let fits = |name: &str| slots::wide(name, Type::Button.style(), 14.) <= share;
-    let beside = all.iter().all(|(name, _)| fits(name));
+    let share = answer_width(room, all.each_ref().map(|(name, _)| *name));
     let all = all.into_iter().map(|(_, answer)| answer);
-    let group = if beside {
+    let group = if let Some(share) = share {
         row().children(all.map(|answer| answer.w(share)))
     } else {
         col().children(all.rev().map(|answer| answer.w_full()))

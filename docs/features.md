@@ -97,7 +97,9 @@ text or a link, visit the channel, or open the exact comment on YouTube to repor
   longer add to dims and stays in place. If the rest don't load,
   choose **Try again** below them. The list stays where you scrolled to when the
   button appears.
+  In a narrow window, the song count or **Already in it** appears below each name.
   If prompted, use **Open in browser** to review consent or **Sign in** to renew your session.
+  At high zoom, either button still fits beside **Try again**.
 - **Add to playlist** ticks the playlists that already have the song, and choosing one of
   them adds nothing. With several songs it says which playlists have some of them, and those
   get only the others. YouTube reports about 200 playlists. You won't see ticks beyond
@@ -128,6 +130,7 @@ text or a link, visit the channel, or open the exact comment on YouTube to repor
   by title or artist. featherplay reads about the first 5,000 songs of a list and says before
   the copy if there are more. If the number read differs from the playlist's count,
   choose **Try again**. If the same counts come back, you can copy the songs available.
+  In a short window, scroll the form to review your choices. The buttons stay in view.
   When the copy is created, the success message offers **Open** and **Delete…**.
   Check the playlist name and choose **Keep it** or **Delete**.
   Deletion is permanent on every device.
@@ -169,6 +172,7 @@ text or a link, visit the channel, or open the exact comment on YouTube to repor
    also paste a supported playlist link into search to open the instructions. Some steps
    link to tools run by other people.
 2. Choose a CSV, TXT, JSON or M3U file (up to 10 MB), or drop it on the window.
+   In a narrow window, **Choose file…** sits below the supported formats.
    featherplay searches for the songs one at a time without using your account. You can
    keep listening. If the connection drops, the search resumes when you're back online.
    For streams, include the title in each M3U `#EXTINF` line or use a table with column

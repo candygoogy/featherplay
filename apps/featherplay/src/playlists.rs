@@ -538,6 +538,12 @@ pub(crate) fn preview(s: &mut State, what: &str, name: &str) -> Result<(), Strin
             }
             Err(_) => show(s, source, Mode::Add(some), ""),
         },
+        "consent" => destinations_read(
+            s,
+            s.playlists.revision,
+            std::time::Instant::now(),
+            Err(featherplay_ytm::ApiError::ConsentRequired),
+        ),
         // The answer for what is shown: every third has the songs, or some of them. The first
         // of those can have a long name.
         "marks" => {

@@ -191,10 +191,17 @@ fn tools(s: &State, width: f32, d: &Dialog, p: &Playlist) -> El {
     frame(s, width, &heading, 431., list)
 }
 
-fn retry(s: &State) -> El {
+fn retry(s: &State, width: f32) -> El {
     let busy = s.playlists.dialog.as_ref().is_some_and(|d| d.refreshing);
-    let label = s.tr(if busy { "Trying…" } else { "Try again" });
-    choice(s, "playlist-retry", &label)
+    let label = if busy {
+        tr!("Trying…")
+    } else if slots::wide(tr!("Try again"), Type::Text.style(), 10.) > width {
+        tr!("short" => "Try again")
+    } else {
+        tr!("Try again")
+    };
+    choice(s, "playlist-retry", label)
+        .w(width)
         .disabled(busy)
         .on_press(read_destinations)
 }
@@ -344,9 +351,6 @@ fn destinations(s: &State, (width, height): (f32, f32), d: &Dialog) -> El {
     let y = ((s.wheel.bar_top.get() - HEAD - d.opening_height) * 0.5)
         .round()
         .max(crate::chrome::BELOW);
-    let high = d
-        .opening_height
-        .min((height - y - HEAD - STRIP - 8.).max(0.));
     let retries = d.library.as_ref().is_some_and(|page| !page.complete);
     let words = |line: &'static str| {
         let line = muted(&s.theme, &s.tr(line));
@@ -355,7 +359,7 @@ fn destinations(s: &State, (width, height): (f32, f32), d: &Dialog) -> El {
     let mut list = crate::ui::low_scroll("playlist-destinations")
         .scroll_fade(rune::ScrollFade::strength(24.))
         .scroll_margin(20.)
-        .h(high)
+        .h(d.opening_height)
         .pb(LAST)
         .child(
             destination_button(s, NEW, &new, plus, None, None).on_entry(move |s, tx| {
@@ -388,6 +392,9 @@ fn destinations(s: &State, (width, height): (f32, f32), d: &Dialog) -> El {
         Some(page) => {
             let revision = s.playlists.revision;
             let count = page.rows.len();
+            // The longest membership message shares the row with the name.
+            // At high zoom it can leave as little as a single letter.
+            let below = frame_parts::wide(width) < 360.;
             list = list.child(
                 col()
                     .w_full()
@@ -404,7 +411,7 @@ fn destinations(s: &State, (width, height): (f32, f32), d: &Dialog) -> El {
                         },
                         move |s: &State, i| {
                             menu::virtual_row(
-                                destination_row(s, revision, i),
+                                destination_row(s, revision, i, below),
                                 "playlist-destinations",
                                 None,
                             )
@@ -416,6 +423,7 @@ fn destinations(s: &State, (width, height): (f32, f32), d: &Dialog) -> El {
                         s.home.playlist_version(),
                         s.playlists.marks.seen(),
                         count,
+                        below,
                     )),
             );
         }
@@ -429,16 +437,28 @@ fn destinations(s: &State, (width, height): (f32, f32), d: &Dialog) -> El {
     if retries {
         d.footer.set(true);
     }
+    // A translated heading and the song can each take two lines. Let
+    // the list shrink by their actual height, leaving the same room for
+    // recovery before and after the first failed reply.
+    let reserve = if d.footer.get() { 0. } else { STRIP };
     let list = col()
         .w_full()
+        .shrink()
+        .min_h(0.)
         .child(menu::guarded(list))
         .children(d.footer.get().then(|| {
+            let retry_width = (frame_parts::wide(width) - 24.) * 0.45;
+            // If even the short label would be cut, give both buttons more room.
+            let tight =
+                slots::wide(tr!("short" => "Try again"), Type::Text.style(), 10.) > retry_width;
+            let fit = |button: El| if tight { button.px(8.) } else { button };
             row()
                 .w_full()
                 .h(STRIP)
+                .shrink_by(0.)
                 .pb(LAST)
-                .children(retries.then(|| retry(s).w((frame_parts::wide(width) - 24.) * 0.45)))
-                .children(help(s, d))
+                .children(retries.then(|| fit(retry(s, retry_width))))
+                .children(help(s, d).map(fit))
         }));
     let track = menus::picked_track(s);
     let songs: &[_] = match &d.mode {
@@ -479,6 +499,7 @@ fn destinations(s: &State, (width, height): (f32, f32), d: &Dialog) -> El {
     let x = ((width - frame_parts::wide(width)) * 0.5).round();
     panel
         .absolute(x, y)
+        .max_h((height - y - reserve - 8.).max(0.))
         .px(12.)
         .pb(0.)
         .gap(GAP)
@@ -486,6 +507,7 @@ fn destinations(s: &State, (width, height): (f32, f32), d: &Dialog) -> El {
         .child(
             row()
                 .w_full()
+                .shrink_by(0.)
                 .px(12.)
                 .center_y()
                 .gap(8.)
@@ -544,7 +566,7 @@ fn destination_button(
     for more in count.iter().chain(&holds) {
         label = format!("{label}, {more}");
     }
-    parts::target(&s.look, Say::new(key, &label), true)
+    let button = parts::target(&s.look, Say::new(key, &label), true)
         .justify_start()
         .w_full()
         .h(ROW)
@@ -552,14 +574,17 @@ fn destination_button(
         .gap(14.)
         .radius(10.)
         .hover_fill(s.look.hover)
-        .child(picture)
-        .child(
-            parts::say(title, Type::RowTitle, s.look.ink)
-                .grow(1.)
-                .min_w(0.)
-                .help_when_truncated(title),
-        )
-        .children(has.map(|has| ending(s, count.unwrap_or_default(), has)))
+        .child(picture);
+    let title = parts::say(title, Type::RowTitle, s.look.ink)
+        .min_w(0.)
+        .help_when_truncated(title);
+    let below = has.as_ref().is_some_and(|h| h.below);
+    let end = has.map(|has| ending(s, count.unwrap_or_default(), has));
+    if below {
+        button.child(col().grow(1.).min_w(0.).child(title.w_full()).children(end))
+    } else {
+        button.child(title.grow(1.)).children(end)
+    }
 }
 
 /// What a playlist has of the songs that are added.
@@ -568,6 +593,7 @@ struct Has {
     /// It was pressed, and says that it has them.
     told: bool,
     several: bool,
+    below: bool,
 }
 
 const SOME: &str = /* tr */ "Some already in it";
@@ -586,13 +612,15 @@ fn ending(s: &State, count: String, has: Has) -> El {
     }
     let wide = |words: &str| slots::wide(words, Type::SecondLine.style(), 0.);
     let width = all.iter().map(|(words, ..)| wide(words)).fold(0., f32::max);
+    let high = if has.below { 18. } else { ROW };
     let one = |(words, ink, on): (String, _, _)| {
-        let words = parts::say(&words, Type::SecondLine, ink);
-        let words = row().size(width, ROW).center_y().justify_end().child(words);
+        let line = row().size(width, high).center_y();
+        let line = if has.below { line } else { line.justify_end() };
+        let words = line.child(parts::say(&words, Type::SecondLine, ink));
         // The last words are gone at once, so that no two lie on each other.
         motion::lit(words, on, s.wheel.reduced.get() || !on).absolute(0., 0.)
     };
-    el().size(width, ROW)
+    el().size(width, high)
         .shrink_by(0.)
         .a11y_hidden()
         .children(all.into_iter().map(one))
@@ -614,7 +642,7 @@ fn picker_row(s: &State, revision: u64, index: usize) -> Option<&PlaylistSummary
         .and_then(|page| page.rows.get(index))
 }
 
-fn destination_row(s: &State, revision: u64, index: usize) -> El {
+fn destination_row(s: &State, revision: u64, index: usize, below: bool) -> El {
     let Some(p) = picker_row(s, revision, index) else {
         return el();
     };
@@ -630,6 +658,7 @@ fn destination_row(s: &State, revision: u64, index: usize) -> El {
         holds,
         told: s.playlists.marks.tells(&p.id),
         several: s.playlists.marks.several(),
+        below,
     };
     let key = destination_key(p);
     let (title, enabled) = current_playlist(s, &id.0).unwrap_or((&p.title, false));

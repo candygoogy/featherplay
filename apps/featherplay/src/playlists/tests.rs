@@ -517,6 +517,36 @@ fn the_first_retry_strip_keeps_the_focused_playlist_visible() {
 
 #[cfg(feature = "probe")]
 #[test]
+fn the_playlist_picker_keeps_short_names_readable_after_zooming_in() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let mut s = crate::probe::start("still-playlist", true).unwrap();
+    assert!(featherplay_core::i18n::select("pt-BR"));
+    preview(&mut s, "add", "24").unwrap();
+    preview(&mut s, "marks", "long").unwrap();
+    let page = s
+        .playlists
+        .dialog
+        .as_ref()
+        .unwrap()
+        .library
+        .as_ref()
+        .unwrap();
+    let name = page.rows[0].title.clone();
+    let mut rt = crate::probe::reduced(s, (480., 600.));
+    for zoom in [100, 150, 100] {
+        rt.update(move |s, _| s.settings.zoom = zoom);
+        rt.step_headless(0.1);
+        let title = rt
+            .elements()
+            .into_iter()
+            .find(|e| e.path.contains("playlist-destinations") && e.text.as_deref() == Some(&name))
+            .unwrap();
+        assert!(!title.text_cut, "{name} at {zoom}% in {:?}", title.rect);
+    }
+}
+
+#[cfg(feature = "probe")]
+#[test]
 fn shrinking_the_picker_keeps_the_focused_playlist_in_view() {
     let _scope = rune::tooling::HeadlessScopeGuard::enter();
     let (mut rt, _) = adding(&["song"]);
@@ -668,6 +698,41 @@ fn the_picker_grows_below_new_playlist_and_scrolls_to_the_last_choices() {
                 "{focus} at {y} + {h} in {top} + {high}"
             );
         }
+    }
+}
+
+#[cfg(feature = "probe")]
+#[test]
+fn the_zoomed_picker_keeps_both_recovery_buttons_on_screen() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let mut s = crate::probe::start("still-playlist", true).unwrap();
+    assert!(featherplay_core::i18n::select("pt-BR"));
+    s.settings.zoom = 150;
+    preview(&mut s, "add", "24").unwrap();
+    let mut rt = crate::probe::reduced(s, (480., 600.));
+    crate::probe::press(&mut rt, Key::End);
+    rt.settle_all();
+    let last = rt.presented_focus_key().unwrap().to_owned();
+    assert!(last.starts_with("destination:"));
+    focused_in_picker(&rt, &last);
+    let before = rt.presented("playlist-destinations").unwrap().0;
+    fail_picker(&mut rt, featherplay_ytm::ApiError::ConsentRequired);
+    rt.step_headless(0.1);
+    assert_eq!(rt.presented("playlist-destinations").unwrap().0, before);
+    focused_in_picker(&rt, &last);
+    for key in ["playlist-retry", "review-consent"] {
+        let [x, y, w, h] = rt.presented(key).unwrap().0;
+        assert_eq!(h, menus::CHOICE, "{key}");
+        assert!(
+            x >= 0. && x + w <= 320. && y + h <= 400.,
+            "{key} at {x},{y} is {w} by {h}"
+        );
+        let label = rt
+            .elements()
+            .into_iter()
+            .find(|e| e.path.contains(key) && e.text.is_some())
+            .unwrap();
+        assert!(!label.text_cut, "{key} in {:?}", label.rect);
     }
 }
 

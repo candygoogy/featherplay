@@ -285,14 +285,32 @@ pub(crate) fn view(s: &State, window: (f32, f32), bar_top: f32) -> Option<El> {
     let w = dialog::wide(window.0);
     let inside = w - 2. * PAD;
     let names = WHO.map(|(_, name)| s.tr(name));
+    let mode = s.playlists.dialog.as_ref().map(|d| &d.mode);
+    let action = match mode {
+        Some(Mode::SaveQueue) => s.tr("Save"),
+        Some(Mode::Copy(copy)) if copy.ready() == Ready::Again => s.tr("Try again"),
+        Some(Mode::Copy(_)) => s.tr("Copy"),
+        None => sheet.said.borrow().action.clone(),
+        _ if sheet.rename => s.tr("Rename"),
+        _ => s.tr("Create"),
+    };
+    let cancel = s.tr("Cancel");
+    // A translated answer can put Cancel on a second row. Both rows stay
+    // outside the scrolling questions, including while the form closes.
+    let extra = if dialog::answer_width(inside, [&cancel, &action]).is_none() {
+        dialog::ANSWER + dialog::APART
+    } else {
+        0.
+    };
+    let footer = FOOT + extra;
     let copies = if sheet.copy { NEXT + NOTE } else { sheet.asks };
-    let whole = if sheet.rename { 254. } else { 358. } + copies;
+    let whole = if sheet.rename { 254. } else { 358. } + copies + extra;
     // Less air between its parts where the window is too low for all of it.
     let room_for = window.1 - chrome::BELOW - 8.;
     let less = (whole - room_for).clamp(0., AIR);
-    // The questions of a copy scroll once that is not enough.
+    // The questions scroll once that is not enough.
     let long = whole - less;
-    let scrolls = copies > 0. && long > room_for + 0.5;
+    let scrolls = long > room_for + 0.5;
     let h = if scrolls { room_for.max(200.) } else { long };
     let x = ((window.0 - w) * 0.5).round();
     // In the middle of what the bar leaves.
@@ -343,7 +361,6 @@ pub(crate) fn view(s: &State, window: (f32, f32), bar_top: f32) -> Option<El> {
         part.live_offset(&live)
     };
 
-    let mode = s.playlists.dialog.as_ref().map(|d| &d.mode);
     let import_wait = super::dialog::import_wait(s);
     let name = if sheet.rename {
         s.tr("Rename playlist")
@@ -387,13 +404,6 @@ pub(crate) fn view(s: &State, window: (f32, f32), bar_top: f32) -> Option<El> {
             let art = art.map(|url| url.into_owned());
             (art.or_else(|| sheet.art.clone()), detail)
         }
-    };
-    let action = match mode {
-        Some(Mode::SaveQueue) => s.tr("Save"),
-        Some(Mode::Copy(copy)) if copy.ready() == Ready::Again => s.tr("Try again"),
-        Some(Mode::Copy(_)) => s.tr("Copy"),
-        _ if sheet.rename => s.tr("Rename"),
-        _ => s.tr("Create"),
     };
     if mode.is_some() {
         let said = Said {
@@ -529,10 +539,11 @@ pub(crate) fn view(s: &State, window: (f32, f32), bar_top: f32) -> Option<El> {
     let reduced = s.wheel.reduced.get();
     // A question shows once there is room for it above the buttons.
     let shows = |part: El, foot: f32| {
-        let foot = (foot + PAD + dialog::ANSWER).min(h - 24.);
+        let foot = (foot + footer).min(h - 24.);
+        let full = w.min(320.);
         let fade = sheet.followers.live(&now, move |at| {
             let [_, _, width, height] = shape(at[0]);
-            (room(height, foot, foot + 24.) * room(width, 260., 320.)).max(LEAST)
+            (room(height, foot, foot + 24.) * room(width, full - 60., full)).max(LEAST)
         });
         part.live_opacity(&fade)
     };
@@ -576,7 +587,7 @@ pub(crate) fn view(s: &State, window: (f32, f32), bar_top: f32) -> Option<El> {
         shows(who.absolute(PAD, top).w(inside), top + 84.)
     });
     let note = note.filter(|_| sheet.copy).map(|(glyph, line)| {
-        let top = long - FOOT - NOTE - 10. + less * 0.3;
+        let top = long - footer - NOTE - 10. + less * 0.3;
         let line = say(&line, Type::SecondLine, look.ink)
             .role("status")
             .min_w(0.)
@@ -600,12 +611,11 @@ pub(crate) fn view(s: &State, window: (f32, f32), bar_top: f32) -> Option<El> {
     });
 
     let import = making.filter(|_| sheet.asks > ASKS).map(|(of, _)| {
-        let top = long - FOOT - sheet.asks + ASKS - 16. + less * 0.3;
+        let top = long - footer - sheet.asks + ASKS - 16. + less * 0.3;
         let asks = of.view(s, inside).absolute(PAD, top);
         shows(asks, top + of.high() - 24.)
     });
 
-    let cancel = s.tr("Cancel");
     let empty = draft.text.trim().is_empty();
     let mut submit_label = Say::new("playlist-submit", &action);
     let waits =
@@ -639,7 +649,7 @@ pub(crate) fn view(s: &State, window: (f32, f32), bar_top: f32) -> Option<El> {
     } else {
         dialog::answers(inside, [(&cancel, back), (&action, main)]).pt(0.)
     };
-    let buttons = hung(buttons.absolute(PAD, h - FOOT).w(inside), |w, h| [w, h]);
+    let buttons = hung(buttons.absolute(PAD, h - footer).w(inside), |w, h| [w, h]);
     let buttons = shown(buttons, |_, h| room(h, 224., 250.));
     let leads = leads.then(|| {
         let button = dialog::leave(s, "playlist-import", &elsewhere)
@@ -650,7 +660,7 @@ pub(crate) fn view(s: &State, window: (f32, f32), bar_top: f32) -> Option<El> {
                     crate::imports::open(s);
                 }
             });
-        let button = row().absolute(PAD, h - FOOT).child(button);
+        let button = row().absolute(PAD, h - footer).child(button);
         shown(hung(button, |_, h| [0., h]), |_, h| room(h, 224., 250.))
     });
 
@@ -672,10 +682,13 @@ pub(crate) fn view(s: &State, window: (f32, f32), bar_top: f32) -> Option<El> {
     let asks = [Some(title), Some(field), in_order, who, note, import];
     let asks = asks.into_iter().flatten();
     let asks: Vec<_> = if scrolls {
-        let inside = el().size(w, long - FOOT).shrink_by(0.).children(asks);
+        let inside = el().size(w, long - footer).shrink_by(0.).children(asks);
         let list = crate::ui::scroll("playlist-questions");
         let list = list.scroll_fade(rune::ScrollFade::strength(24.));
-        let list = list.absolute(0., 0.).size(w, h - FOOT - 12.).child(inside);
+        let list = list
+            .absolute(0., 0.)
+            .size(w, h - footer - 12.)
+            .child(inside);
         vec![crate::ui::parts::menu::guarded(list)]
     } else {
         asks.collect()
@@ -959,6 +972,39 @@ fn out_of_the_picker_it_goes_back_to_what_opened_that() {
     rt.pointer_up(x, y);
     play(&mut rt, 1);
     assert!(picked(&rt).is_some(), "there is no song below it");
+}
+
+#[cfg(all(test, feature = "probe"))]
+#[test]
+fn retrying_a_copy_keeps_both_answers_inside_the_sheet_at_full_zoom() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let mut s = crate::probe::start("still-playlist", true).unwrap();
+    assert!(featherplay_core::i18n::select("pt-BR"));
+    super::preview(&mut s, "copy", "failed").unwrap();
+    let mut rt = crate::probe::reduced(s, (320., 400.));
+    rt.step_headless(0.1);
+    let [_, y, _, h] = rt.presented("playlist-sheet").unwrap().0;
+    for key in ["playlist-submit", "playlist-cancel"] {
+        let [_, top, _, high] = rt.presented(key).unwrap().0;
+        assert!(
+            top >= y && top + high <= y + h,
+            "{key} at {top} in {y} + {h}"
+        );
+    }
+    rt.click("playlist-cancel");
+    assert!(rt.state.playlists.dialog.is_none());
+}
+
+#[cfg(all(test, feature = "probe"))]
+#[test]
+fn a_narrow_form_finishes_fading_in_the_privacy_choices() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let mut s = crate::probe::start("still-library", true).unwrap();
+    super::preview(&mut s, "make", "").unwrap();
+    let mut rt = crate::probe::reduced(s, (320., 400.));
+    rt.step_headless(0.1);
+    let ink = rt.presented("playlist-privacy-0").unwrap().1;
+    assert!(ink > 0.99, "{ink}");
 }
 
 /// The page never shows alone while a question takes its place or gives it back.
