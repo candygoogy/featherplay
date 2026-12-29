@@ -2130,7 +2130,7 @@ msgstr "Nenhum podcast ainda"
 
 #: src/browse/view/library.rs:1197
 msgid "Shows you save on YouTube or YouTube Music appear here."
-msgstr "Os programas que você salva no YouTube ou no YouTube Music aparecem aqui."
+msgstr "Os podcasts que você salvar no YouTube ou no YouTube Music aparecem aqui."
 
 msgid "This podcast isn't available."
 msgstr "Este podcast não está disponível."
@@ -7053,7 +7053,7 @@ msgstr "tradução de letras pelo Google Tradutor"
 
 #: src/preferences/file.rs:242
 msgid "finding speakers on the network"
-msgstr "procura de alto-falantes na rede"
+msgstr "busca de alto-falantes na rede"
 
 #: src/preferences/file.rs:244
 msgid "Listen together controls for everyone"
@@ -7061,7 +7061,7 @@ msgstr "controles para todos no Ouvir juntos"
 
 #: src/preferences/file.rs:263
 msgid "Discord will show different text with your live lyrics."
-msgstr "O Discord vai mostrar um texto diferente junto à letra ao vivo."
+msgstr "O Discord mostrará um texto diferente com a letra ao vivo."
 
 #: src/preferences/file.rs:284
 msgid "This settings file has shortcuts that can't be used or conflict."
@@ -7101,7 +7101,7 @@ msgstr "Toca a música no lugar do vídeo quando possível. O SponsorBlock pode 
 
 #: src/preferences/table.rs:152
 msgid "With Repeat off, Autoplay finds songs like the last one. Turn Autoplay off to restart the list. Repeat the list loops your selection, even a radio or one song. Repeat this song loops the current song. Neither repeat mode adds music."
-msgstr "Com Repetir desativado, a reprodução automática busca músicas como a última. Desative a reprodução automática para voltar ao início da lista. Repetir a lista repete a seleção, mesmo que seja uma rádio ou uma música. Repetir esta música mantém a faixa atual. Nenhum modo acrescenta músicas."
+msgstr "Com Repetir desativado, o Autoplay busca músicas parecidas com a última. Desative o Autoplay para voltar ao início da lista. Repetir a lista repete a seleção, mesmo que seja uma rádio ou uma música. Repetir esta música repete a música atual. Nenhum modo de repetição acrescenta músicas."
 
 #: src/preferences/table.rs:154
 msgid "Skips music video intros and outros only where listeners marked their start and end."
@@ -7109,7 +7109,7 @@ msgstr "Pula aberturas e finais de videoclipes apenas onde os ouvintes marcaram 
 
 #: src/preferences/table.rs:159
 msgid "Excludes uploads and podcasts from radio and autoplay. You can still pick them in playlists."
-msgstr "Exclui uploads e podcasts do rádio e da reprodução automática. Você ainda pode escolhê-los nas playlists."
+msgstr "Exclui envios e podcasts da rádio e do Autoplay. Você ainda pode escolhê-los nas playlists."
 
 #: src/preferences/table.rs:162
 msgid "Skips them in playlists, albums and radio."
@@ -7125,11 +7125,11 @@ msgstr "As músicas ficam esmaecidas e são puladas. Bloqueie artistas na págin
 
 #: src/preferences/table.rs:173
 msgid "Start and end keeps pauses within a song. Everywhere shortens those lasting two seconds or more."
-msgstr "Início e fim mantém as pausas no meio da música. Em toda parte encurta as de dois segundos ou mais."
+msgstr "Início e fim mantém as pausas no meio da música. Em toda a música encurta as de dois segundos ou mais."
 
 #: src/preferences/table.rs:175
 msgid "Blends one song into the next, except on the same album. For manual changes, use Fade on skip."
-msgstr "Mistura o fim de uma música com o início da próxima, exceto no mesmo álbum. Para trocas manuais, use a transição ao pular."
+msgstr "Mistura o fim de uma música com o início da próxima, exceto no mesmo álbum. Para trocas manuais, use Fade ao pular."
 
 #: src/preferences/table.rs:178
 msgid "Fades for up to two seconds when you choose Next, Previous or another song."
@@ -7169,7 +7169,7 @@ msgstr "Toca os dois canais de cada lado para você ouvir todos os instrumentos 
 
 #: src/preferences/table.rs:241
 msgid "For speakers and TVs, turn on Find speakers on the network and open Play on."
-msgstr "Para caixas de som e TVs, ative Buscar alto-falantes na rede e abra Reproduzir em."
+msgstr "Para alto-falantes e TVs, ative Encontrar alto-falantes na rede e abra Reproduzir em."
 
 #: src/preferences/table.rs:244
 msgid "Switches to the system default. When off or if no output is available, playback pauses."
@@ -7189,7 +7189,7 @@ msgstr "Para letras na tela, na área de trabalho ou no Discord, o LRCLIB recebe
 
 #: src/preferences/table.rs:274
 msgid "Lights up each word as it's sung. Uses Unison (Better Lyrics) and word timings from LRCLIB when available."
-msgstr "Destaca cada palavra cantada. Usa o Unison (Better Lyrics) e os tempos das palavras do LRCLIB quando disponíveis."
+msgstr "Destaca cada palavra ao ser cantada. Usa o Unison (Better Lyrics) e os tempos das palavras do LRCLIB quando disponíveis."
 
 #: src/preferences/table.rs:275
 msgid "Unison gets the video ID when lyrics are shown or shared on Discord. If it can't match a music video, it also gets the title, artist, album and length. Turn this off to stop requests to Unison."
@@ -7201,7 +7201,7 @@ msgstr "Mostra a tradução abaixo de cada verso. O Google Tradutor recebe os pr
 
 #: src/preferences/table.rs:295
 msgid "Sung words glow. Other lines blur until you point at them or scroll."
-msgstr "As palavras cantadas brilham. As outras linhas ficam desfocadas até você apontar para elas ou rolar."
+msgstr "As palavras cantadas brilham. Os outros versos ficam desfocados até você apontar para eles ou rolar."
 
 #: src/preferences/table.rs:301
 msgid "Shows the current line above other apps. Drag it to move it."
@@ -7233,7 +7233,7 @@ msgstr "Nada é enviado. Veja contagens em Estatísticas, nas páginas de artist
 
 #: src/preferences/table.rs:348
 msgid "Your songs, artists and hours. Use Past listens to add earlier plays from ListenBrainz."
-msgstr "Suas músicas, artistas e horas. Use Reproduções anteriores para incluir o histórico do ListenBrainz."
+msgstr "Suas músicas, artistas e horas. Use Escutas anteriores para incluir o histórico do ListenBrainz."
 
 #: src/preferences/table.rs:356
 msgid "Removes plays stored here. Sent scrobbles stay. To hide counts without deleting them, turn off Listening stats."
@@ -7261,7 +7261,7 @@ msgstr "As cores aparecem suavemente através da barra de reprodução, dos menu
 
 #: src/preferences/table.rs:529
 msgid "Starts with only the tray icon. Click it to show or hide the mini player, or open the main window if the mini player is off."
-msgstr "Inicia só com o ícone na bandeja. Clique para mostrar ou ocultar o minirreprodutor ou abrir a janela principal se ele estiver desativado."
+msgstr "Inicia só com o ícone na bandeja. Clique para mostrar ou ocultar o mini player ou abrir a janela principal se ele estiver desativado."
 
 #: src/preferences/table.rs:533
 msgid "Turning this off removes the AppImage entry and icons and stops featherplay opening its links by default."
@@ -7365,7 +7365,7 @@ msgstr "Confira os atalhos em Teclado antes de salvar."
 
 #: src/preferences/file.rs:201 src/preferences/tests/file.rs:154
 msgid "live lyrics on Discord"
-msgstr "letras ao vivo no Discord"
+msgstr "letra ao vivo no Discord"
 
 #: src/preferences/file.rs:211
 msgid "Last.fm scrobbling"
