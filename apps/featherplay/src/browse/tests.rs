@@ -4379,6 +4379,20 @@ fn podcast_row_toggles_the_played_mark_without_starting_playback() {
 
 #[cfg(feature = "probe")]
 #[test]
+fn show_row_tab_order_follows_notes_played_and_more() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let s = crate::probe::start("still-podcast", true).unwrap();
+    let mut rt = still(s, (480., 600.));
+    rt.update(|_, tx| tx.focus("browse-details-0-0", true));
+    rt.frame(0.);
+    for key in ["browse-played-0-0", "browse-menu-0-0"] {
+        type_key(&mut rt, rune::Key::Tab, rune::Mods::NONE);
+        assert_eq!(rt.presented_focus_key(), Some(key));
+    }
+}
+
+#[cfg(feature = "probe")]
+#[test]
 fn show_controls_say_which_episode_they_open() {
     let _scope = rune::tooling::HeadlessScopeGuard::enter();
     let s = crate::probe::start("still-podcast", true).unwrap();

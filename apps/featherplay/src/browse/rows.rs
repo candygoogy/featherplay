@@ -1091,10 +1091,6 @@ impl Song {
         if track.video_type == VideoType::Episode {
             let key = self.key("details");
             let info = if show_row {
-                tools = tools.child(
-                    self.played_button(s, &name, played)
-                        .absolute(notes_width, 12.),
-                );
                 face(
                     t,
                     target(t, &key, &format!("{notes} · {name}")),
@@ -1126,6 +1122,12 @@ impl Song {
                 },
             );
             tools = tools.child(info);
+            if show_row {
+                tools = tools.child(
+                    self.played_button(s, &name, played)
+                        .absolute(notes_width, 12.),
+                );
+            }
         }
         if rate {
             let liked = crate::menus::rating(s, track) == LikeStatus::Like;
