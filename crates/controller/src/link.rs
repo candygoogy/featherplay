@@ -95,14 +95,17 @@ fn video(id: &str) -> Option<Link> {
     (id.len() == 11 && id_chars(id)).then(|| Link::Track(TrackId(id.into())))
 }
 
-/// A playlist id: Liked songs (`LM`), or a known prefix and enough characters after it
-/// (`PL` lists, `OLAK5uy_` album lists, `RD` mixes and curated lists, `UU` uploads,
-/// `FL` favourites).
+/// A playlist id: Liked songs (`LM`), New Episodes (`RDPN`), Episodes for later (`SE`),
+/// or a known prefix and enough characters after it (`PL` lists, `OLAK5uy_` album lists,
+/// `RD` mixes and curated lists, `UU` uploads, `FL` favourites).
 fn playlist(id: &str) -> Option<Link> {
+    (matches!(id, "LM" | "RDPN" | "SE") || shaped_playlist(id))
+        .then(|| Link::Playlist(PlaylistId(id.into())))
+}
+
+fn shaped_playlist(id: &str) -> bool {
     const PREFIXES: [&str; 5] = ["PL", "OLAK5uy_", "RD", "UU", "FL"];
-    let shaped =
-        (13..=64).contains(&id.len()) && id_chars(id) && PREFIXES.iter().any(|p| id.starts_with(p));
-    (id == "LM" || shaped).then(|| Link::Playlist(PlaylistId(id.into())))
+    (13..=64).contains(&id.len()) && id_chars(id) && PREFIXES.iter().any(|p| id.starts_with(p))
 }
 
 /// An artist's channel id: `UC` and 22 characters.
@@ -119,10 +122,8 @@ fn album(id: &str) -> Option<Link> {
 
 /// A podcast show's browse id: `MPSP` and its playlist's id. It opens as a playlist.
 fn show(id: &str) -> Option<Link> {
-    match playlist(id.strip_prefix("MPSP")?)? {
-        Link::Playlist(_) => Some(Link::Playlist(PlaylistId(id.into()))),
-        _ => None,
-    }
+    let rest = id.strip_prefix("MPSP")?;
+    shaped_playlist(rest).then(|| Link::Playlist(PlaylistId(id.into())))
 }
 
 /// The song's link as the Search page shows it: just the id.
@@ -232,6 +233,12 @@ mod tests {
                 "PLx0sYbCqOb8TBPRdmBHs5Iftvv9TPboYG",
             ),
             ("https://music.youtube.com/playlist?list=LM", "LM"),
+            ("https://music.youtube.com/playlist?list=RDPN", "RDPN"),
+            ("https://www.youtube.com/playlist?list=RDPN&si=abc", "RDPN"),
+            ("youtube.com/watch?list=RDPN", "RDPN"),
+            ("https://music.youtube.com/playlist?list=SE", "SE"),
+            ("https://m.youtube.com/playlist?list=SE", "SE"),
+            ("https://music.youtube.com/watch?list=SE", "SE"),
         ];
         for (link, id) in cases {
             assert_eq!(parse(link), playlist(id), "{link}");
@@ -283,6 +290,9 @@ mod tests {
             "https://music.youtube.com/channel/XXX5Rv4Lv4h3E2Vh7RmQ9GfQ",
             "https://music.youtube.com/browse/FEmusic_home",
             "https://music.youtube.com/browse/MPRE",
+            "https://music.youtube.com/browse/MPSPLM",
+            "https://music.youtube.com/browse/MPSPRDPN",
+            "https://music.youtube.com/browse/MPSPSE",
             // Pages that aren't one item.
             "https://www.youtube.com/",
             "https://music.youtube.com/explore",
@@ -340,6 +350,14 @@ mod tests {
                 "https://music.youtube.com/playlist?list=PLx0sYbCqOb8TBPRdmBHs5Iftvv9TPboYG",
             ),
             (
+                Link::Playlist(PlaylistId("VLRDPN".into())),
+                "https://music.youtube.com/playlist?list=RDPN",
+            ),
+            (
+                Link::Playlist(PlaylistId("VLSE".into())),
+                "https://music.youtube.com/playlist?list=SE",
+            ),
+            (
                 Link::Album(AlbumId("MPREb_dMHztPsrDgN".into())),
                 "https://music.youtube.com/browse/MPREb_dMHztPsrDgN",
             ),
@@ -364,6 +382,9 @@ mod tests {
             to in proptest::prop_oneof![
                 id(11).prop_map(|v| Link::Track(TrackId(v))),
                 id(11).prop_map(|v| Link::Episode(TrackId(v))),
+                proptest::strategy::Just(Link::Playlist(PlaylistId("LM".into()))),
+                proptest::strategy::Just(Link::Playlist(PlaylistId("RDPN".into()))),
+                proptest::strategy::Just(Link::Playlist(PlaylistId("SE".into()))),
                 id(32).prop_map(|v| Link::Playlist(PlaylistId(format!("PL{v}")))),
                 id(33).prop_map(|v| Link::Playlist(PlaylistId(format!("OLAK5uy_{v}")))),
                 id(11).prop_map(|v| Link::Album(AlbumId(format!("MPREb_{v}")))),

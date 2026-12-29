@@ -1121,6 +1121,15 @@ mod tests {
             block_on(signed_out.add_to_playlist(&id, &[])),
             Err(ApiError::SignInRequired)
         ));
+        for automatic in ["LM", "RDPN", "SE"] {
+            assert!(
+                matches!(
+                    block_on(signed_out.playlist_first(&PlaylistId(automatic.into()))),
+                    Err(ApiError::SignInRequired)
+                ),
+                "{automatic}"
+            );
+        }
     }
 
     #[test]

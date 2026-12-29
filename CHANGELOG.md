@@ -32,6 +32,7 @@ Notable changes to featherplay, newest first. The format follows
 - With **Repeat the list** on, a podcast no longer keeps asking for more pages on every round.
 - Partly romanized lyrics no longer replace lyrics in their original script, and LRCLIB prefers the original script with **Word by word** off.
 - Discord no longer shows the featherplay logo when it can't load a song's cover: the video's picture takes its place.
+- Liked podcast episodes keep their episode controls, notes and resume position in **Liked songs > Videos**, and pasted links to **New Episodes** and **Episodes for later** open those lists.
 
 ## [0.13.0] - 2026-12-29
 
