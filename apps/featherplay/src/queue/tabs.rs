@@ -11,13 +11,13 @@ pub(super) fn view(s: &State, span: f32) -> El {
     let lyrics = s.settings.lyrics && !crate::lyrics::showing(s);
     let items = [
         (Tab::UpNext, "queue-tab-up-next", "Up next"),
-        (Tab::Related, "queue-tab-related", /* tr */ "Related"),
         (Tab::Lyrics, "queue-tab-lyrics", "Lyrics"),
         (
             Tab::Comments,
             "queue-tab-comments",
             /* tr */ "Comments",
         ),
+        (Tab::Related, "queue-tab-related", /* tr */ "Related"),
     ]
     .into_iter()
     .filter(|(choice, _, _)| lyrics || *choice != Tab::Lyrics)
@@ -148,6 +148,8 @@ fn the_line_name_and_pane_change_on_the_first_frame() {
         rt.frame(0.);
         for (i, (key, pane)) in [
             ("queue-tab-up-next", "up-next-pane"),
+            ("queue-tab-lyrics", "lyrics-pane"),
+            ("queue-tab-comments", "comments-pane"),
             ("queue-tab-related", "related-pane"),
             ("queue-tab-up-next", "up-next-pane"),
         ]
@@ -155,15 +157,20 @@ fn the_line_name_and_pane_change_on_the_first_frame() {
         .enumerate()
         {
             let [x, y, w, h] = rt.presented(key).unwrap().0;
-            if i == 1 {
-                rt.update(|_, tx| tx.focus("queue-tab-up-next", true));
+            if i == 0 {
+                rt.update(|_, tx| tx.focus(key, true));
+            } else if i < 4 {
                 rt.key(Key::Right.into());
-            } else if i == 2 {
+                rt.key_up(Key::Right.into());
+            } else {
                 rt.pointer_down(x + 5., y + h * 0.5);
                 rt.pointer_up(x + 5., y + h * 0.5);
             }
             rt.frame(1. / 60.);
             assert!(rt.presented(pane).is_some(), "{pane}");
+            if (1..4).contains(&i) {
+                assert_eq!(rt.presented_focus_key(), Some(key));
+            }
             let elements = rt.elements();
             let mut lines = elements
                 .iter()
@@ -180,6 +187,38 @@ fn the_line_name_and_pane_change_on_the_first_frame() {
             assert!((left + width * 0.5 - x - w * 0.5).abs() <= 1.);
             assert!(left >= x && left + width <= x + w);
             assert!((width - name.rect[2] - 16.).abs() <= 2.);
+        }
+    }
+}
+
+#[cfg(all(test, feature = "probe"))]
+#[test]
+fn reopening_the_panel_after_the_mini_player_preserves_each_named_tab() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    for size in [(480., 600.), (1280., 800.)] {
+        let s = crate::probe::start("still-queue", true).unwrap();
+        let mut rt = crate::probe::reduced(s, size);
+        for (choice, key, pane) in [
+            (Tab::Lyrics, "queue-tab-lyrics", "lyrics-pane"),
+            (Tab::Comments, "queue-tab-comments", "comments-pane"),
+            (Tab::Related, "queue-tab-related", "related-pane"),
+            (Tab::UpNext, "queue-tab-up-next", "up-next-pane"),
+        ] {
+            rt.click(key);
+            rt.step_headless(0.1);
+            assert!(tab(&rt.state) == choice);
+            rt.update(|s, _| s.toggle_queue());
+            rt.step_headless(0.1);
+            assert!(!rt.state.queue_visible());
+            rt.update(|s, _| crate::mini::toggle(s));
+            rt.frame(0.);
+            assert!(crate::mini::is_open(&rt.state));
+            rt.update(|s, _| {
+                crate::mini::toggle(s);
+                s.toggle_queue();
+            });
+            rt.step_headless(0.1);
+            assert!(rt.presented(pane).is_some(), "{size:?} {pane}");
         }
     }
 }

@@ -26,13 +26,17 @@ pub(super) struct Shown {
     pub song: Option<(Track, Arc<Source>)>,
     pub card: Option<Arc<Card>>,
     pub comment: Option<(u64, String)>,
+    pub question: Option<Box<super::Question>>,
     pub anchor: Option<Anchor>,
     pub upcoming: Option<Upcoming>,
 }
 
 impl Shown {
     pub(super) fn present(&self) -> bool {
-        self.song.is_some() || self.card.is_some() || self.comment.is_some()
+        self.song.is_some()
+            || self.card.is_some()
+            || self.comment.is_some()
+            || self.question.is_some()
     }
 }
 
@@ -109,13 +113,13 @@ fn step(s: &mut State, event: &KeyEvent, tx: &mut Tx, keys: &[String]) -> bool {
 }
 
 /// What a menu holds, and where that is in the window.
-pub(super) struct Panel {
-    inside: El,
-    label: String,
+pub(crate) struct Panel {
+    pub inside: El,
+    pub label: String,
     /// What gets the focus once it is closed.
-    back: Option<String>,
-    rect: [f32; 4],
-    from: Option<[f32; 4]>,
+    pub back: Option<String>,
+    pub rect: [f32; 4],
+    pub from: Option<[f32; 4]>,
 }
 
 pub(super) fn panel(
@@ -241,6 +245,8 @@ pub(crate) fn view(s: &State, window: (f32, f32)) -> Option<El> {
         let (shown, width) = (s.menus.shown(), window.0 - 40.);
         if let Some((track, source)) = &shown.song {
             super::current(s, source).then(|| super::song(s, width, track))
+        } else if let Some(question) = &shown.question {
+            question.panel(s, &s.menus.pop)
         } else if let Some((generation, id)) = &shown.comment {
             let (author, text, items) = crate::queue::comments::options(s, *generation, id)?;
             let heading = heading(s, Icon::Person.element(24., s.theme.dim), &author, &text);
@@ -277,7 +283,13 @@ pub(crate) fn view(s: &State, window: (f32, f32)) -> Option<El> {
     // What is beside it lies under its shadow. Both are one dialog, which has no size of its
     // own, so that everything but the two is outside of it.
     let mut both = el()
-        .key(if open { "actions-both" } else { "actions-left" })
+        .key(if !open {
+            "actions-left"
+        } else if s.menus.open.question.is_some() {
+            "comment-question"
+        } else {
+            "actions-both"
+        })
         .absolute(0., 0.)
         .size(0., 0.)
         .children(aside)
@@ -311,6 +323,9 @@ fn dismiss(s: &mut State) {
 
 /// True once a closed menu has gone, and its view can go too.
 pub(crate) fn poll(s: &mut State, tx: &mut Tx) -> bool {
+    if super::comment_question(s).is_some_and(|q| !q.current(s)) {
+        super::leave(s);
+    }
     if let Some((generation, id)) = &s.menus.open.comment
         && !crate::queue::comments::has_row(s, *generation, id)
     {

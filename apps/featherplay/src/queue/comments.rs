@@ -532,9 +532,6 @@ fn request(s: &mut State, read: Read) {
                 // them loses keyboard focus and any open delete prompt.
                 Ok(Rows::Extended) => {}
                 Ok(Rows::Replaced) => {
-                    // A delete prompt opened during this read belongs to
-                    // the old rows. The new page may not even contain it.
-                    d.compose.delete = None;
                     t.pictures.cancel();
                     d.generation = d.generation.wrapping_add(1);
                 }
@@ -550,7 +547,6 @@ fn request(s: &mut State, read: Read) {
                             | Failure::Unavailable
                     ) && !matches!(read, Read::Replies(_))
                     {
-                        d.compose.delete = None;
                         t.page = None;
                     }
                     t.failed = Some((read, reason));

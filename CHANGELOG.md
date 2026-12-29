@@ -14,6 +14,9 @@ Notable changes to featherplay, newest first. The format follows
 ### Changed
 
 - Settings puts short explanations in each row. **More** and **What's sent** open longer notes. **Needs** takes you to the required setting.
+- **Comments** comes after **Lyrics** and before **Related** in Up next.
+- Open **More** to edit or delete your comment. The question to delete it or discard a draft opens beside it, and the discussion stays in place.
+- Like counts sit inside **Like**. The first like leaves **Dislike** and **Reply** in place.
 
 ### Fixed
 

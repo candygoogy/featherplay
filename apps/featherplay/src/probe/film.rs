@@ -139,6 +139,13 @@ impl Film {
                 self.stepper.runtime_mut().wheel(x, y, -by);
             }
             "queue" => self.change(State::toggle_queue),
+            "comments" => {
+                crate::queue::comments::compose::moment(
+                    &mut self.stepper.runtime_mut().state,
+                    rest,
+                )?;
+                self.change(|_| ());
+            }
             "say" => {
                 let line = rest.to_owned();
                 self.change(move |s| s.notice(line));

@@ -94,6 +94,14 @@ fn retry(s: &State, read: Read) -> El {
     })
 }
 
+fn retry_for(s: &State, read: &Read, reason: Failure) -> Option<El> {
+    (!matches!(
+        reason,
+        Failure::Disabled | Failure::Restricted | Failure::Unavailable
+    ))
+    .then(|| retry(s, read.clone()))
+}
+
 pub(in crate::queue) fn view(s: &State, room: Room) -> El {
     let d = &s.queue.comments;
     let mut list = scroll("comments-scroll")
@@ -111,9 +119,10 @@ pub(in crate::queue) fn view(s: &State, room: Room) -> El {
         list = list.child(motion::answers(head(s, t, page), s.wheel.reduced.get()));
         if let Some((read, reason)) = &t.failed
             && !matches!(read, Read::Replies(_))
+            && !crate::menus::comment_question(s).is_some_and(|q| q.defer_error())
         {
             list = list.child(
-                empty(s, &failure(s, *reason), Some(retry(s, read.clone())))
+                empty(s, &failure(s, *reason), retry_for(s, read, *reason))
                     .key("comments-read-error"),
             );
         }
@@ -137,11 +146,7 @@ pub(in crate::queue) fn view(s: &State, room: Room) -> El {
             );
         }
     } else if let Some((_, f)) = &t.failed {
-        let again = (!matches!(
-            f,
-            Failure::Disabled | Failure::Restricted | Failure::Unavailable
-        ))
-        .then(|| retry(s, Read::First));
+        let again = retry_for(s, &Read::First, *f);
         list = list.child(empty(s, &failure(s, *f), again));
     } else {
         list = list.child(loading(s));
@@ -156,44 +161,14 @@ pub(in crate::queue) fn view(s: &State, room: Room) -> El {
 
 fn loading(s: &State) -> El {
     let bar = |w, h| list::bar(&s.look, w, h).shrink();
-    let avatar = || bar(32., 32.).radius(16.);
-    // Keep the title, sort buttons and composer in the same 140 pt as head().
-    let head = col()
-        .w_full()
-        .py(12.)
-        .gap(8.)
-        .child(row().h(32.).center_y().child(bar(144., 12.)))
-        .child(
-            row()
-                .h(32.)
-                .gap(6.)
-                .child(bar(52., 32.).radius(16.))
-                .child(bar(76., 32.).radius(16.)),
-        )
-        .child(
-            row()
-                .h(36.)
-                .gap(10.)
-                .center_y()
-                .child(avatar())
-                .child(bar(176., 12.)),
-        );
-    let rows = [156., 112., 132., 102.].map(|width| {
-        row()
+    let rows = [110., 130., 104.].map(|width| {
+        col()
             .w_full()
-            .h(120.)
-            .pt(10.)
-            .gap(10.)
-            .child(avatar())
-            .child(
-                col()
-                    .grow(1.)
-                    .min_w(0.)
-                    .gap(10.)
-                    .child(row().h(32.).center_y().child(bar(width, 10.)))
-                    .child(bar(244., 10.).max_w_full())
-                    .child(bar(width, 10.).max_w_full()),
-            )
+            .gap(8.)
+            .py(14.)
+            .child(bar(width, 12.))
+            .child(bar(0., 12.).w_full())
+            .child(bar(220., 12.).max_w_full())
     });
     let placeholder = motion::waiting(
         col()
@@ -201,8 +176,9 @@ fn loading(s: &State) -> El {
             .role("status")
             .label(s.tr("Loading…"))
             .w_full()
-            .px(8.)
-            .child(head)
+            .pl(50.)
+            .pr(8.)
+            .pt(12.)
             .children(rows),
     );
     if s.wheel.reduced.get() {
@@ -222,7 +198,6 @@ fn empty(s: &State, text: &str, action: Option<El>) -> El {
         .gap(12.)
         .py(28.)
         .px(12.)
-        .child(Glyph::Chat.el(28., s.look.light.ink2))
         .child(words(text, Type::Text, s.look.light.ink2).align(rune::Align::Center))
         .children(action);
     motion::answers(status, s.wheel.reduced.get())
@@ -312,6 +287,22 @@ fn only_known_service_captions_change_in_portuguese() {
     }
 }
 
+fn total(t: &Thread, page: &Page, locale: &str) -> String {
+    // A confirmed change can precede the next header. Only count a complete
+    // discussion locally. A page or a collapsed thread may hide other rows.
+    if (!t.posted.is_empty() || !t.removed.is_empty())
+        && t.previous.is_empty()
+        && page.more.is_none()
+        && page.rows.iter().all(|r| r.more.is_none())
+    {
+        return match page.rows.len() {
+            1 => caption("1 comment", locale),
+            n => caption(&format!("{n} comments"), locale),
+        };
+    }
+    caption(&page.count, locale)
+}
+
 fn head(s: &State, t: &Thread, page: &Page) -> El {
     let light = s.look.light;
     let mut head = col().key("discussion-head").w_full().gap(8.).px(8.).py(12.);
@@ -337,7 +328,7 @@ fn head(s: &State, t: &Thread, page: &Page) -> El {
         let count = if t.reading.is_some() {
             s.tr("Loading…")
         } else {
-            caption(&page.count, featherplay_core::i18n::selected())
+            total(t, page, featherplay_core::i18n::selected())
         };
         if !count.is_empty() {
             line = line.child(
@@ -504,7 +495,8 @@ fn rows(s: &State, t: &Thread, page: &Page) -> El {
                         col().w_full().child(if replacing {
                             first
                         } else {
-                            motion::pane(first, s.wheel.reduced.get())
+                            // Let the old text clear before the next row takes its place.
+                            motion::seat(first, false, s.wheel.reduced.get())
                         })
                     }
                     Slot::Row(n, _) => motion::seat(
@@ -605,12 +597,14 @@ fn comment(s: &State, t: &Thread, page: &Page, n: usize, generation: u64) -> El 
         .child(el().grow(1.));
     let id = r.id.clone();
     let button = format!("comment-menu-{n}");
+    let marked = super::compose::marked(s, t, &r.id);
+    let deleting = marked && crate::menus::comment_question(s).is_some_and(|q| q.deleting());
     header = header.child(
         icon(
             s,
             Say::new(&button, &format!("{} · {}", s.tr("More"), r.author)),
             Glyph::More,
-            On::Never,
+            if deleting { On::Tone } else { On::Never },
         )
         .on_press(move |s: &mut State, tx: &mut Tx| {
             if current(s, generation) {
@@ -618,7 +612,12 @@ fn comment(s: &State, t: &Thread, page: &Page, n: usize, generation: u64) -> El 
             }
         }),
     );
-    let mut content = col().grow(1.).min_w(0.).gap(3.).child(header);
+    let mut content = col()
+        .key(format!("comment-body-{n}"))
+        .grow(1.)
+        .min_w(0.)
+        .gap(3.)
+        .child(header);
     if r.pinned {
         content = content.child(say(
             featherplay_core::tr!("comment" => "Pinned"),
@@ -708,49 +707,72 @@ fn comment(s: &State, t: &Thread, page: &Page, n: usize, generation: u64) -> El 
                 s.tr(/* tr */ "{} replies").replace("{}", &r.replies)
             };
             actions = actions.child(
-                word(s, &format!("comment-replies-{n}"), &label)
-                    .label(format!("{label} · {}", r.author))
-                    .expanded(expanded)
-                    .on_press(move |s: &mut State| {
-                        if !current(s, generation) {
-                            return;
-                        }
-                        let Some(t) = s.queue.comments.thread.as_mut() else {
-                            return;
-                        };
-                        if t.expanded.remove(&id) {
-                            return;
-                        }
-                        if t.page
-                            .as_ref()
-                            .is_some_and(|p| p.rows.iter().any(|c| c.parent.as_ref() == Some(&id)))
-                        {
-                            t.expanded.insert(id.clone());
-                        } else {
-                            request(s, Read::Replies(id.clone()))
-                        }
-                    }),
+                parts::felt(
+                    parts::target(
+                        &s.look,
+                        Say::new(
+                            &format!("comment-replies-{n}"),
+                            &format!("{label} · {}", r.author),
+                        ),
+                        false,
+                    ),
+                    0.97,
+                )
+                .h(28.)
+                .radius(14.)
+                .gap(4.)
+                .px(4.)
+                .hover_fill(s.look.hover)
+                .child(motion::Arrow::new(14.).el(light.ink2, expanded, s.wheel.reduced.get()))
+                .child(say(&label, Type::Button, light.ink2).group_color(light.ink))
+                .expanded(expanded)
+                .on_press(move |s: &mut State| {
+                    if !current(s, generation) {
+                        return;
+                    }
+                    let Some(t) = s.queue.comments.thread.as_mut() else {
+                        return;
+                    };
+                    if t.expanded.remove(&id) {
+                        return;
+                    }
+                    if t.page
+                        .as_ref()
+                        .is_some_and(|p| p.rows.iter().any(|c| c.parent.as_ref() == Some(&id)))
+                    {
+                        t.expanded.insert(id.clone());
+                    } else {
+                        request(s, Read::Replies(id.clone()))
+                    }
+                }),
             );
         }
-        content = content
-            .child(actions)
-            .child(super::compose::delete_prompt(s, t, page, r, n, generation));
+        content = content.child(motion::answers(
+            actions.key(format!("comment-actions-{n}")),
+            s.wheel.reduced.get(),
+        ));
     }
     content = content
         .child(super::compose::editor(s, t, page, Some(n)))
         .children(super::compose::problem(s, t, page, Some(r)));
-    if let Some(Read::Replies(id)) = &t.reading
-        && id == &r.id
+    let deferred = crate::menus::comment_question(s).filter(|q| q.defer_error());
+    if matches!(&t.reading, Some(Read::Replies(id)) if id == &r.id)
+        || (t.failed.is_some() && deferred.and_then(|q| q.loading_reply()) == Some(&r.id))
     {
-        content =
-            content.child(say(&s.tr("Loading…"), Type::SecondLine, light.ink2).role("status"));
+        let loading = say(&s.tr("Loading…"), Type::SecondLine, light.ink2).role("status");
+        content = content.child(if t.failed.is_some() {
+            loading.opacity(0.).a11y_hidden()
+        } else {
+            loading
+        });
     }
     if let Some((read @ Read::Replies(id), reason)) = &t.failed
         && id == &r.id
+        && deferred.is_none()
     {
         content = content
             .child(words(&failure(s, *reason), Type::Text, light.ink2))
-            .child(retry(s, read.clone()));
+            .children(retry_for(s, read, *reason));
     }
     if let Some((id, url)) = &t.open
         && id == &r.id
@@ -760,9 +782,14 @@ fn comment(s: &State, t: &Thread, page: &Page, n: usize, generation: u64) -> El 
             s.wheel.reduced.get(),
         ))
     }
-    let mut line = row().w_full().gap(10.).px(8.).py(10.);
+    let mut line = row()
+        .w_full()
+        .gap(10.)
+        .px(8.)
+        .py(8.)
+        .child(super::compose::wash(s, marked));
     if reply {
-        line = line.pl(22.).child(el().w(2.).fill(s.look.still))
+        line = line.pl(50.)
     }
     line.child(pictures::avatar(
         s,
@@ -856,7 +883,7 @@ pub(crate) fn options(
     }
     let t = s.queue.comments.thread.as_deref()?;
     let r = t.row(id)?;
-    let mut menu = Vec::new();
+    let mut menu = super::compose::manage(s, t, r, generation);
     let link = format!(
         "https://www.youtube.com/watch?v={}&lc={}",
         t.target.0.0, r.id

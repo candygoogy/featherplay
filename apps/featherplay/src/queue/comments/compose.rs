@@ -1,12 +1,16 @@
 //! Public actions are deliberately separate from the player's write queues.
+mod question;
 use super::{Page, Read, Source, State, Thread, current, request, task};
 use crate::account::{AccountChange, comment_hold};
+use crate::menus;
+use crate::ui::parts::pop::Entry as _;
 use crate::ui::{
     motion,
-    parts::{self, Can, Glyph, Say, button, button::On, dialog, words},
+    parts::{self, Can, Glyph, Say, button, button::On, words},
     tokens::Type,
 };
 use featherplay_ytm::comments::{Action, Actor, Comment, Outcome, Vote, valid_text};
+pub(crate) use question::Question;
 use rune::{El, TextEdit, Tx, col, row};
 use std::sync::{
     Arc,
@@ -74,15 +78,11 @@ pub(super) struct Compose {
     sending: Option<Sending>,
     result: Option<(Key, Outcome)>,
     sent_until: Option<Instant>,
-    pub(super) delete: Option<(u64, String)>,
     full: bool,
     confirmation: Option<Confirmation>,
-    ask_discard: bool,
 }
 impl Compose {
     pub(super) fn cancel(&mut self) {
-        self.delete = None;
-        self.ask_discard = false;
         if let Some(send) = &self.sending {
             send.valid.store(false, Ordering::Release)
         }
@@ -212,7 +212,6 @@ fn start(s: &mut State, tx: &mut Tx, generation: u64, action: Action, id: Option
         c.drafts.len() - 1
     };
     c.active = Some(index);
-    c.delete = None;
     t.open = None;
     c.full = false;
     c.result = None;
@@ -230,18 +229,6 @@ pub(crate) fn escape(s: &mut State, tx: &mut Tx) -> bool {
         return false;
     }
     let d = &mut s.queue.comments;
-    if let Some((_, id)) = &d.compose.delete {
-        if let Some(i) = d
-            .thread
-            .as_ref()
-            .and_then(|t| t.page.as_ref())
-            .and_then(|p| p.rows.iter().position(|row| row.id == *id))
-        {
-            tx.return_focus(format!("comment-delete-{i}"), tx.focus_visible());
-        }
-        cancel_delete(s);
-        return true;
-    }
     if let Some(t) = d.thread.as_mut()
         && t.open.take().is_some()
     {
@@ -250,7 +237,7 @@ pub(crate) fn escape(s: &mut State, tx: &mut Tx) -> bool {
     cancel_editor(s, tx)
 }
 
-/// An edit hides its menu and closing a draft removes the focused field.
+/// Closing a draft removes the focused field.
 /// Follow the comment id in case the listener refreshed or sorted the list.
 fn discard_editor(s: &mut State, tx: &mut Tx) {
     let d = &mut s.queue.comments;
@@ -264,7 +251,7 @@ fn discard_editor(s: &mut State, tx: &mut Tx) {
             Action::Reply if !page.paused && row.allows(page.actor.as_ref()?, Action::Reply) => {
                 Some(format!("comment-reply-{i}"))
             }
-            Action::Edit => Some(format!("comment-edit-{i}")),
+            Action::Edit => Some(format!("comment-menu-{i}")),
             _ => None,
         }
     })();
@@ -297,13 +284,35 @@ fn cancel_editor(s: &mut State, tx: &mut Tx) -> bool {
     if draft.edit.text == draft.original {
         discard_editor(s, tx);
     } else {
-        s.queue.comments.compose.ask_discard = true;
+        let question = Question {
+            generation: d.generation,
+            key: draft.key.clone(),
+            origin: question::Origin::Cancel {
+                revision: draft.revision,
+                from_field: tx.focused() == Some("comment-editor"),
+            },
+        };
+        menus::ask_comment(s, tx, question);
     }
     true
 }
 
 fn press(s: &mut State, generation: u64, action: Action, id: Option<String>) {
     if !writable(s, generation) {
+        return;
+    }
+    let Some(key) = s
+        .queue
+        .comments
+        .thread
+        .as_deref()
+        .and_then(|t| key(t, action, id))
+    else {
+        return;
+    };
+    if action == Action::Delete
+        && !menus::comment_question(s).is_some_and(|q| q.generation == generation && q.key == key)
+    {
         return;
     }
     let post = s.post();
@@ -316,18 +325,7 @@ fn press(s: &mut State, generation: u64, action: Action, id: Option<String>) {
     if t.failed.is_some() {
         return;
     }
-    let Some(key) = key(t, action, id) else {
-        return;
-    };
     let Some(page) = t.page.as_ref() else { return };
-    if action == Action::Delete
-        && !c
-            .delete
-            .as_ref()
-            .is_some_and(|(g, id)| *g == generation && Some(id) == key.id.as_ref())
-    {
-        return;
-    }
     let (text, revision) = if action.editor() {
         let Some(draft) = c.draft_mut() else { return };
         if draft.key != key || !draft.matches(page) || draft.edit.text == draft.original {
@@ -364,9 +362,6 @@ fn press(s: &mut State, generation: u64, action: Action, id: Option<String>) {
     let source = t.source.clone();
     let catalog = s.transport.catalog.clone();
     let valid = Arc::new(AtomicBool::new(true));
-    if action != Action::Delete {
-        c.delete = None;
-    }
     c.sending = Some(Sending {
         key,
         revision,
@@ -456,7 +451,6 @@ fn finish(s: &mut State, valid: &Arc<AtomicBool>, result: Outcome, created: Opti
                 }
             }
             if send.key.action == Action::Delete {
-                c.delete = None;
                 c.result = None;
                 let mut deleted = std::collections::HashSet::from([id.clone()]);
                 page.rows.retain(|r| {
@@ -535,167 +529,30 @@ pub(crate) fn poll(s: &mut State, tx: &mut Tx) -> bool {
     changed
 }
 
-pub(crate) fn discarding(s: &State) -> bool {
-    super::visible(s) && s.queue.comments.compose.ask_discard
+fn discarding(s: &State) -> bool {
+    menus::comment_question(s).is_some_and(|q| q.key.action.editor())
 }
 
 fn asking(s: &State) -> bool {
-    super::visible(s)
-        && (s.queue.comments.compose.delete.is_some() || s.queue.comments.compose.ask_discard)
+    menus::comment_question(s).is_some()
 }
-pub(crate) fn cancel_delete(s: &mut State) -> bool {
+
+pub(crate) fn dismiss(s: &mut State) {
     let c = &mut s.queue.comments.compose;
-    if std::mem::take(&mut c.ask_discard) {
-        return true;
-    }
-    if c.delete.take().is_none() {
-        return false;
-    }
     if c.result
         .as_ref()
         .is_some_and(|(key, _)| key.action == Action::Delete)
     {
         c.result = None;
     }
-    true
 }
 
-pub(crate) fn confirmation(s: &State, width: f32) -> Option<El> {
-    if !discarding(s) {
-        return None;
-    }
-    let title = s.tr(/* tr */ "Discard your draft?");
-    let keep = s.tr(/* tr */ "Keep editing");
-    let discard = s.tr("Discard");
-    let answers = dialog::answers(
-        dialog::wide(width) - 40.,
-        [
-            (
-                &*keep,
-                dialog::answer(s, "comment-keep-editing", &keep, false)
-                    .autofocus()
-                    .on_press(|s: &mut State| {
-                        cancel_delete(s);
-                    }),
-            ),
-            (
-                &*discard,
-                dialog::danger(s, "comment-discard", &discard)
-                    .disabled(comment_hold(s).is_some())
-                    .on_press(|s: &mut State, tx: &mut Tx| {
-                        if comment_hold(s).is_none()
-                            && std::mem::take(&mut s.queue.comments.compose.ask_discard)
-                        {
-                            discard_editor(s, tx);
-                        }
-                    }),
-            ),
-        ],
-    );
-    Some(dialog::question(
-        s,
-        "comment-discard-card",
-        &title,
-        width,
-        [dialog::title(s, &title)],
-        answers,
-    ))
-}
-
-pub(super) fn delete_prompt(
-    s: &State,
-    t: &Thread,
-    page: &Page,
-    r: &Comment,
-    n: usize,
-    generation: u64,
-) -> El {
-    let c = &s.queue.comments.compose;
-    let still = s.wheel.reduced.get();
-    let place = col().key(format!("delete-place-{n}")).w_full();
-    if !c
-        .delete
-        .as_ref()
-        .is_some_and(|(g, id)| *g == generation && *id == r.id)
-    {
-        return motion::opens(place, false, still);
-    }
-    let id = r.id.clone();
-    let title = if r.more.is_some()
-        || (!r.replies.is_empty() && r.replies != "0")
-        || page
-            .rows
-            .iter()
-            .any(|child| child.parent.as_ref() == Some(&id))
-    {
-        s.tr(/* tr */ "Delete this comment and its replies?")
-    } else {
-        s.tr(/* tr */ "Delete this comment?")
-    };
-    let cancel = s.tr("Cancel");
-    let delete = s.tr("Delete");
-    // A read can keep the row but still block a write. Explain why
-    // without dismissing the question for a different comment.
-    let hold = comment_hold(s);
-    let blocked = hold.is_some()
-        || t.reading.is_some()
-        || t.failed.is_some()
-        || c.busy()
-        || page.actor.is_none()
-        || s.queue
-            .comments
-            .cooldown
-            .is_some_and(|end| end > Instant::now());
-    let note = if let Some(why) = hold {
-        s.tr(why)
-    } else if let Some((_, reason)) = &t.failed {
-        super::view::failure(s, *reason)
-    } else if let Some((key, result)) = &c.result
-        && key.action == Action::Delete
-        && key.id.as_ref() == Some(&id)
-    {
-        message(s, *result)
-    } else if c.busy() {
-        s.tr(/* tr */ "Sending…")
-    } else if t.reading.is_some() {
-        s.tr("Loading…")
-    } else {
-        s.tr(/* tr */ "This can't be undone.")
-    };
-    let actions = row()
-        .w_full()
-        .center_y()
-        .gap(8.)
-        .flex_wrap()
-        .child(
-            button::pill(&s.look, Say::new("comment-keep", &cancel), false, None).on_press(
-                move |s: &mut State, tx: &mut Tx| {
-                    cancel_delete(s);
-                    tx.return_focus(format!("comment-delete-{n}"), tx.focus_visible());
-                },
-            ),
-        )
-        .child(rune::el().grow(1.))
-        .child(
-            dialog::danger(s, "comment-delete-confirm", &delete)
-                .disabled(blocked)
-                .opacity(if blocked { 0.45 } else { 1. })
-                .on_press(move |s: &mut State, tx: &mut Tx| {
-                    if !tx.key_repeat() && tx.press_clicks() <= 1 {
-                        press(s, generation, Action::Delete, Some(id.clone()))
-                    }
-                }),
-        );
-    let card = col()
-        .key("comment-delete-card")
-        .w_full()
-        .gap(6.)
-        .py(8.)
-        .child(rune::el().h(1.).w_full().fill(s.look.still))
-        .child(words(&title, Type::RowTitle, s.look.light.ink))
-        .child(words(&note, Type::Text, s.look.light.ink2).role("status"))
-        .child(actions);
-    motion::opens(place.child(motion::answers(card, still)), true, still)
+pub(super) fn marked(s: &State, t: &Thread, id: &str) -> bool {
+    menus::comment_question(s).is_some_and(|q| {
+        q.generation == s.queue.comments.generation
+            && q.key.video == t.target.0.0
+            && q.key.id.as_deref() == Some(id)
+    })
 }
 
 use super::view::{icon, word, word_button};
@@ -750,9 +607,7 @@ pub(super) fn problem(s: &State, t: &Thread, page: &Page, row: Option<&Comment>)
         || key.channel != page.actor.as_ref()?.draft_owner()
         || key.video != t.target.0.0
         || (key.action == Action::Delete
-            && c.delete
-                .as_ref()
-                .is_some_and(|(_, id)| Some(id) == key.id.as_ref()))
+            && menus::comment_question(s).is_some_and(|q| &q.key == key))
     {
         return None;
     }
@@ -787,10 +642,15 @@ pub(super) fn composer(s: &State, t: &Thread, page: &Page) -> El {
     let c = &d.compose;
     let generation = d.generation;
     let mut panel = col().key("comment-compose").w_full().gap(8.).items_start();
-    if matches!(&*t.source, Source::SignedOut(_)) {
+    if matches!(&*t.source, Source::SignedOut(_)) || (cfg!(feature = "probe") && !s.signed_in) {
         return panel.child(
-            word(s, "comment-sign-in", &s.tr(/* tr */ "Sign in to comment"))
-                .on_press(|s: &mut State| s.navigate(crate::Page::Account)),
+            button::pill(
+                &s.look,
+                Say::new("comment-sign-in", &s.tr(/* tr */ "Sign in to comment")),
+                false,
+                None,
+            )
+            .on_press(|s: &mut State| s.navigate(crate::Page::Account)),
         );
     }
     let Some(actor) = actor(page) else {
@@ -907,7 +767,17 @@ pub(super) fn composer(s: &State, t: &Thread, page: &Page) -> El {
             return panel;
         }
     } else {
-        editor(s, t, page, None)
+        row()
+            .w_full()
+            .gap(10.)
+            .items_start()
+            .child(super::pictures::avatar(
+                s,
+                actor.photo.as_deref(),
+                &actor.name,
+                32.,
+            ))
+            .child(editor(s, t, page, None).grow(1.).min_w(0.).w(0.))
     };
     // Measure both faces in the same slot. Stacking the resting row above
     // a collapsing editor would briefly reserve both heights.
@@ -927,6 +797,11 @@ pub(super) fn composer(s: &State, t: &Thread, page: &Page) -> El {
             .w_full()
             .pt(ring)
             .my(-ring)
+            .radius(12.)
+            .child(wash(
+                s,
+                discarding(s) && c.draft().is_some_and(|draft| inline(t, draft).is_none()),
+            ))
             .clip_y()
             .child(content),
         height + 2. * ring,
@@ -1123,8 +998,21 @@ pub(super) fn editor(s: &State, t: &Thread, page: &Page, at: Option<usize>) -> E
                 s.look.ink,
             ));
         }
-        let mut actions = row().w_full().gap(14.).justify_end().center_y().flex_wrap();
-        let cancel = write_word(s, "comment-cancel", &s.tr("Cancel"));
+        let mut actions = row().w_full().gap(8.).justify_end().center_y().flex_wrap();
+        let can = why.as_deref().map_or(Can::Yes, Can::No);
+        let cancel = button::pill(
+            &s.look,
+            Say::new("comment-cancel", &s.tr("Cancel")).can(can),
+            false,
+            None,
+        )
+        .px(6.)
+        .fill(if discarding(s) {
+            s.look.tone
+        } else {
+            rune::Color::TRANSPARENT
+        });
+        let cancel = motion::rests(cancel, why.is_some(), 0., s.wheel.reduced.get());
         actions = actions.child(if c.busy() {
             cancel.disabled(true)
         } else {
@@ -1206,7 +1094,7 @@ pub(super) fn actions(s: &State, page: &Page, r: &Comment, n: usize, generation:
         .filter(|p| p.key.id.as_ref() == Some(&r.id))
         .and_then(|p| p.key.action.vote())
         .unwrap_or(r.vote);
-    let mut line = row().center_y().min_h(32.).flex_wrap().gap(8.);
+    let mut line = row().center_y().min_h(32.).flex_wrap().gap(6.);
     let choice = |up, vote| match (up, vote) {
         (true, Vote::Like) => (
             Action::Unlike,
@@ -1238,13 +1126,26 @@ pub(super) fn actions(s: &State, page: &Page, r: &Comment, n: usize, generation:
         // Only the picture and name anticipate the server's answer.
         let (action, ..) = choice(up, r.vote);
         let (_, label, glyph, on) = choice(up, vote);
+        let count = if !up {
+            ""
+        } else if vote == Vote::Like && !r.liked.is_empty() {
+            &r.liked
+        } else if matches!(r.likes.as_str(), "" | "0") {
+            if vote == Vote::Like { "1" } else { "" }
+        } else {
+            &r.likes
+        };
         let thumb = if actor(page).is_some_and(|a| r.allows(a, action)) {
             let name = format!("{} · {}", s.tr(label), r.author);
             let side = if up { "Like" } else { "Dislike" };
             let key = format!("comment-{side}-{n}");
             let why = comment_hold(s).map(|id| s.tr(id));
             let can = why.as_deref().map_or(Can::Yes, Can::No);
-            let button = icon(s, Say::new(&key, &name).can(can), glyph, on);
+            let button = if up {
+                like(s, Some(Say::new(&key, &name).can(can)), on, count)
+            } else {
+                icon(s, Say::new(&key, &name).can(can), glyph, on)
+            };
             if c.busy() {
                 button.aria_disabled(true).busy(true)
             } else if why.is_some() {
@@ -1257,7 +1158,9 @@ pub(super) fn actions(s: &State, page: &Page, r: &Comment, n: usize, generation:
                     }
                 })
             }
-        } else if up || actor(page).is_some() {
+        } else if up {
+            like(s, None, on, count)
+        } else if actor(page).is_some() {
             rune::el()
                 .size(32., 32.)
                 .center()
@@ -1265,17 +1168,7 @@ pub(super) fn actions(s: &State, page: &Page, r: &Comment, n: usize, generation:
         } else {
             continue;
         };
-        // Line the 18-point icon up with the text. Its 32-point target
-        // reaches into the gap beside the avatar.
         line = line.child(if up { thumb.ml(-7.) } else { thumb });
-        if up {
-            let count = if vote == Vote::Like && !r.liked.is_empty() {
-                &r.liked
-            } else {
-                &r.likes
-            };
-            line = line.child(parts::say(count, Type::SecondLine, s.look.light.ink2));
-        }
     }
     if !page.paused && actor(page).is_some_and(|a| r.allows(a, Action::Reply)) {
         let id = r.id.clone();
@@ -1287,35 +1180,195 @@ pub(super) fn actions(s: &State, page: &Page, r: &Comment, n: usize, generation:
                 }),
         );
     }
-    let Some(actor) = actor(page) else {
-        return line;
-    };
-    if r.allows(actor, Action::Edit) {
-        let id = r.id.clone();
-        line = line.child(
-            write_word(s, &format!("comment-edit-{n}"), &s.tr("Edit"))
-                .label(format!("{} · {}", s.tr("Edit"), r.author))
-                .on_press(move |s: &mut State, tx: &mut Tx| {
-                    start(s, tx, generation, Action::Edit, Some(id.clone()))
-                }),
-        );
-    }
-    if r.allows(actor, Action::Delete) {
-        let id = r.id.clone();
-        line = line.child(
-            write_word(s, &format!("comment-delete-{n}"), &s.tr("Delete"))
-                .label(format!("{} · {}", s.tr("Delete"), r.author))
-                .on_press(move |s: &mut State, tx: &mut Tx| {
-                    if writable(s, generation) {
-                        let c = &mut s.queue.comments.compose;
-                        c.delete = Some((generation, id.clone()));
-                        tx.focus("comment-keep", tx.focus_visible());
-                        tx.scroll_into_view("comment-delete-card");
-                    }
-                }),
-        );
-    }
     line
+}
+
+pub(super) fn wash(s: &State, on: bool) -> El {
+    let wash = rune::el()
+        .pin(Some(0.), Some(0.), Some(0.), Some(0.))
+        .radius(12.)
+        .fill(s.look.hover)
+        .inert()
+        .a11y_hidden();
+    motion::lit(wash, on, s.wheel.reduced.get())
+}
+
+// One digit fits even before the first vote. The thumb stays on the text edge.
+fn like(s: &State, say: Option<Say<'_>>, on: On, count: &str) -> El {
+    let lit = on == On::Icon;
+    let live = say.is_some_and(|say| say.live());
+    let mut base = if let Some(say) = say {
+        let base = parts::target(&s.look, say, true)
+            .checked(lit)
+            .help(say.name);
+        match say.can {
+            Can::Yes => parts::felt(base, 0.96).hover_fill(s.look.hover),
+            Can::No(why) => base.help_row(why).opacity(0.42),
+            Can::Busy => base,
+        }
+    } else {
+        row().center_y()
+    };
+    let light = s.look.light;
+    let solid = Glyph::Approved.el(18., light.ink).absolute(0., 0.);
+    let mut thumb =
+        Glyph::ThumbUp
+            .el(18., light.ink2)
+            .child(motion::lit(solid, lit, s.wheel.reduced.get()));
+    if live {
+        thumb = thumb.group_color(light.ink);
+    }
+    base = base
+        .justify_start()
+        .h(32.)
+        .min_w(41.)
+        .pl(7.)
+        .pr(5.)
+        .gap(3.)
+        .radius(16.)
+        .child(thumb);
+    if !count.is_empty() && count != "0" {
+        if say.is_none_or(|say| say.live()) {
+            base = base.description(count);
+        }
+        base = base.child(motion::answers(
+            parts::say(count, Type::Clock, light.ink2),
+            s.wheel.reduced.get(),
+        ));
+    }
+    base
+}
+
+pub(super) fn manage(s: &State, t: &Thread, r: &Comment, generation: u64) -> Vec<Option<El>> {
+    use crate::ui::Icon;
+    let Some(page) = t.page.as_ref() else {
+        return vec![];
+    };
+    let Some(actor) = actor(page) else {
+        return vec![];
+    };
+    let Some(n) = page.rows.iter().position(|row| row.id == r.id) else {
+        return vec![];
+    };
+    let mut items = vec![];
+    if editing(s, t, page, r) {
+        return items;
+    }
+    for (action, command, name, icon) in [
+        (Action::Edit, "edit", s.tr("Edit"), Icon::Rename),
+        (Action::Delete, "delete", s.tr("Delete"), Icon::Delete),
+    ] {
+        if !r.allows(actor, action) {
+            continue;
+        }
+        let key = format!("comment-{command}-{n}");
+        let id = r.id.clone();
+        let button = menus::comment_action(s, &key, &name, icon);
+        let button = if let Some(why) = comment_hold(s) {
+            button
+                .aria_disabled(true)
+                .description(s.tr(why))
+                .help(s.tr(why))
+                .opacity(0.45)
+        } else if s.queue.comments.compose.busy() {
+            button.aria_disabled(true).busy(true).opacity(0.45)
+        } else {
+            button.on_entry(move |s, tx| {
+                if !writable(s, generation) {
+                    return;
+                }
+                if action == Action::Edit {
+                    menus::close(s);
+                    start(s, tx, generation, action, Some(id.clone()));
+                } else {
+                    ask_delete(s, tx, generation, id.clone(), n);
+                }
+            })
+        };
+        items.push(Some(button));
+    }
+    if !items.is_empty() {
+        items.push(None);
+    }
+    items
+}
+
+fn ask_delete(s: &mut State, tx: &mut Tx, generation: u64, id: String, n: usize) {
+    let Some(t) = s.queue.comments.thread.as_deref() else {
+        return;
+    };
+    if let Some(question) = Question::delete(t, generation, id, n) {
+        menus::ask_comment(s, tx, question);
+    }
+}
+
+/// States for the offline film. Keep the fixture source even when showing
+/// what a visitor sees, so no press can ever reach a real discussion.
+#[cfg(feature = "probe")]
+pub(crate) fn moment(s: &mut State, state: &str) -> Result<(), String> {
+    let d = &mut s.queue.comments;
+    let t = d.thread.as_mut().ok_or("No discussion")?;
+    if !matches!(&*t.source, Source::Fixtures(_)) {
+        return Err("Not a fixture".into());
+    }
+    let page = t.page.as_mut().ok_or("No comments page")?;
+    match state {
+        "own" | "one" | "empty" => {
+            let first = page.rows.first_mut().ok_or("No fixture comment")?;
+            first.author = "@mira".into();
+            first.likes.clear();
+            first.liked = "1".into();
+            first.pinned = false;
+            if state != "own" {
+                first.more = None;
+                first.replies.clear();
+                page.rows.truncate(usize::from(state == "one"));
+                page.more = None;
+                page.sorts = [None, None];
+                page.count = if state == "one" {
+                    "1 comment"
+                } else {
+                    "0 comments"
+                }
+                .into();
+            }
+            page.fixture_actions();
+        }
+        "signed-out" => {
+            page.actor = None;
+            s.signed_in = false;
+        }
+        "loading" => {
+            t.page = None;
+            d.pending = Some(super::Pending(task::boxed_on(
+                &s.transport.runtime,
+                async {},
+            )));
+        }
+        "error" | "offline" | "off" => {
+            t.page = None;
+            t.failed = Some((
+                Read::First,
+                match state {
+                    "offline" => super::Failure::Offline,
+                    "off" => super::Failure::Disabled,
+                    _ => super::Failure::Invalid,
+                },
+            ));
+        }
+        "blocked" => {
+            t.failed = Some((
+                Read::Replies(page.rows.first().ok_or("No fixture comment")?.id.clone()),
+                super::Failure::Offline,
+            ))
+        }
+        "refused" => {
+            let key = menus::comment_question(s).ok_or("No question")?.key.clone();
+            s.queue.comments.compose.result = Some((key, Outcome::Refused));
+        }
+        _ => return Err(format!("Unknown comments state: {state}")),
+    }
+    Ok(())
 }
 
 #[cfg(all(test, not(feature = "probe")))]
@@ -1665,6 +1718,175 @@ mod tests {
     }
 
     #[test]
+    fn first_like_fits_inside_the_button_without_moving_its_neighbours() {
+        let _scope = rune::tooling::HeadlessScopeGuard::enter();
+        let mut s = crate::probe::start("still-comments", true).unwrap();
+        let first = &mut s
+            .queue
+            .comments
+            .thread
+            .as_mut()
+            .unwrap()
+            .page
+            .as_mut()
+            .unwrap()
+            .rows[0];
+        first.likes = "0".into();
+        first.liked = "1".into();
+        let mut rt = crate::probe::reduced(s, (480., 760.));
+        let targets = |rt: &rune::Runtime<State>| {
+            ["comment-Like-0", "comment-Dislike-0", "comment-reply-0"]
+                .map(|key| rt.presented(key).unwrap().0)
+        };
+        let before = targets(&rt);
+        assert!(
+            !rt.elements()
+                .iter()
+                .any(|e| e.text.as_deref() == Some("0") && e.path.contains("discussion-first"))
+        );
+        rt.click("comment-Like-0");
+        rt.frame(0.);
+        assert_eq!(targets(&rt), before);
+        assert!(
+            rt.elements()
+                .iter()
+                .any(|e| e.text.as_deref() == Some("1") && e.path.contains("comment-Like-0"))
+        );
+    }
+
+    #[test]
+    fn delete_opens_from_more_without_moving_the_list_and_only_answers_its_target() {
+        let _scope = rune::tooling::HeadlessScopeGuard::enter();
+        let mut s = crate::probe::start("still-comments", true).unwrap();
+        let page = s
+            .queue
+            .comments
+            .thread
+            .as_mut()
+            .unwrap()
+            .page
+            .as_mut()
+            .unwrap();
+        for row in &mut page.rows[..2] {
+            row.author = "@mira".into();
+        }
+        page.fixture_actions();
+        let mut rt = crate::probe::reduced(s, (1100., 760.));
+        let rows = |rt: &rune::Runtime<State>| {
+            ["comment-menu-0", "comment-menu-1"].map(|key| rt.presented(key).unwrap().0)
+        };
+        let before = rows(&rt);
+        assert!(rt.presented("comment-delete-0").is_none());
+        rt.click("comment-menu-0");
+        rt.step_headless(0.2);
+        rt.click("comment-delete-0");
+        rt.step_headless(0.2);
+        assert_eq!(rt.presented_focus_key(), Some("comment-keep"));
+        assert_eq!(rows(&rt), before);
+        let [x, y, w, h] = rt.presented("comment-delete-card").unwrap().0;
+        assert!((x + w - before[0][0] - before[0][2]).abs() < 1.);
+        assert!(y + h <= before[0][1]);
+        assert!(
+            rt.elements()
+                .iter()
+                .any(|e| e.text.as_deref() == Some("Delete this comment and its replies?"))
+        );
+        let generation = rt.state.queue.comments.generation;
+        press(
+            &mut rt.state,
+            generation,
+            Action::Delete,
+            Some("two".into()),
+        );
+        assert!(!rt.state.queue.comments.compose.busy());
+        rt.click("comment-delete-confirm");
+        let end = Instant::now() + Duration::from_secs(3);
+        while rt.state.queue.comments.compose.busy() {
+            assert!(Instant::now() < end, "fixture delete did not finish");
+            std::thread::park_timeout(Duration::from_millis(5));
+            rt.frame(0.01);
+        }
+        let t = rt.state.queue.comments.thread.as_ref().unwrap();
+        assert!(t.row("one").is_none() && t.row("two").is_some());
+    }
+
+    #[test]
+    fn the_last_deletion_and_first_post_update_a_complete_discussion() {
+        let _scope = rune::tooling::HeadlessScopeGuard::enter();
+        let mut s = setup();
+        moment(&mut s, "one").unwrap();
+        let generation = s.queue.comments.generation;
+        ask_delete(&mut s, &mut Tx::default(), generation, "one".into(), 0);
+        let done = s.hold_reply(|s| press(s, generation, Action::Delete, Some("one".into())));
+        done(&mut s);
+        menus::close(&mut s);
+        let mut rt = crate::probe::reduced(s, (480., 760.));
+        let header = |rt: &rune::Runtime<State>, label: &str| {
+            rt.elements()
+                .iter()
+                .any(|e| e.path.contains("discussion-head") && e.text.as_deref() == Some(label))
+        };
+        assert!(header(&rt, "0 comments"));
+        rt.update(|s, _| {
+            let generation = s.queue.comments.generation;
+            let done = s.hold_reply(|s| press(s, generation, Action::Post, None));
+            done(s);
+        });
+        rt.step_headless(0.1);
+        assert!(header(&rt, "1 comment"));
+    }
+
+    #[test]
+    fn dismissing_the_draft_popup_keeps_the_text_and_the_list_in_place() {
+        let _scope = rune::tooling::HeadlessScopeGuard::enter();
+        let mut rt = crate::probe::reduced(setup(), (1100., 760.));
+        let before = rt.presented("comment-menu-0").unwrap().0;
+        for how in ["escape", "outside", "wheel", "scroll list", "keep"] {
+            rt.update(|_, tx| tx.focus("comment-cancel", true));
+            crate::probe::press(&mut rt, rune::Key::Enter);
+            rt.step_headless(0.2);
+            assert_eq!(rt.presented_focus_key(), Some("comment-keep-editing"));
+            let [x, y, w, h] = rt.presented("comment-discard-card").unwrap().0;
+            let [left, _, wide, _] = rt.presented("queue-content").unwrap().0;
+            assert!(x >= left && x + w <= left + wide, "{x} {w} {left} {wide}");
+            let [cx, cy, cw, ch] = rt.presented("comment-cancel").unwrap().0;
+            let channel = rt.presented("comment-channel").unwrap().0;
+            assert!(
+                (x + w - cx - cw).abs() < 1.,
+                "popup {x} + {w}, cancel {cx} + {cw}"
+            );
+            assert!(y + h <= channel[1] || y >= cy + ch);
+            match how {
+                "escape" => crate::probe::press(&mut rt, rune::Key::Escape),
+                "outside" => {
+                    rt.pointer_down(40., 100.);
+                    rt.pointer_up(40., 100.);
+                }
+                // wheel() scrolls a viewport directly. The desktop routes a wheel
+                // event to the element under the pointer first.
+                "wheel" => rt.wheel_event(rune::WheelEvent::new(0., -40.).at(x + 10., y + 10.)),
+                "scroll list" => rt.wheel_event(
+                    rune::WheelEvent::new(0., -40.).at(before[0] + 10., before[1] + 10.),
+                ),
+                _ => crate::probe::press(&mut rt, rune::Key::Enter),
+            }
+            rt.step_headless(0.3);
+            assert!(!asking(&rt.state), "{how}");
+            let back = if how == "keep" {
+                "comment-editor"
+            } else {
+                "comment-cancel"
+            };
+            assert_eq!(rt.presented_focus_key(), Some(back), "{how}");
+            assert_eq!(
+                rt.state.queue.comments.compose.draft().unwrap().edit.text,
+                "one press"
+            );
+            assert_eq!(rt.presented("comment-menu-0").unwrap().0, before);
+        }
+    }
+
+    #[test]
     fn thumbs_line_up_with_comments_and_replies_even_without_a_channel() {
         let _scope = rune::tooling::HeadlessScopeGuard::enter();
         for channel in [true, false] {
@@ -1697,7 +1919,14 @@ mod tests {
                 );
                 if channel {
                     let button = rt.presented(&format!("comment-Like-{n}")).unwrap().0;
-                    assert_eq!(button[2..], [32., 32.]);
+                    assert_eq!(button[3], 32.);
+                    let count = elements
+                        .iter()
+                        .find(|e| {
+                            e.path.contains(&format!("comment-Like-{n}/")) && e.text.is_some()
+                        })
+                        .unwrap();
+                    assert!(count.rect[0] + count.rect[2] <= button[0] + button[2]);
                     assert_eq!(button[0] + 7., thumb.rect[0]);
                 }
             }
@@ -1731,13 +1960,18 @@ mod tests {
     }
 
     #[test]
-    fn a_refused_delete_stays_under_its_own_reply() {
+    fn a_refused_delete_stays_anchored_to_its_own_reply() {
         let _scope = rune::tooling::HeadlessScopeGuard::enter();
         let mut s = crate::probe::start("still-comments", true).unwrap();
         let done = s.hold_reply(|s| request(s, Read::Replies("one".into())));
         done(&mut s);
         let mut rt = crate::probe::reduced(s, (480., 920.));
-        rt.update(|_, tx| tx.focus("comment-delete-5", true));
+        rt.update(|_, tx| tx.focus("comment-menu-5", true));
+        rt.frame(0.);
+        crate::probe::press(&mut rt, rune::Key::Enter);
+        assert_eq!(rt.presented_focus_key(), Some("comment-edit-5"));
+        crate::probe::press(&mut rt, rune::Key::Down);
+        assert_eq!(rt.presented_focus_key(), Some("comment-delete-5"));
         rt.frame(0.);
         crate::probe::press(&mut rt, rune::Key::Enter);
         assert_eq!(rt.presented_focus_key(), Some("comment-keep"));
@@ -1758,7 +1992,8 @@ mod tests {
         });
         rt.step_headless(0.1);
         let [_, top, _, height] = rt.presented("comment-delete-card").unwrap().0;
-        assert!(top > rt.presented("comment-delete-5").unwrap().0[1]);
+        let menu = rt.presented("comment-menu-5").unwrap().0;
+        assert!(top + height <= menu[1]);
         let errors = rt
             .elements()
             .into_iter()
@@ -1767,14 +2002,14 @@ mod tests {
         assert_eq!(errors.len(), 1);
         assert!((top..top + height).contains(&errors[0].rect[1]));
         crate::probe::press(&mut rt, rune::Key::Escape);
-        assert_eq!(rt.presented_focus_key(), Some("comment-delete-5"));
+        assert_eq!(rt.presented_focus_key(), Some("comment-menu-5"));
         assert!(!asking(&rt.state));
 
         let s = &mut rt.state;
         let generation = s.queue.comments.generation;
         let t = s.queue.comments.thread.as_mut().unwrap();
         t.long.insert("reply".into());
-        s.queue.comments.compose.delete = Some((generation, "reply".into()));
+        ask_delete(s, &mut Tx::default(), generation, "reply".into(), 5);
         let done = s.hold_reply(|s| press(s, generation, Action::Delete, Some("reply".into())));
         done(s);
         let t = s.queue.comments.thread.as_mut().unwrap();
@@ -1824,15 +2059,20 @@ mod tests {
                 .recv_timeout(Duration::from_secs(2))
                 .expect("fixture reply");
             let mut rt = crate::probe::reduced(s, (900., 1000.));
+            rt.click("comment-menu-1");
+            rt.step_headless(0.15);
             rt.click("comment-delete-1");
             rt.step_headless(0.15);
             assert!(asking(&rt.state));
             assert!(rt.presented("comment-delete-card").is_some());
+            let before = rt.presented("comment-menu-1").unwrap().0;
             rt.update(move |s, _| reply(s));
             rt.step_headless(0.15);
             let t = rt.state.queue.comments.thread.as_ref().unwrap();
             if fails {
                 assert!(matches!(t.failed, Some((Read::Replies(_), _))));
+                assert_eq!(rt.presented("comment-menu-1").unwrap().0, before);
+                assert!(rt.presented("comments-retry").is_none());
             } else {
                 assert!(t.failed.is_none() && t.row("next").is_some());
             }
@@ -1847,6 +2087,9 @@ mod tests {
             );
             crate::probe::press(&mut rt, rune::Key::Escape);
             assert!(!asking(&rt.state));
+            if fails {
+                assert!(rt.presented("comments-retry").is_some());
+            }
         }
     }
 
@@ -1865,10 +2108,12 @@ mod tests {
             .expect("fixture refresh");
         let mut rt = crate::probe::reduced(s, (900., 1000.));
         rt.update(|_, tx| {
-            tx.scroll_into_view("comment-delete-5");
-            tx.focus("comment-delete-5", true);
+            tx.scroll_into_view("comment-menu-5");
+            tx.focus("comment-menu-5", true);
         });
         rt.step_headless(0.1);
+        crate::probe::press(&mut rt, rune::Key::Enter);
+        crate::probe::press(&mut rt, rune::Key::Down);
         crate::probe::press(&mut rt, rune::Key::Enter);
         assert!(asking(&rt.state));
         rt.update(move |s, _| reply(s));
@@ -2063,6 +2308,10 @@ mod tests {
             page.rows[0].author = "@mira".into();
             page.fixture_actions();
             let mut rt = crate::probe::reduced(s, (840., 760.));
+            if start == "comment-edit-0" {
+                rt.click("comment-menu-0");
+                rt.step_headless(0.2);
+            }
             rt.update(move |_, tx| tx.focus(start, true));
             key(&mut rt, Key::Enter);
             assert_eq!(rt.presented_focus_key(), Some("comment-editor"));
@@ -2249,9 +2498,9 @@ mod tests {
             s.queue.comments.compose.draft().unwrap().edit.text,
             "one press"
         );
-        s.queue.comments.compose.delete = Some((generation, "reply".into()));
-        assert!(cancel_delete(&mut s));
-        press(&mut s, generation, Action::Delete, Some("reply".into()));
+        ask_delete(&mut s, &mut Tx::default(), generation, "one".into(), 0);
+        assert!(menus::close(&mut s));
+        press(&mut s, generation, Action::Delete, Some("one".into()));
         assert!(!s.queue.comments.compose.busy());
         let p = s.player.as_mut().unwrap();
         p.current = Some(p.upcoming[0].clone());

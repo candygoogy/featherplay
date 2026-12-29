@@ -6,7 +6,7 @@ If you installed 0.11.1, see the [guide for that version](https://github.com/can
 
 ## Comments
 
-Open **Comments** beside **Related** in Up next. The discussion follows the recording
+Press `U` to open **Up next**, then choose **Comments**. The discussion follows the recording
 you hear, even when paused. A song and its music video can have different comments.
 Choose **Top** or **Newest** when offered, expand replies or press a time to seek.
 Use Left and Right to switch the order. After opening replies, press `Tab` to move to the first reply.
@@ -26,14 +26,16 @@ If featherplay can’t verify your channel, choose **Account** to check which ac
 Press a vote again to remove it. With the keyboard, press Enter a second time.
 Checking a vote keeps your place, the selected order and any open replies.
 Your confirmed comment appears first, even in **Top**. Posting a reply opens its thread.
-When YouTube offers **Edit** and **Delete**, they appear under your comment or reply.
-The delete question and any error appear there too. Replacing the list closes the prompt.
+Open **More** on your own comment or reply for **Edit** and **Delete** when available.
+Choosing **Delete** highlights that comment. The question and any error appear
+beside it. Replacing the list closes the question.
 If loading replies fails, cancel the prompt and choose **Try again** before deleting.
 Enter adds a line in the editor.
 Ctrl+Enter sends (Command+Enter on Mac). Escape cancels and asks before
-discarding your changes.
+discarding your changes. Press Escape again, scroll or click outside either
+question to keep the draft or comment. **Keep editing** returns to the text.
 When writing a new comment, press `Tab` to move from the text to **Cancel** and **Post**.
-After **Cancel** or **Discard**, focus returns to **Reply**, **Edit** or **Add a comment**.
+After you close the editor, focus returns to **Reply**, **More** or **Add a comment**.
 Closing the tab keeps your draft for that recording in memory. You can keep up to eight
 drafts across channels. A draft stays hidden on other channels. Switch back to keep
 typing or discard it, even if featherplay originally selected that channel for you.
@@ -341,8 +343,10 @@ rest** again to continue with that visibility.
 
 - Press `U` to open or close **Up next**. Expand the count of earlier songs above the
   current one to replay any of your last 50 plays from this session without losing your
-  queue. A song on repeat is listed once. **Related** shows similar songs. When lyrics are available and aren't already
-  on the song's page, **Lyrics** shows them here.
+  queue. A song on repeat is listed once.
+- Use Left and Right on the tabs to move through **Up next**, **Lyrics**, **Comments**
+  and **Related**. **Lyrics** steps aside when turned off or already on the song's page.
+  **Related** shows similar songs.
 - Drag songs into order, remove them or clear the queue. **Save** makes the
   queue a new playlist (Private, Unlisted or Public).
 - Press **Next** several times to skip ahead. The player stops looking up songs
@@ -606,7 +610,7 @@ All off until you turn them on, except Match song volumes.
 - Press `Ctrl+/` to see the shortcuts. Under **From any app** it also has the media keys and
   the global hotkeys that are on, as you set them. Older spellings such as
   `control+alt+ArrowRight` appear as `Ctrl+Alt+→` here and in Settings.
-- The underline marks the open tab, for example **Up next**, **Related** or **Lyrics**.
+- The underline marks the open tab, for example **Up next**, **Lyrics**, **Comments** or **Related**.
   An outline shows which tab has keyboard focus.
   With a tab focused, `Left` and `Right` open the next tab in that direction.
   On pages such as Stats, the filled button marks the active filter.

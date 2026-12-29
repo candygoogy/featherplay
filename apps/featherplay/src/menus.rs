@@ -8,9 +8,10 @@ mod song;
 #[cfg(all(test, feature = "probe"))]
 pub(crate) mod tests;
 
+use crate::queue::comments::compose::Question;
 pub(crate) use card::{Gathered, Many, artist_radio, gather, many, open_card, ready};
 use popup::{Anchor, Shown};
-pub(crate) use popup::{poll, view as popup};
+pub(crate) use popup::{Panel, poll, view as popup};
 pub(crate) fn comment_action(s: &State, key: &str, label: &str, icon: Icon) -> El {
     popup::action(s, key, label, icon)
 }
@@ -403,6 +404,21 @@ pub(crate) fn open_comment(s: &mut State, tx: &mut Tx, generation: u64, id: Stri
     anchor_to(s, tx, Some((key.clone(), key)));
 }
 
+pub(crate) fn comment_question(s: &State) -> Option<&Question> {
+    s.menus.open.question.as_deref()
+}
+
+pub(crate) fn ask_comment(s: &mut State, tx: &mut Tx, question: Question) {
+    close(s);
+    s.wheel.stop();
+    s.menus.pop.restart(s.wheel.reduced.get());
+    if tx.press_point().is_none() {
+        s.menus.pop.open(true, false);
+    }
+    tx.focus(question.safe(), tx.focus_visible());
+    s.menus.open.question = Some(Box::new(question));
+}
+
 pub(crate) fn anchor(s: &mut State, tx: &mut Tx) {
     let button = tx.focused().map(str::to_owned);
     anchor_to(s, tx, button.map(|key| (key.clone(), key)));
@@ -492,20 +508,22 @@ pub(crate) fn song_open(s: &State) -> bool {
 }
 
 pub(crate) fn popup_open(s: &State) -> bool {
-    song_open(s) || s.menus.open.card.is_some() || s.menus.open.comment.is_some()
+    song_open(s)
+        || s.menus.open.card.is_some()
+        || s.menus.open.comment.is_some()
+        || comment_question(s).is_some()
 }
 
 pub(crate) fn visible(s: &State) -> bool {
-    crate::queue::comments::compose::discarding(s)
-        || s.menus.shortcuts
+    s.menus.shortcuts
         || s.menus.album.is_some()
         || s.menus.open.present()
         || playlists::dialog_open(s)
 }
 
 pub(crate) fn close(s: &mut State) -> bool {
-    if crate::queue::comments::compose::cancel_delete(s) {
-        return true;
+    if comment_question(s).is_some() {
+        crate::queue::comments::compose::dismiss(s);
     }
     s.menus.picker_return = None;
     let list = playlists::close(s);
@@ -957,9 +975,7 @@ pub(crate) fn panel(s: &State, window: (f32, f32)) -> Option<El> {
         }
         return Some(frame(s, width, &s.tr("Keyboard shortcuts"), 520., list));
     }
-    crate::queue::comments::compose::confirmation(s, width)
-        .or_else(|| album_actions::panel(s, width))
-        .or_else(|| playlists::panel(s, window))
+    album_actions::panel(s, width).or_else(|| playlists::panel(s, window))
 }
 
 #[derive(Clone, Copy)]
