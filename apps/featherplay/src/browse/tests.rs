@@ -1995,7 +1995,7 @@ fn back_from_a_search_card_opens_the_same_result_again() {
             })
             .unwrap();
         let name = data::card_name(item).to_owned();
-        let detail = ahead::behind(item).unwrap();
+        let detail = ahead::behind(&s.browse, item).unwrap();
         let mut rt = still(s, (1280., 900.));
         rt.update(|_, tx| tx.focus("search-open", true));
         rt.frame(0.);
@@ -3351,8 +3351,25 @@ async fn mix_streams_in_order_and_missing_metadata_never_retargets_an_edit() {
 }
 
 #[test]
-fn a_saved_podcast_is_never_also_a_playlist_whichever_shelf_arrives_first() {
-    let card = |id: &str| featherplay_ytm::PlaylistSummary {
+fn saved_podcast_card_keeps_the_header_for_an_open_before_the_network_answers() {
+    let rows = data::podcasts(vec![saved_card("MPSPPLSoundings123")]);
+    let Rows::Cards(cards) = rows else {
+        unreachable!()
+    };
+    let mut b = Browse::default();
+    let mut disk = Content::single(Rows::Cards(cards.clone()));
+    disk.preview = true;
+    assert!(b.accept_rows(&mut disk, Some(Tab::Podcasts)));
+    let detail = ahead::behind(&b, &cards[0]).unwrap();
+    let Detail::SavedShow(id, card) = detail else {
+        panic!("lost the saved header")
+    };
+    assert_eq!(id, card.id);
+    assert_eq!(card.title, "Soundings");
+}
+
+pub(super) fn saved_card(id: &str) -> featherplay_ytm::PlaylistSummary {
+    featherplay_ytm::PlaylistSummary {
         id: PlaylistId(id.into()),
         title: "Soundings".into(),
         author: None,
@@ -3361,7 +3378,27 @@ fn a_saved_podcast_is_never_also_a_playlist_whichever_shelf_arrives_first() {
         views: None,
         count: None,
         owned: false,
-    };
+    }
+}
+
+#[cfg(feature = "probe")]
+#[test]
+fn saved_podcast_empty_partial_list_still_offers_find_and_retry() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let mut s = crate::probe::start("still-library", true).unwrap();
+    s.browse.finish_request();
+    s.browse.tab = Tab::Podcasts;
+    s.browse.content = Content::single(data::podcasts(vec![]));
+    s.browse.content.partial = true;
+    s.browse.error = None;
+    let rt = still(s, (1100., 760.));
+    assert!(rt.find("library-first").is_some(), "missing Find podcasts");
+    assert!(rt.find("browse-retry").is_some(), "missing web retry");
+}
+
+#[test]
+fn a_saved_podcast_is_never_also_a_playlist_whichever_shelf_arrives_first() {
+    let card = saved_card;
     for order in [[0, 3], [3, 0]] {
         let mut b = Browse::default();
         b.asked = Some(Instant::now());
@@ -3386,9 +3423,27 @@ fn a_saved_podcast_is_never_also_a_playlist_whichever_shelf_arrives_first() {
 #[tokio::test]
 async fn podcast_tab_keeps_automatic_feeds_and_show_on_short_refresh() {
     let source = recordings();
-    let mut full = data::load(&source, Request::Library(Tab::Podcasts))
-        .await
-        .unwrap();
+    // No receiver has polled yet: the Music list still reaches the page.
+    let (send, mut receive) = tokio::sync::oneshot::channel();
+    let mut first = None;
+    tokio::time::timeout(
+        std::time::Duration::from_secs(2),
+        cache::music(
+            &source,
+            None,
+            &mut |update| {
+                if let Update::Loaded(data) = update {
+                    first = Some(data);
+                }
+            },
+            send,
+        ),
+    )
+    .await
+    .expect("Music waited for the web list")
+    .unwrap();
+    let mut full = first.unwrap();
+    assert!(receive.try_recv().is_ok());
     let mut short = data::load(&source, Request::Library(Tab::Podcasts))
         .await
         .unwrap();

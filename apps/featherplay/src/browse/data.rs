@@ -762,7 +762,7 @@ pub(super) async fn load(source: &Source, request: Request) -> Result<Content, A
                 ..Content::single(Rows::Cards(cards))
             }
         }
-        Request::List(Detail::Playlist(_) | Detail::ArtistList(..)) => {
+        Request::List(Detail::Playlist(_) | Detail::SavedShow(..) | Detail::ArtistList(..)) => {
             unreachable!("playlist pages are streamed")
         }
     })

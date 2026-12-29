@@ -18,6 +18,26 @@ pub(crate) fn web_podcasts(raw: &str) -> Result<(Vec<PlaylistSummary>, Option<St
             .and_then(|g| g.get("contents"))
             .or_else(|| find_first(contents, "gridRenderer")?.get("items"))
     });
+    if grid.is_none()
+        && let Some(message) = v
+            .get("contents")
+            .and_then(|c| find_first(c, "messageRenderer"))
+        && let Some(text) = super::text(message.get("text"))
+        && matches!(
+            text.trim()
+                .trim_end_matches('.')
+                .to_ascii_lowercase()
+                .as_str(),
+            "empty"
+                | "no playlists"
+                | "no playlists yet"
+                | "you have no playlists"
+                | "you don't have any playlists"
+                | "you don't have any playlists yet"
+        )
+    {
+        return Ok((Vec::new(), None));
+    }
     let items = grid
         .or_else(|| find_first(&v, "appendContinuationItemsAction")?.get("continuationItems"))
         .and_then(Value::as_array)
@@ -84,6 +104,14 @@ mod tests {
 
     #[test]
     fn only_a_show_in_the_grid_supplies_its_title_maker_and_cover() {
+        for page in [
+            json!({"contents":{"messageRenderer":{"text":{"simpleText":"Empty"}}}}),
+            json!({"contents":{"richGridRenderer":{"contents":[]}}}),
+        ] {
+            assert_eq!(web_podcasts(&page.to_string()).unwrap(), (vec![], None));
+        }
+        let unknown = json!({"contents":{"messageRenderer":{"text":{"simpleText":"Try again"}}}});
+        assert!(web_podcasts(&unknown.to_string()).is_err());
         let model = json!({
             "contentType":"LOCKUP_CONTENT_TYPE_PODCAST", "contentId":"PLSoundings123",
             "metadata":{"lockupMetadataViewModel":{

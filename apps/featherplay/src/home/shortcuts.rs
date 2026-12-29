@@ -642,6 +642,21 @@ pub(crate) fn filled(s: &mut State, id: &PlaylistId, title: &str) {
 }
 
 impl Home {
+    pub(crate) fn hide_shows(&mut self, shows: &crate::browse::podcasts::Shows) {
+        let sc = &mut self.shortcuts;
+        let slot = Kind::Playlist as usize;
+        let rows = &mut sc.stored.library[slot];
+        let count = rows.len();
+        rows.retain(|p| !shows.contains(&p.id));
+        sc.playlists.retain(|id, _| !shows.contains(id));
+        if count != rows.len() {
+            sc.order_sidebar(slot);
+            sc.order_short();
+            sc.sidebar_order += 1;
+            sc.move_rows(sc.placed.0);
+        }
+    }
+
     pub(crate) fn playlist_cards(&mut self, items: &[HomeItem], complete: bool) {
         update_library(self, items, LibraryList::Playlists, complete);
     }
@@ -917,6 +932,7 @@ pub(super) fn visit(s: &mut State) {
         let post = s.post();
         task::blocking_detached(&s.transport.runtime, move || {
             let mut stored = Stored::load(&cache, &key);
+            let shows = crate::browse::podcasts::Shows::from_disk(&cache, &key);
             let mut pages = artist_pages(&cache, &key);
             post.send(move |s| {
                 if Arc::ptr_eq(&s.source(), &source)
@@ -947,6 +963,9 @@ pub(super) fn visit(s: &mut State) {
                         });
                     }
                     shortcuts.stored = stored;
+                    let open = s.library() == crate::Page::Library;
+                    s.browse.restore_shows(shows, open);
+                    crate::browse::podcasts::known(s);
                     reconcile(s, Some(&key), &pages);
                     let shortcuts = &mut s.home.shortcuts;
                     shortcuts.follow_recent();

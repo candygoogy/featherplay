@@ -24,7 +24,7 @@ log = { workspace = true }
 # The session's signature for youtube.com (`api::holding`); ytmapi-rs signs for its own site.
 sha1 = { workspace = true }
 # `sync`: a resumed session signs in once, shared by its clones (`YtMusic::refresh`).
-tokio = { workspace = true, features = ["sync"] }
+tokio = { workspace = true, features = ["sync", "time"] }
 
 # ytmapi-rs won't build without a TLS feature, though it only uses our client. Each one adds
 # its constructors over that TLS, which we don't call, and turns on reqwest's, which

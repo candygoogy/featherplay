@@ -1322,7 +1322,7 @@ fn nothing(s: &State) -> El {
         Tab::Podcasts => (
             Glyph::Microphone,
             /* tr */ "No podcasts yet",
-            /* tr */ "Shows you save on YouTube or YouTube Music appear here.",
+            /* tr */ "Podcasts you save on YouTube or YouTube Music appear here.",
         ),
     };
     let tab = s.browse.tab;
@@ -1457,6 +1457,9 @@ fn body(s: &State, m: &Measure) -> El {
     let broken = b.task.is_none() && (b.error.is_some() || b.content.partial);
     let trouble = trouble(s, m.grid);
     if empty_groups(s) {
+        if b.tab == Tab::Podcasts && b.error.is_none() && b.content.partial {
+            return base.child(arrived(s, false)).child(failure(s).w(m.grid));
+        }
         if trouble.is_some() || (b.loading() && b.tried.is_none()) {
             return base.children(trouble).children(waiting(s, m.grid));
         }
@@ -2006,7 +2009,7 @@ fn card(s: &State, m: &Measure, item: &HomeItem, group: usize, slot: usize, inde
         None => base,
     };
     let base = super::super::watch_card(s, base, item);
-    let behind = ahead::behind(item);
+    let behind = ahead::behind(&s.browse, item);
     let also = move |s: &mut State, on, tx: &mut Tx| {
         if let Some(detail) = &behind {
             ahead::pressed(s, detail, on, tx);

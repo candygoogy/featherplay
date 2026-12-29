@@ -169,6 +169,15 @@ impl Source {
         Ok(read)
     }
 
+    pub async fn music_podcasts(&self) -> Result<LibraryRead<Vec<PlaylistSummary>>, ApiError> {
+        let Source::Live(api) = self else {
+            return self.library_podcasts().await;
+        };
+        let mut read = api.music_podcasts().await?;
+        order_podcasts(&mut read.rows);
+        Ok(read)
+    }
+
     pub async fn liked_songs(&self) -> Result<LibraryRead<Vec<Track>>, ApiError> {
         match self {
             Source::SignedOut(_) => Err(ApiError::SignInRequired),
@@ -231,6 +240,13 @@ impl Source {
         }
     }
 
+    pub async fn playlist_card(&self, card: &PlaylistSummary) -> Result<Playlist, ApiError> {
+        match self {
+            Source::Live(api) => api.playlist_card(card).await,
+            _ => self.playlist(&card.id).await,
+        }
+    }
+
     pub async fn playlist(&self, id: &PlaylistId) -> Result<Playlist, ApiError> {
         match self {
             Source::Unreachable => Err(unreachable()),
@@ -271,6 +287,17 @@ impl Source {
             Source::Unreachable => Err(unreachable()),
             Source::Live(api) | Source::SignedOut(api) => api.playlist_first(id).await,
             Source::Fixtures(f) => f.playlist_first(id),
+        }
+    }
+
+    pub async fn playlist_card_first(
+        &self,
+        id: &PlaylistId,
+        card: Option<&PlaylistSummary>,
+    ) -> Result<(Playlist, Option<PlaylistRest>), ApiError> {
+        match self {
+            Source::Live(api) => api.playlist_card_first(id, card).await,
+            _ => self.playlist_first(id).await,
         }
     }
 

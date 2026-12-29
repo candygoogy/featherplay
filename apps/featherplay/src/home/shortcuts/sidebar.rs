@@ -253,6 +253,10 @@ fn received(
     }
     let saves = &mut s.browse.saves;
     saves.mend_kind(list, &mut read.rows, asked, read.complete);
+    if list == LibraryList::Playlists {
+        read.rows
+            .retain(|item| !s.browse.saved_shows.contains(crate::browse::card_id(item)));
+    }
     update_library(&mut s.home, &read.rows, list, read.complete);
     refresh(s);
 }
@@ -1152,10 +1156,16 @@ pub(super) fn playlist_action(s: &mut State, tx: &mut Tx, entry: &Entry, pick: P
     }
     let queue = catalog.play_id();
     let title = plain(&entry.title).into_owned();
+    let show = s.browse.saved_shows.card(&id.0).cloned();
     menus::request(
         s,
         source.clone(),
-        move |src| async move { src.playlist(&id).await },
+        move |src| async move {
+            match show {
+                Some(card) => src.playlist_card(&card).await,
+                None => src.playlist(&id).await,
+            }
+        },
         move |s, result| {
             let catalog = &s.transport.catalog;
             if !same_login(s, &source) || catalog.play_id() != queue || s.following() {

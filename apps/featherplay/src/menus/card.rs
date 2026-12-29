@@ -310,7 +310,7 @@ async fn songs(src: &Source, catalog: &Catalog, item: &HomeItem) -> Result<Vec<T
         HomeItem::Album(a) => src.album(&a.id).await?.tracks,
         HomeItem::Artist(a) => src.artist(&a.id).await?.top_songs,
         HomeItem::Playlist(p) => {
-            let mut p = src.playlist(&p.id).await?;
+            let mut p = src.playlist_card(p).await?;
             catalog.drop_removed(&p.summary.id, &mut p.tracks, &mut p.entries, &mut p.added);
             p.tracks
         }
@@ -600,11 +600,11 @@ fn queue(s: &State, card: &Card, pick: &Pick) {
             );
         }
         HomeItem::Playlist(p) => {
-            let id = p.id.clone();
+            let card = p.clone();
             super::request(
                 s,
                 source,
-                move |src| async move { src.playlist(&id).await },
+                move |src| async move { src.playlist_card(&card).await },
                 move |s, result| {
                     let tracks = result.map(|mut p| {
                         s.transport.catalog.drop_removed(

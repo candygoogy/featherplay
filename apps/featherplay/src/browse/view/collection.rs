@@ -283,7 +283,7 @@ pub(super) fn header(s: &State, layout: Layout) -> El {
             )
         };
         tile.child(Icon::Unlike.element(88., ink))
-    } else if let Some(Detail::Playlist(id)) = &b.detail
+    } else if let Some(Detail::Playlist(id) | Detail::SavedShow(id, _)) = &b.detail
         && data.cover.is_none()
         && let Some(four) = super::of_songs(s, id, art_side, 2.)
     {

@@ -177,9 +177,6 @@ fn history_denied(raw: &str) -> bool {
 }
 
 struct AccountState {
-    /// Headers for this identity's saved shows, including those absent from
-    /// Music. Direct playback from a card also needs them on a headerless VL page.
-    shows: std::collections::HashMap<PlaylistId, PlaylistSummary>,
     route: u64,
     header: Arc<str>,
     http: reqwest::Client,
@@ -367,7 +364,6 @@ impl YtMusic {
         Ok(YtMusic {
             session: Session::Account {
                 state: Arc::new(Mutex::new(AccountState {
-                    shows: Default::default(),
                     route,
                     header,
                     http,
@@ -587,29 +583,26 @@ impl YtMusic {
 
     /// Saved podcast shows and any automatic episode lists the account offers.
     pub async fn library_podcasts(&self) -> Result<LibraryRead<Vec<PlaylistSummary>>, ApiError> {
-        let music = self
-            .library_pages(
-                Post::of(&GetLibraryPodcastsQuery::new(
-                    GetLibrarySortOrder::RecentlySaved,
-                )),
-                convert::library_podcasts_page,
-            )
-            .await?;
-        let read =
-            podcasts::supplement(music, |body| self.ask_web("browse", body, "saved podcasts"))
-                .await;
-        if let Session::Account { state, .. } = &self.session {
-            let mut state = state.lock().unwrap_or_else(PoisonError::into_inner);
-            if read.complete {
-                state.shows.clear();
-            }
-            for card in &read.rows {
-                if card.id.0.starts_with("MPSPPL") {
-                    state.shows.insert(card.id.clone(), card.clone());
-                }
-            }
-        }
-        Ok(read)
+        let music = self.music_podcasts().await?;
+        Ok(music.with_web_shows(self.web_podcasts().await))
+    }
+
+    /// The primary list can be shown even before the web request finishes.
+    pub async fn music_podcasts(&self) -> Result<LibraryRead<Vec<PlaylistSummary>>, ApiError> {
+        self.library_pages(
+            Post::of(&GetLibraryPodcastsQuery::new(
+                GetLibrarySortOrder::RecentlySaved,
+            )),
+            convert::library_podcasts_page,
+        )
+        .await
+    }
+
+    pub async fn web_podcasts(&self) -> LibraryRead<Vec<PlaylistSummary>> {
+        podcasts::web(std::time::Duration::from_secs(8), |body| {
+            self.ask_web("browse", body, "saved podcasts")
+        })
+        .await
     }
 
     /// Parsed from raw JSON with our own paging: ytmapi-rs 0.3.3 fails on an
@@ -652,9 +645,22 @@ impl YtMusic {
     /// Accepts the id with or without the `VL` browse prefix. Liked songs and the two
     /// automatic episode lists require the account, even on their later pages.
     pub async fn playlist(&self, id: &PlaylistId) -> Result<Playlist, ApiError> {
+        self.whole_playlist(id, None).await
+    }
+
+    /// Unlike a link, a card can supply a header for a show absent from Music.
+    pub async fn playlist_card(&self, card: &PlaylistSummary) -> Result<Playlist, ApiError> {
+        self.whole_playlist(&card.id, Some(card)).await
+    }
+
+    async fn whole_playlist(
+        &self,
+        id: &PlaylistId,
+        card: Option<&PlaylistSummary>,
+    ) -> Result<Playlist, ApiError> {
         let mut whole: Option<Playlist> = None;
         let pages = self
-            .playlist_by_page(id, |part| {
+            .by_page(id, card, |part| {
                 match (part, &mut whole) {
                     (PlaylistPart::First(p), _) => whole = Some(*p),
                     (
@@ -693,9 +699,18 @@ impl YtMusic {
     pub async fn playlist_by_page(
         &self,
         id: &PlaylistId,
+        each: impl FnMut(PlaylistPart) -> ControlFlow<()> + Send,
+    ) -> Result<usize, ApiError> {
+        self.by_page(id, None, each).await
+    }
+
+    async fn by_page(
+        &self,
+        id: &PlaylistId,
+        card: Option<&PlaylistSummary>,
         mut each: impl FnMut(PlaylistPart) -> ControlFlow<()> + Send,
     ) -> Result<usize, ApiError> {
-        let (first, rest) = self.playlist_first(id).await?;
+        let (first, rest) = self.playlist_card_first(id, card).await?;
         if first.summary.id.0 == convert::LIKED_VIDEOS {
             let more = each(PlaylistPart::First(Box::new(first))).is_continue();
             return match rest.filter(|_| more) {
@@ -728,28 +743,26 @@ impl YtMusic {
         Box::pin(async move { self.account_read(&base.next(token)).await })
     }
 
-    /// A playlist's first page, one request: its header and songs, and where the list goes
-    /// on (`playlist_rest`), if it does. Liked songs as in `playlist`.
+    /// One page, including its cursor. An id from History may arrive before
+    /// the Library has its saved cards. Only a missing show needs the lookup.
     pub async fn playlist_first(
         &self,
         id: &PlaylistId,
     ) -> Result<(Playlist, Option<PlaylistRest>), ApiError> {
+        self.playlist_card_first(id, None).await
+    }
+
+    pub async fn playlist_card_first(
+        &self,
+        id: &PlaylistId,
+        card: Option<&PlaylistSummary>,
+    ) -> Result<(Playlist, Option<PlaylistRest>), ApiError> {
+        if id.0.starts_with("MPSPPL") && self.signed_in() {
+            let read = |key: PlaylistId| async move { self.raw(&playlist_query(&key)).await };
+            return podcasts::open(id, card, self.web_podcasts(), read).await;
+        }
         if convert::bare_playlist_id(&id.0) == convert::LIKED_VIDEOS {
             return self.liked_videos(None).await;
-        }
-        if id.0.starts_with("MPSPPL")
-            && let Session::Account { state, .. } = &self.session
-        {
-            let card = state
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .shows
-                .get(id)
-                .cloned();
-            if let Some(card) = card {
-                let read = |key: PlaylistId| async move { self.raw(&playlist_query(&key)).await };
-                return podcasts::open(&card, read).await;
-            }
         }
         let signed_in = convert::account_playlist(&id.0);
         if signed_in {

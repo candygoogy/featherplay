@@ -28,7 +28,12 @@ pub(super) fn header(s: &State, layout: Layout) -> El {
                         .min_w(0.)
                         .help_when_truncated(name.as_ref()),
                 )
-                .on_press(move |s: &mut State| open(s, Detail::Playlist(id.clone()))),
+                .on_press(move |s: &mut State| {
+                    super::super::open_place(
+                        s,
+                        featherplay_controller::place::Place::Playlist(id.clone()),
+                    )
+                }),
         );
     }
     let date = episode.and_then(|e| e.date.clone());

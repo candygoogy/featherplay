@@ -220,6 +220,7 @@ pub(crate) fn collection_open(s: &State) -> bool {
             s.browse.detail,
             Some(
                 Detail::Playlist(_)
+                    | Detail::SavedShow(..)
                     | Detail::ArtistList(..)
                     | Detail::Album(_)
                     | Detail::Episode(..)
@@ -667,7 +668,7 @@ fn failed(s: &State, width: f32) -> El {
         home::quiet_page(
             s,
             Glyph::Microphone,
-            [&s.tr("This podcast isn't available."), ""],
+            [&s.tr("This podcast isn't available"), ""],
             Some(again),
             width,
         )

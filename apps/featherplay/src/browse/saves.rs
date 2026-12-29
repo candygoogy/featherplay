@@ -440,6 +440,9 @@ pub(super) fn all_changed(s: &mut State, items: Vec<(HomeItem, Option<String>)>,
     let now = Instant::now();
     let mut of = Vec::new();
     let items = items.into_iter().map(|(item, channel)| {
+        if tab(&item) == Tab::Podcasts {
+            b.show_changed(&item, open);
+        }
         of.push(tab(&item));
         let ids = b.saves.note(&item, channel, on, now).ids.clone();
         (item, ids)
@@ -464,6 +467,9 @@ pub(super) fn all_changed(s: &mut State, items: Vec<(HomeItem, Option<String>)>,
     }
     if open {
         b.reorder();
+    }
+    if of.contains(&Tab::Podcasts) {
+        podcasts::known(s);
     }
     crate::home::changed(s, &items, on);
 }

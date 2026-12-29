@@ -46,7 +46,7 @@ impl Drop for Read {
 impl Detail {
     fn eligible(&self) -> bool {
         match self {
-            Self::Playlist(id) | Self::ArtistList(id, _) => {
+            Self::Playlist(id) | Self::SavedShow(id, _) | Self::ArtistList(id, _) => {
                 !bare_playlist_id(&id.0).is_empty() && !account_playlist(&id.0)
             }
             Self::Album(id) => !id.0.is_empty(),
@@ -57,7 +57,7 @@ impl Detail {
     }
 
     pub(super) fn is_playlist(&self, id: &PlaylistId) -> bool {
-        matches!(self, Self::Playlist(other) | Self::ArtistList(other, _) if bare_playlist_id(&other.0) == bare_playlist_id(&id.0))
+        matches!(self, Self::Playlist(other) | Self::SavedShow(other, _) | Self::ArtistList(other, _) if bare_playlist_id(&other.0) == bare_playlist_id(&id.0))
     }
 }
 
@@ -246,17 +246,17 @@ fn suspended(s: &State) -> bool {
 }
 
 /// The page behind a card.
-pub(super) fn behind(item: &HomeItem) -> Option<Detail> {
+pub(super) fn behind(b: &Browse, item: &HomeItem) -> Option<Detail> {
     Some(match item {
         HomeItem::Album(a) => Detail::Album(a.id.clone()),
         HomeItem::Artist(a) => Detail::Artist(a.id.clone()),
-        HomeItem::Playlist(p) => Detail::Playlist(p.id.clone()),
+        HomeItem::Playlist(p) => b.playlist_detail(&p.id),
         HomeItem::Track(_) => return None,
     })
 }
 
 pub(crate) fn watch_card(s: &State, tile: El, item: &HomeItem) -> El {
-    let Some(detail) = behind(item) else {
+    let Some(detail) = behind(&s.browse, item) else {
         return tile;
     };
     let tile = flight::card(s, tile, item, &detail);
@@ -267,7 +267,7 @@ pub(crate) fn watch_place(s: &State, tile: El, place: &Place) -> El {
     let detail = match place {
         Place::Album(id) => Detail::Album(id.clone()),
         Place::Artist(id) => Detail::Artist(id.clone()),
-        Place::Playlist(id) => Detail::Playlist(id.clone()),
+        Place::Playlist(id) => s.browse.playlist_detail(id),
         Place::History => return tile,
     };
     watch(s, tile, detail)

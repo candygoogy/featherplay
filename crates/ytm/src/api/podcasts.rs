@@ -5,59 +5,97 @@ use std::collections::HashSet;
 use featherplay_core::model::PlaylistId;
 use serde_json::{Value, json};
 
-use super::{ApiError, LibraryRead, MAX_PAGES, PlaylistSummary, convert};
+use super::{ApiError, LibraryRead, PlaylistSummary, convert};
 
-pub(super) async fn supplement<F: Future<Output = Result<String, ApiError>>>(
-    mut music: LibraryRead<Vec<PlaylistSummary>>,
+type Shows = LibraryRead<Vec<PlaylistSummary>>;
+
+impl Shows {
+    pub fn with_web_shows(mut self, web: Self) -> Self {
+        self.complete &= web.complete;
+        self.rows.extend(web.rows);
+        let mut ids = HashSet::new();
+        self.rows
+            .retain(|p| ids.insert(convert::saved_playlist_id(&p.id.0).to_owned()));
+        self
+    }
+}
+
+// One deadline for the whole grid, including continuations. Keep every
+// successful page even if the next one times out or changes shape.
+pub(super) async fn web<F: Future<Output = Result<String, ApiError>>>(
+    budget: std::time::Duration,
     mut ask: impl FnMut(Value) -> F,
-) -> LibraryRead<Vec<PlaylistSummary>> {
-    let mut ids = HashSet::new();
-    let mut new = |p: &PlaylistSummary| ids.insert(convert::saved_playlist_id(&p.id.0).to_owned());
-    music.rows.retain(&mut new);
+) -> Shows {
+    let deadline = tokio::time::Instant::now() + budget;
+    let mut result = LibraryRead::partial(Vec::new());
     let mut tokens = HashSet::new();
     let mut body = json!({"browseId":"FEplaylist_aggregation"});
-    for _ in 0..MAX_PAGES {
-        let page = ask(body).await.and_then(|raw| convert::web_podcasts(&raw));
-        let Ok((rows, next)) = page else {
-            // Even a refusal here says nothing about the Music session.
+    for _ in 0..12 {
+        let page = tokio::time::timeout_at(deadline, ask(body)).await;
+        let Ok(Ok(raw)) = page else {
             log::warn!("ytm: could not read a page of saved web podcasts");
-            music.complete = false;
-            return music;
+            return result;
         };
-        music.rows.extend(rows.into_iter().filter(&mut new));
-        let Some(token) = next else { return music };
+        let Ok((rows, next)) = convert::web_podcasts(&raw) else {
+            log::warn!("ytm: unrecognised web playlist page");
+            return result;
+        };
+        result.rows.extend(rows);
+        let Some(token) = next else {
+            result.complete = true;
+            return result;
+        };
         if !tokens.insert(token.clone()) {
             break;
         }
         body = json!({"continuation":token});
     }
     log::warn!("ytm: stopped paging saved web podcasts at a repeated token or page limit");
-    music.complete = false;
-    music
+    result
 }
 
 /// Only a missing or unreadable show calls for the backing playlist.
 /// Never retry a session error, consent request or network failure here.
 pub(super) async fn open<F: Future<Output = Result<String, ApiError>>>(
-    card: &PlaylistSummary,
+    id: &PlaylistId,
+    card: Option<&PlaylistSummary>,
+    lookup: impl Future<Output = Shows>,
     mut read: impl FnMut(PlaylistId) -> F,
 ) -> Result<(crate::Playlist, Option<crate::PlaylistRest>), ApiError> {
-    let answer = read(card.id.clone())
+    let answer = read(id.clone())
         .await
-        .and_then(|raw| convert::playlist_first(&raw, &card.id));
+        .and_then(|raw| convert::playlist_first(&raw, id));
     match answer {
         Err(ApiError::NotFound | ApiError::Parse(_)) => {}
         Ok((ref page, _)) if page.missing_shelf => {}
         _ => return answer,
     }
-    let id = PlaylistId(convert::saved_playlist_id(&card.id.0).into());
-    convert::saved_show(&read(id).await?, card)
+    let saved;
+    let card = if let Some(card) = card.filter(|card| card.id == *id) {
+        card
+    } else {
+        saved = lookup.await;
+        saved
+            .rows
+            .iter()
+            .find(|card| card.id == *id)
+            .ok_or(ApiError::NotFound)?
+    };
+    let backing = PlaylistId(convert::saved_playlist_id(&id.0).into());
+    convert::saved_show(&read(backing).await?, card)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::future::ready;
+
+    async fn supplement<F: Future<Output = Result<String, ApiError>>>(
+        music: Shows,
+        ask: impl FnMut(Value) -> F,
+    ) -> Shows {
+        music.with_web_shows(web(std::time::Duration::from_secs(1), ask).await)
+    }
 
     fn music(ids: &[&str]) -> LibraryRead<Vec<PlaylistSummary>> {
         LibraryRead::complete(
@@ -82,27 +120,50 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn saved_podcast_stalled_web_list_has_one_deadline_and_keeps_music() {
+        let read = music(&["MPSPPLSoundings123"]);
+        let work = async {
+            let web = web(std::time::Duration::from_millis(10), |_| {
+                std::future::pending()
+            })
+            .await;
+            assert!(!web.complete);
+            read.with_web_shows(web)
+        };
+        let music = tokio::time::timeout(std::time::Duration::from_secs(2), work)
+            .await
+            .expect("Music waited for the web list");
+        assert_eq!(music.rows[0].id.0, "MPSPPLSoundings123");
+    }
+
+    #[tokio::test]
     async fn a_missing_saved_podcast_opens_the_backing_playlist_once() {
         let card = music(&["MPSPPLSoundings123"]).rows.pop().unwrap();
-        let mut asked = vec![];
-        let (page, _) = open(&card, |id| {
-            asked.push(id.0);
-            ready(if asked.len() == 1 {
-                Err(ApiError::NotFound)
-            } else {
-                Ok(include_str!("../../tests/fixtures/podcast_show_vl.json").into())
+        for header in [Some(&card), None] {
+            let mut asked = vec![];
+            let lookup = async {
+                assert!(header.is_none(), "looked up a show we already have");
+                music(&["MPSPPLSoundings123"])
+            };
+            let (page, _) = open(&card.id, header, lookup, |id| {
+                asked.push(id.0);
+                ready(if asked.len() == 1 {
+                    Err(ApiError::NotFound)
+                } else {
+                    Ok(include_str!("../../tests/fixtures/podcast_show_vl.json").into())
+                })
             })
-        })
-        .await
-        .unwrap();
-        assert_eq!(asked, ["MPSPPLSoundings123", "PLSoundings123"]);
-        assert_eq!(page.summary, card);
-        assert!(!page.tracks.is_empty());
-        assert!(
-            page.tracks
-                .iter()
-                .all(|t| t.video_type == featherplay_core::model::VideoType::Episode)
-        );
+            .await
+            .unwrap();
+            assert_eq!(asked, ["MPSPPLSoundings123", "PLSoundings123"]);
+            assert_eq!(page.summary, card);
+            assert!(!page.tracks.is_empty());
+            assert!(
+                page.tracks
+                    .iter()
+                    .all(|t| t.video_type == featherplay_core::model::VideoType::Episode)
+            );
+        }
     }
 
     #[tokio::test]

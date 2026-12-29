@@ -81,6 +81,7 @@ impl Tab {
 #[derive(Clone, PartialEq)]
 enum Detail {
     Playlist(PlaylistId),
+    SavedShow(PlaylistId, Arc<featherplay_ytm::PlaylistSummary>),
     Episode(
         featherplay_core::model::TrackId,
         Option<Arc<featherplay_core::model::ShowRef>>,
@@ -127,7 +128,7 @@ pub(crate) struct Browse {
     show_queue: Option<Box<podcasts::Following>>,
     chapters: podcasts::Chapters,
     /// Backing playlist ids already listed under Podcasts.
-    saved_shows: HashSet<String>,
+    pub(crate) saved_shows: podcasts::Shows,
     ahead: ahead::Pages,
     flight: Option<flight::Flight>,
     tab: Tab,
@@ -149,6 +150,7 @@ pub(crate) struct Browse {
     generation: u64,
     /// Only First from this request makes the displayed songs its prefix.
     received_first: bool,
+    web: Option<JoinHandle<()>>,
     task: Option<JoinHandle<()>>,
     source: Option<Arc<Source>>,
     /// When what is on its way was asked for.
@@ -287,12 +289,15 @@ impl Order {
 impl Browse {
     /// Keep a continuation's advice even when we already have a longer list.
     fn accept_rows(&mut self, data: &mut Content, tab: Option<Tab>) -> bool {
-        let fresh = !data.partial && !data.preview;
-        if !data.accept_cache(|data| tab.map_or_else(Vec::new, |tab| self.mend(tab, data, fresh))) {
+        let fresh =
+            !data.partial && !data.preview && !(tab == Some(Tab::Podcasts) && self.web.is_some());
+        if !data.accept_cache(self.saved_shows.clone(), |data| {
+            tab.map_or_else(Vec::new, |tab| self.mend(tab, data, fresh))
+        }) {
             return false;
         }
         if let Some(Tab::Podcasts | Tab::Playlists) = tab {
-            self.separate_shows(data, tab == Some(Tab::Podcasts), fresh);
+            self.separate_shows(data, tab == Some(Tab::Podcasts));
         }
         if data.consent_required {
             self.error = Some(ApiError::ConsentRequired);
@@ -340,6 +345,14 @@ impl Browse {
     }
 
     fn finish_request(&mut self) {
+        if let Some(web) = self.web.take() {
+            web.abort();
+            if self.content.all
+                && let Some(group) = self.content.groups.last_mut()
+            {
+                group.fill = group.fill.refresh();
+            }
+        }
         self.received_first = false;
         self.removals.clear();
         self.order.gap = None;
@@ -647,7 +660,10 @@ pub(crate) fn showing_place(s: &State, place: &Place) -> bool {
         return false;
     }
     match (s.browse.detail.as_ref(), place) {
-        (Some(Detail::Playlist(a) | Detail::ArtistList(a, _)), Place::Playlist(b)) => a == b,
+        (
+            Some(Detail::Playlist(a) | Detail::SavedShow(a, _) | Detail::ArtistList(a, _)),
+            Place::Playlist(b),
+        ) => a == b,
         (Some(Detail::Album(a)), Place::Album(b)) => a == b,
         (Some(Detail::Artist(a)), Place::Artist(b)) => a == b,
         _ => false,
@@ -908,7 +924,7 @@ impl State {
             }
             HomeItem::Artist(a) => Detail::Artist(a.id),
             HomeItem::Album(a) => Detail::Album(a.id),
-            HomeItem::Playlist(p) => Detail::Playlist(p.id),
+            HomeItem::Playlist(p) => self.browse.playlist_detail(&p.id),
         };
         open(self, detail);
     }
@@ -916,7 +932,10 @@ impl State {
 
 pub(crate) fn open_place(s: &mut State, place: Place) {
     match place {
-        Place::Playlist(id) => open(s, Detail::Playlist(id)),
+        Place::Playlist(id) => {
+            let detail = s.browse.playlist_detail(&id);
+            open(s, detail)
+        }
         Place::Album(id) => open(s, Detail::Album(id)),
         Place::Artist(id) => open(s, Detail::Artist(id)),
         Place::History => s.navigate(Page::History),
@@ -1039,7 +1058,9 @@ pub(crate) fn repeat_fixture(s: &mut State) -> Result<(), String> {
 }
 
 fn playlist_page(s: &State) -> Option<&PlaylistId> {
-    let Some(Detail::Playlist(id) | Detail::ArtistList(id, _)) = &s.browse.detail else {
+    let Some(Detail::Playlist(id) | Detail::SavedShow(id, _) | Detail::ArtistList(id, _)) =
+        &s.browse.detail
+    else {
         return None;
     };
     (s.library() == Page::List).then_some(id)
@@ -1262,6 +1283,11 @@ fn start(s: &mut State, page: Page, keep_library: bool) {
     }
     let shown = !s.browse.content.groups.is_empty();
     let cache = cache::reserve(s, &source, &request, shown);
+    let web = if matches!(request, Request::Library(Tab::Podcasts)) {
+        cache::start_web(s, &source, Tab::Podcasts)
+    } else {
+        None
+    };
     let read = read.or_else(|| liked::first(s, &source, &request));
     let made = match &request {
         Request::List(Detail::Playlist(id))
@@ -1277,11 +1303,12 @@ fn start(s: &mut State, page: Page, keep_library: bool) {
             let origin = source.clone();
             post.send(move |s: &mut State| receive(s, generation, origin, update));
         };
-        let result = match (cache, &request) {
-            (Some(cache), _) => cache.load(&source, &mut emit).await,
+        let result = match (web, cache, &request) {
+            (Some(send), cache, _) => cache::music(&source, cache, &mut emit, send).await,
+            (None, Some(cache), _) => cache.load(&source, &mut emit).await,
             // A retry starts at page one. A second failure on an earlier
             // page must not shorten the list that's still in use.
-            (None, Request::List(Detail::Playlist(id) | Detail::ArtistList(id, _)))
+            (None, None, Request::List(Detail::Playlist(id) | Detail::ArtistList(id, _)))
                 if retry_list && read.is_none() && made.is_none() =>
             {
                 source
@@ -1309,6 +1336,7 @@ fn start_shelves(s: &mut State, generation: u64, source: Arc<Source>) {
         }
         let shown = group.rows.len() != 0 || group.fill == Fill::Refreshing;
         let cache = cache::reserve(s, &source, &Request::Library(tab), shown);
+        let web = cache::start_web(s, &source, tab);
         let (source, post) = (source.clone(), s.post());
         let read = async move {
             let mut emit = |update| {
@@ -1319,9 +1347,10 @@ fn start_shelves(s: &mut State, generation: u64, source: Arc<Source>) {
                 };
                 post.send(move |s: &mut State| receive(s, generation, origin, update));
             };
-            let result = match cache {
-                Some(cache) => cache.load(&source, &mut emit).await,
-                None => cache::fetch(&source, tab, None)
+            let result = match (web, cache) {
+                (Some(send), cache) => cache::music(&source, cache, &mut emit, send).await,
+                (None, Some(cache)) => cache.load(&source, &mut emit).await,
+                (None, None) => cache::fetch(&source, tab, None)
                     .await
                     .map(|data| emit(Update::Loaded(data))),
             };
@@ -1352,6 +1381,7 @@ fn start_shelves(s: &mut State, generation: u64, source: Arc<Source>) {
 
 enum Update {
     Loaded(Content),
+    Web(Content),
     /// One of the lists of All.
     Shelf(usize, Content),
     ShelfFailed(usize),
@@ -1363,7 +1393,10 @@ enum Update {
 type First = Result<(Update, Option<featherplay_ytm::PlaylistRest>), ApiError>;
 
 async fn first(source: &Source, request: Request) -> First {
-    if let Request::List(Detail::Playlist(id) | Detail::ArtistList(id, _)) = request {
+    if let Request::List(Detail::SavedShow(id, card)) = request {
+        let (first, rest) = source.playlist_card_first(&id, Some(&card)).await?;
+        Ok((Update::Part(PlaylistPart::First(Box::new(first))), rest))
+    } else if let Request::List(Detail::Playlist(id) | Detail::ArtistList(id, _)) = request {
         let (first, rest) = source.playlist_first(&id).await?;
         Ok((Update::Part(PlaylistPart::First(Box::new(first))), rest))
     } else {
@@ -1432,9 +1465,28 @@ async fn until_listed<T, F: Future<Output = Result<T, ApiError>>>(
 
 fn receive(s: &mut State, generation: u64, origin: Arc<Source>, update: Update) {
     let library = s.library();
+    let web = matches!(update, Update::Web(_));
+    let update = if let Update::Web(data) = update {
+        if generation != s.browse.generation || s.browse.web.take().is_none() {
+            return;
+        }
+        if s.browse.content.all {
+            Update::Shelf(Tab::SHELVES.len() - 1, data)
+        } else {
+            Update::Loaded(data)
+        }
+    } else {
+        update
+    };
     let list = library == Page::Library
         && generation == s.browse.generation
         && matches!(update, Update::Loaded(_) | Update::Shelf(..));
+    let shows = list
+        && match &update {
+            Update::Loaded(_) => s.browse.tab == Tab::Podcasts,
+            Update::Shelf(i, _) => Tab::SHELVES[*i] == Tab::Podcasts,
+            _ => false,
+        };
     let seen = if list { view::in_sight(s) } else { Vec::new() };
     // A kind that fills for the first time comes in its own way.
     let fills = matches!(&update, Update::Shelf(i, _) if s.browse.content.groups.get(*i).is_none_or(|g| g.rows.len() == 0));
@@ -1442,7 +1494,7 @@ fn receive(s: &mut State, generation: u64, origin: Arc<Source>, update: Update) 
     let catalog = &s.transport.catalog;
     let still = s.wheel.reduced.get();
     let b = &mut s.browse;
-    let active = generation == b.generation && b.task.is_some();
+    let active = generation == b.generation && (b.task.is_some() || web);
     let joined = b
         .playing
         .as_ref()
@@ -1494,7 +1546,7 @@ fn receive(s: &mut State, generation: u64, origin: Arc<Source>, update: Update) 
                 data.apply_ratings(&s.menus);
             }
             if b.content.groups.iter().all(|g| g.rows.len() == 0) {
-                b.shelf.coming.here(0, b.tried.is_some() && !still);
+                b.shelf.coming.here(0, (web || b.tried.is_some()) && !still);
             }
             // A partial page can leave a longer preview on screen. Only the
             // incoming cards can tell the sidebar whose playlists these are.
@@ -1533,7 +1585,7 @@ fn receive(s: &mut State, generation: u64, origin: Arc<Source>, update: Update) 
             let group = &mut b.content.groups[i];
             // A read that broke off must not take away what is there.
             if group.rows.len() == 0 {
-                b.shelf.coming.here(i, b.tried.is_some() && !still);
+                b.shelf.coming.here(i, (web || b.tried.is_some()) && !still);
             }
             if fresh && let Rows::Cards(items) = &next.rows {
                 tell_home(&mut s.home, Tab::SHELVES[i], items, complete);
@@ -1545,6 +1597,9 @@ fn receive(s: &mut State, generation: u64, origin: Arc<Source>, update: Update) 
                 group.fill = Fill::Refreshing;
             } else {
                 group.fill = if complete { Fill::Ready } else { Fill::Partial };
+            }
+            if web {
+                b.content.partial = b.content.groups.iter().any(|g| g.fill.broken());
             }
             b.reorder();
         }
@@ -1641,6 +1696,12 @@ fn receive(s: &mut State, generation: u64, origin: Arc<Source>, update: Update) 
             }
             if active {
                 b.task = None;
+                if result.is_err()
+                    && !b.content.all
+                    && let Some(web) = b.web.take()
+                {
+                    web.abort();
+                }
                 b.tried = None;
                 // A failed shelf must not hide another list's browser action.
                 if let Err(error) = result
@@ -1700,6 +1761,9 @@ fn receive(s: &mut State, generation: u64, origin: Arc<Source>, update: Update) 
         }
         _ => {}
     }
+    if shows {
+        podcasts::known(s);
+    }
     view::hold(s, &seen);
     if let Some(stood) = stood {
         view::makes_room(s, &stood);
@@ -1732,7 +1796,7 @@ fn note_page(s: &mut State) {
             album.id = id.clone();
             HomeItem::Album(album)
         }
-        Some(Detail::Playlist(_)) => {
+        Some(Detail::Playlist(_) | Detail::SavedShow(..)) => {
             let Some(Rows::Playlist(list)) = data.groups.first().map(|g| &g.rows) else {
                 return;
             };

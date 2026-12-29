@@ -172,7 +172,9 @@ fn receive(tile: &mut El, f: &Flight) {
 fn picture(s: &State, f: &Flight, side: f32) -> El {
     let (corner, four) = match &f.detail {
         Detail::Artist(_) => (side * 0.5, None),
-        Detail::Playlist(id) if f.url.is_none() => (8., super::of_songs(s, id, side, 2.)),
+        Detail::Playlist(id) | Detail::SavedShow(id, _) if f.url.is_none() => {
+            (8., super::of_songs(s, id, side, 2.))
+        }
         _ => (8., None),
     };
     match four {

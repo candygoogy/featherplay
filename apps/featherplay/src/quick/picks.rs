@@ -34,9 +34,10 @@ async fn list(
     source: &Source,
     catalog: &Catalog,
     id: &PlaylistId,
+    card: Option<&featherplay_ytm::PlaylistSummary>,
     mut emit: impl FnMut(&str, Vec<Track>, Option<HomeItem>) -> ControlFlow<()> + Send,
 ) -> Result<(), ApiError> {
-    let (mut p, rest) = source.playlist_first(id).await?;
+    let (mut p, rest) = source.playlist_card_first(id, card).await?;
     catalog.drop_removed(id, &mut p.tracks, &mut p.entries, &mut p.added);
     let title = p.summary.title.clone();
     let mut card = Some(HomeItem::Playlist(p.summary));
@@ -74,7 +75,7 @@ async fn others(
     mut known: HashSet<TrackId>,
     mut emit: impl FnMut(Vec<Track>) -> ControlFlow<()> + Send,
 ) -> Result<(), ApiError> {
-    list(source, catalog, all, |_, mut tracks, _| {
+    list(source, catalog, all, None, |_, mut tracks, _| {
         tracks.retain(|t| known.insert(t.id.clone()));
         emit(tracks)
     })
@@ -85,6 +86,7 @@ async fn load(
     source: &Source,
     catalog: &Catalog,
     page: &Place,
+    card: Option<&featherplay_ytm::PlaylistSummary>,
     mut emit: impl FnMut(&str, Vec<Track>, Option<HomeItem>) -> ControlFlow<()> + Send,
 ) -> Result<(), ApiError> {
     match page {
@@ -93,7 +95,7 @@ async fn load(
             let title = a.summary.title.clone();
             let _ = emit(&title, a.tracks, Some(HomeItem::Album(a.summary)));
         }
-        Place::Playlist(id) => list(source, catalog, id, emit).await?,
+        Place::Playlist(id) => list(source, catalog, id, card, emit).await?,
         Place::Artist(id) => {
             let a = source.artist(id).await?;
             let all = a.songs_all.filter(|_| !a.podcast);
@@ -153,10 +155,32 @@ pub(crate) fn play(s: &mut State, item: &HomeItem) {
         return;
     }
     let Some(page) = page(item) else { return };
-    play_place(s, page, false);
+    start(s, page, false, header(item));
+}
+
+fn header(item: &HomeItem) -> Option<featherplay_ytm::PlaylistSummary> {
+    match item {
+        HomeItem::Playlist(p) if p.id.0.starts_with("MPSPPL") => Some(p.clone()),
+        _ => None,
+    }
 }
 
 pub(crate) fn play_place(s: &mut State, page: Place, mix: bool) {
+    if let Place::Playlist(id) = &page
+        && let Some(card) = s.browse.saved_shows.card(&id.0).cloned()
+    {
+        start(
+            s,
+            Place::Playlist(card.id.clone()),
+            mix,
+            Some((*card).clone()),
+        );
+    } else {
+        start(s, page, mix, None);
+    }
+}
+
+fn start(s: &mut State, page: Place, mix: bool, card: Option<featherplay_ytm::PlaylistSummary>) {
     if s.following() {
         crate::rooms::blocked_pick(s);
         return;
@@ -171,14 +195,20 @@ pub(crate) fn play_place(s: &mut State, page: Place, mix: bool) {
     let post = s.post();
     let task = task::boxed_on(&s.transport.runtime, async move {
         // A failed continuation ends delivery, leaving earlier pages intact.
-        let _ = load(&source, &catalog, &page, |name, tracks, card| {
-            if !tracks.is_empty() {
-                let from = PlayingFrom::on_page(name, page.clone());
-                let origin = source.clone();
-                post.send(move |s| receive(s, request, origin, Some((from, tracks, card))));
-            }
-            ControlFlow::Continue(())
-        })
+        let _ = load(
+            &source,
+            &catalog,
+            &page,
+            card.as_ref(),
+            |name, tracks, card| {
+                if !tracks.is_empty() {
+                    let from = PlayingFrom::on_page(name, page.clone());
+                    let origin = source.clone();
+                    post.send(move |s| receive(s, request, origin, Some((from, tracks, card))));
+                }
+                ControlFlow::Continue(())
+            },
+        )
         .await;
         post.send(move |s| receive(s, request, source, None));
     });
@@ -343,6 +373,7 @@ pub(super) fn next(s: &mut State, item: &HomeItem) -> bool {
     if let HomeItem::Track(t) = item {
         finish(s, vec![t.clone()]);
     } else if let Some(page) = page(item) {
+        let card = header(item);
         let source = s.source();
         let catalog = s.transport.catalog.clone();
         let post = s.post();
@@ -350,7 +381,7 @@ pub(super) fn next(s: &mut State, item: &HomeItem) -> bool {
             // One slot per press. Keep pages already read if a later one
             // fails, and release the following picks even on total failure.
             let mut tracks = Vec::new();
-            let _ = load(&source, &catalog, &page, |_, part, _| {
+            let _ = load(&source, &catalog, &page, card.as_ref(), |_, part, _| {
                 if catalog.play_id() != queue || !catalog.accepts_write(&source) {
                     return ControlFlow::Break(());
                 }
@@ -524,7 +555,7 @@ async fn mix_delivers_the_first_page_before_reading_the_rest_and_can_stop_there(
         "RDTMAK5uy_FIXTURE_MIX_100000000000000000000".into(),
     ));
 
-    load(&source, &catalog, &mix, |_, tracks, _| {
+    load(&source, &catalog, &mix, None, |_, tracks, _| {
         assert_eq!(tracks.len(), 5);
         ControlFlow::Break(())
     })
@@ -533,7 +564,7 @@ async fn mix_delivers_the_first_page_before_reading_the_rest_and_can_stop_there(
     assert_eq!(fixtures.reads("playlist_mix"), 1);
 
     let mut pages = Vec::new();
-    load(&source, &catalog, &mix, |title, tracks, _| {
+    load(&source, &catalog, &mix, None, |title, tracks, _| {
         assert_eq!(title, "Archive Mix");
         pages.push((tracks.len(), fixtures.reads("playlist_mix")));
         ControlFlow::Continue(())
@@ -558,7 +589,7 @@ async fn an_artist_goes_on_with_all_their_songs_after_the_top_ones() {
 
     let mut parts = Vec::new();
     let place = Place::Artist(ArtistId("artist".into()));
-    load(&source, &catalog, &place, |name, tracks, _| {
+    load(&source, &catalog, &place, None, |name, tracks, _| {
         assert_eq!(name, artist.summary.name);
         parts.push((tracks, fixtures.reads("playlist") - read));
         ControlFlow::Continue(())

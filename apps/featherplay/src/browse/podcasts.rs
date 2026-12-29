@@ -6,17 +6,81 @@ use featherplay_core::player::ShowNeed;
 use featherplay_core::queue::EntryId as QueueEntry;
 use std::time::Duration;
 
+/// Show membership belongs to the identity, not to the most recent page.
+/// Removing a show does not turn its backing list into a music playlist.
+#[derive(Clone, Default)]
+pub(crate) struct Shows(Arc<HashMap<String, Arc<featherplay_ytm::PlaylistSummary>>>);
+
+impl Shows {
+    pub(crate) fn contains(&self, id: &str) -> bool {
+        self.card(id).is_some()
+    }
+
+    /// Shortcuts and History can supply just the id after a restart.
+    pub(crate) fn card(&self, id: &str) -> Option<&Arc<featherplay_ytm::PlaylistSummary>> {
+        self.0.get(featherplay_ytm::convert::saved_playlist_id(id))
+    }
+
+    fn learn(&mut self, card: &featherplay_ytm::PlaylistSummary) {
+        if let Some(bare) = card.id.0.strip_prefix("MPSP")
+            && self.0.get(bare).map(Arc::as_ref) != Some(card)
+        {
+            Arc::make_mut(&mut self.0).insert(bare.into(), Arc::new(card.clone()));
+        }
+    }
+
+    pub(crate) fn from_disk(permit: &featherplay_store::LibraryCache, key: &str) -> Self {
+        let mut shows = Self::default();
+        if let Some(cards) = permit.load::<Vec<featherplay_ytm::PlaylistSummary>>(
+            key,
+            featherplay_store::LibraryList::Podcasts,
+        ) {
+            for card in cards {
+                shows.learn(&card);
+            }
+        }
+        shows
+    }
+}
+
 impl Browse {
-    /// The two shelves can arrive in either order. The playlist id on a web
-    /// card and the show id on Music refer to the same saved item.
-    pub(super) fn separate_shows(&mut self, data: &mut Content, podcasts: bool, fresh: bool) {
+    pub(super) fn playlist_detail(&self, id: &PlaylistId) -> Detail {
+        if let Some(card) = self.saved_shows.card(&id.0) {
+            Detail::SavedShow(card.id.clone(), card.clone())
+        } else {
+            Detail::Playlist(id.clone())
+        }
+    }
+
+    pub(crate) fn restore_shows(&mut self, shows: Shows, open: bool) {
+        if self.saved_shows.0.is_empty() {
+            self.saved_shows = shows;
+        } else if !shows.0.is_empty() {
+            let current = Arc::make_mut(&mut self.saved_shows.0);
+            for (id, card) in &*shows.0 {
+                current.entry(id.clone()).or_insert_with(|| card.clone());
+            }
+        }
+        if self.hide_shows(open) {
+            self.reorder();
+        }
+    }
+
+    pub(super) fn show_changed(&mut self, item: &HomeItem, open: bool) {
+        if let HomeItem::Playlist(card) = item {
+            self.saved_shows.learn(card);
+        }
+        self.hide_shows(open);
+    }
+
+    pub(super) fn separate_shows(&mut self, data: &mut Content, podcasts: bool) {
         let Some(Rows::Cards(items)) = data.groups.first_mut().map(|g| &mut g.rows) else {
             return;
         };
         if podcasts {
             // A failed web read must not let a longer disk preview hide a new
             // Music save. Keep missing older cards after the live results.
-            if data.partial {
+            if data.partial || self.web.is_some() && !data.preview {
                 let previous = if self.content.all {
                     self.content.groups.last()
                 } else {
@@ -33,33 +97,44 @@ impl Browse {
                     );
                 }
             }
-            if fresh {
-                self.saved_shows.clear();
-            }
             for item in &*items {
-                if let HomeItem::Playlist(card) = item
-                    && let Some(id) = card.id.0.strip_prefix("MPSP")
-                {
-                    self.saved_shows.insert(id.into());
+                if let HomeItem::Playlist(card) = item {
+                    self.saved_shows.learn(card);
                 }
             }
+            self.hide_shows(true);
+        } else {
+            items.retain(|item| !self.saved_shows.contains(card_id(item)));
         }
-        let keep = |item: &HomeItem| !self.saved_shows.contains(bare_playlist_id(card_id(item)));
-        if !podcasts {
-            items.retain(keep);
-            return;
-        }
-        if self.content.all
-            && let Rows::Cards(cards) = &mut self.content.groups[0].rows
+    }
+
+    fn hide_shows(&mut self, open: bool) -> bool {
+        let mut removed = false;
+        let keep = |item: &HomeItem| !self.saved_shows.contains(card_id(item));
+        if open
+            && (self.content.all || self.tab == Tab::Playlists)
+            && let Some(Rows::Cards(cards)) = self.content.groups.first_mut().map(|g| &mut g.rows)
         {
+            let count = cards.len();
             cards.retain(keep);
+            removed = cards.len() != count;
         }
         for (tab, rows) in &mut self.kept {
             if let (Tab::Playlists, Rows::Cards(cards)) = (tab, rows) {
                 cards.retain(keep);
             }
         }
+        removed
     }
+}
+
+pub(crate) fn known(s: &mut State) {
+    let shows = &s.browse.saved_shows;
+    if shows.0.is_empty() {
+        return;
+    }
+    s.home.hide_shows(shows);
+    cache::prune_playlists(s, shows.clone());
 }
 
 /// Reuse only the offsets in the last few episode pages on this account.
