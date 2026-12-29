@@ -216,7 +216,7 @@ fn lines(f: &Form<'_>, from: usize, to: usize) -> El {
     let german = into == "de" && i18n::selected() != "de";
     let named = i18n::languages().iter().find(|l| l.code == into);
     let other = tr!("This line in {}", named.map_or("English", |l| l.name));
-    let [reading, meaning] = crate::lyrics::page::additions(size);
+    let [reading, meaning] = crate::lyrics::page::additions(size, false);
     let translation = |value: &str| {
         p.lyrics_translation.then(|| {
             text(value)

@@ -571,7 +571,7 @@ fn decorated(
     let mut group = col().grow(1.).min_w(0.).gap(2.).child(line.w_full());
     for (k, ((value, style), colour)) in shown
         .into_iter()
-        .zip(super::page::additions(size))
+        .zip(super::page::additions(size, true))
         .zip(colours)
         .enumerate()
     {

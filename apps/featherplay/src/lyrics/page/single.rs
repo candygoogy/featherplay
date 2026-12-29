@@ -262,7 +262,7 @@ impl Scene {
         };
         let added = if let What::Line(i) = shown.lead {
             let verse = &song.words.verses[i];
-            let [ro, tr] = Rows::additions(verse, [true; 2], rows.size, inner, rows.end());
+            let [ro, tr] = Rows::additions(verse, [true; 2], rows.size, inner, rows.end(), true);
             [
                 verse.romanized.as_ref().zip(ro),
                 verse.translated.as_ref().zip(tr),

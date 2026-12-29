@@ -125,8 +125,9 @@ impl Rows {
         em: f32,
         width: f32,
         end: f32,
+        compact: bool,
     ) -> [Option<Self>; 2] {
-        let [ro, tr] = song::additions(em);
+        let [ro, tr] = song::additions(em, compact);
         let latin = verse
             .romanized
             .as_ref()
@@ -223,7 +224,14 @@ impl Layout {
                 let style = song::face(em * scale, song.timed, verse.script);
                 Rows::new(&verse.words, pad, width, style, leading)
             };
-            let added = Rows::additions(verse, [romanized, translated], em, width, words.end());
+            let added = Rows::additions(
+                verse,
+                [romanized, translated],
+                em,
+                width,
+                words.end(),
+                place.row,
+            );
             let end = added.iter().flatten().next_back().unwrap_or(&words).end();
             (end + pad, words, added)
         };

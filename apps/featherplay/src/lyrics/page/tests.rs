@@ -38,8 +38,11 @@ fn original_reading_and_meaning_keep_their_order_and_room_when_wrapped() {
         assert!(a.end() < b.y && b.end() < c.y && c.end() < block.h);
         let between = block.h - c.end() + a.y;
         assert!(b.y - a.end() < between && c.y - b.end() < between);
-        let [reading, meaning] = song::additions(size);
+        let [reading, meaning] = song::additions(size, false);
         assert!(reading.weight > meaning.weight && meaning.weight >= 400.);
+        let [small_reading, small_meaning] = song::additions(size, true);
+        assert!(reading.size > small_reading.size && meaning.size > small_meaning.size);
+        assert!(small_reading.size > small_meaning.size);
 
         // The extra rows may run off the foot, but never push the voice into a fade.
         let [top, bottom] = place.fades();

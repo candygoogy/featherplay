@@ -456,7 +456,8 @@ rest** again to continue with that visibility.
   song's page or in Settings > Lyrics. In a narrow window, look in **More** if the
   buttons don't fit beside **Lyrics**. You can set **Translation language** before you turn
   on Translate. With both on, the pronunciation sits just under the sung words and the
-  translation comes last. Desktop lyrics shows them under the current line too.
+  translation comes last. Both follow your **Text size** on the song page.
+  Desktop lyrics shows them under the current line too.
   In the side panel, changes to readings and translations wait for the lines
   to stop moving, for up to one second.
   **Romanize** can use pronunciations in Latin letters that come with line timings

@@ -118,9 +118,15 @@ pub(super) fn translated(size: f32) -> TextStyle {
 
 /// The pronunciation stays close to the sung line, in its Latin typeface.
 /// The meaning is a smaller line of ordinary reading text.
-pub(crate) fn additions(em: f32) -> [TextStyle; 2] {
-    let reading = (em * 0.58).max(14.).min(em * 0.85).max(13.);
-    let meaning = (em * 0.48).max(13.).min(reading - 1.);
+pub(crate) fn additions(em: f32, compact: bool) -> [TextStyle; 2] {
+    // Keep the existing line breaks in Up next, the mini player and the desktop strip.
+    let (reading, meaning) = if compact {
+        ((em * 0.58).max(14.), (em * 0.48).max(13.))
+    } else {
+        ((em * 0.63).max(15.), (em * 0.52).max(14.))
+    };
+    let reading = reading.min(em * 0.85).max(13.);
+    let meaning = meaning.min(reading - 1.);
     [romanized(reading), translated(meaning)]
 }
 
