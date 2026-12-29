@@ -127,15 +127,20 @@ pub(crate) fn held_by_another(e: &io::Error) -> bool {
     }
 }
 
+/// Removes `path` if it exists.
+pub(crate) fn remove_if_present(path: &Path) -> io::Result<()> {
+    match fs::remove_file(path) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+        result => result,
+    }
+}
+
 /// Removes `path`, if it's there and not held.
 pub fn remove(path: &Path) -> io::Result<()> {
     if is_held(path) {
         return Ok(());
     }
-    match fs::remove_file(path) {
-        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
-        _ => Ok(()),
-    }
+    remove_if_present(path)
 }
 
 /// Writes `bytes` to `path` atomically: a temp file of its own in the same directory, then
@@ -290,7 +295,7 @@ fn stage(
     let name = path
         .file_name()
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "path has no file name"))?;
-    let (staged, file) = loop {
+    let (staged, mut file) = loop {
         let mut tmp_name = name.to_os_string();
         tmp_name.push(format!(
             ".{}-{}.tmp",
@@ -313,7 +318,6 @@ fn stage(
             Err(e) => return Err(e),
         }
     };
-    let mut file = file;
     write(&mut file)?;
     if sync {
         file.sync_all()?;

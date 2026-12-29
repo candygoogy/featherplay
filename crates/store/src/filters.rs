@@ -51,7 +51,7 @@ impl BlockedArtists {
         let path = paths.config.join("filters.json");
         let artists = atomic::read_or_set_aside(&path, |b| {
             serde_json::from_slice::<RawFile>(b)
-                .map(|_| read(b))
+                .map(from_raw)
                 .map_err(|e| crate::json_where(&e))
         })
         .unwrap_or_default();
@@ -85,9 +85,10 @@ pub fn write(artists: &[ArtistRef]) -> Vec<u8> {
 
 /// The artists in a file's bytes, skipping what can't be read.
 pub fn read(bytes: &[u8]) -> Vec<ArtistRef> {
-    let Ok(file) = serde_json::from_slice::<RawFile>(bytes) else {
-        return Vec::new();
-    };
+    serde_json::from_slice::<RawFile>(bytes).map_or_else(|_| Vec::new(), from_raw)
+}
+
+fn from_raw(file: RawFile) -> Vec<ArtistRef> {
     let mut artists: Vec<ArtistRef> = file
         .artists
         .into_iter()

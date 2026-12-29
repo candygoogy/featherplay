@@ -80,9 +80,7 @@ impl LibraryList {
             LibraryList::Home => "home.json",
         }
     }
-}
 
-impl LibraryList {
     fn max_bytes(self) -> usize {
         match self {
             LibraryList::Picked => MAX_PICKED,

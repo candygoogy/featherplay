@@ -1,6 +1,6 @@
 //! Local podcast resume points, kept apart from the last queue and the play log.
 
-use std::{fs, io};
+use std::io;
 
 use featherplay_core::player::EpisodeMarks;
 
@@ -72,7 +72,7 @@ pub fn save(marks: &EpisodeMarks, paths: &Paths) -> io::Result<()> {
         }
     }
     atomic::write(&path, &bytes)?;
-    remove(&paths.config.join("episodes.invalid"))
+    atomic::remove_if_present(&paths.config.join("episodes.invalid"))
 }
 
 /// On sign-out, ignore signed-in positions even if the next write is interrupted.
@@ -80,24 +80,18 @@ pub fn invalidate(paths: &Paths) -> io::Result<()> {
     let path = paths.config.join("episodes.json");
     let marker = paths.config.join("episodes.invalid");
     let result = if path.try_exists().unwrap_or(true) && !marker.try_exists().unwrap_or(false) {
-        atomic::write(&marker, b"").or_else(|_| remove(&path))
+        atomic::write(&marker, b"").or_else(|_| atomic::remove_if_present(&path))
     } else {
         Ok(())
     };
     result.and(atomic::remove_aside(&path))
 }
 
-fn remove(path: &std::path::Path) -> io::Result<()> {
-    match fs::remove_file(path) {
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
-        result => result,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use proptest::prelude::*;
+    use std::fs;
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicU64, Ordering};
 

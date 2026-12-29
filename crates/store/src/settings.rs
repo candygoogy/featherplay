@@ -997,7 +997,7 @@ pub enum DiscordStatusText {
 
 /// Reads a value, or takes the default when it isn't one featherplay knows (a newer
 /// version's choice, a typo), so one bad key doesn't reset the whole file.
-fn lenient<'de, D, T>(d: D) -> Result<T, D::Error>
+pub(crate) fn lenient<'de, D, T>(d: D) -> Result<T, D::Error>
 where
     D: serde::Deserializer<'de>,
     T: Deserialize<'de> + Default,

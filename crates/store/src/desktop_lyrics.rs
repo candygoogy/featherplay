@@ -5,6 +5,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::settings::lenient;
+
 /// The desktop lyrics' setting and how the strip was left.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -59,16 +61,6 @@ pub struct StripPlace {
     pub x: i32,
     pub bottom: i32,
     pub screen: [i32; 4],
-}
-
-/// Reads a value, or takes the default when it isn't one this build knows.
-fn lenient<'de, D, T>(d: D) -> Result<T, D::Error>
-where
-    D: serde::Deserializer<'de>,
-    T: Deserialize<'de> + Default,
-{
-    let value = toml::Value::deserialize(d)?;
-    Ok(T::deserialize(value).unwrap_or_default())
 }
 
 #[cfg(test)]

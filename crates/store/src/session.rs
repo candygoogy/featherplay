@@ -241,7 +241,7 @@ fn write_session(
         rating_owner,
         playing_from,
     };
-    atomic::stage_json(&file(p), true, &out, None)?.commit()
+    atomic::write_json(&file(p), &out)
 }
 
 /// Writes the position of the queue saved with `queue_tag` to `config/session-position.json`
