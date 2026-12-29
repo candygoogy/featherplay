@@ -189,7 +189,14 @@ impl Saves {
     fn disproved(&self, id: &PlaylistId, then: Instant) -> Option<HomeItem> {
         let asked = SystemTime::now().checked_sub(then.elapsed())?;
         let save = self.changes.iter().find(|save| save.is(&id.0))?;
-        let age = asked.duration_since(save.receipt.as_ref()?.saved).ok()?;
+        let age = match (&save.receipt, &save.item) {
+            (Some(receipt), _) => asked.duration_since(receipt.saved).ok()?,
+            // A login that isn't kept has no receipts, and only so many are kept.
+            (None, HomeItem::Playlist(p)) if save.on && save.listed.is_none() && eligible(p) => {
+                then.checked_duration_since(save.at)?
+            }
+            _ => return None,
+        };
         (save.at <= then && age >= SETTLING).then(|| save.item.clone())
     }
 }
@@ -502,5 +509,19 @@ mod tests {
         assert!(s.home.known(LIST).is_none());
         assert_eq!(s.browse.content.groups[0].rows.len(), 0);
         assert!(s.browse.saves.awaiting().next().is_none());
+    }
+
+    #[test]
+    fn a_save_without_a_receipt_can_be_disproved_too() {
+        let mut saves = Saves::default();
+        let id = PlaylistId(BROWSE.into());
+        let card = HomeItem::Playlist(saved_card(LIST));
+        let later = Instant::now();
+        let at = later - Duration::from_secs(120);
+        saves.note(&card, None, true, at);
+        assert!(saves.disproved(&id, at + Duration::from_secs(59)).is_none());
+        assert!(saves.disproved(&id, later).is_some());
+        saves.note(&card, None, false, at);
+        assert!(saves.disproved(&id, later).is_none());
     }
 }
