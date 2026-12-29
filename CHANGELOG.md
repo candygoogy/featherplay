@@ -33,6 +33,7 @@ Notable changes to featherplay, newest first. The format follows
 
 - A podcast removed from your library offers **Save to library** again when you open it from History.
 - Shows you save appear in **Library > Podcasts** even if you reopen the app offline.
+- **Playlists** and **Podcasts** keep the results from YouTube when YouTube Music fails to load.
 - **Translate** keeps useful translations from a mixed-language opening and skips lines that only repeat the original with different spacing, capitalization or punctuation.
 - Lyrics and the seek bar follow a speed change even during the first half of a crossfade.
 - Changing playback speed no longer counts buffered sound at the new speed, which could briefly move the seek bar backwards.

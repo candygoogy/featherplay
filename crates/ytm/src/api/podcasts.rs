@@ -20,6 +20,20 @@ pub struct WebLists {
 }
 
 impl WebLists {
+    /// A failed first Music page can still be supplemented by the signed
+    /// YouTube grid. Account and consent failures must reach the caller.
+    pub fn music_rows(read: Result<Shows, ApiError>) -> Result<Shows, ApiError> {
+        match read {
+            Err(error @ (ApiError::Network(_) | ApiError::Parse(_) | ApiError::NotFound)) => {
+                Ok(LibraryRead {
+                    error: Some(error),
+                    ..LibraryRead::partial(Vec::new())
+                })
+            }
+            other => other,
+        }
+    }
+
     fn append(&mut self, rows: Vec<PlaylistSummary>) {
         for row in rows {
             if row.web_only {

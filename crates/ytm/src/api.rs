@@ -565,7 +565,7 @@ impl YtMusic {
 
     /// Saved podcast shows and any automatic episode lists the account offers.
     pub async fn library_podcasts(&self) -> Result<LibraryRead<Vec<PlaylistSummary>>, ApiError> {
-        let music = self.music_podcasts().await?;
+        let music = WebLists::music_rows(self.music_podcasts().await)?;
         Ok(self.web_lists().await.merge(music, true))
     }
 

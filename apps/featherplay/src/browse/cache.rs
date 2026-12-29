@@ -5,7 +5,7 @@ use std::sync::Arc;
 use featherplay_controller::task;
 use featherplay_core::model::Track;
 use featherplay_store::{LibraryCache, LibraryList};
-use featherplay_ytm::api::LibraryRead;
+use featherplay_ytm::api::{LibraryRead, WebLists};
 use featherplay_ytm::{ApiError, HomeItem};
 use serde::{Serialize, de::DeserializeOwned};
 
@@ -123,8 +123,12 @@ impl Cache {
 }
 
 type Lists = LibraryRead<Vec<featherplay_ytm::PlaylistSummary>>;
-pub(super) type Music = (Tab, tokio::sync::oneshot::Sender<(Lists, Option<Cache>)>);
-pub(super) type Grid = tokio::sync::OnceCell<featherplay_ytm::api::WebLists>;
+pub(super) enum MusicReply {
+    Rows(Lists, Option<Cache>),
+    Fallback(Lists, tokio::sync::oneshot::Sender<Lists>),
+}
+pub(super) type Music = (Tab, tokio::sync::oneshot::Sender<MusicReply>);
+pub(super) type Grid = tokio::sync::OnceCell<WebLists>;
 
 #[derive(Default)]
 pub(super) struct Web {
@@ -192,13 +196,19 @@ pub(super) fn start_web(s: &mut State, source: &Arc<Source>, tab: Tab) -> Option
         return None;
     }
     let grid = playlist_grid(s);
-    let (send, receive) = tokio::sync::oneshot::channel::<(Lists, Option<Cache>)>();
+    let (send, receive) = tokio::sync::oneshot::channel();
     let (source, post, generation) = (source.clone(), s.post(), s.browse.generation);
     let task = task::boxed_on(&s.transport.runtime, async move {
         let Source::Live(api) = &*source else { return };
-        let (Ok((music, cache)), web) = tokio::join!(receive, grid.get_or_init(|| api.web_lists()))
-        else {
+        let (Ok(reply), web) = tokio::join!(receive, grid.get_or_init(|| api.web_lists())) else {
             return;
+        };
+        let (music, cache) = match reply {
+            MusicReply::Rows(music, cache) => (music, cache),
+            MusicReply::Fallback(music, send) => {
+                let _ = send.send(web.merge(music, tab == Tab::Podcasts));
+                return;
+            }
         };
         let capped = music.complete && web.capped;
         let result = web.merge(music, tab == Tab::Podcasts);
@@ -227,7 +237,23 @@ pub(super) async fn music(
             source.library_playlists().await
         }
     };
-    let read = read_with_cache(&mut visit, name, fresh, rows).await?;
+    let result = read_with_cache(&mut visit, name, fresh, rows).await;
+    let read = match result {
+        Ok(read) => read,
+        Err(error) => {
+            // End and ShelfFailed cancel the web task. Let its bounded read
+            // finish first and keep the error so the listener can retry.
+            let empty = WebLists::music_rows(Err(error.clone()))?;
+            let (reply, fallback) = tokio::sync::oneshot::channel();
+            let _ = send.send(MusicReply::Fallback(empty, reply));
+            if let Ok(read) = fallback.await
+                && !read.rows.is_empty()
+            {
+                emit(Update::Loaded(cards(None, name, read, rows)));
+            }
+            return Err(error);
+        }
+    };
     let cache = visit.map(|(cache, _)| cache);
     // Don't overwrite a complete disk list before both sources have answered.
     emit(Update::Loaded(Content {
@@ -235,7 +261,7 @@ pub(super) async fn music(
         consent_required: matches!(read.error, Some(ApiError::ConsentRequired)),
         ..Content::single(rows(read.rows.clone()))
     }));
-    let _ = send.send((read, cache));
+    let _ = send.send(MusicReply::Rows(read, cache));
     Ok(())
 }
 
@@ -252,11 +278,14 @@ pub(super) async fn fetch(
                 visit,
                 List::Playlists,
                 async {
-                    let music = source.library_playlists().await?;
+                    let music = source.library_playlists().await;
                     // A change with a lost reply needs both lists for confirmation.
                     Ok(match source {
-                        Source::Live(api) => api.web_lists().await.merge(music, false),
-                        _ => music,
+                        Source::Live(api) => {
+                            let music = WebLists::music_rows(music)?;
+                            api.web_lists().await.merge(music, false)
+                        }
+                        _ => music?,
                     })
                 },
                 data::playlists,
@@ -501,6 +530,59 @@ mod tests {
     use featherplay_core::model::ArtistId;
     use featherplay_ytm::ArtistSummary;
     use proptest::{prop_assert, prop_assert_eq};
+
+    #[tokio::test]
+    async fn a_failed_first_music_page_keeps_web_rows_and_allows_retry() {
+        use super::super::tests::saved_card;
+
+        let web = WebLists {
+            shows: vec![saved_card("MPSPPLSoundings123")],
+            playlists: vec![saved_card("PLAfternoon123")],
+            complete: true,
+            ..WebLists::default()
+        };
+        for tab in [Tab::Podcasts, Tab::Playlists] {
+            let (send, receive) = tokio::sync::oneshot::channel();
+            let mut shown = None;
+            let mut emit = |update| {
+                let Update::Loaded(data) = update else {
+                    panic!()
+                };
+                shown = Some(data);
+            };
+            let supplement = async {
+                let Ok(MusicReply::Fallback(read, reply)) = receive.await else {
+                    panic!("the Music failure dropped the web read")
+                };
+                reply.send(web.merge(read, tab == Tab::Podcasts)).unwrap();
+            };
+            let read = music(&Source::Unreachable, None, &mut emit, (tab, send));
+            let (result, ()) = tokio::time::timeout(std::time::Duration::from_secs(2), async {
+                tokio::join!(read, supplement)
+            })
+            .await
+            .expect("waiting for the web list");
+            assert!(matches!(result, Err(ApiError::Network(_))));
+            let data = shown.unwrap();
+            assert!(data.partial && data.cache.is_none());
+            let Rows::Cards(rows) = &data.groups[0].rows else {
+                panic!()
+            };
+            let expected = if tab == Tab::Podcasts {
+                &web.shows
+            } else {
+                &web.playlists
+            };
+            assert_eq!(rows, &[HomeItem::Playlist(expected[0].clone())]);
+        }
+        for error in [
+            ApiError::AuthExpired,
+            ApiError::SignInRequired,
+            ApiError::ConsentRequired,
+        ] {
+            assert_eq!(WebLists::music_rows(Err(error.clone())), Err(error));
+        }
+    }
 
     #[cfg(feature = "probe")]
     #[test]

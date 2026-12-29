@@ -122,6 +122,8 @@ If YouTube asks you to wait, **Post** becomes available again when the wait ends
   [#33](https://github.com/candygoogy/featherplay/pull/33)).
 - If Google asks for consent partway through a list, you can still use the rows that
   loaded. Choose **Open in browser** to review your choices, then refresh the list.
+- If YouTube Music can't load **Playlists** or **Podcasts**, you can still see
+  the entries YouTube returned and retry the missing part.
 - **Library > Playlists** includes saved YouTube playlists missing from YouTube
   Music. A show its creator hasn’t marked as a podcast goes here too.
   If you restart right after saving a playlist, featherplay keeps it here
