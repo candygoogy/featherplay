@@ -338,6 +338,7 @@ pub(crate) fn popup(s: &State, cx: &Cx<State>) -> Option<El> {
     // As tall as its rows, from its foot up.
     let inside = col().size(wide, room).justify_end().child(base);
     let ground = look.menu(el()).key("bar-popup-ground");
+    let measure = live.is_some() && s.controls.pop.measure_on_mount();
     let mut popup = s.controls.pop.view(
         &s.presses,
         live.is_some(),
@@ -358,6 +359,24 @@ pub(crate) fn popup(s: &State, cx: &Cx<State>) -> Option<El> {
             .child(base)
             .absolute(left, chrome::BELOW);
         popup = popup.child(s.controls.pop.leaving(window, rows, picture));
+    }
+    if measure {
+        // The menu keeps its key when its contents change. Mount a reader
+        // for the new list after layout, while the ground can still follow it.
+        popup = popup.child(
+            el().absolute(0., 0.)
+                .size(0., 0.)
+                .key(format!("measure-bar-popup-{}", open.panel as u8))
+                .on_mount(|_: &mut State, tx| {
+                    tx.read_layout("bar-popup", |s: &mut State, rect, tx| {
+                        if let Some(rect) = rect {
+                            s.controls.pop.fits(rect);
+                        }
+                        tx.live_only();
+                    });
+                    tx.live_only();
+                }),
+        );
     }
     Some(popup)
 }
@@ -391,8 +410,11 @@ fn contents(s: &State, cx: &Cx<State>, open: Open, live: bool) -> (El, f32) {
             s.controls.pop.fits(rect);
             tx.live_only();
         });
-    } else if live && let Some(rect) = cx.layout(key) {
-        // When the ground appears at full size it needs the new bounds now.
+    } else if live
+        && !s.controls.pop.measure_on_mount()
+        && let Some(rect) = cx.layout(key)
+    {
+        // Keep following changes to a menu already on screen.
         s.controls.pop.fits(rect);
     }
     if live {

@@ -134,6 +134,29 @@ fn opening_more_by_pointer_builds_home_once() {
 }
 
 #[test]
+fn opening_more_by_keyboard_fits_its_ground_in_one_view() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut state = super::super::start("still-home", true).unwrap();
+    state.player.as_mut().unwrap().playing = false;
+    state.settings.reduce_motion = ReduceMotion::Off;
+    let mut rt = counting_window(state, (1568., 980.), true, 1.);
+    rt.update(|_, tx| tx.focus("more", true));
+    rt.frame(STEP);
+    let builds = rt.state.scene.builds.get();
+    rt.key(Key::Enter.into());
+    rt.key_up(Key::Enter.into());
+    rt.frame(STEP);
+    let (ground, alpha) = rt.presented("bar-popup-ground").unwrap();
+    assert!(alpha > 0.99);
+    assert_eq!(ground, rt.presented("bar-popup").unwrap().0);
+    assert_eq!(
+        rt.state.scene.builds.get() - builds,
+        1,
+        "Home builds for the keyboard"
+    );
+}
+
+#[test]
 fn changing_lists_in_more_by_pointer_builds_home_once_per_press() {
     let _scope = HeadlessScopeGuard::enter();
     let mut state = super::super::start("still-home", true).unwrap();

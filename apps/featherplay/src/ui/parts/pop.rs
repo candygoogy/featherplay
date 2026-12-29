@@ -339,6 +339,11 @@ impl Pop {
         self.opening.at()[0] == 0. || self.turn.value() == 0.
     }
 
+    /// A new list that appears at full size needs its bounds before the first paint.
+    pub(crate) fn measure_on_mount(&self) -> bool {
+        self.news.get().is_some() && !self.can_measure_on_layout()
+    }
+
     /// Follow what is asked for. True once it has gone, and its view can go too.
     pub(crate) fn poll(&mut self, open: bool, tx: &mut Tx, reduced: bool, unseen: bool) -> bool {
         self.left = None;
