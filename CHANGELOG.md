@@ -33,6 +33,7 @@ Notable changes to featherplay, newest first. The format follows
 
 - A podcast removed from your library offers **Save to library** again when you open it from History.
 - **Translate** keeps useful translations from a mixed-language opening and skips lines that only repeat the original with different spacing, capitalization or punctuation.
+- Lyrics and the seek bar follow a speed change even during the first half of a crossfade.
 - Album covers are less likely to flash blank when you restore a minimised window.
 - If your session expires while you write a comment, the message says that the unsent comment was cleared.
 - When you jump to a setting from the search in Settings, it no longer stops under the top bar.

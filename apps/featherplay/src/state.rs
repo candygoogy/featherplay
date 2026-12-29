@@ -1096,7 +1096,7 @@ impl State {
     // The engine switches its queue on the first sample. Keep the louder song
     // on screen until the equal-power crossing, including its running clock.
     fn project_player(&mut self, next: Box<PlayerState>, now: Instant) -> Option<Box<PlayerState>> {
-        let clock = self.clock;
+        let frame = self.clock;
         let pending = self.crossing.take();
         // The field keeps moving after the held state has been delivered.
         // A cut must stop it on either side of the crossing.
@@ -1124,13 +1124,23 @@ impl State {
             let at = if let Some(held) = pending {
                 held.at
             } else {
-                let at = clock + duration.as_secs_f64() / 2.;
+                let at = frame + duration.as_secs_f64() / 2.;
                 art::begin_turn(self, incoming, at, duration);
                 at
             };
-            if at > clock
+            if at > frame
                 && let Some(shown) = self.player.as_mut()
             {
+                // Both voices change speed now. Finish the elapsed part at
+                // the outgoing song's old speed before starting its new clock.
+                if shown.speed != next.speed {
+                    if shown.playing && shown.audible && !shown.loading {
+                        let elapsed = now.saturating_duration_since(self.sampled);
+                        shown.position = Duration::from_millis(clock(shown, elapsed));
+                    }
+                    self.sampled = now;
+                    shown.speed = next.speed;
+                }
                 shown.volume = next.volume;
                 shown.repeat = next.repeat;
                 shown.shuffle = next.shuffle;
@@ -1841,6 +1851,36 @@ fn crossfade_centres_the_field_on_the_song_change() {
     assert!(!advance(&mut s, 199));
     assert!(advance(&mut s, 200));
     assert_eq!(art::current_field(&s).unwrap().mean, after);
+}
+
+#[cfg(all(test, feature = "probe"))]
+#[test]
+fn a_speed_change_during_a_crossfade_keeps_the_outgoing_clock_in_step() {
+    let mut s = crate::probe::start("now-playing", true).unwrap();
+    let mut a = s.player.clone().unwrap();
+    a.playing = true;
+    a.audible = true;
+    a.loading = false;
+    a.speed = 1.;
+    let left = Duration::from_secs(8);
+    a.position = a.current.as_ref().unwrap().duration.unwrap() - left;
+    let start = a.position;
+    let mut b = a.clone();
+    b.current = Some(a.upcoming[0].clone());
+    b.crossfade = Some(left);
+    b.position = Duration::ZERO;
+    s.event(UiEvent::Player(a));
+    let now = s.sampled;
+    assert!(s.project_player(b.clone(), now).is_none());
+    s.clock += 1.;
+    b.position = Duration::from_secs(1);
+    b.speed = 2.;
+    assert!(s.project_player(b, now + Duration::from_secs(1)).is_none());
+    let elapsed = now + Duration::from_secs(3) - s.sampled;
+    assert_eq!(
+        clock(s.player.as_ref().unwrap(), elapsed),
+        millis(start) + 5000
+    );
 }
 
 #[cfg(all(test, feature = "probe"))]

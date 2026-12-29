@@ -598,7 +598,8 @@ All off until you turn them on, except Match song volumes.
   inside it (Settings > Playback).
 - **Crossfade** in Settings > Playback blends songs over 2, 5, 8 or 12 seconds.
   Songs on the same album play in order without an automatic fade. Turn on **Fade on
-  skip** to fade when you change songs yourself.
+  skip** to fade when you change songs yourself. Changing speed during a fade affects
+  both songs. The lyrics and seek bar switch songs halfway through.
 - Choose **Playback speed** from 0.5× to 2× in **More** on the player bar or Settings > Playback.
   Songs keep their pitch by default. Turn on **Pitch follows speed** to hear a lower pitch
   at 0.75× or a higher one at 1.25×. The choice is saved. Podcasts and import previews
