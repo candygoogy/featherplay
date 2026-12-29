@@ -22,6 +22,21 @@ async function notForMe(page: Page) {
   await bar(page).getByRole("button", { name: "Not for me" }).click();
 }
 
+test("Ctrl+K in the demo opens Search and the hint fits the field", async ({ page }) => {
+  await ready(page);
+  const r = replica(page);
+  await r.locator(".back").press("Control+k");
+  const input = r.getByRole("searchbox", { name: "Search", exact: true });
+  await expect(input).toBeFocused();
+  await expect(input).toHaveAttribute("aria-keyshortcuts", "Control+k");
+  await expect(input).toHaveAttribute("placeholder", "Search songs, videos, albums, artists");
+  await expect(r.locator(".field .fp-tip")).toHaveText("Ctrl+K");
+  await input.fill("blue");
+  await page.setViewportSize({ width: 762, height: 844 });
+  await expect(input).toHaveAttribute("placeholder", "Search");
+  await expect(input).toHaveValue("blue");
+});
+
 test("the play button morphs into a rounded square while playing, the glyph turning", async ({ page }) => {
   await ready(page);
   const play = bar(page).locator(".fp-play");

@@ -242,19 +242,20 @@ const pages: { page: View; icon: "home" | "library" | "explore" | "history" | "s
 
     <div class="main">
       <!-- Top bar (the browse pages) -->
-      <form class="topbar" role="search" data-search data-chrome="browse" hidden={isNow}>
-        <label class="field">
+      <form class="topbar" role="search" data-chrome="browse" hidden={isNow}>
+        <label class="field fp-tipped">
           <Icon name="search" size={20} />
           <input
             type="search"
             name="q"
             data-search-input
-            placeholder="Search songs, albums, artists"
-            aria-label="Search songs, albums, artists"
+            placeholder="Search songs, videos, albums, artists"
+            aria-label="Search"
+            aria-keyshortcuts="Control+k"
             autocomplete="off"
             spellcheck="false"
           />
-          <span class="keys" aria-hidden="true"><kbd>Ctrl</kbd><kbd>K</kbd></span>
+          <span class="fp-tip" aria-hidden="true">Ctrl+K</span>
         </label>
       </form>
 

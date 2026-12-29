@@ -242,7 +242,12 @@ function bindReplica(root: HTMLElement, player: Player) {
       lineW = w;
     }).observe(thumb.parentElement);
   }
-  const searchInput = $<HTMLInputElement>(root, "[data-search-input]");
+  const searchInput = $<HTMLInputElement>(root, "[data-search-input]")!;
+  const hint = searchInput.placeholder;
+  // The sidebar and Up next can both resize the field without resizing the window.
+  new ResizeObserver(([entry]) => {
+    searchInput.placeholder = entry.contentRect.width >= 248 ? hint : "Search";
+  }).observe(searchInput);
   const volume = $<HTMLInputElement>(root, "[data-volume]");
   const volumeWrap = $(root, "[data-volume-wrap]");
   const rowTemplate = $(root, ".queue [data-row]");
@@ -359,7 +364,17 @@ function bindReplica(root: HTMLElement, player: Player) {
       true,
     );
   root.addEventListener("keydown", (e) => {
-    if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+    if (e.defaultPrevented || e.isComposing || e.metaKey || e.altKey || e.shiftKey) return;
+    if (e.ctrlKey) {
+      if (e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        closeOver();
+        if (sheetOpener) setSheet(null);
+        if (isNowView(player.state.view)) player.back();
+        searchInput.focus();
+      }
+      return;
+    }
     if (e.key === "Escape" && sheetOpener) {
       e.preventDefault();
       const opener = sheetOpener;
@@ -486,14 +501,14 @@ function bindReplica(root: HTMLElement, player: Player) {
   const search = () => {
     // The songs found come out from under the sheet.
     if (sheetOpener) setSheet(null);
-    if (searchInput) player.search(searchInput.value);
+    player.search(searchInput.value);
   };
-  $(root, "[data-search]")?.addEventListener("submit", (e) => {
+  searchInput.form!.addEventListener("submit", (e) => {
     e.preventDefault();
     search();
   });
   // A pasted link (or anything pasted) searches at once, as the app does.
-  searchInput?.addEventListener("paste", () => setTimeout(search, 0));
+  searchInput.addEventListener("paste", () => setTimeout(search, 0));
 
   seek.addEventListener("input", () => player.seek(Number(seek.value)));
   // The time under the pointer, above the seek line.
@@ -881,7 +896,7 @@ function bindReplica(root: HTMLElement, player: Player) {
       const empty = $(root, "[data-search-empty]");
       box?.replaceChildren(...(s.result ? [songRow(rowTemplate, s.result, s.result.id === song?.id, s.playing)] : []));
       if (empty) empty.hidden = !!s.result || !s.query;
-      if (searchInput && searchInput.value !== s.query) searchInput.value = s.query;
+      if (searchInput.value !== s.query) searchInput.value = s.query;
       last.query = s.query;
       last.result = s.result?.id ?? null;
     }

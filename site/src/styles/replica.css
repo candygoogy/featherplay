@@ -500,7 +500,7 @@
     align-items: center;
     width: min(460px, 100%);
     height: 36px;
-    padding: 0 12px 0 27px;
+    padding: 0 12px 0 10px;
     border-radius: 10px;
     --field: color-mix(in srgb, #ffffff calc(var(--light) * 100%), #222223);
     background: var(--field);
@@ -517,7 +517,7 @@
   .field svg {
     flex: none;
     width: 18px;
-    margin-right: 26px;
+    margin-right: 10px;
   }
   .field input {
     flex: 1;
@@ -536,20 +536,11 @@
   .field input:focus-visible {
     outline: none;
   }
-  .field input::-webkit-search-cancel-button {
-    display: none;
-  }
-  .keys {
-    display: flex;
-    gap: 5px;
-  }
-  .keys kbd {
-    padding: 0 6px;
-    border-radius: 6px;
-    background: color-mix(in srgb, #efefef calc(var(--light) * 100%), #393939);
-    box-shadow: inset 0 0 0 1px var(--hairline); /* taste-skill-ignore: the app's own UI */
-    font: 600 12px/22px var(--font-ui);
-    color: var(--text2);
+  .field .fp-tip {
+    top: calc(100% + 8px);
+    bottom: auto;
+    left: 0;
+    z-index: 6;
   }
 
   /* Pages */
@@ -2453,9 +2444,6 @@
     --bar-h: 74px;
     --bar-inset: 8px;
   }
-  .replica .keys {
-    display: none;
-  }
 }
 /* Under 560 px there's no rail: the page has the width, and the sidebar comes out over it. */
 @container app (width < 560px) {
@@ -2479,8 +2467,8 @@
     border-left: 0;
     border-radius: 0;
   }
-  .replica .field input::placeholder {
-    color: transparent;
+  .replica .topbar {
+    padding-right: 164px;
   }
   .replica .page {
     padding: 20px 20px calc(var(--bar-clear) + 16px);
