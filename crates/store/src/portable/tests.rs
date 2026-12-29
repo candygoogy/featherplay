@@ -426,3 +426,64 @@ proptest! {
         prop_assert!(matches!(File::decode(&serde_json::to_vec(&raw).unwrap()), Err(Error::Foreign)));
     }
 }
+
+#[test]
+fn capture_normalizes_lenient_settings_loaded_from_disk() {
+    let root = std::env::var_os("FEATHERPLAY_HOME")
+        .map_or_else(
+            || Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/tmp"),
+            std::path::PathBuf::from,
+        )
+        .join(format!("portable-lenient-{}", std::process::id()));
+    let paths = Paths::from_home(&root);
+    fs::create_dir_all(&paths.config).unwrap();
+    let toml = concat!(
+        "language = \"xx\"\n",
+        "lyrics_translation_target = \"de\"\n",
+        "[discord_options]\n",
+        "custom_app_id = \" 123456789012345678 \"\n",
+        "clear_after_minutes = 2000\n",
+        "lyric_format = \"not-a-template\"\n",
+        "lyric_offset_ms = 99999\n",
+    );
+    fs::write(paths.config.join("settings.toml"), toml).unwrap();
+    let loaded = Settings::load(&paths);
+    let out = root.join("lenient.json");
+    File::capture(&loaded).write(&out).unwrap();
+    let mut imported = Settings::default();
+    File::read(&out)
+        .unwrap()
+        .edit(&imported)
+        .unwrap()
+        .apply(&mut imported);
+    assert_eq!(imported.language, "system");
+    assert_eq!(imported.lyrics_translation_target, TRANSLATION_FOLLOWS_APP);
+    assert_eq!(imported.discord_options.custom_app_id, "123456789012345678");
+    assert_eq!(
+        imported.discord_options.clear_after_minutes,
+        DiscordOptions::MAX_MINUTES
+    );
+    assert!(imported.discord_options.lyric_format.is_empty());
+    assert_eq!(
+        imported.discord_options.lyric_offset_ms,
+        DiscordOptions::MAX_LYRIC_OFFSET_MS
+    );
+
+    // Invalid custom_app_id and pseudo-locale translation target normalize to defaults too.
+    let bad = Settings {
+        lyrics_translation_target: "qps-ploc".into(),
+        discord_options: DiscordOptions {
+            custom_app_id: "not-digits".into(),
+            ..DiscordOptions::default()
+        },
+        ..Settings::default()
+    };
+    File::capture(&bad).write(&out).unwrap();
+    assert!(
+        File::read(&out)
+            .unwrap()
+            .edit(&Settings::default())
+            .is_none()
+    );
+    fs::remove_dir_all(root).unwrap();
+}

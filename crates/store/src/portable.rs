@@ -187,14 +187,17 @@ fn known_language(code: &str) -> bool {
             .any(|l| l.code == code)
 }
 
+fn valid_translation_target(target: &str) -> bool {
+    target == TRANSLATION_FOLLOWS_APP
+        || (!matches!(target, "system" | "qps-ploc") && known_language(target))
+}
+
 impl Values {
     fn valid(&self) -> bool {
         let d = &self.discord_options;
-        let target = &self.lyrics_translation_target;
         let key = |k: &str| k.len() <= 128 && !k.chars().any(char::is_control);
         known_language(&self.language)
-            && (target == TRANSLATION_FOLLOWS_APP
-                || (!matches!(target.as_str(), "system" | "qps-ploc") && known_language(target)))
+            && valid_translation_target(&self.lyrics_translation_target)
             && crate::settings::is_valid_discord_app_id(&d.custom_app_id)
             && d.custom_app_id == d.custom_app_id.trim()
             && DiscordOptions::valid_lyric_format(&d.lyric_format)
@@ -246,9 +249,51 @@ pub struct File {
 impl File {
     pub fn capture(s: &Settings) -> Self {
         let mut settings = Values::from_settings(s);
-        // Even a manually edited language must never export arbitrary text.
+        // Bring lenient values to what the app really uses so saving never fails
+        // on a settings.toml that loaded cleanly.
         if !known_language(&settings.language) {
             settings.language = "system".into();
+        }
+        if !valid_translation_target(&settings.lyrics_translation_target) {
+            settings.lyrics_translation_target = TRANSLATION_FOLLOWS_APP.into();
+        }
+        let d = &mut settings.discord_options;
+        d.custom_app_id = s
+            .discord_options
+            .valid_custom_app_id()
+            .unwrap_or_default()
+            .to_owned();
+        d.clear_after_minutes = d.clear_after_minutes.min(DiscordOptions::MAX_MINUTES);
+        let lyric_format = d.lyric_format.trim();
+        d.lyric_format = if DiscordOptions::valid_lyric_format(lyric_format) {
+            lyric_format.to_owned()
+        } else {
+            String::new()
+        };
+        d.lyric_offset_ms = d.lyric_offset_ms.clamp(
+            -DiscordOptions::MAX_LYRIC_OFFSET_MS,
+            DiscordOptions::MAX_LYRIC_OFFSET_MS,
+        );
+        if !Settings::VOLUME_STEPS.contains(&settings.volume_step) {
+            settings.volume_step = Settings::VOLUME_STEP;
+        }
+        if !Settings::ZOOMS.contains(&settings.zoom) {
+            settings.zoom = Settings::ZOOM;
+        }
+        if !Settings::SPEEDS.contains(&settings.playback_speed) {
+            settings.playback_speed = Settings::NORMAL_SPEED;
+        }
+        if !Settings::CROSSFADES.contains(&settings.crossfade) {
+            settings.crossfade = 0;
+        }
+        if !Settings::SLEEP_FADES.contains(&settings.sleep_fade) {
+            settings.sleep_fade = Settings::SLEEP_FADE;
+        }
+        if settings.balance.unsigned_abs() > Settings::BALANCE_MAX as u8 {
+            settings.balance = 0;
+        }
+        for db in &mut settings.equalizer_bands {
+            *db = (*db).clamp(-Equalizer::MAX_DB, Equalizer::MAX_DB);
         }
         let device_settings_omitted = s.output_device.is_some()
             || s.main_window.is_some()
