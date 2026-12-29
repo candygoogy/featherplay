@@ -335,8 +335,11 @@ pub fn shell_quote(word: &str) -> Cow<'_, str> {
 /// installer for it. apt takes a file only as a path with a slash in it, so a relative one
 /// starts with `./`; the path is quoted as one word (`shell_quote`).
 pub fn install_command(package: Package, path: &str) -> String {
+    let has = |tool| Path::new("/usr/bin").join(tool).exists();
     let tool = match package {
         Package::Deb => "sudo apt install",
+        // openSUSE's. A system with both keeps dnf.
+        Package::Rpm if !has("dnf") && has("zypper") => "sudo zypper install",
         Package::Rpm => "sudo dnf install",
         Package::Pisi => "sudo pisi install",
     };
