@@ -34,7 +34,14 @@ if [ -z "${DISPLAY:-}" ]; then
     export DISPLAY=:99
     for _ in $(seq 100); do [ -S /tmp/.X11-unix/X99 ] && break; sleep 0.1; done
 fi
-trap 'docker rm -f "$name" >/dev/null 2>&1; [ -n "$xvfb" ] && kill "$xvfb"' EXIT
+cleanup() {
+    # The test user's uid inside the container may differ from the host's, and files
+    # written by the run can be owner-only: make everything in /out readable before exit.
+    docker exec "$name" chmod -R a+rX /out >/dev/null 2>&1 || true
+    docker rm -f "$name" >/dev/null 2>&1
+    [ -n "$xvfb" ] && kill "$xvfb"
+}
+trap cleanup EXIT
 
 docker pull -q "$image" >/dev/null
 docker run -d --name "$name" -v "$out:/out" -v "$scripts:/scripts:ro" \
@@ -71,7 +78,11 @@ if [ -n "$pid" ]; then
 fi
 # The run's log, named by its start time (the home has only this run's).
 log=$(in_box find /home/tester -name 'featherplay-*.log' 2>/dev/null | LC_ALL=C sort | tail -1)
-[ -n "$log" ] && docker cp "$name:$log" "$out/bare.log" >/dev/null
+if [ -n "$log" ]; then
+    docker cp "$name:$log" "$out/bare.log" >/dev/null
+    chmod a+r "$out/bare.log" 2>/dev/null || true
+fi
+docker exec "$name" chmod -R a+rX /out >/dev/null 2>&1 || true
 
 code=$(cat "$out/bare.exit" 2>/dev/null || echo "none within 10 s")
 if [ -n "$window" ] && [ -n "$pid" ]; then

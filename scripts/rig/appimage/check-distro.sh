@@ -73,6 +73,7 @@ else
     rm -rf "$rig/out/baseline"
     mkdir -p "$rig/out/baseline"
     cp -r "$base_rig/out/." "$rig/out/baseline/" 2>/dev/null || true
+    chmod -R a+rX "$rig/out/baseline" 2>/dev/null || true
     base_stage=$(cat "$base_rig/out/stage.txt" 2>/dev/null || echo unknown)
     base_digest=$(read_kv "$base_rig/out/system.txt" digest unknown)
 

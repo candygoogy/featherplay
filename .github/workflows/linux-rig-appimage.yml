@@ -279,6 +279,7 @@ jobs:
         if: always()
         shell: bash
         run: |
+          sudo chmod -R a+rX rig/out 2>/dev/null || true
           {
             echo "### $LABEL ($(uname -m))"
             echo '```'
@@ -327,6 +328,7 @@ jobs:
         if: always()
         shell: bash
         run: |
+          sudo chmod -R a+rX rig/out 2>/dev/null || true
           {
             echo "### bare ubuntu:22.04 (x86_64)"
             echo '```'

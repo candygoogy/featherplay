@@ -63,6 +63,9 @@ EOF
 prepend_header() {
     local append_pkg=${1:-0}
     local up_summary header tmp
+    # Make container-written files readable before reading them on the host (tester's uid
+    # inside the container may differ from the host's, and files can be owner-only).
+    docker exec "$name" chmod -R a+rX /rig/out >/dev/null 2>&1 || true
     up_summary=$(cat "$rig/out/upgrade-summary.txt" 2>/dev/null || echo "not recorded")
     header="# $os_pretty ($arch) | image: $image | digest: $digest | image_date: $image_date | upgrade: $up_summary"
     tmp=$(mktemp)
@@ -71,6 +74,7 @@ prepend_header() {
     if [ "$append_pkg" = 1 ] && [ -f "$rig/out/pkg-results.txt" ]; then
         cat "$rig/out/pkg-results.txt" >>"$tmp"
     fi
+    chmod a+r "$tmp" 2>/dev/null || true
     mv -f "$tmp" "$rig/out/results.txt"
 }
 
@@ -103,7 +107,14 @@ digest=$(docker image inspect --format '{{if .RepoDigests}}{{index .RepoDigests 
 image_date=$(docker image inspect --format '{{.Created}}' "$image" 2>/dev/null | cut -dT -f1)
 [ -n "$image_date" ] || image_date=unknown
 
-trap 'docker rm -f "$name" >/dev/null 2>&1' EXIT
+cleanup() {
+    # The test user's uid inside the container may differ from the host's, and files
+    # written by the app or rig can be owner-only: make everything in /rig/out readable
+    # in every exit path before the container goes.
+    docker exec "$name" chmod -R a+rX /rig/out >/dev/null 2>&1 || true
+    docker rm -f "$name" >/dev/null 2>&1
+}
+trap cleanup EXIT
 docker run -d --name "$name" -v "$rig:/rig" -e OUT=/rig/out "$image" sleep infinity >/dev/null || {
     write_system
     set_stage upgrade
