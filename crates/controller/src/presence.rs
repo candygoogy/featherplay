@@ -11,8 +11,9 @@
 //! - The pace: Discord takes `LIMIT` updates in `LIMIT_TIME` and answers late, or not at all,
 //!   past that. After a quiet time a song goes out at once, else once it has stayed a second
 //!   or two, so skipping through songs sends the first and the last. The last update of the
-//!   limit is kept for a pause, which doesn't wait, or the Play after one.
-//! - An activity without an answer is sent again on the same connection after `ANSWER_REST`.
+//!   limit is kept for a pause, the Play after one, or a gap in the singing.
+//! - An activity without an answer is sent again on the same connection after `ANSWER_REST`,
+//!   sooner to take a line away.
 //!   Only `TRIES` in a row without one end the connection.
 //! - A clear never waits: past the limit, or without an answer, the connection is closed,
 //!   which takes the activity off the profile.
@@ -64,7 +65,7 @@ const LONG_PAUSE: Duration =
 /// How long a change rests before it's sent when another went out within `LIMIT_TIME`; twice
 /// that when two did.
 const REST: Duration = Duration::from_secs(1);
-/// The wait after an activity without an answer. `TRIES` of them last longer than the limit.
+/// The usual wait after an activity without an answer.
 const ANSWER_REST: Duration = Duration::from_secs(10);
 const TRIES: u32 = 3;
 /// How long quitting waits for the activity to be cleared.
@@ -944,14 +945,17 @@ impl<C: Connect> Worker<C> {
         if sent.is_none() {
             self.lose("no answer to the clear, connection closed");
         } else if self.silent < TRIES {
-            log!(
-                "Discord: no answer, sending again in {}s",
-                ANSWER_REST.as_secs()
-            );
+            // Give a missed return to the ordinary card one early retry.
+            let wait = if self.silent == 1 && self.shown_lyric && !lyric {
+                REST
+            } else {
+                ANSWER_REST
+            };
+            log!("Discord: no answer, retry in {}s", wait.as_secs());
             self.unanswered = Some(Unanswered {
                 sent,
                 lyric,
-                until: now + ANSWER_REST,
+                until: now + wait,
             });
         } else {
             self.lose("no answer again, connection closed");
@@ -1043,7 +1047,7 @@ impl<C: Connect> Worker<C> {
         (!fresh).then_some(next)
     }
 
-    fn next_line(&mut self, now: Instant, slot: Instant, index: usize) {
+    fn next_line(&mut self, slot: Instant, index: usize) {
         let Some(sheet) = &self.lyric else { return };
         sheet.acknowledge(index);
         if let Some((then, next)) = self.cue(slot) {
@@ -1053,15 +1057,10 @@ impl<C: Connect> Worker<C> {
                 next
             };
         }
-        if !self.stalled
-            && sheet.line(index).is_some()
-            && let (Some((np, _)), Some(since)) = (&self.latest, self.sampled)
-        {
-            let offset = self.options.lyric_offset_ms;
-            let quiet = sheet.next_worth(np, since, offset, now, LONG_PAUSE, false);
-            let quiet = quiet.map(|at| self.pace.spaced(at));
-            self.due = self.due.into_iter().chain(quiet).min();
-        }
+    }
+
+    fn line_may_show(&self) -> bool {
+        self.shown_lyric || self.unanswered.as_ref().is_some_and(|u| u.lyric)
     }
 
     /// Brings the profile in line with the latest state. A connection lost on the way is
@@ -1086,6 +1085,20 @@ impl<C: Connect> Worker<C> {
             self.retry_at = Some(now + delay);
             self.backoff = (delay * 2).min(MAX_RETRY);
         }
+        // Even while a new sheet or cover waits, wake in time to take the line away.
+        if self.line_may_show()
+            && !self.stalled
+            && let (Some(sheet), Some((np, _)), Some(since)) =
+                (&self.lyric, &self.latest, self.sampled)
+            && np.playing
+        {
+            let offset = self.options.lyric_offset_ms;
+            let mut quiet = sheet.next_worth(np, since, offset, now, LONG_PAUSE, false);
+            if self.unanswered.is_none() {
+                quiet = quiet.map(|at| self.pace.spaced(at));
+            }
+            self.due = self.due.into_iter().chain(quiet).min();
+        }
     }
 
     /// `true` when the connection was lost and another try makes sense.
@@ -1095,9 +1108,8 @@ impl<C: Connect> Worker<C> {
         let playing = self.latest.as_ref().is_some_and(|(np, _)| np.playing);
         let pauses = !playing && self.shown_playing && self.shown.is_some();
         let resumes = playing && !self.shown_playing && self.shown.is_some();
-        let retiring = (self.shown_lyric || self.unanswered.as_ref().is_some_and(|u| u.lyric))
-            && (self.lyric.is_none() || self.loading || !playing);
-        let only_line = self.lyric.is_some()
+        let cue = self.cue(now);
+        let only_line = cue.is_some()
             && self.shown.is_some()
             && same_shown(
                 &want,
@@ -1106,31 +1118,26 @@ impl<C: Connect> Worker<C> {
                 } else {
                     &self.shown
                 },
-            )
-            && !retiring;
-        let index = self.cue(now).map_or(0, |(i, _)| i);
-        let quiet = only_line
-            && self.shown_lyric
-            && self
+            );
+        let index = cue.map_or(0, |(i, _)| i);
+        let quiet = index == 0
+            || self
                 .lyric
                 .as_ref()
                 .zip(self.latest.as_ref())
                 .is_some_and(|(sheet, (np, _))| sheet.quiet(index, np.speed, LONG_PAUSE));
-        let most = if pauses || resumes || retiring || quiet || want.is_none() {
-            LIMIT
-        } else if only_line {
-            LYRIC_LIMIT
-        } else {
-            LIMIT - 1
-        };
+        let urgent = pauses || (self.line_may_show() && quiet);
+        // Play may use the last update, but a line needs one left to take it away.
+        let (most, index) =
+            if urgent || want.is_none() || (resumes && self.pace.recent(now) >= LYRIC_LIMIT) {
+                (LIMIT, 0)
+            } else {
+                (LYRIC_LIMIT, index)
+            };
         let reconnecting = self.shown.is_none() && self.shown_song.is_some();
-        let mut ready = self.pace.ready(
-            &want,
-            !pauses && !retiring && !reconnecting,
-            self.loading,
-            most,
-            now,
-        );
+        let mut ready = self
+            .pace
+            .ready(&want, !urgent && !reconnecting, self.loading, most, now);
         let mut song = self.lyric.is_some().then(|| want.clone()).flatten();
         let mut has_line = false;
         if let (Some(card), Some((np, _)), Some(sheet)) = (&mut want, &self.latest, &self.lyric)
@@ -1139,16 +1146,12 @@ impl<C: Connect> Worker<C> {
             add_lyric(card, np, &self.options, &line);
             has_line = true;
         }
-        if only_line {
-            ready = ready.max(if quiet {
-                self.pace.spaced(now)
-            } else {
-                self.pace.lyric_slot(now)
-            });
+        if only_line && !(urgent && self.unanswered.is_some()) {
+            ready = ready.max(self.pace.spaced(now));
         }
         if self.unanswered.is_none() && same_shown(&want, &self.shown) {
             if self.lyric.is_some() {
-                self.next_line(now, self.pace.lyric_slot(now), index);
+                self.next_line(self.pace.lyric_slot(now), index);
             }
             return false;
         }
@@ -1159,7 +1162,7 @@ impl<C: Connect> Worker<C> {
             }
             self.attempt(now);
         }
-        let better = (only_line && self.unanswered.is_none())
+        let better = (only_line && !urgent && self.unanswered.is_none())
             .then(|| self.better_line(now))
             .flatten();
         let Some(link) = &mut self.link else {
@@ -1176,21 +1179,14 @@ impl<C: Connect> Worker<C> {
             return false;
         }
         let due = match &self.unanswered {
-            Some(u) if !pauses || same_shown(&u.sent, &want) => ready.max(u.until),
+            Some(u) if !urgent || same_shown(&u.sent, &want) => ready.max(u.until),
             _ if want.is_none() => now,
             _ => ready,
         };
         if due > now {
-            if retiring {
-                self.lose("removed lyrics by closing the connection");
-                if playing && self.options.auto_reconnect {
-                    self.retry_at = Some(due);
-                }
-                return false;
-            }
             if only_line && !self.shown_lyric && self.unanswered.is_none() {
                 // A short first verse may be over before the first free slot.
-                self.next_line(now, due, 0);
+                self.next_line(due, 0);
             } else {
                 self.due = Some(due);
             }
@@ -1205,7 +1201,7 @@ impl<C: Connect> Worker<C> {
         let attempted = self.pace.budget().send(now, most, link, want.as_ref());
         let result = match attempted {
             Ok(sent) => sent,
-            Err(_) if want.is_none() || retiring => {
+            Err(_) if want.is_none() => {
                 self.lose("cleared by closing the connection");
                 return false;
             }
@@ -1234,11 +1230,10 @@ impl<C: Connect> Worker<C> {
                     let fallback = self.pace.budget().send(now, most, link, Some(card));
                     match fallback {
                         Ok(sent) => sent,
-                        Err(at) if !retiring => {
+                        Err(at) => {
                             self.due = Some(at);
                             return false;
                         }
-                        Err(_) => result,
                     }
                 } else {
                     result
@@ -1300,7 +1295,7 @@ impl<C: Connect> Worker<C> {
                     self.start_cover_check(cover, path, 0);
                 }
                 if self.lyric.is_some() {
-                    self.next_line(now, self.pace.lyric_slot(now), index);
+                    self.next_line(self.pace.lyric_slot(now), index);
                 }
                 self.shown_playing = playing;
                 self.refused = None;
@@ -1340,11 +1335,6 @@ impl<C: Connect> Worker<C> {
                 false
             }
             Err(SendError::NoAnswer) => {
-                if retiring {
-                    self.lose("no answer while removing lyrics");
-                    self.retry_at = Some(now + ANSWER_REST);
-                    return false;
-                }
                 self.no_answer(want, has_line, now);
                 self.due = self.unanswered.as_ref().map(|u| u.until);
                 false
@@ -1592,11 +1582,14 @@ mod tests {
         /// The worker's loop at the pace: `msg` at `ms`, then its own wake-ups until `until`.
         fn paced(&mut self, msg: Msg, ms: u64, until: u64) {
             let at = |ms| self.t0 + Duration::from_millis(ms);
-            let (mut now, until) = (at(ms), at(until));
+            let (now, until) = (at(ms), at(until));
             self.fake.seen().now = Some(now);
             self.w
                 .handle(msg, now, SystemTime::UNIX_EPOCH + (now - self.t0));
             self.w.sync(now);
+            self.advance(now, until);
+        }
+        fn advance(&mut self, mut now: Instant, until: Instant) {
             let mut wakes = 0;
             while let Some(due) = self.w.deadline(now).filter(|t| *t < until) {
                 wakes += 1;
@@ -1660,14 +1653,19 @@ mod tests {
         check_limit(&r);
     }
 
-    /// Lines four seconds apart never line up with the limit. One in its last two
+    /// Lines three to four seconds apart rarely line up with the limit. One in its last two
     /// seconds waits for the next.
     #[test]
     fn discord_sends_a_line_as_it_starts_unless_it_lasts() {
-        for speed in [1., 2.] {
+        for (apart, speed, count) in [
+            (3_000, 1, 16),
+            (3_500, 1, 14),
+            (4_000, 1, 16),
+            (4_000, 2, 16),
+        ] {
             let mut r = rig(true, live());
-            let step = (4_000. * speed) as u64;
-            let start = 30_000 + step / 2;
+            let step = apart * speed;
+            let start = 30_000 + 2_000 * speed;
             let cues = (0..40)
                 .map(|i| (start + i * step, format!("line {i}")))
                 .collect();
@@ -1685,10 +1683,10 @@ mod tests {
             let seen = r.fake.seen();
             let sent = seen.updates.iter().skip(1).map(|at| {
                 let ms = at.saturating_duration_since(r.t0) + lyrics::LEAD;
-                (ms.as_millis() as u64 + 4_000 - 2_000) % 4_000
+                (ms.as_millis() as u64 + apart - 2_000) % apart
             });
             let sent: Vec<_> = sent.collect();
-            assert!(sent.len() >= 16, "{sent:?}");
+            assert_eq!(sent.len(), count, "{apart} ms: {sent:?}");
             assert!(sent.iter().all(|late| *late <= 2_000), "{speed}: {sent:?}");
         }
         let mut r = rig(true, live());
@@ -1738,6 +1736,105 @@ mod tests {
         check_limit(&r);
     }
 
+    fn after_skips(skips: usize) -> (Rig, u64) {
+        let mut r = rig(true, live());
+        let times = [0, 1_000, 3_000, 6_000];
+        for (i, id) in ["d", "c", "b"].into_iter().take(skips).enumerate() {
+            r.paced(Msg::Show(np(id, true)), times[i], times[i + 1]);
+        }
+        let start = times[skips];
+        r.paced(Msg::Show(np("a", true)), start, start + 1);
+        (r, start)
+    }
+
+    fn last_line(text: &str, until: u64) -> Msg {
+        Msg::Lyric(Some(Arc::new(TimedLyrics::new(
+            "a".into(),
+            vec![(31_000, text.into()), (30_000 + until, String::new())],
+        ))))
+    }
+
+    #[test]
+    fn discord_keeps_the_last_update_for_a_gap_after_a_change() {
+        for change in ["sheet", "cover", "seek", "intro"] {
+            let (mut r, start) = after_skips(3);
+            r.paced(last_line("last", 4_000), start + 1, 8_500);
+            assert!(r.w.shown_lyric && r.sets() == 4);
+            match change {
+                "sheet" => r.paced(last_line("romanized", 4_000), 8_500, 15_000),
+                "cover" => {
+                    let cover = r.w.shown.as_ref().unwrap().image.clone().unwrap();
+                    r.paced(
+                        Msg::CoverChecked {
+                            ticket: r.w.check_gen,
+                            cover,
+                            mp_path: String::new(),
+                            attempt: 0,
+                            outcome: CoverCheck::Failed,
+                        },
+                        8_500,
+                        15_000,
+                    );
+                }
+                _ => {
+                    let mut song = np("a", true);
+                    song.position = if change == "intro" {
+                        Duration::ZERO
+                    } else {
+                        Duration::from_secs(45)
+                    };
+                    r.paced(Msg::Show(song), 9_000, 14_000);
+                }
+            }
+            check_limit(&r);
+            assert_eq!(r.profile(), "Song a", "{change}");
+            assert_eq!((r.sets(), r.fake.seen().attempts), (5, 1));
+        }
+    }
+
+    #[test]
+    fn discord_resumes_with_the_song_when_only_one_update_is_left() {
+        let (mut r, start) = after_skips(1);
+        r.advance(r.at(1), r.at(3));
+        r.paced(last_line("last", 9_000), start + 2_000, 7_500);
+        assert!(r.w.shown_lyric);
+        r.paced(Msg::Show(np("a", false)), 7_500, 8_000);
+        assert!(!r.w.shown_playing);
+        let mut song = np("a", true);
+        song.position = Duration::from_secs(36);
+        r.paced(Msg::Show(song), 8_000, 10_001);
+        assert!(r.w.shown_playing && r.sets() == 5);
+        assert_eq!(r.profile(), "Song a");
+        assert!(r.w.lyric.as_ref().unwrap().preview().is_none());
+        check_limit(&r);
+    }
+
+    #[test]
+    fn discord_retries_a_missing_lyric_or_gap_on_the_same_connection() {
+        for quiet in [11, 7] {
+            let mut r = rig(true, live());
+            r.paced(Msg::Show(np("a", true)), 0, 1);
+            let mut cues = vec![
+                (35_000, "first".into()),
+                (30_000 + quiet * 1_000, String::new()),
+            ];
+            if quiet == 11 {
+                cues.push((40_000, "last".into()));
+            }
+            let sheet = Arc::new(TimedLyrics::new("a".into(), cues));
+            r.paced(Msg::Lyric(Some(sheet.clone())), 1, 10_000);
+            assert_eq!(sheet.preview().unwrap().text, "first");
+            r.fake.seen().silent = true;
+            r.advance(r.at(9), r.at(10) + Duration::from_millis(1));
+            assert_eq!(r.w.silent, 1);
+            r.fake.seen().silent = false;
+            r.advance(r.at(10), r.at(quiet) + LYRIC_GAP);
+            check_limit(&r);
+            assert_eq!((r.fake.seen().attempts, r.profile()), (1, "Song a"));
+            assert!(sheet.preview().is_none());
+        }
+    }
+
     proptest::proptest! {
         /// Whatever the song, Discord's limit holds, a long pause clears the old line within
         /// one `LYRIC_GAP`, and no line outlasts its own time by more than the gap and the hold.
@@ -1745,6 +1842,10 @@ mod tests {
         fn discord_never_leaves_an_old_line_standing(
             lines in proptest::collection::vec((300u64..12_000, proptest::bool::weighted(0.25)), 1..40),
             speed in 0.5f32..2.,
+            skips in 0usize..=3,
+            after in 2_000u64..20_000,
+            left in 0u64..8_000,
+            change in 0..3,
         ) {
             let mut r = rig(true, live());
             let mut song = np("a", true);
@@ -1799,6 +1900,28 @@ mod tests {
                     "line {line} stayed {late} ms too long"
                 );
             }
+
+            // Interrupt the last line after quick song changes.
+            let (mut r, start) = after_skips(skips);
+            let at = start + after;
+            let end = at + left + gap;
+            r.paced(last_line("last", after + left), start + 1, at);
+            match change {
+                0 => r.paced(last_line("new sheet", after + left), at, end),
+                1 => {
+                    let mut song = np("a", true);
+                    song.position += Duration::from_millis(after + left);
+                    r.paced(Msg::Show(song), at, at + gap);
+                }
+                _ => {
+                    r.paced(Msg::Show(np("a", false)), at, at + 500);
+                    let mut song = np("a", true);
+                    song.position += Duration::from_millis(after);
+                    r.paced(Msg::Show(song), at + 500, end + 500);
+                }
+            }
+            check_limit(&r);
+            proptest::prop_assert!(r.w.link.is_some() && !r.w.shown_lyric);
         }
     }
 
