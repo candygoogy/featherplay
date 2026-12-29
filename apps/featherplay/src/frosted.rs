@@ -973,7 +973,7 @@ mod tests {
         let _scope = HeadlessScopeGuard::enter();
         // Keep the entire button above the bar, with too little room for
         // the menu below it. A press through the bar must do nothing.
-        let mut rt = window("settings/playback", (900., 900.));
+        let mut rt = window("settings/playback", (900., 932.));
         let [_, top, _, height] = rt.presented("pref-Skip silence").unwrap().0;
         assert!(top + height <= rt.presented("bar-around").unwrap().0[1]);
         let shown = |rt: &Runtime<State>| {

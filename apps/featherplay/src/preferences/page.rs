@@ -267,9 +267,12 @@ fn aim(s: &mut State, tx: &mut Tx) {
         }
         Aim::Row(_) if tries == 1 => super::frame::clear_of_bar(list, tx),
         Aim::Row(name) => {
-            tx.scroll_key_to(row_key(name), p.position.viewport[1] * 0.34);
-            // Measure the focus after the jump. Another poll in this frame
-            // still sees the old position and can undo the jump.
+            // Music search can land before the list's first scroll report.
+            // The shell already knows the space above the player bar.
+            let height = (s.wheel.bar_top.get() - crate::chrome::HEIGHT).max(0.);
+            tx.scroll_key_to(row_key(name), height * 0.34);
+            // Check the focus after the jump. A layout read in this frame
+            // would still see the old position and could undo the jump.
             p.aim = Some((aim, 1));
             tx.wake_after(Duration::ZERO);
         }

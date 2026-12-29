@@ -1260,7 +1260,7 @@ fn a_menu_on_its_way_answers_like_one_that_is_there() {
         ("still-queue", 760., "more", "more-play-on", "more-speed"),
         (
             "settings/playback",
-            900.,
+            960.,
             "pref-Skip silence",
             "pref-Skip silence-1",
             "pref-Skip silence-1",
@@ -1271,6 +1271,10 @@ fn a_menu_on_its_way_answers_like_one_that_is_there() {
             s.settings.reduce_motion = featherplay_store::ReduceMotion::Off;
             let mut rt = crate::probe::mount(s, (1100., high));
             crate::probe::ceilings::settle(&mut rt);
+            if opener == "pref-Skip silence" {
+                let [_, top, _, height] = rt.presented(opener).unwrap().0;
+                assert!(top + height <= rt.presented("bar-around").unwrap().0[1]);
+            }
             let (x, y) = rt.find(opener).unwrap();
             rt.pointer_move(x, y);
             rt.pointer_down(x, y);
