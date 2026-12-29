@@ -234,6 +234,26 @@ pub enum Input {
     PauseAtEnd(bool),
 }
 
+impl Input {
+    /// Tracks entering the queue, excluding session restores and updates to existing entries.
+    pub fn incoming_tracks_mut(&mut self) -> &mut [Track] {
+        match self {
+            Self::PlayTracks { tracks, .. }
+            | Self::PlayNextAll { tracks, .. }
+            | Self::Enqueue(tracks)
+            | Self::Insert { tracks, .. }
+            | Self::FollowUpcoming(tracks)
+            | Self::ExtendList { tracks, .. }
+            | Self::ContinuationLoaded(_, tracks) => tracks,
+            Self::PlayRadio(page, _) | Self::RadioLoaded(_, page) | Self::TuneRadio(_, page) => {
+                &mut page.tracks
+            }
+            Self::PlayNext(track) | Self::Replay(track) => std::slice::from_mut(track),
+            _ => &mut [],
+        }
+    }
+}
+
 /// What core needs from a resolved stream.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StreamInfo {
@@ -767,11 +787,17 @@ impl Player {
         }
     }
 
-    pub fn handle(&mut self, input: Input) -> Vec<Effect> {
+    pub fn handle(&mut self, mut input: Input) -> Vec<Effect> {
         let mut out = Vec::new();
         let position = self.position;
         let playing_on = self.wants_play() && !self.pause_at_end;
-        let input = self.song_versions(input);
+        if self.prefs.prefer_song_versions {
+            for t in input.incoming_tracks_mut() {
+                if t.song_version().is_some() {
+                    t.swap_version();
+                }
+            }
+        }
         let undoable = self.queue.undoable();
         let leaves_undo = self.leaves_undo(&input);
         if !leaves_undo {
@@ -1218,65 +1244,6 @@ impl Player {
             | Input::ClearQueueAccountData
             | Input::Empty
             | Input::ForgetUndo => false,
-        }
-    }
-
-    /// With "prefer song versions" on, the music videos coming into the queue whose song
-    /// version is known come in as that song (`Track::into_song_version`).
-    fn song_versions(&self, input: Input) -> Input {
-        if !self.prefs.prefer_song_versions {
-            return input;
-        }
-        let songs = |mut tracks: Vec<Track>| {
-            for t in &mut tracks {
-                if t.song_version().is_some() {
-                    t.swap_version();
-                }
-            }
-            tracks
-        };
-        match input {
-            Input::PlayTracks {
-                tracks,
-                start,
-                radio,
-            } => Input::PlayTracks {
-                tracks: songs(tracks),
-                start,
-                radio,
-            },
-            Input::PlayRadio(mut page, start) => {
-                page.tracks = songs(page.tracks);
-                Input::PlayRadio(page, start)
-            }
-            Input::TuneRadio(choice, mut page) => {
-                page.tracks = songs(page.tracks);
-                Input::TuneRadio(choice, page)
-            }
-            Input::RadioLoaded(seed, mut page) => {
-                page.tracks = songs(page.tracks);
-                Input::RadioLoaded(seed, page)
-            }
-            Input::ContinuationLoaded(seed, tracks) => {
-                Input::ContinuationLoaded(seed, songs(tracks))
-            }
-            Input::Replay(t) => Input::Replay(t.into_song_version()),
-            Input::PlayNext(t) => Input::PlayNext(t.into_song_version()),
-            Input::PlayNextAll { tracks, after } => Input::PlayNextAll {
-                tracks: songs(tracks),
-                after,
-            },
-            Input::Enqueue(tracks) => Input::Enqueue(songs(tracks)),
-            Input::Insert { tracks, row } => Input::Insert {
-                tracks: songs(tracks),
-                row,
-            },
-            Input::FollowUpcoming(tracks) => Input::FollowUpcoming(songs(tracks)),
-            Input::ExtendList { tracks, mix } => Input::ExtendList {
-                tracks: songs(tracks),
-                mix,
-            },
-            other => other,
         }
     }
 

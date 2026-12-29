@@ -365,21 +365,7 @@ pub fn with_likes(mut input: Input, likes: &HashMap<TrackId, LikeStatus>) -> Inp
     if likes.is_empty() {
         return input;
     }
-    let tracks: &mut [Track] = match &mut input {
-        Input::PlayTracks { tracks, .. }
-        | Input::PlayNextAll { tracks, .. }
-        | Input::Enqueue(tracks)
-        | Input::Insert { tracks, .. }
-        | Input::FollowUpcoming(tracks)
-        | Input::ExtendList { tracks, .. }
-        | Input::ContinuationLoaded(_, tracks) => tracks,
-        Input::PlayRadio(page, _) | Input::RadioLoaded(_, page) | Input::TuneRadio(_, page) => {
-            &mut page.tracks
-        }
-        Input::PlayNext(track) | Input::Replay(track) => std::slice::from_mut(track),
-        _ => &mut [],
-    };
-    for t in tracks {
+    for t in input.incoming_tracks_mut() {
         if let Some(like) = likes.get(&t.id) {
             t.like = *like;
         }

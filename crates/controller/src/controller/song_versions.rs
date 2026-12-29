@@ -214,21 +214,7 @@ impl SongVersions {
 
 /// `input` with the song versions found for the music videos it brings (`fill`).
 pub(super) fn with_song_versions(mut input: Input, known: &SongVersions) -> Input {
-    let tracks: &mut [Track] = match &mut input {
-        Input::PlayTracks { tracks, .. }
-        | Input::PlayNextAll { tracks, .. }
-        | Input::Enqueue(tracks)
-        | Input::Insert { tracks, .. }
-        | Input::FollowUpcoming(tracks)
-        | Input::ExtendList { tracks, .. }
-        | Input::ContinuationLoaded(_, tracks) => tracks,
-        Input::PlayRadio(page, _) | Input::RadioLoaded(_, page) | Input::TuneRadio(_, page) => {
-            &mut page.tracks
-        }
-        Input::PlayNext(t) | Input::Replay(t) => std::slice::from_mut(t),
-        _ => return input,
-    };
-    for t in tracks.iter_mut() {
+    for t in input.incoming_tracks_mut() {
         known.fill(t);
     }
     input
