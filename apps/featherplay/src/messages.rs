@@ -626,7 +626,7 @@ impl State {
     }
 
     /// What it says, or is about to.
-    #[cfg(all(test, feature = "probe"))]
+    #[cfg(test)]
     pub(crate) fn said(&self) -> Option<String> {
         let told = self.messages.all().next()?;
         Some(told.message.sentence())

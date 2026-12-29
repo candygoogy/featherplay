@@ -13093,3 +13093,7 @@ msgstr "Pausa quando esta lista terminar (em {})"
 #: src/account/live.rs
 msgid "Your unsent comment was cleared. Sign in again to restore your library."
 msgstr "O comentário que você não enviou foi apagado. Faça login novamente para recuperar sua biblioteca."
+
+#: src/account/live.rs
+msgid "Your unsent comment was cleared."
+msgstr "O comentário que você não enviou foi apagado."

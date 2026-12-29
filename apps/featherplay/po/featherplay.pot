@@ -7,15 +7,15 @@ msgstr ""
 "Language: \n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#: ../../crates/controller/src/controller.rs:1414
+#: ../../crates/controller/src/controller.rs:1424
 msgid "Sound output changed. Check volume, then press Play."
 msgstr ""
 
-#: ../../crates/controller/src/controller.rs:1419
+#: ../../crates/controller/src/controller.rs:1429
 msgid "No sound output found. Connect speakers or headphones."
 msgstr ""
 
-#: ../../crates/controller/src/controller.rs:1424
+#: ../../crates/controller/src/controller.rs:1434
 msgid "The sound output didn't open. Press play to try again, or pick another output device in Settings."
 msgstr ""
 
@@ -511,59 +511,63 @@ msgstr ""
 msgid "That sign-in didn't work"
 msgstr ""
 
-#: src/account/live.rs:462 src/account/page.rs:944
+#: src/account/live.rs:463 src/account/page.rs:944
 msgid "featherplay couldn't save your sign-in. It lasts until featherplay closes."
 msgstr ""
 
-#: src/account/live.rs:474
+#: src/account/live.rs:475
 msgid "Signed in"
 msgstr ""
 
-#: src/account/live.rs:481
+#: src/account/live.rs:482
+msgid "Your unsent comment was cleared."
+msgstr ""
+
+#: src/account/live.rs:486
 msgid "Your session expired"
 msgstr ""
 
-#: src/account/live.rs:484 src/account/live/tests.rs:353 src/account/page.rs:650 src/browse/tests.rs:993 src/home/quiet.rs:91 src/home/quiet.rs:118 src/menus.rs:692 src/playlists/copy/tests.rs:471 src/playlists/tests.rs:761 src/preferences/recovery.rs:209 src/preferences/rows.rs:396 src/shell/sidebar.rs:737
+#: src/account/live.rs:489 src/account/live/tests.rs:363 src/account/page.rs:650 src/browse/tests.rs:993 src/home/quiet.rs:91 src/home/quiet.rs:118 src/menus.rs:692 src/playlists/copy/tests.rs:471 src/playlists/tests.rs:761 src/preferences/recovery.rs:209 src/preferences/rows.rs:396 src/shell/sidebar.rs:737
 msgid "Sign in"
 msgstr ""
 
-#: src/account/live.rs:496
+#: src/account/live.rs:501
 msgid "Your unsent comment was cleared. Sign in again to restore your library."
 msgstr ""
 
-#: src/account/live.rs:498
+#: src/account/live.rs:503
 msgid "Sign in again to restore your library."
 msgstr ""
 
-#: src/account/live.rs:606 src/rooms.rs:351 src/state.rs:978
+#: src/account/live.rs:611 src/rooms.rs:351 src/state.rs:978
 msgid "The player stopped working. Restart featherplay."
 msgstr ""
 
-#: src/account/live.rs:711
+#: src/account/live.rs:716
 msgid "The proxy in Settings needs a username and password. featherplay won't hand those to a browser, or sign in around the proxy. Paste from any browser below, or use a proxy without a password."
 msgstr ""
 
-#: src/account/live.rs:716
+#: src/account/live.rs:721
 msgid "The previous sign-in window is still closing. Try again shortly."
 msgstr ""
 
-#: src/account/live.rs:757 src/account/live/frame.rs:263 src/account/preview.rs:94
+#: src/account/live.rs:762 src/account/live/frame.rs:263 src/account/preview.rs:94
 msgid "It closed before you finished signing in. Try again when you're ready."
 msgstr ""
 
-#: src/account/live.rs:759
+#: src/account/live.rs:764
 msgid "Sign-in timed out. Try again."
 msgstr ""
 
-#: src/account/live.rs:761
+#: src/account/live.rs:766
 msgid "This browser blocked sign-in. Try another browser."
 msgstr ""
 
-#: src/account/live.rs:764
+#: src/account/live.rs:769
 msgid "Couldn't sign in. Try again or choose another browser."
 msgstr ""
 
-#: src/account/live.rs:775 src/account/live/frame.rs:95 src/account/live/frame.rs:220 src/account/live/frame.rs:265
+#: src/account/live.rs:780 src/account/live/frame.rs:95 src/account/live/frame.rs:220 src/account/live/frame.rs:265
 msgid "The sign-in window didn't open"
 msgstr ""
 
@@ -607,11 +611,11 @@ msgstr ""
 msgid "This window closes by itself once you're signed in."
 msgstr ""
 
-#: src/account/live/tests.rs:329 src/browse/tests.rs:991 src/home/quiet.rs:51
+#: src/account/live/tests.rs:339 src/browse/tests.rs:991 src/home/quiet.rs:51
 msgid "Your session has ended"
 msgstr ""
 
-#: src/account/live/tests.rs:351 src/account/page.rs:655 src/account/page.rs:685 src/account/page.rs:704 src/browse/listening.rs:184 src/browse/tests.rs:1005 src/browse/tests.rs:1011 src/browse/view.rs:984 src/browse/view.rs:1001 src/browse/view.rs:1022 src/browse/view.rs:1050 src/browse/view/episode.rs:247 src/browse/view/found.rs:148 src/browse/view/library.rs:1440 src/browse/view/removal.rs:612 src/controls/bar.rs:762 src/controls/parity.rs:1332 src/controls/parity.rs:1428 src/controls/words.rs:271 src/home/quiet.rs:130 src/imports/page.rs:879 src/imports/page.rs:886 src/imports/row.rs:516 src/lyrics/lookup.rs:938 src/lyrics/menu.rs:449 src/lyrics/page/view.rs:530 src/lyrics/view.rs:120 src/menus.rs:655 src/playing.rs:411 src/playlists/dialog.rs:198 src/playlists/dialog.rs:201 src/playlists/sheet.rs:291 src/preferences/announcement.rs:174 src/preferences/recovery.rs:215 src/preferences/recovery.rs:225 src/preferences/update.rs:367 src/preferences/update.rs:413 src/preferences/update.rs:423 src/probe/gallery/parts.rs:475 src/probe/gallery/parts.rs:782 src/probe/gallery/parts.rs:1002 src/queue/comments/view.rs:87 src/queue/panel.rs:280 src/queue/panel.rs:346 src/queue/tuning.rs:208 src/song.rs:967
+#: src/account/live/tests.rs:361 src/account/page.rs:655 src/account/page.rs:685 src/account/page.rs:704 src/browse/listening.rs:184 src/browse/tests.rs:1005 src/browse/tests.rs:1011 src/browse/view.rs:984 src/browse/view.rs:1001 src/browse/view.rs:1022 src/browse/view.rs:1050 src/browse/view/episode.rs:247 src/browse/view/found.rs:148 src/browse/view/library.rs:1440 src/browse/view/removal.rs:612 src/controls/bar.rs:762 src/controls/parity.rs:1332 src/controls/parity.rs:1428 src/controls/words.rs:271 src/home/quiet.rs:130 src/imports/page.rs:879 src/imports/page.rs:886 src/imports/row.rs:516 src/lyrics/lookup.rs:938 src/lyrics/menu.rs:449 src/lyrics/page/view.rs:530 src/lyrics/view.rs:120 src/menus.rs:655 src/playing.rs:411 src/playlists/dialog.rs:198 src/playlists/dialog.rs:201 src/playlists/sheet.rs:291 src/preferences/announcement.rs:174 src/preferences/recovery.rs:215 src/preferences/recovery.rs:225 src/preferences/update.rs:367 src/preferences/update.rs:413 src/preferences/update.rs:423 src/probe/gallery/parts.rs:475 src/probe/gallery/parts.rs:782 src/probe/gallery/parts.rs:1002 src/queue/comments/view.rs:87 src/queue/panel.rs:280 src/queue/panel.rs:346 src/queue/tuning.rs:208 src/song.rs:967
 msgid "Try again"
 msgstr ""
 

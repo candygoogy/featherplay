@@ -1,4 +1,6 @@
-use super::{Account, AccountAction, AccountIdentity, Action, Gate, Identity, Step, UiEvent};
+use super::{
+    Account, AccountAction, AccountEvent, AccountIdentity, Action, Gate, Identity, Step, UiEvent,
+};
 use crate::account::page::Act;
 use featherplay_controller::catalog::Source;
 
@@ -243,15 +245,23 @@ fn signing_in_after_expiry_warns_before_replacing_a_draft_or_pending_comment() {
 
 #[test]
 fn an_expired_session_says_once_that_an_unsent_comment_is_gone() {
-    use crate::{State, queue::comments::compose, transport::Transport};
+    use crate::{Page, State, queue::comments::compose, transport::Transport};
 
     let mut s = State::new(Transport::stalled(), crate::state::bridge().1).started();
-    s.event(UiEvent::Account { signed_in: false });
-    assert!(!super::after_expiry(&mut s).contains("comment"));
-    let kept = compose::fixture_comment(&mut s, false);
-    s.event(UiEvent::Account { signed_in: false });
-    assert!(!kept(&s) && super::after_expiry(&mut s).contains("comment was cleared"));
-    assert!(!super::after_expiry(&mut s).contains("comment"));
+    // The account page already says to sign in again.
+    for page in [Page::Library, Page::Account] {
+        for draft in [true, false] {
+            s.page = page;
+            s.messages = Default::default();
+            if draft {
+                let _ = compose::fixture_comment(&mut s, false);
+            }
+            s.event(UiEvent::AccountNotice(AccountEvent::SessionExpired));
+            s.event(UiEvent::Account { signed_in: false });
+            let said = s.said().unwrap_or_default();
+            assert_eq!(said.contains("unsent comment was cleared"), draft, "{said}");
+        }
+    }
 }
 
 #[test]

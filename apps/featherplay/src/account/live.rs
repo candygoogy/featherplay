@@ -432,6 +432,7 @@ pub(crate) fn event(s: &mut State, event: &UiEvent) {
             }
         }
         UiEvent::Account { .. } | UiEvent::Unreachable => {
+            let lost = crate::queue::comments::compose::lost_draft(s);
             let source = s.source();
             if matches!(source.as_ref(), Source::Fixtures(_)) {
                 return;
@@ -476,9 +477,13 @@ pub(crate) fn event(s: &mut State, event: &UiEvent) {
                 }
             } else if s.page == Page::Account {
                 enter(s);
+                // The page itself says to sign in again.
+                if s.account.expired && lost {
+                    s.notice(s.tr("Your unsent comment was cleared."));
+                }
             } else if s.account.expired {
                 // The music goes on, and so does whatever is open.
-                let message = Message::of(s.tr("Your session expired"), after_expiry(s));
+                let message = Message::of(s.tr("Your session expired"), after_expiry(s, lost));
                 let message = message.glyph(Glyph::Artist).failed().topic(Topic::Session);
                 let sign_in = |s: &mut State| s.navigate(Page::Account);
                 s.tell(message.act(s.tr("Sign in"), sign_in));
@@ -491,8 +496,8 @@ pub(crate) fn event(s: &mut State, event: &UiEvent) {
 }
 
 /// What to do now, and that a comment not sent yet is gone if there was one.
-fn after_expiry(s: &mut State) -> String {
-    if crate::queue::comments::compose::lost_draft(s) {
+fn after_expiry(s: &State, lost: bool) -> String {
+    if lost {
         s.tr("Your unsent comment was cleared. Sign in again to restore your library.")
     } else {
         s.tr("Sign in again to restore your library.")
