@@ -12,8 +12,8 @@ pub(crate) struct WebPage {
     pub next: Option<String>,
     /// No list was left out that we couldn't read.
     pub complete: bool,
-    /// Something here was recognised, or there was nothing to recognise.
-    pub known: bool,
+    pub known: usize,
+    pub strangers: usize,
 }
 
 pub(crate) fn web_lists(raw: &str) -> Result<WebPage, ApiError> {
@@ -49,7 +49,8 @@ pub(crate) fn web_lists(raw: &str) -> Result<WebPage, ApiError> {
             rows: Vec::new(),
             next: None,
             complete: true,
-            known: true,
+            known: 0,
+            strangers: 0,
         });
     }
     let items = grid
@@ -58,7 +59,7 @@ pub(crate) fn web_lists(raw: &str) -> Result<WebPage, ApiError> {
         .ok_or_else(|| ApiError::Parse("missing saved playlist grid".into()))?;
     let mut rows = Vec::new();
     let mut next = None;
-    let mut unknown = Vec::new();
+    let (mut known, mut unknown) = (0, Vec::new());
     for item in items {
         if let Some(more) = item.get("continuationItemRenderer") {
             let token = find_first(more, "continuationCommand")
@@ -79,14 +80,18 @@ pub(crate) fn web_lists(raw: &str) -> Result<WebPage, ApiError> {
                         || !id.starts_with("VL") && super::account_playlist(id)
                         || !id.starts_with("PL") && super::shaped_playlist(id)
                 }) {
+                    known += 1;
                     continue;
                 }
                 match list(row, kind == "LOCKUP_CONTENT_TYPE_PODCAST") {
-                    Some(card) => rows.push(card),
+                    Some(card) => {
+                        known += 1;
+                        rows.push(card);
+                    }
                     None => unknown.push((entry_kind(item, row), names_list(item))),
                 }
             }
-            Some("LOCKUP_CONTENT_TYPE_VIDEO") => {}
+            Some("LOCKUP_CONTENT_TYPE_VIDEO") => known += 1,
             _ => unknown.push((entry_kind(item, row), names_list(item))),
         }
     }
@@ -107,17 +112,19 @@ pub(crate) fn web_lists(raw: &str) -> Result<WebPage, ApiError> {
         next,
         // A stranger without a list's ID can't be a saved list we failed to read.
         complete: !unknown.iter().any(|(_, list)| *list),
-        known: items.is_empty() || unknown.len() < items.len(),
+        known,
+        strangers: unknown.len(),
     })
 }
 
 /// Whether an entry carries the ID of a list, as every saved list and show does.
 fn names_list(v: &Value) -> bool {
     match v {
-        Value::String(s) => {
-            let id = s.strip_prefix("VL").unwrap_or(s);
-            id.starts_with("PL") && super::shaped_playlist(id)
-        }
+        // On its own, as a page's ID or in a link.
+        Value::String(s) => s
+            .split(|c: char| !c.is_ascii_alphanumeric() && c != '-' && c != '_')
+            .map(super::saved_playlist_id)
+            .any(|id| id.starts_with("PL") && super::shaped_playlist(id)),
         Value::Array(all) => all.iter().any(names_list),
         Value::Object(all) => all.values().any(names_list),
         _ => false,
@@ -275,16 +282,22 @@ mod tests {
         // else may be a new answer we don't understand.
         for stranger in ["", "PL", "RDmix/1234567", "VLSE", "ZZunknown1234"] {
             let mixed = grid(&["PLAfternoon123", stranger]).unwrap();
-            assert!(mixed.complete && mixed.known, "{stranger}");
-            assert!(!grid(&[stranger]).unwrap().known, "{stranger}");
+            assert!(mixed.complete && mixed.known == 1, "{stranger}");
+            assert_eq!(grid(&[stranger]).unwrap().known, 0, "{stranger}");
         }
         let mut untitled = item("PLEvening12345");
         untitled["lockupViewModel"]["metadata"] = json!({});
-        for entry in [untitled, json!({"newRenderer":{"open":"VLPLEvening12345"}})] {
+        let opens = |to: &str| json!({"newRenderer":{"open":to}});
+        for entry in [
+            untitled,
+            opens("VLPLEvening12345"),
+            opens("MPSPPLEvening12345"),
+            opens("/playlist?list=PLEvening12345&pp=1"),
+        ] {
             let page =
                 json!({"contents":{"gridRenderer":{"items":[item("PLAfternoon123"),entry]}}});
             let page = web_lists(&page.to_string()).unwrap();
-            assert!(!page.complete && page.known, "a list we couldn't read");
+            assert!(!page.complete && page.known == 1, "a list we couldn't read");
         }
     }
 

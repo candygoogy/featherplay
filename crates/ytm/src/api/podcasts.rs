@@ -76,7 +76,7 @@ pub(super) async fn web<F: Future<Output = Result<String, ApiError>>>(
     let deadline = tokio::time::Instant::now() + budget;
     let mut result = WebLists::default();
     let mut tokens = HashSet::new();
-    let (mut whole, mut known) = (true, false);
+    let (mut whole, mut known, mut strangers) = (true, 0, 0);
     let mut body = json!({"browseId":"FEplaylist_aggregation"});
     for _ in 0..12 {
         let page = tokio::time::timeout_at(deadline, ask(body)).await;
@@ -89,10 +89,12 @@ pub(super) async fn web<F: Future<Output = Result<String, ApiError>>>(
             return result;
         };
         whole &= grid.complete;
-        known |= grid.known;
+        known += grid.known;
+        strangers += grid.strangers;
         result.append(grid.rows);
         let Some(token) = grid.next else {
-            result.complete = whole && known;
+            // Strangers alone may be a new answer we don't understand.
+            result.complete = whole && (known > 0 || strangers == 0);
             result.exhausted = true;
             return result;
         };
@@ -309,6 +311,8 @@ mod tests {
                 (json!([show, stranger]), None, complete),
                 (json!([show, next]), Some(json!([stranger])), complete),
                 (json!([stranger]), None, false),
+                (json!([stranger, next]), Some(json!([stranger])), false),
+                (json!([]), None, true),
             ] {
                 let first = json!({"contents":{"richGridRenderer":{"contents":first}}});
                 let last = json!({"onResponseReceivedActions":[
