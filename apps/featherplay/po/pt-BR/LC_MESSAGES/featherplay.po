@@ -7379,6 +7379,10 @@ msgstr "Confira os atalhos em Teclado antes de salvar."
 msgid "live lyrics on Discord"
 msgstr "letra ao vivo no Discord"
 
+#: src/preferences/file.rs:237
+msgid "links to the song on Discord"
+msgstr "links para a música no Discord"
+
 #: src/preferences/file.rs:211
 msgid "Last.fm scrobbling"
 msgstr "scrobble no Last.fm"

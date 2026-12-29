@@ -234,6 +234,9 @@ fn question(s: &State, next: &Settings, downloads: bool) -> String {
         (p.lyrics && p.lyrics_romanization) || (live(p) && p.discord_options.romanize_lyrics)
     }
     starts(/* tr */ "live lyrics on Discord", live);
+    starts(/* tr */ "links to the song on Discord", |p| {
+        p.discord && (p.discord_options.links || p.discord_options.play_button)
+    });
     starts(/* tr */ "SponsorBlock", |p| p.sponsorblock);
     starts(
         /* tr */ "Last.fm scrobbling",
@@ -697,6 +700,18 @@ fn review_skips_unavailable_downloads_and_flags_a_change_to_visible_lyrics() {
     );
     next.lyrics = false;
     assert_eq!(question(&s, &next, false), "Apply these settings?");
+
+    s.settings.discord_options.links = false;
+    s.settings.discord_options.play_button = false;
+    for (links, button) in [(true, false), (false, true), (true, true)] {
+        let mut next = s.settings.clone();
+        next.discord_options.links = links;
+        next.discord_options.play_button = button;
+        assert_eq!(
+            question(&s, &next, false),
+            "Apply these settings? This also turns on links to the song on Discord."
+        );
+    }
 }
 
 #[cfg(all(test, feature = "probe"))]

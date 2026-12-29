@@ -5985,6 +5985,10 @@ msgstr "[Discord status]"
 msgid "live lyrics on Discord"
 msgstr "[live lyrics on Discord]"
 
+#: src/preferences/file.rs:237
+msgid "links to the song on Discord"
+msgstr "[links to the song on Discord]"
+
 #: src/preferences/file.rs:235 src/preferences/recovery.rs:448 src/preferences/rows.rs:88 src/preferences/table.rs:154 src/preferences/tests/each.rs:27 src/preferences/tests/file.rs:161
 msgid "SponsorBlock"
 msgstr "[SponsorBlock]"
