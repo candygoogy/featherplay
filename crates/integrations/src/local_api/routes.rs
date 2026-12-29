@@ -147,7 +147,7 @@ async fn answer(route: Route, req: Request<Incoming>, shared: &Shared) -> Respon
         Route::SeekTo | Route::GoBack | Route::GoForward => {
             let seconds = match body_number(req, "seconds").await {
                 Ok(v) => v,
-                Err(reply) => return reply,
+                Err((status, code, message)) => return error(status, code, message),
             };
             if !(0.0..=MAX_SECONDS).contains(&seconds) {
                 return invalid("`seconds` is a number from 0 to 86400.");
@@ -162,7 +162,7 @@ async fn answer(route: Route, req: Request<Incoming>, shared: &Shared) -> Respon
         Route::SetVolume => {
             let volume = match body_number(req, "volume").await {
                 Ok(v) => v,
-                Err(reply) => return reply,
+                Err((status, code, message)) => return error(status, code, message),
             };
             if !(0.0..=100.0).contains(&volume) {
                 return invalid("`volume` is a number from 0 to 100.");
@@ -172,7 +172,7 @@ async fn answer(route: Route, req: Request<Incoming>, shared: &Shared) -> Respon
         Route::SwitchRepeat => {
             let iteration = match body_number(req, "iteration").await {
                 Ok(v) => v,
-                Err(reply) => return reply,
+                Err((status, code, message)) => return error(status, code, message),
             };
             if !(0.0..=1000.0).contains(&iteration) || iteration.fract() != 0.0 {
                 return invalid("`iteration` is a whole number from 0 to 1000.");
@@ -191,52 +191,50 @@ async fn answer(route: Route, req: Request<Incoming>, shared: &Shared) -> Respon
     }
 }
 
+/// The status, code and message of a refused body.
+type BadBody = (StatusCode, &'static str, &'static str);
+
+const TOO_LARGE: BadBody = (
+    StatusCode::PAYLOAD_TOO_LARGE,
+    "body_too_large",
+    "Bodies are 1 KB at most.",
+);
+const LATE: BadBody = (
+    StatusCode::REQUEST_TIMEOUT,
+    "timeout",
+    "The body didn't arrive in time.",
+);
+const UNREADABLE: BadBody = (
+    StatusCode::BAD_REQUEST,
+    "bad_body",
+    "The body couldn't be read.",
+);
+const NOT_JSON: BadBody = (
+    StatusCode::BAD_REQUEST,
+    "bad_json",
+    "The body isn't the JSON this route takes.",
+);
+
 /// Reads a small JSON object body in time and extracts one numeric `field`.
-async fn body_number(req: Request<Incoming>, field: &str) -> Result<f64, Response<Full<Bytes>>> {
-    let too_large = || {
-        error(
-            StatusCode::PAYLOAD_TOO_LARGE,
-            "body_too_large",
-            "Bodies are 1 KB at most.",
-        )
-    };
-    let not_json = || {
-        error(
-            StatusCode::BAD_REQUEST,
-            "bad_json",
-            "The body isn't the JSON this route takes.",
-        )
-    };
+async fn body_number(req: Request<Incoming>, field: &str) -> Result<f64, BadBody> {
     let declared = req
         .headers()
         .get(CONTENT_LENGTH)
         .and_then(|v| v.to_str().ok()?.parse::<u64>().ok());
     if declared.is_some_and(|n| n > MAX_BODY as u64) {
-        return Err(too_large());
+        return Err(TOO_LARGE);
     }
     let read = Limited::new(req.into_body(), MAX_BODY).collect();
     let bytes = match tokio::time::timeout(BODY_TIMEOUT, read).await {
-        Err(_) => {
-            return Err(error(
-                StatusCode::REQUEST_TIMEOUT,
-                "timeout",
-                "The body didn't arrive in time.",
-            ));
-        }
-        Ok(Err(e)) if e.downcast_ref::<LengthLimitError>().is_some() => return Err(too_large()),
-        Ok(Err(_)) => {
-            return Err(error(
-                StatusCode::BAD_REQUEST,
-                "bad_body",
-                "The body couldn't be read.",
-            ));
-        }
+        Err(_) => return Err(LATE),
+        Ok(Err(e)) if e.downcast_ref::<LengthLimitError>().is_some() => return Err(TOO_LARGE),
+        Ok(Err(_)) => return Err(UNREADABLE),
         Ok(Ok(collected)) => collected.to_bytes(),
     };
-    let Value::Object(map) = serde_json::from_slice(&bytes).map_err(|_| not_json())? else {
-        return Err(not_json());
+    let Value::Object(map) = serde_json::from_slice(&bytes).map_err(|_| NOT_JSON)? else {
+        return Err(NOT_JSON);
     };
-    map.get(field).and_then(Value::as_f64).ok_or_else(not_json)
+    map.get(field).and_then(Value::as_f64).ok_or(NOT_JSON)
 }
 
 fn refused(why: Refusal) -> Response<Full<Bytes>> {
