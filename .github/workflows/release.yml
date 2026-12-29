@@ -474,8 +474,8 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # Reuse the release binary with the build keys already in it. The container gets
-  # only the archive and the recipe. Check the contents back on the runner.
+  # Reuse the release binary with the build keys already in it. Packs offline with Python
+  # (no Docker or Pisi image needed) and checks every file against the archive.
   build-pisi:
     needs: build-linux
     runs-on: ubuntu-24.04

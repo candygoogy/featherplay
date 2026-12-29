@@ -12,6 +12,7 @@
         <PartOf>multimedia.sound</PartOf>
         <Summary>A light native player for YouTube Music</Summary>
         <Description>Play music, follow synced lyrics and control playback with the media keys.</Description>
+        <!-- Use the finished release archive instead of GitHub's source archive so packing needs no Rust build or network. -->
         <Archive type="targz" sha1sum="@SHA1@">https://github.com/candygoogy/featherplay/releases/download/v@VERSION@/featherplay-x86_64.tar.gz</Archive>
     </Source>
     <Package>

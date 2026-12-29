@@ -37,6 +37,8 @@ with zipfile.ZipFile(work / "package.pisi") as package:
           "unexpected package contents")
     meta = ET.fromstring(package.read("metadata.xml")).find("Package")
     check(meta.findtext("Name") == "featherplay" and meta.findtext("Architecture") == "x86_64"
+          and meta.findtext("Distribution") == "PisiLinux"
+          and meta.findtext("PackageFormat") == "1.2"
           and meta.findtext("History/Update/Version") == version
           and meta.find("History/Update").get("release") == release, "wrong package identity")
     recipe = ET.parse(work / "pspec.xml").find("Package")
@@ -44,17 +46,28 @@ with zipfile.ZipFile(work / "package.pisi") as package:
     check([(d.text, d.attrib) for d in meta.findall(deps)] ==
           [(d.text, d.attrib) for d in recipe.findall(deps)], "wrong runtime dependencies")
     files = ET.fromstring(package.read("files.xml"))
-    check(sorted(f.findtext("Path") for f in files) == sorted(expected), "wrong files.xml")
+    file_entries = {f.findtext("Path"): (f.findtext("Size"), f.findtext("Hash"), f.findtext("Mode")) for f in files}
+    check(sorted(file_entries) == sorted(expected), "wrong files.xml")
+    install_tar_bytes = package.read("install.tar.xz")
+    check(meta.findtext("InstallTarHash") == hashlib.sha1(install_tar_bytes).hexdigest(),
+          "wrong InstallTarHash")
+    installed_size = 0
     with tarfile.open(fileobj=package.open("install.tar.xz"), mode="r|xz") as payload:
         for entry in payload:
             name = entry.name
             check(name in expected and entry.isfile(), f"unexpected file: {name}")
-            check(entry.uid == entry.gid == 0 and entry.mode == (0o755 if name == binary else 0o644),
+            want_mode = 0o755 if name == binary else 0o644
+            check(entry.uid == entry.gid == 0 and entry.mode == want_mode,
                   f"wrong owner or mode: {name}")
             path = expected.pop(name)
             data = path.read_bytes() if path else b"pisi\n"
             check(entry.size == len(data), f"wrong size: {name}")
-            digest = hashlib.sha256(payload.extractfile(entry).read()).hexdigest()
+            installed_size += len(data)
+            content = payload.extractfile(entry).read()
+            digest = hashlib.sha256(content).hexdigest()
             check(digest == hashlib.sha256(data).hexdigest(), f"wrong SHA256: {name}")
+            check(file_entries[name] == (str(len(data)), hashlib.sha1(data).hexdigest(), f"0{want_mode:o}"),
+                  f"wrong files.xml entry: {name}")
             print(f"{digest}  {name}")
     check(not expected, f"missing files: {sorted(expected)}")
+    check(meta.findtext("InstalledSize") == str(installed_size), "wrong InstalledSize")

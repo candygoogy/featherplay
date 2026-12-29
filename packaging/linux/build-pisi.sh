@@ -1,12 +1,18 @@
 #!/usr/bin/env bash
-# Package the x86_64 archive made by build-linux.sh. No compilation or repository access.
+# Package the x86_64 archive made by build-linux.sh into a .pisi package, offline and
+# without Docker or a Pisi container image so releases cannot break if an upstream image
+# changes or disappears. check.py verifies the package file by file against the archive
+# before it gets a release filename; the Pisi Linux test rig installs, runs and removes
+# the resulting package in a real Pisi container.
+#
 # Usage: packaging/linux/build-pisi.sh <directory containing featherplay-x86_64.tar.gz>
-# Needs Docker, Python 3 and the usual Linux archive tools.
+# Needs Python 3 and the usual Linux archive tools (tar, sha1sum, sed).
 set -euo pipefail
 
 recipe=$(cd "$(dirname "$0")/pisi" && pwd)
 out=$(cd "${1:?usage: build-pisi.sh <archive directory>}" && pwd)
 archive=$out/featherplay-x86_64.tar.gz
+[ -f "$archive" ] || { echo "build-pisi: no $archive" >&2; exit 1; }
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
@@ -24,19 +30,10 @@ sha1=$(sha1sum "$archive" | cut -d' ' -f1)
 sed -e "s/@VERSION@/$version/g" -e "s/@DATE@/$date/g" -e "s/@RELEASE@/$release/g" \
     -e "s/@SHA1@/$sha1/g" "$recipe/pspec.xml.in" >"$work/pspec.xml"
 
-# Give PiSi a populated source cache. Mount only its inputs, all read-only. The sole
-# output goes to stdout so the host can check it before it gets a release filename.
-docker run --rm --network none \
-    -v "$archive:/var/cache/pisi/archives/featherplay-x86_64.tar.gz:ro" \
-    -v "$work/pspec.xml:/recipe/pspec.xml:ro" -v "$recipe/actions.py:/recipe/actions.py:ro" \
-    -w /build "$(cat "$recipe/image")" bash -ec '
-        pisi bi --ignore-safety /recipe/pspec.xml >&2
-        set -- *.pisi
-        test "$#" = 1
-        cat "$1"
-    ' >"$work/package.pisi"
-
+export SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct 2>/dev/null || true)}
+python3 "$recipe/pack.py" "$work"
 python3 "$recipe/check.py" "$work" "$version" "$release"
+
 package=$out/featherplay-$version.x86_64.pisi
 mv "$work/package.pisi" "$package"
 ls -l "$package"
