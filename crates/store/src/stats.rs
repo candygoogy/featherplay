@@ -151,6 +151,14 @@ pub enum End {
     Other,
 }
 
+fn is_play(src: Option<&str>, duration: Option<u32>, song: Option<u32>, heard: u32) -> bool {
+    if src.is_some() {
+        return true;
+    }
+    let length = duration.map(|d| Duration::from_secs(d.into()));
+    Duration::from_secs(song.unwrap_or(heard).into()) >= play_threshold(length)
+}
+
 impl PlayRecord {
     /// The song's key for the tops: the id that played.
     pub fn song_key(&self) -> &str {
@@ -160,15 +168,16 @@ impl PlayRecord {
     /// Counts as a play: 30 s of the song heard, or nine tenths of a shorter one
     /// (`scrobble::play_threshold`). A listen brought in is one.
     pub fn is_play(&self) -> bool {
-        if self.src.is_some() {
-            return true;
-        }
-        let length = self.duration.map(|d| Duration::from_secs(d.into()));
-        Duration::from_secs(self.song.unwrap_or(self.heard).into()) >= play_threshold(length)
+        is_play(self.src.as_deref(), self.duration, self.song, self.heard)
+    }
+
+    /// `other` is the same listen, whatever was heard of it by then: one song starts at a time.
+    pub fn same_listen(&self, other: &PlayRecord) -> bool {
+        self.start == other.start && self.id == other.id && self.src == other.src
     }
 
     /// The record as one line, without its newline.
-    pub fn to_line(&self) -> String {
+    fn to_line(&self) -> String {
         // Plain data with string keys: serialising can't fail.
         serde_json::to_string(self).unwrap_or_default()
     }
@@ -211,11 +220,7 @@ impl IndexRecord {
 
     /// Counts as a play (`PlayRecord::is_play`).
     pub fn is_play(&self) -> bool {
-        if self.src.is_some() {
-            return true;
-        }
-        let length = self.duration.map(|d| Duration::from_secs(d.into()));
-        Duration::from_secs(self.song.unwrap_or(self.heard).into()) >= play_threshold(length)
+        is_play(self.src.as_deref(), self.duration, self.song, self.heard)
     }
 }
 
@@ -229,66 +234,67 @@ fn readable(version: u32, id: &str, start: i64) -> bool {
 }
 
 /// Reads one line into a lean `IndexRecord`: `None` for anything that isn't a valid record.
-pub fn parse_index_line(line: &str) -> Option<IndexRecord> {
+fn parse_index_line(line: &str) -> Option<IndexRecord> {
     let r: IndexRecord = serde_json::from_str(line).ok()?;
     readable(r.v, &r.id, r.start).then_some(r)
+}
+
+/// Reads one line: `None` for anything that isn't a record this build can read.
+fn parse_line(line: &str) -> Option<PlayRecord> {
+    let r: PlayRecord = serde_json::from_str(line).ok()?;
+    readable(r.v, &r.id, r.start).then_some(r)
+}
+
+/// `[start, end)` UTC seconds for a month, sorted oldest first. Unreadable entries are skipped.
+fn sorted_months(dir: &Path) -> Vec<(i64, i64, PathBuf)> {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut months: Vec<_> = entries
+        .flatten()
+        .filter_map(|e| {
+            let (y, m) = month_in_name(e.file_name().to_str()?)?;
+            let start = days_from_civil(y, m, 1) * 86_400;
+            let (ny, nm) = if m == 12 { (y + 1, 1) } else { (y, m + 1) };
+            let end = days_from_civil(ny, nm, 1) * 86_400;
+            Some((start, end, e.path()))
+        })
+        .collect();
+    months.sort();
+    months
+}
+
+/// Streams each line of `path` into `on_line` using a single reused buffer.
+fn visit_lines(path: &Path, buf: &mut Vec<u8>, mut on_line: impl FnMut(&[u8])) {
+    let Ok(file) = File::open(path) else {
+        return;
+    };
+    let mut reader = BufReader::new(file);
+    loop {
+        buf.clear();
+        match reader.read_until(b'\n', buf) {
+            Ok(0) | Err(_) => break,
+            Ok(_) => on_line(buf),
+        }
+    }
+    if buf.capacity() > LINE_BUF_MAX_RETAIN {
+        *buf = Vec::new();
+    }
 }
 
 /// Streams every readable record in `dir` (oldest month first) into `visit` using a single
 /// reused line buffer, avoiding loading multi-year history into RAM.
 pub fn visit_index(dir: &Path, mut visit: impl FnMut(IndexRecord)) {
-    let Ok(entries) = fs::read_dir(dir) else {
-        return;
-    };
-    let mut months: Vec<(i64, PathBuf)> = entries
-        .flatten()
-        .filter_map(|e| {
-            let name = e.file_name();
-            let (y, m) = month_in_name(name.to_str()?)?;
-            let start = days_from_civil(y, m, 1) * 86_400;
-            Some((start, e.path()))
-        })
-        .collect();
-    months.sort();
     let mut buf = Vec::new();
-    for (_, path) in months {
-        let Ok(file) = File::open(path) else {
-            continue;
-        };
-        let mut reader = BufReader::new(file);
-        loop {
-            buf.clear();
-            match reader.read_until(b'\n', &mut buf) {
-                Ok(0) => break,
-                Ok(_) => {
-                    if let Ok(line) = std::str::from_utf8(&buf)
-                        && let Some(rec) = parse_index_line(line)
-                    {
-                        visit(rec);
-                    }
-                }
-                Err(_) => break,
+    for (_, _, path) in sorted_months(dir) {
+        visit_lines(&path, &mut buf, |line| {
+            if let Ok(line) = std::str::from_utf8(line)
+                && let Some(rec) = parse_index_line(line)
+            {
+                visit(rec);
             }
-        }
-        if buf.capacity() > LINE_BUF_MAX_RETAIN {
-            buf = Vec::new();
-        }
+        });
     }
-}
-
-/// Reads one line: `None` for anything that isn't a record this build can read.
-pub fn parse_line(line: &str) -> Option<PlayRecord> {
-    let r: PlayRecord = serde_json::from_str(line).ok()?;
-    readable(r.v, &r.id, r.start).then_some(r)
-}
-
-/// The records in a month file's bytes, in their order, past any that can't be read.
-pub fn parse(bytes: &[u8]) -> Vec<PlayRecord> {
-    bytes
-        .split(|&b| b == b'\n')
-        .filter_map(|l| std::str::from_utf8(l).ok())
-        .filter_map(parse_line)
-        .collect()
 }
 
 /// Appends `r` to its month's file. A file left without its last newline (a crash mid-line)
@@ -303,49 +309,23 @@ pub fn visit_range(dir: &Path, from: i64, to: i64, mut visit: impl FnMut(PlayRec
     if from >= to {
         return;
     }
-    let Ok(entries) = fs::read_dir(dir) else {
-        return;
-    };
-    let mut months: Vec<(i64, PathBuf, bool)> = entries
-        .flatten()
-        .filter_map(|e| {
-            let name = e.file_name();
-            let (y, m) = month_in_name(name.to_str()?)?;
-            let start = days_from_civil(y, m, 1) * 86_400;
-            let (ny, nm) = if m == 12 { (y + 1, 1) } else { (y, m + 1) };
-            let end = days_from_civil(ny, nm, 1) * 86_400;
-            let partial = start < from || end > to;
-            (start < to && end > from).then(|| (start, e.path(), partial))
-        })
-        .collect();
-    months.sort();
     let mut buf = Vec::new();
-    for (_, path, partial) in months {
-        let Ok(file) = File::open(path) else {
+    for (start, end, path) in sorted_months(dir) {
+        if start >= to || end <= from {
             continue;
-        };
-        let mut reader = BufReader::new(file);
-        loop {
-            buf.clear();
-            match reader.read_until(b'\n', &mut buf) {
-                Ok(0) => break,
-                Ok(_) => {
-                    if partial && skip_by_prefix(&buf, from, to) {
-                        continue;
-                    }
-                    if let Ok(line) = std::str::from_utf8(&buf)
-                        && let Some(rec) = parse_line(line)
-                        && (from..to).contains(&rec.start)
-                    {
-                        visit(rec);
-                    }
-                }
-                Err(_) => break,
+        }
+        let partial = start < from || end > to;
+        visit_lines(&path, &mut buf, |line| {
+            if partial && skip_by_prefix(line, from, to) {
+                return;
             }
-        }
-        if buf.capacity() > LINE_BUF_MAX_RETAIN {
-            buf = Vec::new();
-        }
+            if let Ok(line) = std::str::from_utf8(line)
+                && let Some(rec) = parse_line(line)
+                && (from..to).contains(&rec.start)
+            {
+                visit(rec);
+            }
+        });
     }
 }
 
@@ -445,17 +425,7 @@ pub fn playing_at_start(dir: &Path) -> io::Result<Option<PlayRecord>> {
 
 /// The song playing is no longer kept.
 pub fn forget_playing(dir: &Path) -> io::Result<()> {
-    match fs::remove_file(playing_file(dir)) {
-        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
-        _ => Ok(()),
-    }
-}
-
-impl PlayRecord {
-    /// `other` is the same listen, whatever was heard of it by then: one song starts at a time.
-    pub fn same_listen(&self, other: &PlayRecord) -> bool {
-        self.start == other.start && self.id == other.id && self.src == other.src
-    }
+    atomic::remove_if_present(&playing_file(dir))
 }
 
 /// Rewrites each month without the lines `drop` picks (atomically, a file at a time); a month
@@ -575,6 +545,14 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
+
+    fn parse(bytes: &[u8]) -> Vec<PlayRecord> {
+        bytes
+            .split(|&b| b == b'\n')
+            .filter_map(|l| std::str::from_utf8(l).ok())
+            .filter_map(parse_line)
+            .collect()
+    }
 
     fn text() -> impl Strategy<Value = String> {
         prop_oneof![
