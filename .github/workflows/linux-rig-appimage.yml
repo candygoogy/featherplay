@@ -298,7 +298,7 @@ jobs:
         with:
           name: rig-appimage-${{ matrix.arch }}-${{ env.SLUG }}
           path: rig/out
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 14
 
   bare:
@@ -342,7 +342,7 @@ jobs:
         with:
           name: rig-appimage-x86_64-bare
           path: rig/out
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 14
 
   # Weekly and manual runs combine every distribution's verdict and upgrade diff into one
