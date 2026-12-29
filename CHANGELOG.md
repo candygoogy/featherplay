@@ -31,6 +31,7 @@ Notable changes to featherplay, newest first. The format follows
 
 ### Fixed
 
+- A podcast removed from your library offers **Save to library** again when you open it from History.
 - **Translate** keeps useful translations from a mixed-language opening and skips lines that only repeat the original with different spacing, capitalization or punctuation.
 - Album covers are less likely to flash blank when you restore a minimised window.
 - If your session expires while you write a comment, the message says that the unsent comment was cleared.

@@ -146,6 +146,9 @@ pub struct Playlist {
     /// Only a live show page can advertise a change of order.
     #[serde(skip)]
     pub show_order: Option<Box<ShowOrder>>,
+    /// The backing playlist borrowed a show card because Music had no header.
+    #[serde(skip)]
+    pub from_show_card: bool,
     pub summary: PlaylistSummary,
     pub tracks: Vec<Track>,
     /// How many responses it was read from: the first page and its continuations.

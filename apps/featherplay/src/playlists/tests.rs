@@ -2392,6 +2392,7 @@ fn removals_name_occurrences_and_never_partially_submit_a_selection() {
         tracks: vec![track; 3],
         pages: 1,
         show_order: None,
+        from_show_card: false,
         missing_shelf: false,
         entries: vec![Some(EntryId("a".into())), None, Some(EntryId("b".into()))],
         added: vec![],

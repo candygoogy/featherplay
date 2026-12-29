@@ -3593,6 +3593,70 @@ fn saved_podcast_card_keeps_the_header_for_an_open_before_the_network_answers() 
     assert_eq!(card.title, "Soundings");
 }
 
+#[cfg(feature = "probe")]
+#[test]
+fn reopening_a_saved_show_uses_the_last_complete_podcasts_list() {
+    let s = crate::probe::start("still-podcast", true).unwrap();
+    let template = s.browse.content.as_playlist().unwrap();
+    let card = saved_card("MPSPPLSoundings123");
+    let history = PlaylistId("VLPLSoundings123".into());
+    let mut b = Browse::default();
+    let refresh = |b: &mut Browse, at, present, partial, preview| {
+        b.asked = Some(at);
+        let cards = if present { vec![card.clone()] } else { vec![] };
+        let mut data = Content::single(data::podcasts(cards));
+        data.partial = partial;
+        data.preview = preview;
+        assert!(b.accept_rows(&mut data, Some(Tab::Podcasts)));
+    };
+    let reopen = |b: &mut Browse, expected| {
+        let detail = b.playlist_detail(&history);
+        let Detail::SavedShow(_, header) = &detail else {
+            panic!("History lost the show card")
+        };
+        let mut page = template.clone();
+        page.summary = (**header).clone();
+        page.from_show_card = true;
+        page.saved = Some(true); // The backing playlist has no save toggle.
+        let mut data = Content::playlist(Box::new(page));
+        b.detail = Some(detail);
+        b.asked = Some(Instant::now());
+        b.settle(&mut data);
+        assert_eq!(data.as_playlist().unwrap().saved, Some(expected));
+    };
+    refresh(&mut b, Instant::now(), true, false, true);
+    reopen(&mut b, true);
+    refresh(&mut b, Instant::now(), false, true, false);
+    reopen(&mut b, true);
+    refresh(&mut b, Instant::now(), false, false, false);
+    reopen(&mut b, false);
+    refresh(&mut b, Instant::now(), true, false, true);
+    reopen(&mut b, false);
+    let mut music = template.clone();
+    music.summary = card.clone();
+    music.saved = Some(true);
+    let mut music = Content::playlist(Box::new(music));
+    b.settle(&mut music);
+    assert_eq!(music.as_playlist().unwrap().saved, Some(true));
+
+    let item = HomeItem::Playlist(card.clone());
+    let earlier = Instant::now();
+    let saved = earlier + std::time::Duration::from_secs(1);
+    b.saves.note(&item, None, true, saved);
+    refresh(&mut b, earlier, false, false, false);
+    reopen(&mut b, true);
+    let later = saved + std::time::Duration::from_secs(1);
+    refresh(&mut b, later, false, false, false);
+    reopen(&mut b, false);
+    refresh(&mut b, later, true, false, false);
+    b.saves.note(&item, None, false, later);
+    reopen(&mut b, false);
+    refresh(&mut b, later, false, false, false);
+    reopen(&mut b, false);
+    refresh(&mut b, later, true, false, false);
+    reopen(&mut b, true);
+}
+
 pub(super) fn saved_card(id: &str) -> featherplay_ytm::PlaylistSummary {
     featherplay_ytm::PlaylistSummary {
         id: PlaylistId(id.into()),

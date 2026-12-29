@@ -25,6 +25,8 @@ pub(super) struct Save {
 #[derive(Default)]
 pub(crate) struct Saves {
     changes: Vec<Save>,
+    /// Newest complete Podcasts answer, before any changes made here.
+    podcasts: Option<(Instant, HashSet<String>)>,
     /// Bare playlist id to its confirmed name, or None for a permanent deletion.
     edits: HashMap<String, Option<Rename>>,
 }
@@ -309,6 +311,17 @@ impl Saves {
         (!save.known(then)).then_some(save.on)
     }
 
+    /// A retained show card supplies a title even after the show leaves Podcasts.
+    fn show_saved(&self, id: &str) -> bool {
+        let list = self.podcasts.as_ref();
+        if let Some(save) = self.changes.iter().find(|save| save.is(id))
+            && (!save.on || list.is_none_or(|(then, _)| save.at >= *then))
+        {
+            return save.on;
+        }
+        list.is_none_or(|(_, ids)| ids.contains(id))
+    }
+
     /// Even a partial live answer can disprove a creation. As in the
     /// sidebar, the first row for an id wins across overlapping pages.
     fn ownership(&mut self, rows: &[HomeItem]) {
@@ -354,6 +367,20 @@ impl Browse {
         if of == Tab::Playlists && !data.preview {
             self.saves.ownership(items);
         }
+        if of == Tab::Podcasts
+            && whole
+            && self
+                .saves
+                .podcasts
+                .as_ref()
+                .is_none_or(|(last, _)| then >= *last)
+        {
+            let ids = items
+                .iter()
+                .map(|item| data::card_id(item).to_owned())
+                .collect();
+            self.saves.podcasts = Some((then, ids));
+        }
         let missing = self.saves.missing(of, items, then, whole);
         lay(&missing, items);
         missing
@@ -390,7 +417,11 @@ impl Browse {
             if data.podcast {
                 data.saving = self.saving.contains(&p.summary.id);
             }
-            now(&p.summary.id.0, on);
+            if p.from_show_card {
+                *on = self.saves.show_saved(&p.summary.id.0);
+            } else {
+                now(&p.summary.id.0, on);
+            }
         }
         self.saves
             .content(data, self.asked.unwrap_or_else(Instant::now));

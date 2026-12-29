@@ -131,6 +131,7 @@ If YouTube asks you to wait, **Post** becomes available again when the wait ends
 - **Library > Podcasts** brings together the shows you saved on YouTube Music
   and YouTube with the same channel. A saved video alone doesn't add its show.
   Choose **Remove from library** to take a show out of both lists. **Undo** puts it back.
+  You can also open a removed show from History and save it again.
   Some shows may be unavailable where you are.
 - Open a saved show or look for **New episodes** and
   **Episodes for later** when available. Start an unfinished episode again to pick up

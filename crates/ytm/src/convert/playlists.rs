@@ -522,6 +522,7 @@ fn read_first(
     });
     let first = Playlist {
         show_order,
+        from_show_card: card.is_some(),
         summary,
         tracks,
         pages: 1,
@@ -1791,6 +1792,7 @@ mod tests {
         let raw = first.to_string();
         assert!(super::playlist_first(&raw, &card.id).is_err());
         let (page, rest) = super::saved_show(&raw, &card).unwrap();
+        assert!(page.from_show_card);
         assert_eq!(page.summary, card);
         assert_eq!(page.saved, Some(true));
         assert!(!page.editable);
