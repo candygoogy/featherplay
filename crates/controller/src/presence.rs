@@ -53,8 +53,8 @@ const LYRIC_LIMIT: usize = LIMIT - 2;
 const LYRIC_GAP: Duration =
     Duration::from_millis((LIMIT_TIME.as_millis() as u64).div_ceil(LYRIC_LIMIT as u64));
 /// A line that began longer ago than `LINE_FRESH` waits for the next one if that comes within
-/// `LINE_HOLD`. Sent halfway, it would stand there late for a whole `LYRIC_GAP`. A pause in
-/// the singing takes the old line away sooner.
+/// `LINE_HOLD`, or for a pause in the singing within `PAUSE_HOLD`. Sent halfway, it would
+/// stand there late for a whole `LYRIC_GAP`. The pause itself never waits.
 const LINE_FRESH: Duration = Duration::from_millis(750);
 const LINE_HOLD: Duration = Duration::from_secs(4);
 const PAUSE_HOLD: Duration = Duration::from_secs(2);
@@ -1029,12 +1029,13 @@ impl<C: Connect> Worker<C> {
     fn better_line(&self, now: Instant) -> Option<Instant> {
         let sheet = self.lyric.as_ref()?;
         let (index, next) = self.cue(now)?;
-        let hold = if sheet.line(index).is_some() {
+        sheet.line(index)?;
+        let hold = if sheet.line(index + 1).is_some() {
             LINE_HOLD
         } else {
             PAUSE_HOLD
         };
-        let next = next.filter(|at| *at <= now + hold && sheet.line(index + 1).is_some())?;
+        let next = next.filter(|at| *at <= now + hold)?;
         let (np, _) = self.latest.as_ref()?;
         let offset = self.options.lyric_offset_ms;
         let fresh = sheet.began(np, self.sampled?, offset, now, LINE_FRESH);
@@ -1697,6 +1698,65 @@ mod tests {
         r.paced(Msg::Lyric(Some(sheet.clone())), 14_000, 30_000);
         assert_eq!(sheet.preview().unwrap().text, "after");
         check_limit(&r);
+    }
+
+    proptest::proptest! {
+        /// Whatever the song, Discord's limit holds, a long pause clears the old line within
+        /// one `LYRIC_GAP`, and no line outlasts its own time by more than the gap and the hold.
+        #[test]
+        fn discord_never_leaves_an_old_line_standing(
+            lines in proptest::collection::vec((300u64..12_000, proptest::bool::weighted(0.25)), 1..40),
+            speed in 0.5f32..2.,
+        ) {
+            let mut r = rig(true, live());
+            let mut song = np("a", true);
+            song.speed = speed;
+            // Song time to real time: the song is at 30 s when it starts here.
+            let real = |ms: u64| ((ms - 30_000) as f64 / f64::from(speed)) as u64;
+            let mut at = 31_000;
+            let mut cues = Vec::new();
+            for (i, (long, pause)) in lines.iter().enumerate() {
+                cues.push((at, if *pause { String::new() } else { format!("<{i}>") }));
+                at += long;
+            }
+            cues.push((at, String::new()));
+            let until = real(at) + 20_000;
+            r.paced(Msg::Show(song), 0, 1);
+            r.paced(
+                Msg::Lyric(Some(Arc::new(TimedLyrics::new("a".into(), cues.clone())))),
+                1,
+                until,
+            );
+            check_limit(&r);
+            let seen = r.fake.seen();
+            proptest::prop_assert_eq!(seen.sets.len(), seen.updates.len());
+            let when = |i: usize| {
+                let end = seen.updates.get(i).map(|t| (*t - r.t0).as_millis() as u64);
+                end.unwrap_or(until)
+            };
+            let gap = LYRIC_GAP.as_millis() as u64 + 20;
+            for (i, card) in seen.sets.iter().enumerate() {
+                let text = format!("{card:?}");
+                let Some(line) = cues.iter().position(|(_, l)| !l.is_empty() && text.contains(l))
+                else {
+                    continue;
+                };
+                let over = cues[line + 1].0;
+                // A pause shorter than the gap counts as part of the singing.
+                let sung = cues[line + 1..].iter().find(|(_, l)| !l.is_empty());
+                let silent = sung.is_none_or(|(next, _)| real(*next) >= real(over) + gap);
+                let hold = if silent {
+                    Duration::ZERO
+                } else {
+                    LINE_HOLD
+                };
+                let late = when(i + 1).saturating_sub(real(over));
+                proptest::prop_assert!(
+                    late <= gap + hold.as_millis() as u64,
+                    "line {line} stayed {late} ms too long"
+                );
+            }
+        }
     }
 
     #[test]
