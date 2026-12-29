@@ -339,3 +339,102 @@ fn renderer_changes_go_through_renderer_request_not_apply_settings() {
     }
     assert_eq!(undo_renderer_changes, [featherplay_store::Renderer::Gpu]);
 }
+
+#[test]
+fn confirm_rechecks_shortcuts_and_undo_keeps_manual_edits_without_collisions() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut rt = sized(480., |s| {
+        s.preferences.tab = Tab::General;
+        s.settings.zoom = 100;
+        s.settings.mono = false;
+        s.settings.quick_search = true;
+        s.settings.quick_search_key = "Ctrl+Alt+K".into();
+        s.settings.hotkeys = Some(featherplay_store::Hotkeys {
+            play_pause: "Ctrl+Alt+P".into(),
+            next: "Ctrl+Alt+N".into(),
+            previous: "Ctrl+Alt+B".into(),
+        });
+    });
+    let home = std::env::var_os("FEATHERPLAY_HOME").unwrap();
+    std::fs::create_dir_all(&home).unwrap();
+    let dir = tempfile::TempDir::new_in(home).unwrap();
+    let path = dir.path().join("shortcuts.json");
+    let open_and_review = |rt: &mut Runtime<State>, fields: &str| {
+        let json = format!(
+            r#"{{"format":"featherplay-settings","version":1,"device_settings_omitted":false,"settings":{{{fields}}}}}"#
+        );
+        std::fs::write(&path, json).unwrap();
+        rt.click("pref-Settings file");
+        rt.resolve_file_dialog(Some(path.clone())).unwrap();
+        wait(rt, |s| matches!(s.preferences.file, Transfer::Review(..)));
+    };
+
+    // 1. A shortcut conflict introduced while Review is open is rejected on confirm.
+    open_and_review(
+        &mut rt,
+        r#""hotkeys":{"play_pause":"Ctrl+Alt+M","next":"Ctrl+Alt+N","previous":"Ctrl+Alt+B"}"#,
+    );
+    rt.update(|s, _| {
+        assert!(save(s, Change::QuickSearchKey("Ctrl+Alt+M".into())));
+    });
+    rt.click("pref-apply-file");
+    rt.frame(0.);
+    assert!(matches!(rt.state.preferences.file, Transfer::Idle));
+    assert_eq!(
+        rt.state
+            .settings
+            .hotkeys
+            .as_ref()
+            .unwrap()
+            .play_pause
+            .as_str(),
+        "Ctrl+Alt+P"
+    );
+    assert!(rt.state.tells_of(crate::messages::Topic::SettingsFile));
+
+    // Reset quick_search_key and test Undo:
+    // - zoom changed manually while Review was open -> Apply skips zoom -> Undo must keep 120.
+    // - quick_search_key changed after Apply to old play_pause ("Ctrl+Alt+P") -> Undo must
+    //   leave play_pause out of Undo while still restoring non-colliding next ("Ctrl+Alt+N") and mono.
+    rt.update(|s, _| {
+        assert!(save(s, Change::QuickSearchKey("Ctrl+Alt+K".into())));
+    });
+    open_and_review(
+        &mut rt,
+        r#""zoom":110,"mono":true,"hotkeys":{"play_pause":"Ctrl+Alt+X","next":"Ctrl+Alt+Y","previous":"Ctrl+Alt+B"}"#,
+    );
+    rt.update(|s, _| {
+        assert!(save(s, Change::Zoom(120)));
+    });
+    rt.click("pref-apply-file");
+    wait(&mut rt, |s| {
+        s.settings.mono && matches!(s.preferences.file, Transfer::Idle)
+    });
+    assert_eq!(rt.state.settings.zoom, 120);
+    assert_eq!(
+        rt.state
+            .settings
+            .hotkeys
+            .as_ref()
+            .unwrap()
+            .play_pause
+            .as_str(),
+        "Ctrl+Alt+X"
+    );
+    rt.update(|s, _| {
+        assert!(save(s, Change::QuickSearchKey("Ctrl+Alt+P".into())));
+    });
+    for _ in 0..50 {
+        rt.frame(1. / 60.);
+    }
+    rt.click("notice-undo");
+    wait(&mut rt, |s| {
+        !s.settings.mono && matches!(s.preferences.file, Transfer::Idle)
+    });
+    assert_eq!(rt.state.settings.zoom, 120);
+    let hotkeys = rt.state.settings.hotkeys.as_ref().unwrap();
+    assert_eq!(hotkeys.play_pause, "Ctrl+Alt+X");
+    assert_eq!(hotkeys.next, "Ctrl+Alt+N");
+    assert_eq!(hotkeys.previous, "Ctrl+Alt+B");
+    assert_eq!(rt.state.settings.quick_search_key, "Ctrl+Alt+P");
+}

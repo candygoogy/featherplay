@@ -3,7 +3,7 @@
 use featherplay_controller::task;
 use featherplay_core::tr;
 use featherplay_store::portable::{Edit, Error, File};
-use featherplay_store::{Renderer, Settings};
+use featherplay_store::{Hotkeys, Renderer, Settings};
 use rune::{FileDialogOptions, FileDialogResult, Tx};
 
 use super::form::{Form, Row};
@@ -37,7 +37,6 @@ pub(super) struct Plan {
 }
 
 pub(super) struct Applying {
-    edit: Edit,
     rollback: Option<Edit>,
     renderer: Option<RendererChange>,
     #[cfg(not(feature = "probe"))]
@@ -379,10 +378,18 @@ fn confirm(s: &mut State, tx: &mut Tx) {
         return;
     };
     // Another control can change while this question is open. Never
-    // enable a provider on the strength of an earlier, shorter question.
+    // enable a provider on the strength of an earlier, shorter question,
+    // and never apply shortcuts that now conflict with a newer edit.
     let mut next = s.settings.clone();
     if let Some(edit) = &plan.edit {
         edit.apply(&mut next);
+    }
+    if !valid_shortcuts(&next) {
+        editor::shut(s, tx);
+        return failed(
+            s,
+            s.tr("This settings file has shortcuts that can't be used or conflict."),
+        );
     }
     let now = question(s, &next, table::downloads());
     if now != asked {
@@ -412,6 +419,73 @@ fn confirm(s: &mut State, tx: &mut Tx) {
     submit(s, Plan { edit, renderer }, line);
 }
 
+fn safe_undo(current: &Settings, edit: &Edit) -> Option<Edit> {
+    let mut next = current.clone();
+    edit.apply(&mut next);
+    if valid_shortcuts(&next) {
+        return Edit::between(current, &next);
+    }
+    // A shortcut changed after the import now collides with the restored
+    // ones. Keep non-shortcut fields and every shortcut that still fits.
+    let wanted_quick_key = next.quick_search_key.clone();
+    let wanted_quick = next.quick_search;
+    let wanted_hotkeys = next.hotkeys.clone();
+    next.quick_search_key = current.quick_search_key.clone();
+    next.quick_search = current.quick_search;
+    next.hotkeys = current.hotkeys.clone();
+
+    let try_quick = |next: &mut Settings, quick: bool, key: &str| {
+        let mut cand = next.clone();
+        cand.quick_search = quick;
+        cand.quick_search_key = key.to_owned();
+        if valid_shortcuts(&cand) {
+            *next = cand;
+            true
+        } else {
+            false
+        }
+    };
+    if !try_quick(&mut next, wanted_quick, &wanted_quick_key) {
+        let cur_key = next.quick_search_key.clone();
+        try_quick(&mut next, wanted_quick, &cur_key);
+        let cur_quick = next.quick_search;
+        try_quick(&mut next, cur_quick, &wanted_quick_key);
+    }
+    if wanted_hotkeys != next.hotkeys {
+        let mut cand = next.clone();
+        cand.hotkeys = wanted_hotkeys.clone();
+        if valid_shortcuts(&cand) {
+            next = cand;
+        } else if let (Some(cur), Some(wanted)) = (&next.hotkeys, &wanted_hotkeys) {
+            let mut merged = cur.clone();
+            let slots: [fn(&mut Hotkeys) -> &mut String; 3] =
+                [|h| &mut h.play_pause, |h| &mut h.next, |h| &mut h.previous];
+            for slot in slots {
+                let mut hotkeys = merged.clone();
+                let mut src = wanted.clone();
+                let target = slot(&mut hotkeys);
+                let wanted_slot = slot(&mut src);
+                if target != wanted_slot {
+                    *target = wanted_slot.clone();
+                    let mut cand = next.clone();
+                    cand.hotkeys = Some(hotkeys.clone());
+                    if valid_shortcuts(&cand) {
+                        merged = hotkeys;
+                    }
+                }
+            }
+            if next.hotkeys.as_ref() != Some(&merged) {
+                let mut cand = next.clone();
+                cand.hotkeys = Some(merged);
+                if valid_shortcuts(&cand) {
+                    next = cand;
+                }
+            }
+        }
+    }
+    Edit::between(current, &next)
+}
+
 fn submit(s: &mut State, plan: Plan, line: ResultLine) {
     if !matches!(s.preferences.file, Transfer::Idle) {
         return;
@@ -436,7 +510,6 @@ fn submit(s: &mut State, plan: Plan, line: ResultLine) {
     let rollback = Edit::between(&s.settings, &old);
     sync_window(s, &old);
     s.preferences.file = Transfer::Applying(Box::new(Applying {
-        edit,
         rollback,
         renderer: plan.renderer,
         #[cfg(not(feature = "probe"))]
@@ -456,9 +529,10 @@ fn sync_window(s: &mut State, old: &Settings) {
     if old.keep_listening_stats != s.settings.keep_listening_stats {
         crate::stats::recording_changed(s);
     }
-    if old.hotkeys != s.settings.hotkeys
-        || old.quick_search != s.settings.quick_search
-        || old.quick_search_key != s.settings.quick_search_key
+    if !s.preferences.hushed
+        && (old.hotkeys != s.settings.hotkeys
+            || old.quick_search != s.settings.quick_search
+            || old.quick_search_key != s.settings.quick_search_key)
     {
         // Release all four first. A valid import may swap two hotkeys.
         crate::desktop::hush(s, true);
@@ -484,7 +558,6 @@ pub(super) fn applied(s: &mut State, ok: bool) {
         return;
     };
     let Applying {
-        edit,
         rollback,
         renderer,
         #[cfg(not(feature = "probe"))]
@@ -492,7 +565,7 @@ pub(super) fn applied(s: &mut State, ok: bool) {
         line,
     } = *applying;
     if !ok {
-        if let Some(rollback) = rollback {
+        if let Some(rollback) = rollback.and_then(|edit| safe_undo(&s.settings, &edit)) {
             let before = s.settings.clone();
             rollback.apply(&mut s.settings);
             sync_window(s, &before);
@@ -510,10 +583,15 @@ pub(super) fn applied(s: &mut State, ok: bool) {
     if let Some(r) = requested {
         crate::renderer::request(s, r.to);
     }
-    finish(s, Some(edit), requested, line);
+    finish(s, rollback, requested, line);
 }
 
-fn finish(s: &mut State, edit: Option<Edit>, requested: Option<RendererChange>, line: ResultLine) {
+fn finish(
+    s: &mut State,
+    rollback: Option<Edit>,
+    requested: Option<RendererChange>,
+    line: ResultLine,
+) {
     match line {
         ResultLine::Loaded { unknown, omitted } => {
             let message = result_message(s, s.tr("Settings loaded"), unknown, omitted);
@@ -522,20 +600,16 @@ fn finish(s: &mut State, edit: Option<Edit>, requested: Option<RendererChange>, 
                     .done()
                     .topic(Topic::SettingsFile)
                     .undo(s.tr("Undo"), move |s| {
+                        let edit = rollback
+                            .as_ref()
+                            .and_then(|edit| safe_undo(&s.settings, edit));
                         let renderer = requested
                             .map(|r| RendererChange {
                                 from: r.to,
                                 to: r.from,
                             })
                             .filter(|r| r.applies(s));
-                        submit(
-                            s,
-                            Plan {
-                                edit: edit.map(Edit::reversed),
-                                renderer,
-                            },
-                            ResultLine::Undo,
-                        );
+                        submit(s, Plan { edit, renderer }, ResultLine::Undo);
                     }),
             );
         }
