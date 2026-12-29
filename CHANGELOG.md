@@ -64,6 +64,8 @@ Notable changes to featherplay, newest first. The format follows
 
 ### Fixed
 
+- If YouTube limits requests while you seek, **Play** resumes at the spot you chose, even
+  when the next song was ready to play.
 - A damaged cover can load again if featherplay couldn't save its replacement.
 - Episodes started from their details now name the show and link to it under **Playing from**.
 - Leaving a show while the next episodes load no longer cuts the queue short.

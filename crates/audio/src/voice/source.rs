@@ -399,7 +399,9 @@ impl RingSource {
         }
         if n == 0 {
             if v.end.load(Ordering::Acquire) == read {
-                if self.join(seq) {
+                // On a failed read the controller still needs this voice's position
+                // for the retry. Only a clean end can start the next song.
+                if !v.failed.load(Ordering::Relaxed) && self.join(seq) {
                     return self.read(frames, stretching);
                 }
                 return Some(Read::End(seq));
@@ -630,6 +632,26 @@ mod tests {
                 l / 0.5
             })
             .collect()
+    }
+
+    #[test]
+    fn a_failed_read_after_a_seek_does_not_join_the_next_song() {
+        let (tx, rx) = mpsc::channel();
+        let current = voice();
+        current.set_next(Some(steady(0.1)));
+        let mut src = current.source(playing(), tx).unwrap();
+
+        // The decoder reached the target, but the first read there got a 429.
+        // Let the mixer run before the controller handles the error.
+        current.publish_seek(7 * 44_100);
+        current.mark_end(true);
+        let sample = src.next();
+        assert_eq!(src.voice.position(), Duration::from_secs(7));
+        assert_eq!(sample, None);
+        assert!(
+            rx.try_recv().is_err(),
+            "only the decoder reports the failure"
+        );
     }
 
     #[test]
