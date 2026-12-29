@@ -39,16 +39,6 @@ function holdToast(held: boolean, player: Player) {
   if (held) clearTimeout(toastTimer);
   else armToast(player);
 }
-let toastLive: HTMLElement | null = null;
-function liveRegion(): HTMLElement {
-  if (toastLive) return toastLive;
-  toastLive = document.createElement("p");
-  toastLive.className = "visually-hidden";
-  toastLive.setAttribute("role", "status");
-  toastLive.dataset.toastLive = "";
-  document.body.append(toastLive);
-  return toastLive;
-}
 
 const $ = <T extends Element = HTMLElement>(root: ParentNode, sel: string) => root.querySelector<T>(sel);
 const $$ = <T extends Element = HTMLElement>(root: ParentNode, sel: string) => [...root.querySelectorAll<T>(sel)];
@@ -910,18 +900,17 @@ function bindReplica(root: HTMLElement, player: Player) {
   requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove("theme-quiet")));
 }
 
-function cloneReplica(template: HTMLElement, fromId: string, host: HTMLElement): HTMLElement {
+function cloneReplica(template: HTMLElement, host: HTMLElement): HTMLElement {
+  const fromId = template.id;
   const id = host.dataset.replicaHost || `${fromId}-copy`;
   const clone = template.cloneNode(true) as HTMLElement;
   const prefix = `${fromId}-`;
-  const rewrite = (v: string | null) => (v && v.startsWith(prefix) ? `${id}-${v.slice(prefix.length)}` : v);
   for (const el of [clone, ...clone.querySelectorAll("*")]) {
     for (const attr of ["id", "aria-describedby", "aria-controls", "aria-labelledby"]) {
-      const val = rewrite(el.getAttribute(attr));
-      if (val) el.setAttribute(attr, val);
+      const val = el.getAttribute(attr);
+      if (val?.startsWith(prefix)) el.setAttribute(attr, val.replace(prefix, `${id}-`));
     }
   }
-  // (Last: it starts with the prefix itself.)
   clone.id = id;
   const nowLabel = host.dataset.nowLabel;
   if (nowLabel) clone.querySelector('[data-pane="now"]')?.setAttribute("aria-label", nowLabel);
@@ -945,46 +934,41 @@ export function bindReplicas(): Player | null {
   const hosts = $$<HTMLElement>(document, "[data-replica-host]");
   // Snapshot the pristine server-rendered replica before wiring mutates #replica.
   const template = hosts.length ? (hero.cloneNode(true) as HTMLElement) : null;
-  const heroId = hero.id || "replica";
-  const wired = new WeakSet<Element>();
-  const wire = (target: HTMLElement) => {
-    if (wired.has(target)) return;
-    wired.add(target);
-    near?.unobserve(target);
-    const root = target.hasAttribute("data-replica-host") && template ? cloneReplica(template, heroId, target) : target;
-    bindReplica(root, player);
-  };
-  const deferred = [...rest, ...hosts];
-  const near = deferred.length
-    ? new IntersectionObserver(
-        (entries) => {
-          for (const e of entries) if (e.isIntersecting) wire(e.target as HTMLElement);
-        },
-        { rootMargin: "100% 0px" },
-      )
-    : null;
-  wire(hero);
-  if (deferred.length) {
+  bindReplica(hero, player);
+
+  // The other copies can come into view, be revealed by their section or bind at idle.
+  // Whichever happens first takes that copy out of the waiting set.
+  const waiting = new Set([...rest, ...hosts]);
+  if (waiting.size) {
+    const wire = (target: HTMLElement) => {
+      if (!waiting.delete(target)) return;
+      near.unobserve(target);
+      const root = target.hasAttribute("data-replica-host") && template ? cloneReplica(template, target) : target;
+      bindReplica(root, player);
+    };
+    const near = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) if (e.isIntersecting) wire(e.target as HTMLElement);
+      },
+      { rootMargin: "100% 0px" },
+    );
+    for (const el of waiting) near.observe(el);
     document.addEventListener("released", (e) => {
       const sec = (e as CustomEvent<Element>).detail;
-      for (const el of deferred) if (sec.contains(el)) wire(el);
+      for (const el of waiting) if (sec.contains(el)) wire(el);
     });
+    const idle = () => {
+      if ("requestIdleCallback" in window) requestIdleCallback(step, { timeout: 4000 });
+      else setTimeout(step, 1500);
+    };
+    const step = () => {
+      const el = waiting.values().next().value;
+      if (el) wire(el);
+      if (waiting.size) idle();
+    };
+    idle();
   }
-  for (const el of deferred) {
-    if (near) near.observe(el);
-    else wire(el);
-  }
-  const idle = (fn: () => void) =>
-    "requestIdleCallback" in window ? requestIdleCallback(fn, { timeout: 4000 }) : setTimeout(fn, 1500);
-  const queue = near ? [...deferred] : [];
-  const step = () => {
-    const el = queue.shift();
-    if (el) wire(el);
-    if (queue.length) idle(step);
-    else near?.disconnect();
-  };
-  if (queue.length) idle(step);
-  const live = liveRegion();
+  const live = $(document, "[data-toast-live]")!;
   let toastId: number | null = null;
   player.subscribe((s) => {
     const id = s.toast?.id ?? null;
