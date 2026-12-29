@@ -108,22 +108,35 @@ pub(super) async fn handle(
 }
 
 async fn answer(route: Route, req: Request<Incoming>, shared: &Shared) -> Response<Full<Bytes>> {
-    let now = shared.state.borrow().clone();
-    let at = SystemTime::now();
     let command = match route {
         Route::Ws => return ws::upgrade(req, shared),
         Route::Song => {
+            let now = shared.state.borrow();
             return match &now.track {
-                Some(t) => ok(events::song(t, &now, at)),
-                None => no_content(),
+                Some(t) => json_reply(&events::song(t, &now, SystemTime::now())),
+                None => empty(StatusCode::NO_CONTENT),
             };
         }
-        Route::Volume => return ok(json!({ "state": now.volume, "isMuted": false })),
-        Route::Shuffle => return ok(json!({ "state": now.shuffle })),
-        Route::RepeatMode => return ok(json!({ "mode": events::repeat(now.repeat) })),
+        Route::Volume => {
+            let volume = shared.state.borrow().volume;
+            return json_reply(&json!({ "state": volume, "isMuted": false }));
+        }
+        Route::Shuffle => {
+            let shuffle = shared.state.borrow().shuffle;
+            return json_reply(&json!({ "state": shuffle }));
+        }
+        Route::RepeatMode => {
+            let repeat = shared.state.borrow().repeat;
+            return json_reply(&json!({ "mode": events::repeat(repeat) }));
+        }
         Route::LikeState => {
-            let like = now.track.as_ref().map(|t| events::like(t.like));
-            return ok(json!({ "state": like }));
+            let like = shared
+                .state
+                .borrow()
+                .track
+                .as_ref()
+                .map(|t| events::like(t.like));
+            return json_reply(&json!({ "state": like }));
         }
         Route::Play => UiCommand::Play,
         Route::Pause => UiCommand::Pause,
@@ -134,7 +147,7 @@ async fn answer(route: Route, req: Request<Incoming>, shared: &Shared) -> Respon
         Route::SeekTo | Route::GoBack | Route::GoForward => {
             let seconds = match body_number(req, "seconds").await {
                 Ok(v) => v,
-                Err(bad) => return bad.reply(),
+                Err(reply) => return reply,
             };
             if !(0.0..=MAX_SECONDS).contains(&seconds) {
                 return invalid("`seconds` is a number from 0 to 86400.");
@@ -149,7 +162,7 @@ async fn answer(route: Route, req: Request<Incoming>, shared: &Shared) -> Respon
         Route::SetVolume => {
             let volume = match body_number(req, "volume").await {
                 Ok(v) => v,
-                Err(bad) => return bad.reply(),
+                Err(reply) => return reply,
             };
             if !(0.0..=100.0).contains(&volume) {
                 return invalid("`volume` is a number from 0 to 100.");
@@ -159,7 +172,7 @@ async fn answer(route: Route, req: Request<Incoming>, shared: &Shared) -> Respon
         Route::SwitchRepeat => {
             let iteration = match body_number(req, "iteration").await {
                 Ok(v) => v,
-                Err(bad) => return bad.reply(),
+                Err(reply) => return reply,
             };
             if !(0.0..=1000.0).contains(&iteration) || iteration.fract() != 0.0 {
                 return invalid("`iteration` is a whole number from 0 to 1000.");
@@ -169,7 +182,7 @@ async fn answer(route: Route, req: Request<Incoming>, shared: &Shared) -> Respon
         }
     };
     match shared.commands.send(command) {
-        Ok(()) => no_content(),
+        Ok(()) => empty(StatusCode::NO_CONTENT),
         Err(_) => error(
             StatusCode::SERVICE_UNAVAILABLE,
             "closing",
@@ -178,66 +191,52 @@ async fn answer(route: Route, req: Request<Incoming>, shared: &Shared) -> Respon
     }
 }
 
-/// Why a body was refused.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum BadBody {
-    TooLarge,
-    Late,
-    Unreadable,
-    NotJson,
-}
-
-impl BadBody {
-    fn reply(self) -> Response<Full<Bytes>> {
-        match self {
-            BadBody::TooLarge => error(
-                StatusCode::PAYLOAD_TOO_LARGE,
-                "body_too_large",
-                "Bodies are 1 KB at most.",
-            ),
-            BadBody::Late => error(
-                StatusCode::REQUEST_TIMEOUT,
-                "timeout",
-                "The body didn't arrive in time.",
-            ),
-            BadBody::Unreadable => error(
-                StatusCode::BAD_REQUEST,
-                "bad_body",
-                "The body couldn't be read.",
-            ),
-            BadBody::NotJson => error(
-                StatusCode::BAD_REQUEST,
-                "bad_json",
-                "The body isn't the JSON this route takes.",
-            ),
-        }
-    }
-}
-
 /// Reads a small JSON object body in time and extracts one numeric `field`.
-async fn body_number(req: Request<Incoming>, field: &str) -> Result<f64, BadBody> {
+async fn body_number(req: Request<Incoming>, field: &str) -> Result<f64, Response<Full<Bytes>>> {
+    let too_large = || {
+        error(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "body_too_large",
+            "Bodies are 1 KB at most.",
+        )
+    };
+    let not_json = || {
+        error(
+            StatusCode::BAD_REQUEST,
+            "bad_json",
+            "The body isn't the JSON this route takes.",
+        )
+    };
     let declared = req
         .headers()
         .get(CONTENT_LENGTH)
         .and_then(|v| v.to_str().ok()?.parse::<u64>().ok());
     if declared.is_some_and(|n| n > MAX_BODY as u64) {
-        return Err(BadBody::TooLarge);
+        return Err(too_large());
     }
     let read = Limited::new(req.into_body(), MAX_BODY).collect();
     let bytes = match tokio::time::timeout(BODY_TIMEOUT, read).await {
-        Err(_) => return Err(BadBody::Late),
-        Ok(Err(e)) if e.downcast_ref::<LengthLimitError>().is_some() => {
-            return Err(BadBody::TooLarge);
+        Err(_) => {
+            return Err(error(
+                StatusCode::REQUEST_TIMEOUT,
+                "timeout",
+                "The body didn't arrive in time.",
+            ));
         }
-        Ok(Err(_)) => return Err(BadBody::Unreadable),
+        Ok(Err(e)) if e.downcast_ref::<LengthLimitError>().is_some() => return Err(too_large()),
+        Ok(Err(_)) => {
+            return Err(error(
+                StatusCode::BAD_REQUEST,
+                "bad_body",
+                "The body couldn't be read.",
+            ));
+        }
         Ok(Ok(collected)) => collected.to_bytes(),
     };
-    let Value::Object(map) = serde_json::from_slice(&bytes).map_err(|_| BadBody::NotJson)? else {
-        return Err(BadBody::NotJson);
+    let Value::Object(map) = serde_json::from_slice(&bytes).map_err(|_| not_json())? else {
+        return Err(not_json());
     };
-    map.get(field)
-        .and_then(Value::as_f64)
-        .ok_or(BadBody::NotJson)
+    map.get(field).and_then(Value::as_f64).ok_or_else(not_json)
 }
 
 fn refused(why: Refusal) -> Response<Full<Bytes>> {
@@ -276,10 +275,6 @@ pub(super) fn error(status: StatusCode, code: &str, message: &str) -> Response<F
     reply
 }
 
-fn ok(value: Value) -> Response<Full<Bytes>> {
-    json_reply(&value)
-}
-
 pub(super) fn json_reply(value: &Value) -> Response<Full<Bytes>> {
     let mut reply = Response::new(Full::new(Bytes::from(value.to_string())));
     let h = reply.headers_mut();
@@ -292,9 +287,9 @@ pub(super) fn json_reply(value: &Value) -> Response<Full<Bytes>> {
     reply
 }
 
-fn no_content() -> Response<Full<Bytes>> {
+pub(super) fn empty(status: StatusCode) -> Response<Full<Bytes>> {
     let mut reply = Response::new(Full::new(Bytes::new()));
-    *reply.status_mut() = StatusCode::NO_CONTENT;
+    *reply.status_mut() = status;
     reply
 }
 

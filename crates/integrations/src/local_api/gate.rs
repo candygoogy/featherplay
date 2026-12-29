@@ -30,10 +30,9 @@ pub(super) fn check(
     if !single(headers, &HOST).is_some_and(|h| host_ok(h, port)) {
         return Err(Refusal::Host);
     }
-    let mut origins = headers.get_all(ORIGIN).iter();
-    match (origins.next(), origins.next()) {
-        (None, _) => {}
-        (Some(o), None) if o.to_str().is_ok_and(origin_ok) => {}
+    match origin(headers) {
+        Ok(None) => {}
+        Ok(Some(o)) if origin_ok(o) => {}
         _ => return Err(Refusal::Origin),
     }
     let given = match bearer(headers) {
@@ -53,6 +52,17 @@ pub(super) fn single<'h>(headers: &'h HeaderMap, name: &HeaderName) -> Option<&'
     match (all.next(), all.next()) {
         (Some(v), None) => v.to_str().ok(),
         _ => None,
+    }
+}
+
+/// The `Origin` header when absent (`Ok(None)`) or present once as text (`Ok(Some(_))`).
+/// Multiple or non-text values return `Err(())`.
+pub(super) fn origin(headers: &HeaderMap) -> Result<Option<&str>, ()> {
+    let mut all = headers.get_all(ORIGIN).iter();
+    match (all.next(), all.next()) {
+        (None, _) => Ok(None),
+        (Some(v), None) => v.to_str().map(Some).map_err(|_| ()),
+        _ => Err(()),
     }
 }
 

@@ -31,7 +31,7 @@ mod routes;
 mod ws;
 
 use std::convert::Infallible;
-use std::fmt;
+use std::fmt::{self, Write as _};
 use std::future::Future;
 use std::io;
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
@@ -75,7 +75,7 @@ impl Token {
         getrandom::fill(&mut bytes).map_err(|e| io::Error::other(e.to_string()))?;
         let mut text = String::with_capacity(64);
         for b in bytes {
-            text.push_str(&format!("{b:02x}"));
+            let _ = write!(text, "{b:02x}");
         }
         Ok(Token(text))
     }
@@ -143,14 +143,44 @@ struct Shared {
     sockets: Arc<Semaphore>,
 }
 
-/// The running server. Dropping it stops it: the listeners close and the WebSockets get a
-/// close frame.
-pub struct LocalApi {
+/// Common loopback HTTP server shell shared by [`LocalApi`] and [`Amuse`].
+struct Server {
     port: u16,
     addresses: Vec<SocketAddr>,
     state: watch::Sender<Snapshot>,
     listeners: Vec<JoinHandle<()>>,
 }
+
+impl Server {
+    fn start(
+        port: u16,
+        now: Snapshot,
+        build: impl FnOnce(u16, watch::Receiver<Snapshot>) -> Handler,
+    ) -> io::Result<Server> {
+        let (port, sockets) = bind_loopback(port)?;
+        let (state, rx) = watch::channel(now);
+        let (addresses, listeners) = serve(sockets, build(port, rx))?;
+        Ok(Server {
+            port,
+            addresses,
+            state,
+            listeners,
+        })
+    }
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        for l in &self.listeners {
+            l.abort();
+        }
+        // `state` goes after this: every WebSocket sees its sender gone and closes.
+    }
+}
+
+/// The running server. Dropping it stops it: the listeners close and the WebSockets get a
+/// close frame.
+pub struct LocalApi(Server);
 
 impl LocalApi {
     /// Listens on 127.0.0.1:`port` (0 picks a free port), and on [::1] at the same port
@@ -162,54 +192,37 @@ impl LocalApi {
         commands: Sender<UiCommand>,
         now: Snapshot,
     ) -> io::Result<LocalApi> {
-        let (port, sockets) = bind_loopback(port)?;
-        let (state, rx) = watch::channel(now);
-        let shared = Arc::new(Shared {
-            port,
-            token,
-            commands,
-            state: rx,
-            sockets: Arc::new(Semaphore::new(MAX_SOCKETS)),
-        });
-        let (addresses, listeners) = serve(
-            sockets,
-            Arc::new(move |req| Box::pin(routes::handle(req, Arc::clone(&shared)))),
-        )?;
-        Ok(LocalApi {
-            port,
-            addresses,
-            state,
-            listeners,
+        Server::start(port, now, |port, state| {
+            let shared = Arc::new(Shared {
+                port,
+                token,
+                commands,
+                state,
+                sockets: Arc::new(Semaphore::new(MAX_SOCKETS)),
+            });
+            Arc::new(move |req| Box::pin(routes::handle(req, Arc::clone(&shared))))
         })
+        .map(LocalApi)
     }
 
     /// The port it listens on.
     pub fn port(&self) -> u16 {
-        self.port
+        self.0.port
     }
 
     /// Where it listens: loopback addresses only.
     pub fn addresses(&self) -> Vec<SocketAddr> {
-        self.addresses.clone()
+        self.0.addresses.clone()
     }
 
     /// The player now. Reads see it at once; WebSockets hear of it only when a client
     /// couldn't have worked it out (`events`), so calling this on every tick is fine.
     pub fn publish(&self, now: Snapshot) {
-        self.state.send_if_modified(|shown| {
+        self.0.state.send_if_modified(|shown| {
             let wake = events::worth_sending(shown, &now);
             *shown = now;
             wake
         });
-    }
-}
-
-impl Drop for LocalApi {
-    fn drop(&mut self) {
-        for l in &self.listeners {
-            l.abort();
-        }
-        // `state` goes after this: every WebSocket sees its sender gone and closes.
     }
 }
 

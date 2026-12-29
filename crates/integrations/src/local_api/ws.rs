@@ -10,7 +10,7 @@ use bytes::Bytes;
 use http_body_util::Full;
 use hyper::body::Incoming;
 use hyper::header::{
-    CONNECTION, HeaderMap, HeaderName, SEC_WEBSOCKET_ACCEPT, SEC_WEBSOCKET_KEY,
+    CONNECTION, HeaderMap, HeaderName, HeaderValue, SEC_WEBSOCKET_ACCEPT, SEC_WEBSOCKET_KEY,
     SEC_WEBSOCKET_VERSION, UPGRADE,
 };
 use hyper::{Request, Response, StatusCode};
@@ -18,7 +18,7 @@ use hyper_util::rt::TokioIo;
 use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
 use tokio::sync::{mpsc, watch};
 
-use super::routes::error;
+use super::routes::{empty, error};
 use super::{Shared, Snapshot, events};
 use crate::websocket::{self, CLOSE, Frame, PING, PONG, Peer, TEXT, accept_key, frame};
 
@@ -59,11 +59,10 @@ pub(super) fn upgrade(mut req: Request<Incoming>, shared: &Shared) -> Response<F
             session(TokioIo::new(upgraded), state).await;
         }
     });
-    let mut reply = Response::new(Full::new(Bytes::new()));
-    *reply.status_mut() = StatusCode::SWITCHING_PROTOCOLS;
+    let mut reply = empty(StatusCode::SWITCHING_PROTOCOLS);
     let headers = reply.headers_mut();
-    headers.insert(UPGRADE, "websocket".parse().expect("a header value"));
-    headers.insert(CONNECTION, "Upgrade".parse().expect("a header value"));
+    headers.insert(UPGRADE, HeaderValue::from_static("websocket"));
+    headers.insert(CONNECTION, HeaderValue::from_static("Upgrade"));
     if let Ok(v) = accept.parse() {
         headers.insert(SEC_WEBSOCKET_ACCEPT, v);
     }
@@ -79,10 +78,6 @@ fn has_token(h: &HeaderMap, name: &HeaderName, token: &str) -> bool {
         .any(|t| t.trim().eq_ignore_ascii_case(token))
 }
 
-async fn read_frame<R: AsyncRead + Unpin>(rd: &mut R) -> io::Result<Frame> {
-    websocket::read_frame(rd, Peer::Client, MAX_FRAME).await
-}
-
 /// How a client's side ended.
 enum Ended {
     /// It sent a close frame with this payload (its status code and reason).
@@ -94,7 +89,7 @@ enum Ended {
 /// Reads the client's frames: pings go to the writer as pongs to send.
 async fn read_loop<R: AsyncRead + Unpin>(mut rd: R, pongs: mpsc::Sender<Vec<u8>>) -> Ended {
     loop {
-        match read_frame(&mut rd).await {
+        match websocket::read_frame(&mut rd, Peer::Client, MAX_FRAME).await {
             Ok(Frame {
                 opcode: CLOSE,
                 payload,
@@ -228,7 +223,11 @@ mod tests {
         let rt = tokio::runtime::Builder::new_current_thread()
             .build()
             .expect("a runtime");
-        rt.block_on(read_frame(&mut &bytes[..]))
+        rt.block_on(websocket::read_frame(
+            &mut &bytes[..],
+            Peer::Client,
+            MAX_FRAME,
+        ))
     }
 
     /// A client frame of `opcode` and `payload`, masked with `mask`, its length written

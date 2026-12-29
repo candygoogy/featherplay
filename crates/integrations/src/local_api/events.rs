@@ -10,7 +10,7 @@
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use featherplay_core::model::{LikeStatus, RepeatMode, Track, TrackId, VideoType};
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 
 use super::Snapshot;
 
@@ -113,20 +113,21 @@ pub(super) fn events(prev: &Snapshot, next: &Snapshot, now: SystemTime) -> Vec<V
 /// The WebSocket's first message: the whole state.
 pub(super) fn player_info(s: &Snapshot, now: SystemTime) -> Value {
     let (position, timestamp) = clock(s, now);
-    let mut info = Map::new();
-    info.insert("type".into(), "PLAYER_INFO".into());
+    let mut info = json!({
+        "type": "PLAYER_INFO",
+        "isPlaying": s.playing,
+        "muted": false,
+        "position": position,
+        "timestamp": timestamp,
+        "speed": speed(s),
+        "volume": s.volume,
+        "repeat": repeat(s.repeat),
+        "shuffle": s.shuffle,
+    });
     if let Some(t) = &s.track {
-        info.insert("song".into(), song(t, s, now));
+        info["song"] = song(t, s, now);
     }
-    info.insert("isPlaying".into(), s.playing.into());
-    info.insert("muted".into(), false.into());
-    info.insert("position".into(), position.into());
-    info.insert("timestamp".into(), timestamp.into());
-    info.insert("speed".into(), speed(s).into());
-    info.insert("volume".into(), s.volume.into());
-    info.insert("repeat".into(), repeat(s.repeat).into());
-    info.insert("shuffle".into(), s.shuffle.into());
-    Value::Object(info)
+    info
 }
 
 /// Pear's song info. `views` is always 0: featherplay doesn't load the count.

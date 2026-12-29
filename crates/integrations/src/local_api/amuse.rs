@@ -35,11 +35,10 @@ use hyper::{Method, Request, Response, StatusCode};
 use serde_json::{Value, json};
 use tokio::net::TcpStream;
 use tokio::sync::watch;
-use tokio::task::JoinHandle;
 
-use super::gate::{host_ok, single};
-use super::routes::json_reply;
-use super::{Snapshot, bind_loopback, events, serve};
+use super::gate::{host_ok, origin, single};
+use super::routes::{empty, json_reply};
+use super::{Server, Snapshot, events};
 
 /// The port Amuse looks on, Pear's plugin's.
 pub const AMUSE_PORT: u16 = 9863;
@@ -63,12 +62,7 @@ const PROBE_TIMEOUT: Duration = Duration::from_millis(150);
 const RUNNING: &str = "Amuse API server is running. GET /query to get song info.";
 
 /// The running endpoint. Dropping it stops it.
-pub struct Amuse {
-    port: u16,
-    addresses: Vec<SocketAddr>,
-    state: watch::Sender<Snapshot>,
-    listeners: Vec<JoinHandle<()>>,
-}
+pub struct Amuse(Server);
 
 impl Amuse {
     /// Listens on 127.0.0.1:`port` (0 picks a free port; the app passes `AMUSE_PORT`), and
@@ -83,46 +77,30 @@ impl Amuse {
                 "another app answers on the port",
             ));
         }
-        let (port, sockets) = bind_loopback(port)?;
-        let (state, rx) = watch::channel(now);
-        let shared = Arc::new(Shared {
-            port,
-            state: rx,
-            logged: Mutex::new(Vec::new()),
-        });
-        let (addresses, listeners) = serve(
-            sockets,
-            Arc::new(move |req| Box::pin(handle(req, Arc::clone(&shared)))),
-        )?;
-        Ok(Amuse {
-            port,
-            addresses,
-            state,
-            listeners,
+        Server::start(port, now, |port, state| {
+            let shared = Arc::new(Shared {
+                port,
+                state,
+                logged: Mutex::new(Vec::new()),
+            });
+            Arc::new(move |req| Box::pin(handle(req, Arc::clone(&shared))))
         })
+        .map(Amuse)
     }
 
     /// The port it listens on.
     pub fn port(&self) -> u16 {
-        self.port
+        self.0.port
     }
 
     /// Where it listens: loopback addresses only.
     pub fn addresses(&self) -> Vec<SocketAddr> {
-        self.addresses.clone()
+        self.0.addresses.clone()
     }
 
     /// The player now, for the next request. Amuse polls, so nothing is pushed.
     pub fn publish(&self, now: Snapshot) {
-        self.state.send_replace(now);
-    }
-}
-
-impl Drop for Amuse {
-    fn drop(&mut self) {
-        for l in &self.listeners {
-            l.abort();
-        }
+        self.0.state.send_replace(now);
     }
 }
 
@@ -206,10 +184,9 @@ fn admit(headers: &HeaderMap, port: u16) -> Result<Caller, Refusal> {
     if !single(headers, &HOST).is_some_and(|h| host_ok(h, port)) {
         return Err(Refusal::Host);
     }
-    let mut origins = headers.get_all(ORIGIN).iter();
-    match (origins.next(), origins.next()) {
-        (None, _) => Ok(Caller::App),
-        (Some(o), None) if *o == WIDGET_ORIGIN => Ok(Caller::Widget),
+    match origin(headers) {
+        Ok(None) => Ok(Caller::App),
+        Ok(Some(WIDGET_ORIGIN)) => Ok(Caller::Widget),
         _ => Err(Refusal::Origin),
     }
 }
@@ -302,8 +279,7 @@ fn song_info(s: &Snapshot, now: SystemTime) -> Value {
 /// The widget page's CORS preflight: it may read with GET, with the headers it asks for,
 /// from loopback (`handle` adds the origin).
 fn preflight(headers: &HeaderMap) -> Response<Full<Bytes>> {
-    let mut reply = Response::new(Full::new(Bytes::new()));
-    *reply.status_mut() = StatusCode::NO_CONTENT;
+    let mut reply = empty(StatusCode::NO_CONTENT);
     let h = reply.headers_mut();
     h.insert(
         ACCESS_CONTROL_ALLOW_METHODS,
@@ -326,8 +302,7 @@ fn preflight(headers: &HeaderMap) -> Response<Full<Bytes>> {
 
 /// An app's `OPTIONS`, which is no preflight: the methods, and no CORS headers.
 fn options() -> Response<Full<Bytes>> {
-    let mut reply = Response::new(Full::new(Bytes::new()));
-    *reply.status_mut() = StatusCode::NO_CONTENT;
+    let mut reply = empty(StatusCode::NO_CONTENT);
     reply
         .headers_mut()
         .insert(ALLOW, HeaderValue::from_static("GET, HEAD, OPTIONS"));
