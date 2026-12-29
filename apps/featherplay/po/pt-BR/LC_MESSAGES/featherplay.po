@@ -13087,3 +13087,7 @@ msgstr "Pausa após este capítulo"
 #: src/browse/view/found.rs:123
 msgid "Couldn't load videos."
 msgstr "Não foi possível carregar vídeos."
+
+#: src/browse/view/found.rs:134
+msgid "Couldn't load videos from YouTube Music."
+msgstr "Não foi possível carregar vídeos do YouTube Music."

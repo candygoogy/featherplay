@@ -55,36 +55,37 @@ pub(super) struct Content {
     pub cache: Option<cache::Pending>,
 }
 
-/// State of one part of the Videos search tab (YouTube Music or YouTube).
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum VideoSource {
+    Music,
+    YouTube,
+}
+
 pub(super) enum VideoPart {
     Loading,
-    Ready,
+    Ready(Vec<Track>),
     Failed(ApiError),
     Retrying,
 }
 
 impl VideoPart {
-    pub(super) fn loading(&self) -> bool {
-        matches!(self, Self::Loading | Self::Retrying)
+    pub(super) fn ready(&self) -> bool {
+        matches!(self, Self::Ready(_))
+    }
+
+    fn tracks(&self) -> &[Track] {
+        match self {
+            Self::Ready(tracks) => tracks,
+            _ => &[],
+        }
     }
 }
 
-/// Inline status shown under the YouTube heading when the second part of Videos
-/// is still loading or failed.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum MoreVideosNotice {
-    Loading,
-    Failed { trying: bool },
-}
-
-/// Two-part state for the Videos search tab: YouTube Music's videos first, then
-/// signed-out YouTube's videos with duplicate IDs removed.
+/// Keep each answer so a retry can rebuild the list in Music order and
+/// remove duplicates even when YouTube answered first.
 pub(super) struct Videos {
     pub music: VideoPart,
     pub youtube: VideoPart,
-    music_tracks: Vec<Track>,
-    youtube_tracks: Vec<Track>,
 }
 
 impl Videos {
@@ -92,13 +93,15 @@ impl Videos {
         Self {
             music: VideoPart::Loading,
             youtube: VideoPart::Loading,
-            music_tracks: Vec::new(),
-            youtube_tracks: Vec::new(),
         }
     }
 
+    pub(super) fn complete(&self) -> bool {
+        self.music.ready() && self.youtube.ready()
+    }
+
     pub(super) fn has_music(&self) -> bool {
-        !self.music_tracks.is_empty()
+        !self.music.tracks().is_empty()
     }
 
     pub(super) fn youtube_heading(&self) -> &'static str {
@@ -111,88 +114,63 @@ impl Videos {
         }
     }
 
-    pub(super) fn set_music(&mut self, result: Result<Vec<Track>, ApiError>) -> Vec<Group> {
-        match result {
-            Ok(list) => {
-                self.music_tracks = unique_tracks(list);
-                self.music = VideoPart::Ready;
-            }
-            Err(err) => {
-                self.music = VideoPart::Failed(err);
-            }
+    fn part_mut(&mut self, source: VideoSource) -> &mut VideoPart {
+        match source {
+            VideoSource::Music => &mut self.music,
+            VideoSource::YouTube => &mut self.youtube,
         }
-        self.groups()
     }
 
-    pub(super) fn set_youtube(&mut self, result: Result<Vec<Track>, ApiError>) -> Vec<Group> {
-        match result {
-            Ok(list) => {
-                self.youtube_tracks = unique_tracks(list);
-                self.youtube = VideoPart::Ready;
-            }
-            Err(err) => {
-                self.youtube = VideoPart::Failed(err);
-            }
-        }
-        self.groups()
-    }
-
-    pub(super) fn retry_youtube(&mut self) -> bool {
-        if !matches!(self.youtube, VideoPart::Failed(_)) {
+    pub(super) fn retry(&mut self, source: VideoSource) -> bool {
+        let part = self.part_mut(source);
+        if !matches!(part, VideoPart::Failed(_)) {
             return false;
         }
-        self.youtube = VideoPart::Retrying;
+        *part = VideoPart::Retrying;
         true
     }
 
-    /// Whole-page failure when Music failed and YouTube yielded nothing to show.
     pub(super) fn both_failed(&self) -> Option<ApiError> {
         match (&self.music, &self.youtube) {
             (VideoPart::Failed(music), VideoPart::Failed(_)) => Some(music.clone()),
-            (VideoPart::Failed(music), VideoPart::Ready) if self.youtube_tracks.is_empty() => {
-                Some(music.clone())
-            }
             _ => None,
         }
     }
 
-    /// Heading and inline status for the second part when it has no rows yet.
-    pub(super) fn youtube_notice(&self) -> Option<(&'static str, MoreVideosNotice)> {
-        if self.music.loading() || self.both_failed().is_some() {
-            return None;
-        }
-        let notice = match &self.youtube {
-            VideoPart::Ready => return None,
-            VideoPart::Loading => MoreVideosNotice::Loading,
-            VideoPart::Failed(_) => MoreVideosNotice::Failed { trying: false },
-            VideoPart::Retrying => MoreVideosNotice::Failed { trying: true },
+    pub(super) fn answer(
+        &mut self,
+        source: VideoSource,
+        result: Result<Vec<Track>, ApiError>,
+    ) -> Vec<Group> {
+        *self.part_mut(source) = match result {
+            Ok(list) => VideoPart::Ready(unique_tracks(list)),
+            Err(error) => VideoPart::Failed(error),
         };
-        Some((self.youtube_heading(), notice))
-    }
-
-    fn groups(&self) -> Vec<Group> {
-        if self.music.loading() {
+        // Don't put playable rows under the pointer until their order is known.
+        if matches!(self.music, VideoPart::Loading) {
             return Vec::new();
         }
+        let music = self.music.tracks();
         let mut groups = Vec::new();
-        if !self.music_tracks.is_empty() {
+        if !music.is_empty() {
             groups.push(Group {
                 name: "",
-                rows: tracks(self.music_tracks.clone()),
+                rows: tracks(music.to_vec()),
                 more: None,
                 fill: Fill::Ready,
             });
         }
-        if matches!(self.youtube, VideoPart::Ready) {
-            let extra = dedup_youtube(&self.music_tracks, &self.youtube_tracks);
-            if !extra.is_empty() {
-                groups.push(Group {
-                    name: self.youtube_heading(),
-                    rows: tracks(extra),
-                    more: None,
-                    fill: Fill::Ready,
-                });
-            }
+        if self.youtube.tracks().is_empty() {
+            return groups;
+        }
+        let extra = dedup_youtube(music, self.youtube.tracks());
+        if !extra.is_empty() {
+            groups.push(Group {
+                name: self.youtube_heading(),
+                rows: tracks(extra),
+                more: None,
+                fill: Fill::Ready,
+            });
         }
         groups
     }

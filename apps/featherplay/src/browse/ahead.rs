@@ -110,7 +110,7 @@ impl Browse {
         if self.writes(catalog).is_none() || asked.elapsed() >= RECENT {
             return;
         }
-        if !self.loading() && self.error.is_none() && !self.content.partial {
+        if self.search_complete() {
             tabs.push((filter, std::mem::take(&mut self.content)));
         }
         if !tabs.is_empty() {

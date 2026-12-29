@@ -1,7 +1,7 @@
 use super::{
     SearchFilter, State,
     collection::{Layout, pill},
-    data::{MoreVideosNotice, VideoPart, Videos},
+    data::{VideoPart, VideoSource, Videos},
     menus, rows,
 };
 use crate::ui::{
@@ -50,21 +50,20 @@ pub(super) fn tabs(s: &State, width: f32, filter: SearchFilter) -> El {
     Slots::new(widths, height::TAB, 4., width).row(group, "search-kinds", None, None, still, items)
 }
 
-const RETRY: &str = "videos-more-retry";
+const RETRY_MUSIC: &str = "videos-music-retry";
+const RETRY_YOUTUBE: &str = "videos-more-retry";
 
 /// When the retry leaves, follow it into the new rows only if focus stayed there.
 pub(super) fn focus(s: &State, tx: &mut Tx) {
-    if tx.focused() != Some(RETRY) || super::super::search_filter(s) != Some(SearchFilter::Videos) {
-        return;
-    }
     let b = &s.browse;
     let Some(videos) = &b.content.videos else {
         return;
     };
-    if videos.youtube != VideoPart::Ready {
-        return;
-    }
-    let group = usize::from(videos.has_music());
+    let group = match tx.focused() {
+        Some(RETRY_MUSIC) if videos.music.ready() => 0,
+        Some(RETRY_YOUTUBE) if videos.youtube.ready() => usize::from(videos.has_music()),
+        _ => return,
+    };
     if b.content.groups.len() > group {
         tx.scroll_into_view(format!("{}-{group}-0", b.generation));
         tx.focus_when_shown(format!("browse-row-{group}-0"), tx.focus_visible());
@@ -87,23 +86,26 @@ pub(super) fn videos(s: &State, mut page: El, width: f32, videos: &Videos) -> El
     let music = videos.has_music();
     if music {
         page = page.child(coming.body(coming.cards(0, list(0))));
+    } else if !videos.music.ready() {
+        page = page.child(status(s, videos, VideoSource::Music));
     }
     let i = usize::from(music);
     let reduced = s.wheel.reduced.get();
-    let (heading, body) = if let Some(group) = groups.get(i) {
-        (group.name, motion::answers(list(i), reduced))
-    } else if let Some((heading, notice)) = videos.youtube_notice() {
-        (heading, status(s, notice, music))
+    let body = if i < groups.len() {
+        motion::answers(list(i), reduced)
+    } else if !videos.youtube.ready() {
+        status(s, videos, VideoSource::YouTube)
     } else {
         return page;
     };
+    let above = music || !videos.music.ready();
     let more = col()
         .key("videos-more")
         .w_full()
-        .mt(if music { 20. } else { 0. })
-        .child(section(&s.theme, &s.tr(heading)).key("videos-heading"))
+        .mt(if above { 20. } else { 0. })
+        .child(section(&s.theme, &s.tr(videos.youtube_heading())).key("videos-heading"))
         .child(body);
-    let more = if videos.youtube == VideoPart::Loading {
+    let more = if matches!(videos.youtube, VideoPart::Loading) {
         motion::waiting(more)
     } else {
         motion::answers(more, reduced)
@@ -111,38 +113,46 @@ pub(super) fn videos(s: &State, mut page: El, width: f32, videos: &Videos) -> El
     page.child(coming.body(coming.cards(0, more)))
 }
 
-fn status(s: &State, notice: MoreVideosNotice, music: bool) -> El {
+fn status(s: &State, videos: &Videos, part: VideoSource) -> El {
     let look = &s.look;
     let line = row()
         .w_full()
         .min_h(height::SONG)
         .center_y()
         .gap(space::PAGE_GAP);
-    let MoreVideosNotice::Failed { trying } = notice else {
+    let (state, key) = match part {
+        VideoSource::Music => (&videos.music, RETRY_MUSIC),
+        VideoSource::YouTube => (&videos.youtube, RETRY_YOUTUBE),
+    };
+    if matches!(state, VideoPart::Loading) {
         return line
             .key("videos-loading")
             .child(parts::say(&s.tr("Loading…"), Type::SecondLine, look.ink2).role("status"));
+    }
+    let message = match part {
+        VideoSource::Music => s.tr("Couldn't load videos from YouTube Music."),
+        VideoSource::YouTube if videos.has_music() => s.tr("Couldn't load more videos."),
+        VideoSource::YouTube => s.tr("Couldn't load videos."),
     };
-    let message = if music {
-        s.tr("Couldn't load more videos.")
-    } else {
-        s.tr("Couldn't load videos.")
-    };
+    let trying = matches!(state, VideoPart::Retrying);
     let label = if trying {
         s.tr("Trying…")
     } else {
         s.tr("Try again")
     };
-    let say = Say::new(RETRY, &label).can(if trying { Can::Busy } else { Can::Yes });
+    let say = Say::new(key, &label).can(if trying { Can::Busy } else { Can::Yes });
     let again = button::words(Inks::plain(look), look, say, false)
         .min_w(crate::ui::figures::wide(&label, Type::Button));
     let again = if trying {
         again
     } else {
-        again.on_press(super::super::retry_more_videos)
+        again.on_press(move |s: &mut State| super::super::retry_videos(s, part))
     };
     let line = line
-        .key("videos-more-status")
+        .key(match part {
+            VideoSource::Music => "videos-music-status",
+            VideoSource::YouTube => "videos-more-status",
+        })
         .child(
             parts::say(&message, Type::SecondLine, look.ink2)
                 .wrap()

@@ -46,7 +46,7 @@ use crate::ui::parts::list::Now;
 use crate::{Page, State};
 pub(crate) use ahead::{poll, watch_card, watch_place};
 pub(crate) use data::card_id;
-use data::{Content, Fill, Rows, Toggle};
+use data::{Content, Fill, Rows, Toggle, VideoSource};
 pub(crate) use liked::{liked_is_open, open_videos, rated, showing_videos};
 pub(crate) use saves::{Saves, changed};
 #[cfg(feature = "probe")]
@@ -309,6 +309,17 @@ impl Browse {
 
     pub(crate) fn loading(&self) -> bool {
         self.task.is_some() || self.videos_task.is_some()
+    }
+
+    fn search_complete(&self) -> bool {
+        !self.loading()
+            && self.error.is_none()
+            && !self.content.partial
+            && self
+                .content
+                .videos
+                .as_ref()
+                .is_none_or(data::Videos::complete)
     }
 
     /// Play in the header can work while later pages are still coming.
@@ -873,7 +884,7 @@ fn select_filter(s: &mut State, filter: SearchFilter) {
     b.shelf.coming = Default::default();
     b.shelf.coming.turn(view::search_side(previous, filter));
     if let Some(source) = b.writes(&s.transport.catalog) {
-        if !b.loading() && b.error.is_none() && !b.content.partial {
+        if b.search_complete() {
             b.search_tabs
                 .push((previous, std::mem::take(&mut b.content)));
         }
@@ -988,20 +999,25 @@ pub(crate) fn preview(s: &mut State, what: &str) -> Result<(), String> {
         }
         "empty" => None,
         // Hold the second answer for an offscreen film, then post it on cue.
-        "videos-wait" | "videos-fail" | "videos-only" | "videos-ready" => {
+        "videos-wait" | "videos-fail" | "videos-only" | "videos-ready" | "videos-music-fail" => {
             let f = s.transport.catalog.fixtures().ok_or("No fixtures")?;
             let videos = b.content.videos.as_mut().ok_or("Open Videos first")?;
             let mut music = f.radio().map_err(|e| e.to_string())?;
             music.truncate(if what == "videos-only" { 0 } else { 2 });
             *videos = data::Videos::loading();
-            b.content.groups = videos.set_music(Ok(music));
+            let answer = if what == "videos-music-fail" {
+                Err(ApiError::Network("offline".into()))
+            } else {
+                Ok(music)
+            };
+            b.content.groups = videos.answer(VideoSource::Music, answer);
             if what != "videos-wait" {
                 let answer = if what == "videos-fail" {
                     Err(ApiError::Network("offline".into()))
                 } else {
                     f.search_youtube_videos()
                 };
-                b.content.groups = videos.set_youtube(answer);
+                b.content.groups = videos.answer(VideoSource::YouTube, answer);
             }
             b.reorder();
             return Ok(());
@@ -1284,7 +1300,9 @@ fn start(s: &mut State, page: Page, keep_library: bool) {
             Some(featherplay_controller::link::Link::Track(_))
         )
     {
-        start_videos(s, generation, source, query.clone());
+        s.browse.content = Content::videos();
+        read_videos(s, VideoSource::Music, source.clone(), query.clone());
+        read_videos(s, VideoSource::YouTube, source, query.clone());
         return;
     }
     let shown = !s.browse.content.groups.is_empty();
@@ -1385,57 +1403,45 @@ fn start_shelves(s: &mut State, generation: u64, source: Arc<Source>) {
     }));
 }
 
-/// Read YouTube Music's videos and signed-out YouTube videos independently for
-/// the open Videos search tab. Each part settles and retries on its own.
-fn start_videos(s: &mut State, generation: u64, source: Arc<Source>, query: String) {
-    s.browse.content = Content::videos();
-    let (music_source, yt_source) = (source.clone(), source);
-    let (music_query, yt_query) = (query.clone(), query);
-    let (music_post, yt_post) = (s.post(), s.post());
-    s.browse.task = Some(task::boxed_on(&s.transport.runtime, async move {
-        let result = music_source
-            .search(&music_query, SearchFilter::Videos)
-            .await
-            .map(|r| r.songs);
-        music_post.send(move |s: &mut State| {
-            receive(s, generation, music_source, Update::MusicVideos(result));
+fn read_videos(s: &mut State, part: VideoSource, source: Arc<Source>, query: String) {
+    let generation = s.browse.generation;
+    let post = s.post();
+    let task = task::boxed_on(&s.transport.runtime, async move {
+        let result = match part {
+            VideoSource::Music => source
+                .search(&query, SearchFilter::Videos)
+                .await
+                .map(|r| r.songs),
+            VideoSource::YouTube => source.search_youtube_videos(&query).await,
+        };
+        post.send(move |s: &mut State| {
+            receive(s, generation, source, Update::Videos(part, result))
         });
-    }));
-    s.browse.videos_task = Some(task::boxed_on(&s.transport.runtime, async move {
-        let result = yt_source.search_youtube_videos(&yt_query).await;
-        yt_post.send(move |s: &mut State| {
-            receive(s, generation, yt_source, Update::MoreVideos(result));
-        });
-    }));
+    });
+    match part {
+        VideoSource::Music => s.browse.task = Some(task),
+        VideoSource::YouTube => s.browse.videos_task = Some(task),
+    }
 }
 
-/// Retry only the signed-out YouTube part of the Videos tab, keeping Music intact.
-pub(super) fn retry_more_videos(s: &mut State) {
-    if s.library() != Page::Search || s.browse.videos_task.is_some() {
+fn retry_videos(s: &mut State, part: VideoSource) {
+    if s.library() != Page::Search {
         return;
     }
     let Some((query, SearchFilter::Videos)) = s.browse.search.clone() else {
         return;
     };
-    if matches!(s.browse.source.as_deref(), Some(Source::Unreachable)) {
-        s.send(featherplay_controller::controller::Action::Reconnect);
-    }
-    let origin = s.source();
     let Some(videos) = s.browse.content.videos.as_mut() else {
         return;
     };
-    if !videos.retry_youtube() {
+    if !videos.retry(part) {
         return;
     }
-    let generation = s.browse.generation;
-    let source = Arc::new((*origin).clone());
-    let post = s.post();
-    s.browse.videos_task = Some(task::boxed_on(&s.transport.runtime, async move {
-        let result = source.search_youtube_videos(&query).await;
-        post.send(move |s: &mut State| {
-            receive(s, generation, source, Update::MoreVideos(result));
-        });
-    }));
+    if matches!(s.browse.source.as_deref(), Some(Source::Unreachable)) {
+        s.send(featherplay_controller::controller::Action::Reconnect);
+    }
+    let source = s.source();
+    read_videos(s, part, source, query);
 }
 
 enum Update {
@@ -1444,8 +1450,7 @@ enum Update {
     /// One of the lists of All.
     Shelf(usize, Content),
     ShelfFailed(usize),
-    MusicVideos(Result<Vec<Track>, ApiError>),
-    MoreVideos(Result<Vec<Track>, ApiError>),
+    Videos(VideoSource, Result<Vec<Track>, ApiError>),
     Part(PlaylistPart),
     ShowRest(Box<featherplay_ytm::PlaylistRest>),
     End(Result<(), ApiError>),
@@ -1563,7 +1568,7 @@ fn receive(s: &mut State, generation: u64, origin: Arc<Source>, update: Update) 
     let b = &mut s.browse;
     let active = generation == b.generation
         && match &update {
-            Update::MoreVideos(_) => b.videos_task.is_some(),
+            Update::Videos(VideoSource::YouTube, _) => b.videos_task.is_some(),
             _ => b.task.is_some() || web,
         };
     let joined = b
@@ -1593,16 +1598,19 @@ fn receive(s: &mut State, generation: u64, origin: Arc<Source>, update: Update) 
     }
     let playing = s.player.as_ref().and_then(|p| p.current.as_ref());
     match update {
-        Update::MusicVideos(result) if active => {
-            b.task = None;
-            if let Err(ref error) = result
-                && matches!(error, ApiError::AuthExpired | ApiError::SignInRequired)
+        Update::Videos(part, result) if active => {
+            match part {
+                VideoSource::Music => b.task = None,
+                VideoSource::YouTube => b.videos_task = None,
+            }
+            if part == VideoSource::Music
+                && let Err(error @ (ApiError::AuthExpired | ApiError::SignInRequired)) = result
             {
                 if let Some(task) = b.videos_task.take() {
                     task.abort();
                 }
                 b.tried = None;
-                b.error = Some(error.clone());
+                b.error = Some(error);
                 b.content = Content::default();
                 return;
             }
@@ -1612,40 +1620,13 @@ fn receive(s: &mut State, generation: u64, origin: Arc<Source>, update: Update) 
             let had_rows = !b.content.groups.is_empty();
             let settled = !b.loading();
             if let Some(videos) = b.content.videos.as_mut() {
-                let groups = videos.set_music(result);
-                let both_failed = settled.then(|| videos.both_failed()).flatten();
-                b.content.groups = groups;
+                b.content.groups = videos.answer(part, result);
                 if !had_rows && !b.content.groups.is_empty() {
                     b.shelf.coming.here(0, b.tried.is_some() && !still);
                 }
                 if settled {
                     b.tried = None;
-                    if let Some(error) = both_failed {
-                        b.error = Some(error);
-                    }
-                }
-                b.reorder();
-            }
-        }
-        Update::MoreVideos(result) if active => {
-            b.videos_task = None;
-            if let Ok(ref tracks) = result {
-                s.menus.received(tracks, b.asked, playing);
-            }
-            let had_rows = !b.content.groups.is_empty();
-            let settled = !b.loading();
-            if let Some(videos) = b.content.videos.as_mut() {
-                let groups = videos.set_youtube(result);
-                let both_failed = settled.then(|| videos.both_failed()).flatten();
-                b.content.groups = groups;
-                if !had_rows && !b.content.groups.is_empty() {
-                    b.shelf.coming.here(0, b.tried.is_some() && !still);
-                }
-                if settled {
-                    b.tried = None;
-                    if let Some(error) = both_failed {
-                        b.error = Some(error);
-                    }
+                    b.error = videos.both_failed();
                 }
                 b.reorder();
             }

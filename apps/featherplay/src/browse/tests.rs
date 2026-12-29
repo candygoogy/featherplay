@@ -2315,7 +2315,7 @@ fn videos_tab_fetches_youtube_only_when_open_dedups_and_drops_late_answers() {
         &mut s,
         stale,
         origin.clone(),
-        Update::MoreVideos(Err(ApiError::Network("late".into()))),
+        Update::Videos(VideoSource::YouTube, Err(ApiError::Network("late".into()))),
     );
     assert!(s.browse.error.is_none());
     select_filter(&mut s, SearchFilter::Videos);
@@ -2328,13 +2328,13 @@ fn videos_tab_fetches_youtube_only_when_open_dedups_and_drops_late_answers() {
         &mut s,
         stale,
         origin.clone(),
-        Update::MoreVideos(Ok(vec![dup_in_yt.clone()])),
+        Update::Videos(VideoSource::YouTube, Ok(vec![dup_in_yt.clone()])),
     );
     receive(
         &mut s,
         stale,
         origin,
-        Update::MoreVideos(Err(ApiError::Network("late".into()))),
+        Update::Videos(VideoSource::YouTube, Err(ApiError::Network("late".into()))),
     );
     assert!(s.browse.loading() && s.browse.error.is_none());
     crate::probe::wait(&mut s, perf_ready).unwrap();

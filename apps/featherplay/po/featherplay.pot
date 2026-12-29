@@ -9511,10 +9511,14 @@ msgstr ""
 msgid "From YouTube"
 msgstr ""
 
-#: src/browse/view.rs:637
+#: src/browse/view/found.rs:135
 msgid "Couldn't load more videos."
 msgstr ""
 
 #: src/browse/view/found.rs:123
 msgid "Couldn't load videos."
+msgstr ""
+
+#: src/browse/view/found.rs:134
+msgid "Couldn't load videos from YouTube Music."
 msgstr ""

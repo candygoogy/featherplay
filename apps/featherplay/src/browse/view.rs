@@ -394,7 +394,9 @@ fn groups(s: &State, mut page: El, width: f32, stacked: bool) -> El {
     let collection = collection_open(s);
     let broken = !b.loading() && (b.error.is_some() || data.partial);
     if let Some(videos) = &data.videos
-        && (!empty_groups(s) || videos.youtube_notice().is_some())
+        && !broken
+        && !matches!(videos.music, data::VideoPart::Loading)
+        && (!empty_groups(s) || !videos.complete())
     {
         return found::videos(s, page, width, videos);
     }
@@ -983,6 +985,42 @@ fn failure(s: &State) -> El {
         line = line.child(button(t, "browse-retry", &s.tr("Try again"), false).on_press(retry));
     }
     line
+}
+
+#[cfg(all(test, feature = "probe"))]
+#[test]
+fn videos_tab_retries_music_alone_and_never_caches_a_failed_part_as_complete() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let mut s = crate::probe::start("search", true).unwrap();
+    let f = s.transport.catalog.fixtures().unwrap();
+    f.answer_music_videos(Some(Err(ApiError::Network("offline".into()))));
+    super::select_filter(&mut s, SearchFilter::Videos);
+    crate::probe::wait(&mut s, super::perf_ready).unwrap();
+    let mut rt = super::tests::still(s, (1100., 760.));
+    assert_eq!(rt.state.browse_song(0, 0).unwrap().id.0, "clayWheel01");
+    let retry = rt
+        .find_by_role("button", "Try again")
+        .expect("Music needs its own retry");
+    assert!(retry.rect[1] < rt.presented("videos-heading").unwrap().0[1]);
+    super::select_filter(&mut rt.state, SearchFilter::Songs);
+    crate::probe::wait(&mut rt.state, super::perf_ready).unwrap();
+    super::select_filter(&mut rt.state, SearchFilter::Videos);
+    crate::probe::wait(&mut rt.state, super::perf_ready).unwrap();
+    assert_eq!(f.reads("search_videos"), 2);
+    crate::search::search(&mut rt.state, "another".into());
+    rt.state.back();
+    crate::probe::wait(&mut rt.state, super::perf_ready).unwrap();
+    assert_eq!(f.reads("search_videos"), 3);
+    rt.frame(0.);
+    let youtube = f.reads("search_all_videos");
+    f.answer_music_videos(None);
+    rt.click("videos-music-retry");
+    super::tests::wait_for(&mut rt, "retry Music", |rt| !rt.state.browse.loading());
+    rt.frame(0.);
+    assert_eq!(f.reads("search_videos"), 4);
+    assert_eq!(f.reads("search_all_videos"), youtube);
+    assert_eq!(rt.state.browse_song(1, 0).unwrap().id.0, "clayWheel01");
+    assert!(rt.find_by_role("button", "Try again").is_err());
 }
 
 #[cfg(all(test, feature = "probe"))]
