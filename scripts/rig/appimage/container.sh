@@ -14,6 +14,7 @@
 #   1  featherplay test or package check failed
 #   2  mirror, repository or registry unreachable (network/infrastructure, not our fault)
 #   3  upstream system upgrade failed before featherplay ran
+#   4  test tools unavailable (the runtime and package dependencies are checked separately)
 #
 # Usage: container.sh <image> <rig dir>
 #   <image>    ubuntu:22.04, ubuntu:latest, debian:12, debian:stable, fedora:36, fedora:latest,
@@ -25,6 +26,8 @@
 #   RIG_UPGRADE=1 (default)  run packages.sh upgrade before testing; 0 leaves base untouched
 #   RIG_NO_PULL=0 (default)  set to 1 to skip docker pull (for locally built test images)
 set -uo pipefail
+# shellcheck source=upstream.sh
+. "$(dirname "$0")/upstream.sh" || exit 1
 
 image=${1:?usage: container.sh <image> <rig dir>}
 rig=$(cd "${2:?rig dir}" && pwd)
@@ -38,14 +41,6 @@ chmod 777 "$rig/out"
 
 set_stage() {
     printf '%s\n' "$1" >"$rig/out/stage.txt"
-}
-
-is_mirror_error() {
-    local file=$1
-    [ -f "$file" ] || return 1
-    grep -Eiq \
-        'Could not resolve|Temporary failure resolving|Name or service not known|Failed to fetch|Connection timed out|Connection refused|Cannot download|Errors during downloading metadata|Cannot prepare internal mirrorlist|Could not connect|Couldn.t connect to server|SSL connect error|HTTP Error 50[0-9]|502 Bad Gateway|503 Service Unavailable|504 Gateway Timeout|URLError|urlopen error|socket\.timeout|TimeoutError|Failed to retrieve|failed retrieving file|unable to retrieve|Transfer closed|Operation too slow|Connection reset by peer|Network is unreachable|No route to host|Could not fetch|Failed to synchronize|Error: Failed to download metadata|Download \(curl\) error|Timeout exceeded when accessing|Valid metadata not found|File .* not found on medium|Error retrieving|Empty destination in URI|Repository .* is invalid' \
-        "$file"
 }
 
 write_system() {
@@ -174,6 +169,20 @@ record_fail() {
     [ "$fail_stage" = ok ] && fail_stage=$1
 }
 
+tools_failed() {
+    # A missing tool must not hide a library or package fault already found.
+    if [ "$status" != 0 ]; then
+        set_stage "$fail_stage"
+        prepend_header 1
+        exit 1
+    fi
+    set_stage tools
+    echo "FAIL tools: $image test tools did not install (packages-rig.log)" >"$rig/out/results.txt"
+    prepend_header 1
+    if is_mirror_error "$rig/out/packages-rig.log"; then exit 2; fi
+    exit 4
+}
+
 if [ "$os_id" = pisilinux ]; then
     # Install nothing else until featherplay's package and libraries are checked.
     tests=
@@ -195,18 +204,7 @@ else
         echo "container.sh: $image: the AppImage misses libraries with the runtime packages alone (libs.txt)" >&2
         record_fail libs
     fi
-    if ! in_box bash /rig/scripts/packages.sh rig; then
-        if is_mirror_error "$rig/out/packages-rig.log"; then
-            set_stage mirror
-            echo "FAIL mirror: mirror unreachable while installing rig packages (packages-rig.log)" >"$rig/out/results.txt"
-            prepend_header
-            exit 2
-        fi
-        set_stage packages
-        echo "FAIL packages: $image rig packages did not install (packages-rig.log)" >"$rig/out/results.txt"
-        prepend_header
-        exit 1
-    fi
+    in_box bash /rig/scripts/packages.sh rig || tools_failed
     # Without a sound server run.sh skips the playback test, and says so.
     if ! in_box bash /rig/scripts/packages.sh sound; then
         echo "container.sh: $image: no sound server installed; the playback test is skipped" >&2
@@ -235,7 +233,7 @@ esac
 
 if [ -n "$pkg" ]; then
     if ! in_box bash /rig/scripts/package.sh install "/rig/release/$pkg"; then
-        if is_mirror_error "$rig/out/pkg-install.txt"; then
+        if [ "$status" = 0 ] && is_mirror_error "$rig/out/pkg-install.txt"; then
             set_stage mirror
             echo "FAIL mirror: mirror unreachable while installing $pkg (pkg-install.txt)" >"$rig/out/results.txt"
             prepend_header
@@ -249,15 +247,7 @@ if [ -n "$pkg" ]; then
         if [ "$os_id" = pisilinux ]; then
             in_box bash /rig/scripts/libs.sh /usr/bin/featherplay || record_fail libs
             # Skip the chroot's system.base bootstrap here too (see package.sh).
-            if ! in_box pisi it --ignore-safety -y xorg-server-xvfb >"$rig/out/packages-rig.log" 2>&1; then
-                if is_mirror_error "$rig/out/packages-rig.log"; then
-                    set_stage mirror
-                    echo "FAIL mirror: mirror unreachable while installing xorg-server-xvfb (packages-rig.log)" >"$rig/out/results.txt"
-                    prepend_header
-                    exit 2
-                fi
-                record_fail packages
-            fi
+            in_box pisi it --ignore-safety -y xorg-server-xvfb >"$rig/out/packages-rig.log" 2>&1 || tools_failed
         fi
         tests="$tests package"
     elif [ -z "$tests" ]; then

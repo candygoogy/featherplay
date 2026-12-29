@@ -12,8 +12,9 @@ name: Linux rig (AppImage)
 # -dvys --ignore-safety) and records its image digest, date and upgraded package list. When
 # a test fails, check-distro.sh retries the exact same files on the untouched baseline image:
 # a fault that reproduces there is OUR_FAULT (fails the job and blocks); a failure only on
-# today's updated system or an unreachable mirror is UPSTREAM_* (warns without turning PRs
-# or releases red, and alerts in the weekly report).
+# today's updated system is UPSTREAM_CHANGED. Missing test tools or unreachable mirrors
+# leave a system untested, including bare Ubuntu. Upstream issues warn on pushes and PRs
+# and fail the weekly and manual full reports.
 #
 # Jobs, each for x86_64 and aarch64 (GitHub's ARM64 runners) unless noted:
 #   build-release  the AppImage, archive, .deb, .rpm and (on x86_64, offline via build-pisi.sh)
@@ -316,13 +317,10 @@ jobs:
           path: rig/release
 
       # The X server and the window check run here, outside the container.
-      - name: Xvfb and xdotool
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends xvfb xdotool
-
       - name: Run in a bare ubuntu:22.04
         shell: bash
+        env:
+          RIG_INSTALL_HOST_TOOLS: "1"
         run: scripts/rig/appimage/bare.sh ubuntu:22.04 rig/release/featherplay-x86_64.AppImage rig/out
 
       - name: Summary

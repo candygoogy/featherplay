@@ -7,12 +7,14 @@
 # within 30 s, as `xdotool search --onlyvisible --name .` finds it, and the program is still
 # running. The container shares only the X socket with this machine.
 #
-# In <out>: results.txt (one PASS or FAIL line), bare.stdout and bare.stderr, bare.log (the
+# In <out>: results.txt (PASS, FAIL or a setup verdict), bare.stdout and bare.stderr, bare.log (the
 # app's log), bare-libs.txt (the libraries the running program has mapped, and from where),
 # bare-windows.txt, packages-bare.txt.
 #
 # Usage: bare.sh <image> <AppImage> <out dir>
 #   Needs docker, Xvfb, xdotool, pgrep, and sudo (to read the program's maps).
+#   RIG_INSTALL_HOST_TOOLS=1 installs Xvfb and xdotool on the CI runner.
+#   Setup outages warn and write verdict.txt. RIG_FAIL_ON_UPSTREAM=1 also fails the run.
 set -uo pipefail
 
 image=${1:?usage: bare.sh <image> <AppImage> <out dir>}
@@ -20,12 +22,43 @@ appimage=${2:?AppImage}
 mkdir -p "${3:?out dir}"
 out=$(cd "$3" && pwd)
 scripts=$(cd "$(dirname "$0")" && pwd)
+# shellcheck source=upstream.sh
+. "$scripts/upstream.sh" || exit 1
 name=fp-rig-bare-$$
 results=$out/results.txt
 : >"$results"
+rm -f "$out/verdict.txt"
 chmod 777 "$out"
 
 result() { echo "$1 bare: $2" | tee -a "$results"; }
+
+untested() {
+    setup_verdict "$1" "Bare $image" "$2" || exit 1
+    cat >"$out/verdict.txt" <<EOF
+verdict=$verdict
+system=Bare $image
+arch=$(uname -m)
+image=$image
+stage=$2
+upgrade=none
+reason=$reason
+EOF
+    result "$verdict" "$reason"
+    warn_upstream
+    exit $?
+}
+
+if [ "${RIG_INSTALL_HOST_TOOLS:-0}" = 1 ]; then
+    if ! { sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb xdotool; } \
+            2>&1 | tee "$out/host-tools.log"; then
+        if is_mirror_error "$out/host-tools.log"; then untested 2 host-tools; fi
+        untested 4 host-tools
+    fi
+fi
+
+if [ "${RIG_NO_PULL:-0}" != 1 ]; then
+    docker pull -q "$image" >/dev/null || untested 2 pull
+fi
 
 xvfb=
 if [ -z "${DISPLAY:-}" ]; then
@@ -43,13 +76,13 @@ cleanup() {
 }
 trap cleanup EXIT
 
-docker pull -q "$image" >/dev/null
 docker run -d --name "$name" -v "$out:/out" -v "$scripts:/scripts:ro" \
-    -v /tmp/.X11-unix:/tmp/.X11-unix -e OUT=/out "$image" sleep infinity >/dev/null
+    -v /tmp/.X11-unix:/tmp/.X11-unix -e OUT=/out "$image" sleep infinity >/dev/null || untested 3 container
 docker cp "$appimage" "$name:/opt/app.AppImage" >/dev/null
 in_box() { docker exec "$name" "$@"; }
 in_box chmod 755 /opt/app.AppImage
 if ! in_box bash /scripts/packages.sh bare; then
+    if is_mirror_error "$out/packages-bare.log"; then untested 2 bare; fi
     result FAIL "the bare packages didn't install"
     exit 1
 fi

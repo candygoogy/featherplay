@@ -319,7 +319,11 @@ dbus-run-session --config-file=scripts/test-session-bus.conf -- cargo test --wor
 Set `FEATHERPLAY_TEST_SHOTS` to an output directory to keep the Linux glyph test's image.
 The desktop rig repeats that test with only DejaVu available and expects missing glyphs.
 The other Linux checks in `scripts/rig/` exercise sound output, X11, Wayland, the
-AppImage and distribution packages.
+AppImage and distribution packages. If a mirror, image or test tool is unavailable,
+the AppImage rig warns that the system was **NOT tested**. Missing runtime libraries
+or package dependencies still fail if the same files fail on the baseline image too.
+Set `RIG_FAIL_ON_UPSTREAM=1` for `check-distro.sh` or `bare.sh` to fail on upstream
+issues as well, as the weekly and manual full reports do.
 
 ### Live tests
 

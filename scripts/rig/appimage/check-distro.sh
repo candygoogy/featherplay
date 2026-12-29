@@ -10,6 +10,7 @@
 #   UPSTREAM_CHANGED  failed on today's updated system, passed on the untouched baseline image
 #   UPSTREAM_SYSTEM   the distribution's own upgrade failed before featherplay ran
 #   UPSTREAM_MIRROR   registry or package mirror unreachable
+#   UPSTREAM_TOOLS    test tools unavailable, so the system wasn't tested
 #
 # Exit code:
 #   0  PASS, or UPSTREAM_* (emits ::warning:: so PRs and releases are not blocked)
@@ -22,7 +23,8 @@ image=${1:?usage: check-distro.sh <image> <rig dir>}
 rig=$(cd "${2:?rig dir}" && pwd)
 scripts=$(cd "$(dirname "$0")" && pwd)
 baseline_image=${RIG_BASELINE_IMAGE:-$image}
-fail_on_upstream=${RIG_FAIL_ON_UPSTREAM:-0}
+# shellcheck source=upstream.sh
+. "$scripts/upstream.sh" || exit 1
 
 read_kv() {
     local file=$1 key=$2 default=${3:-unknown}
@@ -43,23 +45,10 @@ arch=$(read_kv "$sys" arch "$(uname -m)")
 stage=$(cat "$rig/out/stage.txt" 2>/dev/null || echo unknown)
 upgrade_summary=$(cat "$rig/out/upgrade-summary.txt" 2>/dev/null || echo "not recorded")
 
-verdict=PASS
-reason="passed on today's updated $os_pretty"
-exit_code=0
-
 if [ "$rc" = 0 ]; then
     verdict=PASS
-elif [ "$rc" = 2 ]; then
-    verdict=UPSTREAM_MIRROR
-    reason="$os_pretty mirror or registry unreachable (stage: $stage); not a fault in featherplay"
-    echo "::warning::$reason"
-    [ "$fail_on_upstream" = 1 ] && exit_code=1
-elif [ "$rc" = 3 ]; then
-    verdict=UPSTREAM_SYSTEM
-    reason="$os_pretty system upgrade failed before featherplay ran (stage: $stage); not a fault in featherplay"
-    echo "::warning::$reason"
-    [ "$fail_on_upstream" = 1 ] && exit_code=1
-else
+    reason="passed on today's updated $os_pretty"
+elif ! setup_verdict "$rc" "$os_pretty" "$stage"; then
     # Failed on a featherplay step (packages, libs, install, run or remove).
     # Compare against the untouched baseline image using the exact same artifacts.
     echo "check-distro.sh: $os_pretty failed at stage '$stage'; retrying on untouched baseline ($baseline_image) to tell upstream change apart from our fault"
@@ -82,18 +71,11 @@ else
     if [ "$base_rc" = 0 ]; then
         verdict=UPSTREAM_CHANGED
         reason="$os_pretty changed: failed on today's updated system (stage: $stage), passed on the untouched baseline image ($baseline_image)"
-        echo "::warning::$reason"
-        [ "$fail_on_upstream" = 1 ] && exit_code=1
-    elif [ "$base_rc" = 2 ]; then
-        verdict=UPSTREAM_MIRROR
-        reason="$os_pretty mirror unreachable while checking baseline image ($baseline_image); cannot blame featherplay"
-        echo "::warning::$reason"
-        [ "$fail_on_upstream" = 1 ] && exit_code=1
+    elif setup_verdict "$base_rc" "Baseline ($baseline_image)" "$base_stage"; then
+        reason="$os_pretty failed at $stage. $reason"
     else
         verdict=OUR_FAULT
         reason="our package or AppImage is broken on $os_pretty: failed on both today's updated system (stage: $stage) and the untouched baseline image (stage: $base_stage)"
-        echo "::error::$reason"
-        exit_code=1
     fi
 fi
 
@@ -117,4 +99,8 @@ EOF
 } >>"$rig/out/results.txt"
 
 cat "$rig/out/verdict.txt"
-exit "$exit_code"
+case $verdict in
+    PASS) exit 0 ;;
+    OUR_FAULT) echo "::error::$reason"; exit 1 ;;
+    *) warn_upstream ;;
+esac

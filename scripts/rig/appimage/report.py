@@ -46,17 +46,20 @@ def main():
     distros_result = os.environ.get("DISTROS_RESULT", "success")
     bare_result = os.environ.get("BARE_RESULT", "success")
     summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
-    strict_upstream = event == "schedule" or (event == "workflow_dispatch" and scope != "push")
+    strict_upstream = (
+        os.environ.get("RIG_FAIL_ON_UPSTREAM") == "1"
+        or event == "schedule"
+        or (event == "workflow_dispatch" and scope != "push")
+    )
 
     rows = []
     details = []
     our_faults = []
     upstream_issues = []
 
-    if distros_result not in ("", "success"):
-        our_faults.append(f"distros job ended with result '{distros_result}'")
-    if bare_result not in ("", "success"):
-        our_faults.append(f"bare job ended with result '{bare_result}'")
+    # A strict run can fail a job for an outage. Keep the job failure separate
+    # from package faults and let the artifact explain the verdict.
+    job_failed = any(result not in ("", "success") for result in (distros_result, bare_result))
 
     subdirs = sorted(p for p in root.iterdir() if p.is_dir()) if root.is_dir() else []
     for subdir in subdirs:
@@ -78,7 +81,7 @@ def main():
                 changes = read_upgrade_changes(subdir / "upgrade.txt")
                 change_note = ", ".join(changes[:6]) if changes else "no package changes recorded"
                 msg = f"{system} ({arch}, {image} {digest} {image_date}): {verdict} at {stage} - {reason} [upgrade: {upgrade}; changed: {change_note}]"
-                if verdict == "OUR_FAULT":
+                if not verdict.startswith("UPSTREAM_"):
                     our_faults.append(msg)
                     print(f"::error::{msg}")
                 else:
@@ -127,7 +130,7 @@ def main():
         with open(summary_path, "a", encoding="utf-8") as fh:
             fh.write(output)
 
-    if our_faults:
+    if job_failed or our_faults:
         sys.exit(1)
     if strict_upstream and upstream_issues:
         sys.exit(1)
