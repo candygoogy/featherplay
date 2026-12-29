@@ -413,12 +413,16 @@ rest** again to continue with that visibility.
   highlights each word or syllable as it's sung. The words ahead usually look dimmer.
   If the colours are too close, an underline marks the words already sung.
   Turning it on lets featherplay ask Unison for word timings. If you use LRCLIB,
-  featherplay uses its word timings when they match the lines. Unison waits for
-  LRCLIB to check the recording. If LRCLIB has no timing, YouTube Music gets
-  up to five seconds to check before you see Unison's lyrics. With words ready,
-  the longest wait is 35 seconds if all three LRCLIB requests take nearly ten
-  seconds each. A late reply won't switch the lyrics as you listen. Without
-  words from Unison, featherplay still waits for the song's own lyrics.
+  featherplay uses its word timings when they match the lines. If another source
+  finds lyrics first, featherplay waits up to two more seconds for Unison. If Unison
+  answers first, LRCLIB checks the recording. If LRCLIB has no timing,
+  YouTube Music gets up to five seconds to check. With words ready, the longest
+  wait is 35 seconds if all three LRCLIB requests take nearly ten seconds each.
+  When there are too few words to compare or the scripts differ, featherplay
+  checks when the lines start. If the timings disagree, it keeps the lines
+  from LRCLIB or YouTube Music.
+  Once the lyrics appear, late replies won't change the words or timing.
+  If a saved choice gets new word timing, you'll see it the next time you play the song.
   See [Privacy](privacy.md) for what each service receives.
 - **Lyrics glow and depth** in Settings > Lyrics (**Glow and depth** in **More**, on by
   default) highlights the sung words, in the mini player too. Point at the lines or scroll
@@ -442,11 +446,11 @@ rest** again to continue with that visibility.
   the previous translation stays while you wait. If it disappears because the
   new translation failed, choose **Try again** on the message.
   Copying and setting times keep the original lines, including uncertain replies.
-- If LRCLIB is down, featherplay shows the song's own lyrics when available. If YouTube
-  Music returns plain lyrics or says it has none, keeping the lyrics view open lets
-  featherplay try LRCLIB once more after a minute. If both services fail, use
-  **More > Try again** on the song's page.
-  It looks everywhere at once, and the words you have stay until better ones come.
+- If LRCLIB is down, featherplay shows the song's own lyrics when available.
+  If YouTube Music has none, keep the lyrics view open to try LRCLIB once more
+  after a minute. If a service limits requests, featherplay skips the retry
+  and checks again when you play the song after the pause.
+  If both services fail, use **More > Try again** on the song's page.
 - In **More**, **Use LRCLIB** turns automatic lookups on or off. You can also change
   **Text size** or use **Choose other lyrics…** to search LRCLIB.
   If no lyrics were found, the same search is called **Choose lyrics**.

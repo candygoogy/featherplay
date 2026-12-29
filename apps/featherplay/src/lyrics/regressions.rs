@@ -766,7 +766,7 @@ fn words_stay_while_they_are_looked_up_again_and_when_that_fails() {
     };
     for again in [reload, other] {
         install(&mut s, plain.clone(), true);
-        assert!(s.lyrics.later.is_some());
+        assert!(s.lyrics.later.is_none());
         again(&mut s);
         assert!(!ready(&s) && s.lyrics.later.is_none());
         assert_eq!(panel::status(&s), Match::Found);
@@ -802,16 +802,19 @@ fn words_stay_while_they_are_looked_up_again_and_when_that_fails() {
     install(&mut s, plain.clone(), true);
     s.lyrics.later = None;
 
-    // LRCLIB answers again, first without times and then with them.
+    // A late answer cannot replace visible words, even with timing.
     let mut found = Sheet::default();
     found.plain.push("Other words".into());
     lookup::came_back(&mut s, Some(found.clone()));
     let sheet = s.lyrics.sheet.clone().unwrap();
-    assert!(sheet.plain == plain.plain && !sheet.failed);
+    assert!(Arc::ptr_eq(&sheet, &plain));
     found.lines.push(Line {
         start: Duration::ZERO,
         text: "Other words".into(),
     });
+    lookup::came_back(&mut s, Some(found.clone()));
+    assert_eq!(shown(&s), Some(Arc::as_ptr(&plain)));
+    install(&mut s, Arc::new(Sheet::failed()), true);
     lookup::came_back(&mut s, Some(found));
     assert_eq!(s.lyrics.lines().len(), 1);
 

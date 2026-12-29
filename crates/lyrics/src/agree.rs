@@ -10,8 +10,8 @@
 //! against it. Each reference line's words are looked for in the other lyrics' text sung at
 //! about the same time, run together, so lines broken differently ("I'm your number one, I'm
 //! your number one" as one line or two), words split into syllables ("Scara mouche") and
-//! spellings a letter apart ("living", "livin'") still match. Lyrics in another script (Hangul
-//! or kana against their romanization) can't be compared at all: they agree.
+//! spellings a letter apart ("living", "livin'") still match. When the words can't be
+//! compared, check the line starts instead.
 //!
 //! Calibrated on 35 songs (2026-12-04): every correct answer matched at least 91 %
 //! of the reference's lines. The wrong ones (timed for another cut, or vandalised and
@@ -20,6 +20,8 @@
 //! `on_the_clock_of` is the stricter question of a slowed or sped-up version: are its lines
 //! the original's (`lrclib::LrcLib::copied_times`)?
 
+use std::collections::HashMap;
+use std::iter::Peekable;
 use std::time::Duration;
 
 use crate::lrc::Line;
@@ -28,20 +30,129 @@ use crate::lrc::Line;
 const DRIFT: Duration = Duration::from_secs(2);
 /// How long the last line is taken to last.
 const LAST_LINE: Duration = Duration::from_secs(10);
-/// Below this many reference lines with words there is too little to judge: the lyrics agree.
+/// Below this many informative lines there is too little text to judge.
 const MIN_LINES: usize = 6;
 /// The share of the reference's lines, in tenths, that must be found for the lyrics to agree.
 const AGREE_TENTHS: usize = 8;
 
-/// Whether `lines` are `reference`'s lyrics, timed alike: most of the reference's lines have
-/// their words sung at about the same time in `lines` (see the module's notes). Lyrics too
-/// short to judge, or in another script, agree.
+/// A song needs a few thousand steps. Hours of lines could need billions.
+const MAX_STEPS: usize = 1_000_000;
+
+/// Check the reference's words at their times. Even a short or romanized
+/// song may have a few lines that identify where we are in the recording.
 pub fn agrees(lines: &[Line], reference: &[Line]) -> bool {
-    if other_script(lines, reference) {
+    if !other_script(lines, reference) {
+        let (found, of) = found(lines, reference);
+        if of >= MIN_LINES {
+            return found * 10 >= of * AGREE_TENTHS;
+        }
+    }
+    let mine: Vec<_> = sung_starts(lines).collect();
+    let theirs: Vec<_> = sung_starts(reference).collect();
+    if theirs.is_empty() {
         return true;
     }
-    let (found, of) = found(lines, reference);
-    of < MIN_LINES || found * 10 >= of * AGREE_TENTHS
+    let mut available = mine.iter().copied().peekable();
+    let aligned = theirs
+        .iter()
+        .filter(|l| pair_start(&mut available, l.start).is_some())
+        .count();
+    if aligned * 10 < theirs.len() * AGREE_TENTHS {
+        return false;
+    }
+
+    let unique = distinct_lines(lines);
+    let (mut shared, mut matched) = (0, 0);
+    for (text, start) in distinct_lines(reference) {
+        if let Some(a) = start
+            && let Some(&Some(b)) = unique.get(&text)
+        {
+            shared += 1;
+            matched += usize::from(a.abs_diff(b) <= ONE_CLOCK);
+        }
+    }
+    if shared > 0 {
+        return matched * 10 >= shared * AGREE_TENTHS;
+    }
+
+    // On a regular beat the wrong lines can pair just as well. Without
+    // words to tell them apart, only an unambiguous alignment wins.
+    !ties_after_shift(&mine, &theirs, aligned) && !ties_after_shift(&theirs, &mine, aligned)
+}
+
+/// A repeated chorus can't tell us which occurrence the other sheet means.
+fn distinct_lines(lines: &[Line]) -> HashMap<String, Option<Duration>> {
+    let mut starts = HashMap::new();
+    for line in lines {
+        let text = letters(&line.text);
+        if !text.is_empty() {
+            starts
+                .entry(text)
+                .and_modify(|s| *s = None)
+                .or_insert(Some(line.start));
+        }
+    }
+    starts
+}
+
+/// Slide one sheet later, so far that no line still meets its own partner
+/// from the other end of the tolerance. Until a missed line can reach its
+/// next partner, the greedy pairing can only lose matches. Jump straight to
+/// the first such offset. A sheet too long to compare counts as a tie.
+fn ties_after_shift(lines: &[&Line], reference: &[&Line], needed: usize) -> bool {
+    let mut shift = ONE_CLOCK * 2 + Duration::from_nanos(1);
+    // Even the first reference line must leave room for all needed pairs.
+    let latest = lines[lines.len() - needed].start.saturating_add(ONE_CLOCK);
+    let mut steps = 0;
+    while reference[0].start.saturating_add(shift) <= latest {
+        let mut available = lines.iter().copied().peekable();
+        let mut next = Duration::MAX;
+        let mut matched = 0;
+        for (i, line) in reference.iter().enumerate() {
+            steps += 1;
+            if steps > MAX_STEPS {
+                return true;
+            }
+            let Some(start) = line.start.checked_add(shift) else {
+                break;
+            };
+            if pair_start(&mut available, start).is_some() {
+                matched += 1;
+                if matched == needed {
+                    return true;
+                }
+            } else if let Some(later) = available.peek() {
+                next = next.min(later.start - line.start - ONE_CLOCK);
+                if matched + reference.len() - i - 1 < needed {
+                    break;
+                }
+            } else {
+                break;
+            }
+        }
+        if next == Duration::MAX {
+            break;
+        }
+        shift = next;
+    }
+    false
+}
+
+/// A pronunciation or backing vocal at the same instant adds no new start.
+fn sung_starts(lines: &[Line]) -> impl Iterator<Item = &Line> {
+    lines
+        .chunk_by(|a, b| a.start == b.start)
+        .filter_map(|group| group.iter().find(|line| !line.text.trim().is_empty()))
+}
+
+/// Match chronological starts one to one, so one line can't cover a cluster.
+fn pair_start<'a>(
+    lines: &mut Peekable<impl Iterator<Item = &'a Line>>,
+    start: Duration,
+) -> Option<&'a Line> {
+    let from = start.saturating_sub(ONE_CLOCK);
+    while lines.next_if(|l| l.start < from).is_some() {}
+    lines.next_if(|l| l.start.abs_diff(start) <= ONE_CLOCK)
 }
 
 /// Two fields of the same record should supply the same words, even
@@ -74,9 +185,7 @@ fn matches_romanization(lines: &[Line], reference: &[Line], of: usize) -> bool {
             continue;
         }
         count += 1;
-        let from = line.start.saturating_sub(ONE_CLOCK);
-        while reading.next_if(|l| l.start < from).is_some() {}
-        let pair = reading.next_if(|l| l.start.abs_diff(line.start) <= ONE_CLOCK);
+        let pair = pair_start(&mut reading, line.start);
         aligned += usize::from(pair.is_some());
         if !has_non_latin(&line.text) {
             latin += 1;
@@ -392,11 +501,16 @@ mod tests {
     }
 
     #[test]
-    fn lyrics_too_short_or_in_another_script_should_agree() {
+    fn lyrics_too_short_or_in_another_script_need_matching_starts() {
         let reference = song(500);
-        // A reference of a few lines can't tell; lines checked against a full one can.
-        assert!(agrees(&reference, &[line(0, "Something else entirely")]));
+        // Extra lines are fine. Blank stamps and duplicate matches don't count.
+        assert!(agrees(&reference, &reference[..1]));
+        assert!(!agrees(&reference, &[line(0, "Something else entirely")]));
         assert!(agrees(&reference, &[]));
+        let short = [line(0, "I"), line(800, "am")];
+        assert!(!agrees(&reference, &short));
+        assert!(!agrees(&[line(0, "I"), line(800, "")], &short));
+        assert!(agrees(&short, &short));
         assert!(!agrees(&[line(0, "Something else entirely")], &reference));
         // Hangul with some English, against its romanization: nothing to compare.
         let romanized: Vec<Line> = (0..8)
@@ -418,6 +532,88 @@ mod tests {
     }
 
     #[test]
+    fn a_regular_beat_cannot_hide_a_whole_line_shift() {
+        // Shared lines every fourth line, just one, all five, or none.
+        let mut accepted = Vec::new();
+        for (count, every, early) in [(40, 4, 8000), (40, 40, 8000), (5, 1, 4000), (40, 0, 8000)] {
+            let mut reference = Vec::new();
+            let mut copy = Vec::new();
+            for i in 0..count {
+                let at = 12_000 + i * 4000 + (i * 17 % 42) * 10;
+                let shared = format!("marker{i}x");
+                let same = every != 0 && i % every == every / 2;
+                reference.push(line(at, if same { &shared } else { "파란 소포" }));
+                copy.push(line(at - early, if same { &shared } else { "paran sopo" }));
+            }
+            if agrees(&copy, &reference) {
+                accepted.push((count, every));
+            }
+            for (i, l) in copy.iter_mut().enumerate() {
+                l.start += Duration::from_millis(early + (i as u64 * 137 % 601) - 300);
+            }
+            assert!(agrees(&copy, &reference));
+            // A copy that is a little late or early throughout is still in time.
+            for late in [400, 1600] {
+                let mut even = copy.clone();
+                for (l, r) in even.iter_mut().zip(&reference) {
+                    l.start = r.start + Duration::from_millis(late) - ONE_CLOCK;
+                }
+                assert!(agrees(&even, &reference), "{late}");
+            }
+            // Without a shared line, trimming either end ties a one-line shift.
+            assert_eq!(agrees(&copy[1..], &reference), every != 0);
+            assert_eq!(agrees(&copy[..copy.len() - 1], &reference), every != 0);
+            copy.insert(0, line(2000, "intro"));
+            copy.push(line(180_000, "outro"));
+            assert!(agrees(&copy, &reference));
+            if every != 0 {
+                // Every start still pairs, but the shared words moved.
+                let mut previous = String::from("extra");
+                for l in &mut copy {
+                    std::mem::swap(&mut l.text, &mut previous);
+                }
+                assert!(!agrees(&copy, &reference));
+            }
+        }
+        assert!(accepted.is_empty(), "{accepted:?}");
+    }
+
+    #[test]
+    fn an_endless_comparison_gives_up_and_keeps_the_reference() {
+        let (mut at, mut seed) = (1000, 2718);
+        let (mut copy, mut reference) = (Vec::new(), Vec::new());
+        for i in 0..5000 {
+            seed = seed * 48_271 % 2_147_483_647;
+            at += 2500 + seed % 3000;
+            copy.push(line(at, "파란 소포"));
+            reference.push(line(at + if i % 6 == 0 { 1100 } else { 0 }, "paran sopo"));
+        }
+        let began = std::time::Instant::now();
+        assert!(!agrees(&copy, &reference));
+        assert!(began.elapsed() < Duration::from_secs(5));
+        assert!(agrees(&copy[..200], &reference[..200]));
+    }
+
+    #[test]
+    fn simultaneous_readings_share_one_start() {
+        let native: Vec<_> = (1..=8).map(|i| line(i * 4000, "달빛 우편함")).collect();
+        let bilingual: Vec<_> = native
+            .iter()
+            .flat_map(|l| {
+                [
+                    l.clone(),
+                    Line {
+                        start: l.start,
+                        text: "dalbit upyeonham".into(),
+                    },
+                ]
+            })
+            .collect();
+        assert!(agrees(&native, &bilingual));
+        assert!(!agrees(&native[..5], &bilingual));
+    }
+
+    #[test]
     fn words_should_drop_brackets_and_punctuation_and_split_scripts_without_spaces() {
         assert_eq!(
             words("Livin' (livin') that LIFE!"),
@@ -428,6 +624,31 @@ mod tests {
     }
 
     proptest! {
+        /// On a quarter-second grid every possible pairing has a grid
+        /// offset. Check the jumps against trying them all.
+        #[test]
+        fn skipping_offsets_never_misses_a_tie(
+            a in prop::collection::vec(0u64..40, 1..12),
+            b in prop::collection::vec(0u64..40, 1..12),
+        ) {
+            let sheet = |mut starts: Vec<u64>| {
+                starts.sort_unstable();
+                starts.dedup();
+                starts.into_iter().map(|t| line(t * 250, "x")).collect::<Vec<_>>()
+            };
+            let (a, b) = (sheet(a), sheet(b));
+            let mine: Vec<_> = a.iter().collect();
+            let theirs: Vec<_> = b.iter().collect();
+            let best = (9..=43).map(|offset| {
+                let mut available = a.iter().peekable();
+                let shift = Duration::from_millis(offset * 250);
+                b.iter().filter(|l| pair_start(&mut available, l.start + shift).is_some()).count()
+            }).max().unwrap();
+            for needed in 1..=a.len().min(b.len()) {
+                prop_assert_eq!(ties_after_shift(&mine, &theirs, needed), best >= needed);
+            }
+        }
+
         /// Any lyrics agree with themselves, and the check never panics on any text.
         #[test]
         fn any_lyrics_agree_with_themselves(

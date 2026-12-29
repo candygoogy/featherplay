@@ -33,6 +33,8 @@ pub(super) const DEMO_RECORD: u64 = 1;
 const VERSION_CHECK: Duration = Duration::from_secs(5);
 /// Limit Unison's own requests, never the check of an answer in hand.
 const UNISON_WAIT: Duration = Duration::from_secs(6);
+/// Once we can show lyrics, wait only this much longer for word timing.
+const WORD_GRACE: Duration = Duration::from_secs(2);
 /// YouTube Music gets a second opinion only after LRCLIB. If there are
 /// already playable words, a late opinion must not replace them mid-song.
 const SONG_CHECK: Duration = Duration::from_secs(5);
@@ -56,6 +58,8 @@ pub(super) struct Sheet {
     pub failed: bool,
     /// It failed because LRCLIB didn't answer, though the song's own service did.
     pub outage: bool,
+    /// A provider failed or ran out of time. Ask again on the next play.
+    pub retry_words: bool,
 }
 
 impl Sheet {
@@ -226,15 +230,13 @@ pub(super) async fn fetch(
     track: Track,
     key: Request,
     pick: Option<LyricsPick>,
-    mut show: impl FnMut(Arc<Sheet>, bool),
-) {
+) -> Sheet {
     if let Some(selected) = chosen(pick, &key) {
-        show(Arc::new(selected), true);
-        return;
+        return selected;
     }
     if let Source::Fixtures(f) = &*source {
         let f = f.clone();
-        let sheet = match task::blocking(move || f.demo_lyrics(&track.id)).await {
+        return match task::blocking(move || f.demo_lyrics(&track.id)).await {
             Ok(Ok(Some((lines, credit)))) => Sheet {
                 lines,
                 credit,
@@ -244,87 +246,92 @@ pub(super) async fn fetch(
             Ok(Ok(None)) => Sheet::default(),
             _ => Sheet::failed(),
         };
-        show(Arc::new(sheet), true);
-        return;
     }
     // A probe never reaches any HTTP client, even if its catalog changes.
     if !online(&source) {
-        show(Arc::new(Sheet::failed()), true);
-        return;
+        return Sheet::failed();
     }
     let another_speed = lrclib::at_another_speed(&track.display_title());
-    show_best(
+    best(
         key.words.then(|| unison(&track)),
         |waiting| reference(&source, &track, &key, waiting),
         another_speed,
         track.duration,
-        show,
     )
-    .await;
+    .await
 }
 
-/// Show a useful reference immediately. Hold Unison until the check ends,
-/// and tell the check when it has a playable alternative.
-async fn show_best<R: Future<Output = Sheet>>(
-    words: Option<impl Future<Output = Option<Sheet>>>,
+/// Return one decision. Only playable words can shorten the second opinion.
+async fn best<R: Future<Output = Sheet>>(
+    words: Option<impl Future<Output = Result<Option<Sheet>, ()>>>,
     reference: impl FnOnce(oneshot::Receiver<()>) -> R,
     another_speed: bool,
     length: Option<Duration>,
-    mut show: impl FnMut(Arc<Sheet>, bool),
-) {
+) -> Sheet {
     let (ready, waiting) = oneshot::channel();
     let reference = reference(waiting);
     let Some(words) = words else {
-        show(Arc::new(reference.await), true);
-        return;
+        drop(ready);
+        return reference.await;
     };
     let words = async {
-        let sheet = tokio::time::timeout(UNISON_WAIT, words)
+        let answer = tokio::time::timeout(UNISON_WAIT, words)
             .await
-            .ok()
-            .flatten()
-            .filter(|w| lrclib::plausible_timing(&w.lines, length))?;
-        let _ = ready.send(());
-        Some(Arc::new(sheet))
+            .unwrap_or(Err(()))
+            .map(|w| w.filter(|w| lrclib::plausible_timing(&w.lines, length)));
+        if matches!(answer, Ok(Some(_))) {
+            let _ = ready.send(());
+        } else {
+            drop(ready);
+        }
+        answer
     };
     tokio::pin!(words, reference);
     let (words, reference) = tokio::select! {
         result = &mut reference => {
-            let sheet = Arc::new(result);
-            if sheet.rank() > 0 {
-                show(sheet.clone(), false);
-            }
-            (words.await, sheet)
+            let words = if result.rank() > 0 {
+                tokio::time::timeout(WORD_GRACE, words).await.unwrap_or(Err(()))
+            } else {
+                words.await
+            };
+            (words, result)
         }
-        result = &mut words => (result, Arc::new(reference.await)),
+        result = &mut words => (result, reference.await),
+    };
+    let Ok(words) = words else {
+        return Sheet {
+            failed: reference.failed || reference.rank() == 0,
+            retry_words: true,
+            ..reference
+        };
     };
     let Some(mut sheet) = words.filter(|w| matches_reference(w, &reference, another_speed)) else {
-        show(reference, true);
-        return;
+        return reference;
     };
+    sheet.retry_words = reference.retry_words;
     if sheet.companion.is_none()
         && let Some(other) = &reference.companion
         && let Some(other) = other.for_lines(&reference.lines, &sheet.lines)
     {
-        Arc::make_mut(&mut sheet).companion = Some(other);
+        sheet.companion = Some(other);
     }
-    show(sheet, true);
+    sheet
 }
 
-/// A word source can contain just the pronunciation. Agreement deliberately
-/// accepts different scripts, but taking only Latin letters would lose the
-/// original even with Romanize off.
+/// Keep the original script even when a pronunciation has matching starts.
+/// A stray name or note in the original script doesn't make a reading native.
+/// Count lines, not their share, so words wrapped differently still match.
 fn loses_script<'a>(reference: impl Iterator<Item = &'a str>, candidate: &[Line]) -> bool {
-    if candidate.iter().any(|l| enrich::has_non_latin(&l.text)) {
-        return false;
+    fn native<'a>(lines: impl Iterator<Item = &'a str>) -> (usize, usize) {
+        lines
+            .filter(|l| !l.trim().is_empty())
+            .fold((0, 0), |(native, sung), l| {
+                (native + usize::from(enrich::has_non_latin(l)), sung + 1)
+            })
     }
-    let mut native = 0;
-    let mut sung = 0;
-    for line in reference.filter(|l| !l.trim().is_empty()) {
-        native += usize::from(enrich::has_non_latin(line));
-        sung += 1;
-    }
-    native >= 4 && native * 5 >= sung * 4
+    let (kept, _) = native(candidate.iter().map(|l| l.text.as_str()));
+    let (native, sung) = native(reference);
+    native * 2 > sung && kept * 2 < native
 }
 
 /// A slowed or sped-up version with copied times stands alone. A timing
@@ -335,13 +342,11 @@ fn matches_reference(words: &Sheet, reference: &Sheet, another_speed: bool) -> b
     {
         return false;
     }
-    let original = reference
-        .lines
-        .iter()
-        .map(|l| l.text.as_str())
-        .chain(reference.plain.iter().map(String::as_str));
-    !loses_script(original, &words.lines)
-        && (reference.lines.is_empty() || agree::agrees(&words.lines, &reference.lines))
+    let timed = reference.lines.iter().map(|l| l.text.as_str());
+    let plain = reference.plain.iter().map(String::as_str);
+    !loses_script(timed, &words.lines)
+        && !loses_script(plain, &words.lines)
+        && agree::agrees(&words.lines, &reference.lines)
 }
 
 /// The song's own timed lines from YouTube Music, or their words when the times are those of
@@ -391,7 +396,7 @@ async fn library(
     track: &Track,
     words: bool,
     retry: impl FnOnce() -> bool,
-) -> Result<Option<Sheet>, ()> {
+) -> Result<Option<Sheet>, lrclib::Error> {
     let artist = track.artists.first();
     let query = lrclib::Query {
         title: track.display_title().into_owned(),
@@ -400,10 +405,9 @@ async fn library(
         duration: track.duration,
     };
     let found = client
-        .ok_or(())?
+        .ok_or_else(|| lrclib::Error::Network("client unavailable".into()))?
         .find_with_retry(&query, retry)
-        .await
-        .map_err(drop)?;
+        .await?;
     let lrclib::Lookup::Found {
         lyrics,
         companion,
@@ -433,7 +437,7 @@ async fn library_later(
     client: Option<&LrcLib>,
     track: &Track,
     words: bool,
-) -> Result<Option<Sheet>, ()> {
+) -> Result<Option<Sheet>, lrclib::Error> {
     tokio::time::sleep(AGAIN).await;
     library(client, track, words, || true).await
 }
@@ -459,12 +463,13 @@ pub(super) fn again_later(s: &mut State) {
     })));
 }
 
-/// LRCLIB answers again. Words that show only make way for ones with times.
+/// A retry can fill an empty panel, never replace lyrics already shown.
 pub(super) fn came_back(s: &mut State, found: Option<Sheet>) {
     let Some(old) = &s.lyrics.sheet else { return };
-    let found = found.filter(|sheet| !sheet.lines.is_empty() || old.plain.is_empty());
-    let sheet = found.unwrap_or_else(|| old.settled());
-    super::install(s, sheet.into(), true);
+    if old.rank() == 0 {
+        let sheet = found.unwrap_or_else(|| old.settled());
+        super::install(s, sheet.into(), true);
+    }
 }
 
 /// The five seconds start when the song lookup starts. Without Unison,
@@ -474,12 +479,18 @@ async fn second_opinion(
     waiting: oneshot::Receiver<()>,
     song: impl Future<Output = Sheet>,
 ) -> Option<Sheet> {
-    let deadline = tokio::time::Instant::now() + SONG_CHECK;
     tokio::pin!(song);
-    tokio::select! {
-        answer = &mut song => Some(answer),
-        Ok(()) = waiting => tokio::time::timeout_at(deadline, song).await.ok(),
+    let deadline = tokio::time::Instant::now() + SONG_CHECK;
+    let answer = tokio::time::timeout_at(deadline, &mut song).await;
+    // The timer and the answer may both be ready after a delayed poll.
+    // Even then a late answer is useful only without playable words.
+    if (answer.is_err() || tokio::time::Instant::now() > deadline) && waiting.await.is_ok() {
+        return None;
     }
+    Some(match answer {
+        Ok(sheet) => sheet,
+        Err(_) => song.await,
+    })
 }
 
 async fn reference(
@@ -489,15 +500,16 @@ async fn reference(
     waiting: oneshot::Receiver<()>,
 ) -> Sheet {
     let mut fallback = None;
-    let mut failed = false;
+    let mut failure = None;
     if key.library {
         match library(LIBRARY.as_ref(), track, key.words, || waiting.is_empty()).await {
             Ok(Some(sheet)) if !sheet.lines.is_empty() => return sheet,
             Ok(sheet) => fallback = sheet,
-            Err(()) => failed = true,
+            Err(error) => failure = Some(error),
         }
     }
-    second_opinion(waiting, async {
+    let failed = failure.is_some();
+    let mut sheet = second_opinion(waiting, async {
         match source.lyrics(&track.id).await {
             Ok(Some(SongLyrics::Timed(t))) => {
                 let line = |line: TimedLine| Line {
@@ -523,7 +535,13 @@ async fn reference(
     })
     .await
     .or(fallback)
-    .unwrap_or_default()
+    .unwrap_or_default();
+    if matches!(failure, Some(lrclib::Error::RateLimited)) {
+        // Never start the visible panel's one-minute outage retry on a 429.
+        sheet.outage = false;
+        sheet.retry_words = true;
+    }
+    sheet
 }
 
 /// What is left when nobody has timed lines: what the song's own service
@@ -543,7 +561,7 @@ fn without_times(own: Option<Option<SongLyrics>>, out: bool) -> Sheet {
     sheet
 }
 
-async fn unison(track: &Track) -> Option<Sheet> {
+async fn unison(track: &Track) -> Result<Option<Sheet>, ()> {
     static CLIENT: LazyLock<Option<unison::Unison>> = LazyLock::new(|| unison::Unison::new().ok());
     let song = track
         .artists
@@ -555,24 +573,34 @@ async fn unison(track: &Track) -> Option<Sheet> {
             album: track.album.as_ref().map(|a| a.title.clone()),
             duration: track.duration,
         });
-    let lookup = CLIENT.as_ref()?.find_track(&track.id.0, song.as_ref());
+    let lookup = CLIENT
+        .as_ref()
+        .ok_or(())?
+        .find_track(&track.id.0, song.as_ref());
+    unison_sheet(&track.id.0, lookup.await)
+}
+
+fn unison_sheet(
+    id: &str,
+    lookup: Result<unison::Lookup, unison::Error>,
+) -> Result<Option<Sheet>, ()> {
     let unison::Lookup::Words {
         lines,
         video,
         submitter,
         curator,
         ..
-    } = lookup.await.ok()?
+    } = lookup.map_err(drop)?
     else {
-        return None;
+        return Ok(None);
     };
     let mut sheet = Sheet::timed(
         lines,
         featherplay_core::tr!("Lyrics from Unison").to_string(),
     );
-    sheet.url = unison::song_page(video.as_deref().unwrap_or(&track.id.0));
+    sheet.url = unison::song_page(video.as_deref().unwrap_or(id));
     sheet.by = submitter.map(|name| (name, curator.as_deref().and_then(unison::curator_page)));
-    Some(sheet)
+    Ok(Some(sheet))
 }
 
 /// What stands under a line: its translation into a language, or how it is read
@@ -775,8 +803,8 @@ pub(super) fn wanted(s: &State) -> Option<(Language, bool)> {
     let (target, romanize) = chosen_kinds(s);
     let l = &s.lyrics;
     let sheet = l.sheet.as_ref()?;
-    // A provisional word provider can precede the reference carrying the
-    // reading. Lay known rows immediately, but wait before sending any text.
+    // Keep an existing reading during a fresh lookup. Wait for the
+    // decision before sending any text.
     if l.loading.is_some() && l.request.as_ref().is_some_and(|k| k.words) {
         return None;
     }
@@ -1074,8 +1102,8 @@ mod tests {
         assert_eq!((sheet.lines.len(), sheet.words.len()), (1, 0));
     }
 
-    /// The answer is kept with the pick, shown while the song plays, and never put on
-    /// another pick.
+    /// An older pick gains word timing on its next play, never mid-song
+    /// or on a different pick.
     #[cfg(feature = "probe")]
     #[test]
     fn word_timing_that_comes_later_is_kept_with_the_pick() {
@@ -1112,9 +1140,13 @@ mod tests {
         assert_eq!(kept(&s).as_deref(), Some(""));
 
         choose(&mut s, 7);
+        let shown =
+            Arc::new(chosen(s.lyrics.choice().pick, s.lyrics.request.as_ref().unwrap()).unwrap());
+        crate::lyrics::install(&mut s, shown.clone(), true);
         time_pick(&mut s, song, 7, FILE.into());
         assert_eq!(kept(&s).as_deref(), Some(FILE));
-        let sheet = s.lyrics.sheet.as_ref().unwrap();
+        assert!(Arc::ptr_eq(&shown, s.lyrics.sheet.as_ref().unwrap()));
+        let sheet = chosen(s.lyrics.choice().pick, s.lyrics.request.as_ref().unwrap()).unwrap();
         assert!(sheet.picked);
         assert_eq!(sheet.words[0].len(), 2);
     }
@@ -1568,20 +1600,13 @@ lines:
                 credit: "Unison".into(),
                 ..Sheet::default()
             };
-            let mut answer = None;
-            show_best(
-                Some(async { Some(words) }),
+            let sheet = best(
+                Some(async { Ok(Some(words)) }),
                 |_| async { own.clone() },
                 false,
                 track.duration,
-                |sheet, done| {
-                    if done {
-                        answer = Some(sheet);
-                    }
-                },
             )
             .await;
-            let sheet = answer.unwrap();
             if start == 240_000 {
                 assert!(sheet.lines.is_empty() && sheet.plain == own.plain);
             } else {
@@ -1591,81 +1616,65 @@ lines:
     }
 
     #[tokio::test(start_paused = true)]
-    async fn unison_waits_for_the_reference_before_showing_unchecked_lines() {
-        let reference = |delay| Sheet {
-            lines: lines(delay),
+    async fn one_decision_in_either_order() {
+        let timed = |start| Sheet {
+            lines: lines(start),
             ..Sheet::default()
         };
         let words = || Sheet {
-            words: vec![Vec::new(); 8],
-            ..reference(0)
+            credit: "Words".into(),
+            ..timed(0)
         };
-        // Time from the start of the lookup, source and whether the answer is final.
-        let checked = (400, "Unison", true);
-        let rejected = (400, "Reference", true);
-        for (unison_ms, reference_ms, answer, expected) in [
-            (100, 400, reference(60_000), vec![rejected]),
-            (100, 400, reference(0), vec![checked]),
-            (100, 400, Sheet::failed(), vec![checked]),
-            (100, 400, Sheet::default(), vec![checked]),
-            (
-                400,
-                100,
-                reference(0),
-                vec![(100, "Reference", false), checked],
-            ),
-            (400, 100, Sheet::default(), vec![checked]),
-            (
-                100,
-                3000,
-                reference(60_000),
-                vec![(3000, "Reference", true)],
-            ),
-            (2400, 3000, Sheet::failed(), vec![(3000, "Unison", true)]),
-            (
-                100,
-                6400,
-                reference(60_000),
-                vec![(6400, "Reference", true)],
-            ),
-            (
-                100,
-                9000,
-                reference(60_000),
-                vec![(9000, "Reference", true)],
-            ),
-            (7000, 8000, reference(0), vec![(8000, "Reference", true)]),
-            // Word timing off. The reference keeps its own request timeout.
-            (0, 8000, reference(0), vec![(8000, "Reference", true)]),
+        let plain = || Sheet {
+            plain: vec!["Paper".into()],
+            ..Sheet::default()
+        };
+        let different = || {
+            let mut sheet = words();
+            sheet.lines[2].text = "Paper".into();
+            sheet
+        };
+        let empty = Sheet::default;
+        // Arrival times, answers, then the single decision's time, source and retry.
+        for (u, r, candidate, reference, at, won, retry) in [
+            (100, 400, Some(words()), timed(0), 400, true, false),
+            (100, 400, Some(words()), Sheet::failed(), 400, true, false),
+            (100, 6400, Some(words()), timed(60_000), 6400, false, false),
+            (100, 9000, Some(words()), timed(60_000), 9000, false, false),
+            (400, 100, Some(words()), timed(0), 400, true, false),
+            (400, 100, Some(different()), timed(0), 400, true, false),
+            (400, 100, Some(words()), plain(), 400, true, false),
+            (2400, 100, Some(different()), timed(0), 2100, false, true),
+            (2400, 100, Some(words()), empty(), 2400, true, false),
+            (400, 100, None, timed(0), 400, false, false),
+            (7000, 8000, Some(words()), timed(0), 8000, false, true),
+            (0, 8000, None, timed(0), 8000, false, false),
         ] {
             let start = tokio::time::Instant::now();
             let unison = async {
-                tokio::time::sleep(Duration::from_millis(unison_ms)).await;
-                Some(words())
+                tokio::time::sleep(Duration::from_millis(u)).await;
+                Ok(candidate)
             };
-            let reference = async {
-                tokio::time::sleep(Duration::from_millis(reference_ms)).await;
-                answer
-            };
-            let mut shown = Vec::new();
-            show_best(
-                (unison_ms != 0).then_some(unison),
-                |_| reference,
+            let answer = best(
+                (u != 0).then_some(unison),
+                |_| async {
+                    tokio::time::sleep(Duration::from_millis(r)).await;
+                    reference
+                },
                 false,
                 Some(Duration::from_secs(200)),
-                |sheet, done| {
-                    let source = if sheet.failed {
-                        "Failed"
-                    } else if sheet.words.is_empty() {
-                        "Reference"
-                    } else {
-                        "Unison"
-                    };
-                    shown.push((start.elapsed().as_millis(), source, done));
-                },
             )
             .await;
-            assert_eq!(shown, expected);
+            assert_eq!(
+                (
+                    start.elapsed().as_millis(),
+                    answer.credit == "Words",
+                    answer.retry_words
+                ),
+                (at, won, retry),
+                "Unison {u}, reference {r}"
+            );
+            assert_eq!(answer.lines.len(), 8);
         }
     }
 
@@ -1711,6 +1720,16 @@ lines:
             title: "Album".into(),
         });
         track.duration = Some(Duration::from_secs(130));
+        let (ready, waiting) = oneshot::channel();
+        let late = second_opinion(waiting, async {
+            tokio::time::sleep(Duration::from_millis(5300)).await;
+            Sheet::failed()
+        });
+        let words = async {
+            tokio::time::sleep(Duration::from_millis(5700)).await;
+            let _ = ready.send(());
+        };
+        assert!(tokio::join!(late, words).0.is_none());
         // LRCLIB delay (None for a silent server), Unison, final time, source.
         for (delay, words_at, at, winner) in [
             (Some(0), Some(0), 5, "Words"),
@@ -1721,13 +1740,16 @@ lines:
         ] {
             let start = tokio::time::Instant::now();
             let words = async {
-                tokio::time::sleep(Duration::from_secs(words_at?)).await;
-                Some(Sheet {
+                let Some(seconds) = words_at else {
+                    return Ok(None);
+                };
+                tokio::time::sleep(Duration::from_secs(seconds)).await;
+                Ok(Some(Sheet {
                     lines: lines(0),
                     words: vec![Vec::new(); 8],
                     credit: "Words".into(),
                     ..Sheet::default()
-                })
+                }))
             };
             let reference = |waiting: oneshot::Receiver<()>| async {
                 match delay {
@@ -1745,23 +1767,13 @@ lines:
                 .await
                 .unwrap_or_default()
             };
-            let mut shown = Vec::new();
-            show_best(
-                Some(words),
-                reference,
-                true,
-                track.duration,
-                |sheet, done| {
-                    assert!(sheet.plain.is_empty());
-                    assert_eq!(sheet.lines.len(), 8);
-                    assert_eq!(!sheet.words.is_empty(), winner == "Words");
-                    shown.push((start.elapsed().as_secs(), sheet.credit.clone(), done));
-                },
-            )
-            .await;
+            let sheet = best(Some(words), reference, true, track.duration).await;
+            assert!(sheet.plain.is_empty());
+            assert_eq!(sheet.lines.len(), 8);
+            assert_eq!(!sheet.words.is_empty(), winner == "Words");
             assert_eq!(
-                shown,
-                [(at, winner.to_string(), true)],
+                (start.elapsed().as_secs(), sheet.credit.as_str()),
+                (at, winner),
                 "{delay:?}, {words_at:?}"
             );
         }
@@ -1853,6 +1865,74 @@ lines:
             },
             false
         ));
+    }
+
+    #[test]
+    fn another_cut_cannot_win_by_changing_script_or_shortening_the_reference() {
+        let song = |start, native: usize, count| {
+            let mut lines = lines(start);
+            lines.truncate(count);
+            for (i, line) in lines.iter_mut().take(native).enumerate() {
+                line.text = format!("달빛 우편함 파란 소포 {i}");
+            }
+            Sheet {
+                lines,
+                ..Sheet::default()
+            }
+        };
+        let mut early = song(4_000, 0, 8);
+        let mut accepted = Vec::new();
+        for native in 1..=8 {
+            let reference = song(64_000, native, 8);
+            early.lines[native - 1].text = format!("dalbit upyeonham paran sopo {}", native - 1);
+            if matches_reference(&early, &reference, false) {
+                accepted.push(native);
+            }
+        }
+        assert!(!matches_reference(&early, &song(4_000, 6, 8), false));
+        assert!(matches_reference(&early, &song(4_000, 4, 8), false));
+        // The same words on more lines are still the original.
+        let mut wrapped = song(4_000, 5, 8);
+        wrapped.lines.extend(song(40_000, 0, 3).lines);
+        assert!(matches_reference(&wrapped, &song(4_000, 5, 8), false));
+        early.lines[0].text.push_str(" (달)");
+        let stray =
+            [64_000, 4_000].map(|start| matches_reference(&early, &song(start, 8, 8), false));
+        let latin =
+            [6, 5].map(|n| matches_reference(&song(4_000, 0, 8), &song(64_000, 0, n), false));
+        assert_eq!((accepted, stray, latin), (vec![], [false; 2], [false; 2]));
+        assert!(!matches_reference(&early, &song(4_000, 6, 8), false));
+        assert!(matches_reference(
+            &song(64_000, 0, 5),
+            &song(64_000, 0, 5),
+            false
+        ));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn early_unison_failure_does_not_cache_a_miss() {
+        for error in [
+            unison::Error::RateLimited,
+            unison::Error::Network("status 503".into()),
+            unison::Error::Network("connection dropped".into()),
+        ] {
+            let words = async { unison_sheet("harbourVid1", Err(error)) };
+            let answer = best(
+                Some(words),
+                |_| async {
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                    Sheet::default()
+                },
+                false,
+                None,
+            )
+            .await;
+            assert_eq!(answer.rank(), 0);
+            assert!(answer.failed && answer.retry_words && !answer.outage);
+        }
+        let miss = async { unison_sheet("harbourVid1", Ok(unison::Lookup::Missed)) };
+        let answer = best(Some(miss), |_| async { Sheet::default() }, false, None).await;
+        assert!(!answer.failed && !answer.retry_words);
     }
 
     #[test]

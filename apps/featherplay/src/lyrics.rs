@@ -796,20 +796,17 @@ pub(crate) fn sync(s: &mut State) {
                     let song = key.id.clone();
                     let unasked = lookup::unasked(choice.pick.as_ref(), &key);
                     let answer = post.clone();
-                    lookup::fetch(source, track, key, choice.pick, move |sheet, done| {
-                        post.send(move |s: &mut State| {
-                            discord::received(s);
-                            if s.lyrics.generation == generation {
-                                let buttons =
-                                    done && !sheet.failed && !sheet.outage && buttons_only(s);
-                                install(s, sheet, done);
-                                if buttons {
-                                    s.song.lyrics_arrived();
-                                }
+                    let sheet = lookup::fetch(source, track, key, choice.pick).await;
+                    post.send(move |s: &mut State| {
+                        discord::received(s);
+                        if s.lyrics.generation == generation {
+                            let buttons = !sheet.failed && !sheet.outage && buttons_only(s);
+                            install(s, Arc::new(sheet), true);
+                            if buttons {
+                                s.song.lyrics_arrived();
                             }
-                        });
-                    })
-                    .await;
+                        }
+                    });
                     // The pick shows without waiting, so nothing cut this job short yet.
                     // The next song would: the answer is worth keeping then too.
                     if let Some(record) = unasked {
@@ -831,7 +828,7 @@ pub(crate) fn sync(s: &mut State) {
 }
 
 /// LRCLIB's word timing for the record picked for `song` (empty: it has none). Kept with
-/// the pick, so it's asked for once, and shown if the song still plays.
+/// the pick for its next play, without changing the lines already shown.
 fn time_pick(s: &mut State, song: TrackId, record: u64, file: Arc<str>) {
     let fixture = cfg!(feature = "probe");
     let mut choice = s.lyrics.choice_of(&song, fixture);
@@ -844,15 +841,9 @@ fn time_pick(s: &mut State, song: TrackId, record: u64, file: Arc<str>) {
     }
     let timed = !file.is_empty();
     *lyricsfile = Some(file);
-    s.lyrics.save_for(song.clone(), fixture, choice.clone());
-    if !timed {
-        return;
-    }
-    s.lyrics.cache.retain(|(key, _)| key.id != song);
-    if let Some(key) = s.lyrics.request.clone().filter(|key| key.id == song)
-        && let Some(sheet) = lookup::chosen(choice.pick, &key)
-    {
-        install(s, Arc::new(sheet), true);
+    s.lyrics.save_for(song.clone(), fixture, choice);
+    if timed {
+        s.lyrics.cache.retain(|(key, _)| key.id != song);
     }
 }
 
@@ -878,7 +869,8 @@ fn install(s: &mut State, mut sheet: Arc<Sheet>, done: bool) {
     };
     if done
         && sheet.outage
-        && l.sheet.as_ref().is_none_or(|old| !stays || old.rank() < 2)
+        && sheet.rank() == 0
+        && !stays
         && (lines_visible(s) || desktop_visible(s))
     {
         lookup::again_later(s);
@@ -901,6 +893,7 @@ fn install(s: &mut State, mut sheet: Arc<Sheet>, done: bool) {
     l.held = None;
     if done
         && !sheet.failed
+        && !sheet.retry_words
         && let Some(key) = &l.request
     {
         if l.cache.len() >= 64 {

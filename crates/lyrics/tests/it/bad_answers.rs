@@ -59,6 +59,12 @@ async fn bad_http_answers_from_unison_and_lrclib_fail_or_degrade_cleanly() {
         let client = Unison::with_base(&base).expect("client");
         let err = client.find("harbourVid1").await.expect_err(name);
         assert!(err.to_string().contains(needle), "{name}: {err}");
+        if name == "429" {
+            assert!(matches!(
+                client.clone().find("anotherVid2").await,
+                Err(featherplay_lyrics::unison::Error::RateLimited)
+            ));
+        }
     }
 
     // Unison: valid JSON carrying cut-off TTML -> clean Missed.
@@ -71,11 +77,23 @@ async fn bad_http_answers_from_unison_and_lrclib_fail_or_degrade_cleanly() {
         .expect("clean miss");
     assert_eq!(got, UnisonLookup::Missed);
 
-    // LRCLIB: empty body, cut-off transfer, 429, 500 on both endpoints -> clear Err.
+    // A rate limit on the exact request rules out even the fallback search.
+    let base = serve(1, reply(429, "limit"));
+    let client = LrcLib::with_base(&base).unwrap();
+    let error = client
+        .find_with_retry(&q, || panic!("search after 429"))
+        .await
+        .unwrap_err();
+    assert!(error.to_string().contains("429"));
+    assert!(matches!(
+        client.clone().record(1).await,
+        Err(featherplay_lyrics::lrclib::Error::RateLimited)
+    ));
+
+    // LRCLIB: empty body, cut-off transfer, 500 on both endpoints -> clear Err.
     for (name, raw, needle) in [
         ("empty", reply(200, ""), "unexpected LRCLIB response"),
         ("cutoff", cutoff.to_vec(), "LRCLIB request failed"),
-        ("429", reply(429, "limit"), "429"),
         ("500", reply(500, "err"), "500"),
     ] {
         let base = serve(2, raw);

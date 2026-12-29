@@ -572,7 +572,7 @@ pub fn at_another_speed(title: &str) -> bool {
 /// The LRCLIB client. Cheap to clone.
 #[derive(Clone, Debug)]
 pub struct LrcLib {
-    client: std::sync::Arc<featherplay_proxy::Fresh>,
+    client: Arc<crate::http::Client>,
     base: String,
 }
 
@@ -595,7 +595,7 @@ impl LrcLib {
     /// the search for better timing before falling back to the exact record.
     /// At most two requests, and one more for a synced version (`check_version`).
     ///
-    /// A failed exact lookup doesn't end it: the search may still find the track. An error
+    /// Unless rate limited, a failed exact lookup can still lead to a search. An error
     /// only when no lyrics were found and a request failed, since the miss isn't certain.
     pub async fn find(&self, q: &Query) -> Result<Lookup, Error> {
         self.find_with_retry(q, || true).await
@@ -645,6 +645,7 @@ impl LrcLib {
                     fallback => exact = fallback.map(|l| r.found(l, Via::Exact)),
                 },
                 Ok(_) => {}
+                Err(e @ Error::RateLimited) => return Err(e),
                 Err(e @ Error::Network(_)) if !retry() => return Err(e),
                 Err(e) => failed = Some(e),
             }
