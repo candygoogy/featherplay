@@ -775,35 +775,39 @@ mod tests {
             let [x, y, w, h] = rt.presented(key).unwrap().0;
             (x + w * 0.5, y + h * 0.5)
         };
-        let pins = middle(&rt, &crate::home::sidebar_key(&rt.state, 3, 0));
-        let saved = crate::home::sidebar_key(&rt.state, 0, 0);
-        for (to, everything, lost) in [
-            (Some("sidebar-create"), true, false),
-            (Some(saved.as_str()), true, false),
-            (None, false, true),
+        // Drop on the playlist last. Adding songs reloads the library and can
+        // bring back the card we remove during the drag over the pins.
+        let pins = crate::home::sidebar_key(&rt.state, 3, 0);
+        let playlist = crate::home::sidebar_key(&rt.state, 0, 0);
+        for (target, id) in [
+            (pins.as_str(), &all[3]),
+            ("sidebar-create", &all[2]),
+            (playlist.as_str(), &all[2]),
         ] {
-            rt.update(move |s, _| crate::home::show_everything(s, everything));
+            let lost = target == pins;
+            rt.update(move |s, _| crate::home::show_everything(s, !lost));
             rt.frame(0.25);
-            let new = to == Some("sidebar-create");
-            let to = to.map_or(pins, |key| middle(&rt, key));
-            let (x, y) = rt.find(&format!("card-{}", all[2])).unwrap();
+            let to = middle(&rt, target);
+            let (x, y) = rt.find(&format!("card-{id}")).unwrap();
             rt.pointer_down(x, y);
             rt.pointer_move(x + 12., y);
             rt.pointer_move(to.0, to.1);
             rt.frame(1. / 60.);
-            let item = one(&rt.state, &all[2]).unwrap();
+            let item = one(&rt.state, id).unwrap();
             if lost {
-                rt.update(|s, _| s.browse.drop_card(&all[2]));
+                assert!(rt.find("pin-line").is_some());
+                rt.update(|s, _| s.browse.drop_card(id));
                 rt.frame(1. / 60.);
+                assert!(!rt.state.browse.cards_here().contains(id.as_str()));
             }
             rt.pointer_up(to.0, to.1);
             rt.frame(0.1);
             assert_eq!(
                 crate::home::card_pinned(&rt.state, &item),
                 Some(false),
-                "new: {new}, gone: {lost}"
+                "dropped on {target}, gone: {lost}"
             );
-            if new {
+            if target == "sidebar-create" {
                 let open = |rt: &Runtime<State>| rt.find("playlist-submit").is_some();
                 wait_for(&mut rt, "a new playlist", open);
                 rt.update(|s, _| _ = menus::close(s));
