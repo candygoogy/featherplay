@@ -477,7 +477,9 @@ rest** again to continue with that visibility.
   with the retry arrow or choose **Try again** on the message. If the retry
   fails too, press the button to turn the setting off. If Google is limiting
   requests, the message explains the pause and lets you turn the setting off.
-  When no pronunciation is available, the button's tip says so.
+  When no pronunciation is available, the button's tip says so. If some
+  readings arrived, they stay on screen without a warning. Reopening the
+  lyrics can fill gaps the service left unanswered.
   Copying and setting times keep the original lines, including uncertain replies.
 - If LRCLIB is down, featherplay shows the song's own lyrics when available.
   If YouTube Music has none, keep the lyrics view open to try LRCLIB once more

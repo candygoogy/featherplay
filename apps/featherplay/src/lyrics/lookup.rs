@@ -646,7 +646,9 @@ pub(super) struct Decorations {
     notified: bool,
     retried: HashSet<Language>,
     unchanged: bool,
-    no_reading: bool,
+    /// None until there is an answer. One usable reading keeps the switch
+    /// available even if a later request missed some of the other lines.
+    has_reading: Option<bool>,
     #[cfg(feature = "probe")]
     pub(super) preview_pause: bool,
     count: u64,
@@ -672,7 +674,7 @@ impl Decorations {
     pub fn turn(&mut self) {
         self.retried.clear();
         self.unchanged = false;
-        self.no_reading = false;
+        self.has_reading = None;
         self.revision = self.revision.wrapping_add(1);
         (self.laid, self.translated, self.romanized) = Default::default();
         self.turned = self.count;
@@ -829,7 +831,7 @@ impl Decorations {
             self.revision = self.revision.wrapping_add(1);
         }
         self.unchanged = unchanged && said == target;
-        self.no_reading = blank && !read;
+        self.has_reading = (blank || read).then_some(read);
         (self.said, self.translated, self.romanized) = (said, translated, romanized);
     }
 }
@@ -910,12 +912,15 @@ pub(super) fn progress(s: &State, kind: Language) -> Progress {
         return Progress::Idle;
     }
     let extra = &s.lyrics.extra;
+    if kind.is_none() && extra.has_reading == Some(true) {
+        return Progress::Idle;
+    }
     match extra.jobs.get(&kind) {
         Some((_, Some(_))) => Progress::Waiting,
         Some((_, None)) if extra.retried.contains(&kind) => Progress::Unavailable,
         Some((id, None)) => Progress::Retry(*id),
         None if kind.is_some() && extra.unchanged => Progress::Unchanged,
-        None if kind.is_none() && extra.no_reading => Progress::Unchanged,
+        None if kind.is_none() && extra.has_reading == Some(false) => Progress::Unchanged,
         None => Progress::Idle,
     }
 }
@@ -1540,7 +1545,9 @@ mod tests {
     #[cfg(feature = "probe")]
     #[test]
     fn incomplete_romanization_retries_only_the_gap_on_reopening() {
+        let _scope = rune::tooling::HeadlessScopeGuard::enter();
         let mut s = crate::probe::start("still-lyrics", true).unwrap();
+        s.settings.nowplaying_side_open = false;
         s.settings.lyrics_romanization = true;
         s.settings.lyrics_translation = true;
         s.settings.lyrics_translation_target = "en".into();
@@ -1568,10 +1575,17 @@ mod tests {
         }
         assert_eq!(s.lyrics.extra.romanized[0].as_deref(), Some("Kaban"));
         assert!(matches!(s.lyrics.extra.jobs.get(&None), Some((_, None))));
-        s.settings.lyrics_romanization = false;
-        decorate(&mut s);
-        s.settings.lyrics_romanization = true;
-        decorate(&mut s);
+        assert_eq!(progress(&s, None), Progress::Idle);
+        assert!(s.said().is_none());
+        let mut rt = crate::probe::mount(s, (1100., 800.));
+        rt.frame(0.5);
+        rt.click("lyrics-romanization-toggle");
+        rt.frame(0.5);
+        assert!(!rt.state.settings.lyrics_romanization);
+        rt.click("lyrics-romanization-toggle");
+        rt.frame(0.5);
+        let s = &rt.state;
+        assert!(s.settings.lyrics_romanization);
         let song = &s.lyrics.request.as_ref().unwrap().id;
         assert!(!s.lyrics.extra.jobs.contains_key(&None));
         assert_eq!(
