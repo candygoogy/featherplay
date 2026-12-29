@@ -6586,6 +6586,42 @@ msgstr ""
 msgid "Language"
 msgstr ""
 
+#: src/preferences/table.rs:174
+msgid "Start and end trims silence before and after a song. Everywhere also shortens pauses of 2 seconds or more."
+msgstr ""
+
+#: src/preferences/table.rs:224
+msgid "Turns down louder songs, as YouTube Music does. Use Even out loudness for changes within a song."
+msgstr ""
+
+#: src/preferences/table.rs:227
+msgid "Raises quiet parts and lowers loud ones. Strong reduces the music's dynamics more than Light."
+msgstr ""
+
+#: src/preferences/table.rs:237
+msgid "Plays both channels in each speaker or earbud, so you hear everything even with one earbud."
+msgstr ""
+
+#: src/preferences/table.rs:251
+msgid "High can sound better with similar data use. It tries Opus, then AAC. Standard uses AAC. Loaded songs keep their quality."
+msgstr ""
+
+#: src/preferences/table.rs:335
+msgid "Sends the original title when available instead of the translation. May drop “(Lyrics)” from video titles."
+msgstr ""
+
+#: src/preferences/table.rs:376
+msgid "Discord gets the song title, artist, album and cover link. To check that the cover loaded, featherplay asks Discord's picture server for it without sending account details or a token."
+msgstr ""
+
+#: src/preferences/table.rs:401
+msgid "Shows the current line on your profile. Try it here with Discord status off. Fast lines may be skipped."
+msgstr ""
+
+#: src/preferences/table.rs:659
+msgid "Adds songs you play for more than a few seconds to your music account, as on the web and phone. This shapes Listen again and recommendations."
+msgstr ""
+
 #: src/preferences/table.rs:150
 msgid "Plays the song instead of its video when both are available."
 msgstr ""
@@ -7160,10 +7196,6 @@ msgstr ""
 msgid "Between songs"
 msgstr ""
 
-#: src/preferences/table.rs:173
-msgid "Start and end keeps pauses within a song. Everywhere shortens those lasting two seconds or more."
-msgstr ""
-
 #: src/preferences/table.rs:175
 msgid "Blends one song into the next, except on the same album. For manual changes, use Fade on skip."
 msgstr ""
@@ -7224,14 +7256,6 @@ msgstr ""
 msgid "Volume, equalizer, output"
 msgstr ""
 
-#: src/preferences/table.rs:220
-msgid "Turns louder songs down to the same level, as YouTube Music's own player does."
-msgstr ""
-
-#: src/preferences/table.rs:223
-msgid "Brings up quiet parts within a song and lowers loud ones. Try Light first. Strong reduces the difference further."
-msgstr ""
-
 #: src/preferences/table.rs:228
 msgid "Low notes are on the left, high notes on the right. Drag a handle or use Up and Down to adjust just that band. Home returns it to 0 dB. The curve becomes Custom."
 msgstr ""
@@ -7242,10 +7266,6 @@ msgstr ""
 
 #: src/preferences/table.rs:231
 msgid "Left and right"
-msgstr ""
-
-#: src/preferences/table.rs:233
-msgid "Plays both channels on each side so you hear every instrument even with one earbud."
 msgstr ""
 
 #: src/preferences/table.rs:236
@@ -7262,10 +7282,6 @@ msgstr ""
 
 #: src/preferences/table.rs:244
 msgid "Switches to the system default. When off or if no output is available, playback pauses."
-msgstr ""
-
-#: src/preferences/table.rs:247
-msgid "High tries Opus, then AAC, using about the same data as Standard (AAC). Loaded songs keep their quality."
 msgstr ""
 
 #: src/preferences/table.rs:249
@@ -7364,10 +7380,6 @@ msgstr ""
 msgid "Includes podcasts and user uploads alongside songs and official music videos."
 msgstr ""
 
-#: src/preferences/table.rs:330
-msgid "Sends the original title if available, otherwise the displayed one. May drop “(Lyrics)” from video titles."
-msgstr ""
-
 #: src/preferences/table.rs:333
 msgid "Uses the first video tag for the artist's name. Without a tag or with this off, uses the first listed artist."
 msgstr ""
@@ -7418,10 +7430,6 @@ msgstr ""
 
 #: src/preferences/table.rs:388
 msgid "Lets friends open the song in their browser."
-msgstr ""
-
-#: src/preferences/table.rs:394
-msgid "Shows the current line on your profile. Fast lines may be skipped."
 msgstr ""
 
 #: src/preferences/table.rs:395
@@ -7714,10 +7722,6 @@ msgstr ""
 
 #: src/preferences/table.rs:642
 msgid "Profiles and history"
-msgstr ""
-
-#: src/preferences/table.rs:652
-msgid "Adds songs you play for more than a few seconds to your music account. Repeat plays shape recommendations."
 msgstr ""
 
 #: src/preferences/table.rs:658 src/preferences/update.rs:459 src/shell/sheet.rs:370

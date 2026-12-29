@@ -379,6 +379,12 @@ fn a_level_is_heard_as_it_moves_and_home_is_the_middle() {
     settle(&mut rt);
     press(&mut rt, Key::Home);
     assert_eq!(rt.state.settings.balance, 0);
+    let tree = rt.accessibility_tree();
+    assert!(tree.nodes.iter().any(|(_, node)| {
+        node.author_id() == Some("pref-Balance")
+            && node.value() == Some("Centre")
+            && node.description().is_some_and(|d| d.contains("Home"))
+    }));
     to_row(&mut rt, "Equalizer");
     rt.update(|_, tx| tx.focus("pref-60 Hz", true));
     settle(&mut rt);

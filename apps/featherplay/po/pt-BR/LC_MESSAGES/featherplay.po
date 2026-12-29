@@ -7042,6 +7042,42 @@ msgstr "Padrão (featherplay)"
 msgid "Language"
 msgstr "Idioma"
 
+#: src/preferences/table.rs:174
+msgid "Start and end trims silence before and after a song. Everywhere also shortens pauses of 2 seconds or more."
+msgstr "Início e fim corta o silêncio antes e depois da música. Em toda a música também encurta pausas de 2 segundos ou mais."
+
+#: src/preferences/table.rs:224
+msgid "Turns down louder songs, as YouTube Music does. Use Even out loudness for changes within a song."
+msgstr "Reduz o volume das músicas mais altas, como no YouTube Music. Para variações na mesma faixa, use Nivelar intensidade sonora."
+
+#: src/preferences/table.rs:227
+msgid "Raises quiet parts and lowers loud ones. Strong reduces the music's dynamics more than Light."
+msgstr "Aumenta os trechos baixos e reduz os altos. A opção Forte reduz mais a dinâmica da música que a Leve."
+
+#: src/preferences/table.rs:237
+msgid "Plays both channels in each speaker or earbud, so you hear everything even with one earbud."
+msgstr "Toca os dois canais em cada alto-falante ou fone. Você ouve tudo mesmo com um fone só."
+
+#: src/preferences/table.rs:251
+msgid "High can sound better with similar data use. It tries Opus, then AAC. Standard uses AAC. Loaded songs keep their quality."
+msgstr "A qualidade Alta pode soar melhor com consumo parecido. Tenta Opus e depois AAC. Padrão usa AAC. Músicas já carregadas mantêm a qualidade."
+
+#: src/preferences/table.rs:335
+msgid "Sends the original title when available instead of the translation. May drop “(Lyrics)” from video titles."
+msgstr "Envia o título original em vez da tradução, quando disponível. Pode remover “(Lyrics)” dos títulos de vídeos."
+
+#: src/preferences/table.rs:376
+msgid "Discord gets the song title, artist, album and cover link. To check that the cover loaded, featherplay asks Discord's picture server for it without sending account details or a token."
+msgstr "O Discord recebe o título da música, o artista, o álbum e o link da capa. Para verificar se a capa carregou, o featherplay consulta o servidor de imagens do Discord sem enviar dados da conta ou token."
+
+#: src/preferences/table.rs:401
+msgid "Shows the current line on your profile. Try it here with Discord status off. Fast lines may be skipped."
+msgstr "Mostra o verso atual no perfil. Teste aqui com o status no Discord desativado. Versos rápidos podem ser pulados."
+
+#: src/preferences/table.rs:659
+msgid "Adds songs you play for more than a few seconds to your music account, as on the web and phone. This shapes Listen again and recommendations."
+msgstr "Como na web e no celular, o que você ouve por mais de alguns segundos entra no histórico da sua conta e influencia Ouvir de novo e as recomendações."
+
 #: src/preferences/table.rs:150
 msgid "Plays the song instead of its video when both are available."
 msgstr "Toca a música no lugar do vídeo quando as duas versões estão disponíveis."
@@ -7127,10 +7163,6 @@ msgstr "Pula essas músicas em playlists, álbuns e rádios. Você ainda pode se
 msgid "Their songs appear dimmed and are skipped. Block artists on their page or in a song's menu. Unblock them here."
 msgstr "As músicas ficam esmaecidas e são puladas. Bloqueie artistas na página deles ou no menu da música. Desbloqueie aqui."
 
-#: src/preferences/table.rs:173
-msgid "Start and end keeps pauses within a song. Everywhere shortens those lasting two seconds or more."
-msgstr "Início e fim mantém as pausas no meio da música. Em toda a música encurta as de dois segundos ou mais."
-
 #: src/preferences/table.rs:175
 msgid "Blends one song into the next, except on the same album. For manual changes, use Fade on skip."
 msgstr "Mistura o fim de uma música com o início da próxima, exceto no mesmo álbum. Para trocas manuais, use Fade ao pular."
@@ -7163,14 +7195,6 @@ msgstr "Uma duração maior começa a reduzir o volume mais cedo. O temporizador
 msgid "Start a room to invite friends or join theirs to hear the same song at the same time."
 msgstr "Crie uma sala para convidar amigos ou entre na deles para ouvir a mesma música ao mesmo tempo."
 
-#: src/preferences/table.rs:223
-msgid "Brings up quiet parts within a song and lowers loud ones. Try Light first. Strong reduces the difference further."
-msgstr "Aumenta os trechos baixos da música e reduz os altos. Experimente Leve primeiro. Forte reduz ainda mais a diferença."
-
-#: src/preferences/table.rs:233
-msgid "Plays both channels on each side so you hear every instrument even with one earbud."
-msgstr "Toca os dois canais de cada lado para você ouvir todos os instrumentos mesmo com um fone só."
-
 #: src/preferences/table.rs:241
 msgid "For speakers and TVs, turn on Find speakers on the network and open Play on."
 msgstr "Para alto-falantes e TVs, ative Encontrar alto-falantes na rede e abra Reproduzir em."
@@ -7178,10 +7202,6 @@ msgstr "Para alto-falantes e TVs, ative Encontrar alto-falantes na rede e abra R
 #: src/preferences/table.rs:244
 msgid "Switches to the system default. When off or if no output is available, playback pauses."
 msgstr "Muda para a saída padrão do sistema. Se estiver desativado ou não houver saída, a reprodução pausa."
-
-#: src/preferences/table.rs:247
-msgid "High tries Opus, then AAC, using about the same data as Standard (AAC). Loaded songs keep their quality."
-msgstr "Alta tenta Opus e depois AAC, usando quase os mesmos dados de Padrão (AAC). As músicas carregadas mantêm a qualidade."
 
 #: src/preferences/table.rs:249
 msgid "Scans for DLNA speakers and TVs only while Play on is open. Experimental."
@@ -7219,10 +7239,6 @@ msgstr "Envia a reprodução a cada serviço conectado e ativo após metade da m
 msgid "Includes podcasts and user uploads alongside songs and official music videos."
 msgstr "Inclui podcasts e envios de usuários junto com músicas e videoclipes oficiais."
 
-#: src/preferences/table.rs:330
-msgid "Sends the original title if available, otherwise the displayed one. May drop “(Lyrics)” from video titles."
-msgstr "Envia o título original quando disponível ou o exibido. Pode remover “(Lyrics)” dos títulos de vídeos."
-
 #: src/preferences/table.rs:333
 msgid "Uses the first video tag for the artist's name. Without a tag or with this off, uses the first listed artist."
 msgstr "Usa a primeira tag do vídeo para o nome do artista. Sem tag ou com a opção desativada, usa o primeiro artista da lista."
@@ -7246,10 +7262,6 @@ msgstr "Remove as reproduções locais. Os scrobbles enviados ficam. Para oculta
 #: src/preferences/table.rs:384
 msgid "The title opens the song, the artist opens their page, the cover opens the album."
 msgstr "O título abre a música, o artista abre sua página e a capa abre o álbum."
-
-#: src/preferences/table.rs:394
-msgid "Shows the current line on your profile. Fast lines may be skipped."
-msgstr "Mostra o verso atual no perfil. Versos rápidos podem ser pulados."
 
 #: src/preferences/table.rs:395
 msgid "With Discord status and Show lyrics on, Discord gets the current line and any text in your format. Lyrics can load in the background, even when the player is hidden."
@@ -7342,10 +7354,6 @@ msgstr "Apps neste PC e páginas em https://6klabs.com podem ler a música atual
 #: src/preferences/table.rs:633
 msgid "Disconnects apps using the old token. Copy the replacement into each tool you want to reconnect."
 msgstr "Desconecta os apps que usam o token antigo. Copie o novo token para cada ferramenta que quiser reconectar."
-
-#: src/preferences/table.rs:652
-msgid "Adds songs you play for more than a few seconds to your music account. Repeat plays shape recommendations."
-msgstr "Adiciona à sua conta as músicas tocadas por mais de alguns segundos. Repetições influenciam as recomendações."
 
 #: src/preferences/table.rs:667
 msgid "Asks GitHub daily and when songs keep failing. You can always use Check now."

@@ -4,6 +4,7 @@
 //! page back as it was. The ways from section to section are in `frame`, and
 //! need only `jump`.
 
+use std::collections::HashSet;
 use std::time::Duration;
 
 use featherplay_core::tr;
@@ -566,6 +567,7 @@ fn whole_group(f: &Form<'_>, group: &'static Group, rows: &[&'static Entry]) -> 
         })
         .w_full();
     let under = rows.iter().filter(|e| e.opens()).count();
+    let mut mentioned = HashSet::from_iter(waits);
     for (i, e) in rows.iter().enumerate() {
         if e.name == table::LICENCES {
             let list = about::licences(f).key(row_key(e.name)).radius(PANEL);
@@ -577,20 +579,16 @@ fn whole_group(f: &Form<'_>, group: &'static Group, rows: &[&'static Entry]) -> 
             });
             continue;
         }
-        // Siblings hanging from the same switch share the first link.
-        // The group heading can also carry it for the whole group.
         let hangs = i > 0 && e.hangs(group);
-        let shared = hangs && !rows[i - 1].free && rows[i - 1].under == e.under;
         let place = Place {
             line: i > 0,
             hangs,
-            told: waits.is_some() || shared,
             opens: e.opens().then(|| {
                 let above = rows[..i].iter().filter(|e| e.opens()).count();
                 (above, under)
             }),
         };
-        let one = setting(f, e, place, None);
+        let one = setting(f, e, place, None, &mut mentioned);
         if e.opens() {
             // They stay while the room for them goes.
             keys = keys.child(if e.folded(s) {
@@ -620,8 +618,6 @@ const LINE_TWO: [f32; 2] = [0.76, 0.92];
 struct Place {
     line: bool,
     hangs: bool,
-    /// The group heading or the preceding sibling says what it needs.
-    told: bool,
     /// Which one it is of the rows that open together, and how many they are.
     opens: Option<(usize, usize)>,
 }
@@ -644,7 +640,13 @@ impl Place {
 }
 
 /// One setting with what it needs, if that is off.
-fn setting(f: &Form<'_>, e: &'static Entry, place: Place, found: Option<&Found>) -> El {
+fn setting(
+    f: &Form<'_>,
+    e: &'static Entry,
+    place: Place,
+    found: Option<&Found>,
+    mentioned: &mut HashSet<&'static str>,
+) -> El {
     // A row that folds away stays as it was, and only the search says why.
     let leaves = found.is_none() && e.folded(f.s);
     let first = e.blocker(f.s).filter(|_| !leaves);
@@ -661,7 +663,9 @@ fn setting(f: &Form<'_>, e: &'static Entry, place: Place, found: Option<&Found>)
     let mut of = rows::row(&f, e);
     // Said under its name too, unless the row has more to say of it.
     of.text = of.text.or(bar);
-    setting_row(&f, e, of, place, first.filter(|_| !place.told), found)
+    // One link per prerequisite, even when search puts siblings out of order.
+    let link = first.filter(|name| mentioned.insert(*name));
+    setting_row(&f, e, of, place, link, found)
 }
 
 pub(super) fn needed(s: &State, first: &'static str) -> String {
@@ -734,7 +738,7 @@ fn setting_row(
         look.ink
     };
     let title = marked(&label, look, ink, mark, true);
-    let more = (f.needs.is_none() && !e.more.is_empty()).then(|| s.tr(e.more));
+    let more = (!e.more.is_empty()).then(|| s.tr(e.more));
     let explains = more.is_some();
     let told = more.is_some() && s.preferences.told.contains(e.name);
     let title = match found {
@@ -770,9 +774,7 @@ fn setting_row(
         .min_w(0.)
         .shrink()
         .child(title.key("pref-title"));
-    let detail = if let Some(first) = waits {
-        Some(row().w_full().child(needs(f, e.name, first)))
-    } else if !said.is_empty() && !(place.told && f.needs.is_some()) {
+    if !said.is_empty() {
         let line = marked(&said, look, look.ink2, mark, false).mt(2.);
         let line = if said.contains('%') {
             crate::ui::figures::in_line(line, &said)
@@ -786,12 +788,7 @@ fn setting_row(
         } else {
             line
         };
-        Some(said)
-    } else {
-        None
-    };
-    if let Some(detail) = detail {
-        words = words.child(detail.key("pref-said"));
+        words = words.child(said.key("pref-said"));
     }
     if let Some(more) = more {
         words = words.child(row().w_full().mt(2.).child(tells(f, e, &label, told)));
@@ -801,6 +798,9 @@ fn setting_row(
             .w_full()
             .children(more);
         words = words.child(crate::ui::motion::opens(more, told, f.still));
+    }
+    if let Some(first) = waits {
+        words = words.child(row().w_full().mt(2.).child(needs(f, e.name, first)));
     }
     // A question comes in where the setting's words were.
     if of.warns == Some(true) {
@@ -1147,12 +1147,13 @@ fn results(f: &Form<'_>, found: Vec<(&'static Section, Rows)>, needle: &Query) -
             tab: section.tab,
             needle,
         };
+        let mut mentioned = HashSet::new();
         let rows = entries.iter().enumerate().map(|(i, (e, _))| {
             let place = Place {
                 line: i > 0,
                 ..Place::default()
             };
-            setting(f, e, place, Some(&of))
+            setting(f, e, place, Some(&of), &mut mentioned)
         });
         let panel = panel(s).key(format!("preferences-found-{}", tab as usize));
         body = body.child(head);

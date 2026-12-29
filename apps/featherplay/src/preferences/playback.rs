@@ -257,7 +257,10 @@ pub(super) fn balance(f: &Form<'_>, e: &Entry) -> Row {
         .child(end(tr!("balance" => "L"), "Left"))
         .child(slider)
         .child(end(tr!("balance" => "R"), "Right"));
-    Row::new([line]).text(said).safe(key)
+    // The slider announces its own value. Keep the row's instructions
+    // visible and attached to the control as its description.
+    let value = parts::say(&said, Type::Time, f.look.ink2).a11y_hidden();
+    Row::new([col().items_center().child(line).child(value)]).safe(key)
 }
 
 const ARTIST: f32 = 44.;

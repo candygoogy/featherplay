@@ -147,7 +147,8 @@ pub(super) static SECTIONS: [Section; COUNT] = [
         groups: &[
             Group { name: /* tr */ "What plays", rows: &[
                 row("Prefer song versions")
-                    .text("Plays the song instead of its video when both are available."),
+                    .text("Plays the song instead of its video when both are available.")
+                    .words("skits dialogue diálogos esquetes"),
                 row("Autoplay similar songs when a list ends")
                     .more("With Repeat off, Autoplay finds songs like the last one. Turn Autoplay off to restart the list. Repeat the list loops your selection, even a radio or one song. Repeat this song loops the current song. Neither repeat mode adds music."),
                 row("SponsorBlock")
@@ -170,7 +171,8 @@ pub(super) static SECTIONS: [Section; COUNT] = [
             ], ..GROUP },
             Group { name: /* tr */ "Between songs", rows: &[
                 row("Skip silence")
-                    .text("Start and end keeps pauses within a song. Everywhere shortens those lasting two seconds or more."),
+                    .text("Start and end trims silence before and after a song. Everywhere also shortens pauses of 2 seconds or more.")
+                    .words("live recording gravação ao vivo"),
                 row("Crossfade")
                     .text("Blends one song into the next, except on the same album. For manual changes, use Fade on skip.")
                         .words("crossfade gapless transition"),
@@ -181,7 +183,8 @@ pub(super) static SECTIONS: [Section; COUNT] = [
             ], ..GROUP },
             Group { name: /* tr */ "Speed and volume", rows: &[
                 row("Playback speed")
-                    .text("Choose 1× for the recorded speed and to hide the speed indicator in the player bar."),
+                    .text("Choose 1× for the recorded speed and to hide the speed indicator in the player bar.")
+                    .words("normal speed velocidade normal"),
                 row("Pitch follows speed")
                     .text("Slower songs sound lower, faster songs higher. Podcasts keep their pitch."),
                 row("Volume step")
@@ -189,7 +192,8 @@ pub(super) static SECTIONS: [Section; COUNT] = [
             ], ..GROUP },
             Group { name: /* tr */ "At night", rows: &[
                 row("Sleep timer")
-                    .text("Adds a timer to More in the player bar. The music pauses when it ends."),
+                    .text("Adds a timer to More in the player bar. The music pauses when it ends.")
+                    .words("countdown contagem regressiva"),
                 row("Fade out")
                     .text("A longer fade lowers the volume earlier. The timer still decides when the music pauses.")
                         .words("sleep timer")
@@ -217,11 +221,11 @@ pub(super) static SECTIONS: [Section; COUNT] = [
         groups: &[
             Group { name: "Volume", rows: &[
                 row("Match song volumes")
-                    .text("Turns louder songs down to the same level, as YouTube Music's own player does.")
+                    .text("Turns down louder songs, as YouTube Music does. Use Even out loudness for changes within a song.")
                         .words("volume normalization normalisation loudness replaygain tracks"),
                 row("Even out loudness")
-                    .text("Brings up quiet parts within a song and lowers loud ones. Try Light first. Strong reduces the difference further.")
-                        .words("compressor dynamic range"),
+                    .text("Raises quiet parts and lowers loud ones. Strong reduces the music's dynamics more than Light.")
+                        .words("compressor dynamic range dynamics noisy dinâmica barulho"),
             ], ..GROUP },
             Group { name: "Equalizer", rows: &[
                 row("Equalizer")
@@ -230,8 +234,8 @@ pub(super) static SECTIONS: [Section; COUNT] = [
             ], note: /* tr */ "Boosts turn the overall level down a little, so nothing distorts.", ..GROUP },
             Group { name: /* tr */ "Left and right", rows: &[
                 row("Mono")
-                    .text("Plays both channels on each side so you hear every instrument even with one earbud.")
-                        .words("accessibility"),
+                    .text("Plays both channels in each speaker or earbud, so you hear everything even with one earbud.")
+                        .words("accessibility stereo estéreo"),
                 row("Balance")
                     .text("Press Home on the slider or drag it to Centre to hear both sides at full volume.")
                         .words("accessibility left right"),
@@ -244,10 +248,11 @@ pub(super) static SECTIONS: [Section; COUNT] = [
                     .text("Switches to the system default. When off or if no output is available, playback pauses.")
                         .words("unplug disconnect bluetooth headphones speakers default device pause"),
                 row("Streaming quality")
-                    .text("High tries Opus, then AAC, using about the same data as Standard (AAC). Loaded songs keep their quality."),
+                    .text("High can sound better with similar data use. It tries Opus, then AAC. Standard uses AAC. Loaded songs keep their quality.")
+                    .words("format formato"),
                 row("Find speakers on the network")
                     .text("Scans for DLNA speakers and TVs only while Play on is open. Experimental.")
-                        .words("dlna tv cast play on"),
+                        .words("dlna tv cast play on scanning procurando busca"),
                 row(AWAKE)
                     .text("The music comes from this PC. Sleep would stop it.")
                         .under("Find speakers on the network"),
@@ -327,19 +332,20 @@ pub(super) static SECTIONS: [Section; COUNT] = [
                     .text("Includes podcasts and user uploads alongside songs and official music videos.")
                         .under("Scrobble"),
                 row("Use alternative titles")
-                    .text("Sends the original title if available, otherwise the displayed one. May drop “(Lyrics)” from video titles.")
+                    .text("Sends the original title when available instead of the translation. May drop “(Lyrics)” from video titles.")
+                        .words("translated traduzido tradução")
                         .under("Scrobble"),
                 row("Use alternative artists")
                     .text("Uses the first video tag for the artist's name. Without a tag or with this off, uses the first listed artist.")
                         .under("Scrobble"),
             ], ..GROUP },
             Group { name: /* tr */ "Where to", rows: &[
-                row("Scrobble to Last.fm").words("last fm connect disconnect services"),
+                row("Scrobble to Last.fm").words("last fm connect disconnect services pause pausar"),
                 row("Last.fm API settings")
                     .text("featherplay's API account is in use. Saving your own key signs you out of Last.fm.")
                         .words("api key shared secret chave segredo compartilhado").within("Scrobble to Last.fm"),
                 row("Scrobble to ListenBrainz")
-                    .words("listenbrainz user token connect disconnect services"),
+                    .words("listenbrainz user token connect disconnect services pause pausar"),
             ], ..GROUP },
             Group { name: /* tr */ "Kept on this PC", rows: &[
                 row("Listening stats")
@@ -348,7 +354,7 @@ pub(super) static SECTIONS: [Section; COUNT] = [
                     .text("Your songs, artists and hours. Use Past listens to add earlier plays from ListenBrainz.")
                         .under("Listening stats"),
                 row("Past listens")
-                        .words("import listenbrainz bring in")
+                        .words("import listenbrainz bring in imported undo desfazer importadas importados")
                         .under("Listening stats"),
             ], ..GROUP },
             Group { name: "", apart: true, rows: &[
@@ -366,7 +372,8 @@ pub(super) static SECTIONS: [Section; COUNT] = [
         groups: &[
             Group { name: "", rows: &[
                 row("Discord status")
-                    .text("Friends see the song you're listening to."),
+                    .text("Friends see the song you're listening to.")
+                    .sent("Discord gets the song title, artist, album and cover link. To check that the cover loaded, featherplay asks Discord's picture server for it without sending account details or a token."),
                 row("Reconnect automatically")
                     .text("Tries again while music plays.")
                         .words("discord status")
@@ -391,7 +398,7 @@ pub(super) static SECTIONS: [Section; COUNT] = [
             ], ..GROUP },
             Group { name: /* tr */ "Synced lyrics", rows: &[
                 row("Live lyrics")
-                    .text("Shows the current line on your profile. Fast lines may be skipped.")
+                    .text("Shows the current line on your profile. Try it here with Discord status off. Fast lines may be skipped.")
                     .sent("With Discord status and Show lyrics on, Discord gets the current line and any text in your format. Lyrics can load in the background, even when the player is hidden.")
                     .words("discord status synced lines"),
                 row("Romanize lyrics")
@@ -649,7 +656,8 @@ pub(super) static SECTIONS: [Section; COUNT] = [
             ], ..GROUP },
             Group { name: "History", rows: &[
                 row("Add what I play to my history")
-                    .text("Adds songs you play for more than a few seconds to your music account. Repeat plays shape recommendations."),
+                    .text("Adds songs you play for more than a few seconds to your music account, as on the web and phone. This shapes Listen again and recommendations.")
+                    .words("listen again ouvir novamente ouvir de novo"),
             ], ..GROUP },
         ],
     },

@@ -220,12 +220,26 @@ fn a_setting_that_waits_for_another_one_says_so_and_leads_there() {
     let (_, language) = table::find("Translation language").unwrap();
     assert_eq!(language.blocker(&rt.state), Some("Show lyrics"));
 
-    // A row that cannot be used has just one route to its prerequisite.
-    // The link focuses the switch. It never gives consent on the way.
+    // Read what would be sent before deciding to enable the prerequisite.
     look_for(&mut rt, "romanize");
     let link = "pref-needs-Romanize";
-    assert!(rt.find("pref-more-Romanize").is_none());
+    let before = rt.state.settings.clone();
+    let (_, romanize) = table::find("Romanize").unwrap();
+    assert!(
+        rt.elements()
+            .iter()
+            .any(|el| el.text.as_deref() == Some(romanize.text))
+    );
+    let more = "pref-more-Romanize";
+    rt.update(|_, tx| tx.focus(more, true));
+    settle(&mut rt);
+    press(&mut rt, Key::Enter);
     let tree = rt.accessibility_tree();
+    assert!(tree.nodes.iter().any(|(_, n)| {
+        n.author_id() == Some(more)
+            && n.is_expanded() == Some(true)
+            && n.description() == Some(romanize.more)
+    }));
     let (_, node) = tree
         .nodes
         .iter()
@@ -235,7 +249,6 @@ fn a_setting_that_waits_for_another_one_says_so_and_leads_there() {
     rt.update(|_, tx| tx.focus(link, true));
     settle(&mut rt);
     assert_eq!(rt.presented_focus_key(), Some(link));
-    let before = rt.state.settings.clone();
     press(&mut rt, Key::Enter);
     assert_eq!(rt.presented_focus_key(), Some("pref-Show lyrics"));
     assert_eq!(rt.state.settings, before);
@@ -618,6 +631,7 @@ fn the_same_line_opens_each_long_explanation_by_keyboard_and_pointer() {
         seen.push(e.name);
     }
     for required in [
+        "Discord status",
         "Live lyrics",
         "Equalizer",
         "Look up synced lyrics on LRCLIB",
