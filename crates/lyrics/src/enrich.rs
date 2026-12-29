@@ -8,13 +8,13 @@
 //!   one entry per field, in order. Lines therefore never share a text and need no marker;
 //!   an answer with a different entry count is an error.
 //! - Romanization only comes from `translate_a/single` (`dt=rm`), which romanizes one text
-//!   as a whole and turns line breaks into spaces. Lines are sent joined by a mark (`LINE_MARK`)
-//!   and split back on it; if the piece count isn't the line count, the chunk is an error.
+//!   as a whole and turns line breaks into spaces. Each line in a batch has a matching
+//!   pair of numbered tags. Only uncertain rows are sent again in smaller batches.
 //!
 //! Repeated lines are sent once, and the lines go out in chunks of at most `MAX_TEXT`
 //! characters and `MAX_LINES` lines, one request after another.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::fmt;
 use std::ops::Range;
 use std::time::Duration;
@@ -38,12 +38,11 @@ const MAX_LINES: usize = 100;
 /// far above that and still small enough to hold in memory without a second thought.
 const MAX_RESPONSE: usize = 1024 * 1024;
 
-/// Romanization's line boundary: the pilcrow, a "paragraph" sign that lyrics don't use.
-/// Google keeps it as it is in the romanized text (checked on 2026-11-18 with Japanese,
-/// Korean, Russian, Chinese and Hindi lines), though it may eat the spaces around it.
-/// Lines that contain it aren't sent.
 const LINE_MARK: char = '¶';
-const LINE_JOIN: &str = "\n¶\n";
+/// Two tags of at most two digits (0 to 99) and a newline.
+const LINE_OVERHEAD: usize = 9;
+/// Total for one song lookup, including recovery requests.
+const MAX_ROMANIZATION_REQUESTS: usize = 8;
 
 /// One pass over a group of lines. An empty entry means the service returned no useful text
 /// for that line (including a translation identical to the original).
@@ -131,47 +130,18 @@ impl Client {
     /// it, when only some `lines` are asked for. The returned vector always has one entry per
     /// input line.
     pub async fn romanize(&self, lines: &[String], song: &[String]) -> Result<Batch, Error> {
-        let plan = Plan::new(lines, |text| {
-            has_non_latin(text)
-                && !text.contains(LINE_MARK)
-                && text.chars().count() + LINE_JOIN.chars().count() <= MAX_TEXT
-        });
         let source_lang = infer_script_language(song);
-        let mut answers = vec![None; plan.unique.len()];
-        let mut detected_language = None;
-        let costs = plan
-            .unique
-            .iter()
-            .map(|text| text.chars().count() + LINE_JOIN.chars().count());
-        for range in chunks(costs) {
-            let texts = &plan.unique[range.clone()];
-            let joined = texts.join(LINE_JOIN);
-            let params = [
-                ("client", "gtx"),
-                ("sl", source_lang),
-                ("tl", "en"),
-                ("dt", "rm"),
-                ("dj", "1"),
-            ];
-            let body = self
-                .post("single", &params, &[("q", joined.as_str())])
-                .await?;
-            let (romanized, language) = read_romanization(&body)?;
-            if detected_language.is_none() {
-                detected_language =
-                    language.or_else(|| (source_lang != "auto").then(|| source_lang.to_owned()));
-            }
-            // No romanization at all: Google has nothing to offer for these lines.
-            let Some(romanized) = romanized else { continue };
-            let pieces = split_lines(&romanized, texts.len())?;
-            for ((slot, text), piece) in answers[range].iter_mut().zip(texts).zip(pieces) {
-                *slot = useful(text, piece);
-            }
-        }
-        Ok(Batch {
-            lines: plan.spread(&answers),
-            detected_language,
+        let params = [
+            ("client", "gtx"),
+            ("sl", source_lang),
+            ("tl", "en"),
+            ("dt", "rm"),
+            ("dj", "1"),
+        ];
+        romanize_with(lines, source_lang, |joined| async move {
+            self.post("single", &params, &[("q", &joined)]).await
         })
+        .await
     }
 
     /// The body of a form POST to `{BASE}/{path}`, read up to [`MAX_RESPONSE`] bytes.
@@ -204,6 +174,78 @@ impl Client {
             })?;
         String::from_utf8(body).map_err(|_| Error::response("Google Translate's answer isn't text"))
     }
+}
+
+/// Keep a successful row even if a later request fails. An HTTP error (including
+/// a rate limit) stops this pass. Only an unaligned reply merits smaller batches.
+async fn romanize_with<F: Future<Output = Result<String, Error>>>(
+    lines: &[String],
+    source_lang: &str,
+    mut request: impl FnMut(String) -> F,
+) -> Result<Batch, Error> {
+    let plan = Plan::new(lines, |line| {
+        has_non_latin(line) && line.chars().count() <= MAX_TEXT
+    });
+    let mut answers = vec![None; plan.unique.len()];
+    let mut detected_language = None;
+    // A literal mark in a line is safe on its own, without any framing.
+    let costs = plan.unique.iter().map(|line| {
+        if line.contains(LINE_MARK) {
+            MAX_TEXT
+        } else {
+            line.chars().count() + LINE_OVERHEAD
+        }
+    });
+    let mut pending: VecDeque<Vec<usize>> = chunks(costs)
+        .into_iter()
+        .take(MAX_ROMANIZATION_REQUESTS)
+        .map(Iterator::collect)
+        .collect();
+    let original_chunks = pending.len();
+    for attempt in 0..MAX_ROMANIZATION_REQUESTS {
+        let Some(indices) = pending.pop_front() else {
+            break;
+        };
+        let texts: Vec<_> = indices.iter().map(|&i| plan.unique[i].as_str()).collect();
+        let joined = join_lines(&texts);
+        let body = match request(joined).await {
+            Ok(body) => body,
+            Err(error) if answers.iter().all(Option::is_none) => return Err(error),
+            Err(_) => break,
+        };
+        let (text, language) = read_romanization(&body).unwrap_or_default();
+        if detected_language.is_none() {
+            detected_language =
+                language.or_else(|| (source_lang != "auto").then(|| source_lang.to_owned()));
+        }
+        let count = indices.len();
+        let pieces = split_lines(text.as_deref().unwrap_or_default(), count);
+        let mut missing = Vec::new();
+        for (i, piece) in indices.into_iter().zip(pieces) {
+            // A stray number or punctuation left by damaged tags isn't a reading.
+            answers[i] = piece
+                .filter(|part| part.chars().any(|c| is_latin(c) && c.is_alphabetic()))
+                .and_then(|part| useful(&plan.unique[i], part));
+            if answers[i].is_none() {
+                missing.push(i);
+            }
+        }
+        if count > 1 {
+            // Queue behind untouched chunks. If even a smaller request loses
+            // every mark, use the remaining budget for unmarked single lines.
+            let unmarked = text.is_some_and(|s| !s.contains(LINE_MARK));
+            let size = if attempt >= original_chunks && unmarked {
+                1
+            } else {
+                count.div_ceil(2)
+            };
+            pending.extend(missing.chunks(size).map(<[usize]>::to_vec));
+        }
+    }
+    Ok(Batch {
+        lines: plan.spread(&answers),
+        detected_language,
+    })
 }
 
 /// The distinct lines to send, and which of them each input line is.
@@ -314,18 +356,40 @@ fn read_romanization(body: &str) -> Result<(Option<String>, Option<String>), Err
     ))
 }
 
-/// The romanized text cut back into `count` lines at [`LINE_MARK`], each trimmed. A piece
-/// count other than `count` is an error: the lines can't be lined up with certainty.
-fn split_lines(text: &str, count: usize) -> Result<Vec<&str>, Error> {
-    let pieces: Vec<&str> = text.split(LINE_MARK).map(str::trim).collect();
-    if pieces.len() == count {
-        Ok(pieces)
-    } else {
-        Err(Error::response(format!(
-            "Google Translate's romanization has {} of {count} lines",
-            pieces.len()
-        )))
+/// A number on both sides lets each line stand on its own, even if a
+/// neighbouring mark disappears or doubles. Google can change whitespace.
+fn join_lines(lines: &[&str]) -> String {
+    if let [only] = lines {
+        return (*only).to_owned();
     }
+    lines
+        .iter()
+        .enumerate()
+        .map(|(i, line)| format!("¶{i}¶{line}¶{i}¶"))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Accept only a complete pair of identical tags, exactly once. Never infer
+/// a position from the number of pieces or from the neighbouring answers.
+fn split_lines(text: &str, count: usize) -> Vec<Option<&str>> {
+    if count == 1 {
+        return vec![Some(text.trim())];
+    }
+    let mut pieces = vec![None; count];
+    let mut seen = vec![false; count];
+    let fields = text.split(LINE_MARK).map(str::trim).collect::<Vec<_>>();
+    // Both tags need their outer mark, hence a field on either side.
+    for window in fields.windows(5) {
+        if window[1] == window[3]
+            && let Ok(i) = window[1].parse::<usize>()
+            && i < count
+        {
+            pieces[i] = (!seen[i]).then_some(window[2]);
+            seen[i] = true;
+        }
+    }
+    pieces
 }
 
 /// The answer, unless it is empty or only repeats the source line. Google writes quotes as
@@ -498,20 +562,112 @@ mod tests {
 
     #[test]
     fn romanization_is_read_from_its_sentences_and_split_at_the_marks() {
-        // The shape of a 2026-11-18 answer for made-up lines; Google ate one space.
-        let body = r#"{"sentences":[{"src_translit":"Ima koko de utatte iru¶ nanairo ni kirameite\n¶\nashita e"}],"src":"ja"}"#;
+        let body = r#"{"sentences":[{"src_translit":"¶0¶ Kaban ¶0¶\n¶ 1 ¶"},{"src_translit":"Tsukue¶ 1 ¶"}],"src":"ja"}"#;
         let (text, language) = read_romanization(body).expect("the answer reads");
         assert_eq!(language.as_deref(), Some("ja"));
         let text = text.expect("romanized text");
-        assert_eq!(
-            split_lines(&text, 3).expect("three lines"),
-            ["Ima koko de utatte iru", "nanairo ni kirameite", "ashita e"]
-        );
-        assert!(split_lines(&text, 2).is_err());
+        assert_eq!(split_lines(&text, 2), [Some("Kaban"), Some("Tsukue")]);
+        assert_eq!(split_lines("one¶two¶three", 3), [None; 3]);
+        assert_eq!(split_lines("¶0¶one¶0¶ ¶0¶two¶0¶", 2), [None; 2]);
         assert_eq!(
             read_romanization(r#"{"sentences":[{"trans":"x"}],"src":"ja"}"#),
             Ok((None, Some("ja".to_owned())))
         );
+    }
+
+    #[tokio::test]
+    async fn only_damaged_readings_are_asked_again() {
+        let lines = owned(&[
+            "かばん",
+            "つくえ",
+            "さくら",
+            "ひかり",
+            " つくえ ",
+            "Desk",
+            "♪",
+        ]);
+        let mut calls = 0;
+        let result = romanize_with(&lines, "ja", |query| {
+            calls += 1;
+            let response = match calls {
+                1 => {
+                    assert_eq!(query, join_lines(&["かばん", "つくえ", "さくら", "ひかり"]));
+                    // Same total mark count. One lost at row 1 and one doubled at row 2.
+                    "¶0¶Kaban¶0¶ ¶1Tsukue¶1¶ ¶2¶¶Sakura¶2¶ ¶3¶Hikari¶3¶"
+                }
+                2 => {
+                    assert_eq!(query, join_lines(&["つくえ", "さくら"]));
+                    "¶0¶Tsukue¶0¶"
+                }
+                3 => {
+                    assert_eq!(query, "さくら");
+                    "Sakura"
+                }
+                _ => panic!("a successful line was asked again"),
+            };
+            std::future::ready(Ok(format!(
+                r#"{{"sentences":[{{"src_translit":"{response}"}}]}}"#
+            )))
+        })
+        .await
+        .unwrap();
+        assert_eq!(calls, 3);
+        assert_eq!(
+            result
+                .lines
+                .iter()
+                .map(Option::as_deref)
+                .collect::<Vec<_>>(),
+            [
+                Some("Kaban"),
+                Some("Tsukue"),
+                Some("Sakura"),
+                Some("Hikari"),
+                Some("Tsukue"),
+                None,
+                None
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_refusal_stops_requests_and_preserves_previous_readings() {
+        let lines = owned(&["かばん", "つくえ", "ひかり"]);
+        let mut calls = 0;
+        let result = romanize_with(&lines, "ja", |_| {
+            calls += 1;
+            std::future::ready(if calls == 1 {
+                Ok(r#"{"sentences":[{"src_translit":"¶1¶Tsukue¶1¶"}]}"#.into())
+            } else {
+                Err(Error::response("429"))
+            })
+        })
+        .await
+        .unwrap();
+        assert_eq!(calls, 2);
+        assert_eq!(result.lines, [None, Some("Tsukue".into()), None]);
+
+        let lines: Vec<_> = (0..100).map(|i| format!("つくえ {i}")).collect();
+        let mut count = 0;
+        let result = romanize_with(&lines, "ja", |query| {
+            count += 1;
+            let response = if query.contains(LINE_MARK) {
+                "no marks".to_owned()
+            } else {
+                query.replace("つくえ", "Tsukue")
+            };
+            std::future::ready(Ok(format!(
+                r#"{{"sentences":[{{"src_translit":"{response}"}}]}}"#
+            )))
+        })
+        .await
+        .unwrap();
+        assert_eq!(count, MAX_ROMANIZATION_REQUESTS);
+        // Full batch and both halves lost their tags. The remaining requests
+        // were singletons, so even this song gets some certain readings.
+        for (i, row) in result.lines.iter().enumerate() {
+            assert_eq!(row, &(i < count - 3).then(|| format!("Tsukue {i}")));
+        }
     }
 
     #[test]
@@ -619,10 +775,31 @@ mod tests {
             lines in prop::collection::vec("[^¶]{0,16}", 1..12),
             gap in prop::sample::select(vec!["\n¶\n", "¶ ", "¶", " ¶ ", "\n\n¶\n\n"]),
         ) {
-            let joined = lines.join(gap);
-            let split = split_lines(&joined, lines.len()).expect("as many pieces as lines");
-            let trimmed: Vec<&str> = lines.iter().map(|line| line.trim()).collect();
+            let refs: Vec<_> = lines.iter().map(String::as_str).collect();
+            let joined = join_lines(&refs).replace(LINE_MARK, gap);
+            let split = split_lines(&joined, lines.len());
+            let trimmed: Vec<_> = lines.iter().map(|line| Some(line.trim())).collect();
             prop_assert_eq!(split, trimmed);
+        }
+
+        /// Removing and duplicating marks can leave holes but never shift a reading.
+        #[test]
+        fn damaged_marks_never_move_an_answer(
+            damage in prop::collection::vec(0..=2usize, 8..=4 * MAX_LINES),
+        ) {
+            let count = damage.len() / 4;
+            let rows: Vec<_> = (0..count).map(|i| format!("row{i}")).collect();
+            let refs: Vec<_> = rows.iter().map(String::as_str).collect();
+            let mut edits = damage.into_iter();
+            let damaged: String = join_lines(&refs).chars().flat_map(|c| {
+                let copies = if c == LINE_MARK { edits.next().unwrap() } else { 1 };
+                std::iter::repeat_n(c, copies)
+            }).collect();
+            for (i, answer) in split_lines(&damaged, count).into_iter().enumerate() {
+                if let Some(text) = answer {
+                    prop_assert_eq!(text, rows[i].as_str());
+                }
+            }
         }
 
         /// Whatever the repeats and blanks, every line gets the answer of its own trimmed
