@@ -342,12 +342,48 @@ async fn best<R: Future<Output = Sheet>>(
 }
 
 /// Keep the original script even when a pronunciation has matching starts.
-/// Compare native letter counts, not line counts, so wrapped lines still match
-/// while a partly romanized sheet cannot win.
-fn loses_script<'a>(reference: impl Iterator<Item = &'a str>, candidate: &[Line]) -> bool {
-    let reference = enrich::Script::of(reference);
-    let candidate = enrich::Script::of(candidate.iter().map(|l| l.text.as_str()));
-    reference.native_lines * 2 > reference.sung_lines && reference.more_native_than(candidate)
+/// Compare native letter counts first so a different line wrap still matches.
+fn loses_script<'a>(reference: impl Iterator<Item = &'a str> + Clone, candidate: &[Line]) -> bool {
+    let original = enrich::Script::of(reference.clone());
+    let lines = candidate.iter().map(|l| l.text.as_str());
+    let offered = enrich::Script::of(lines.clone());
+    if !original.more_native_than(offered) {
+        return false;
+    }
+    if original.native_lines * 2 > original.sung_lines {
+        return true;
+    }
+
+    // A mostly Latin song can have extra translations. Dropping them adds
+    // no Latin words. A reading adds at least one per missing original line.
+    // Count repeats, ignoring line breaks, punctuation and case.
+    fn latin_words(line: &str) -> impl Iterator<Item = String> + '_ {
+        line.split(|c: char| !c.is_alphabetic())
+            .filter(|word| !word.is_empty() && !enrich::has_non_latin(word))
+            .map(str::to_lowercase)
+    }
+    let mut known = HashMap::<_, usize>::new();
+    for word in reference.flat_map(latin_words) {
+        *known.entry(word).or_default() += 1;
+    }
+    let missing = original
+        .native_lines
+        .saturating_sub(offered.native_lines)
+        .max(1);
+    let mut added = 0;
+    for word in lines.flat_map(latin_words) {
+        if let Some(count) = known.get_mut(&word)
+            && *count > 0
+        {
+            *count -= 1;
+        } else {
+            added += 1;
+            if added >= missing {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 /// A slowed or sped-up version with copied times stands alone. A timing
@@ -2283,7 +2319,7 @@ lines:
             }
         }
         assert!(!matches_reference(&early, &song(4_000, 6, 8), false));
-        assert!(matches_reference(&early, &song(4_000, 4, 8), false));
+        assert!(!matches_reference(&early, &song(4_000, 4, 8), false));
         // The same words on more lines are still the original.
         let mut wrapped = song(4_000, 5, 8);
         wrapped.lines.extend(song(40_000, 0, 3).lines);
@@ -2304,13 +2340,13 @@ lines:
 
     #[test]
     fn a_partly_romanized_sheet_cannot_beat_native_lyrics() {
-        let make = |native_kept: usize| {
-            let lines: Vec<Line> = (0..20)
+        let song = |native_kept: usize, native: usize, count: usize| {
+            let lines: Vec<Line> = (0..count)
                 .map(|i| Line {
                     start: Duration::from_secs(6 + 4 * i as u64),
                     text: if i < native_kept {
                         format!("달빛 우편함 파란 소포 {i}")
-                    } else if i < 12 {
+                    } else if i < native {
                         format!("dalbit upyeonham paran sopo {i}")
                     } else {
                         format!("Sung line number {i}")
@@ -2322,6 +2358,31 @@ lines:
                 ..Sheet::default()
             }
         };
+        // Even a minority of original lines can be replaced at the same starts.
+        let mixed = song(4, 4, 10);
+        let accepted = [2, 0].map(|kept| matches_reference(&song(kept, 4, 10), &mixed, false));
+        assert_eq!(accepted, [false; 2]);
+
+        // Removing extra translations leaves the same sung words.
+        let english = song(0, 0, 10);
+        let mut translated = english.clone();
+        translated.lines.extend_from_slice(&mixed.lines[..4]);
+        translated.lines.sort_by_key(|l| l.start);
+        assert!(matches_reference(&english, &translated, false));
+
+        // A line break in the middle of those words is harmless too.
+        let mut rewrapped = english.clone();
+        rewrapped.lines[0].text = "Sung line".into();
+        rewrapped.lines.insert(
+            1,
+            Line {
+                start: Duration::from_secs(8),
+                text: "number 0".into(),
+            },
+        );
+        assert!(matches_reference(&rewrapped, &translated, false));
+
+        let make = |kept| song(kept, 12, 20);
         let reference = make(12);
         assert!(!matches_reference(&make(6), &reference, false));
         assert!(!matches_reference(&make(9), &reference, false));
