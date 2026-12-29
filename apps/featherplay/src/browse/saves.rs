@@ -472,7 +472,7 @@ impl Saves {
 /// The account has done this. Every list here has it from now on.
 pub(crate) fn changed(s: &mut State, item: &HomeItem, channel: Option<String>, on: bool) {
     all_changed(s, vec![(item.clone(), channel)], on);
-    if matches!(item, HomeItem::Playlist(p) if !p.owned && !podcast_playlist(&p.id.0)) {
+    if matches!(item, HomeItem::Playlist(p) if !p.owned) {
         cache::amend(s, &s.source(), std::iter::once(item));
     }
 }

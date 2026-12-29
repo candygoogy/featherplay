@@ -95,6 +95,19 @@ impl Cache {
     }
 
     fn lay<T: Listed + DeserializeOwned + Serialize>(&self, name: LibraryList, done: &[Save]) {
+        // A show can be saved before the first visit to Podcasts. Unlike
+        // ordinary playlists it has no separate confirmation file.
+        if name == LibraryList::Podcasts {
+            let change = |rows: &mut Vec<T>| {
+                let before = rows.len();
+                lay(done, rows);
+                before != 0 || !rows.is_empty()
+            };
+            if let Err(e) = self.permit.update(&self.key, name, change) {
+                log::warn!("saving Library {name:?}: {}", e.kind());
+            }
+            return;
+        }
         let Some(mut rows) = self.permit.load::<Vec<T>>(&self.key, name) else {
             return;
         };
@@ -488,6 +501,38 @@ mod tests {
     use featherplay_core::model::ArtistId;
     use featherplay_ytm::ArtistSummary;
     use proptest::{prop_assert, prop_assert_eq};
+
+    #[cfg(feature = "probe")]
+    #[test]
+    fn a_show_saved_before_visiting_podcasts_is_available_offline() {
+        use super::super::{Saves, podcasts::Shows, tests::saved_card};
+        use featherplay_ytm::PlaylistSummary;
+
+        let dir = tempfile::TempDir::new_in(std::env::var_os("FEATHERPLAY_HOME").unwrap()).unwrap();
+        let paths = featherplay_store::Paths::from_home(dir.path());
+        let permit = LibraryCache::new(&paths);
+        let name = LibraryList::Podcasts;
+        let show = saved_card("MPSPPLSoundings123");
+        let item = HomeItem::Playlist(show.clone());
+        let mut saves = Saves::default();
+        saves.note(&item, None, true, std::time::Instant::now());
+        let done = saves.of([&item].into_iter());
+        permit
+            .save("0/123", name, &Vec::<PlaylistSummary>::new())
+            .unwrap();
+        for key in ["0/123", "0/456"] {
+            let cache = Cache {
+                permit: permit.clone(),
+                key: key.into(),
+                tab: Tab::Podcasts,
+                read: false,
+            };
+            cache.lay::<PlaylistSummary>(name, &done);
+            let reopened = LibraryCache::new(&paths);
+            let shows = Shows::from_disk(&reopened, key);
+            assert_eq!(shows.card(&show.id.0).map(Arc::as_ref), Some(&show));
+        }
+    }
 
     #[cfg(feature = "probe")]
     #[test]
