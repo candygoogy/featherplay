@@ -13,7 +13,7 @@ test("the release links work while the phone script is missing and a retry opens
   const files = page.locator("#download [data-detail=files]");
   await Promise.all([failed(), files.click()]);
   const links = page.locator("#download [data-release-link]:visible");
-  await expect(links).toHaveCount(5);
+  await expect(links).toHaveCount(6);
   const urls = await links.evaluateAll((list) => list.map((a) => (a as HTMLAnchorElement).href));
   offline = false;
   await files.click();
@@ -41,7 +41,7 @@ test("a phone's downloads are a list where the page's own scripts never come", a
   await page.setViewportSize(phone);
   await page.route(/\/_astro\/(?!boot\.).+\.js$/, (route) => route.abort());
   await page.goto("/#download");
-  await expect(page.locator("#download [data-release-link]:visible")).toHaveCount(5);
+  await expect(page.locator("#download [data-release-link]:visible")).toHaveCount(6);
 });
 
 test("a cleared queue stays cleared on the phone and after a paused skip", async ({ page }) => {
@@ -157,7 +157,7 @@ test("without the script that readies the page nothing plays, for want of a way 
   await cover.click({ force: true });
   await page.waitForTimeout(300);
   expect(await page.evaluate(() => document.documentElement.dataset.playing)).toBeUndefined();
-  await expect(page.locator("#download [data-release-link]:visible")).toHaveCount(5);
+  await expect(page.locator("#download [data-release-link]:visible")).toHaveCount(6);
 });
 
 for (const [name, at, opener] of [["the player", "/", ".dock [data-player]"], ["the files", "/#download", "#download [data-detail=files]"]] as const)
