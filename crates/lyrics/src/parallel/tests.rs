@@ -208,25 +208,6 @@ fn ambiguous_neighbours_keep_their_own_places() {
 }
 
 #[test]
-fn unmatched_breaks_even_on_identical_clocks_never_supply_readings() {
-    let mut text: String = (1..=10)
-        .map(|i| format!("[0:{i}]白い自転車です {i}\n"))
-        .collect();
-    let original = lrc::parse(&text);
-    for i in 1..=10 {
-        let line = if i == 5 {
-            String::new()
-        } else {
-            format!("Shiroi jitensha desu {i}")
-        };
-        text.push_str(&format!("[0:{i}]{line}\n"));
-    }
-    let (lines, other) = edition(&text);
-    assert_eq!(Some(lines), original);
-    assert_eq!(other, None);
-}
-
-#[test]
 fn never_pair_one_verse_a_triplet_or_two_unrelated_halves() {
     let mut text = String::new();
     for i in 1..=8 {

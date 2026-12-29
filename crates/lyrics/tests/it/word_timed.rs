@@ -1,7 +1,5 @@
 //! Unison against a local stand-in with invented lyrics.
 
-use std::io::{BufRead, BufReader, Write};
-use std::net::TcpListener;
 use std::sync::mpsc;
 use std::time::Duration;
 
@@ -10,30 +8,13 @@ use featherplay_lyrics::unison::{Lookup, SongQuery, Unison};
 /// A server at the returned base that answers each request with `answer(request line)` (a
 /// status and a body) and sends each request line down the channel.
 fn stand_in(answer: fn(&str) -> (u16, String)) -> (String, mpsc::Receiver<String>) {
-    let listener = TcpListener::bind("127.0.0.1:0").expect("a local port");
-    let base = format!("http://{}/", listener.local_addr().expect("address"));
     let (tx, rx) = mpsc::channel();
-    std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            let Ok(mut stream) = stream else { continue };
-            let mut line = String::new();
-            let mut reader = BufReader::new(stream.try_clone().expect("clone"));
-            reader.read_line(&mut line).expect("request line");
-            let mut header = String::new();
-            while reader.read_line(&mut header).is_ok_and(|n| n > 2) {
-                header.clear();
-            }
-            let (status, body) = answer(&line);
-            // Told before the answer goes, so a lookup that has its answers was seen asking.
-            if tx.send(line.trim().to_string()).is_err() {
-                break;
-            }
-            let reply = format!(
-                "HTTP/1.1 {status} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
-                body.len()
-            );
-            let _ = stream.write_all(reply.as_bytes());
-        }
+    let base = crate::serve(usize::MAX, move |line| {
+        let (status, body) = answer(line);
+        // Told before the answer goes, so a lookup that has its answers was seen asking.
+        tx.send(line.trim().to_string())
+            .ok()
+            .map(|()| crate::json_reply(status, &body))
     });
     (base, rx)
 }

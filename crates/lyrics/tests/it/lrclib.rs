@@ -258,34 +258,18 @@ fn counting_stand_in(get: (u16, String), search: (u16, String)) -> (String, Arc<
 
 /// Reply to each local get or search with the given status and body.
 fn serve(get: (u16, String), search: (u16, String), requests: usize) -> (String, Arc<AtomicUsize>) {
-    let listener = TcpListener::bind("127.0.0.1:0").expect("a local port");
-    let base = format!("http://{}/api/", listener.local_addr().expect("address"));
     let count = Arc::new(AtomicUsize::new(0));
     let served = count.clone();
-    std::thread::spawn(move || {
-        for stream in listener.incoming().take(requests) {
-            let Ok(mut stream) = stream else { continue };
-            let mut line = String::new();
-            let mut reader = BufReader::new(stream.try_clone().expect("clone"));
-            reader.read_line(&mut line).expect("request line");
-            let mut header = String::new();
-            while reader.read_line(&mut header).is_ok_and(|n| n > 2) {
-                header.clear();
-            }
-            served.fetch_add(1, Ordering::SeqCst);
-            let (status, body) = if line.starts_with("GET /api/get") {
-                &get
-            } else {
-                &search
-            };
-            let reply = format!(
-                "HTTP/1.1 {status} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
-                body.len()
-            );
-            let _ = stream.write_all(reply.as_bytes());
-        }
+    let base = crate::serve(requests, move |line| {
+        served.fetch_add(1, Ordering::SeqCst);
+        let (status, body) = if line.starts_with("GET /api/get") {
+            &get
+        } else {
+            &search
+        };
+        Some(crate::json_reply(*status, body))
     });
-    (base, count)
+    (format!("{base}api/"), count)
 }
 
 /// An exact record can have the right length but unusable stamps. Search

@@ -2,38 +2,16 @@
 //! unit tests: empty bodies, cut-off transfers, 429/500, oversized Unison bodies, cut-off
 //! TTML, and an oversized LRCLIB `lyricsfile` alongside valid synced LRC.
 
-use std::io::{BufRead, BufReader, Write};
-use std::net::TcpListener;
 use std::time::Duration;
 
 use featherplay_lyrics::Lyrics;
 use featherplay_lyrics::lrclib::{Lookup as LrcLookup, LrcLib, Query};
 use featherplay_lyrics::unison::{Lookup as UnisonLookup, Unison};
 
-fn reply(status: u16, body: &str) -> Vec<u8> {
-    let n = body.len();
-    format!(
-        "HTTP/1.1 {status} X\r\ncontent-type: application/json\r\n\
-         content-length: {n}\r\nconnection: close\r\n\r\n{body}"
-    )
-    .into_bytes()
-}
+use crate::json_reply as reply;
 
 fn serve(requests: usize, bytes: Vec<u8>) -> String {
-    let listener = TcpListener::bind("127.0.0.1:0").expect("bind local port");
-    let addr = listener.local_addr().expect("local addr");
-    std::thread::spawn(move || {
-        for stream in listener.incoming().take(requests) {
-            let Ok(mut stream) = stream else { continue };
-            let mut reader = BufReader::new(stream.try_clone().expect("clone"));
-            let mut line = String::new();
-            while reader.read_line(&mut line).is_ok_and(|n| n > 2) {
-                line.clear();
-            }
-            let _ = stream.write_all(&bytes);
-        }
-    });
-    format!("http://{addr}/")
+    crate::serve(requests, move |_| Some(bytes.clone()))
 }
 
 #[tokio::test]

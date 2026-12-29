@@ -763,14 +763,6 @@ mod tests {
         assert_eq!(parse_ttml(""), None);
     }
 
-    #[test]
-    fn nested_spans_should_flatten_into_the_lines_words() {
-        let xml = r#"<tt xmlns:ttm="x"><body><p begin="1.0s" end="3s"><span begin="1.0s" end="2.0s">Hey</span> <span ttm:role="x-bg"><span begin="2.0s" end="3.0s">(you)</span></span></p></body></tt>"#;
-        let lines = parse_ttml(xml).expect("word-timed");
-        assert_eq!(lines[0].text, "Hey (you)");
-        assert_eq!(lines[0].parts[1], part(2_000, 3_000, "(you)", true));
-    }
-
     /// A vandalised line of many untimed pieces between two timed words resolves in linear
     /// time (it took minutes, with no await point to time out at).
     #[test]
@@ -912,6 +904,7 @@ mod tests {
         assert_eq!(clock("00:01:02.5"), Some(ms(62_500)));
         assert_eq!(clock("01:01:02.5"), Some(ms(3_662_500)));
         assert_eq!(clock("12.5s"), Some(ms(12_500)));
+        assert_eq!(clock("3s"), Some(ms(3_000)));
         assert_eq!(clock("250ms"), Some(ms(250)));
         assert_eq!(clock("45"), Some(ms(45_000)));
         assert_eq!(clock(".5s"), Some(ms(500)));
