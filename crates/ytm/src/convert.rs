@@ -211,6 +211,18 @@ pub fn saved_playlist_id(id: &str) -> &str {
     show.unwrap_or(id)
 }
 
+/// A bare user playlist, album list, mix, upload list or favourites list.
+/// Short account-specific ids are checked separately by each caller.
+pub fn shaped_playlist(id: &str) -> bool {
+    (13..=64).contains(&id.len())
+        && ["PL", "OLAK5uy_", "RD", "UU", "FL"]
+            .iter()
+            .any(|p| id.starts_with(p))
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+}
+
 /// These automatic lists belong to the current identity, even when opened by a link.
 pub fn account_playlist(id: &str) -> bool {
     matches!(bare_playlist_id(id), "LM" | "RDPN" | "SE" | LIKED_VIDEOS)

@@ -1582,6 +1582,37 @@ fn library_page(items: Vec<Value>) -> String {
     .to_string()
 }
 
+/// Feed recorded Music cards to the two library readers. The signed web
+/// grid need not invent a second playlist for either kind.
+#[test]
+fn music_library_recognises_curated_playlists_and_album_save_targets() {
+    let source = fixture_json("artist");
+    let shelves = source
+        .pointer("/contents/singleColumnBrowseResultsRenderer/tabs/0/tabRenderer/content/sectionListRenderer/contents")
+        .unwrap().as_array().unwrap();
+    let cards = shelves
+        .iter()
+        .filter_map(|s| {
+            s.pointer("/musicCarouselShelfRenderer/contents")?
+                .as_array()
+        })
+        .flatten()
+        .cloned()
+        .collect();
+    let page = [library_page(cards)];
+    assert!(
+        convert::library_playlists(&page)
+            .unwrap()
+            .iter()
+            .any(|p| p.id.0.starts_with("RDCLAK5uy_"))
+    );
+    assert!(convert::library_albums(&page).unwrap().iter().any(|a| {
+        a.list
+            .as_ref()
+            .is_some_and(|id| id.0.starts_with("OLAK5uy_"))
+    }));
+}
+
 #[test]
 fn podcast_library_follows_grid_pages_and_identifies_feeds_by_id() {
     let first = library_page(vec![json!({"musicTwoRowItemRenderer": {}})]);

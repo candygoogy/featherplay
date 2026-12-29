@@ -397,12 +397,8 @@ fn episode_result(row: &Value) -> Option<Track> {
 }
 
 pub(super) fn public_show(id: &str) -> bool {
-    id.strip_prefix("MPSPPL").is_some_and(|tail| {
-        (11..=62).contains(&tail.len())
-            && tail
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
-    })
+    id.strip_prefix("MPSP")
+        .is_some_and(|bare| bare.starts_with("PL") && super::shaped_playlist(bare))
 }
 
 fn browse_result(

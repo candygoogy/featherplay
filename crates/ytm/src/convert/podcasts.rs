@@ -68,7 +68,13 @@ pub(crate) fn web_lists(raw: &str) -> Result<WebPage, ApiError> {
         let row = &content["lockupViewModel"];
         match row["contentType"].as_str() {
             Some(kind @ ("LOCKUP_CONTENT_TYPE_PODCAST" | "LOCKUP_CONTENT_TYPE_PLAYLIST")) => {
-                if matches!(row["contentId"].as_str(), Some("WL" | "LL" | "LM")) {
+                // Music supplies its own lists and albums. Their presence
+                // says nothing about the completeness of the web grid.
+                if row["contentId"].as_str().is_some_and(|id| {
+                    id == "WL"
+                        || !id.starts_with("VL") && super::account_playlist(id)
+                        || !id.starts_with("PL") && super::shaped_playlist(id)
+                }) {
                     continue;
                 }
                 match list(row, kind == "LOCKUP_CONTENT_TYPE_PODCAST") {
@@ -168,6 +174,44 @@ mod tests {
         assert_eq!(one.author.as_deref(), Some("Harbour Radio"));
         assert_eq!(one.thumbnail.as_deref(), Some("large"));
         assert!(!one.owned);
+    }
+
+    #[test]
+    fn music_lists_and_automatic_feeds_do_not_make_the_web_grid_partial() {
+        let item = |id: &str| {
+            json!({"lockupViewModel":{
+                "contentId":id, "contentType":"LOCKUP_CONTENT_TYPE_PLAYLIST",
+                "metadata":{"lockupMetadataViewModel":{"title":{"content":"Local test"}}}
+            }})
+        };
+        let grid = |ids: &[&str]| {
+            let cards = ids.iter().copied().map(item).collect::<Vec<_>>();
+            web_lists(&json!({"contents":{"gridRenderer":{"items":cards}}}).to_string())
+        };
+        let other = [
+            "RDCLAK5uy_music",
+            "OLAK5uy_album",
+            "RDmix01234567",
+            "SE",
+            "RDPN",
+            "UUchannel1234",
+            "FLchannel1234",
+            "LM",
+            "LL",
+            "WL",
+        ];
+        for id in other {
+            let mixed = grid(&["PLAfternoon123", id]).unwrap();
+            assert!(mixed.complete, "{id}");
+            assert_eq!(mixed.rows.len(), 1);
+            assert_eq!(mixed.rows[0].id.0, "PLAfternoon123");
+        }
+        let empty = grid(&other).unwrap();
+        assert!(empty.complete && empty.rows.is_empty());
+        for malformed in ["", "PL", "RDmix/1234567", "VLSE", "ZZunknown1234"] {
+            assert!(!grid(&["PLAfternoon123", malformed]).unwrap().complete);
+            assert!(grid(&[malformed]).is_err());
+        }
     }
 
     #[test]

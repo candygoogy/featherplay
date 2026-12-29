@@ -6,6 +6,7 @@
 //! searched as typed.
 
 use featherplay_core::model::{AlbumId, ArtistId, PlaylistId, TrackId};
+use featherplay_ytm::convert::shaped_playlist;
 
 pub mod elsewhere;
 
@@ -101,11 +102,6 @@ fn video(id: &str) -> Option<Link> {
 fn playlist(id: &str) -> Option<Link> {
     (matches!(id, "LM" | "RDPN" | "SE") || shaped_playlist(id))
         .then(|| Link::Playlist(PlaylistId(id.into())))
-}
-
-fn shaped_playlist(id: &str) -> bool {
-    const PREFIXES: [&str; 5] = ["PL", "OLAK5uy_", "RD", "UU", "FL"];
-    (13..=64).contains(&id.len()) && id_chars(id) && PREFIXES.iter().any(|p| id.starts_with(p))
 }
 
 /// An artist's channel id: `UC` and 22 characters.
