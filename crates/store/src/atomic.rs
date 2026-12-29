@@ -318,6 +318,11 @@ fn stage(
             Err(e) => return Err(e),
         }
     };
+    // A file that others may not read stays closed to them, before anything is in it.
+    #[cfg(unix)]
+    if let Ok(old) = fs::metadata(path) {
+        let _ = file.set_permissions(old.permissions());
+    }
     write(&mut file)?;
     if sync {
         file.sync_all()?;

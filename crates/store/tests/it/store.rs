@@ -1985,6 +1985,21 @@ fn writes_of_one_file_at_once_all_succeed() {
     assert_eq!(config_names(&p), ["lyrics.json"]);
 }
 
+#[cfg(unix)]
+#[test]
+fn a_file_only_its_owner_may_read_stays_that_way_when_it_is_replaced() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let home = TestHome::new("atomic-mode");
+    let file = home.0.join("settings.json");
+    write_atomic(&file, b"first").unwrap();
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o600)).unwrap();
+    write_atomic(&file, b"second").unwrap();
+    assert_eq!(fs::read(&file).unwrap(), b"second");
+    let mode = fs::metadata(&file).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o600);
+}
+
 #[test]
 fn cache_reads_stop_at_the_limit_without_accepting_a_truncated_prefix() {
     let home = TestHome::new("cache-bound");
