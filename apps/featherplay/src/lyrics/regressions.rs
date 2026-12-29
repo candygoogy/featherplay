@@ -731,6 +731,16 @@ fn a_retry_during_a_pause_explains_the_wait_and_can_turn_romanize_off() {
     settle(&mut rt);
     assert!(rt.state.said().unwrap().contains("limiting requests"));
     assert_eq!(lookup::progress(&rt.state, None), first);
+    // Pressed in More, whose panel would cover the message.
+    rt.update(|s, _| {
+        let Progress::Retry(id) = first else {
+            unreachable!()
+        };
+        s.lyrics.menu = true;
+        lookup::retry_translation(s, None, id);
+        assert!(!s.lyrics.menu);
+    });
+    settle(&mut rt);
     assert!(rt.presented("notice-act").is_some());
     rt.click("notice-act");
     settle(&mut rt);

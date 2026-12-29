@@ -138,6 +138,9 @@ fn language_control(s: &State, translation: bool, inks: Option<Inks>) -> El {
     let why = s.tr(match (progress, translation) {
         (Progress::Waiting, true) => "Translating…",
         (Progress::Waiting, false) => "Getting pronunciation…",
+        (Progress::Retry(_), _) if lookup::paused(s) => {
+            "Google Translate is limiting requests. Try again later."
+        }
         (Progress::Retry(_), true) => "Couldn't translate the lyrics.",
         (Progress::Retry(_), false) => "Couldn't get the pronunciation.",
         (Progress::Unavailable, true) => "Translation unavailable. Press to turn off Translate.",
@@ -225,7 +228,7 @@ fn language(s: &State) -> &'static str {
         .map_or("English", |l| l.name)
 }
 
-fn close(s: &mut State) {
+pub(super) fn close(s: &mut State) {
     s.lyrics.menu = false;
     s.lyrics.asked = None;
 }

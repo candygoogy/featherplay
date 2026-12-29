@@ -1104,7 +1104,7 @@ fn explain_failure(s: &mut State, kind: Language, id: u64) {
     );
 }
 
-fn paused(_s: &State) -> bool {
+pub(super) fn paused(_s: &State) -> bool {
     #[cfg(feature = "probe")]
     if _s.lyrics.extra.preview_pause {
         return true;
@@ -1139,6 +1139,8 @@ fn explain_pause(s: &mut State, kind: Language, id: u64) {
 pub(super) fn retry_translation(s: &mut State, kind: Language, id: u64) {
     if progress(s, kind) == Progress::Retry(id) {
         if paused(s) {
+            // Its message comes under an open More.
+            super::menu::close(s);
             explain_pause(s, kind, id);
             return;
         }
