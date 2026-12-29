@@ -46,6 +46,10 @@ pub(super) enum Read {
 const MAX_PAGES: u8 = 5;
 
 pub(super) fn read(s: &mut State, request: Read) {
+    read_page(s, request, false);
+}
+
+fn read_page(s: &mut State, request: Read, automatic: bool) {
     let b = &s.browse;
     let Some(source) = b.writes(&s.transport.catalog) else {
         return;
@@ -109,7 +113,7 @@ pub(super) fn read(s: &mut State, request: Read) {
     };
     let post = s.post();
     if join.is_some() {
-        begin(s);
+        begin(s, automatic);
     }
     let b = &mut s.browse;
     b.finish_request();
@@ -242,14 +246,18 @@ struct PageWait {
     actions: tokio::sync::mpsc::UnboundedSender<ControllerAction>,
 }
 
-fn begin(s: &mut State) {
+fn begin(s: &mut State, wait: bool) {
     let q = s.browse.show_queue.as_mut().unwrap();
-    let queue = &s.player.as_ref().unwrap().queue;
+    let p = s.player.as_ref().unwrap();
+    let queue = &p.queue;
     if q.requested != queue.current {
         q.requested = queue.current;
         q.pages = 0;
     }
     q.pages = q.pages.saturating_add(1);
+    if !(wait || p.playing || p.loading || queue.show_need == ShowNeed::Continue) {
+        return;
+    }
     let until = Instant::now() + Duration::from_secs(60);
     if let Some(wait) = &mut q.wait {
         wait.until = until;
@@ -432,14 +440,14 @@ pub(crate) fn next_page(s: &mut State) {
         return;
     }
     if active {
-        read(s, Read::More);
+        read_page(s, Read::More, true);
         if !s.browse.loading() {
             s.browse.show_queue = None;
         }
         return;
     }
     let rest = q.rest.clone();
-    begin(s);
+    begin(s, true);
     let post = s.post();
     let source = s.source();
     let task = task::boxed_on(&s.transport.runtime, async move {

@@ -972,6 +972,75 @@ fn repeat_all_waits_for_a_loading_show_page_before_wrapping() {
 }
 
 #[test]
+fn a_show_page_wait_arriving_just_after_audio_ended_still_continues() {
+    let episode = |name| typed(name, VideoType::Episode);
+    let page = |last, reading| Input::ShowPage { last, reading };
+    let extend = |track| Input::ExtendList {
+        tracks: vec![track],
+        mix: false,
+    };
+
+    // Sixth look: play A alone, append playable B, close the first wait,
+    // mark B refused, then let AudioEnded arrive just before ShowPage(B, true).
+    for succeeds in [true, false] {
+        let mut p = Player::new(prefs(true, true));
+        run(&mut p, play(vec![episode("a")]));
+        run(&mut p, ok("a"));
+        run(&mut p, Input::AudioStarted);
+        let first_tail = *p.queue().entry_ids().last().unwrap();
+        run(&mut p, page(first_tail, true));
+        run(&mut p, extend(episode("b")));
+        run(&mut p, page(first_tail, false));
+        run(&mut p, Input::SetRefused(id("b"), true));
+        let second_tail = *p.queue().entry_ids().last().unwrap();
+
+        run(&mut p, Input::AudioEnded);
+        run(&mut p, page(second_tail, true));
+        assert_eq!(p.status(), &Status::Loading);
+        assert!(p.wants_play());
+        if succeeds {
+            let next = run(&mut p, extend(episode("c")));
+            assert_eq!(resolves(&next), ["c"]);
+            assert_eq!(current(&p).as_deref(), Some("c"));
+            assert!(run(&mut p, page(second_tail, false)).is_empty());
+            assert!(run(&mut p, ok("c")).contains(&Effect::Play));
+        } else {
+            let done = run(&mut p, page(second_tail, false));
+            assert!(done.contains(&Effect::Pause));
+            assert_eq!(p.status(), &Status::Idle);
+        }
+    }
+
+    // Sleep timer or a listener action after ending must not auto-resume.
+    for blocker in ["timer", "seek", "edit"] {
+        let mut p = Player::new(prefs(true, true));
+        run(&mut p, play(vec![episode("a"), episode("b")]));
+        run(&mut p, ok("a"));
+        run(&mut p, Input::AudioStarted);
+        run(&mut p, Input::SetRefused(id("b"), true));
+        let tail = *p.queue().entry_ids().last().unwrap();
+        if blocker == "timer" {
+            run(&mut p, Input::PauseAtEnd(true));
+        }
+        run(&mut p, Input::AudioEnded);
+        match blocker {
+            "seek" => {
+                run(&mut p, Input::SeekTo(secs(10)));
+            }
+            "edit" => {
+                run(&mut p, Input::SetRepeat(RepeatMode::One));
+            }
+            _ => {}
+        }
+        run(&mut p, page(tail, true));
+        assert_ne!(p.status(), &Status::Loading, "{blocker}");
+        run(&mut p, extend(episode("c")));
+        run(&mut p, page(tail, false));
+        assert_eq!(current(&p).as_deref(), Some("a"), "{blocker}");
+    }
+}
+
+#[test]
 fn radio_fetches_continuation() {
     let mut p = Player::new(prefs(true, true));
     let fx = run(&mut p, radio(tracks(&["a", "b", "c"])));

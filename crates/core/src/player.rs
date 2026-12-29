@@ -479,6 +479,9 @@ pub struct Player {
     preload: Preload,
     /// The original wait token and the tail after any ordered extensions.
     show_page: Option<(EntryId, EntryId)>,
+    /// The unshuffled queue tail when the last playable track ended naturally,
+    /// so a show-page wait arriving just after `AudioEnded` still continues.
+    show_ended: Option<EntryId>,
     /// A preloaded stream whose track stopped being next after a queue edit, kept in case
     /// it comes back (Repeat One and off again, an undone move). One entry only.
     parked: Option<(TrackId, StreamInfo)>,
@@ -546,6 +549,7 @@ impl Player {
             limits: HashMap::new(),
             preload: Preload::Idle,
             show_page: None,
+            show_ended: None,
             parked: None,
             shuffles: 0,
             continuation_pending: false,
@@ -782,6 +786,24 @@ impl Player {
             // A continuation, rating, filter or other input can make a track playable.
             self.preload = Preload::Idle;
         }
+        if !matches!(
+            input,
+            Input::Tick { .. }
+                | Input::ShowPage { .. }
+                | Input::SetRefused(..)
+                | Input::SetFilters(_)
+                | Input::SetLike(..)
+                | Input::SongVersion { .. }
+                | Input::Resolved { .. }
+                | Input::StreamsDropped(_)
+                | Input::StreamRefusedAgain(_)
+                | Input::AuthExpired
+                | Input::SignedIn
+                | Input::ForgetUndo
+                | Input::AudioEnded
+        ) {
+            self.show_ended = None;
+        }
         match input {
             Input::PlayTracks {
                 tracks,
@@ -989,6 +1011,11 @@ impl Player {
                 if reading {
                     if self.show_ends_at(last) {
                         self.show_page = Some((last, last));
+                        if self.show_ended == Some(last) {
+                            self.show_ended = None;
+                            self.play_intent = true;
+                            self.wait_for(Phase::WaitingForContinuation, &mut out);
+                        }
                     }
                 } else if self.show_page.is_some_and(|(token, _)| token == last) {
                     self.show_page = None;
@@ -1881,6 +1908,9 @@ impl Player {
             // Pause the output so a speaker pauses and stops streaming silence.
             self.play_intent = false;
             if !pause {
+                if !self.queue.is_shuffled() {
+                    self.show_ended = self.queue.entry_ids().last().copied();
+                }
                 out.push(Effect::Pause);
             }
             self.set_status(Status::Idle, out);
@@ -2111,6 +2141,7 @@ impl Player {
         }
         self.queue = queue;
         self.show_page = None;
+        self.show_ended = None;
         self.shuffle = session.shuffle;
         self.repeat = session.repeat;
         self.position = Duration::from_millis(session.position_ms);
