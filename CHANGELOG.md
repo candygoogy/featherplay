@@ -6,6 +6,157 @@ Notable changes to featherplay, newest first. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Install featherplay on Pisi Linux (x86_64) and get package updates in the app.
+- Share **Live lyrics** on Discord, off by default ([#55](https://github.com/candygoogy/featherplay/pull/55), by lawlightxx).
+- Turn on **All videos** in Search to find videos across YouTube and play their audio.
+  In a narrow window, open Search to see the switch.
+- Tune a radio in **Up next** without interrupting the song or losing your picks.
+- Open **Comments** in Up next to read the current recording’s discussion, expand replies and jump to a time in the song.
+- With a verified channel, post, reply, vote and manage your comments.
+- Set playback speed for a podcast without changing it for music.
+  Skipping between the two switches speed without overlapping the audio.
+- Pause at the end of a chapter after opening an episode with chapter times.
+- Resume recent unfinished episodes from Continue listening on Home.
+- See the show cover in small episode tiles when available.
+- Stop after the last queued episode unless Repeat is on. The sleep timer can pause at the end of an episode.
+- Load lyrics and related songs for episodes only on request.
+- Jump back 15 seconds or forward 30 in an episode, including in the mini player.
+- See time left on episodes, mark them played or unplayed and hide finished episodes on a show.
+- Search for podcasts and episodes. Choose the episode order on a show and find titles and dates as you load more.
+- Open episode notes and links, and jump to a chapter or timestamp.
+
+### Changed
+
+- Word timings for lyrics now come from Unison and LRCLIB.
+- Sleep timer and Playback speed show the selected option on the right. The timer stays in place as it closes.
+- **+15 min** no longer shortens a sleep timer set for the end of a long episode or list.
+- The mini player starts smaller. Use the diagonal arrows to switch sizes. It remembers your choice.
+- Settings opens faster.
+- Covers that are not saved on your PC yet appear sooner when a page opens.
+- Lyrics in **Up next** move more smoothly as the next line starts.
+- The **More** menu in the player bar and its timer and speed panels open faster with a click.
+- Pressing **Next** several times cancels requests for songs you skipped.
+- Moving songs in a long queue uses less memory.
+- **Now playing** opens faster and changes songs more smoothly.
+- The background in **Now playing** keeps up better as you resize the window.
+- Home updates the artist picture in place.
+- Quotation marks now stand for **Lyrics** in the player and Settings.
+- On Windows, drawing with the processor uses less memory after 30 seconds
+  minimised or in the tray.
+- Messages with actions have a Close button. Confirmations such as **Saved to** stay for six seconds.
+- Home shows its first shelves sooner. The rest follow while you look.
+- Search suggestions keep coming on a slow connection.
+
+### Fixed
+
+- A damaged cover can load again if featherplay couldn't save its replacement.
+- Episodes started from their details now name the show and link to it under **Playing from**.
+- Leaving a show while the next episodes load no longer cuts the queue short.
+- Show playback continues when the only matches on a page are unavailable or marked to skip.
+- Lyrics that race by in a few seconds no longer hide readable lyrics, even with a credit after the song ends.
+- Comment drafts reappear when you switch back, even on the channel selected automatically at sign-in.
+- If you have a draft or a comment is still sending, repeat your sign-in or sign-out choice while the warning is visible.
+- Comments are read-only during sign-in checks, channel changes and sign-out.
+- After a failed channel switch, you can rate songs and albums again.
+- **Refresh** in Comments now drops deleted replies and offers new ones in open threads.
+- **Load more** keeps the comment editor available in long discussions.
+- If you leave Comments during the check before sending, the draft and cancellation message are visible when you return.
+- When YouTube asks you to wait, **Post** becomes available again even while playback is paused.
+- **Find podcasts** now shows and removes recent searches from Music even after using **All videos**.
+- LRCLIB matches with a known, close length come before those with no length.
+- featherplay checks the title and artist on LRCLIB matches and keeps line timing when the word file disagrees.
+- The Unison credit now separates the source and the contributor with a dot.
+- The **Use LRCLIB** switch fits in the lyrics menu in Brazilian Portuguese.
+- Unison lyrics wait for a recording check so a late reply no longer switches the words mid-song.
+- For short or romanized lyrics, the player keeps the original lines when the timing is ambiguous.
+- If a lyrics service fails, playing the song again checks for missing lyrics.
+- If the stream loses its connection or YouTube limits requests, **Play** now resumes the same song where you left off.
+- On Windows, and on Linux with NetworkManager, featherplay tries once to resume the song when a lost connection returns within two minutes.
+- If you sign out or the two minutes run out, **Play** starts a fresh request.
+- The connection message closes when the same song starts playing again.
+- Going back to a song after a network error gives it all its retries again.
+- If a stream fails while paused, the player keeps your song and position.
+- If a server sends the whole song again after a break, playback continues from the missing part.
+- If a stream server fails, featherplay tries one fresh address at your current position.
+- If YouTube limits requests just before a song change or crossfade, the player waits for **Play** before asking for the next song again.
+- After YouTube limits requests, queue edits and **Undo** keep the five-second wait for that song.
+- Playback stops retrying if each download cuts off after just a few bytes.
+- A download that delivers only a few bytes a minute no longer leaves the player loading forever.
+- A full disk or a blocked audio cache no longer makes the player skip songs.
+- **Try again** after a failed radio change can reconnect an offline account.
+- If a proxy asks you to sign in, the player points you to Settings.
+- If a change of sound output pauses the music, a message tells you how to resume.
+- If headphones disconnect between two gapless songs, **Play** resumes the new song.
+- If playback fails on a guest's PC, the guest can press **Play** or **Catch up** when ready.
+- Joining a room stops a network retry from restarting your previous song.
+- A room's automatic skip respects the host's pause and keeps track of songs that failed.
+- **Repeat the list** no longer cycles through songs that break off as soon as they start.
+- **Repeat this song** stops if YouTube refuses the song.
+- Skipping a song yourself clears earlier playback errors, even if you only heard a few seconds.
+- On Linux, a song could start with a split second of sound followed by a brief gap.
+- On Linux, an unfamiliar D-Bus message could stop media controls, notifications,
+  the tray or the keyring from responding.
+- After the last song ends, **Play** starts where you moved the seek bar. Seeking
+  from a media control also updates the bar before the first play.
+- While Autoplay is loading, **Play next** and **Previous** take effect immediately.
+  Turning Autoplay off with no playable songs left also pauses the output.
+- If all remaining songs are skipped, Autoplay and radio ask for more once.
+  When those songs are skipped too, the player tells you why it stopped.
+- Undoing **Not for me** lets radio continue after the song you brought back.
+- Radio remembers where to continue if your filters skipped a whole batch.
+- Damaged Autoplay or position details in a saved queue no longer make the queue disappear after a restart.
+- When the Settings section list is hidden, **Back to music** now sits to the left of the search field.
+- On Windows, leaving full screen with Mica or Mica Alt no longer leaves a second title bar behind.
+- Songs added with **Add to queue** stay after a long playlist even if you
+  remove a song while it loads and turn shuffle off.
+- On some AMD graphics cards, Task Manager could count a window's graphics
+  memory again after each resize or return from the tray.
+- Pausing from the local API or losing your audio output during an import preview
+  no longer restarts the main queue.
+- An import preview no longer restarts the queue after YouTube limits requests or a proxy asks for a login.
+- Muting with the keyboard stops the last movement of the volume wheel.
+- Cancelling a mini-player volume drag keeps the last wheel setting after restart.
+- Copying or importing a playlist now fixes both length and angle brackets in the suggested name.
+- Zooming in on **Import playlists** keeps the file instructions readable in a narrow window.
+- At high zoom, playlist forms show the privacy choices at full contrast and keep **Cancel** in view.
+- At high zoom, **Add to playlist** keeps playlist names and both recovery button labels readable.
+- Search and Quick search show and announce labels such as **Song** and **Artist** in your language.
+- Quick search keeps your choice after an unrelated playlist edit. If the only match is deleted,
+  `Enter` still searches for what you typed.
+- Search keeps your highlighted suggestion when a playlist edit finishes elsewhere.
+- In Library > Songs, **Shuffle** and **Play** stay in view when you zoom in.
+- At high zoom, **Choose other lyrics** shows a full match and keeps both bottom buttons in the dialog.
+- **Choose lyrics** opens over a narrow queue so you can see and select matches.
+- Lyrics timing buttons and the instructions for tapping along fit at 150% zoom.
+- The **2×** speed button and its focus ring fit in the player bar menu at 150% zoom.
+- Resizing or zooming keeps the focused album or queue tab in view.
+- A held seek, mini player rating or rating from the tray menu no longer carries over to the next copy of the same song.
+- You can see the full keyboard outline around the first and last results in **Choose other lyrics**.
+- Keyboard outlines fit inside the tabs in **Up next**.
+- The first and last covers on a scrolling shelf keep their whole keyboard outline.
+- A damaged play date can no longer make **All time** in Stats too large to open.
+- In **Liked songs**, switching back from **Videos** now includes a song you liked while looking at the videos.
+- Starting a room no longer shows a late error from an invitation you cancelled.
+- If the system tray disappears while **Hide in tray** has focus, pressing Enter no longer quits featherplay.
+- Resume an episode in its last minute even when the show lists only whole minutes.
+- One damaged podcast bookmark or missing show detail no longer hides other saved positions or the queue.
+- featherplay no longer keeps damaged copies of podcast data. It removes old copies at startup and sign-out and warns if any remain.
+- On Windows, switching away from **Mica** or **Mica Alt** no longer leaves the window briefly see-through while other content loads.
+- If the system tray disappears while you’re choosing what closing the window does, Enter no longer changes how the app starts.
+- Pressing Enter again after **Unblock** no longer unblocks the next artist.
+- When people leave **Listen together**, the keyboard stays on a visible **Copy invite link** button.
+- Pressing **Zoom in** or **Zoom out** repeatedly now keeps the same button in view and focused.
+- Opening a setting from search leaves room above the highlighted row.
+- In Settings, a rejected value and the explanation now stay visible above the player after **Save** or Enter.
+- Hints for invalid settings now follow the app language if you change it while editing.
+- In small windows, the question about closing featherplay now fits on two lines when needed.
+- In **Stats**, the first and last dates keep keyboard focus so pressing Enter again leaves the player alone.
+- In **Stats**, long date ranges and messages for empty periods now fit at high zoom.
+- In **Listen together**, showing an invitation code keeps it and its buttons above the player at higher zoom.
+- If **Listen together** refuses an invitation code, the explanation now stays in view while you edit it.
+
 ## [0.12.0] - 2026-12-28
 
 ### Highlights
