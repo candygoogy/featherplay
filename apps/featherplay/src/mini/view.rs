@@ -96,7 +96,6 @@ impl Frame {
             .label(tr("Mini player"))
             .size(w, h)
             .hit()
-            .live_opacity(&open)
             .on_key(panel_key::<T>)
             .on_hover_change(|m: &mut T, inside, tx| {
                 m.moves().inside = inside;
@@ -114,12 +113,11 @@ impl Frame {
                 tx.request_poll();
             })
             .child(ground)
-            .child(grows(window.light(look)))
-            .child(inside);
+            .child(grows(window.light(look)));
         if self.pinned {
             panel = panel.window_drag_only();
         }
-        motion::still(panel)
+        motion::still(window.contents(panel, inside, &open))
     }
 
     fn deck<T: Target>(

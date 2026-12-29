@@ -4,11 +4,11 @@
 
 use std::sync::Arc;
 
-use rune::{Color, El, LiveShape, Shape, ShapeGradient, TextStyle, canvas_live, el};
+use rune::{Color, El, Live, LiveShape, Shape, ShapeGradient, TextStyle, canvas_live, el};
 
 use super::light::{self, Cells, Change, SIDE, cast};
 use super::look::{Look, laid};
-use super::motion::Tick;
+use super::motion::{Swell, Tick, speed};
 use super::theme::{Theme, readable_at};
 use crate::controls::{Pace, Run, Way, own};
 use crate::{State, art};
@@ -16,6 +16,18 @@ use crate::{State, art};
 pub(crate) const CORNER: f32 = 18.;
 /// How far what is in a window travels when it opens and closes.
 pub(crate) const RISE: f32 = 8.;
+
+// Rune fades the entire Windows overlay, including its material. The probe
+// draws the window on a page and needs to animate the exit itself.
+const NATIVE_FADE: bool = cfg!(all(windows, not(feature = "probe")));
+
+/// Let an entrance finish even if the native fade has already started.
+/// A second fade inside the window would uncover the desktop's material.
+pub(crate) fn reveal(amount: &mut Swell, open: bool, tick: Tick) {
+    let shown = open || NATIVE_FADE;
+    let pace = if shown { speed::REVEAL } else { speed::CLOSE };
+    amount.step(shown, pace, tick, true);
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Kind {
@@ -405,6 +417,16 @@ impl Toned {
 }
 
 impl Frame {
+    /// Over a system backdrop the tint must be there from the first frame.
+    /// Only the contents rise and fade in. Solid windows fade in as a whole.
+    pub(crate) fn contents(&self, panel: El, inside: El, opacity: &Live<f32>) -> El {
+        if NATIVE_FADE && self.glass {
+            panel.child(inside.live_opacity(opacity))
+        } else {
+            panel.live_opacity(opacity).child(inside)
+        }
+    }
+
     /// The desktop clips its material after composition. Rounding the tint
     /// inside it would expose the bare material, especially at larger zooms.
     pub(crate) fn corner(&self) -> f32 {

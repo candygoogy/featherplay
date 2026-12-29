@@ -642,8 +642,7 @@ pub(super) fn hide(s: &mut State) {
     host.hang = None;
     host.returns = false;
     if let Some(handle) = &host.handle {
-        // What is in it fades and sinks with it, and turns round if the window
-        // is asked back before it is gone.
+        // Keep the panel until the fade ends. It may be asked back on the way.
         handle.update_if(|panel, tx| {
             #[cfg(windows)]
             {
@@ -784,6 +783,52 @@ mod tests {
     use super::*;
     use crate::{state, transport::Transport};
 
+    fn runtime(s: &State) -> rune::Runtime<Panel> {
+        let app = rune::AppSpec::without_init("test", COMPACT, |_: &State, _: &mut _| el());
+        let panel = Panel::new(rune::App::new(app).handle(), s.post(), Arc::default());
+        let mut spec = rune::AppSpec::without_init("mini", COMPACT, overlay);
+        spec.poll = Some(|panel, _, tx| panel.step(tx));
+        rune::App::new(spec)
+            .with_state(panel)
+            .headless_runtime(COMPACT, rune::Env::new(true, 1.))
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn the_native_fade_keeps_the_tint_and_contents_together() {
+        let mut s = State::new(Transport::stalled(), state::bridge().1);
+        let (window, handle) = OverlayHandle::pending();
+        s.mini.host.handle = Some(handle);
+        (s.mini.open, s.mini.pinned) = (true, true);
+        let mut rt = runtime(&s);
+        rt.set_transparent(true);
+        rt.set_render_tier(Some(rune::RenderTier::HardwareGpu));
+        rt.set_window_backdrop(rune::WindowBackdrop::Mica);
+        let mut step = |frames| {
+            let updates = window.updates.lock().unwrap().take();
+            rt.update(|panel, tx| {
+                for update in updates {
+                    update(panel, tx);
+                }
+            });
+            for _ in 0..frames {
+                rt.frame(1. / 60.);
+            }
+            assert!(rt.state.moves.glass.get());
+            (
+                rt.presented("mini-player").unwrap().1,
+                rt.presented("mini-deck").unwrap(),
+            )
+        };
+        tick(&mut s);
+        let (tint, (_, contents)) = step(4);
+        let rest = step(45);
+        close(&mut s);
+        assert_eq!(step(5), rest);
+        assert_eq!(tint, 1.);
+        assert!(contents > 0. && contents < 1.);
+    }
+
     /// All that the main window asks of this one is recorded, and it moves as it
     /// does on a screen.
     #[test]
@@ -807,13 +852,7 @@ mod tests {
             host.handle = Some(handle);
             host.hang = Some(Hang::new(ScreenEdge::Bottom));
             host.screen = Some((DisplayTarget::UnderPointer, room));
-            let app = rune::AppSpec::without_init("test", COMPACT, |_: &State, _: &mut _| el());
-            let panel = Panel::new(rune::App::new(app).handle(), s.post(), Arc::default());
-            let mut spec = rune::AppSpec::without_init("mini", COMPACT, overlay);
-            spec.poll = Some(|panel, _, tx| panel.step(tx));
-            let mut rt = rune::App::new(spec)
-                .with_state(panel)
-                .headless_runtime(COMPACT, rune::Env::new(true, 1.));
+            let mut rt = runtime(&s);
             for (step, words) in [false, true, false].into_iter().enumerate() {
                 s.settings.mini_lyrics = words;
                 tick(&mut s);

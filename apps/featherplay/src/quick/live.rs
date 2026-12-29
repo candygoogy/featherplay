@@ -221,17 +221,7 @@ pub(crate) fn pressed(s: &mut State, main_focused: bool) {
             .edge(ScreenEdge::Top)
             .margin(margin)
             .fit_content_height()
-            .poll(|panel, _clock, tx| {
-                let input = &mut panel.input;
-                if !panel.leaves {
-                    input.tell(tx);
-                }
-                let at = input.pick_at();
-                let frame = &panel.frame;
-                input
-                    .moves
-                    .poll(&at, frame.foot, !panel.leaves, frame.still, tx)
-            })
+            .poll(|panel, _, tx| panel.step(tx))
             .options(OverlayOptions {
                 display,
                 keys: KeyPolicy::OnDemand,
@@ -467,5 +457,58 @@ pub(crate) fn tick(s: &mut State) {
         && let Some(handle) = s.quick.live.handle.clone()
     {
         show(s, &handle, frame, |_| {});
+    }
+}
+
+impl Panel {
+    fn step(&mut self, tx: &mut rune::Tx) -> bool {
+        if !self.leaves {
+            self.input.tell(tx);
+        }
+        let at = self.input.pick_at();
+        self.input
+            .moves
+            .poll(&at, self.frame.foot, !self.leaves, self.frame.still, tx)
+    }
+}
+
+#[cfg(all(test, windows))]
+#[test]
+fn dismissing_during_entry_does_not_uncover_the_material() {
+    let mut s = State::new(
+        crate::transport::Transport::stalled(),
+        crate::state::bridge().1,
+    );
+    begin(&mut s);
+    let panel = Panel {
+        opening: s.quick.opening,
+        post: s.post(),
+        frame: frame(&mut s).unwrap(),
+        input: Input::default(),
+        focused: false,
+        leaves: false,
+    };
+    let size = (WIDTH, 180.);
+    let mut spec = rune::AppSpec::without_init("quick", size, render);
+    spec.poll = Some(|panel, _, tx| panel.step(tx));
+    let mut rt = rune::App::new(spec)
+        .with_state(panel)
+        .headless_runtime(size, rune::Env::new(true, 1.));
+    rt.set_transparent(true);
+    rt.set_render_tier(Some(rune::RenderTier::HardwareGpu));
+    rt.set_window_backdrop(rune::WindowBackdrop::Acrylic);
+    for _ in 0..4 {
+        rt.frame(1. / 60.);
+    }
+    let field = rt.presented("quick-input").unwrap().1;
+    assert!(field > 0. && field < 1.);
+    rt.update(|panel, tx| {
+        panel.leaves = true;
+        tx.request_poll();
+    });
+    for _ in 0..9 {
+        rt.frame(1. / 60.);
+        assert_eq!(rt.presented("quick-search").unwrap().1, 1.);
+        assert!(rt.presented("quick-input").unwrap().1 >= field);
     }
 }

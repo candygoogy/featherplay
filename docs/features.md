@@ -691,8 +691,8 @@ All off until you turn them on, except Match song volumes.
   On Linux this choice is for the main window. The mini player, desktop lyrics and quick
   search always ask for the graphics card.
 - **Frosted glass** softly shows the page through the player bar, menus, dialogs and Up next.
-  On Windows the mini player and quick search have it too, with the Default theme and a solid
-  background.
+  On Windows the mini player and Quick search have it too, with the Default theme and a solid
+  background. With glass or Mica, both windows keep their tint as they open and close.
   You can turn it on or off while the app is running. It needs a compatible graphics
   card and respects contrast and transparency settings.
 

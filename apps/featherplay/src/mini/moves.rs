@@ -16,7 +16,7 @@ use crate::lyrics::MiniLines;
 use crate::lyrics::page::{Inks, Page, Place, Stage};
 use crate::ui::motion::{Followers, Motion, Swell, Trail, speed};
 use crate::ui::parts::slide::{self, Slide};
-use crate::ui::small::{Clock, RISE, Start, Turn};
+use crate::ui::small::{self, Clock, RISE, Start, Turn};
 use crate::ui::times::moment;
 
 const TIME: WakeKey = WakeKey::new(u64::from_be_bytes(*b"mini-sec"));
@@ -329,8 +329,7 @@ impl Moves {
         // What a window opens with is there at once.
         let jump = self.turn.fresh();
         let clock = self.clock.at(now);
-        let pace = if open { speed::REVEAL } else { speed::CLOSE };
-        self.open.step(open, pace, (&*tx).into(), true);
+        small::reveal(&mut self.open, open, (&*tx).into());
         let plain = frame.look.edge.is_some() || jump;
         let mut dirty = (self.turn).poll(
             (frame.tone, frame.pace),

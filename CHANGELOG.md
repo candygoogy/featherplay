@@ -50,6 +50,7 @@ Notable changes to featherplay, newest first. The format follows
 - Discord no longer shows the featherplay logo when it can't load a song's cover: the video's picture takes its place.
 - Liked podcast episodes keep their episode controls, notes and resume position in **Liked songs > Videos**, and pasted links to **New Episodes** and **Episodes for later** open those lists.
 - The Linux `.rpm` package now installs on openSUSE Leap and Tumbleweed as well as Fedora.
+- On Windows, the mini player and Quick search no longer flash white when opening or closing.
 
 ## [0.13.0] - 2026-12-29
 

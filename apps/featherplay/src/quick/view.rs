@@ -157,8 +157,7 @@ impl Moves {
     ) -> bool {
         let now = tx.clock();
         let first = !std::mem::replace(&mut self.began, true);
-        let pace = if open { speed::REVEAL } else { speed::CLOSE };
-        self.open.step(open, pace, (&*tx).into(), true);
+        small::reveal(&mut self.open, open, (&*tx).into());
         let fresh = first || self.revision != input.revision;
         self.revision = input.revision;
         if let Some([y, h]) = input.place {
@@ -928,14 +927,12 @@ pub(super) fn render<T: Target>(
         .label(tr!("Quick search"))
         .size(width, height)
         .hit()
-        .live_opacity(&seen)
         // The foot has a colour of its own, under the light on the edge.
         .child(window.ground(shown.tone, None, |el| el))
         // An empty one keeps the place of what follows.
         .child(if foots { under } else { el().absolute(0., 0.) })
-        .child(window.light(look))
-        .child(inside);
-    motion::still(panel)
+        .child(window.light(look));
+    motion::still(window.contents(panel, inside, &seen))
 }
 
 /// The colour of the foot over that of the window: a fifth of the song's.
