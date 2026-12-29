@@ -7,7 +7,7 @@ use featherplay_controller::catalog::Source;
 use featherplay_core::model::TrackId;
 use featherplay_core::text::plain;
 use featherplay_ytm::{ApiError, convert::Notes};
-use rune::{Color, El, col};
+use rune::{Color, El, col, row};
 use tokio::task::JoinHandle;
 
 use crate::State;
@@ -172,7 +172,13 @@ fn still_playing(s: &State, id: &Arc<TrackId>) -> bool {
 
 pub(crate) fn view(s: &State, panel: bool, ink: Color, bottom: f32) -> El {
     let Some(read) = current(s) else { return col() };
+    const ROW: f32 = 42.;
+    const TOP: f32 = 16.;
     let Answer::Ready(n) = &read.answer else {
+        // Keep the first line where the first chapter will be.
+        let status = col().w_full().grow(1.).px(10.).pt(TOP).items_start();
+        let status = if panel { status } else { status.center_y() };
+        let line = row().w_full().min_h(ROW).center_y();
         if matches!(read.answer, Answer::Failed) {
             let id = read.id.clone();
             let label = s.tr("Try again");
@@ -188,33 +194,23 @@ pub(crate) fn view(s: &State, panel: bool, ink: Color, bottom: f32) -> El {
                     sync(s);
                 }
             });
-            let error = col()
+            let error = status
                 .key("playing-notes-error")
-                .w_full()
-                .grow(1.)
-                .px(10.)
-                .pt(16.)
-                .center_y()
-                .items_start()
-                .gap(12.)
-                .child(parts::words(
+                .child(line.key("playing-notes-message").child(parts::words(
                     &s.tr(/* tr */ "Couldn't load episode notes"),
                     Type::Text,
                     ink,
-                ))
+                )))
                 .child(again);
             return motion::answers(error, s.wheel.reduced.get());
         }
         if matches!(read.answer, Answer::Pending) {
-            let waiting = col()
+            let waiting = status
                 .key("playing-notes-wait")
-                .grow(1.)
-                .w_full()
-                .center()
-                .child(parts::say(&s.tr("Loading…"), Type::Text, ink.alpha(0.82)));
+                .child(line.child(parts::say(&s.tr("Loading…"), Type::Text, ink.alpha(0.82))));
             return motion::waiting(waiting);
         }
-        return col();
+        return status;
     };
     let heading = |name| {
         parts::words(&s.tr(name), Type::Section, ink)
@@ -245,7 +241,7 @@ pub(crate) fn view(s: &State, panel: bool, ink: Color, bottom: f32) -> El {
                 // Reserve the 16 px speaker and its gap on every chapter.
                 // A long title must not rewrap as playback crosses a cue.
                 .pr(if n.chapters && !marked { 38. } else { 10. })
-                .min_h(42.)
+                .min_h(ROW)
                 .gap(12.)
                 .a11y_selected(marked)
                 .fill(ink.alpha(if marked { 0.12 } else { 0. }))
@@ -312,7 +308,7 @@ pub(crate) fn view(s: &State, panel: bool, ink: Color, bottom: f32) -> El {
     let list = crate::ui::scroll(&format!("playing-notes-{}", read.id.0))
         .w_full()
         .clip_fade(0., 8., 0., 8.)
-        .pt(16.)
+        .pt(TOP)
         .pb(bottom + 16.);
     // Equal flexible ends center a short description and yield completely
     // when the list is taller than the viewport.
@@ -344,6 +340,8 @@ mod tests {
             rt.find("playing-notes-retry").is_some()
         });
         assert!(rt.find("notes-pane").is_some());
+        let top = rt.presented("playing-notes-message").unwrap().0[1]
+            - rt.presented("notes-pane").unwrap().0[1];
         let left = rt.presented("playing-notes-error").unwrap().0[0];
         let button = rt.presented("playing-notes-retry").unwrap().0[0];
         assert!(
@@ -369,6 +367,12 @@ mod tests {
         assert!(!still_playing(&rt.state, &failed));
         assert!(rt.find("notes-pane").is_some());
         assert_eq!(tab(&rt.state), Some("Chapters"));
+        let chapter =
+            rt.presented("playing-time-0").unwrap().0[1] - rt.presented("notes-pane").unwrap().0[1];
+        assert!(
+            (chapter - top).abs() <= 1.,
+            "message {top}, chapter {chapter}"
+        );
     }
 
     #[test]
