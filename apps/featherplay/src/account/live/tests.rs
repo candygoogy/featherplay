@@ -248,16 +248,23 @@ fn an_expired_session_says_once_that_an_unsent_comment_is_gone() {
     use crate::{Page, State, queue::comments::compose, transport::Transport};
 
     let mut s = State::new(Transport::stalled(), crate::state::bridge().1).started();
+    s.account.source = Some(s.source());
     // The account page already says to sign in again.
     for page in [Page::Library, Page::Account] {
         for draft in [true, false] {
             s.page = page;
-            s.messages = Default::default();
+            *s.messages = Default::default();
             if draft {
                 let _ = compose::fixture_comment(&mut s, false);
             }
-            s.event(UiEvent::AccountNotice(AccountEvent::SessionExpired));
-            s.event(UiEvent::Account { signed_in: false });
+            for event in [
+                UiEvent::AccountNotice(AccountEvent::SessionExpired),
+                UiEvent::Account { signed_in: false },
+            ] {
+                // The queue clears the draft; `event` leaves the account out in tests.
+                crate::queue::event(&mut s, &event);
+                super::follow(&mut s, &event);
+            }
             let said = s.said().unwrap_or_default();
             assert_eq!(said.contains("unsent comment was cleared"), draft, "{said}");
         }

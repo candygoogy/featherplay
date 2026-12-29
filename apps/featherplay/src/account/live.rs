@@ -395,6 +395,10 @@ pub(crate) fn event(s: &mut State, event: &UiEvent) {
     if cfg!(test) && !matches!(event, UiEvent::Identity(_)) {
         return;
     }
+    follow(s, event);
+}
+
+fn follow(s: &mut State, event: &UiEvent) {
     match event {
         UiEvent::AccountNotice(AccountEvent::SessionExpired) => s.account.expired = true,
         UiEvent::AccountNotice(AccountEvent::ConsentRequired) if !pending(s) => {
