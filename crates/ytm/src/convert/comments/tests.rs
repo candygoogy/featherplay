@@ -72,7 +72,7 @@ fn sorting_and_nested_paging_are_distinct() {
     rows.push(json!({"continuationItemRenderer":{"continuationEndpoint":{"continuationCommand":{"token":"page"}}}}));
     rows.push(json!({"commentsHeaderRenderer":{"sortMenu":{"sortFilterSubMenuRenderer":{"subMenuItems":[{},{"selected":true,"serviceEndpoint":{"continuationCommand":{"token":"newest"}}}]}}}}));
     let p = page(&d, VIDEO, None).unwrap();
-    assert!(p.newest);
+    assert!(p.has_header && p.newest);
     assert_eq!(p.sorts[1].as_ref().unwrap().0, "newest");
     assert_eq!(p.rows[1].parent.as_deref(), Some("one"));
     assert_eq!(p.rows[0].more.as_ref().unwrap().0, "replies");

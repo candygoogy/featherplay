@@ -259,7 +259,6 @@ struct Reader<'a> {
     index: Entities<'a>,
     seen: HashSet<String>,
     page: Page,
-    header: bool,
     skipped: bool,
 }
 
@@ -279,7 +278,7 @@ impl Reader<'_> {
                 if parent.is_some() {
                     return Err(Failure::Invalid);
                 }
-                self.header = true;
+                self.page.has_header = true;
                 header(h, &mut self.page);
                 continue;
             }
@@ -323,7 +322,6 @@ pub(crate) fn page(data: &Value, video: &str, parent: Option<&str>) -> Result<Pa
         index: entities(data)?,
         seen: HashSet::new(),
         page: Page::default(),
-        header: false,
         skipped: false,
     };
     let endpoints = data["onResponseReceivedEndpoints"]
@@ -367,7 +365,7 @@ pub(crate) fn page(data: &Value, video: &str, parent: Option<&str>) -> Result<Pa
         }
     }
     if r.page.rows.is_empty()
-        && (r.skipped || r.page.more.is_some() || !(r.header || empty_replies))
+        && (r.skipped || r.page.more.is_some() || !(r.page.has_header || empty_replies))
     {
         return Err(Failure::Invalid);
     }

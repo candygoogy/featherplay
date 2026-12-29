@@ -264,6 +264,13 @@ fn earlier_comments_keep_the_selected_sort_and_count() {
     };
     t.accept(&Read::Next, t.cursor(&Read::Next).unwrap(), page)
         .unwrap();
+    assert!(
+        t.page
+            .as_ref()
+            .unwrap()
+            .forms
+            .allows(featherplay_ytm::comments::Action::Post)
+    );
     let earlier = Page {
         actor: t.page.as_ref().unwrap().actor.clone(),
         rows: vec![Comment {
@@ -278,6 +285,19 @@ fn earlier_comments_keep_the_selected_sort_and_count() {
     assert!(page.newest);
     assert_eq!(page.count, count);
     assert!(t.cursor(&Read::Sort(false)).is_some());
+    assert!(page.forms.allows(featherplay_ytm::comments::Action::Post));
+    let mut closed = page.clone();
+    closed.has_header = true;
+    closed.sorts = [None, None];
+    closed.forms = Default::default();
+    t.accept(&Read::Refresh, None, closed).unwrap();
+    assert!(
+        !t.page
+            .as_ref()
+            .unwrap()
+            .forms
+            .allows(featherplay_ytm::comments::Action::Post)
+    );
 }
 
 #[test]

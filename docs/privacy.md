@@ -18,8 +18,9 @@ and are cleared on sign-out, account changes or exit (pictures also clear when y
 leave the tab or hide the window). They are never sent to a listening room.
 Before you post, reply, edit, delete or vote, featherplay shows your active channel
 and sends the action to www.youtube.com once. Comments and replies can be public. Editing or
-deleting a comment cannot recall notifications already sent. Drafts are held only
-in memory and cleared on sign-out, account change or exit. A public action is never
+deleting a comment cannot recall notifications already sent. Drafts stay in memory
+and appear only on the verified channel where you wrote them. Signing out, starting
+a new session or quitting clears them. A public action is never
 retried automatically, even if the answer is lost.
 
 Links in comments and comment menus open in your browser after confirmation.

@@ -317,18 +317,6 @@ pub(crate) fn hold(s: &mut State, event: &UiEvent) -> bool {
     {
         return true;
     }
-    // A refused switch reports the original channel. If the catalog still
-    // confirms that session and channel, there is no account boundary to cross.
-    if let UiEvent::Identity(identity) = event
-        && !pending(s)
-        && matches!(&s.account.step, Step::Switching(target) if target != identity)
-        && let Some(source @ Source::Live(api)) = s.account.source.as_deref()
-        && api.identity() == identity
-        && s.transport.catalog.accepts_write(source)
-    {
-        finish_switch(s, identity);
-        return true;
-    }
     match s.account.gate(event) {
         Gate::Pass => false,
         Gate::Start => {
@@ -403,17 +391,8 @@ pub(crate) fn enter(s: &mut State) {
     }
 }
 
-fn finish_switch(s: &mut State, identity: &Identity) {
-    if !s.account.switched(identity)
-        && s.page != Page::Account
-        && let Some(message) = s.account.message.clone()
-    {
-        s.notice(message);
-    }
-}
-
 pub(crate) fn event(s: &mut State, event: &UiEvent) {
-    if cfg!(test) {
+    if cfg!(test) && !matches!(event, UiEvent::Identity(_)) {
         return;
     }
     match event {
@@ -431,10 +410,20 @@ pub(crate) fn event(s: &mut State, event: &UiEvent) {
             }
         }
         UiEvent::Identity(identity) => {
-            s.account.cancel();
             s.account.source = Some(s.source());
-            finish_switch(s, identity);
-            if s.account.identities.is_empty() {
+            // A saved channel can fall back while another sign-in is being checked.
+            if matches!(s.account.step, Step::Checking | Step::SigningOut) {
+                s.account.identities.clear();
+                return;
+            }
+            s.account.cancel();
+            if !s.account.switched(identity)
+                && s.page != Page::Account
+                && let Some(message) = s.account.message.clone()
+            {
+                s.notice(message);
+            }
+            if !cfg!(test) && s.account.identities.is_empty() {
                 if s.page != Page::Account {
                     learn(s);
                 } else if s.account.message.is_none() {
@@ -625,10 +614,6 @@ fn pick(s: &mut State, identity: &Identity) {
 }
 
 fn switch(s: &mut State, identity: Identity) {
-    // Includes the suggested channel chosen with the button or Escape.
-    if crate::queue::comments::compose::warn(s, super::AccountChange::Channel(identity.clone())) {
-        return;
-    }
     s.account.transition(Step::Switching(identity.clone()));
     send(s, Action::Account(AccountAction::SwitchIdentity(identity)));
 }

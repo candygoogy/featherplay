@@ -1,4 +1,5 @@
 use super::{Account, AccountAction, AccountIdentity, Action, Gate, Identity, Step, UiEvent};
+use crate::account::page::Act;
 use featherplay_controller::catalog::Source;
 
 fn item(identity: Identity, active: bool) -> AccountIdentity {
@@ -14,14 +15,42 @@ fn item(identity: Identity, active: bool) -> AccountIdentity {
     }
 }
 
-fn live() -> Source {
-    signed_in("SAPISID=test;")
+fn session() -> featherplay_ytm::YtMusic {
+    let base = Identity::default();
+    featherplay_ytm::YtMusic::resume("SAPISID=test;", &base, "1.20261101.01.00").unwrap()
 }
 
-fn signed_in(cookies: &str) -> Source {
-    let base = Identity::default();
-    let live = featherplay_ytm::YtMusic::resume(cookies, &base, "1.20261101.01.00");
-    Source::Live(live.unwrap())
+fn live() -> Source {
+    Source::Live(session())
+}
+
+fn with_comment(
+    source: Source,
+    sending: bool,
+) -> (
+    crate::State,
+    impl Fn(&crate::State) -> bool,
+    tokio::runtime::Runtime,
+) {
+    use crate::{Page, State, queue::comments::compose, transport::Transport};
+
+    // Re-entering a page can start sidebar reads. Never poll them in this fixture.
+    let idle = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    let mut s = State::new(Transport::stalled(), crate::state::bridge().1).started();
+    s.transport.runtime = idle.handle().clone();
+    s.transport.catalog.set(source);
+    s.show(Page::Account);
+    s.event(UiEvent::Account { signed_in: true });
+    s.account.source = Some(s.source());
+    let kept = compose::fixture_comment(&mut s, sending);
+    (s, kept, idle)
+}
+
+fn press(s: &mut crate::State, act: Act) {
+    let revision = s.account.revision;
+    super::act(s, &mut rune::Tx::default(), revision, act);
 }
 
 fn show_warning(s: &mut crate::State) {
@@ -32,19 +61,9 @@ fn show_warning(s: &mut crate::State) {
 
 #[test]
 fn switching_google_accounts_warns_before_replacing_a_draft_or_pending_comment() {
-    use crate::{State, account::page::Act, queue::comments::compose, transport::Transport};
-
     for sending in [false, true] {
-        let mut s = State::new(Transport::stalled(), crate::state::bridge().1).started();
-        let source = live();
-        s.transport.catalog.set(source.clone());
-        s.account.source = Some(std::sync::Arc::new(source));
-        s.signed_in = true;
-        let kept = compose::fixture_comment(&mut s, sending);
-        let press = |s: &mut State, act| {
-            let revision = s.account.revision;
-            super::act(s, &mut rune::Tx::default(), revision, act);
-        };
+        let (mut s, kept, _idle) = with_comment(live(), sending);
+        s.show(crate::Page::Home);
         let before = s.messages.last();
         s.account.menu = true;
         press(&mut s, Act::Switch);
@@ -73,32 +92,87 @@ fn switching_google_accounts_warns_before_replacing_a_draft_or_pending_comment()
 }
 
 #[test]
-fn only_a_second_press_on_the_same_channel_can_confirm_a_current_warning() {
-    use crate::{State, account::page::Act, queue::comments::compose, transport::Transport};
+fn reconnecting_with_a_different_login_releases_the_old_draft_slot() {
+    let original = live();
+    let (mut s, kept, _idle) = with_comment(original.clone(), false);
+    let other = featherplay_ytm::YtMusic::resume(
+        "SAPISID=other;",
+        &Identity::default(),
+        "1.20261101.01.00",
+    )
+    .unwrap();
+    for (source, same_login) in [(original, true), (Source::Live(other), false)] {
+        s.transport.catalog.set(Source::Unreachable);
+        s.event(UiEvent::Unreachable);
+        s.transport.catalog.set(source);
+        s.event(UiEvent::Account { signed_in: true });
+        assert_eq!(kept(&s), same_login);
+    }
+}
 
+#[test]
+fn missing_saved_channel_keeps_its_draft_when_the_default_takes_over() {
+    let saved = Identity::new(0, Some("321")).unwrap();
+    let api = session();
+    let original = Source::Live(api.as_identity(&saved).unwrap());
+    let (mut s, kept, _idle) = with_comment(original.clone(), false);
+    s.transport.catalog.set(Source::Live(api));
+    s.event(UiEvent::Identity(Identity::default()));
+    assert!(kept(&s), "the saved channel lost its draft");
+    assert!(super::comment_hold(&s).is_none());
+
+    // Switching back takes a single press, even with an unfinished draft.
+    let mut sent = s.transport.capture_actions();
+    s.account.identities = vec![item(saved.clone(), false)];
+    press(&mut s, Act::Pick(saved.key()));
+    assert!(
+        matches!(sent.try_recv(), Ok(Action::Account(AccountAction::SwitchIdentity(id))) if id == saved)
+    );
+    assert!(super::comment_hold(&s).is_some());
+    s.transport.catalog.set(original);
+    s.event(UiEvent::Identity(saved));
+    assert!(kept(&s) && super::comment_hold(&s).is_none());
+}
+
+#[test]
+fn refused_saved_channel_keeps_the_editor_locked_if_fallback_also_fails_during_sign_in() {
+    let saved = Identity::new(0, Some("321")).unwrap();
+    let original = Source::Live(session().as_identity(&saved).unwrap());
+    let (mut s, kept, _idle) = with_comment(original, false);
+    s.account.transition(Step::Checking);
+    s.event(UiEvent::Identity(saved));
+    assert_eq!((kept(&s), super::comment_hold(&s).is_some()), (true, true));
+    s.event(UiEvent::Account { signed_in: false });
+    assert!(!kept(&s));
+}
+
+#[test]
+fn refused_manual_switch_settles_song_and_album_ratings_and_keeps_the_editor() {
+    use featherplay_core::model::{LikeStatus, TrackId};
+
+    let (mut s, kept, _idle) = with_comment(live(), false);
+    let source = s.account.source.clone().unwrap();
+    let mut sent = s.transport.capture_actions();
+    let song = TrackId("a song".into());
+    assert!(crate::menus::rate(&mut s, &song, LikeStatus::Like, source));
+    assert!(matches!(sent.try_recv(), Ok(Action::RateFrom(..))));
+    s.menus.rating_album = Some(crate::album_actions::pending_likes());
+    assert!(crate::menus::unanswered(&s, |id| id == &song));
+
+    let target = Identity::new(0, Some("321")).unwrap();
+    s.account.transition(Step::Switching(target));
+    s.event(UiEvent::Identity(Identity::default()));
+    assert!(kept(&s) && super::comment_hold(&s).is_none() && s.account.message.is_some());
+    assert!(!crate::menus::unanswered(&s, |_| true));
+    assert!(s.menus.rating_album.is_none());
+}
+
+#[test]
+fn signing_out_only_accepts_a_current_warning_for_the_same_choice() {
     for pending in [false, true] {
-        let mut s = State::new(Transport::stalled(), crate::state::bridge().1).started();
-        let source = live();
-        s.transport.catalog.set(source.clone());
-        s.account.source = Some(std::sync::Arc::new(source));
-        s.signed_in = true;
-        let kept = compose::fixture_comment(&mut s, pending);
-        let one = Identity::new(0, Some("321")).unwrap();
-        let two = Identity::new(0, Some("654")).unwrap();
-        s.account.identities = vec![item(one.clone(), false), item(two.clone(), false)];
+        let (mut s, kept, _idle) = with_comment(live(), pending);
         let mut sent = s.transport.capture_actions();
-        let press = |s: &mut State, act| {
-            let revision = s.account.revision;
-            s.account.menu = true;
-            super::act(s, &mut rune::Tx::default(), revision, act);
-        };
-        for act in [
-            Act::Switch,
-            Act::Pick(one.key()),
-            Act::AskOut,
-            Act::Pick(one.key()),
-            Act::Pick(two.key()),
-        ] {
+        for act in [Act::Switch, Act::AskOut] {
             let before = s.messages.last();
             press(&mut s, act);
             assert!(
@@ -109,46 +183,27 @@ fn only_a_second_press_on_the_same_channel_can_confirm_a_current_warning() {
         }
         let dismissed = s.messages.last();
         s.withdraw(dismissed);
-        press(&mut s, Act::Pick(two.key()));
+        press(&mut s, Act::AskOut);
         assert!(s.account.step == Step::Manage, "spent a dismissed warning");
-        press(&mut s, Act::Pick(two.key()));
+        press(&mut s, Act::AskOut);
         assert!(s.account.step == Step::Manage, "spent an unseen warning");
         show_warning(&mut s);
         s.notice("Another message");
-        press(&mut s, Act::Pick(two.key()));
+        press(&mut s, Act::AskOut);
         assert!(s.account.step == Step::Manage, "spent a replaced warning");
         assert!(sent.try_recv().is_err() && kept(&s));
         show_warning(&mut s);
-        let target = if pending {
-            // Escape and the default button select a channel too.
-            s.account.ask = true;
-            s.account.identities[0].active = true;
-            super::use_default(&mut s);
-            assert!(s.account.step == Step::Manage && sent.try_recv().is_err());
-            show_warning(&mut s);
-            super::use_default(&mut s);
-            one
-        } else {
-            press(&mut s, Act::Pick(two.key()));
-            two
-        };
-        assert!(
-            matches!(sent.try_recv(), Ok(Action::Account(AccountAction::SwitchIdentity(id))) if id == target)
-        );
-        assert!(super::comment_hold(&s).is_some());
-        if !pending {
-            // A refused switch reports the channel that is still in use.
-            s.page = crate::Page::Account;
-            s.event(UiEvent::Identity(Identity::default()));
-            assert!(kept(&s), "the original channel lost its draft");
-            assert!(super::comment_hold(&s).is_none() && s.account.message.is_some());
-
-            // Even the same channel in another session must start clean.
-            s.account.transition(Step::Switching(target));
-            s.transport.catalog.set(signed_in("SAPISID=other;"));
-            s.event(UiEvent::Identity(Identity::default()));
-            assert!(!kept(&s));
-        }
+        press(&mut s, Act::AskOut);
+        assert!(s.account.step == Step::ConfirmOut && kept(&s));
+        press(&mut s, Act::Out);
+        assert!(matches!(
+            sent.try_recv(),
+            Ok(Action::Account(AccountAction::SignOut { .. }))
+        ));
+        s.event(UiEvent::Identity(Identity::default()));
+        assert!(kept(&s) && super::comment_hold(&s).is_some());
+        s.event(UiEvent::Account { signed_in: false });
+        assert!(!kept(&s));
     }
 }
 

@@ -23,6 +23,8 @@ impl Cursor {
 
 #[derive(Clone, Default)]
 pub struct Page {
+    /// An absent header can inherit a verified form. An empty one cannot.
+    pub has_header: bool,
     pub actor: Option<Actor>,
     pub no_channel: bool,
     pub forms: Forms,
@@ -212,9 +214,18 @@ pub struct Forms {
 #[derive(Clone, PartialEq, Eq)]
 pub struct AuthorScope(u64, crate::Identity, String);
 
+/// A verified channel can be selected automatically or by its account index.
+/// Only drafts follow it across selections. Forms and writes require the full scope.
+#[derive(Clone, PartialEq, Eq)]
+pub struct DraftOwner(u64, String);
+
 impl Actor {
     pub fn scope(&self) -> AuthorScope {
         AuthorScope(self.session, self.identity.clone(), self.id.clone())
+    }
+
+    pub fn draft_owner(&self) -> DraftOwner {
+        DraftOwner(self.session, self.id.clone())
     }
 }
 
@@ -376,14 +387,19 @@ impl Comment {
 impl Page {
     /// The offline probe has neither a real channel nor real capabilities.
     pub fn fixture_actions(&mut self) {
+        self.fixture_actions_as(Default::default());
+    }
+
+    pub fn fixture_actions_as(&mut self, identity: crate::Identity) {
         let actor = Actor {
             id: "UCabcdefghijklmnopqrstuv".into(),
             handle: "@mira".into(),
             name: "Mira".into(),
             photo: None,
             session: 0,
-            identity: Default::default(),
+            identity,
         };
+        self.has_header = true;
         self.forms.post = Some("fixture".into());
         for row in &mut self.rows {
             row.forms.votes = std::array::from_fn(|_| Some("fixture".into()));

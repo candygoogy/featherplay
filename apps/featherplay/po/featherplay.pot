@@ -9392,7 +9392,7 @@ msgstr ""
 
 
 #: src/queue/comments/compose.rs:118
-msgid "Changing accounts clears comment drafts. A pending comment may still be posted. Choose again to continue."
+msgid "Signing in or out clears comment drafts. A pending comment may still be posted. Choose again to continue."
 msgstr ""
 
 #: src/queue/comments/compose.rs:325

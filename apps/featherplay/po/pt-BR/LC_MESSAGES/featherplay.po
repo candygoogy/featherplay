@@ -12818,8 +12818,8 @@ msgstr[0] "{n} vídeo encontrado"
 msgstr[1] "{n} vídeos encontrados"
 
 
-msgid "Changing accounts clears comment drafts. A pending comment may still be posted. Choose again to continue."
-msgstr "Trocar de conta apaga os rascunhos de comentário. Um comentário pendente ainda pode ser publicado. Escolha novamente para continuar."
+msgid "Signing in or out clears comment drafts. A pending comment may still be posted. Choose again to continue."
+msgstr "Fazer login ou sair da conta apaga os rascunhos de comentário. Um comentário pendente ainda pode ser publicado. Escolha novamente para continuar."
 
 msgid "Delete this comment and its replies?"
 msgstr "Excluir este comentário e as respostas?"

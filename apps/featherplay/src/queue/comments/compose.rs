@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 
 #[derive(Clone, PartialEq, Eq)]
 struct Key {
-    channel: featherplay_ytm::comments::AuthorScope,
+    channel: featherplay_ytm::comments::DraftOwner,
     video: String,
     id: Option<String>,
     action: Action,
@@ -108,7 +108,7 @@ fn actor(page: &Page) -> Option<&Actor> {
     page.actor.as_ref()
 }
 fn key(t: &Thread, action: Action, id: Option<String>) -> Option<Key> {
-    let channel = actor(t.page.as_ref()?)?.scope();
+    let channel = actor(t.page.as_ref()?)?.draft_owner();
     Some(Key {
         channel,
         video: t.target.0.0.clone(),
@@ -150,7 +150,7 @@ pub(crate) fn warn(s: &mut State, change: AccountChange) -> bool {
     // A narrow sidebar covers the card. The next press must still be possible
     // when the original Sign in button was on a card that this one replaces.
     crate::shell::leave_sidebar(s);
-    let text = s.tr(/* tr */ "Changing accounts clears comment drafts. A pending comment may still be posted. Choose again to continue.");
+    let text = s.tr(/* tr */ "Signing in or out clears comment drafts. A pending comment may still be posted. Choose again to continue.");
     let mut message = crate::messages::Message::new(text).failed().whole();
     if change == AccountChange::SignIn {
         message = crate::menus::sign_in(s, message).keep_on_press();
@@ -247,11 +247,7 @@ pub(crate) fn escape(s: &mut State, tx: &mut Tx) -> bool {
     {
         return true;
     }
-    if d.compose.busy() || d.compose.active.is_none() || comment_hold(s).is_some() {
-        return false;
-    }
-    cancel_editor(s, tx);
-    true
+    cancel_editor(s, tx)
 }
 
 /// An edit hides its menu and closing a draft removes the focused field.
@@ -285,18 +281,25 @@ fn discard_editor(s: &mut State, tx: &mut Tx) {
     tx.return_focus(to, tx.focus_visible());
 }
 
-fn cancel_editor(s: &mut State, tx: &mut Tx) {
-    if comment_hold(s).is_some() || s.queue.comments.compose.busy() {
-        return;
+fn cancel_editor(s: &mut State, tx: &mut Tx) -> bool {
+    let d = &s.queue.comments;
+    let channel = d
+        .thread
+        .as_ref()
+        .and_then(|t| t.page.as_ref())
+        .and_then(actor);
+    let Some((draft, channel)) = d.compose.draft().zip(channel) else {
+        return false;
+    };
+    if comment_hold(s).is_some() || d.compose.busy() || draft.key.channel != channel.draft_owner() {
+        return false;
     }
-    let c = &mut s.queue.comments.compose;
-    if let Some(draft) = c.draft() {
-        if draft.edit.text == draft.original {
-            discard_editor(s, tx);
-        } else {
-            c.ask_discard = true;
-        }
+    if draft.edit.text == draft.original {
+        discard_editor(s, tx);
+    } else {
+        s.queue.comments.compose.ask_discard = true;
     }
+    true
 }
 
 fn press(s: &mut State, generation: u64, action: Action, id: Option<String>) {
@@ -496,7 +499,7 @@ pub(super) fn status(s: &State, t: &Thread, r: &Comment) -> Option<String> {
     (*result == Outcome::Sent
         && key.id.as_ref() == Some(&r.id)
         && t.target.0.0 == key.video
-        && t.page.as_ref()?.actor.as_ref()?.scope() == key.channel)
+        && t.page.as_ref()?.actor.as_ref()?.draft_owner() == key.channel)
         .then(|| message(s, *result))
 }
 
@@ -744,7 +747,7 @@ pub(super) fn problem(s: &State, t: &Thread, page: &Page, row: Option<&Comment>)
     let c = &s.queue.comments.compose;
     let (key, result) = c.result.as_ref()?;
     if *result == Outcome::Sent
-        || key.channel != page.actor.as_ref()?.scope()
+        || key.channel != page.actor.as_ref()?.draft_owner()
         || key.video != t.target.0.0
         || (key.action == Action::Delete
             && c.delete
@@ -836,15 +839,16 @@ pub(super) fn composer(s: &State, t: &Thread, page: &Page) -> El {
             s.look.light.ink,
         ))
     }
+    let owner = actor.draft_owner();
     let top = if c
         .draft()
-        .is_none_or(|v| v.key.channel != actor.scope() || inline(t, v).is_some())
+        .is_none_or(|v| v.key.channel != owner || inline(t, v).is_some())
     {
         for (i, draft) in c
             .drafts
             .iter()
             .enumerate()
-            .filter(|(i, dr)| dr.key.channel == actor.scope() && c.active != Some(*i))
+            .filter(|(i, dr)| dr.key.channel == owner && c.active != Some(*i))
         {
             let label = s.tr(/* tr */ "Draft for {}").replace("{}", &draft.title);
             panel = panel.child(write_word(s, &format!("draft-{i}"), &label).on_press(
@@ -953,7 +957,7 @@ pub(super) fn editing(s: &State, t: &Thread, page: &Page, r: &Comment) -> bool {
             && page
                 .actor
                 .as_ref()
-                .is_some_and(|a| d.key.channel == a.scope())
+                .is_some_and(|a| d.key.channel == a.draft_owner())
             && inline(t, d) == Some(r.id.as_str())
     })
 }
@@ -978,7 +982,7 @@ pub(super) fn editor(s: &State, t: &Thread, page: &Page, at: Option<usize>) -> E
     let open = c
         .draft()
         .zip(page.actor.as_ref())
-        .filter(|(d, a)| d.key.channel == a.scope() && inline(t, d) == id);
+        .filter(|(d, a)| d.key.channel == a.draft_owner() && inline(t, d) == id);
     if let Some((draft, actor)) = open {
         let key = draft.key.clone();
         let other = key.video != t.target.0.0;
@@ -1124,7 +1128,9 @@ pub(super) fn editor(s: &State, t: &Thread, page: &Page, at: Option<usize>) -> E
         actions = actions.child(if c.busy() {
             cancel.disabled(true)
         } else {
-            cancel.on_press(cancel_editor)
+            cancel.on_press(|s: &mut State, tx: &mut Tx| {
+                cancel_editor(s, tx);
+            })
         });
         if !c.busy() && other {
             actions = actions.child(
@@ -1329,7 +1335,7 @@ pub(crate) fn fixture_comment(s: &mut State, sending: bool) -> impl Fn(&State) -
     let mut page = Page::default();
     page.fixture_actions();
     let key = Key {
-        channel: page.actor.unwrap().scope(),
+        channel: page.actor.unwrap().draft_owner(),
         video: "example".into(),
         id: None,
         action: Action::Post,
@@ -2140,6 +2146,97 @@ mod tests {
         assert!(poll(&mut s, &mut Tx::default()));
         assert!(s.queue.comments.cooldown.is_none());
         assert!(!poll(&mut s, &mut Tx::default()));
+    }
+
+    #[test]
+    fn picking_the_default_channel_again_restores_its_draft() {
+        use featherplay_ytm::Identity;
+        let _scope = rune::tooling::HeadlessScopeGuard::enter();
+        let mut rt = crate::probe::reduced(setup(), (840., 760.));
+        let switch = |s: &mut State, identity: Identity, other: bool| {
+            let d = &mut s.queue.comments;
+            d.generation += 1;
+            let page = d.thread.as_mut().unwrap().page.as_mut().unwrap();
+            page.fixture_actions_as(identity);
+            if other {
+                page.actor.as_mut().unwrap().id = "UCZYXWVUTSRQPONMLKJIHGFE".into();
+            }
+        };
+        rt.update(|s, tx| {
+            // Two drafts on the automatic channel and six on another fill the list.
+            start(
+                s,
+                tx,
+                s.queue.comments.generation,
+                Action::Reply,
+                Some("one".into()),
+            );
+            switch(s, Identity::new(0, Some("321")).unwrap(), true);
+            let generation = s.queue.comments.generation;
+            for id in ["one", "two", "three", "four", "five"] {
+                start(s, tx, generation, Action::Reply, Some(id.into()));
+            }
+            start(s, tx, generation, Action::Post, None);
+        });
+        rt.frame(0.);
+        assert_eq!(rt.state.queue.comments.compose.drafts.len(), 8);
+        assert_eq!(
+            rt.state.queue.comments.compose.draft().unwrap().edit.text,
+            ""
+        );
+        assert!(rt.presented("draft-0").is_none());
+
+        rt.update(|s, _| switch(s, Identity::new(0, None).unwrap(), false));
+        rt.frame(0.);
+        assert!(
+            rt.presented("draft-0").is_some(),
+            "original draft missing from list"
+        );
+        assert!(rt.presented("comment-editor").is_none());
+        rt.update(|s, tx| start(s, tx, s.queue.comments.generation, Action::Post, None));
+        rt.frame(0.);
+        assert!(rt.presented("comment-editor").is_some());
+        let c = &rt.state.queue.comments.compose;
+        assert_eq!(c.drafts.len(), 8);
+        assert_eq!(c.draft().unwrap().edit.text, "one press");
+        crate::probe::press(&mut rt, rune::Key::Escape);
+        rt.click("comment-discard");
+        rt.frame(0.);
+        assert_eq!(rt.state.queue.comments.compose.drafts.len(), 7);
+    }
+
+    #[test]
+    fn another_channel_cannot_edit_send_or_discard_a_hidden_draft() {
+        let _scope = rune::tooling::HeadlessScopeGuard::enter();
+        let mut rt = crate::probe::reduced(setup(), (480., 600.));
+        rt.update(|_, tx| tx.focus("comment-editor", true));
+        rt.frame(0.);
+        assert_eq!(rt.presented_focus_key(), Some("comment-editor"));
+
+        let mut other = "UCZYXWVUTSRQPONMLKJIHGFE".to_owned();
+        let mut switch = |s: &mut State, _: &mut Tx| {
+            let d = &mut s.queue.comments;
+            d.generation += 1;
+            let page = d.thread.as_mut().unwrap().page.as_mut().unwrap();
+            std::mem::swap(&mut page.actor.as_mut().unwrap().id, &mut other);
+        };
+        rt.update(&mut switch);
+        rt.ime(rune::Ime::Commit("late".into()));
+        rt.frame(0.);
+        assert!(rt.presented("comment-editor").is_none());
+        assert!(rt.presented("comment-add").is_some());
+        let generation = rt.state.queue.comments.generation;
+        press(&mut rt.state, generation, Action::Post, None);
+        assert!(!rt.state.queue.comments.compose.busy());
+        assert!(!escape(&mut rt.state, &mut Tx::default()));
+
+        rt.update(switch);
+        rt.frame(0.);
+        assert!(rt.presented("comment-editor").is_some());
+        assert_eq!(
+            rt.state.queue.comments.compose.draft().unwrap().edit.text,
+            "one press"
+        );
     }
 
     #[test]

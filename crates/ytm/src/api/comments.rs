@@ -349,12 +349,7 @@ impl YtMusic {
             _ => None,
         };
         drop(fresh);
-        if latest.actor.scope() != send.actor.scope()
-            || latest.actor.handle != send.actor.handle
-            || latest.baseline != send.baseline
-            || latest.edit_reply != send.edit_reply
-            || latest.parent != send.parent
-        {
+        if !same_target(&send, &latest) {
             return Outcome::Cancelled;
         }
         let send = latest;
@@ -386,6 +381,14 @@ impl YtMusic {
         }
         result
     }
+}
+
+fn same_target(send: &Submission, latest: &Submission) -> bool {
+    latest.actor.scope() == send.actor.scope()
+        && latest.actor.handle == send.actor.handle
+        && latest.baseline == send.baseline
+        && latest.edit_reply == send.edit_reply
+        && latest.parent == send.parent
 }
 
 fn payload(send: &Submission) -> (&'static str, Value) {
@@ -498,6 +501,26 @@ mod tests {
             edit_reply: false,
             parent: None,
         }
+    }
+
+    #[test]
+    fn a_changed_identity_invalidates_a_send_even_on_the_same_channel() {
+        let mut page = Page::default();
+        page.fixture_actions();
+        page.actor = Some(send().actor);
+        let original = page.submission(Action::Post, None, "unfinished").unwrap();
+        let explicit = crate::Identity::new(0, None).unwrap();
+        page.actor.as_mut().unwrap().identity = explicit.clone();
+        let restored = page.submission(Action::Post, None, "unfinished").unwrap();
+        assert_eq!(restored.actor.identity, explicit);
+        assert!(original.actor.draft_owner() == restored.actor.draft_owner());
+        assert!(!same_target(&original, &restored));
+        assert!(same_target(&restored, &restored));
+
+        page.actor.as_mut().unwrap().session += 1;
+        let next_login = page.submission(Action::Post, None, "unfinished").unwrap();
+        assert!(next_login.actor.draft_owner() != restored.actor.draft_owner());
+        assert!(!same_target(&restored, &next_login));
     }
 
     fn created(action: &str) -> Value {

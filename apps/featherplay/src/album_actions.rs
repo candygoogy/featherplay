@@ -54,6 +54,18 @@ pub(crate) struct Job {
     cover: Option<String>,
 }
 
+#[cfg(all(test, not(feature = "probe")))]
+pub(crate) fn pending_likes() -> Job {
+    Job {
+        action: AlbumAction::LikeAll,
+        total: 4,
+        done: 0,
+        failure: None,
+        title: String::new(),
+        cover: None,
+    }
+}
+
 fn active<'a>(s: &'a State, source: &Arc<Source>) -> Option<Album<'a>> {
     let album = s.browse.album()?;
     (s.page == Page::List && Arc::ptr_eq(album.source, source) && menus::current(s, source))

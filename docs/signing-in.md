@@ -58,14 +58,16 @@ to see the sign-in methods or **Try again** to refresh the account list.
 Until the lookup succeeds, pressing `Esc` won't select the default account.
 Opening the methods keeps your library and saved session in place.
 
-If you have a comment draft or a comment is still sending, repeat the same choice
-while the warning is visible to continue. If you start or change a draft during
+While you stay signed in, comment drafts appear only on the channel where you wrote them.
+Switch back to resume typing. Signing out or completing a new sign-in clears all drafts.
+If you have a draft or a comment is still sending, repeat the same sign-in or sign-out
+choice while the warning is visible to continue. If you start or change a draft during
 sign-in, featherplay asks you to sign in again before checking the new session.
-Comments are read-only during that check and while you switch accounts.
+Comments are read-only during that check, while you switch channels and during sign-out.
 If you cancel or the change fails, you can keep typing where you left off.
 
-To remove it, choose your name in the sidebar, then **Sign out**, and **Sign out** again in
-the question that follows. This also clears the library cache and the podcast positions,
+To remove your saved sign-in, choose your name in the sidebar, then **Sign out**.
+Choose **Sign out** again to confirm. This also clears the library cache and the podcast positions,
 played marks, show speeds and episode details saved while signed in. Profiles under the
 same system account share one saved sign-in. Signing out removes it for all of them.
 

@@ -235,29 +235,6 @@ impl Thread {
         for r in &mut page.rows {
             r.more = r.more.take().filter(fresh)
         }
-        // Continuations can omit the heading, even when going back a page.
-        if matches!(read, Read::Sort(_) | Read::Earlier | Read::Refresh)
-            && let Some(old) = &self.page
-        {
-            page.newest = old.newest;
-            if page.sorts.iter().all(Option::is_none) {
-                if page
-                    .actor
-                    .as_ref()
-                    .zip(old.actor.as_ref())
-                    .is_some_and(|(a, b)| a.scope() == b.scope())
-                {
-                    page.forms = old.forms.clone();
-                }
-                page.sorts = old.sorts.clone();
-            }
-            if page.count.is_empty() {
-                page.count.clone_from(&old.count)
-            }
-        }
-        if let Read::Sort(newest) = read {
-            page.newest = *newest;
-        }
         if append {
             let old = self.page.as_mut().ok_or(Failure::Invalid)?;
             if page.actor.as_ref().map(|a| a.scope()) != old.actor.as_ref().map(|a| a.scope()) {
@@ -328,13 +305,38 @@ impl Thread {
                 self.previous.pop_front();
             }
             self.previous.push_back(self.start.take());
-            page.sorts = old.sorts.clone();
-            page.newest = old.newest;
-            page.count.clone_from(&old.count);
         } else if matches!(read, Read::Earlier) {
             self.previous.pop_back();
         } else if !matches!(read, Read::Refresh) {
             self.previous.clear()
+        }
+        // Also when the next page replaces a full window. An explicit
+        // heading with no post form must still turn posting off.
+        if matches!(
+            read,
+            Read::Next | Read::Sort(_) | Read::Earlier | Read::Refresh
+        ) && let Some(old) = &self.page
+        {
+            page.newest = old.newest;
+            if !page.has_header
+                && page
+                    .actor
+                    .as_ref()
+                    .zip(old.actor.as_ref())
+                    .is_some_and(|(a, b)| a.scope() == b.scope())
+            {
+                page.forms = old.forms.clone();
+                page.paused = old.paused;
+            }
+            if page.sorts.iter().all(Option::is_none) {
+                page.sorts = old.sorts.clone();
+            }
+            if page.count.is_empty() {
+                page.count.clone_from(&old.count)
+            }
+        }
+        if let Read::Sort(newest) = read {
+            page.newest = *newest;
         }
         self.start = at;
         if matches!(read, Read::Refresh | Read::Sort(_))
@@ -407,11 +409,16 @@ impl Discussion {
 }
 
 pub(super) fn account(s: &mut State, event: &UiEvent) {
+    // A reconnect can pick up a different login without an AskIdentity event.
+    let clear_drafts = match event {
+        UiEvent::AskIdentity | UiEvent::Account { signed_in: false } => true,
+        UiEvent::Account { signed_in: true } => {
+            matches!(&*s.source(), Source::Live(api) if Some(api.session_number()) != s.queue.login)
+        }
+        _ => false,
+    };
     let d = &mut s.queue.comments;
-    if matches!(
-        event,
-        UiEvent::Account { signed_in: false } | UiEvent::Identity(_) | UiEvent::AskIdentity
-    ) {
+    if clear_drafts {
         d.compose = Default::default();
     }
     if matches!(event, UiEvent::Unreachable) {

@@ -57,8 +57,6 @@ pub(crate) enum AccountChange {
     #[cfg(not(feature = "probe"))]
     FinishSignIn,
     #[cfg(not(feature = "probe"))]
-    Channel(featherplay_ytm::Identity),
-    #[cfg(not(feature = "probe"))]
     SignOut,
 }
 
