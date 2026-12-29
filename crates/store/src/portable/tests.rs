@@ -37,6 +37,7 @@ fn different() -> Settings {
         autoplay: false,
         streaming_quality: StreamingQuality::Standard,
         playback_speed: 125,
+        pitch_follows_speed: true,
         skip_silence: SkipSilence::Everywhere,
         crossfade: 8,
         fade_on_skip: true,

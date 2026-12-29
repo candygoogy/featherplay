@@ -97,6 +97,7 @@ portable! {
     autoplay: bool,
     streaming_quality: StreamingQuality,
     playback_speed: u8,
+    pitch_follows_speed: bool,
     skip_silence: SkipSilence,
     crossfade: u8,
     fade_on_skip: bool,

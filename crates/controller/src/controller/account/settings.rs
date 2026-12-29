@@ -355,6 +355,8 @@ impl Controller {
         }
         let changes = [
             (s.skip_explicit != old.skip_explicit).then_some(Change::SkipExplicit(s.skip_explicit)),
+            (s.pitch_follows_speed != old.pitch_follows_speed)
+                .then_some(Change::PitchFollowsSpeed(s.pitch_follows_speed)),
             (s.skip_silence != old.skip_silence).then_some(Change::SkipSilence(s.skip_silence)),
             (s.sleep_timer != old.sleep_timer).then_some(Change::SleepTimer(s.sleep_timer)),
             (s.streaming_quality != old.streaming_quality)
