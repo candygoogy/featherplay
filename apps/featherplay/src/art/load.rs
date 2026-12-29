@@ -12,13 +12,10 @@ use tokio::sync::{Semaphore, SemaphorePermit};
 
 use super::Crop;
 
-#[cfg(all(test, feature = "probe"))]
-#[path = "load/live/cache.rs"]
-mod cache;
-#[cfg(test)]
+#[cfg(all(test, not(feature = "probe")))]
 #[path = "load/live/flight.rs"]
 mod flight;
-#[cfg(not(any(test, feature = "probe")))]
+#[cfg(any(all(test, feature = "probe"), not(any(test, feature = "probe"))))]
 mod live;
 #[cfg(not(any(test, feature = "probe")))]
 pub(super) use live::Disk;
@@ -30,7 +27,52 @@ const MAX_SIDE: u32 = 8192;
 const MAX_PIXELS: u64 = 4096 * 4096;
 const MAX_DECODED: u64 = 32 * 1024 * 1024;
 pub(super) const AT_ONCE: usize = 4;
-static WORKERS: Semaphore = Semaphore::const_new(AT_ONCE);
+pub(super) static WORKERS: Semaphore = Semaphore::const_new(AT_ONCE);
+/// Downloads have their own limit, so a slow one holds up neither the covers
+/// on disk nor a decode slot.
+#[cfg(any(test, not(feature = "probe")))]
+pub(super) const DOWNLOAD_AT_ONCE: usize = 12;
+#[cfg(not(any(test, feature = "probe")))]
+pub(super) static DOWNLOADS: Semaphore = Semaphore::const_new(DOWNLOAD_AT_ONCE);
+
+#[cfg(any(test, not(feature = "probe")))]
+pub(super) enum DiskOutcome<T, R> {
+    Hit(T),
+    Miss(R),
+}
+
+#[cfg(any(test, not(feature = "probe")))]
+pub(super) async fn fetch_pipeline<T, R, B, D, DFut, N, NFut, Dec, DecFut>(
+    workers: &'static Semaphore,
+    downloads: &'static Semaphore,
+    read_disk: D,
+    download: N,
+    decode: Dec,
+) -> Result<T, Failure>
+where
+    D: FnOnce(SemaphorePermit<'static>) -> DFut,
+    DFut: Future<Output = Result<DiskOutcome<T, (SemaphorePermit<'static>, R)>, Failure>>,
+    N: FnOnce(R) -> NFut,
+    NFut: Future<Output = Result<B, Failure>>,
+    Dec: FnOnce(B, SemaphorePermit<'static>) -> DecFut,
+    DecFut: Future<Output = Result<T, Failure>>,
+{
+    let permit = workers.acquire().await.map_err(|_| Failure::Refused)?;
+    let miss = match read_disk(permit).await? {
+        DiskOutcome::Hit(done) => return Ok(done),
+        DiskOutcome::Miss((permit, miss)) => {
+            // Covers on disk can use the slot while this one downloads.
+            drop(permit);
+            miss
+        }
+    };
+    // Kept until a decoder is free, so finished downloads can't pile up.
+    let net = downloads.acquire().await.map_err(|_| Failure::Refused)?;
+    let bytes = download(miss).await?;
+    let permit = workers.acquire().await.map_err(|_| Failure::Refused)?;
+    drop(net);
+    decode(bytes, permit).await
+}
 
 /// Keep covers from landing until the guard is dropped.
 #[cfg(all(test, feature = "probe"))]
@@ -198,9 +240,9 @@ pub(super) async fn read(
     physical: u32,
     #[cfg(not(any(test, feature = "probe")))] disk: Arc<Disk>,
 ) -> Result<Decoded, Failure> {
-    let permit = WORKERS.acquire().await.map_err(|_| Failure::Refused)?;
     match source.as_ref() {
         Source::Fixtures(f) => {
+            let permit = WORKERS.acquire().await.map_err(|_| Failure::Refused)?;
             if f.is_demo() && !url.strip_prefix("demo://").is_some_and(slug_ok) {
                 return Err(Failure::Refused);
             }
@@ -218,7 +260,7 @@ pub(super) async fn read(
         #[cfg(not(any(test, feature = "probe")))]
         Source::Live(_) | Source::SignedOut(_) | Source::Unreachable => {
             let online = !matches!(source.as_ref(), Source::Unreachable);
-            live::fetch(disk, &url, physical, crop, permit, online).await
+            live::fetch(disk, &url, physical, crop, online).await
         }
         #[cfg(any(test, feature = "probe"))]
         Source::Live(_) | Source::SignedOut(_) | Source::Unreachable => Err(Failure::Refused),
@@ -813,6 +855,134 @@ mod tests {
             prop_assert_eq!(cover.dimensions(), (edge.min(side),edge.min(side)));
             prop_assert!(cover.pixels().all(|p| *p == color));
             prop_assert_eq!(accent(&cover), Some(0xe1400f));
+        }
+    }
+
+    #[tokio::test]
+    async fn disk_cached_covers_do_not_wait_behind_network_downloads() {
+        use std::time::Duration;
+        use tokio::sync::watch;
+        use tokio::time::timeout;
+
+        const LIMIT: Duration = Duration::from_secs(3);
+        static TEST_WORKERS: Semaphore = Semaphore::const_new(AT_ONCE);
+        static TEST_DOWNLOADS: Semaphore = Semaphore::const_new(DOWNLOAD_AT_ONCE);
+
+        let (in_dl_tx, mut in_dl_rx) = watch::channel(0usize);
+        let (release_tx, release_rx) = watch::channel(false);
+
+        let mut net_tasks = Vec::new();
+        for _ in 0..AT_ONCE {
+            let in_dl_tx = in_dl_tx.clone();
+            let mut release_rx = release_rx.clone();
+            net_tasks.push(tokio::spawn(async move {
+                fetch_pipeline(
+                    &TEST_WORKERS,
+                    &TEST_DOWNLOADS,
+                    |permit| async move { Ok(DiskOutcome::Miss((permit, ()))) },
+                    |()| async move {
+                        in_dl_tx.send_modify(|n| *n += 1);
+                        timeout(LIMIT, release_rx.wait_for(|&done| done))
+                            .await
+                            .expect("download release within 3 s")
+                            .map_err(|_| Failure::Refused)?;
+                        Ok(vec![1u8])
+                    },
+                    |bytes, permit| async move {
+                        drop(permit);
+                        Ok(bytes.len())
+                    },
+                )
+                .await
+            }));
+        }
+
+        timeout(LIMIT, in_dl_rx.wait_for(|&n| n == AT_ONCE))
+            .await
+            .expect("network covers should enter download while holding no decode slot")
+            .unwrap();
+
+        let disk_hit = timeout(
+            LIMIT,
+            fetch_pipeline(
+                &TEST_WORKERS,
+                &TEST_DOWNLOADS,
+                |permit| async move {
+                    drop(permit);
+                    Ok(DiskOutcome::<usize, (SemaphorePermit<'static>, ())>::Hit(1))
+                },
+                |()| async move { unreachable!("disk hit should not download") },
+                |_: Vec<u8>, _| async move { unreachable!("disk hit already decoded") },
+            ),
+        )
+        .await;
+
+        let _ = release_tx.send(true);
+        for t in net_tasks {
+            assert_eq!(timeout(LIMIT, t).await.unwrap().unwrap().unwrap(), 1);
+        }
+        assert_eq!(
+            disk_hit.expect("disk hit waited behind network").unwrap(),
+            1
+        );
+    }
+
+    #[tokio::test]
+    async fn slow_decoders_hold_back_further_downloads() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use tokio::sync::watch;
+
+        static TEST_WORKERS: Semaphore = Semaphore::const_new(AT_ONCE);
+        static TEST_DOWNLOADS: Semaphore = Semaphore::const_new(DOWNLOAD_AT_ONCE);
+        static DOWNLOADED: AtomicUsize = AtomicUsize::new(0);
+        static DECODING: AtomicUsize = AtomicUsize::new(0);
+
+        async fn settle() {
+            for _ in 0..500 {
+                tokio::task::yield_now().await;
+            }
+        }
+        // First every cover misses the disk, then the downloads finish,
+        // and last the decoders.
+        let (step, at) = watch::channel(0);
+        let tasks: Vec<_> = (0..3 * DOWNLOAD_AT_ONCE)
+            .map(|_| {
+                let (mut sent, mut held) = (at.clone(), at.clone());
+                tokio::spawn(fetch_pipeline(
+                    &TEST_WORKERS,
+                    &TEST_DOWNLOADS,
+                    |permit| async move { Ok(DiskOutcome::Miss((permit, ()))) },
+                    |()| async move {
+                        let _ = sent.wait_for(|&step| step > 0).await;
+                        DOWNLOADED.fetch_add(1, Ordering::Relaxed);
+                        Ok(())
+                    },
+                    |(), permit| async move {
+                        let _permit = permit;
+                        DECODING.fetch_add(1, Ordering::Relaxed);
+                        let _ = held.wait_for(|&step| step > 1).await;
+                        Ok(())
+                    },
+                ))
+            })
+            .collect();
+        settle().await;
+        step.send(1).unwrap();
+        settle().await;
+        assert_eq!(DECODING.load(Ordering::Relaxed), AT_ONCE);
+        assert_eq!(
+            DOWNLOADED.load(Ordering::Relaxed),
+            AT_ONCE + DOWNLOAD_AT_ONCE
+        );
+        step.send(2).unwrap();
+        for t in tasks {
+            assert!(
+                tokio::time::timeout(std::time::Duration::from_secs(3), t)
+                    .await
+                    .expect("cover task finished within 3 s")
+                    .unwrap()
+                    .is_ok()
+            );
         }
     }
 }

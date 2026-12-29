@@ -89,6 +89,13 @@ names the addresses outside Google's own ranges that YouTube's servers resolve t
   featherplay quits. Check that GNOME Keyring, KWallet or another Secret Service is
   running, then sign in again.
 
+## A cover is missing
+
+If a saved cover is damaged, featherplay fetches it again. If the new picture
+appears but can't be saved, check that you can write to the
+[cache folder](privacy.md#where-it-keeps-things). The next time featherplay
+needs the picture, it can try again.
+
 ## The window won't draw properly
 
 In **Settings > General > Draw with**, choose **Processor** to try drawing the window

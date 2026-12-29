@@ -4,15 +4,24 @@
 mod cache;
 mod flight;
 
-use std::ops::ControlFlow::{Break, Continue};
+use std::path::PathBuf;
 use std::sync::Arc;
+#[cfg(not(any(test, feature = "probe")))]
+use std::sync::OnceLock;
+#[cfg(not(any(test, feature = "probe")))]
 use std::time::Duration;
 
+#[cfg(not(any(test, feature = "probe")))]
 use featherplay_store::Paths;
+use tokio::sync::Semaphore;
 
 use super::super::edge_for;
-use super::{Crop, Decoded, Failure, MAX_BYTES, SemaphorePermit, blocking, decode};
-use cache::{Cache, Read, file_name};
+use super::{Crop, Decoded, DiskOutcome, Failure, blocking, decode, fetch_pipeline};
+#[cfg(not(any(test, feature = "probe")))]
+use super::{DOWNLOADS, MAX_BYTES, WORKERS};
+#[cfg(not(any(test, feature = "probe")))]
+use cache::file_name;
+use cache::{Cache, Read};
 
 #[derive(Default)]
 pub(crate) struct Disk {
@@ -20,12 +29,12 @@ pub(crate) struct Disk {
     cache: Cache,
 }
 
+#[cfg(not(any(test, feature = "probe")))]
 pub(super) async fn fetch(
     disk: Arc<Disk>,
     url: &str,
     physical: u32,
     crop: Crop,
-    permit: SemaphorePermit<'static>,
     online: bool,
 ) -> Result<Decoded, Failure> {
     let edge = edge_for(physical);
@@ -35,53 +44,100 @@ pub(super) async fn fetch(
         return Err(Failure::Refused);
     };
     let path = Paths::resolve().cache.join("covers").join(file_name(&url));
+    fetch_with(
+        &WORKERS,
+        &DOWNLOADS,
+        disk,
+        path,
+        url,
+        (physical, crop, online),
+        download,
+    )
+    .await
+}
+
+async fn fetch_with<F, Fut>(
+    workers: &'static Semaphore,
+    downloads: &'static Semaphore,
+    disk: Arc<Disk>,
+    path: PathBuf,
+    url: String,
+    (physical, crop, online): (u32, Crop, bool),
+    transfer: F,
+) -> Result<Decoded, Failure>
+where
+    F: FnOnce(String) -> Fut + Send + 'static,
+    Fut: Future<Output = Option<Vec<u8>>> + Send + 'static,
+{
+    let edge = edge_for(physical);
     // Join before checking disk so a second miss cannot race the first write.
     // Only an online miss starts the transfer.
     let flight = online.then(|| disk.downloads.join(url.clone()));
-    let cached = blocking(move || {
-        let repair = match disk.cache.read(&path, edge, crop) {
-            Read::Hit(decoded, bytes) => {
-                return Break(Ok(Decoded::new(decoded, &bytes, physical, crop, permit)));
-            }
-            Read::Refused => return Break(Err(Failure::Refused)),
-            Read::Miss => None,
-            Read::Repair(ticket) => Some(ticket),
-        };
-        Continue((disk, path, permit, repair))
-    })
+    fetch_pipeline(
+        workers,
+        downloads,
+        move |permit| async move {
+            blocking(move || {
+                let repair = match disk.cache.read(&path, edge, crop) {
+                    Read::Hit(decoded, bytes) => {
+                        return Ok(DiskOutcome::Hit(Decoded::new(
+                            decoded, &bytes, physical, crop, permit,
+                        )));
+                    }
+                    Read::Refused => return Err(Failure::Refused),
+                    Read::Miss => None,
+                    Read::Repair(ticket) => Some(ticket),
+                };
+                Ok(DiskOutcome::Miss((permit, (disk, path, repair))))
+            })
+            .await
+            .map_err(|_| Failure::Retry)?
+        },
+        move |(disk, path, repair)| async move {
+            let flight = flight.ok_or(Failure::Retry)?;
+            let ticket = repair.clone();
+            let bytes = flight
+                .receive(move |url| async move {
+                    if ticket.is_some_and(|t| t.exhausted()) {
+                        return None;
+                    }
+                    transfer(url).await
+                })
+                .await
+                .ok_or_else(|| {
+                    if repair.as_ref().is_some_and(|t| t.exhausted()) {
+                        Failure::Refused
+                    } else {
+                        Failure::Retry
+                    }
+                })?;
+            Ok((disk, path, flight, bytes, repair))
+        },
+        move |(disk, path, flight, bytes, repair), permit| async move {
+            blocking(move || {
+                let Some(image) = decode(&bytes, physical, crop, permit) else {
+                    #[cfg(not(any(test, feature = "probe")))]
+                    super::url::failed(&url, &format!("no picture in {} bytes", bytes.len()));
+                    #[cfg(any(test, feature = "probe"))]
+                    let _ = &url;
+                    return Err(if let Some(ticket) = repair {
+                        ticket.decode_failed();
+                        Failure::Refused
+                    } else {
+                        Failure::Retry
+                    });
+                };
+                flight.saved.get_or_init(|| disk.cache.write(&path, &bytes));
+                Ok(image)
+            })
+            .await
+            .map_err(|_| Failure::Retry)?
+        },
+    )
     .await
-    .map_err(|_| Failure::Retry)?;
-    let (disk, path, permit, repair) = match cached {
-        Break(result) => return result,
-        Continue(miss) => miss,
-    };
-    let flight = flight.ok_or(Failure::Retry)?;
-    let failure = if repair.is_some() {
-        Failure::Refused
-    } else {
-        Failure::Retry
-    };
-    let bytes = flight
-        .receive(move |url| async move {
-            if repair.is_some_and(|ticket| !ticket.start()) {
-                return None;
-            }
-            download(url).await
-        })
-        .await
-        .ok_or(failure)?;
-    blocking(move || {
-        let Some(image) = decode(&bytes, physical, crop, permit) else {
-            super::url::failed(&url, &format!("no picture in {} bytes", bytes.len()));
-            return Err(failure);
-        };
-        flight.saved.get_or_init(|| disk.cache.write(&path, &bytes));
-        Ok(image)
-    })
-    .await
-    .map_err(|_| failure)?
 }
 
+#[cfg(not(any(test, feature = "probe")))]
 async fn download(url: String) -> Option<Vec<u8>> {
     match transfer(&url).await {
         Ok(bytes) => Some(bytes),
@@ -93,6 +149,7 @@ async fn download(url: String) -> Option<Vec<u8>> {
 }
 
 /// The picture's bytes, or why they didn't come: words for the log, without the address.
+#[cfg(not(any(test, feature = "probe")))]
 async fn transfer(url: &str) -> Result<Vec<u8>, String> {
     let mut response = get(url).await?;
     if response.status().is_redirection() {
@@ -120,14 +177,241 @@ async fn transfer(url: &str) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
+/// Covers come in bursts from two hosts, so they keep a few more connections
+/// ready than the shared client, for a short time.
+#[cfg(not(any(test, feature = "probe")))]
+fn cover_client() -> reqwest::Client {
+    static CLIENT: OnceLock<featherplay_proxy::Fresh> = OnceLock::new();
+    CLIENT
+        .get_or_init(|| {
+            featherplay_proxy::Fresh::or_offline(|| {
+                featherplay_proxy::client()
+                    .connect_timeout(Duration::from_secs(5))
+                    .redirect(reqwest::redirect::Policy::none())
+                    .pool_max_idle_per_host(6)
+                    .pool_idle_timeout(Duration::from_secs(15))
+                    .build()
+            })
+        })
+        .client()
+}
+
+#[cfg(not(any(test, feature = "probe")))]
 async fn get(url: &str) -> Result<reqwest::Response, String> {
-    let request = featherplay_proxy::shared_api_client().get(url);
+    let request = cover_client().get(url);
     let request = request.header("user-agent", "featherplay");
     let answer = request.timeout(Duration::from_secs(15)).send().await;
     answer.map_err(broke)
 }
 
+#[cfg(not(any(test, feature = "probe")))]
 fn broke(e: reqwest::Error) -> String {
     let late = e.is_timeout();
     if late { "timed out" } else { "no connection" }.into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::art::load::{AT_ONCE, DOWNLOAD_AT_ONCE};
+    use std::time::Duration;
+    use tokio::sync::oneshot;
+    use tokio::time::timeout;
+
+    fn png() -> Vec<u8> {
+        let mut out = std::io::Cursor::new(Vec::new());
+        image::RgbaImage::new(32, 32)
+            .write_to(&mut out, image::ImageFormat::Png)
+            .unwrap();
+        out.into_inner()
+    }
+
+    #[tokio::test]
+    async fn repair_only_counts_when_a_downloaded_cover_fails_to_decode() {
+        const LIMIT: Duration = Duration::from_secs(3);
+        static TEST_WORKERS: Semaphore = Semaphore::const_new(AT_ONCE);
+        static TEST_DOWNLOADS: Semaphore = Semaphore::const_new(DOWNLOAD_AT_ONCE);
+
+        let dir = tempfile::tempdir().unwrap();
+        let disk = Arc::new(Disk::default());
+        let good = png();
+
+        // 1. Damaged cached cover: cancel during transfer, fail transfer, cancel before decode,
+        // then succeed on a real decode.
+        let path = dir.path().join(cache::file_name("cover-1"));
+        disk.cache.write(&path, b"broken");
+
+        // Cancel during transfer.
+        let (started_tx, started_rx) = oneshot::channel();
+        let task = tokio::spawn(fetch_with(
+            &TEST_WORKERS,
+            &TEST_DOWNLOADS,
+            disk.clone(),
+            path.clone(),
+            "https://lh3.googleusercontent.com/cover-1".into(),
+            (120, Crop::Square, true),
+            move |_| async move {
+                let _ = started_tx.send(());
+                std::future::pending::<Option<Vec<u8>>>().await
+            },
+        ));
+        timeout(LIMIT, started_rx).await.unwrap().unwrap();
+        task.abort();
+        let _ = timeout(LIMIT, task).await.unwrap();
+
+        // Transfer fails: must return Retry (ordinary retry rules), not Refused.
+        let err = timeout(
+            LIMIT,
+            fetch_with(
+                &TEST_WORKERS,
+                &TEST_DOWNLOADS,
+                disk.clone(),
+                path.clone(),
+                "https://lh3.googleusercontent.com/cover-1".into(),
+                (120, Crop::Square, true),
+                |_| async { None },
+            ),
+        )
+        .await
+        .unwrap()
+        .err()
+        .expect("transfer failure should error");
+        assert!(
+            matches!(err, Failure::Retry),
+            "transfer failure on a damaged cover must use Retry"
+        );
+
+        // Cancel after transfer finishes, while waiting for a decode worker.
+        let (in_tx, in_rx) = oneshot::channel();
+        let (go_tx, go_rx) = oneshot::channel();
+        let (sent_tx, sent_rx) = oneshot::channel();
+        let bytes = good.clone();
+        let task = tokio::spawn(fetch_with(
+            &TEST_WORKERS,
+            &TEST_DOWNLOADS,
+            disk.clone(),
+            path.clone(),
+            "https://lh3.googleusercontent.com/cover-1".into(),
+            (120, Crop::Square, true),
+            move |_| async move {
+                let _ = in_tx.send(());
+                let _ = go_rx.await;
+                let _ = sent_tx.send(());
+                Some(bytes)
+            },
+        ));
+        timeout(LIMIT, in_rx).await.unwrap().unwrap();
+        let held = TEST_WORKERS
+            .try_acquire_many(AT_ONCE as u32)
+            .expect("decode workers should be free during download");
+        go_tx.send(()).unwrap();
+        timeout(LIMIT, sent_rx).await.unwrap().unwrap();
+        for _ in 0..20 {
+            tokio::task::yield_now().await;
+        }
+        assert!(!task.is_finished(), "should wait for a decode worker");
+        task.abort();
+        let _ = timeout(LIMIT, task).await.unwrap();
+        drop(held);
+
+        // The picture can be shown even if its cache file cannot be saved.
+        let blocked = path.clone();
+        let bytes = good.clone();
+        let unsaved = timeout(
+            LIMIT,
+            fetch_with(
+                &TEST_WORKERS,
+                &TEST_DOWNLOADS,
+                disk.clone(),
+                path.clone(),
+                "https://lh3.googleusercontent.com/cover-1".into(),
+                (120, Crop::Square, true),
+                move |_| async move {
+                    std::fs::create_dir(blocked).unwrap();
+                    Some(bytes)
+                },
+            ),
+        )
+        .await
+        .unwrap();
+        assert!(unsaved.is_ok());
+        drop(unsaved);
+        std::fs::remove_dir(&path).unwrap();
+
+        // Now a fresh transfer decodes and saves the cover.
+        let bytes = good.clone();
+        let loaded = timeout(
+            LIMIT,
+            fetch_with(
+                &TEST_WORKERS,
+                &TEST_DOWNLOADS,
+                disk.clone(),
+                path.clone(),
+                "https://lh3.googleusercontent.com/cover-1".into(),
+                (120, Crop::Square, true),
+                move |_| async move { Some(bytes) },
+            ),
+        )
+        .await
+        .unwrap();
+        assert!(loaded.is_ok(), "fresh transfer should repair the cover");
+
+        // Now cached on disk: hits without downloading again.
+        let hit = timeout(
+            LIMIT,
+            fetch_with(
+                &TEST_WORKERS,
+                &TEST_DOWNLOADS,
+                disk.clone(),
+                path.clone(),
+                "https://lh3.googleusercontent.com/cover-1".into(),
+                (120, Crop::Square, true),
+                |_| async { panic!("should hit disk after repair") },
+            ),
+        )
+        .await
+        .unwrap();
+        assert!(hit.is_ok());
+
+        // 2. A fresh download that fails to decode uses up the single repair.
+        let bad_path = dir.path().join(cache::file_name("cover-2"));
+        disk.cache.write(&bad_path, b"broken");
+        let err = timeout(
+            LIMIT,
+            fetch_with(
+                &TEST_WORKERS,
+                &TEST_DOWNLOADS,
+                disk.clone(),
+                bad_path.clone(),
+                "https://lh3.googleusercontent.com/cover-2".into(),
+                (120, Crop::Square, true),
+                |_| async { Some(b"still not an image".to_vec()) },
+            ),
+        )
+        .await
+        .unwrap()
+        .err()
+        .expect("undecodable download should fail");
+        assert!(
+            matches!(err, Failure::Refused),
+            "undecodable repair should refuse further tries"
+        );
+        let err = timeout(
+            LIMIT,
+            fetch_with(
+                &TEST_WORKERS,
+                &TEST_DOWNLOADS,
+                disk.clone(),
+                bad_path,
+                "https://lh3.googleusercontent.com/cover-2".into(),
+                (120, Crop::Square, true),
+                |_| async { panic!("second repair download must not start") },
+            ),
+        )
+        .await
+        .unwrap()
+        .err()
+        .expect("second repair should be refused");
+        assert!(matches!(err, Failure::Refused));
+    }
 }

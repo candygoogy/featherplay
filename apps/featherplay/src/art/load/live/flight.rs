@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex, OnceLock, Weak};
 
 type Transfer = Pin<Box<dyn Future<Output = Option<Vec<u8>>> + Send>>;
 
-// At most one handle per active worker. Weak slots keep neither URLs nor bytes alive.
+// At most one handle per cover being loaded. Weak slots keep neither URLs nor bytes alive.
 #[derive(Default)]
 pub(super) struct Downloads(Mutex<Vec<Weak<Flight>>>);
 

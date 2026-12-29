@@ -34,9 +34,13 @@ struct Index {
 pub(super) struct Repair(AtomicBool);
 
 impl Repair {
-    /// Only the shared transfer takes this, never an offline or cancelled read.
-    pub(super) fn start(&self) -> bool {
-        !self.0.swap(true, Ordering::Relaxed)
+    /// A failed save can be retried. Only bad replacement bytes exhaust the repair.
+    pub(super) fn decode_failed(&self) {
+        self.0.store(true, Ordering::Release);
+    }
+
+    pub(super) fn exhausted(&self) -> bool {
+        self.0.load(Ordering::Acquire)
     }
 }
 
@@ -61,6 +65,7 @@ impl Cache {
             Err(_) => {
                 let index = self.0.lock().unwrap_or_else(|e| e.into_inner());
                 match path.file_name().and_then(|name| index.repairs.get(name)) {
+                    Some(Some(ticket)) if ticket.exhausted() => Read::Refused,
                     Some(Some(ticket)) => Read::Repair(ticket.clone()),
                     _ => Read::Miss,
                 }
@@ -74,7 +79,11 @@ impl Cache {
         };
         let mut index = self.0.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(Some(ticket)) = index.repairs.get(name) {
-            return Read::Repair(ticket.clone());
+            return if ticket.exhausted() {
+                Read::Refused
+            } else {
+                Read::Repair(ticket.clone())
+            };
         }
         // Decoding runs without the lock. A different crop could already have
         // saved good bytes, so compare again under the writer's lock.
@@ -221,8 +230,11 @@ fn a_broken_entry_gets_one_repair_without_touching_its_neighbour() {
     let Read::Repair(second) = cache.read(&path, 120, Crop::Video) else {
         panic!("second crop missed the repair");
     };
-    assert!(first.start());
-    assert!(!second.start(), "two downloads for one failed repair");
+    assert!(!first.exhausted());
+    assert!(!second.exhausted());
+    first.decode_failed();
+    assert!(second.exhausted(), "two decodes for one failed repair");
+    assert!(matches!(cache.read(&path, 120, Crop::Video), Read::Refused));
     let missing = dir.path().join(file_name("missing"));
     assert!(matches!(cache.read(&missing, 120, Crop::Video), Read::Miss));
 
