@@ -25,6 +25,8 @@ mod library;
 mod liked_videos;
 mod lyrics;
 mod playlists;
+mod podcasts;
+pub(crate) use podcasts::web_podcasts;
 mod radio;
 mod search;
 mod web;
@@ -52,7 +54,7 @@ pub use playlists::{
 };
 pub(crate) use playlists::{
     first_page, library_albums_page, library_playlists_page, library_podcasts_page,
-    library_songs_page, library_subscriptions_page,
+    library_songs_page, library_subscriptions_page, saved_show,
 };
 pub use radio::{radio, radio_page, seed_track};
 pub use search::{

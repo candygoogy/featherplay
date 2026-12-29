@@ -216,6 +216,7 @@ fn continuation_token(rows: &[Value]) -> Option<String> {
 #[derive(Default, Clone)]
 pub struct PlaylistPaging {
     shelf: Option<Box<ShowShelf>>,
+    show: Option<Arc<ShowRef>>,
     listed: Listed,
     tokens: HashSet<String>,
     empty_pages: usize,
@@ -226,10 +227,23 @@ pub struct PlaylistPaging {
 #[derive(Clone, Default)]
 struct ShowShelf {
     channel: Option<ArtistRef>,
-    show: Option<Arc<ShowRef>>,
 }
 
 impl PlaylistPaging {
+    fn attach_show(&self, track: &mut Track) {
+        if let Some(show) = &self.show {
+            // A saved show's backing playlist can list the same episodes as
+            // plain videos when the show itself is absent from Music.
+            if self.shelf.is_none() {
+                track.video_type = VideoType::Episode;
+            }
+            if track.video_type == VideoType::Episode {
+                Arc::make_mut(track.episode.get_or_insert_with(Default::default)).show =
+                    Some(show.clone());
+            }
+        }
+    }
+
     /// The songs on `raw` not listed before, as `playlist_tracks` reads them, with their
     /// entries, and the token of the page after it, or `None` at the end of the list. A mix
     /// has no last page: every one ends with a token. Its list ends at an answer with no
@@ -287,7 +301,6 @@ impl PlaylistPaging {
                 if first {
                     self.shelf = Some(Box::new(ShowShelf {
                         channel: show_channel(v),
-                        ..Default::default()
                     }));
                 }
                 s.get("contents")
@@ -352,13 +365,8 @@ impl PlaylistPaging {
                     if track.artists.is_empty() {
                         track.artists.extend(state.channel.clone());
                     }
-                    if track.video_type == VideoType::Episode
-                        && let Some(show) = &state.show
-                    {
-                        Arc::make_mut(track.episode.get_or_insert_with(Default::default)).show =
-                            Some(show.clone());
-                    }
                 }
+                self.attach_show(&mut track);
                 if tracks.is_empty() {
                     let rem = (rows.len() - i).min(RESERVE_LIMIT);
                     tracks.reserve(rem);
@@ -435,6 +443,24 @@ pub(crate) fn first_page(
     id: &PlaylistId,
     signed_in: bool,
 ) -> Result<(Playlist, Option<PlaylistRest>), ApiError> {
+    read_first(raw, id, signed_in, None)
+}
+
+/// The library card supplies the missing header of a saved show's VL page.
+/// Keep the show id for navigation, and the playlist protocol for more rows.
+pub(crate) fn saved_show(
+    raw: &str,
+    card: &PlaylistSummary,
+) -> Result<(Playlist, Option<PlaylistRest>), ApiError> {
+    read_first(raw, &card.id, false, Some(card))
+}
+
+fn read_first(
+    raw: &str,
+    id: &PlaylistId,
+    signed_in: bool,
+    card: Option<&PlaylistSummary>,
+) -> Result<(Playlist, Option<PlaylistRest>), ApiError> {
     let v = json(raw)?;
     if signed_in && logged_in_of(&v) == Some(false) {
         return Err(ApiError::AuthExpired);
@@ -450,12 +476,20 @@ pub(crate) fn first_page(
     // A mix (`RD…`: the mixes on Home, radios) lists each song once.
     paging.listed.by_video = bare.0.starts_with("RD");
     let rows = paging.read_rows(&v, true);
-    let (editable, saved) = if super::podcast_playlist(&bare.0) {
+    if card.is_some() && (v.pointer(PLAYLIST_SHELF_ROWS).is_none() || !bare.0.starts_with("MPSPPL"))
+    {
+        return Err(ApiError::NotFound);
+    }
+    let (editable, saved) = if card.is_some() {
+        (false, Some(true))
+    } else if super::podcast_playlist(&bare.0) {
         (false, show_saved(&v, &bare))
     } else {
         (editable(&v), saved(&v))
     };
-    let header = page_header(&v, &bare, rows.as_ref().ok().map(|r| r.tracks.as_slice()));
+    let header = card
+        .cloned()
+        .or_else(|| page_header(&v, &bare, rows.as_ref().ok().map(|r| r.tracks.as_slice())));
     let show_order = show_order(&v, &bare).map(Box::new);
     let privacy = privacy(&v, &bare);
     let missing_shelf = playlist_rows(&v).is_none();
@@ -479,16 +513,11 @@ pub(crate) fn first_page(
         let show = Arc::new(ShowRef {
             id: summary.id.clone(),
             title: summary.title.clone(),
-            thumbnail: square,
+            thumbnail: square.or_else(|| card.and_then(|c| c.thumbnail.clone())),
         });
-        if let Some(shelf) = &mut paging.shelf {
-            shelf.show = Some(show.clone());
-        }
-        for t in tracks
-            .iter_mut()
-            .filter(|t| t.video_type == VideoType::Episode)
-        {
-            Arc::make_mut(t.episode.get_or_insert_with(Default::default)).show = Some(show.clone());
+        paging.show = Some(show);
+        for track in &mut tracks {
+            paging.attach_show(track);
         }
     }
     let rest = token.map(|token| PlaylistRest {
@@ -638,6 +667,14 @@ impl PlaylistRest {
 
     pub fn id(&self) -> &PlaylistId {
         &self.id
+    }
+
+    pub(crate) fn query_id(&self) -> PlaylistId {
+        if self.paging.show.is_some() && self.paging.shelf.is_none() {
+            PlaylistId(super::saved_playlist_id(&self.id.0).into())
+        } else {
+            self.id.clone()
+        }
     }
 
     /// The pages read so far, the first included.
@@ -1235,7 +1272,22 @@ pub(crate) fn library_playlists_page(raw: &str, index: usize) -> Page<Vec<Playli
 }
 
 pub(crate) fn library_podcasts_page(raw: &str, index: usize) -> Page<Vec<PlaylistSummary>> {
-    grid_page(raw, index == 0, |item| library_playlist(item, true))
+    let mut unknown = 0;
+    let page = grid_page(raw, index == 0, |item| {
+        let row = library_playlist(item, true);
+        // A creation tile has a title with no destination.
+        let tile = item
+            .get("musicTwoRowItemRenderer")
+            .is_some_and(|r| r.get("title").is_some() && find_first(r, "browseEndpoint").is_none());
+        if row.is_none() && !tile {
+            unknown += 1;
+        }
+        row
+    });
+    if unknown != 0 {
+        log::warn!("ytm: {unknown} unrecognised podcast grid entries");
+    }
+    page
 }
 
 /// Page `index` of the library's albums (`library_albums`), parsed once.
@@ -1257,7 +1309,7 @@ fn pages_items<T>(
 
 /// A grid page, parsed once: its items, each converted by `f`, and the next page's token
 /// (`grid_continuation`). A first page without a grid is an empty library.
-fn grid_page<T>(raw: &str, first: bool, f: impl Fn(&Value) -> Option<T>) -> Page<Vec<T>> {
+fn grid_page<T>(raw: &str, first: bool, f: impl FnMut(&Value) -> Option<T>) -> Page<Vec<T>> {
     let Ok(v) = serde_json::from_str::<Value>(raw) else {
         return Page::not_json();
     };
@@ -1278,7 +1330,7 @@ fn grid_page<T>(raw: &str, first: bool, f: impl Fn(&Value) -> Option<T>) -> Page
             .and_then(Value::as_array)
             .into_iter()
             .flatten();
-        Ok(items.filter_map(&f).collect())
+        Ok(items.filter_map(f).collect())
     });
     Page {
         logged_in: logged_in_of(&v),
@@ -1695,6 +1747,57 @@ mod tests {
 
     use super::{Listed, PlaylistPaging, episode, find_first, parse_text};
     use crate::convert::text;
+
+    #[test]
+    fn saved_podcast_uses_the_library_card_and_pages_the_backing_playlist() {
+        let card = crate::PlaylistSummary {
+            id: crate::PlaylistId("MPSPPLSoundings123".into()),
+            title: "Soundings".into(),
+            author: Some("Harbour Radio".into()),
+            thumbnail: Some("cover".into()),
+            count: None,
+            avatar: None,
+            views: None,
+            owned: false,
+        };
+        let row = |id| {
+            json!({"musicResponsiveListItemRenderer":{
+                "playlistItemData":{"videoId":id},
+                "flexColumns":[{"musicResponsiveListItemFlexColumnRenderer":{"text":{
+                    "runs":[{"text":"Harbour lights"}]
+                }}}]
+            }})
+        };
+        let first = json!({"contents":{"twoColumnBrowseResultsRenderer":{
+            "secondaryContents":{"sectionListRenderer":{"contents":[{"musicPlaylistShelfRenderer":{
+                "contents":[row("one"),{"continuationItemRenderer":{"continuationEndpoint":{
+                    "continuationCommand":{"token":"next"}
+                }}}]
+            }}]}}
+        }}});
+        let raw = first.to_string();
+        assert!(super::playlist_first(&raw, &card.id).is_err());
+        let (page, rest) = super::saved_show(&raw, &card).unwrap();
+        assert_eq!(page.summary, card);
+        assert_eq!(page.saved, Some(true));
+        assert!(!page.editable);
+        let rest = rest.unwrap();
+        assert_eq!(rest.id(), &card.id);
+        assert_eq!(rest.query_id().0, "PLSoundings123");
+        let more = json!({"onResponseReceivedActions":[{"appendContinuationItemsAction":{
+            "continuationItems":[row("two")]
+        }}]});
+        let (more, end) = rest.read(&more.to_string()).unwrap();
+        assert!(end.is_none());
+        for rows in [page.tracks, more.tracks] {
+            assert_eq!(rows.len(), 1);
+            assert_eq!(rows[0].video_type, VideoType::Episode);
+            let show = rows[0].episode.as_ref().unwrap().show.as_ref().unwrap();
+            assert_eq!(show.id, card.id);
+            assert_eq!(show.thumbnail, card.thumbnail);
+        }
+        assert!(super::saved_show("{}", &card).is_err());
+    }
 
     #[test]
     fn a_song_again_as_a_new_entry_is_new_in_a_playlist_and_not_in_a_mix() {

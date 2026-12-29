@@ -394,7 +394,7 @@ fn episode_result(row: &Value) -> Option<Track> {
     })
 }
 
-fn public_show(id: &str) -> bool {
+pub(super) fn public_show(id: &str) -> bool {
     id.strip_prefix("MPSPPL").is_some_and(|tail| {
         (11..=62).contains(&tail.len())
             && tail

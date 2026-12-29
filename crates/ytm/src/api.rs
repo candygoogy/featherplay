@@ -29,6 +29,7 @@ mod liked_videos;
 pub use liked_videos::{SongIds, song_ids};
 mod page;
 pub(crate) mod plays;
+mod podcasts;
 mod query;
 #[cfg(test)]
 mod tests;
@@ -176,6 +177,9 @@ fn history_denied(raw: &str) -> bool {
 }
 
 struct AccountState {
+    /// Headers for this identity's saved shows, including those absent from
+    /// Music. Direct playback from a card also needs them on a headerless VL page.
+    shows: std::collections::HashMap<PlaylistId, PlaylistSummary>,
     route: u64,
     header: Arc<str>,
     http: reqwest::Client,
@@ -363,6 +367,7 @@ impl YtMusic {
         Ok(YtMusic {
             session: Session::Account {
                 state: Arc::new(Mutex::new(AccountState {
+                    shows: Default::default(),
                     route,
                     header,
                     http,
@@ -582,13 +587,29 @@ impl YtMusic {
 
     /// Saved podcast shows and any automatic episode lists the account offers.
     pub async fn library_podcasts(&self) -> Result<LibraryRead<Vec<PlaylistSummary>>, ApiError> {
-        self.library_pages(
-            Post::of(&GetLibraryPodcastsQuery::new(
-                GetLibrarySortOrder::RecentlySaved,
-            )),
-            convert::library_podcasts_page,
-        )
-        .await
+        let music = self
+            .library_pages(
+                Post::of(&GetLibraryPodcastsQuery::new(
+                    GetLibrarySortOrder::RecentlySaved,
+                )),
+                convert::library_podcasts_page,
+            )
+            .await?;
+        let read =
+            podcasts::supplement(music, |body| self.ask_web("browse", body, "saved podcasts"))
+                .await;
+        if let Session::Account { state, .. } = &self.session {
+            let mut state = state.lock().unwrap_or_else(PoisonError::into_inner);
+            if read.complete {
+                state.shows.clear();
+            }
+            for card in &read.rows {
+                if card.id.0.starts_with("MPSPPL") {
+                    state.shows.insert(card.id.clone(), card.clone());
+                }
+            }
+        }
+        Ok(read)
     }
 
     /// Parsed from raw JSON with our own paging: ytmapi-rs 0.3.3 fails on an
@@ -682,7 +703,11 @@ impl YtMusic {
                 None => Ok(1),
             };
         }
-        let query = playlist_query(&first.summary.id);
+        let query = playlist_query(
+            &rest
+                .as_ref()
+                .map_or_else(|| first.summary.id.clone(), PlaylistRest::query_id),
+        );
         let base = Post::of(&query);
         let base = &base;
         let private = convert::account_playlist(&id.0);
@@ -711,6 +736,20 @@ impl YtMusic {
     ) -> Result<(Playlist, Option<PlaylistRest>), ApiError> {
         if convert::bare_playlist_id(&id.0) == convert::LIKED_VIDEOS {
             return self.liked_videos(None).await;
+        }
+        if id.0.starts_with("MPSPPL")
+            && let Session::Account { state, .. } = &self.session
+        {
+            let card = state
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .shows
+                .get(id)
+                .cloned();
+            if let Some(card) = card {
+                let read = |key: PlaylistId| async move { self.raw(&playlist_query(&key)).await };
+                return podcasts::open(&card, read).await;
+            }
         }
         let signed_in = convert::account_playlist(&id.0);
         if signed_in {
@@ -743,7 +782,7 @@ impl YtMusic {
         if !convert::podcast_playlist(&rest.id().0) {
             return Err(ApiError::NotFound);
         }
-        let query = playlist_query(rest.id());
+        let query = playlist_query(&rest.query_id());
         let raw = self
             .playlist_page(
                 &Post::of(&query),
@@ -787,7 +826,7 @@ impl YtMusic {
         if rest.id().0 == convert::LIKED_VIDEOS {
             return self.liked_videos_rest(rest, &mut each).await;
         }
-        let query = playlist_query(rest.id());
+        let query = playlist_query(&rest.query_id());
         let base = Post::of(&query);
         let base = &base;
         let private = convert::account_playlist(&rest.id().0);
