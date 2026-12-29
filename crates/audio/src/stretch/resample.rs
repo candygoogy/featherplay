@@ -1,6 +1,6 @@
 //! Windowed-sinc interpolation on the stretcher's source clock. Keep the 12 ms of
 //! history WSOLA needs, also enough for the left wing at the lowest rate (8 kHz).
-use super::{Stretch, flush_tiny};
+use super::{Continuation, Stretch, flush_tiny};
 
 const TAPS: usize = 128;
 const HALF: usize = TAPS / 2;
@@ -101,8 +101,7 @@ impl Stretch {
         }
         self.resampler
             .render(&self.input, self.pos, self.channels, &mut self.tail);
-        self.has_tail = true;
-        self.resampled = false;
+        self.continuation = Continuation::Buffered;
         true
     }
 
@@ -114,7 +113,13 @@ impl Stretch {
     /// filter window is padded. Never append whole silent blocks to a song.
     pub(super) fn resample(&mut self) -> bool {
         let speed = f64::from(self.speed);
-        if !self.ensure(self.pos as usize, self.lookahead(self.speed)) {
+        // After 1x there's no filter history. Blend from the original sound
+        // until the filter has both wings, without saving any samples at 1x.
+        let mut need = self.lookahead(self.speed);
+        if self.continuation == Continuation::Plain {
+            need = need.max(self.overlap);
+        }
+        if !self.ensure(self.pos as usize, need) {
             return self.fade_out_tail();
         }
         let frames = self
@@ -126,20 +131,24 @@ impl Stretch {
         let out = &mut self.out[..self.out_end];
         self.resampler
             .render(&self.input, self.pos, self.channels, out);
-        if self.has_tail {
+        let previous = match self.continuation {
+            Continuation::Plain => Some(&self.input),
+            Continuation::Buffered => Some(&self.tail),
+            _ => None,
+        };
+        if let Some(previous) = previous {
             for ((frame, old), &rise) in out
                 .chunks_exact_mut(self.channels)
-                .zip(self.tail.chunks_exact(self.channels))
+                .zip(previous.chunks_exact(self.channels))
                 .zip(self.fade_in.iter())
             {
                 for (x, y) in frame.iter_mut().zip(old) {
                     *x = y * (1. - rise) + *x * rise;
                 }
             }
-            self.has_tail = false;
         }
         flush_tiny(out);
-        self.resampled = true;
+        self.continuation = Continuation::Resampled;
         self.pos += frames as f64 * speed;
         self.discard((self.pos as usize).saturating_sub(self.seek));
         true

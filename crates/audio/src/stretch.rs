@@ -42,6 +42,19 @@ const TINY: f32 = 1e-15;
 /// Keeps silence from dividing by zero in the correlation.
 const ENERGY_FLOOR: f32 = 1e-12;
 
+/// Where to find the next 10 ms of the outgoing sound when the mode changes.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Continuation {
+    /// Track start or seek. No previous sound to blend from.
+    None,
+    /// The next input samples, including when the ring bypassed us at 1x.
+    Plain,
+    /// Render once at the previous speed, starting at `pos`.
+    Resampled,
+    /// Already in `tail`, ready to match and crossfade.
+    Buffered,
+}
+
 /// A time-stretcher for interleaved `f32` audio of a fixed channel count and rate.
 ///
 /// The audio thread `push`es source frames and `pull`s output frames, in blocks of any size.
@@ -59,9 +72,6 @@ pub(crate) struct Stretch {
     speed: f32,
     pitch_follows_speed: bool,
     resampler: resample::Filter,
-    /// The last output was resampled. Its continuation can be made from `pos`
-    /// if we switch back, without running a second path in steady state.
-    resampled: bool,
     /// Interleaved input, `frames` of it held (zero padding included, after `finish`).
     input: Box<[f32]>,
     frames: usize,
@@ -74,7 +84,7 @@ pub(crate) struct Stretch {
     /// The `overlap` frames that would follow the last sequence output: the template the
     /// next one is matched against and crossfaded from. Unset before the first sequence.
     tail: Box<[f32]>,
-    has_tail: bool,
+    continuation: Continuation,
     /// Stretched output waiting for `pull`, `out[out_start..out_end]`.
     out: Box<[f32]>,
     out_start: usize,
@@ -118,14 +128,13 @@ impl Stretch {
             speed: 1.0,
             pitch_follows_speed: false,
             resampler: resample::Filter::new(),
-            resampled: false,
             input: zeros(capacity * channels),
             frames: 0,
             real: 0,
             ending: false,
             pos: 0.0,
             tail: zeros(overlap * channels),
-            has_tail: false,
+            continuation: Continuation::None,
             out: zeros((sequence - overlap) * channels),
             out_start: 0,
             out_end: 0,
@@ -163,8 +172,7 @@ impl Stretch {
         self.real = 0;
         self.ending = false;
         self.pos = 0.0;
-        self.has_tail = false;
-        self.resampled = false;
+        self.continuation = Continuation::None;
         self.out_start = 0;
         self.out_end = 0;
     }
@@ -207,7 +215,7 @@ impl Stretch {
                 return done;
             }
             let pitched = self.speed != 1.0 && self.pitch_follows_speed;
-            if self.resampled
+            if self.continuation == Continuation::Resampled
                 && (!pitched || self.speed != self.resampler.speed)
                 && !self.resampled_tail()
             {
@@ -217,7 +225,7 @@ impl Stretch {
                 self.resample()
             } else if self.speed != 1.0 {
                 self.step()
-            } else if self.has_tail {
+            } else if self.continuation == Continuation::Buffered {
                 self.rejoin()
             } else {
                 return done + self.pass_through(&mut out[done..want]);
@@ -232,10 +240,15 @@ impl Stretch {
     /// input as it is, with nothing lost or reordered.
     pub(crate) fn is_idle(&self) -> bool {
         self.speed == 1.0
-            && !self.has_tail
-            && !self.resampled
+            && matches!(self.continuation, Continuation::None | Continuation::Plain)
             && self.frames == 0
             && self.out_start == self.out_end
+    }
+
+    /// At the first change from 1x the ring may have played the song directly.
+    /// The next frame is then a continuation, even on a brand new stretcher.
+    pub(crate) fn after_pass_through(&mut self) {
+        self.continuation = Continuation::Plain;
     }
 
     /// How many frames `push` has room for now, unless it is `finish`ed.
@@ -258,6 +271,9 @@ impl Stretch {
         let n = frames * self.channels;
         out[..n].copy_from_slice(&self.input[..n]);
         self.discard(frames);
+        if frames != 0 {
+            self.after_pass_through();
+        }
         // The next sequence, should the speed change, starts at the first frame not yet out.
         self.pos = 0.0;
         n
@@ -272,13 +288,13 @@ impl Stretch {
         if !self.ensure(start, hi + sequence) {
             return self.fade_out_tail();
         }
-        let at = if self.has_tail {
+        let at = if self.continuation == Continuation::Buffered {
             self.search(lo, hi)
         } else {
             start
         };
         let hop = sequence - overlap;
-        let faded = if self.has_tail {
+        let faded = if self.continuation == Continuation::Buffered {
             self.crossfade(at);
             overlap * ch
         } else {
@@ -288,7 +304,7 @@ impl Stretch {
         self.out[faded..hop * ch].copy_from_slice(&source[faded..hop * ch]);
         self.tail.copy_from_slice(&source[hop * ch..]);
         flush_tiny(&mut self.out[..hop * ch]);
-        self.has_tail = true;
+        self.continuation = Continuation::Buffered;
         self.out_start = 0;
         self.out_end = hop * ch;
         self.pos += hop as f64 * f64::from(self.speed);
@@ -310,7 +326,7 @@ impl Stretch {
         flush_tiny(&mut self.out[..self.overlap * self.channels]);
         self.out_start = 0;
         self.out_end = self.overlap * self.channels;
-        self.has_tail = false;
+        self.after_pass_through();
         self.discard(at + self.overlap);
         self.pos = 0.0;
         true
@@ -319,7 +335,7 @@ impl Stretch {
     /// The first frames a sequence nominally starting at `start` may move to: only `start`
     /// itself for the first one, which has nothing to match.
     fn search_range(&self, start: usize) -> (usize, usize) {
-        if self.has_tail {
+        if self.continuation == Continuation::Buffered {
             (start.saturating_sub(self.seek), start + self.seek)
         } else {
             (start, start)
@@ -350,7 +366,7 @@ impl Stretch {
     /// under the crossfade's falling half, so the stretched track ends without a click.
     /// False when there is nothing left: more input is needed, or it has all played out.
     fn fade_out_tail(&mut self) -> bool {
-        if !(self.ending && self.has_tail) {
+        if !(self.ending && self.continuation == Continuation::Buffered) {
             return false;
         }
         let ch = self.channels;
@@ -366,7 +382,7 @@ impl Stretch {
         }
         self.out_start = 0;
         self.out_end = self.overlap * ch;
-        self.has_tail = false;
+        self.continuation = Continuation::None;
         true
     }
 
@@ -714,6 +730,35 @@ pub(crate) mod tests {
         );
         assert!((pitch(&samples[20_000..36_000]) - 550.).abs() < 5.);
         assert!((pitch(&samples[48_000..64_000]) - 440.).abs() < 5.);
+    }
+
+    #[test]
+    fn leaving_normal_speed_at_a_tone_peak_is_smooth() {
+        let tone =
+            |i: i32| (0.5 * (std::f64::consts::TAU * 440. * f64::from(i) / 44_100.).cos()) as f32;
+        let before: Vec<_> = (-1024..0).map(tone).collect();
+        let after: Vec<_> = (0..4096).map(tone).collect();
+        for pitched in [false, true] {
+            for speed in [2., 1.25, 1.5, 0.75, 0.5] {
+                let mut s = Stretch::new(1, 44_100);
+                let mut heard = [0.; 1025];
+                assert_eq!(s.push(&before), 1024);
+                assert_eq!(s.pull(&mut heard[..1024]), 1024);
+                assert_eq!(heard[..1024], before);
+                heard[0] = heard[1023];
+                s.set_speed(speed);
+                s.set_pitch_follows_speed(pitched);
+                assert_eq!(s.push(&after), 4096);
+                assert_eq!(s.pull(&mut heard[1..]), 1024);
+                let step = largest_step(&heard);
+                let normal = largest_step(&after) * if pitched { speed.max(1.) } else { 1. };
+                println!(
+                    "{speed}x pitch={pitched}: {:.5} to {:.5}, max {step:.5}, normal {normal:.5}",
+                    heard[0], heard[1]
+                );
+                assert!(step <= normal * 1.01, "{speed}x pitch={pitched}: {step}");
+            }
+        }
     }
 
     #[test]

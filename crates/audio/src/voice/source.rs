@@ -175,13 +175,16 @@ impl RingSource {
                 .store(self.stretch.is_some(), Ordering::Relaxed);
         }
         let idle = self.stretch.as_deref_mut().is_none_or(|s| {
-            s.set_speed(speed);
             if speed != 1.0 {
+                if self.live && s.is_idle() {
+                    s.after_pass_through();
+                }
                 s.set_pitch_follows_speed(
                     !self.voice.is_episode()
                         && self.controls.pitch_follows_speed.load(Ordering::Relaxed),
                 );
             }
+            s.set_speed(speed);
             s.is_idle()
         });
         let read = if idle {
@@ -906,6 +909,114 @@ mod tests {
             assert!(heard.len() > before, "source ended after {before} samples");
         }
         heard
+    }
+
+    #[test]
+    fn changing_speed_and_pitch_during_a_crossfade_keeps_both_voices_smooth() {
+        for channels in [1, 2] {
+            let ch = usize::from(channels);
+            let tone: Vec<_> = (-4096..60_904)
+                .flat_map(|i| {
+                    let t = std::f64::consts::TAU * 440. * f64::from(i) / 44_100.;
+                    [0.5 * t.cos() as f32, 0.5 * t.sin() as f32]
+                        .into_iter()
+                        .take(ch)
+                })
+                .collect();
+            let step = |samples: &[f32]| {
+                samples
+                    .iter()
+                    .zip(samples.iter().skip(ch))
+                    .map(|(a, b)| (a - b).abs())
+                    .fold(0., f32::max)
+            };
+            let normal = step(&tone);
+            for speed in [0.5, 0.75, 0.8, 1.25, 1.5, 2.] {
+                let controls = playing();
+                let (tx, _rx) = mpsc::channel();
+                let source = |id, way| {
+                    let v = Arc::new(VoiceShared::new(id, "tone".into()));
+                    v.set_format(
+                        ChannelCount::new(channels).unwrap(),
+                        SampleRate::new(44_100).unwrap(),
+                    );
+                    v.push(v.slots.get().unwrap(), &tone);
+                    if matches!(way, Fade::In) {
+                        v.start_silent();
+                    }
+                    v.fade(way, Duration::from_secs(1));
+                    v.source(controls.clone(), tx.clone()).unwrap()
+                };
+                let mut voices = [source(1, Fade::Out), source(2, Fade::In)];
+                let mut last = [Vec::new(), Vec::new()];
+                let mut previous = 1_f32;
+                for (rate, on) in [
+                    (1., true),
+                    (speed, true),
+                    (speed, false),
+                    (speed, true),
+                    (1., true),
+                    (1., false),
+                    (speed, false),
+                    (1., false),
+                    (speed, true),
+                    (1., true),
+                ] {
+                    controls.set_speed(rate);
+                    controls.pitch_follows_speed.store(on, Ordering::Relaxed);
+                    let pitch = if on { rate } else { 1. };
+                    // Bound each channel by the faster tone's own step, with
+                    // 1% for the moving gains and the half-Hann blend.
+                    let bound = normal * previous.max(pitch).max(1.) * 1.01;
+                    for (src, heard) in voices.iter_mut().zip(&mut last) {
+                        if rate != 1. {
+                            src.voice.offer_stretch();
+                        }
+                        let before = heard.len();
+                        heard.extend(src.by_ref().take(4096 * ch));
+                        assert_eq!(heard.len(), before + 4096 * ch);
+                        assert!(!src.voice.is_starved());
+                        let jump = step(heard);
+                        assert!(
+                            jump <= bound,
+                            "{ch} ch, {speed}x to {rate}x, pitch={on}: {jump} > {bound}"
+                        );
+                        heard.drain(..heard.len() - ch);
+                    }
+                    previous = pitch;
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn leaving_normal_speed_on_a_seek_starts_with_a_clean_filter() {
+        let tone: Vec<_> = (0..4096)
+            .flat_map(|i| [(i as f32 * 0.06).cos(); 2])
+            .collect();
+        let start = |seek| {
+            let v = voice();
+            let controls = with_pitch(if seek { 1. } else { 2. }, true);
+            let (tx, _rx) = mpsc::channel();
+            let mut src = v.source(controls.clone(), tx).unwrap();
+            let slots = v.slots.get().unwrap();
+            if seek {
+                v.push(slots, &[-0.5; TAKE]);
+                assert!(src.by_ref().take(TAKE).all(|x| x == -0.5));
+                v.publish_seek(44_100);
+                controls.set_speed(2.);
+                v.offer_stretch();
+            }
+            v.push(slots, &tone);
+            src.take(TAKE).collect::<Vec<_>>()
+        };
+        let fresh = start(false);
+        assert_eq!(fresh.len(), TAKE);
+        assert!(
+            fresh[0] > 0. && fresh[0] < tone[0],
+            "silence before the first sample"
+        );
+        assert!(start(true) == fresh, "a seek carried over the old sound");
     }
 
     #[test]
