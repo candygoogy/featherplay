@@ -1,0 +1,307 @@
+use std::fs;
+
+use proptest::prelude::*;
+use serde_json::{Value, json};
+
+use super::*;
+use crate::{DiscordOptions, Paths};
+
+fn different() -> Settings {
+    Settings {
+        language: "en".into(),
+        theme: ThemeMode::Light,
+        colour_theme: ColourTheme::Nord,
+        accent: Accent::Custom,
+        custom_accent: AccentColour(0x5050fc),
+        theme_accent: false,
+        frosted_glass: false,
+        reduce_motion: ReduceMotion::On,
+        zoom: 130,
+        card_size: CardSize::Large,
+        library_list_view: true,
+        sidebar_collapsed: true,
+        sidebar_short: true,
+        sidebar_kind: SidebarKind::Artists,
+        nowplaying_side_open: false,
+        bar_visualizer: BarVisualizer::Line,
+        shortcuts: false,
+        continue_listening: false,
+        settings_in_suggestions: false,
+        tooltips: false,
+        lyrics_size: LyricsSize::Small,
+        lyrics_effects: false,
+        prefer_song_versions: false,
+        skip_non_music_in_radio: false,
+        skip_disliked: false,
+        skip_explicit: true,
+        autoplay: false,
+        streaming_quality: StreamingQuality::Standard,
+        playback_speed: 125,
+        skip_silence: SkipSilence::Everywhere,
+        crossfade: 8,
+        fade_on_skip: true,
+        sleep_timer: true,
+        sleep_fade: 30,
+        keep_playing_on_output_device_change: true,
+        keep_awake_on_speaker: false,
+        volume_step: 2,
+        equalizer: Equalizer::Custom,
+        equalizer_bands: [-12, 4, 0, 3, 12],
+        loudness: Loudness::Strong,
+        match_volumes: false,
+        mono: true,
+        balance: -10,
+        ..Settings::default()
+    }
+}
+
+#[test]
+fn fresh_home_gets_only_portable_settings_and_undo_survives_restart() {
+    let root = std::env::var_os("FEATHERPLAY_HOME")
+        .map_or_else(
+            || Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/tmp"),
+            std::path::PathBuf::from,
+        )
+        .join(format!("portable-{}", std::process::id()));
+    let original = Paths::from_home(&root.join("original"));
+    let fresh = Paths::from_home(&root.join("fresh"));
+    let file = root.join("featherplay-settings.json");
+    let source = Settings {
+        output_device: Some("private-device".into()),
+        proxy: "http://proxy-user:proxy-password@private-host".into(),
+        identity: Some("private-channel".into()),
+        listen_together_name: "private-name".into(),
+        listen_together_relay: "wss://private-room".into(),
+        custom_theme: Some("private-file".into()),
+        pins: [("private-account".into(), vec!["private-song".into()])].into(),
+        local_api: true,
+        amuse: true,
+        discord: true,
+        discord_options: DiscordOptions {
+            lyric_format: "private-format".into(),
+            custom_app_id: "123456789012345678".into(),
+            ..Default::default()
+        },
+        lyrics_translation: true,
+        lastfm_enabled: true,
+        listenbrainz_enabled: true,
+        ..different()
+    };
+    source.save(&original).unwrap();
+    // Plant synthetic credentials without touching the OS keyring. Even if
+    // present in the local config, extra keys must not travel with it.
+    let secrets = [
+        "cookies",
+        "lastfm_session",
+        "lastfm_user",
+        "lastfm_api_key",
+        "lastfm_api_secret",
+        "listenbrainz_token",
+        "listenbrainz_user",
+        "local_api_token",
+        "proxy_auth",
+        "history",
+        "search",
+        "played",
+    ];
+    let local = original.config.join("settings.toml");
+    let mut planted = String::new();
+    for key in secrets {
+        planted.push_str(&format!("{key} = 'planted-{key}'\n"));
+    }
+    planted.push_str(&fs::read_to_string(&local).unwrap());
+    fs::write(local, planted).unwrap();
+    File::capture(&Settings::load(&original))
+        .write(&file)
+        .unwrap();
+    let bytes = fs::read(&file).unwrap();
+    for needle in [
+        "private-",
+        "proxy-user",
+        "proxy-password",
+        "123456789012345678",
+        "planted-",
+        "proxy",
+        "listenbrainz",
+        "lastfm",
+        "local_api",
+        "discord",
+        "history",
+        "cookies",
+    ] {
+        assert!(
+            !bytes.windows(needle.len()).any(|w| w == needle.as_bytes()),
+            "{needle}"
+        );
+    }
+    let saved = File::read(&file).unwrap();
+    assert!(saved.omitted() && !saved.unknown);
+    let mut settings = Settings::load(&fresh);
+    let edit = saved.edit(&settings).unwrap();
+    edit.apply(&mut settings);
+    settings.save(&fresh).unwrap();
+    let mut loaded = Settings::load(&fresh);
+    assert_eq!(loaded, different());
+    assert!(File::read(&file).unwrap().edit(&loaded).is_none());
+    edit.reversed().apply(&mut loaded);
+    loaded.save(&fresh).unwrap();
+    assert_eq!(Settings::load(&fresh), Settings::default());
+    fs::write(&file, vec![b' '; LIMIT + 1]).unwrap();
+    assert!(matches!(File::read(&file), Err(Error::TooLarge)));
+    fs::remove_dir_all(root).unwrap();
+}
+
+fn document() -> Value {
+    serde_json::to_value(File::capture(&different()).document).unwrap()
+}
+
+#[test]
+fn additional_keys_are_reported_but_never_applied_or_written_back() {
+    let mut raw = document();
+    raw["open"] = json!("https://example.invalid/");
+    for key in [
+        "local_api",
+        "amuse",
+        "discord",
+        "lyrics_translation",
+        "dns_over_https",
+    ] {
+        raw["settings"][key] = json!(true);
+    }
+    raw["settings"]["proxy"] = json!("http://example.invalid");
+    raw["settings"]["listen_together_relay"] = json!("wss://example.invalid");
+    let file = File::decode(&serde_json::to_vec(&raw).unwrap()).unwrap();
+    assert!(file.unknown);
+    assert_eq!(serde_json::to_value(&file.document).unwrap(), document());
+    let mut local = Settings::default();
+    let edit = file.edit(&local).unwrap();
+    edit.apply(&mut local);
+    assert_eq!(local, different());
+    local.zoom = 80;
+    edit.reversed().apply(&mut local);
+    assert_eq!(
+        local,
+        Settings {
+            zoom: 80,
+            ..Settings::default()
+        }
+    );
+}
+
+#[test]
+fn a_local_palette_cannot_select_another_machines_theme() {
+    let local = Settings::default();
+    assert!(!File::capture(&local).omitted());
+    let source = Settings {
+        theme: ThemeMode::Light,
+        colour_theme: ColourTheme::Custom,
+        custom_theme: Some("private-file".into()),
+        ..Settings::default()
+    };
+    let file = File::capture(&source);
+    assert!(file.omitted());
+    assert!(
+        !serde_json::to_string(&file.document)
+            .unwrap()
+            .contains("private-file")
+    );
+    assert!(file.edit(&local).is_none());
+}
+
+#[test]
+fn undo_recognises_system_contrast_even_after_a_desktop_change() {
+    let mut here = Settings::default();
+    let from = Settings {
+        theme: ThemeMode::System,
+        colour_theme: ColourTheme::HighContrastDark,
+        ..Settings::default()
+    };
+    let edit = File::capture(&from).edit(&here).unwrap();
+    edit.apply(&mut here);
+    // The window follows this desktop. The stored choice still says dark.
+    here.colour_theme = ColourTheme::HighContrastLight;
+    edit.reversed().apply(&mut here);
+    assert_eq!(here, Settings::default());
+}
+
+#[test]
+fn malformed_numbers_and_duplicate_or_missing_keys_are_rejected() {
+    for (key, value) in [
+        ("zoom", json!(99)),
+        ("crossfade", json!(3)),
+        ("sleep_fade", json!(50)),
+        ("playback_speed", json!(0)),
+        ("volume_step", json!(255)),
+        ("balance", json!(-128)),
+        ("equalizer_bands", json!([0, 0, 0, 0, 13])),
+        ("theme", json!({"dark": null})),
+        ("language", json!("../../elsewhere")),
+        ("custom_accent", json!("oops")),
+    ] {
+        let mut raw = document();
+        raw["settings"][key] = value;
+        assert!(
+            matches!(
+                File::decode(&serde_json::to_vec(&raw).unwrap()),
+                Err(Error::Broken)
+            ),
+            "{key}"
+        );
+    }
+    let mut raw = document();
+    let repeated = raw
+        .to_string()
+        .replace("\"zoom\":", "\"zoom\":120,\"zoom\":");
+    assert!(matches!(
+        File::decode(repeated.as_bytes()),
+        Err(Error::Broken)
+    ));
+    raw["settings"].as_object_mut().unwrap().remove("theme");
+    assert!(matches!(
+        File::decode(&serde_json::to_vec(&raw).unwrap()),
+        Err(Error::Broken)
+    ));
+}
+
+proptest! {
+    #[test]
+    fn portable_choices_round_trip_and_reverse(
+        bands in prop::array::uniform5(-12i8..=12),
+        balance in -10i8..=10,
+        zoom in prop::sample::select(Settings::ZOOMS.to_vec()),
+        speed in prop::sample::select(Settings::SPEEDS.to_vec()),
+        rgb in 0..=0xffffffu32,
+        private in "private-.{0,40}",
+    ) {
+        let mut original = Settings { proxy: private.clone(), ..Settings::default() };
+        let source = Settings {
+            equalizer_bands: bands, balance, zoom, playback_speed: speed,
+            custom_accent: AccentColour(rgb), language: private, ..different()
+        };
+        let bytes = serde_json::to_vec(&File::capture(&source).document).unwrap();
+        let edit = File::decode(&bytes).unwrap().edit(&original).unwrap();
+        let start = original.clone();
+        edit.apply(&mut original);
+        prop_assert_eq!(&original, &Settings { language: "system".into(), proxy: start.proxy.clone(), ..source });
+        edit.reversed().apply(&mut original);
+        prop_assert_eq!(original, start);
+    }
+
+    #[test]
+    fn rejected_files_cannot_yield_even_a_partial_edit(
+        offset in any::<usize>(), version in 2u32.., junk in prop::collection::vec(any::<u8>(), 1..512),
+        odd in prop_oneof![any::<i64>().prop_map(|n| json!([n])), any::<bool>().prop_map(|b| json!(b)), (-1e12f64..0.).prop_map(|n| json!(n))],
+    ) {
+        let mut raw = document();
+        let bytes = serde_json::to_vec(&raw).unwrap();
+        prop_assert!(File::decode(&bytes[..offset % bytes.len()]).is_err());
+        prop_assert!(File::decode(&junk).is_err());
+        prop_assert!(matches!(File::decode(&vec![0; LIMIT + junk.len()]), Err(Error::TooLarge)));
+        raw["settings"]["balance"] = odd;
+        prop_assert!(matches!(File::decode(&serde_json::to_vec(&raw).unwrap()), Err(Error::Broken)));
+        raw["version"] = json!(version);
+        prop_assert!(matches!(File::decode(&serde_json::to_vec(&raw).unwrap()), Err(Error::Newer)));
+        raw["format"] = json!("other");
+        prop_assert!(matches!(File::decode(&serde_json::to_vec(&raw).unwrap()), Err(Error::Foreign)));
+    }
+}

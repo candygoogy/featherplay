@@ -9,6 +9,7 @@ pub mod library_cache;
 pub mod lyrics_choices;
 pub mod mini_place;
 pub mod paths;
+pub mod portable;
 pub mod secrets;
 pub mod session;
 pub mod settings;
