@@ -33,6 +33,7 @@ Notable changes to featherplay, newest first. The format follows
 - Screen readers announce **Back 15 seconds** and **Forward 30 seconds** as buttons without an on or off state.
 - If you lose a room or it ends, the message says your music continues only when you can still hear it.
 - The connection warning clears when the interrupted song starts playing again.
+- If you open the top search result from its cover, going back puts the keyboard focus there again.
 - **Playlists** includes saved YouTube playlists that YouTube Music leaves out.
 - **Library > Podcasts** also finds shows saved on YouTube that YouTube Music leaves out.
 - A podcast keeps playing when the next page loads just as an episode ends, or when you try again after a page took too long.

@@ -95,11 +95,7 @@ pub(super) fn card(s: &State, tile: El, item: &HomeItem, detail: &Detail) -> El 
     if let Some(f) = returning {
         // The text and the press target belong to the page from frame one.
         // Only the picture and its own controls travel.
-        if key == "search-open" && f.active {
-            tile = tile.opacity(0.);
-        } else {
-            receive(&mut tile, f);
-        }
+        receive(&mut tile, f);
     }
     tile.chain_on_press(move |s: &mut State, tx: &mut Tx| {
         // A rebuild on release can give us a new tile before its first draw.
@@ -144,6 +140,8 @@ pub(super) fn card(s: &State, tile: El, item: &HomeItem, detail: &Detail) -> El 
 }
 
 fn receive(tile: &mut El, f: &Flight) {
+    // On the top result the cover itself is the button focus must return to.
+    let cover = tile.key_ref() == Some("search-open");
     for part in &mut tile.children {
         let key = part.key_ref().unwrap_or_default();
         let tools = key == "card-tools" || key.starts_with("home-play-");
@@ -158,7 +156,7 @@ fn receive(tile: &mut El, f: &Flight) {
                     .live_opacity(&f.tools)
                     .child(item)
             };
-        } else if f.active && matches!(key, "card-cover" | "card-avatar") {
+        } else if f.active && (cover || matches!(key, "card-cover" | "card-avatar")) {
             let item = std::mem::replace(part, el());
             *part = item.opacity(0.).inert();
             receive(part, f);

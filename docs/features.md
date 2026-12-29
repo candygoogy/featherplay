@@ -619,7 +619,8 @@ All off until you turn them on, except Match song volumes.
   With a tab focused, `Left` and `Right` open the next tab in that direction.
   On pages such as Stats, the filled button marks the active filter.
 - Open an album with `Enter` and the focus moves to **Play**, or to the first
-  available control. Going back returns the focus to the result if it's still there.
+  available control. When you go back, focus returns to the same part of the
+  result, such as its cover, if it's still there.
 - With no control focused, `Space` plays and pauses,
   `Left` and `Right` seek five seconds and `Up` and `Down` change the volume.
 - `Ctrl+Left` and `Ctrl+Right` change song, `Ctrl+S` shuffles and `Ctrl+R` steps through

@@ -1993,18 +1993,30 @@ fn play_waits_for_songs_and_yields_to_input_while_loading() {
 #[test]
 fn enter_opens_the_album_at_play_and_back_returns_to_the_result() {
     let _scope = rune::tooling::HeadlessScopeGuard::enter();
-    let mut rt = top_album();
-    rt.update(|_, tx| tx.focus("search-open", true));
-    rt.frame(0.);
-    assert_eq!(rt.presented_focus_key(), Some("search-open"));
-    type_key(&mut rt, rune::Key::Enter, rune::Mods::NONE);
-    wait_for(&mut rt, "album", |rt| rt.find("browse-play-0").is_some());
-    rt.frame(0.1);
-    assert_eq!(rt.presented_focus_key(), Some("browse-play-0"));
-    rt.update(|s, _| s.back());
-    rt.frame(0.1);
-    rt.frame(0.1);
-    assert_eq!(rt.presented_focus_key(), Some("search-open"));
+    for reduced in [true, false] {
+        let mut rt = top_album();
+        rt.set_system_reduced_motion(reduced);
+        rt.frame(0.);
+        rt.update(|_, tx| tx.focus("search-open", true));
+        rt.frame(0.);
+        assert_eq!(rt.presented_focus_key(), Some("search-open"));
+        type_key(&mut rt, rune::Key::Enter, rune::Mods::NONE);
+        wait_for(&mut rt, "album", |rt| rt.find("browse-play-0").is_some());
+        rt.frame(0.1);
+        assert_eq!(rt.presented_focus_key(), Some("browse-play-0"));
+        rt.settle_all();
+        rt.update(|s, _| s.back());
+        if reduced {
+            rt.frame(0.1);
+            rt.frame(0.1);
+        } else {
+            for _ in 0..24 {
+                rt.frame(1. / 60.);
+            }
+            assert!(rt.presented("page-flight").is_none());
+        }
+        assert_eq!(rt.presented_focus_key(), Some("search-open"));
+    }
 }
 
 #[cfg(feature = "probe")]
