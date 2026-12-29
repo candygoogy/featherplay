@@ -137,7 +137,9 @@ impl Controller {
 
     fn tell(&self, said: Notice, help: Option<Help>) {
         let network_song = match said {
-            Notice::Network => self.player.queue().current().map(|t| t.id.clone()),
+            Notice::Network | Notice::CouldNotPlay | Notice::StreamServer => {
+                self.player.queue().current().map(|t| t.id.clone())
+            }
             _ => None,
         };
         (self.ui.events)(UiEvent::Stopped {

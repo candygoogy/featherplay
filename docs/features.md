@@ -542,6 +542,7 @@ rest** again to continue with that visibility.
   network** enabled in Settings > Sound, the list also includes compatible DLNA speakers
   and TVs. The music comes from this PC, with your sound settings. On Windows,
   **Keep the PC awake while playing on a speaker** can prevent sleep interrupting it.
+- A warning to check your connection clears when the same song starts playing again.
 - If the output device you picked goes away, playback pauses and moves to the default one.
   When you see the message, check the volume and press **Play** to resume.
   If the next song had already started, it resumes there.

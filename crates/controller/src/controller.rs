@@ -1838,6 +1838,35 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "test-support")]
+    #[tokio::test]
+    async fn a_check_connection_notice_belongs_to_the_song_that_stopped() {
+        use featherplay_core::{failure::StopCause, player::Stop};
+
+        let home = crate::test_home("stopped-song");
+        let mut c = offline(Paths::from_home(&home)).await;
+        let (send, mut recv) = mpsc::unbounded_channel();
+        c.ui.events = Box::new(move |e| {
+            if let UiEvent::Stopped { network_song, .. } = e {
+                send.send(network_song).unwrap();
+            }
+        });
+        c.player.handle(Input::Enqueue(vec![track("a")]));
+        for (cause, expected) in [
+            (StopCause::Network, Some(id("a"))),
+            (StopCause::Other, Some(id("a"))),
+            (StopCause::StreamServer, Some(id("a"))),
+            (StopCause::ProxyLogin, None),
+        ] {
+            c.stopped(Stop {
+                cause,
+                detail: String::new(),
+                was_playing: true,
+            });
+            assert_eq!(recv.try_recv().unwrap(), expected, "{cause:?}");
+        }
+    }
+
     /// A working route can bring back a song stopped by the network. A second
     /// failure waits for Play, even if the operating system reports another change.
     #[cfg(feature = "test-support")]
