@@ -140,6 +140,7 @@ test("the side panel's Lyrics tab follows the song beside the cover, and steps a
   // The full lyrics view shows the lines: no Lyrics tab beside them.
   await expect(tab).toBeHidden();
   await r.locator(".lyrics-pill").click();
+  await expect(r.locator(".tabs").getByRole("tab")).toHaveText(["Up next", "Lyrics", "Comments", "Related"]);
   await tab.click();
   await expect(tab).toHaveAttribute("aria-selected", "true");
   const side = r.locator("[data-side-lyrics]");
@@ -245,6 +246,12 @@ test("the compact queue opens on its active tab and Escape returns to its opener
   await expect(panel).toBeHidden();
   await expect(button).toHaveAttribute("aria-pressed", "false");
   await button.press("Enter");
+  await expect(next).toBeFocused();
+  await expect(panel.getByRole("tab")).toHaveText(["Up next", "Comments", "Related"]);
+  await page.keyboard.press("ArrowRight");
+  await expect(panel.getByRole("tab", { name: "Comments" })).toBeFocused();
+  await expect(panel.getByRole("tabpanel", { name: "Comments" })).toBeVisible();
+  await page.keyboard.press("Home");
   await expect(next).toBeFocused();
   await expect(button).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.press("ArrowLeft");

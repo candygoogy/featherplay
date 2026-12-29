@@ -191,6 +191,18 @@ test("a folded sidebar takes no room in a narrow window", async ({ page }) => {
   expect(nav.x + nav.width).toBeLessThanOrEqual(field.x);
 });
 
+test("Comments shows only the sample thread for the current song", async ({ page }) => {
+  await ready(page);
+  const r = replica(page);
+  await r.getByRole("tab", { name: "Comments" }).click();
+  const panel = r.getByRole("tabpanel", { name: "Comments" });
+  await expect(panel.locator(".comment:visible")).toHaveCount(2);
+  await expect(panel.locator("[data-comments]:visible")).toHaveAttribute("data-comments", songs[0].id);
+  await bar(page).getByRole("button", { name: "Next", exact: true }).click();
+  await expect(panel.locator("[data-comments]:visible")).toHaveAttribute("data-comments", songs[1].id);
+  await expect(panel.locator(".comment:visible")).toHaveCount(2);
+});
+
 test("Up next and Related are tabs; Related lists songs like this one", async ({ page }) => {
   await ready(page);
   const related = replica(page).getByRole("tab", { name: "Related" });

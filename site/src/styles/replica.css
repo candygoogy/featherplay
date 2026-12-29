@@ -1394,7 +1394,7 @@
     color: var(--ink2);
   }
 
-  /* ---------- Up next / Related ---------- */
+  /* ---------- Side panel ---------- */
   .queue {
     --w-low: color-mix(in srgb, var(--fl-side) calc(var(--light) * 100%), var(--fd-side));
     --text2: var(--g-ink2);
@@ -1430,13 +1430,13 @@
       inset 0 0 0 1px var(--g-edge),
       0 6px 24px color-mix(in srgb, #0000001a calc(var(--light) * 100%), #0000004d);
   }
-  /* The tabs, a third of the row each, or a half while the full lyrics view has the Lyrics tab
-     step aside; the shown one over its line. */
+  /* Equal shares unless a label needs more room. Lyrics steps aside in full view. */
   .tabs {
     display: grid;
     flex: none;
     grid-auto-flow: column;
     grid-auto-columns: 1fr;
+    gap: 4px;
     height: 44px;
   }
   .tab {
@@ -1450,6 +1450,55 @@
     flex-direction: column;
     min-height: 0;
     animation: fade-in var(--t-page) var(--ease-out);
+  }
+  .comments {
+    animation: none;
+    overflow: auto;
+    padding: 8px;
+  }
+  [data-comments] {
+    animation: fade-in var(--t-page) var(--ease-out);
+  }
+  &:is([data-view="now"], [data-view="lyrics"]) .thread-title,
+  &:not([data-view="now"], [data-view="lyrics"]) .thread-song {
+    display: none;
+  }
+  .thread-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .thread-head b {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .thread-head span,
+  .comment small {
+    flex: none;
+    color: var(--text2);
+    font-size: 12px;
+  }
+  .comment {
+    display: flex;
+    gap: 10px;
+    padding-block: 8px;
+  }
+  .comment > span {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: var(--pressed);
+    font-weight: 600;
+  }
+  .comment b {
+    margin-right: 4px;
+    line-height: 1.7;
   }
   .from {
     display: grid;

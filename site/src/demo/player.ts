@@ -14,7 +14,7 @@ export type Theme = "dark" | "light";
 export type Repeat = "off" | "all" | "one";
 /** Who has the play button: the app's own player bar, or something outside its window (outside.ts). */
 export type Transport = "own" | "external";
-export type QueueTab = "next" | "related" | "lyrics";
+export type QueueTab = "next" | "lyrics" | "comments" | "related";
 
 export const isNowView = (v: View) => v === "now" || v === "lyrics";
 
@@ -53,7 +53,7 @@ export type PlayerState = {
    * Clear drops every song after it. Playing a song from the demo's list queues all of it.
    */
   queueEnd: number;
-  /** Now playing's side panel (Up next, Related, Lyrics): the bar's Up next button hides and
+  /** Now playing's side panel (Up next, Lyrics, Comments, Related): the bar's Up next button hides and
    *  shows it there, and the page keeps the choice. */
   sideOpen: boolean;
   /** Songs played, the latest first (the History page). */

@@ -669,6 +669,7 @@ function bindReplica(root: HTMLElement, player: Player) {
       setAll(root, "[data-band-album]", (el) => (el.textContent = song.album ? `${song.album.title} · ${song.album.year}` : ""));
       setAll(root, "[data-band-face]", (el) => (el.textContent = song.artist[0]));
       setAll(root, "[data-bar-duration]", (el) => (el.textContent = formatTime(song.durationMs)));
+      setAll(root, "[data-comments]", (el) => (el.hidden = el.dataset.comments !== song.id));
       setAll(root, "[data-similar]", (el) => (el.textContent = `Similar to ${song.title}`));
       setAll(root, "[data-row]", (el) =>
         el.dataset.row === song.id ? el.setAttribute("aria-current", "true") : el.removeAttribute("aria-current"),

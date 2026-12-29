@@ -62,6 +62,33 @@ const linesY = current < 0 ? "0px" : `clamp(0px, ${centre}px - 100cqh / 3, ${lis
 
 // The playlist the demo plays from (made up, of the set's songs).
 const source = set.source;
+// Fictional, read-only threads, one for each song in the demo.
+const comments: Record<string, [string, string][]> = {
+  "she-dreams-in-blue": [
+    ["MoonLoop", "This was the last song on my night bus playlist. I nearly missed my stop."],
+    ["PaperBoat", "I keep coming back for the first few seconds."],
+  ],
+  "california-lullabye": [
+    ["SlowTape", "First song on our drive to the coast."],
+    ["NightRadio", "I tried this at bedtime. Ended up humming along."],
+  ],
+  "invisible-light": [
+    ["PaperBoat", "Just noticed the stars on the cover."],
+    ["BlueHour", "I always play this one twice."],
+  ],
+  "watching-seabirds-soar": [
+    ["NightRadio", "This makes me miss the ferry ride home."],
+    ["SunRoom", "Headphones on, eyes closed. I can almost smell the sea."],
+  ],
+  origami: [
+    ["BlueHour", "One paper crane finished before the song ended!"],
+    ["SlowTape", "My favourite track to sketch to."],
+  ],
+  "in-this-moment": [
+    ["SunRoom", "Perfect for the last few minutes before sunrise."],
+    ["MoonLoop", "I let the silence sit for a bit after this one."],
+  ],
+};
 // The sidebar's library, under its three chips (made-up playlists of the demo's songs, each
 // shown with one song's cover, no two the same).
 const playlists: [string, Song][] = set.playlists.map(([name, id]) => [name, songById(id)!]);
@@ -105,7 +132,7 @@ const pages: { page: View; icon: "home" | "library" | "explore" | "history" | "s
   <p class="visually-hidden" id={summaryId}>
     A working demo of featherplay's window, playing {set.playing}. You can play and pause, skip, like a
     song or mark it not for you, open the lyrics and click a line to jump to it, scroll the lyrics, search, browse the
-    sidebar's pages, fold the sidebar to its icons and back, open Up next, Related and the lyrics beside the song, clear Up next, set the volume, and minimise the window.
+    sidebar's pages, fold the sidebar to its icons and back, open Up next, Lyrics, Comments and Related beside the song, clear Up next, set the volume, and minimise the window.
   </p>
 
   <!-- featherplay's own top row, 48 px over the sidebar and the page: on the browse pages the
@@ -467,13 +494,14 @@ const pages: { page: View; icon: "home" | "library" | "explore" | "history" | "s
       </section>
     </div>
 
-    <!-- Up next, Related and Lyrics: beside Now playing, or opened over a page from the bar.
+    <!-- The side panel: beside Now playing, or opened over a page from the bar.
          The Lyrics tab steps aside while the full lyrics view shows them. -->
     <aside class="queue" id={`${id}-queue`} data-queue aria-label="Up next" hidden={!isNow}>
-      <div class="tabs" role="tablist" aria-label="Up next, Related and Lyrics">
+      <div class="tabs" role="tablist" aria-label="Side panel">
         <button class="tab" type="button" role="tab" id={`${id}-tab-next`} data-tab="next" aria-selected="true" aria-controls={`${id}-next`}><span>Up next</span></button>
-        <button class="tab" type="button" role="tab" id={`${id}-tab-related`} data-tab="related" aria-selected="false" aria-controls={`${id}-related`}><span>Related</span></button>
         <button class="tab" type="button" role="tab" id={`${id}-tab-lyrics`} data-tab="lyrics" aria-selected="false" aria-controls={`${id}-lyrics`} hidden={!lyricsTab}><span>Lyrics</span></button>
+        <button class="tab" type="button" role="tab" id={`${id}-tab-comments`} data-tab="comments" aria-selected="false" aria-controls={`${id}-comments`}><span>Comments</span></button>
+        <button class="tab" type="button" role="tab" id={`${id}-tab-related`} data-tab="related" aria-selected="false" aria-controls={`${id}-related`}><span>Related</span></button>
       </div>
       <div class="tab-panel" id={`${id}-next`} role="tabpanel" aria-labelledby={`${id}-tab-next`} data-tab-panel="next">
         <!-- Where it plays from and how much is left, Save and Clear; then the song playing, a
@@ -519,10 +547,6 @@ const pages: { page: View; icon: "home" | "library" | "explore" | "history" | "s
         <p class="up-empty" data-up-empty role="status" hidden={at + 1 < songs.length}>Nothing up next</p>
         <p class="auto" aria-hidden="true"><span>Autoplay</span><i></i></p>
       </div>
-      <div class="tab-panel" id={`${id}-related`} role="tabpanel" aria-labelledby={`${id}-tab-related`} data-tab-panel="related" hidden>
-        <p class="similar" data-similar>Similar to {song.title}</p>
-        <div class="songs" data-related-list></div>
-      </div>
       <!-- The song's lines on a card of its colour, following it; or why there are none. -->
       <div class="tab-panel side-tab" id={`${id}-lyrics`} role="tabpanel" aria-labelledby={`${id}-tab-lyrics`} data-tab-panel="lyrics" hidden>
         <div class="side-card">
@@ -550,6 +574,26 @@ const pages: { page: View; icon: "home" | "library" | "explore" | "history" | "s
           <p class="side-none-h">No lyrics for this song</p>
           <p class="side-none-why">Searched LRCLIB and YouTube Music.</p>
         </div>
+      </div>
+      <div class="tab-panel comments" id={`${id}-comments`} role="tabpanel" aria-labelledby={`${id}-tab-comments`} data-tab-panel="comments" tabindex="0" hidden>
+        {songs.map((track) => (
+          <div data-comments={track.id} hidden={track !== song}>
+            <p class="thread-head">
+              <b class="thread-song">Song</b><b class="thread-title">{track.title}</b>
+              <span>{comments[track.id].length} sample comments</span>
+            </p>
+            {comments[track.id].map(([handle, body], index) => (
+              <div class="comment">
+                <span aria-hidden="true">{handle[0]}</span>
+                <p><b>@{handle}</b> <small>{index ? "3 days ago" : "1 day ago"}</small><br />{body}</p>
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+      <div class="tab-panel" id={`${id}-related`} role="tabpanel" aria-labelledby={`${id}-tab-related`} data-tab-panel="related" hidden>
+        <p class="similar" data-similar>Similar to {song.title}</p>
+        <div class="songs" data-related-list></div>
       </div>
     </aside>
 
