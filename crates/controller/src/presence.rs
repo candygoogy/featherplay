@@ -511,8 +511,10 @@ struct Worker<C: Connect> {
     link: Option<C::Link>,
     /// The latest state, and when it arrived (its position was read then).
     latest: Option<(NowPlaying, SystemTime)>,
-    /// The latest state is a `Msg::Loading`.
+    /// The latest state is a `Msg::Loading`, before the song's sound.
     loading: bool,
+    /// The latest state is a `Msg::Loading` in the middle of a song: its line stays.
+    stalled: bool,
     /// Remembered per-session cover outcomes (bounded).
     covers: CoverCache,
     /// Active off-pipe-thread cover check cancellation handle and metadata.
@@ -566,6 +568,7 @@ impl<C: Connect> Worker<C> {
             link: None,
             latest: None,
             loading: false,
+            stalled: false,
             covers: CoverCache::default(),
             check_gen: 0,
             checking_cover: None,
@@ -625,8 +628,13 @@ impl<C: Connect> Worker<C> {
     }
 
     fn handle(&mut self, msg: Msg, now: Instant, wall: SystemTime) {
-        if matches!(msg, Msg::Show(_) | Msg::Loading(_)) {
-            self.loading = matches!(msg, Msg::Loading(_));
+        if let Msg::Show(np) | Msg::Loading(np) = &msg {
+            let waits = matches!(msg, Msg::Loading(_));
+            let was = self.latest.as_ref().map(|(was, _)| was);
+            self.stalled = waits
+                && !self.loading
+                && was.is_some_and(|was| was.playing && was.track_id == np.track_id);
+            self.loading = waits && !self.stalled;
         }
         match msg {
             Msg::Show(np) | Msg::Loading(np) => {
@@ -999,11 +1007,11 @@ impl<C: Connect> Worker<C> {
         if self.hidden || self.loading || !np.playing {
             return None;
         }
-        Some(
-            self.lyric
-                .as_ref()?
-                .sample(np, self.sampled?, self.options.lyric_offset_ms, now),
-        )
+        let since = self.sampled?;
+        let at = if self.stalled { since } else { now };
+        let offset = self.options.lyric_offset_ms;
+        let (index, next) = self.lyric.as_ref()?.sample(np, since, offset, at);
+        Some((index, next.filter(|_| !self.stalled)))
     }
 
     fn next_line(&mut self, slot: Instant, index: usize) {
@@ -1945,6 +1953,33 @@ mod tests {
         r.wake(80);
         assert_eq!(r.fake.seen().sets.last().unwrap().details, "Song b");
         assert_eq!(r.w.deadline(r.at(80)), None);
+    }
+
+    #[test]
+    fn a_stalled_song_keeps_its_line_until_the_sound_is_back() {
+        for stall in [500, 8_000] {
+            let at = |ms: u64| NowPlaying {
+                position: Duration::from_millis(30_000 + ms),
+                ..np("a", true)
+            };
+            let mut r = rig(true, live());
+            r.paced(Msg::Show(at(0)), 0, 1);
+            // The stall is at 38 s, so "two" is right until the sound is back.
+            let cues = [
+                (30_000, "one".into()),
+                (37_000, "two".into()),
+                (39_000, "three".into()),
+            ];
+            let sheet = Arc::new(TimedLyrics::new("a".into(), cues.into()));
+            let shows = |r: &Rig, line| format!("{:?}", r.w.shown).contains(line);
+            r.paced(Msg::Lyric(Some(sheet)), 1, 8_000);
+            let sets = r.sets();
+            r.paced(Msg::Loading(at(8_000)), 8_000, 8_000 + stall);
+            assert!(r.sets() <= sets + 1 && !shows(&r, "three"), "{stall} ms");
+            assert!(shows(&r, "one") || shows(&r, "two"), "{stall} ms");
+            r.paced(Msg::Show(at(8_000)), 8_000 + stall, 40_000 + stall);
+            assert!(shows(&r, "three"), "{stall} ms");
+        }
     }
 
     /// Twenty songs at each of these paces, each shown while it loads and as it starts. The
