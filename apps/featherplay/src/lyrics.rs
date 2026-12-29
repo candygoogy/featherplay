@@ -158,6 +158,7 @@ pub(crate) struct Lyrics {
     again: bool,
     sheet: Option<Arc<Sheet>>,
     non_latin: bool,
+    needs_reading: bool,
     cache: VecDeque<(Request, Arc<Sheet>)>,
     saved: Option<Saved>,
     local: HashMap<TrackId, LyricsChoice>,
@@ -332,9 +333,16 @@ impl Lyrics {
                 self.turn_over();
             }
             // Inspect the script once per answer, outside the playback tick.
-            let other = featherplay_lyrics::enrich::has_non_latin;
-            self.non_latin = sheet.lines.iter().any(|line| other(&line.text))
-                || sheet.plain.iter().any(|line| other(line));
+            let mut native = sheet
+                .lines
+                .iter()
+                .map(|line| &line.text)
+                .chain(&sheet.plain)
+                .enumerate()
+                .filter(|(_, line)| featherplay_lyrics::enrich::has_non_latin(line))
+                .peekable();
+            self.non_latin = native.peek().is_some();
+            self.needs_reading = native.any(|(i, _)| sheet.local_reading(i).is_none());
             self.sheet = Some(sheet);
             self.sweep.clear();
             self.extra.turn();

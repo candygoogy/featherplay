@@ -51,6 +51,7 @@ Notable changes to featherplay, newest first. The format follows
 - **Library > Podcasts** also finds shows saved on YouTube that YouTube Music leaves out.
 - A podcast keeps playing when the next page loads just as an episode ends, or when you try again after a page took too long.
 - With **Repeat the list** on, a podcast no longer keeps asking for more pages on every round.
+- **Romanize** fills gaps in included readings and keeps the lines it can match when part of an answer is missing.
 - Partly romanized lyrics no longer replace lyrics in their original script, and LRCLIB prefers the original script with **Word by word** off.
 - **Live lyrics** on Discord wait while the song buffers instead of running ahead.
 - Discord no longer shows the featherplay logo when it can't load a song's cover: the video's picture takes its place.

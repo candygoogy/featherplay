@@ -96,6 +96,17 @@ impl Sheet {
         }
     }
 
+    /// Only pronunciations verified by the parallel-text parser. A translation
+    /// on the same clock is a separate line and leaves this slot empty.
+    pub(super) fn local_reading(&self, index: usize) -> Option<&str> {
+        self.companion
+            .as_ref()?
+            .rows
+            .get(index)?
+            .as_deref()
+            .filter(|s| !s.trim().is_empty())
+    }
+
     // Word sources give us playback times. An offset or an early first
     // word can put two distinct lines at the same time. Keep both.
     fn timed(lines: Vec<WordLine>, credit: String) -> Self {
@@ -611,7 +622,7 @@ fn unison_sheet(
 /// in Latin letters.
 type Language = Option<&'static str>;
 pub(super) type Rows = Arc<[Option<String>]>;
-/// Answers by the text of their line. An empty one had nothing useful.
+/// Answers by the text of their line. Only translations cache empty answers.
 type Known = HashMap<String, Option<String>>;
 
 /// Translations and romanizations have nothing to do with each other: each has
@@ -679,7 +690,7 @@ impl Decorations {
         let asked = asked.iter().zip(answers);
         known.extend(
             asked
-                .filter(|(line, _)| !line.is_empty())
+                .filter(|(line, answer)| !line.is_empty() && (kind.is_some() || answer.is_some()))
                 .map(|(line, answer)| (same_text(line), answer)),
         );
         if self.answers.len() >= 64 {
@@ -693,23 +704,42 @@ impl Decorations {
     }
 
     /// The lines without an answer, with the others blank. None if there are none.
-    fn lacks(&self, song: &TrackId, kind: Language, lines: &[String]) -> Option<Vec<String>> {
+    fn lacks(
+        &self,
+        song: &TrackId,
+        kind: Language,
+        sheet: &Sheet,
+        lines: &[String],
+    ) -> Option<Vec<String>> {
         let known = self.known(song, kind);
-        let asks = |line: &str| {
+        let asks = |(i, line): (usize, &String)| {
             !line.trim().is_empty()
-                && (kind.is_some() || enrich::has_non_latin(line))
+                && (kind.is_some()
+                    || (sheet.local_reading(i).is_none() && enrich::has_non_latin(line)))
                 && known.is_none_or(|known| !known.contains_key(&same_text(line)))
         };
-        lines.iter().any(|line| asks(line)).then(|| {
-            let ask = |line: &String| {
-                if asks(line) {
+        lines.iter().enumerate().any(asks).then(|| {
+            let ask = |(i, line): (usize, &String)| {
+                if asks((i, line)) {
                     line.clone()
                 } else {
                     String::new()
                 }
             };
-            lines.iter().map(ask).collect()
+            lines.iter().enumerate().map(ask).collect()
         })
+    }
+
+    fn reading<'a>(
+        &'a self,
+        song: &TrackId,
+        sheet: &'a Sheet,
+        i: usize,
+        line: &str,
+    ) -> Option<&'a str> {
+        sheet
+            .local_reading(i)
+            .or_else(|| self.known(song, None)?.get(&same_text(line))?.as_deref())
     }
 
     /// The versions of one song share a store. This drops the lines of others
@@ -736,11 +766,6 @@ impl Decorations {
         romanize: bool,
     ) {
         let found = |kind: Language| -> Option<Rows> {
-            if kind.is_none()
-                && let Some(local) = &sheet.companion
-            {
-                return Some(local.rows.clone());
-            }
             let known = self.known(song, kind)?;
             let rows = lines.iter().map(|line| known.get(&same_text(line)));
             let rows: Vec<_> = rows.collect();
@@ -751,7 +776,16 @@ impl Decorations {
         let (said, translated) = target
             .and_then(|_| found(target).map(|rows| (target, rows)).or_else(kept))
             .unwrap_or_default();
-        let romanized = romanize.then(|| found(None)).flatten().unwrap_or_default();
+        let romanized =
+            if romanize && (sheet.companion.is_some() || self.known(song, None).is_some()) {
+                lines
+                    .iter()
+                    .enumerate()
+                    .map(|(i, line)| self.reading(song, sheet, i, line).map(str::to_owned))
+                    .collect()
+            } else {
+                Rows::default()
+            };
         if (&translated, &romanized) != (&self.translated, &self.romanized) {
             self.revision = self.revision.wrapping_add(1);
         }
@@ -792,13 +826,8 @@ fn chosen_kinds(s: &State) -> (Language, bool) {
 /// Read the same cache without adding romanized rows to the local player.
 pub(super) fn reading<'a>(s: &'a State, index: usize, original: &str) -> Option<&'a str> {
     let l = &s.lyrics;
-    if let Some(local) = &l.sheet.as_ref()?.companion {
-        return local.rows.get(index)?.as_deref();
-    }
     l.extra
-        .known(&l.request.as_ref()?.id, None)?
-        .get(&same_text(original))?
-        .as_deref()
+        .reading(&l.request.as_ref()?.id, l.sheet.as_ref()?, index, original)
 }
 
 /// Translations are only requested for visible lines. Discord romanization
@@ -817,7 +846,7 @@ pub(super) fn wanted(s: &State) -> Option<(Language, bool)> {
     let discord = super::discord::enabled(s)
         && s.settings.discord_options.romanize_lyrics
         && l.karaoke_ready();
-    let romanize = ((romanize && visible) || discord) && sheet.companion.is_none();
+    let romanize = ((romanize && visible) || discord) && l.needs_reading;
     let any = sheet.rank() > 0 || !l.lines().is_empty();
     let asks = any && (target.is_some() || romanize);
     asks.then_some((target, romanize))
@@ -846,6 +875,7 @@ pub(super) fn decorate(s: &mut State) {
         return;
     }
     let song = key.id.clone();
+    let sheet = sheet.clone();
     let lines: Vec<String> = if synced {
         let lines = sheet.tappable().iter();
         lines.map(|line| line.text.clone()).collect()
@@ -853,7 +883,7 @@ pub(super) fn decorate(s: &mut State) {
         sheet.plain.clone()
     };
     l.extra.trim(&song, &lines);
-    l.extra.lay(&song, sheet, &lines, target, romanize);
+    l.extra.lay(&song, &sheet, &lines, target, romanize);
     l.extra.laid = laid;
     if target.is_none() || !matches!(l.extra.jobs.get(&target), Some((_, None))) {
         s.withdraw_of(Topic::Translation);
@@ -866,7 +896,7 @@ pub(super) fn decorate(s: &mut State) {
         let Some(kind) = kind.filter(|kind| !l.extra.jobs.contains_key(kind)) else {
             continue;
         };
-        let Some(asked) = l.extra.lacks(&song, kind, &lines) else {
+        let Some(asked) = l.extra.lacks(&song, kind, &sheet, &lines) else {
             continue;
         };
         l.extra.count += 1;
@@ -878,6 +908,17 @@ pub(super) fn decorate(s: &mut State) {
                 (Ok(client), None) => client.romanize(&asked, &lines).await,
                 (Err(e), _) => Err(e),
             };
+            if kind.is_none() {
+                let sent = asked.iter().filter(|line| !line.is_empty()).count();
+                let read = answer
+                    .as_ref()
+                    .map_or(0, |batch| batch.lines.iter().flatten().count());
+                if read < sent {
+                    featherplay_controller::log!(
+                        "lyrics: romanization returned {read} of {sent} rows"
+                    );
+                }
+            }
             post.send(move |s: &mut State| {
                 if kind.is_none() {
                     super::discord::received(s);
@@ -913,7 +954,16 @@ fn answered(
     }
     *job = None;
     if let Some(answer) = answer {
-        extra.jobs.remove(&kind);
+        // Keep a failed job for this visit only, even when some lines came
+        // back. Otherwise learning those lines would ask again on every reply.
+        let incomplete = kind.is_none()
+            && asked
+                .iter()
+                .zip(&answer.lines)
+                .any(|(line, row)| row.is_none() && enrich::has_non_latin(line));
+        if !incomplete || id <= extra.turned {
+            extra.jobs.remove(&kind);
+        }
         extra.learn(&key.id, kind, asked, answer.lines);
     } else if id <= extra.turned {
         extra.jobs.remove(&kind);
@@ -1261,6 +1311,85 @@ mod tests {
     }
 
     #[cfg(feature = "probe")]
+    #[test]
+    fn romanization_fills_only_missing_readings_in_a_partial_edition() {
+        let mut s = crate::probe::start("still-lyrics", true).unwrap();
+        s.settings.lyrics_romanization = true;
+        s.settings.lyrics_translation = true;
+        s.settings.lyrics_translation_target = "en".into();
+        // Four pronunciations, then an English translation on the same clock.
+        let record = Record {
+            synced_lyrics: Some(
+                "[0:01]かばん\n[0:01]Kaban\n[0:04]たまご\n[0:04]Tamago\n\
+                 [0:07]さくら\n[0:07]Sakura\n[0:10]ひかり\n[0:10]Hikari\n\
+                 [0:13]つくえ　つくえ\n[0:13]Desk, desk\n[0:16]♪\n[0:18]"
+                    .into(),
+            ),
+            ..Record::default()
+        };
+        let sheet = Sheet::library(record.with_companion().unwrap(), None, None, false, None);
+        assert_eq!(sheet.companion.as_ref().unwrap().rows[4], None);
+        assert_eq!(sheet.lines[5].text, "Desk, desk");
+        let lines: Vec<_> = sheet.lines.iter().map(|line| line.text.clone()).collect();
+        let song = &s.lyrics.request.as_ref().unwrap().id;
+        let asked = s.lyrics.extra.lacks(song, None, &sheet, &lines).unwrap();
+        assert_eq!(asked.iter().filter(|s| !s.is_empty()).count(), 1);
+        assert_eq!(asked[4], lines[4]);
+        crate::lyrics::install(&mut s, sheet.into(), true);
+        assert_eq!(wanted(&s), Some((Some("en"), true)));
+        answer(&mut s, Some("en"), |_| Some("Desk".into()));
+        answer(&mut s, None, |i| (i == 4).then(|| "Tsukue tsukue".into()));
+        let rows = &s.lyrics.extra.romanized;
+        assert_eq!(rows[0].as_deref(), Some("Kaban"));
+        assert_eq!(rows[4].as_deref(), Some("Tsukue tsukue"));
+        assert!(rows[5..].iter().all(Option::is_none));
+        assert_eq!(s.lyrics.extra.translated[4].as_deref(), Some("Desk"));
+        assert_eq!(reading(&s, 4, "つくえ　つくえ"), rows[4].as_deref());
+    }
+
+    #[cfg(feature = "probe")]
+    #[test]
+    fn incomplete_romanization_retries_only_the_gap_on_reopening() {
+        let mut s = crate::probe::start("still-lyrics", true).unwrap();
+        s.settings.lyrics_romanization = true;
+        s.settings.lyrics_translation = true;
+        s.settings.lyrics_translation_target = "en".into();
+        let lines = ["かばん", "つくえ"].map(String::from);
+        let sheet = Sheet {
+            plain: lines.to_vec(),
+            ..Sheet::default()
+        };
+        crate::lyrics::install(&mut s, sheet.into(), true);
+        let id = asks(&mut s, None);
+        let batch = enrich::Batch {
+            lines: vec![Some("Kaban".into()), None],
+            detected_language: Some("ja".into()),
+        };
+        answered(&mut s, id, None, &lines, Some(batch));
+        // A translation arriving second must neither drop the reading nor
+        // start another request for the gap.
+        answer(&mut s, Some("en"), |i| Some(["Bag", "Desk"][i].into()));
+        assert_eq!(s.lyrics.extra.translated[1].as_deref(), Some("Desk"));
+        for _ in 0..10 {
+            decorate(&mut s);
+        }
+        assert_eq!(s.lyrics.extra.romanized[0].as_deref(), Some("Kaban"));
+        assert!(matches!(s.lyrics.extra.jobs.get(&None), Some((_, None))));
+        s.settings.lyrics_romanization = false;
+        decorate(&mut s);
+        s.settings.lyrics_romanization = true;
+        decorate(&mut s);
+        let song = &s.lyrics.request.as_ref().unwrap().id;
+        assert!(!s.lyrics.extra.jobs.contains_key(&None));
+        assert_eq!(
+            s.lyrics
+                .extra
+                .lacks(song, None, s.lyrics.sheet.as_ref().unwrap(), &lines),
+            Some(vec![String::new(), "つくえ".into()])
+        );
+    }
+
+    #[cfg(feature = "probe")]
     fn asks(s: &mut State, kind: Language) -> u64 {
         let job = task::boxed_on(&s.transport.runtime, std::future::pending());
         let extra = &mut s.lyrics.extra;
@@ -1436,7 +1565,11 @@ mod tests {
         install(&mut s, sheet(&["あさの  うた", "Another line"]), true);
         assert_eq!(rows(&s), ["asa no uta", "in English"]);
         let lines = ["あさの  うた", "Another line"].map(String::from);
-        let lacks = |s: &State, kind| s.lyrics.extra.lacks(&song, kind, &lines);
+        let lacks = |s: &State, kind| {
+            s.lyrics
+                .extra
+                .lacks(&song, kind, s.lyrics.sheet.as_ref().unwrap(), &lines)
+        };
         assert_eq!(lacks(&s, None), None);
         assert_eq!(lacks(&s, en), Some(vec![String::new(), lines[1].clone()]));
 

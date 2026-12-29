@@ -310,7 +310,12 @@ Under `apps/featherplay/src/`, start with these modules.
   a line-timed source still carry over when the whole sequence of sung lines matches.
   Each reading must fit the whole line. Japanese needs two matched kana sounds in
   runs or at fixed edges. Korean requires every syllable to match. A reading stays
-  with its sheet by line number and takes precedence over remote romanization.
+  with its sheet by line number. The player and Discord use that reading first,
+  then one from the per-song cache. Only lines in other scripts still missing
+  a reading go to Google Translate. Each line in a batch carries matching
+  numbered tags. Unmatched lines alone are tried in smaller batches, up to
+  eight requests per romanization lookup. A network error stops the lookup.
+  Successful readings stay cached and gaps can be requested on the next visit.
   Translate uses the sung lines, including any translations in the file. The two
   options have separate requests and cache answers by text. A change of translation
   language keeps the last translation while waiting. A failure clears it and offers
