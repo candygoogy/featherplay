@@ -689,6 +689,10 @@ pub(crate) fn missing() -> &'static str {
 }
 
 pub(crate) fn sync(s: &mut State) {
+    // Nothing a settings file turns on may ask a service before it is saved.
+    if crate::preferences::applying_file(s) {
+        return;
+    }
     crate::browse::listening::sync(s);
     if !s.page.is_stage() || !s.settings.lyrics {
         s.lyrics.leave_immersive();

@@ -1092,7 +1092,7 @@ msgstr "[Choose Graphics card to use Mica.]"
 msgid "This window can't use Mica."
 msgstr "[This window can't use Mica.]"
 
-#: src/art/tests.rs:1060 src/preferences/file.rs:289
+#: src/art/tests.rs:1060 src/preferences/file.rs:293
 msgid "{} and {}"
 msgstr "[{} and {}]"
 
@@ -1274,7 +1274,7 @@ msgstr "[Skipped: explicit]"
 msgid "Skipped: you blocked this artist"
 msgstr "[Skipped: you blocked this artist]"
 
-#: src/browse/rows.rs:721 src/preferences/file.rs:753 src/preferences/file.rs:769 src/preferences/rows.rs:252 src/preferences/rows.rs:282 src/preferences/services.rs:466 src/preferences/services.rs:571 src/preferences/startup_apps.rs:160
+#: src/browse/rows.rs:721 src/preferences/file.rs:765 src/preferences/file.rs:781 src/preferences/rows.rs:252 src/preferences/rows.rs:282 src/preferences/services.rs:466 src/preferences/services.rs:571 src/preferences/startup_apps.rs:160
 msgid "Unavailable"
 msgstr "[Unavailable]"
 
@@ -1336,7 +1336,7 @@ msgstr "[All]"
 msgid "Can't reach the music service"
 msgstr "[Can't reach the music service]"
 
-#: src/browse/tests.rs:1208 src/browse/view/artist.rs:237 src/browse/view/removal.rs:612 src/home/shortcuts.rs:1944 src/home/shortcuts.rs:2229 src/home/shortcuts/drops.rs:556 src/home/shortcuts/drops.rs:974 src/i18n/labels.rs:12 src/imports.rs:726 src/imports/tests.rs:73 src/imports/tests.rs:612 src/imports/tests.rs:1685 src/menus.rs:892 src/menus.rs:1012 src/menus/tests.rs:272 src/menus/tests.rs:273 src/messages/card.rs:55 src/messages/tests.rs:55 src/messages/tests.rs:79 src/messages/tests.rs:136 src/messages/tests.rs:179 src/messages/tests.rs:212 src/messages/tests.rs:345 src/playlists.rs:731 src/playlists.rs:832 src/playlists/copy/tests.rs:32 src/playlists/copy/tests.rs:187 src/playlists/copy/tests.rs:483 src/playlists/dialog.rs:838 src/playlists/marks.rs:520 src/preferences/file.rs:648 src/probe/gallery/parts.rs:458 src/probe/gallery/parts.rs:758 src/queue.rs:504 src/scene/tests.rs:1184 src/state.rs:1270 src/undo.rs:107
+#: src/browse/tests.rs:1208 src/browse/view/artist.rs:237 src/browse/view/removal.rs:612 src/home/shortcuts.rs:1944 src/home/shortcuts.rs:2229 src/home/shortcuts/drops.rs:556 src/home/shortcuts/drops.rs:974 src/i18n/labels.rs:12 src/imports.rs:726 src/imports/tests.rs:73 src/imports/tests.rs:612 src/imports/tests.rs:1685 src/menus.rs:892 src/menus.rs:1012 src/menus/tests.rs:272 src/menus/tests.rs:273 src/messages/card.rs:55 src/messages/tests.rs:55 src/messages/tests.rs:79 src/messages/tests.rs:136 src/messages/tests.rs:179 src/messages/tests.rs:212 src/messages/tests.rs:345 src/playlists.rs:731 src/playlists.rs:832 src/playlists/copy/tests.rs:32 src/playlists/copy/tests.rs:187 src/playlists/copy/tests.rs:483 src/playlists/dialog.rs:838 src/playlists/marks.rs:520 src/preferences/file.rs:652 src/probe/gallery/parts.rs:458 src/probe/gallery/parts.rs:758 src/queue.rs:504 src/scene/tests.rs:1184 src/state.rs:1270 src/undo.rs:107
 msgid "Undo"
 msgstr "[Undo]"
 
@@ -6033,159 +6033,163 @@ msgctxt "settings file"
 msgid "Discord status"
 msgstr "[Discord status]"
 
-#: src/preferences/file.rs:236 src/preferences/tests/file.rs:160
+#: src/preferences/file.rs:233 src/preferences/tests/file.rs:160
 msgid "live lyrics on Discord"
 msgstr "[live lyrics on Discord]"
 
-#: src/preferences/file.rs:237
+#: src/preferences/file.rs:234
 msgid "links to the song on Discord"
 msgstr "[links to the song on Discord]"
 
-#: src/preferences/file.rs:240 src/preferences/recovery.rs:448 src/preferences/rows.rs:88 src/preferences/table.rs:154 src/preferences/tests/each.rs:27 src/preferences/tests/file.rs:161
+#: src/preferences/file.rs:237 src/preferences/recovery.rs:448 src/preferences/rows.rs:88 src/preferences/table.rs:154 src/preferences/tests/each.rs:27 src/preferences/tests/file.rs:161
 msgid "SponsorBlock"
 msgstr "[SponsorBlock]"
 
-#: src/preferences/file.rs:242
+#: src/preferences/file.rs:239
 msgid "Last.fm scrobbling"
 msgstr "[Last.fm scrobbling]"
 
-#: src/preferences/file.rs:245
+#: src/preferences/file.rs:242
 msgid "ListenBrainz scrobbling"
 msgstr "[ListenBrainz scrobbling]"
 
-#: src/preferences/file.rs:248
+#: src/preferences/file.rs:245
 msgid "scrobbling podcasts and uploads"
 msgstr "[scrobbling podcasts and uploads]"
 
-#: src/preferences/file.rs:251 src/preferences/tests/file.rs:168
+#: src/preferences/file.rs:248 src/preferences/tests/file.rs:168
 msgid "account play history"
 msgstr "[account play history]"
 
-#: src/preferences/file.rs:253
+#: src/preferences/file.rs:250
 msgid "listening stats on this PC"
 msgstr "[listening stats on this PC]"
 
-#: src/preferences/file.rs:257
+#: src/preferences/file.rs:254
 msgid "suggestions from what you play"
 msgstr "[suggestions from what you play]"
 
-#: src/preferences/file.rs:260
+#: src/preferences/file.rs:257
 msgid "lyrics lookups"
 msgstr "[lyrics lookups]"
 
-#: src/preferences/file.rs:261
+#: src/preferences/file.rs:258
 msgid "LRCLIB"
 msgstr "[LRCLIB]"
 
-#: src/preferences/file.rs:263
+#: src/preferences/file.rs:260
 msgid "Unison word timing"
 msgstr "[Unison word timing]"
 
-#: src/preferences/file.rs:267
+#: src/preferences/file.rs:264
 msgid "lyrics translation via Google Translate"
 msgstr "[lyrics translation via Google Translate]"
 
-#: src/preferences/file.rs:270
+#: src/preferences/file.rs:267
 msgid "romanization via Google Translate"
 msgstr "[romanization via Google Translate]"
 
-#: src/preferences/file.rs:271 src/preferences/recovery.rs:449
+#: src/preferences/file.rs:272
+msgid "romanization for Discord via Google Translate"
+msgstr "[romanization for Discord via Google Translate]"
+
+#: src/preferences/file.rs:275 src/preferences/recovery.rs:449
 msgid "update checks"
 msgstr "[update checks]"
 
-#: src/preferences/file.rs:273 src/preferences/file.rs:694
+#: src/preferences/file.rs:277 src/preferences/file.rs:698
 msgid "automatic update downloads"
 msgstr "[automatic update downloads]"
 
-#: src/preferences/file.rs:278
+#: src/preferences/file.rs:282
 msgid "finding speakers on the network"
 msgstr "[finding speakers on the network]"
 
-#: src/preferences/file.rs:281
+#: src/preferences/file.rs:285
 msgid "Listen together controls for everyone"
 msgstr "[Listen together controls for everyone]"
 
-#: src/preferences/file.rs:284 src/preferences/file.rs:702 src/preferences/tests/file.rs:184
+#: src/preferences/file.rs:288 src/preferences/file.rs:706 src/preferences/tests/file.rs:184
 msgid "Apply these settings?"
 msgstr "[Apply these settings?]"
 
-#: src/preferences/file.rs:292
+#: src/preferences/file.rs:296
 msgid "This also turns on {}."
 msgstr "[This also turns on {}.]"
 
-#: src/preferences/file.rs:296
+#: src/preferences/file.rs:300
 msgid "Your status will use a different Discord app."
 msgstr "[Your status will use a different Discord app.]"
 
-#: src/preferences/file.rs:300
+#: src/preferences/file.rs:304
 msgid "Discord will show different text with your live lyrics."
 msgstr "[Discord will show different text with your live lyrics.]"
 
-#: src/preferences/file.rs:323 src/preferences/file.rs:405
+#: src/preferences/file.rs:327 src/preferences/file.rs:409
 msgid "This settings file has shortcuts that can't be used or conflict."
 msgstr "[This settings file has shortcuts that can't be used or conflict.]"
 
-#: src/preferences/file.rs:343 src/preferences/file.rs:426 src/preferences/tests/file.rs:63
+#: src/preferences/file.rs:347 src/preferences/file.rs:430 src/preferences/tests/file.rs:63
 msgid "Settings already match"
 msgstr "[Settings already match]"
 
-#: src/preferences/file.rs:352
+#: src/preferences/file.rs:356
 msgid "Couldn't read the settings file."
 msgstr "[Couldn't read the settings file.]"
 
-#: src/preferences/file.rs:354
+#: src/preferences/file.rs:358
 msgid "This file is too large. Choose a settings file up to 64 KB."
 msgstr "[This file is too large. Choose a settings file up to 64 KB.]"
 
-#: src/preferences/file.rs:356
+#: src/preferences/file.rs:360
 msgid "This isn't a featherplay settings file."
 msgstr "[This isn't a featherplay settings file.]"
 
-#: src/preferences/file.rs:357
+#: src/preferences/file.rs:361
 msgid "The settings file is damaged or incomplete."
 msgstr "[The settings file is damaged or incomplete.]"
 
-#: src/preferences/file.rs:358
+#: src/preferences/file.rs:362
 msgid "This file needs a newer version of featherplay."
 msgstr "[This file needs a newer version of featherplay.]"
 
-#: src/preferences/file.rs:513
+#: src/preferences/file.rs:517
 msgid "Couldn't apply settings. Nothing changed."
 msgstr "[Couldn't apply settings. Nothing changed.]"
 
-#: src/preferences/file.rs:597
+#: src/preferences/file.rs:601
 msgid "Couldn't save settings on this PC. Nothing changed."
 msgstr "[Couldn't save settings on this PC. Nothing changed.]"
 
-#: src/preferences/file.rs:635 src/preferences/file.rs:756
+#: src/preferences/file.rs:639 src/preferences/file.rs:768
 msgid "The drawing choice wasn't saved."
 msgstr "[The drawing choice wasn't saved.]"
 
-#: src/preferences/file.rs:640 src/preferences/file.rs:773
+#: src/preferences/file.rs:644 src/preferences/file.rs:785
 msgid "Other settings loaded. The drawing choice wasn't saved."
 msgstr "[Other settings loaded. The drawing choice wasn't saved.]"
 
-#: src/preferences/file.rs:643 src/preferences/file.rs:748
+#: src/preferences/file.rs:647 src/preferences/file.rs:760
 msgid "Settings loaded"
 msgstr "[Settings loaded]"
 
-#: src/preferences/file.rs:665
+#: src/preferences/file.rs:669
 msgid "Other settings restored. The drawing choice wasn't saved."
 msgstr "[Other settings restored. The drawing choice wasn't saved.]"
 
-#: src/preferences/file.rs:667
+#: src/preferences/file.rs:671
 msgid "Previous settings restored"
 msgstr "[Previous settings restored]"
 
-#: src/preferences/file.rs:673
+#: src/preferences/file.rs:677
 msgid "Skipped device and unknown settings."
 msgstr "[Skipped device and unknown settings.]"
 
-#: src/preferences/file.rs:674
+#: src/preferences/file.rs:678
 msgid "Skipped unknown settings."
 msgstr "[Skipped unknown settings.]"
 
-#: src/preferences/file.rs:675
+#: src/preferences/file.rs:679
 msgid "Device settings stayed on this PC."
 msgstr "[Device settings stayed on this PC.]"
 

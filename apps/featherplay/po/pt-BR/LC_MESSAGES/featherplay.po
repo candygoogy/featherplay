@@ -13160,3 +13160,7 @@ msgstr "O comentário que você não enviou foi apagado. Faça login novamente p
 #: src/account/live.rs
 msgid "Your unsent comment was cleared."
 msgstr "O comentário que você não enviou foi apagado."
+
+#: src/preferences/file.rs
+msgid "romanization for Discord via Google Translate"
+msgstr "romanização para o Discord pelo Google Tradutor"

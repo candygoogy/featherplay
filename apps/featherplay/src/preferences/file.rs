@@ -230,9 +230,6 @@ fn question(s: &State, next: &Settings, downloads: bool) -> String {
     fn scrobbles(p: &Settings) -> bool {
         p.scrobbling && (p.lastfm_enabled || p.listenbrainz_enabled)
     }
-    fn romanize(p: &Settings) -> bool {
-        (p.lyrics && p.lyrics_romanization) || (live(p) && p.discord_options.romanize_lyrics)
-    }
     starts(/* tr */ "live lyrics on Discord", live);
     starts(/* tr */ "links to the song on Discord", |p| {
         p.discord && (p.discord_options.links || p.discord_options.play_button)
@@ -267,7 +264,14 @@ fn question(s: &State, next: &Settings, downloads: bool) -> String {
         /* tr */ "lyrics translation via Google Translate",
         |p| p.lyrics && p.lyrics_translation,
     );
-    starts(/* tr */ "romanization via Google Translate", romanize);
+    starts(/* tr */ "romanization via Google Translate", |p| {
+        p.lyrics && p.lyrics_romanization
+    });
+    // It goes on while every window is hidden.
+    starts(
+        /* tr */ "romanization for Discord via Google Translate",
+        |p| live(p) && p.discord_options.romanize_lyrics,
+    );
     starts(/* tr */ "update checks", |p| p.check_for_updates);
     if downloads {
         starts(/* tr */ "automatic update downloads", |p| {
@@ -700,6 +704,14 @@ fn review_skips_unavailable_downloads_and_flags_a_change_to_visible_lyrics() {
     );
     next.lyrics = false;
     assert_eq!(question(&s, &next, false), "Apply these settings?");
+    s.settings.lyrics_romanization = true;
+    s.settings.discord_options.romanize_lyrics = false;
+    let mut next = s.settings.clone();
+    next.discord_options.romanize_lyrics = true;
+    assert_eq!(
+        question(&s, &next, false),
+        "Apply these settings? This also turns on romanization for Discord via Google Translate."
+    );
 
     s.settings.discord_options.links = false;
     s.settings.discord_options.play_button = false;
