@@ -268,6 +268,9 @@ fn sleep_line(s: &State, timer: SleepState, album: bool) -> String {
             tr!("Pauses when this episode ends (in {})", left())
         }
         SleepKind::SongEnd => tr!("Pauses when this song ends (in {} min)", minutes),
+        SleepKind::ListEnd if super::order::is_episode(s.current()) => {
+            tr!("Pauses when this list ends (in {})", left())
+        }
         SleepKind::ListEnd if album => tr!("Pauses when this album ends (in {} min)", minutes),
         SleepKind::ListEnd => tr!("Pauses when this list ends (in {} min)", minutes),
     }
@@ -277,7 +280,11 @@ fn sleep_line(s: &State, timer: SleepState, album: bool) -> String {
 #[test]
 fn the_episode_sleep_timer_also_reports_hours() {
     let s = crate::probe::start("still-listening-podcast", true).unwrap();
-    for kind in [SleepKind::ChapterEnd, SleepKind::SongEnd] {
+    for kind in [
+        SleepKind::ChapterEnd,
+        SleepKind::SongEnd,
+        SleepKind::ListEnd,
+    ] {
         let timer = SleepState {
             kind,
             minutes: 212,

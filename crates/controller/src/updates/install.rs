@@ -335,12 +335,10 @@ pub fn shell_quote(word: &str) -> Cow<'_, str> {
 /// installer for it. apt takes a file only as a path with a slash in it, so a relative one
 /// starts with `./`; the path is quoted as one word (`shell_quote`).
 pub fn install_command(package: Package, path: &str) -> String {
-    let has = |tool| Path::new("/usr/bin").join(tool).exists();
+    let has = |tool: &str| Path::new("/usr/bin").join(tool).exists();
     let tool = match package {
         Package::Deb => "sudo apt install",
-        // openSUSE's. A system with both keeps dnf.
-        Package::Rpm if !has("dnf") && has("zypper") => "sudo zypper install",
-        Package::Rpm => "sudo dnf install",
+        Package::Rpm => rpm_command(has),
         Package::Pisi => "sudo pisi install",
     };
     let path: Cow<str> = if path.starts_with('/') {
@@ -349,6 +347,15 @@ pub fn install_command(package: Package, path: &str) -> String {
         Cow::Owned(format!("./{path}"))
     };
     format!("{tool} {}", shell_quote(&path))
+}
+
+/// openSUSE has zypper. A system with both keeps dnf, as does one with neither.
+fn rpm_command(has: impl Fn(&str) -> bool) -> &'static str {
+    if !has("dnf") && has("zypper") {
+        "sudo zypper install"
+    } else {
+        "sudo dnf install"
+    }
 }
 
 /// Why `open_package` didn't hand the package on.
@@ -1439,6 +1446,18 @@ pub(super) mod tests {
         ];
         for (package, path, want) in cases {
             assert_eq!(install_command(package, path), want);
+        }
+    }
+
+    #[test]
+    fn opensuse_installs_the_rpm_with_zypper_and_others_with_dnf() {
+        for (tools, want) in [
+            (&["zypper"][..], "sudo zypper install"),
+            (&["dnf"], "sudo dnf install"),
+            (&["dnf", "zypper"], "sudo dnf install"),
+            (&[], "sudo dnf install"),
+        ] {
+            assert_eq!(rpm_command(|tool| tools.contains(&tool)), want);
         }
     }
 

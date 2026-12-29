@@ -242,6 +242,19 @@ fn signing_in_after_expiry_warns_before_replacing_a_draft_or_pending_comment() {
 }
 
 #[test]
+fn an_expired_session_says_once_that_an_unsent_comment_is_gone() {
+    use crate::{State, queue::comments::compose, transport::Transport};
+
+    let mut s = State::new(Transport::stalled(), crate::state::bridge().1).started();
+    s.event(UiEvent::Account { signed_in: false });
+    assert!(!super::after_expiry(&mut s).contains("comment"));
+    let kept = compose::fixture_comment(&mut s, false);
+    s.event(UiEvent::Account { signed_in: false });
+    assert!(!kept(&s) && super::after_expiry(&mut s).contains("comment was cleared"));
+    assert!(!super::after_expiry(&mut s).contains("comment"));
+}
+
+#[test]
 fn a_new_draft_during_sign_in_stops_the_returning_result() {
     use crate::{State, queue::comments::compose, transport::Transport};
 

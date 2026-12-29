@@ -80,8 +80,18 @@ pub(super) struct Compose {
     sent_until: Option<Instant>,
     full: bool,
     confirmation: Option<Confirmation>,
+    #[cfg(not(feature = "probe"))]
+    lost: bool,
 }
 impl Compose {
+    /// Clear everything, noting whether something unsent went with it.
+    pub(super) fn clear(&mut self) {
+        *self = Compose {
+            #[cfg(not(feature = "probe"))]
+            lost: self.drafts.iter().any(|d| d.edit.text != d.original),
+            ..Default::default()
+        };
+    }
     pub(super) fn cancel(&mut self) {
         if let Some(send) = &self.sending {
             send.valid.store(false, Ordering::Release)
@@ -158,6 +168,12 @@ pub(crate) fn warn(s: &mut State, change: AccountChange) -> bool {
     s.tell(message);
     s.queue.comments.compose.confirmation = Some(Confirmation::Warned(change, s.messages.last()));
     true
+}
+
+/// Whether the account change just now took an unsent comment. Told once.
+#[cfg(not(feature = "probe"))]
+pub(crate) fn lost_draft(s: &mut State) -> bool {
+    std::mem::take(&mut s.queue.comments.compose.lost)
 }
 
 fn forget_warning(s: &mut State) {

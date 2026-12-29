@@ -2133,7 +2133,7 @@ msgid "No podcasts yet"
 msgstr "Nenhum podcast ainda"
 
 #: src/browse/view/library.rs:1197
-msgid "Podcasts saved on YouTube or YouTube Music appear here.\nIf the creator didn’t mark a show as a podcast, check Playlists."
+msgid "Podcasts saved on YouTube or YouTube Music appear here.\nIf the creator didn't mark a show as a podcast, check Playlists."
 msgstr "Aqui ficam os podcasts salvos no YouTube e no YouTube Music.\nSe o criador não marcou o programa como podcast, veja Playlists."
 
 msgid "This podcast isn't available"
@@ -13085,3 +13085,11 @@ msgstr "Não foi possível carregar vídeos."
 #: src/browse/view/found.rs:134
 msgid "Couldn't load videos from YouTube Music."
 msgstr "Não foi possível carregar vídeos do YouTube Music."
+
+#: src/controls/panels.rs
+msgid "Pauses when this list ends (in {})"
+msgstr "Pausa quando esta lista terminar (em {})"
+
+#: src/account/live.rs
+msgid "Your unsent comment was cleared. Sign in again to restore your library."
+msgstr "O comentário que você não enviou foi apagado. Faça login novamente para recuperar sua biblioteca."

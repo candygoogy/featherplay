@@ -419,7 +419,7 @@ pub(super) fn account(s: &mut State, event: &UiEvent) {
     };
     let d = &mut s.queue.comments;
     if clear_drafts {
-        d.compose = Default::default();
+        d.compose.clear();
     }
     if matches!(event, UiEvent::Unreachable) {
         d.cancel();
