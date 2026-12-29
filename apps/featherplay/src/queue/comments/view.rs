@@ -11,7 +11,7 @@ use crate::ui::{
     tokens::Type,
 };
 use featherplay_core::model::VideoType;
-use featherplay_ytm::comments::Destination;
+use featherplay_ytm::comments::{Comment, Destination};
 use rune::{El, GrowthSpec, Tx, col, el, row};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::rc::Rc;
@@ -266,6 +266,37 @@ fn portuguese(raw: &str) -> Option<String> {
         }
     };
     Some(format!("{text}{edited}"))
+}
+
+/// How many replies the button under a comment names. The service's own number is
+/// from before a change made here, so a whole conversation is counted then.
+fn replies(page: &Page, to: &Comment, changed: bool) -> String {
+    let below = || {
+        page.rows
+            .iter()
+            .filter(|r| r.parent.as_ref() == Some(&to.id))
+    };
+    if changed && to.more.is_none() && below().all(|r| r.more.is_none()) {
+        return below().count().to_string();
+    }
+    to.replies.clone()
+}
+
+#[test]
+fn a_conversation_changed_here_is_counted_again() {
+    let row = |id: &str, parent: Option<&str>| Comment {
+        id: id.into(),
+        parent: parent.map(str::to_owned),
+        replies: if parent.is_none() { "2" } else { "" }.into(),
+        ..Comment::default()
+    };
+    let rows = vec![row("a", None), row("b", Some("a")), row("c", None)];
+    let page = Page {
+        rows,
+        ..Page::default()
+    };
+    assert_eq!(replies(&page, &page.rows[0], false), "2");
+    assert_eq!(replies(&page, &page.rows[0], true), "1");
 }
 
 #[test]
@@ -697,14 +728,16 @@ fn comment(s: &State, t: &Thread, page: &Page, n: usize, generation: u64) -> El 
         {
             let id = r.id.clone();
             let expanded = t.expanded.contains(&id);
+            let changed = !t.posted.is_empty() || !t.removed.is_empty();
+            let replies = replies(page, r, changed);
             let label = if expanded {
                 s.tr(/* tr */ "Hide replies")
-            } else if r.replies == "1" {
+            } else if replies == "1" {
                 s.tr(/* tr */ "1 reply")
-            } else if r.replies.is_empty() {
+            } else if replies.is_empty() {
                 s.tr(/* tr */ "Replies")
             } else {
-                s.tr(/* tr */ "{} replies").replace("{}", &r.replies)
+                s.tr(/* tr */ "{} replies").replace("{}", &replies)
             };
             actions = actions.child(
                 parts::felt(
