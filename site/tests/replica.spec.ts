@@ -296,8 +296,10 @@ test("the compact queue gives way to another page and to a second search", async
 test("emptying the search field takes its result away", async ({ page }) => {
   await page.goto("/#app");
   await wake(page);
-  const field = replica(page).locator("[data-search-input]");
-  const found = replica(page).locator("[data-search-result] > *");
+  const r = replica(page);
+  const field = r.locator("[data-search-input]");
+  const found = r.locator("[data-search-result] > *");
+  await r.locator(".back").press("Enter");
   await field.fill("light");
   await field.press("Enter");
   await expect(found).toHaveCount(1);
