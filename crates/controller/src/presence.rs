@@ -29,11 +29,14 @@ pub use lyrics::TimedLyrics;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
-use std::sync::{Arc, LazyLock, Mutex};
+use std::sync::{Arc, LazyLock, Mutex, Weak};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime};
 
-use featherplay_integrations::discord::{Card, SendError, add_lyric, card, fallback_art};
+use featherplay_integrations::discord::{
+    Card, CoverCheck, SendError, add_lyric, art_url, card, check_external_asset, fallback_art,
+    is_private_art,
+};
 use featherplay_integrations::{Discord, NowPlaying};
 use featherplay_store::{DiscordOptions, Settings};
 
@@ -60,6 +63,10 @@ const QUIT_WAIT: Duration = Duration::from_secs(1);
 /// How far the progress bar may drift before it's sent again. Absorbs the jitter of
 /// reading the position, so only a seek moves it.
 const BAR_SLACK_MS: i64 = 1000;
+/// Wait before one quiet second check when Discord's picture server answer is inconclusive.
+const COVER_RETRY_WAIT: Duration = Duration::from_secs(10);
+/// Bounded per-session cache of checked canonical cover URLs.
+const COVER_CACHE_LIMIT: usize = 128;
 
 /// The connection to Discord, for the Settings page.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -130,6 +137,14 @@ enum Msg {
     /// `Show` for a song without its sound yet: another follows when it starts.
     Loading(NowPlaying),
     Options(DiscordOptions),
+    /// Off-pipe-thread result of checking Discord's public picture server for a cover.
+    CoverChecked {
+        ticket: u64,
+        cover: String,
+        mp_path: String,
+        attempt: u8,
+        outcome: CoverCheck,
+    },
     /// A song that isn't to be named plays: nothing to show.
     Unsaid,
     /// "Clear activity".
@@ -142,7 +157,7 @@ enum Msg {
 }
 
 pub(crate) struct Presence {
-    tx: Sender<(Msg, Instant, SystemTime)>,
+    tx: Arc<Sender<(Msg, Instant, SystemTime)>>,
     thread: Option<JoinHandle<()>>,
 }
 
@@ -164,15 +179,22 @@ impl Presence {
         }
         let options = settings.discord_options.clone();
         let (tx, rx) = mpsc::channel();
+        let tx = Arc::new(tx);
+        let self_tx = Arc::downgrade(&tx);
+        let rt = tokio::runtime::Handle::try_current().ok();
         let thread = std::thread::Builder::new()
             .name("featherplay-discord".into())
             .spawn(move || {
                 Worker::new(
-                    Ipc(id.clone()),
+                    Ipc {
+                        client_id: id.clone(),
+                        rt,
+                    },
                     id,
                     client_id(),
                     options,
                     Box::new(on_status),
+                    self_tx,
                 )
                 .run(rx)
             });
@@ -244,12 +266,12 @@ impl Presence {
 
 /// An open connection.
 trait Link {
-    fn set(&mut self, card: &Card) -> Result<(), SendError>;
+    fn set(&mut self, card: &Card) -> Result<Option<String>, SendError>;
     fn clear(&mut self) -> Result<(), SendError>;
 }
 
 impl Link for Discord {
-    fn set(&mut self, card: &Card) -> Result<(), SendError> {
+    fn set(&mut self, card: &Card) -> Result<Option<String>, SendError> {
         Discord::set(self, card)
     }
     fn clear(&mut self) -> Result<(), SendError> {
@@ -262,17 +284,42 @@ trait Connect {
     type Link: Link;
     fn connect(&mut self) -> Option<Self::Link>;
     fn set_client_id(&mut self, id: String);
+    /// Checks a validated `external/...` media proxy path off the pipe thread. Dropping
+    /// the returned sender cancels the check. `None` when no check was started.
+    fn check_cover(
+        &self,
+        path: String,
+        on_done: Box<dyn FnOnce(CoverCheck) + Send>,
+    ) -> Option<tokio::sync::oneshot::Sender<()>>;
 }
 
-struct Ipc(String);
+struct Ipc {
+    client_id: String,
+    rt: Option<tokio::runtime::Handle>,
+}
 
 impl Connect for Ipc {
     type Link = Discord;
     fn connect(&mut self) -> Option<Discord> {
-        Discord::connect(&self.0)
+        Discord::connect(&self.client_id)
     }
     fn set_client_id(&mut self, id: String) {
-        self.0 = id;
+        self.client_id = id;
+    }
+    fn check_cover(
+        &self,
+        path: String,
+        on_done: Box<dyn FnOnce(CoverCheck) + Send>,
+    ) -> Option<tokio::sync::oneshot::Sender<()>> {
+        let rt = self.rt.as_ref()?;
+        let (cancel_tx, cancel_rx) = tokio::sync::oneshot::channel();
+        rt.spawn(async move {
+            tokio::select! {
+                _ = cancel_rx => {}
+                outcome = check_external_asset(&path) => on_done(outcome),
+            }
+        });
+        Some(cancel_tx)
     }
 }
 
@@ -328,14 +375,14 @@ impl Budget {
         most: usize,
         link: &mut impl Link,
         card: Option<&Card>,
-    ) -> Result<Result<(), SendError>, Instant> {
+    ) -> Result<Result<Option<String>, SendError>, Instant> {
         let due = self.slot(most, now);
         if due > now {
             return Err(due);
         }
         let result = match card {
             Some(c) => link.set(c),
-            None => link.clear(),
+            None => link.clear().map(|()| None),
         };
         self.sent
             .push_back(if self.live { Instant::now() } else { now });
@@ -404,6 +451,45 @@ fn same_shown(a: &Option<Card>, b: &Option<Card>) -> bool {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CoverOutcome {
+    /// Confirmed reachable as an image (or left in place after an inconclusive retry).
+    Good,
+    /// Definite failure (4xx other than 429, or 2xx non-image).
+    Bad,
+}
+
+#[derive(Default)]
+struct CoverCache {
+    entries: VecDeque<(String, CoverOutcome)>,
+}
+
+impl CoverCache {
+    fn get(&self, url: &str) -> Option<CoverOutcome> {
+        self.entries
+            .iter()
+            .rev()
+            .find(|(k, _)| k == url)
+            .map(|(_, v)| *v)
+    }
+
+    fn insert(&mut self, url: String, outcome: CoverOutcome) {
+        if let Some(pos) = self.entries.iter().position(|(k, _)| k == &url) {
+            self.entries.remove(pos);
+        } else if self.entries.len() >= COVER_CACHE_LIMIT {
+            self.entries.pop_front();
+        }
+        self.entries.push_back((url, outcome));
+    }
+}
+
+struct CoverRetry {
+    ticket: u64,
+    cover: String,
+    mp_path: String,
+    at: Instant,
+}
+
 /// An activity (or a clear) Discord gave no answer to: it may show it yet.
 struct Unanswered {
     sent: Option<Card>,
@@ -420,14 +506,20 @@ struct Worker<C: Connect> {
     builtin_id: Option<&'static str>,
     options: DiscordOptions,
     on_status: Box<dyn Fn(Status) + Send>,
+    self_tx: Weak<Sender<(Msg, Instant, SystemTime)>>,
     status: Option<Status>,
     link: Option<C::Link>,
     /// The latest state, and when it arrived (its position was read then).
     latest: Option<(NowPlaying, SystemTime)>,
     /// The latest state is a `Msg::Loading`.
     loading: bool,
-    /// Keep the alternate through duplicate updates and seeks for this cover only.
-    use_fallback: bool,
+    /// Remembered per-session cover outcomes (bounded).
+    covers: CoverCache,
+    /// Active off-pipe-thread cover check cancellation handle and metadata.
+    check_gen: u64,
+    checking_cover: Option<String>,
+    pending_check: Option<tokio::sync::oneshot::Sender<()>>,
+    cover_retry: Option<CoverRetry>,
     paused_since: Option<Instant>,
     /// What the profile shows now.
     shown: Option<Card>,
@@ -461,6 +553,7 @@ impl<C: Connect> Worker<C> {
         builtin_id: Option<&'static str>,
         options: DiscordOptions,
         on_status: Box<dyn Fn(Status) + Send>,
+        self_tx: Weak<Sender<(Msg, Instant, SystemTime)>>,
     ) -> Worker<C> {
         Worker {
             connector,
@@ -468,11 +561,16 @@ impl<C: Connect> Worker<C> {
             builtin_id,
             options,
             on_status,
+            self_tx,
             status: None,
             link: None,
             latest: None,
             loading: false,
-            use_fallback: false,
+            covers: CoverCache::default(),
+            check_gen: 0,
+            checking_cover: None,
+            pending_check: None,
+            cover_retry: None,
             paused_since: None,
             shown: None,
             shown_song: None,
@@ -534,15 +632,23 @@ impl<C: Connect> Worker<C> {
             Msg::Show(np) | Msg::Loading(np) => {
                 let was = self.latest.as_ref().map(|(np, _)| np);
                 let new_track = was.is_none_or(|w| w.track_id != np.track_id);
-                if new_track || was.is_some_and(|w| w.art_url != np.art_url) {
-                    self.use_fallback = false;
+                let canonical = |t: &NowPlaying| t.art_url.as_deref().and_then(art_url);
+                let art_changed = was.is_some_and(|w| canonical(w) != canonical(&np));
+                let resumed = np.playing && was.is_some_and(|w| !w.playing);
+                if new_track || art_changed {
                     self.refused = None;
+                    self.cancel_cover_check();
+                } else if !np.playing {
+                    // Only retry an inconclusive check while the same song keeps playing.
+                    self.cover_retry = None;
+                    if self.pending_check.is_none() {
+                        self.checking_cover = None;
+                    }
                 }
                 self.sampled = Some(now);
                 if new_track {
                     self.lyric = None;
                 }
-                let resumed = np.playing && was.is_some_and(|w| !w.playing);
                 if new_track || resumed {
                     self.hidden = false;
                 }
@@ -552,6 +658,54 @@ impl<C: Connect> Worker<C> {
                     (false, None) => Some(now),
                 };
                 self.latest = Some((np, wall));
+            }
+            Msg::CoverChecked {
+                ticket,
+                cover,
+                mp_path,
+                attempt,
+                outcome,
+            } => {
+                if ticket != self.check_gen {
+                    return;
+                }
+                self.pending_check = None;
+                self.checking_cover = None;
+                match outcome {
+                    CoverCheck::Ok => {
+                        self.covers.insert(cover, CoverOutcome::Good);
+                    }
+                    CoverCheck::Failed => {
+                        self.covers.insert(cover, CoverOutcome::Bad);
+                        let has_fallback = self
+                            .latest
+                            .as_ref()
+                            .and_then(|(np, _)| self.cover_for(np))
+                            .is_some();
+                        if has_fallback {
+                            log!("Discord: cover check failed, trying the video thumbnail once");
+                        } else {
+                            log!("Discord: cover check failed, sending without cover");
+                        }
+                    }
+                    CoverCheck::Uncertain => {
+                        let same_playing = self.latest.as_ref().is_some_and(|(np, _)| np.playing)
+                            && self.shown.as_ref().and_then(|c| c.image.as_deref())
+                                == Some(cover.as_str());
+                        if attempt == 0 && same_playing {
+                            log!("Discord: cover check inconclusive, checking once more in 10s");
+                            self.cover_retry = Some(CoverRetry {
+                                ticket,
+                                cover,
+                                mp_path,
+                                at: now + COVER_RETRY_WAIT,
+                            });
+                        } else if attempt > 0 {
+                            log!("Discord: cover check still inconclusive, keeping current cover");
+                            self.covers.insert(cover, CoverOutcome::Good);
+                        }
+                    }
+                }
             }
             Msg::Lyric(None) => self.lyric = None,
             Msg::Lyric(Some(sheet)) => {
@@ -587,7 +741,7 @@ impl<C: Connect> Worker<C> {
                     self.link = None;
                     self.unanswered = None;
                     self.refused = None;
-                    self.use_fallback = false;
+                    self.cancel_cover_check();
                     self.retry_at = None;
                     self.backoff = FIRST_RETRY;
                     self.client_id = new_id.clone();
@@ -596,12 +750,14 @@ impl<C: Connect> Worker<C> {
                 }
             }
             Msg::Unsaid => {
+                self.cancel_cover_check();
                 self.lyric = None;
                 self.latest = None;
                 self.paused_since = None;
             }
             Msg::Clear => {
                 log!("Discord: activity cleared by the user");
+                self.cancel_cover_check();
                 self.hidden = true;
                 if let Some(lyrics) = &self.lyric {
                     lyrics.acknowledge(0);
@@ -659,6 +815,7 @@ impl<C: Connect> Worker<C> {
     /// The connection is gone; Discord drops the activity with it.
     fn lose(&mut self, why: &str) {
         log!("Discord: {why}");
+        self.cancel_cover_check();
         self.link = None;
         self.shown = None;
         self.shown_song = None;
@@ -700,6 +857,66 @@ impl<C: Connect> Worker<C> {
         }
     }
 
+    fn cancel_cover_check(&mut self) {
+        self.check_gen = self.check_gen.wrapping_add(1);
+        self.pending_check = None;
+        self.checking_cover = None;
+        self.cover_retry = None;
+    }
+
+    fn start_cover_check(&mut self, cover: String, mp_path: String, attempt: u8) {
+        if self.covers.get(&cover).is_some() {
+            return;
+        }
+        if attempt == 0
+            && (self.checking_cover.as_deref() == Some(cover.as_str())
+                || self.cover_retry.as_ref().is_some_and(|r| r.cover == cover))
+        {
+            return;
+        }
+        self.check_gen = self.check_gen.wrapping_add(1);
+        let ticket = self.check_gen;
+        self.cover_retry = None;
+        self.checking_cover = Some(cover.clone());
+        let weak_tx = self.self_tx.clone();
+        let cover_cb = cover;
+        let path_cb = mp_path.clone();
+        self.pending_check = self.connector.check_cover(
+            mp_path,
+            Box::new(move |outcome| {
+                if let Some(tx) = weak_tx.upgrade() {
+                    let _ = tx.send((
+                        Msg::CoverChecked {
+                            ticket,
+                            cover: cover_cb,
+                            mp_path: path_cb,
+                            attempt,
+                            outcome,
+                        },
+                        Instant::now(),
+                        SystemTime::now(),
+                    ));
+                }
+            }),
+        );
+        if self.pending_check.is_none() {
+            self.checking_cover = None;
+        }
+    }
+
+    fn cover_for(&self, np: &NowPlaying) -> Option<String> {
+        if np.art_url.as_deref().is_some_and(is_private_art) {
+            return None;
+        }
+        if let Some(primary) = np.art_url.as_deref().and_then(art_url)
+            && self.covers.get(&primary) != Some(CoverOutcome::Bad)
+        {
+            return Some(primary);
+        }
+        fallback_art(np.track_id.as_deref())
+            .filter(|url| self.covers.get(url) != Some(CoverOutcome::Bad))
+    }
+
     /// Discord took `sent` and didn't answer. Connecting again would take the song off the
     /// profile and not get past its limit, so it's sent again later; a Discord that never
     /// answers is left alone for longer and longer.
@@ -729,9 +946,7 @@ impl<C: Connect> Worker<C> {
     fn wanted(&self, now: Instant) -> Option<Card> {
         let (np, read_at) = self.latest.as_ref().filter(|_| self.wants_card(now))?;
         let mut wanted = card(np, *read_at, &self.options);
-        if self.use_fallback {
-            wanted.image = fallback_art(np.track_id.as_deref());
-        }
+        wanted.image = self.cover_for(np);
         Some(wanted)
     }
 
@@ -772,7 +987,11 @@ impl<C: Connect> Worker<C> {
             .retry_at
             .filter(|_| self.link.is_none() && self.options.auto_reconnect)
             .filter(|_| self.wants_card(now));
-        [clear, self.due, retry].into_iter().flatten().min()
+        let cover_retry = self.cover_retry.as_ref().map(|r| r.at);
+        [clear, self.due, retry, cover_retry]
+            .into_iter()
+            .flatten()
+            .min()
     }
 
     fn cue(&self, now: Instant) -> Option<(usize, Option<Instant>)> {
@@ -802,6 +1021,17 @@ impl<C: Connect> Worker<C> {
     /// Brings the profile in line with the latest state. A connection lost on the way is
     /// tried again at once, once.
     fn sync(&mut self, now: Instant) {
+        if let Some(retry) = self.cover_retry.take() {
+            if now >= retry.at {
+                if retry.ticket == self.check_gen
+                    && self.latest.as_ref().is_some_and(|(np, _)| np.playing)
+                {
+                    self.start_cover_check(retry.cover, retry.mp_path, 1);
+                }
+            } else {
+                self.cover_retry = Some(retry);
+            }
+        }
         let retrying = self.retry_at.is_some();
         let delay = self.backoff;
         if self.sync_once(now) && (retrying || self.sync_once(now)) {
@@ -925,11 +1155,14 @@ impl<C: Connect> Worker<C> {
                 if let Err(SendError::Refused(field)) = &result
                     && field == "large_image"
                     && let Some((np, _)) = &self.latest
+                    && !np.art_url.as_deref().is_some_and(is_private_art)
                     && let Some(other) = fallback_art(np.track_id.as_deref())
-                    && card.image.as_deref() != Some(&other)
+                    && card.image.as_deref() != Some(other.as_str())
                 {
                     log!("Discord: cover refused, trying the video thumbnail once");
-                    self.use_fallback = true;
+                    if let Some(bad) = card.image.clone() {
+                        self.covers.insert(bad, CoverOutcome::Bad);
+                    }
                     card.image = Some(other);
                     if let Some(song) = &mut song {
                         song.image.clone_from(&card.image);
@@ -953,7 +1186,8 @@ impl<C: Connect> Worker<C> {
             self.silent = 0;
         }
         match sent {
-            Ok(()) => {
+            Ok(mp_path) => {
+                let check_target = want.as_ref().and_then(|c| c.image.clone()).zip(mp_path);
                 match &want {
                     Some(c) => {
                         let time = match (c.start, c.end) {
@@ -971,16 +1205,21 @@ impl<C: Connect> Worker<C> {
                             "ytimg"
                         } else if image.starts_with("https://lh3.googleusercontent.com/")
                             || image.starts_with("https://yt3.googleusercontent.com/")
+                            || image.starts_with("https://yt3.ggpht.com/")
                         {
                             "googleusercontent"
                         } else {
                             "other"
                         };
                         let bytes = image.len();
-                        let choice = match source {
-                            Some(url) if url == image => "original",
-                            Some(url) if !image.is_empty() && url.starts_with(image) => "shortened",
-                            _ => "fallback",
+                        let choice = if image.is_empty() {
+                            "none"
+                        } else if source.and_then(art_url).as_deref() != Some(image) {
+                            "fallback"
+                        } else if source == Some(image) {
+                            "original"
+                        } else {
+                            "normalized"
                         };
                         let ms = start.elapsed().as_millis();
                         log!(
@@ -993,6 +1232,9 @@ impl<C: Connect> Worker<C> {
                 self.shown_lyric = has_line;
                 self.shown = want;
                 self.shown_song = song;
+                if let Some((cover, path)) = check_target {
+                    self.start_cover_check(cover, path, 0);
+                }
                 if self.lyric.is_some() {
                     self.next_line(self.pace.lyric_slot(now), index);
                 }
@@ -1026,7 +1268,7 @@ impl<C: Connect> Worker<C> {
                 self.shown_lyric = false;
                 if self.shown.take().is_some() {
                     let cleared = self.pace.budget().send(now, LIMIT, link, None);
-                    if !matches!(cleared, Ok(Ok(()))) {
+                    if !matches!(cleared, Ok(Ok(_))) {
                         self.lose("failed to clear a refused replacement");
                         return self.options.auto_reconnect;
                     }
@@ -1051,6 +1293,7 @@ impl<C: Connect> Worker<C> {
     }
 
     fn finish(&mut self, now: Instant) {
+        self.cancel_cover_check();
         if (self.shown.is_some() || self.unanswered.is_some())
             && let Some(link) = &mut self.link
         {
@@ -1059,7 +1302,7 @@ impl<C: Connect> Worker<C> {
                 return;
             };
             match sent {
-                Ok(()) => log!("Discord: cleared"),
+                Ok(_) => log!("Discord: cleared"),
                 Err(e) => log!("Discord: clear failed: {e}"),
             }
         }
@@ -1086,6 +1329,13 @@ mod tests {
         lose_on_clear: bool,
         silent: bool,
         refuse: Option<&'static str>,
+        /// Mimic arRPC-like bridges that omit `mp:external/...` from accepted replies.
+        bridge_no_mp: bool,
+        /// Optional local picture server `(base_url, timeout)` for real HTTP cover checks.
+        media_server: Option<(String, Duration)>,
+        /// Optional manual hold for proving cancellation on song change.
+        hold_checks: bool,
+        held_cancels: Vec<tokio::sync::oneshot::Receiver<()>>,
         /// The clock, and when the updates came: past Discord's limit there is no answer.
         now: Option<Instant>,
         updates: Vec<Instant>,
@@ -1112,7 +1362,7 @@ mod tests {
     }
 
     impl Link for Fake {
-        fn set(&mut self, card: &Card) -> Result<(), SendError> {
+        fn set(&mut self, card: &Card) -> Result<Option<String>, SendError> {
             let mut s = self.seen();
             if !s.running {
                 return Err(SendError::Gone("pipe closed".into()));
@@ -1124,7 +1374,15 @@ mod tests {
             if let Some(reason) = s.refuse {
                 return Err(SendError::Refused(reason.into()));
             }
-            Ok(())
+            let Some(url) = card.image.as_deref() else {
+                return Ok(None);
+            };
+            if s.bridge_no_mp {
+                return Ok(None);
+            }
+            // Real Discord returns `mp:external/...` for every cover, broken ones too.
+            let tail = url.strip_prefix("https://").unwrap_or(url);
+            Ok(Some(format!("external/hash/https/{tail}")))
         }
         fn clear(&mut self) -> Result<(), SendError> {
             let mut s = self.seen();
@@ -1155,11 +1413,51 @@ mod tests {
         fn set_client_id(&mut self, id: String) {
             self.seen().client_id = id;
         }
+        fn check_cover(
+            &self,
+            path: String,
+            on_done: Box<dyn FnOnce(CoverCheck) + Send>,
+        ) -> Option<tokio::sync::oneshot::Sender<()>> {
+            let (hold, server) = {
+                let s = self.seen();
+                (s.hold_checks, s.media_server.clone())
+            };
+            if hold {
+                let (tx, rx) = tokio::sync::oneshot::channel();
+                self.seen().held_cancels.push(rx);
+                drop(on_done);
+                return Some(tx);
+            }
+            let (base, timeout) = server?;
+            let (cancel_tx, cancel_rx) = tokio::sync::oneshot::channel();
+            std::thread::spawn(move || {
+                let rt = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .unwrap();
+                rt.block_on(async move {
+                    let client = reqwest::Client::builder()
+                        .no_proxy()
+                        .redirect(reqwest::redirect::Policy::none())
+                        .build()
+                        .unwrap();
+                    tokio::select! {
+                        _ = cancel_rx => {}
+                        outcome = featherplay_integrations::discord::check_external_asset_at(
+                            &client, &base, &path, timeout,
+                        ) => on_done(outcome),
+                    }
+                });
+            });
+            Some(cancel_tx)
+        }
     }
 
     struct Rig {
         w: Worker<Fake>,
         fake: Fake,
+        _tx: Arc<Sender<(Msg, Instant, SystemTime)>>,
+        rx: Receiver<(Msg, Instant, SystemTime)>,
         statuses: Arc<Mutex<Vec<Status>>>,
         t0: Instant,
         wakes: usize,
@@ -1181,18 +1479,23 @@ mod tests {
         }
         let statuses = Arc::new(Mutex::new(Vec::new()));
         let s = statuses.clone();
+        let (tx, rx) = mpsc::channel();
+        let tx = Arc::new(tx);
         let mut w = Worker::new(
             fake.clone(),
             initial_id,
             builtin,
             options,
             Box::new(move |st| s.lock().unwrap().push(st)),
+            Arc::downgrade(&tx),
         );
         let t0 = Instant::now();
         w.attempt(t0);
         Rig {
             w,
             fake,
+            _tx: tx,
+            rx,
             statuses,
             t0,
             wakes: 0,
@@ -1865,7 +2168,10 @@ mod tests {
         r.send(Msg::Show(song.clone()), 2);
         r.send(Msg::Show(song.clone()), 3);
         assert_eq!(r.sets(), 3);
-        assert_eq!(r.fake.seen().sets[2].image, song.art_url);
+        assert_eq!(
+            r.fake.seen().sets[2].image.as_deref(),
+            Some("https://lh3.googleusercontent.com/second=w544-h544-l90-rj")
+        );
     }
 
     #[test]
@@ -1879,11 +2185,313 @@ mod tests {
         r.send(Msg::Show(np("b", true)), 3);
         let seen = r.fake.seen();
         assert_eq!(seen.sets.len(), 3);
-        assert_eq!(seen.sets[1].image, song.art_url);
+        assert_eq!(
+            seen.sets[1].image.as_deref(),
+            Some("https://lh3.googleusercontent.com/cover=w544-h544-l90-rj")
+        );
         assert_eq!(
             seen.sets[2].image.as_deref(),
             Some("https://i.ytimg.com/vi/b/hqdefault.jpg")
         );
+    }
+
+    /// Local HTTP picture server for stand-in cover tests (`200`, `404`, non-image, timeout).
+    struct PictureServer {
+        base: String,
+        requests: Arc<Mutex<Vec<String>>>,
+        stop: Option<tokio::sync::oneshot::Sender<()>>,
+    }
+
+    impl PictureServer {
+        fn start(
+            respond: impl Fn(&str, usize) -> Option<&'static str> + Send + Sync + 'static,
+        ) -> Self {
+            use tokio::io::{AsyncReadExt, AsyncWriteExt};
+            let requests = Arc::new(Mutex::new(Vec::new()));
+            let reqs = requests.clone();
+            let respond = Arc::new(respond);
+            let (addr_tx, addr_rx) = mpsc::channel();
+            let (stop_tx, stop_rx) = tokio::sync::oneshot::channel::<()>();
+            std::thread::spawn(move || {
+                let rt = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .unwrap();
+                rt.block_on(async move {
+                    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+                    let _ = addr_tx.send(format!("http://{}", listener.local_addr().unwrap()));
+                    tokio::select! {
+                        _ = stop_rx => {}
+                        _ = async {
+                            while let Ok((mut stream, _)) = listener.accept().await {
+                                let reqs = reqs.clone();
+                                let respond = respond.clone();
+                                tokio::spawn(async move {
+                                    let mut buf = [0u8; 1024];
+                                    let n = stream.read(&mut buf).await.unwrap_or(0);
+                                    let path = std::str::from_utf8(&buf[..n])
+                                        .unwrap_or("")
+                                        .lines()
+                                        .next()
+                                        .unwrap_or("")
+                                        .split_whitespace()
+                                        .nth(1)
+                                        .unwrap_or("")
+                                        .to_string();
+                                    let count = {
+                                        let mut guard = reqs.lock().unwrap();
+                                        guard.push(path.clone());
+                                        guard.iter().filter(|p| *p == &path).count()
+                                    };
+                                    match respond(&path, count) {
+                                        Some(raw) => {
+                                            let _ = stream.write_all(raw.as_bytes()).await;
+                                        }
+                                        None => {
+                                            tokio::time::sleep(Duration::from_millis(250)).await;
+                                        }
+                                    }
+                                });
+                            }
+                        } => {}
+                    }
+                });
+            });
+            let base = addr_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+            Self {
+                base,
+                requests,
+                stop: Some(stop_tx),
+            }
+        }
+
+        fn count(&self, needle: &str) -> usize {
+            self.requests
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|p| p.contains(needle))
+                .count()
+        }
+    }
+
+    impl Drop for PictureServer {
+        fn drop(&mut self) {
+            if let Some(tx) = self.stop.take() {
+                let _ = tx.send(());
+            }
+        }
+    }
+
+    impl Rig {
+        fn wait_cover_check(&mut self, secs: u64) {
+            let (msg, _, wall) = self
+                .rx
+                .recv_timeout(Duration::from_secs(2))
+                .expect("expected CoverChecked message");
+            let now = self.at(secs);
+            self.w.pace = Pace::default();
+            self.w.handle(msg, now, wall);
+            self.w.sync(now);
+        }
+    }
+
+    const HTTP_200_JPEG: &str = "HTTP/1.1 200 OK\r\nContent-Type: image/jpeg\r\nContent-Length: 4\r\nConnection: close\r\n\r\nJFIF";
+    const HTTP_404_JSON: &str = "HTTP/1.1 404 Not Found\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}";
+    const HTTP_200_HTML: &str = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok";
+
+    #[test]
+    fn a_broken_cover_on_discords_proxy_falls_back_to_video_still_then_none() {
+        let srv = PictureServer::start(|path, _| {
+            if path.contains("goodVid/hqdefault.jpg") {
+                Some(HTTP_200_JPEG)
+            } else if path.contains("notImg") {
+                Some(HTTP_200_HTML)
+            } else {
+                Some(HTTP_404_JSON)
+            }
+        });
+        let mut r = rig(true, DiscordOptions::default());
+        r.fake.seen().media_server = Some((srv.base.clone(), Duration::from_secs(1)));
+
+        // Song 1: broken lh3 (404) switches to working video still (200 image/jpeg).
+        let mut song1 = np("goodVid", true);
+        song1.art_url = Some("https://yt3.googleusercontent.com/broken1=w544-h544-l90-rj".into());
+        r.send(Msg::Show(song1), 0);
+        assert_eq!(r.sets(), 1);
+        r.wait_cover_check(1);
+        assert_eq!(r.sets(), 2);
+        assert_eq!(
+            r.fake.seen().sets[1].image.as_deref(),
+            Some("https://i.ytimg.com/vi/goodVid/hqdefault.jpg")
+        );
+        r.wait_cover_check(2);
+        assert_eq!(r.sets(), 2, "working video still stays");
+
+        // Song 2: non-image 200 primary + 404 video still -> sends no picture.
+        let mut song2 = np("badVid", true);
+        song2.art_url = Some("https://lh3.googleusercontent.com/notImg=w544-h544-l90-rj".into());
+        r.send(Msg::Show(song2), 3);
+        r.wait_cover_check(4);
+        assert_eq!(
+            r.fake.seen().sets.last().unwrap().image.as_deref(),
+            Some("https://i.ytimg.com/vi/badVid/hqdefault.jpg")
+        );
+        r.wait_cover_check(5);
+        assert_eq!(r.fake.seen().sets.last().unwrap().image, None);
+    }
+
+    #[test]
+    fn an_inconclusive_proxy_check_retries_once_after_ten_seconds_then_keeps_cover() {
+        let srv = PictureServer::start(|path, count| {
+            if path.contains("flaky") {
+                if count == 1 {
+                    None // timeout on first look
+                } else {
+                    Some(HTTP_404_JSON)
+                }
+            } else {
+                None // always times out
+            }
+        });
+        let mut r = rig(true, DiscordOptions::default());
+        r.fake.seen().media_server = Some((srv.base.clone(), Duration::from_millis(60)));
+
+        // Persistent timeout: one retry at +10s, then cover stays as-is with no more timers.
+        let mut song = np("a", true);
+        song.art_url = Some("https://lh3.googleusercontent.com/slowA=w544-h544-l90-rj".into());
+        r.send(Msg::Show(song.clone()), 0);
+        r.wait_cover_check(1);
+        assert_eq!(r.sets(), 1, "timeout is not proof, cover kept");
+        assert_eq!(r.w.deadline(r.at(1)), Some(r.at(11)));
+        r.wake(11);
+        r.wait_cover_check(12);
+        assert_eq!(r.sets(), 1, "still inconclusive: leave cover as-is");
+        assert_eq!(r.w.deadline(r.at(12)), None);
+        assert_eq!(srv.count("slowA"), 2);
+
+        // Pausing cancels a pending 10s retry (no extra wake timer while paused).
+        let mut flaky = np("b", true);
+        flaky.art_url = Some("https://lh3.googleusercontent.com/flakyB=w544-h544-l90-rj".into());
+        r.send(Msg::Show(flaky.clone()), 20);
+        r.wait_cover_check(21);
+        assert_eq!(r.w.deadline(r.at(21)), Some(r.at(31)));
+        flaky.playing = false;
+        r.send(Msg::Show(flaky.clone()), 22);
+        assert_eq!(r.w.deadline(r.at(22)), Some(r.at(82)), "only pause timeout");
+        assert_eq!(srv.count("flakyB"), 1);
+
+        // When still playing at +10s and second look returns 404, switches to video still.
+        let mut flaky2 = np("c", true);
+        flaky2.art_url = Some("https://lh3.googleusercontent.com/flakyC=w544-h544-l90-rj".into());
+        r.send(Msg::Show(flaky2), 90);
+        r.wait_cover_check(91);
+        r.wake(101);
+        r.wait_cover_check(102);
+        assert_eq!(
+            r.fake.seen().sets.last().unwrap().image.as_deref(),
+            Some("https://i.ytimg.com/vi/c/hqdefault.jpg")
+        );
+    }
+
+    #[test]
+    fn cover_outcome_is_remembered_across_lyrics_pause_seek_and_repeat() {
+        let srv = PictureServer::start(|_, _| Some(HTTP_200_JPEG));
+        let mut r = rig(true, live());
+        r.fake.seen().media_server = Some((srv.base.clone(), Duration::from_secs(1)));
+
+        let mut song_a = np("a", true);
+        song_a.art_url = Some("https://yt3.googleusercontent.com/cachedA=w120-h120-l90-rj".into());
+        r.send(Msg::Show(song_a.clone()), 0);
+        r.wait_cover_check(1);
+        assert_eq!(srv.count("cachedA"), 1);
+
+        // Lyrics, pause, resume, seek, another raw URL variant, and repeating the song ask nothing again.
+        r.send(Msg::Lyric(Some(verse("a"))), 2);
+        song_a.playing = false;
+        r.send(Msg::Show(song_a.clone()), 3);
+        song_a.playing = true;
+        song_a.position = Duration::from_secs(90);
+        song_a.art_url =
+            Some("https://lh3.googleusercontent.com/cachedA=w544-h544-p-l90-rj".into());
+        r.send(Msg::Show(song_a.clone()), 4);
+        let mut song_b = np("b", true);
+        song_b.art_url = Some("https://lh3.googleusercontent.com/cachedB=w544-h544-l90-rj".into());
+        r.send(Msg::Show(song_b), 5);
+        r.wait_cover_check(6);
+        r.send(Msg::Show(song_a), 7);
+        assert_eq!(srv.count("cachedA"), 1);
+        assert_eq!(srv.count("cachedB"), 1);
+    }
+
+    #[test]
+    fn a_song_change_cancels_the_pending_cover_check_and_ignores_its_result() {
+        let mut r = rig(true, DiscordOptions::default());
+        r.fake.seen().hold_checks = true;
+
+        let mut song_a = np("a", true);
+        song_a.art_url = Some("https://lh3.googleusercontent.com/coverA=w544-h544-l90-rj".into());
+        r.send(Msg::Show(song_a), 0);
+        let stale_gen = r.w.check_gen;
+        assert_eq!(r.fake.seen().held_cancels.len(), 1);
+
+        // Song B replaces Song A before A's check returns -> A's oneshot is cancelled.
+        let mut song_b = np("b", true);
+        song_b.art_url = Some("https://lh3.googleusercontent.com/coverB=w544-h544-l90-rj".into());
+        r.send(Msg::Show(song_b), 1);
+        assert!(
+            matches!(
+                r.fake.seen().held_cancels[0].try_recv(),
+                Err(tokio::sync::oneshot::error::TryRecvError::Closed)
+            ),
+            "dropping cancel sender must cancel A's pending check"
+        );
+
+        // A stale failure for Song A is ignored and leaves Song B's cover untouched.
+        r.send(
+            Msg::CoverChecked {
+                ticket: stale_gen,
+                cover: "https://lh3.googleusercontent.com/coverA=w544-h544-l90-rj".into(),
+                mp_path: "external/hash/https/lh3.googleusercontent.com/coverA=w544-h544-l90-rj"
+                    .into(),
+                attempt: 0,
+                outcome: CoverCheck::Failed,
+            },
+            2,
+        );
+        assert_eq!(r.sets(), 2);
+        assert_eq!(
+            r.w.shown.as_ref().and_then(|c| c.image.as_deref()),
+            Some("https://lh3.googleusercontent.com/coverB=w544-h544-l90-rj")
+        );
+        assert_eq!(
+            r.w.covers
+                .get("https://lh3.googleusercontent.com/coverA=w544-h544-l90-rj"),
+            None
+        );
+    }
+
+    #[test]
+    fn bridge_without_mp_and_private_upload_skip_cover_checks() {
+        let srv = PictureServer::start(|_, _| Some(HTTP_404_JSON));
+        let mut r = rig(true, DiscordOptions::default());
+        r.fake.seen().media_server = Some((srv.base.clone(), Duration::from_secs(1)));
+        r.fake.seen().bridge_no_mp = true;
+
+        let mut song = np("a", true);
+        song.art_url = Some("https://yt3.googleusercontent.com/bridge=w544-h544-l90-rj".into());
+        r.send(Msg::Show(song), 0);
+        assert_eq!(r.sets(), 1);
+        assert_eq!(srv.count("bridge"), 0);
+
+        r.fake.seen().bridge_no_mp = false;
+        let mut upload = np("7gSxluH1wuc", true);
+        upload.art_url =
+            Some("https://i9.ytimg.com/vi_locker/7gSxluH1wuc/locker.png?sqp=abc&rs=xyz".into());
+        r.send(Msg::Show(upload), 1);
+        assert_eq!(r.sets(), 2);
+        assert_eq!(r.fake.seen().sets[1].image, None);
+        assert_eq!(srv.count("7gSxluH1wuc"), 0);
     }
 
     #[test]

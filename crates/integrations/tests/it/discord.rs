@@ -1,7 +1,10 @@
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use featherplay_integrations::NowPlaying;
-use featherplay_integrations::discord::{self, art_url, card, play_label, timeline, truncate_utf8};
+use featherplay_integrations::discord::{
+    self, art_url, card, external_asset_path, external_media_url, is_private_art,
+    parse_external_asset, play_label, timeline, truncate_utf8,
+};
 use featherplay_store::{DiscordOptions, DiscordStatusText, DiscordTime};
 use proptest::prelude::*;
 
@@ -136,13 +139,12 @@ fn discord_card_links_and_button_can_be_hidden() {
 fn discord_serializes_the_cover_separately_from_the_album_link() {
     let mut np = playing();
     let base = "https://i.ytimg.com/vi/vid123/hqdefault.jpg";
-    let cover = format!(
-        "https://yt3.googleusercontent.com/{}=w544-h544-l90-rj",
-        "a".repeat(83)
-    );
+    let path = "a".repeat(83);
+    let cover = format!("https://yt3.googleusercontent.com/{path}=w544-h544-l90-rj");
+    let canonical = format!("https://lh3.googleusercontent.com/{path}=w544-h544-l90-rj");
     let long = format!("{base}?sqp={}", "x".repeat(240));
     for (url, image) in [
-        (Some(cover.as_str()), cover.as_str()),
+        (Some(cover.as_str()), canonical.as_str()),
         (Some(&long), base),
         (None, base),
     ] {
@@ -266,24 +268,58 @@ fn discord_timeline_runs_from_the_position() {
 }
 
 #[test]
-fn discord_art_url_preserves_ytimg_and_googleusercontent_urls_up_to_256_bytes() {
+fn discord_art_url_normalizes_covers_to_plain_stable_jpegs() {
+    // YouTube video thumbnails strip expiring query parameters, normalize hosts, and avoid WebP.
     let sd = "https://i.ytimg.com/vi/dQw4w9WgXcQ/sddefault.jpg?sqp=-oaymwEWCJADEOEBIAQqCghqEJQEGHgg6AJIWg&rs=AMzJL3k0123456789abcdef0123456789a";
     let hq = "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg?sqp=-oaymwEWCJADEOEBIAQqCghqEJQEGHgg6AJIWg&rs=AMzJL3k0123456789abcdef0123456789a";
-    assert_eq!(sd.len(), 129);
-    assert_eq!(hq.len(), 129);
-    assert_eq!(art_url(sd).as_deref(), Some(sd));
-    assert_eq!(art_url(hq).as_deref(), Some(hq));
-
-    let yt3 = format!(
-        "https://yt3.googleusercontent.com/{}=w544-h544-l90-rj",
-        "a".repeat(83)
+    let hq720 =
+        "https://i1.ytimg.com/vi/dQw4w9WgXcQ/hq720.jpg?sqp=-oaymwEKCKAGEMIDIABIWg&rs=AMzJL3abc";
+    let webp = "https://i.ytimg.com/vi_webp/dQw4w9WgXcQ/hqdefault.webp?sqp=abc&rs=def";
+    assert_eq!(
+        art_url(sd).as_deref(),
+        Some("https://i.ytimg.com/vi/dQw4w9WgXcQ/sddefault.jpg")
     );
-    assert!((130..=136).contains(&yt3.len()), "len={}", yt3.len());
-    assert_eq!(art_url(&yt3).as_deref(), Some(yt3.as_str()));
+    assert_eq!(
+        art_url(hq).as_deref(),
+        Some("https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg")
+    );
+    assert_eq!(
+        art_url(hq720).as_deref(),
+        Some("https://i.ytimg.com/vi/dQw4w9WgXcQ/hq720.jpg")
+    );
+    assert_eq!(
+        art_url(webp).as_deref(),
+        Some("https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg")
+    );
+
+    // Google CDN variants of the same cover unify on one stable JPEG URL.
+    let id = "a".repeat(83);
+    let expected = format!("https://lh3.googleusercontent.com/{id}=w544-h544-l90-rj");
+    for variant in [
+        format!("https://yt3.googleusercontent.com/{id}=w60-h60-l90-rj"),
+        format!("https://yt3.googleusercontent.com/{id}=w120-h120-l90-rj-dcKUSUbyEJ"),
+        format!("https://lh3.googleusercontent.com/{id}=w226-h226-p-l90-rj"),
+        format!("https://yt3.googleusercontent.com/{id}=w544-c-h544-k-c0x00ffffff-no-l90-rj"),
+        format!("https://yt3.googleusercontent.com/{id}=s1200"),
+        format!("https://lh3.googleusercontent.com/{id}=w544-h544"),
+        format!("https://lh3.googleusercontent.com/{id}"),
+    ] {
+        assert_eq!(
+            art_url(&variant).as_deref(),
+            Some(expected.as_str()),
+            "{variant}"
+        );
+    }
+
+    // Channel/show covers on yt3.ggpht.com also force JPEG.
+    assert_eq!(
+        art_url("https://yt3.ggpht.com/ytc/AIdro_abc=s1200").as_deref(),
+        Some("https://yt3.ggpht.com/ytc/AIdro_abc=w544-h544-l90-rj")
+    );
 }
 
 #[test]
-fn discord_art_url_shortens_overlong_urls_or_drops_them() {
+fn discord_art_url_shortens_overlong_urls_while_keeping_jpeg_or_drops_them() {
     let ytimg_base = "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg";
     let ytimg_long = format!("{ytimg_base}?sqp={}&rs=AMzJL3", "a".repeat(220));
     assert!(ytimg_long.len() > 256);
@@ -295,26 +331,51 @@ fn discord_art_url_shortens_overlong_urls_or_drops_them() {
     );
     assert_eq!(art_url(&ytimg_base_too_long), None);
 
-    let guc_base_fits = format!("https://yt3.googleusercontent.com/{}", "a".repeat(211));
-    let guc_long_fits = format!("{guc_base_fits}=w544-h544-l90-rj");
-    assert_eq!(guc_long_fits.len(), 262);
-    let expected = format!("{guc_base_fits}=w544-h544");
-    assert_eq!(expected.len(), 255);
+    // Base fits =s544-rj (8 bytes) but not =w544-h544-l90-rj (17 bytes).
+    let guc_base_fits = format!("https://lh3.googleusercontent.com/{}", "a".repeat(214));
+    let guc_long_fits = format!(
+        "https://yt3.googleusercontent.com/{}=w544-h544-l90-rj",
+        "a".repeat(214)
+    );
+    assert_eq!(guc_long_fits.len(), 265);
+    let expected = format!("{guc_base_fits}=s544-rj");
+    assert_eq!(expected.len(), 256);
     assert_eq!(art_url(&guc_long_fits).as_deref(), Some(expected.as_str()));
 
-    let guc_base_too_long = format!("https://yt3.googleusercontent.com/{}", "a".repeat(213));
-    let guc_still_too_long = format!("{guc_base_too_long}=w544-h544-l90-rj");
-    assert_eq!(guc_still_too_long.len(), 264);
-    assert_eq!(art_url(&guc_still_too_long), None);
+    let guc_too_long = format!(
+        "https://yt3.googleusercontent.com/{}=w544-h544-l90-rj",
+        "a".repeat(215)
+    );
+    assert_eq!(art_url(&guc_too_long), None);
 }
 
 #[test]
-fn discord_art_url_rejects_invalid_urls() {
+fn discord_art_url_rejects_invalid_and_private_upload_urls() {
+    let locker =
+        "https://i9.ytimg.com/vi_locker/7gSxluH1wuc/locker.png?sqp=-oaymwEGCHgQeCAA&rs=AMzJL3";
+    assert!(is_private_art(locker));
+    assert_eq!(art_url(locker), None);
+
+    // A private upload must not fall back to a nonexistent public ytimg video thumbnail.
+    let upload = NowPlaying {
+        track_id: Some("7gSxluH1wuc".into()),
+        art_url: Some(locker.into()),
+        ..playing()
+    };
+    assert_eq!(
+        card(&upload, read_at(), &DiscordOptions::default()).image,
+        None
+    );
+
     for bad in [
         "",
         "http://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg",
         "//lh3.googleusercontent.com/cover=w544-h544",
         "https://",
+        "https://lh3.googleusercontent.com",
+        "https://lh3.googleusercontent.com/",
+        "https://lh3.googleusercontent.com/=w544-h544",
+        "https://user@lh3.googleusercontent.com/cover=w544-h544",
         "https://lh3.googleusercontent.com/cover with space",
         "https://lh3.googleusercontent.com/cover\n",
         "https://lh3.googleusercontent.com/cover\t",
@@ -394,21 +455,57 @@ proptest! {
             any::<String>().prop_map(|rest| format!("https://{rest}")),
         ]
     ) {
-        let valid_short = s.starts_with("https://")
-            && s.len() > "https://".len()
-            && s.len() <= 256
-            && !s.bytes().any(|b| b <= b' ' || b == 0x7f);
-
         let res = art_url(&s);
-        if valid_short {
-            prop_assert_eq!(res.as_deref(), Some(s.as_str()));
-        }
         if let Some(out) = res {
             prop_assert!(out.starts_with("https://"));
             prop_assert!(out.len() > "https://".len());
             prop_assert!(out.len() <= 256);
             prop_assert!(!out.bytes().any(|b| b <= b' ' || b == 0x7f));
+            prop_assert!(!is_private_art(&out));
+            prop_assert!(!out.contains("/vi_webp/"));
             prop_assert_eq!(art_url(&out), Some(out));
+        }
+    }
+
+    #[test]
+    fn external_asset_path_accepts_only_plain_relative_external_paths(
+        raw in prop_oneof![
+            any::<String>(),
+            any::<String>().prop_map(|rest| format!("mp:external/{rest}")),
+            (token_strategy(4, 48), token_strategy(4, 64)).prop_map(|(h, f)| {
+                format!("mp:external/{h}/https/lh3.googleusercontent.com/{f}%3Dw544-h544-l90-rj")
+            }),
+        ]
+    ) {
+        let reply = serde_json::json!({
+            "cmd": "SET_ACTIVITY",
+            "evt": null,
+            "data": { "assets": { "large_image": raw } }
+        });
+        prop_assert_eq!(external_asset_path(&reply, false), None);
+        let parsed = parse_external_asset(&raw);
+        let extracted = external_asset_path(&reply, true);
+        prop_assert_eq!(extracted.as_deref(), parsed);
+        if let Some(path) = parsed {
+            prop_assert!(path.starts_with("external/"));
+            prop_assert!(path.len() <= 512);
+            prop_assert!(path.bytes().all(|b| b > b' ' && b < 0x7f));
+            prop_assert!(!path.contains(['?', '#', '\\', '@', ':']));
+            prop_assert!(!path.split('/').any(|s| s.is_empty() || s == "." || s == ".."));
+            let url = external_media_url(path).expect("validated path builds fixed-host URL");
+            prop_assert!(url.starts_with("https://media.discordapp.net/external/"));
+            prop_assert_eq!(
+                url.strip_prefix("https://media.discordapp.net/"),
+                Some(path)
+            );
+            let parsed_url = reqwest::Url::parse(&url).expect("valid fixed-host URL");
+            prop_assert_eq!(parsed_url.scheme(), "https");
+            prop_assert_eq!(parsed_url.host_str(), Some("media.discordapp.net"));
+            prop_assert!(parsed_url.username().is_empty() && parsed_url.password().is_none());
+            prop_assert_eq!(parsed_url.port(), None);
+            prop_assert_eq!(parsed_url.query(), None);
+            prop_assert_eq!(parsed_url.fragment(), None);
+            prop_assert_eq!(parsed_url.path(), format!("/{path}"));
         }
     }
 
@@ -435,26 +532,23 @@ proptest! {
 
     #[test]
     fn art_url_structured_ytimg_urls(
+        host in prop::sample::select(&["i.ytimg.com", "i1.ytimg.com", "i9.ytimg.com"][..]),
+        kind in prop::sample::select(&[("vi", "jpg"), ("vi_webp", "webp")][..]),
         id in token_strategy(1, 32),
-        variant in prop::sample::select(&["hqdefault.jpg", "sddefault.jpg", "maxresdefault.jpg"][..]),
+        stem in prop::sample::select(&["hqdefault", "sddefault", "hq720", "mqdefault", "maxresdefault"][..]),
         query in prop_oneof![
             Just(String::new()),
             token_strategy(10, 120).prop_map(|q| format!("?sqp={q}&rs=AMzJL3")),
             token_strategy(200, 320).prop_map(|q| format!("?sqp={q}&rs=AMzJL3")),
         ]
     ) {
-        let base = format!("https://i.ytimg.com/vi/{id}/{variant}");
-        let url = format!("{base}{query}");
+        let url = format!("https://{host}/{}/{id}/{stem}.{}{query}", kind.0, kind.1);
+        let expected = format!("https://i.ytimg.com/vi/{id}/{stem}.jpg");
         let out = art_url(&url).expect("valid ytimg base always fits within 256 bytes");
-        prop_assert!(out.starts_with("https://i.ytimg.com/vi/"));
+        prop_assert_eq!(out.as_str(), expected.as_str());
         prop_assert!(out.len() <= 256);
-        prop_assert!(!out.bytes().any(|b| b <= b' ' || b == 0x7f));
-        prop_assert_eq!(art_url(&out), Some(out.clone()));
-        if url.len() <= 256 {
-            prop_assert_eq!(out, url);
-        } else {
-            prop_assert_eq!(out, base);
-        }
+        prop_assert!(!out.contains('?'));
+        prop_assert_eq!(art_url(&out), Some(out));
     }
 
     #[test]
@@ -462,26 +556,27 @@ proptest! {
         host in prop::sample::select(&["yt3.googleusercontent.com", "lh3.googleusercontent.com"][..]),
         path in prop_oneof![
             token_strategy(20, 120),
-            token_strategy(190, 235),
+            token_strategy(190, 230),
         ],
-        size_opts in prop::sample::select(&["w544-h544", "w226-h226", "s512"][..]),
-        extra_opts in prop::sample::select(&["", "-l90-rj", "-l90-rj-mo-c0x00ffffff-no"][..]),
+        size_opts in prop::sample::select(&["w60-h60", "w120-h120", "w544-h544", "w226-h226", "s1200"][..]),
+        extra_opts in prop::sample::select(&["", "-l90-rj", "-p-l90-rj", "-l90-rj-dcKUSUbyEJ", "-c-k-c0x00ffffff-no"][..]),
     ) {
-        let base = format!("https://{host}/{path}");
-        let url = format!("{base}={size_opts}{extra_opts}");
-        let shortened = format!("{base}={size_opts}");
+        let url = format!("https://{host}/{path}={size_opts}{extra_opts}");
+        let canonical = format!("https://lh3.googleusercontent.com/{path}=w544-h544-l90-rj");
+        let short = format!("https://lh3.googleusercontent.com/{path}=s544-rj");
         let res = art_url(&url);
 
-        if url.len() <= 256 {
-            prop_assert_eq!(res.as_deref(), Some(url.as_str()));
-        } else if shortened.len() <= 256 {
-            prop_assert_eq!(res.as_deref(), Some(shortened.as_str()));
+        if canonical.len() <= 256 {
+            prop_assert_eq!(res.as_deref(), Some(canonical.as_str()));
+        } else if short.len() <= 256 {
+            prop_assert_eq!(res.as_deref(), Some(short.as_str()));
         } else {
             prop_assert_eq!(res.as_deref(), None);
         }
 
         if let Some(out) = res {
-            prop_assert!(out.starts_with("https://"));
+            prop_assert!(out.starts_with("https://lh3.googleusercontent.com/"));
+            prop_assert!(out.ends_with("-rj"));
             prop_assert!(out.len() <= 256);
             prop_assert!(!out.bytes().any(|b| b <= b' ' || b == 0x7f));
             prop_assert_eq!(art_url(&out), Some(out));

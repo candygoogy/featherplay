@@ -1451,13 +1451,19 @@ async fn late_host_covers_reach_the_guests_queue_and_discord_card() {
         })
     })
     .await;
-    assert_eq!(image(), first.thumbnail);
+    assert_eq!(
+        image().as_deref(),
+        Some("https://lh3.googleusercontent.com/first=w544-h544-l90-rj")
+    );
     host.send(Action::Next);
     wait_until("the guest playing the second song", || {
         guest.playing_id() == Some(second.id.0.clone())
     })
     .await;
-    assert_eq!(image(), second.thumbnail);
+    assert_eq!(
+        image().as_deref(),
+        Some("https://lh3.googleusercontent.com/second=w544-h544-l90-rj")
+    );
     host.quit().await;
     guest.quit().await;
 }

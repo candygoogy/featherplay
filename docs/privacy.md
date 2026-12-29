@@ -134,7 +134,8 @@ can differ from the one you use in featherplay.
   or, if its login expired, the next one you connect. If you disconnect first, those
   unnamed entries are discarded when you connect again.
 - **Discord**, only if you turn on the status, through the Discord app you run on your PC.
-  **Live lyrics** is off by default. If you enable it as well as **Discord status** and
+  With Discord status on, featherplay checks on Discord's picture server whether the cover
+  arrived. **Live lyrics** is off by default. If you enable it as well as **Discord status** and
   **Show lyrics**, the player can look up lyrics while hidden and send the current line
   and any text in your format to Discord. The format is saved in settings. Turning off
   **Live lyrics** keeps the ordinary song card. No Discord user token is needed.

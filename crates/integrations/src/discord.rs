@@ -80,6 +80,12 @@ pub fn card(np: &NowPlaying, read_at: SystemTime, o: &DiscordOptions) -> Card {
     } else {
         Some(paused().to_string())
     };
+    let image = match np.art_url.as_deref() {
+        Some(url) if is_private_art(url) => None,
+        art => art
+            .and_then(art_url)
+            .or_else(|| fallback_art(np.track_id.as_deref())),
+    };
     Card {
         details: field(&np.title).unwrap_or_else(|| tr!("Unknown title").into()),
         details_url: song.clone().filter(|_| o.links),
@@ -89,11 +95,7 @@ pub fn card(np: &NowPlaying, read_at: SystemTime, o: &DiscordOptions) -> Card {
             np.artist_id.as_deref(),
         )
         .filter(|_| o.links),
-        image: np
-            .art_url
-            .as_deref()
-            .and_then(art_url)
-            .or_else(|| fallback_art(np.track_id.as_deref())),
+        image,
         image_text,
         image_url: link("https://music.youtube.com/browse/", np.album_id.as_deref())
             .filter(|_| o.links),
@@ -270,6 +272,149 @@ pub fn activity(card: &Card) -> Activity<'_> {
     activity
 }
 
+/// Timeout for checking Discord's public media proxy URL for a new cover.
+pub const COVER_CHECK_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Result of checking Discord's public media proxy URL for an accepted cover.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CoverCheck {
+    /// 2xx with an `image/*` content type.
+    Ok,
+    /// Definite failure: 4xx (other than 429) or a 2xx response that is not an image.
+    Failed,
+    /// Inconclusive: 429, 5xx, redirect, timeout, or network error.
+    Uncertain,
+}
+
+/// Validates a Discord `mp:external/...` asset value and returns the plain relative path
+/// (`external/...`) safe to append to `https://media.discordapp.net/`.
+pub fn parse_external_asset(raw: &str) -> Option<&str> {
+    let path = raw.strip_prefix("mp:")?;
+    validate_external_path(path)
+}
+
+/// Validates a relative `external/...` media proxy path (no authority, query, fragment,
+/// traversal, backslash, control/non-ASCII bytes, or percent-encoded path separators).
+pub fn validate_external_path(path: &str) -> Option<&str> {
+    const MAX_PATH: usize = 512;
+    let tail = path.strip_prefix("external/")?;
+    if path.len() > MAX_PATH
+        || tail.is_empty()
+        || !path.bytes().all(|b| b > b' ' && b < 0x7f)
+        || path.contains(['?', '#', '\\', '@', ':'])
+    {
+        return None;
+    }
+    let bytes = path.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' {
+            let hex = |b: u8| match b {
+                b'0'..=b'9' => Some(b - b'0'),
+                b'a'..=b'f' => Some(b - b'a' + 10),
+                b'A'..=b'F' => Some(b - b'A' + 10),
+                _ => None,
+            };
+            let val = (hex(*bytes.get(i + 1)?)? << 4) | hex(*bytes.get(i + 2)?)?;
+            if val <= b' ' || val == 0x7f || matches!(val, b'/' | b'\\' | b'.') {
+                return None;
+            }
+            i += 3;
+            continue;
+        }
+        i += 1;
+    }
+    let mut segments = 0usize;
+    for seg in tail.split('/') {
+        if seg.is_empty() || seg == "." || seg == ".." {
+            return None;
+        }
+        segments += 1;
+    }
+    (segments >= 2).then_some(path)
+}
+
+/// Extracts and validates Discord's `mp:external/...` path from an accepted
+/// `SET_ACTIVITY` reply. Returns `None` when no cover was sent or the reply carries
+/// no `mp:external/...` asset (for example an arRPC bridge).
+pub fn external_asset_path(reply: &Value, sent_image: bool) -> Option<String> {
+    if !sent_image {
+        return None;
+    }
+    let raw = reply
+        .pointer("/data/assets/large_image")
+        .and_then(Value::as_str)?;
+    parse_external_asset(raw).map(str::to_owned)
+}
+
+/// Builds the fixed-host public Discord media proxy URL for a validated `external/...` path.
+pub fn external_media_url(path: &str) -> Option<String> {
+    let path = validate_external_path(path)?;
+    Some(format!("https://media.discordapp.net/{path}"))
+}
+
+/// Classifies a response from Discord's media proxy using only status and `Content-Type`.
+pub fn classify_media_response(status: u16, content_type: Option<&str>) -> CoverCheck {
+    if (200..300).contains(&status) {
+        let is_image = content_type
+            .and_then(|ct| ct.split(';').next())
+            .map(str::trim)
+            .is_some_and(|mime| mime.to_ascii_lowercase().starts_with("image/"));
+        if is_image {
+            CoverCheck::Ok
+        } else {
+            CoverCheck::Failed
+        }
+    } else if (400..500).contains(&status) && status != 429 {
+        CoverCheck::Failed
+    } else {
+        CoverCheck::Uncertain
+    }
+}
+
+/// Checks Discord's public media proxy URL using the app's shared HTTP client
+/// (proxy and DNS settings respected, redirects disabled), reading only the status
+/// and `Content-Type` header and dropping the response body.
+pub async fn check_external_asset(path: &str) -> CoverCheck {
+    check_external_asset_at(
+        &featherplay_proxy::shared_api_client(),
+        "https://media.discordapp.net",
+        path,
+        COVER_CHECK_TIMEOUT,
+    )
+    .await
+}
+
+/// Same as [`check_external_asset`], against an explicit client, base URL and timeout.
+pub async fn check_external_asset_at(
+    client: &reqwest::Client,
+    base: &str,
+    path: &str,
+    timeout: Duration,
+) -> CoverCheck {
+    let Some(path) = validate_external_path(path) else {
+        return CoverCheck::Uncertain;
+    };
+    let url = format!("{}/{path}", base.trim_end_matches('/'));
+    let Ok(resp) = client
+        .get(&url)
+        .header(reqwest::header::USER_AGENT, "featherplay")
+        .timeout(timeout)
+        .send()
+        .await
+    else {
+        return CoverCheck::Uncertain;
+    };
+    let status = resp.status().as_u16();
+    let content_type = resp
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_owned);
+    drop(resp);
+    classify_media_response(status, content_type.as_deref())
+}
+
 /// Why sending failed.
 #[derive(Debug, PartialEq, Eq)]
 pub enum SendError {
@@ -391,17 +536,20 @@ impl Discord {
         })
     }
 
-    /// Shows the card as a Listening activity.
-    pub fn set(&mut self, card: &Card) -> Result<(), SendError> {
-        self.send(Some(activity(card)))
+    /// Shows the card as a Listening activity and returns Discord's validated
+    /// `external/...` media proxy path when present.
+    pub fn set(&mut self, card: &Card) -> Result<Option<String>, SendError> {
+        let sent_image = card.image.is_some();
+        let reply = self.send(Some(activity(card)))?;
+        Ok(external_asset_path(&reply, sent_image))
     }
 
     /// Removes the activity.
     pub fn clear(&mut self) -> Result<(), SendError> {
-        self.send(None)
+        self.send(None).map(|_| ())
     }
 
-    fn send(&mut self, activity: Option<Activity<'_>>) -> Result<(), SendError> {
+    fn send(&mut self, activity: Option<Activity<'_>>) -> Result<Value, SendError> {
         self.nonce += 1;
         let request = json!({
             "cmd": "SET_ACTIVITY",
@@ -437,7 +585,7 @@ async fn exchange(
     pipe: &mut (impl AsyncRead + AsyncWrite + Unpin),
     request: Value,
     wait: Duration,
-) -> Result<(), SendError> {
+) -> Result<Value, SendError> {
     let nonce = request.get("nonce");
     // Not in the middle of a frame, so the pipe is good for the next request.
     let between_frames = Cell::new(false);
@@ -484,7 +632,7 @@ async fn exchange(
             if nonce.is_none() && data["evt"] == "READY"
                 || nonce.is_some() && data["cmd"] == "SET_ACTIVITY" && data["evt"].is_null()
             {
-                return Ok(());
+                return Ok(data);
             }
         }
     })
@@ -535,57 +683,137 @@ fn link(prefix: &str, id: Option<&str>) -> Option<String> {
     (url.len() <= MAX_URL).then_some(url)
 }
 
-/// The cover URL for Discord's `assets.large_image`, if it is a valid `https://` URL
-/// within Discord's URL limit (`MAX_URL`). A cut URL would point nowhere, so a URL over
-/// the limit is shortened only when a shorter valid URL can be formed: stripping the
-/// query string from `i.ytimg.com/vi/` (or `vi_webp/`) thumbnails, or dropping
-/// googleusercontent image options after the size (`=w544-h544-l90-rj` becomes `=w544-h544`).
+/// Private YouTube Music upload covers (`*.ytimg.com/vi_locker/...`) carry account-scoped
+/// signed parameters and have no public video thumbnail for Discord's proxy to fetch.
+pub fn is_private_art(url: &str) -> bool {
+    let Some(rest) = url.strip_prefix("https://") else {
+        return false;
+    };
+    let Some((host, path)) = rest.split_once('/') else {
+        return false;
+    };
+    !host.contains('@')
+        && (host == "ytimg.com" || host.ends_with(".ytimg.com"))
+        && path.starts_with("vi_locker/")
+}
+
+fn is_ytimg_host(host: &str) -> bool {
+    let Some(sub) = host.strip_suffix(".ytimg.com") else {
+        return false;
+    };
+    sub == "i"
+        || (sub.starts_with('i') && sub.len() > 1 && sub[1..].bytes().all(|b| b.is_ascii_digit()))
+}
+
+fn is_video_id(id: &str) -> bool {
+    !id.is_empty()
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+}
+
+/// Canonical, plain, stable JPEG cover URL for Discord's `assets.large_image`, within
+/// Discord's URL limit (`MAX_URL`).
+///
+/// - Rejects private upload covers (`*.ytimg.com/vi_locker/...`) and malformed URLs.
+/// - Normalizes Google image CDN covers (`lh3.googleusercontent.com`,
+///   `yt3.googleusercontent.com`, `yt3.ggpht.com`, without a query string) to a single
+///   square JPEG form (`=w544-h544-l90-rj`, or `=s544-rj` when the base is long) and
+///   unifies `yt3.googleusercontent.com` onto `lh3.googleusercontent.com`, so every
+///   surface and update for the same cover sends the same JPEG URL regardless of request
+///   `Accept` headers.
+/// - Normalizes YouTube video thumbnails (`i*.ytimg.com/vi/...` and `vi_webp/...`) to
+///   plain `https://i.ytimg.com/vi/<id>/<variant>.jpg` with no expiring `sqp`/`rs` query
+///   string and no WebP.
 pub fn art_url(url: &str) -> Option<String> {
-    if !url.starts_with("https://")
-        || url.len() <= "https://".len()
-        || url.bytes().any(|b| b <= b' ' || b == 0x7f)
+    const GUC_OPTS: &str = "=w544-h544-l90-rj";
+    const GUC_SHORT_OPTS: &str = "=s544-rj";
+
+    let rest = url.strip_prefix("https://")?;
+    if rest.is_empty() || url.bytes().any(|b| b <= b' ' || b == 0x7f) {
+        return None;
+    }
+    let (host, path_and_query) = rest.split_once('/')?;
+    if host.is_empty()
+        || host.contains('@')
+        || path_and_query.is_empty()
+        || path_and_query.starts_with(['?', '#'])
     {
         return None;
     }
-    if url.len() <= MAX_URL {
-        return Some(url.to_string());
-    }
-    if url.starts_with("https://i.ytimg.com/vi/") || url.starts_with("https://i.ytimg.com/vi_webp/")
-    {
-        let (base, _) = url.split_once('?')?;
-        return (base.len() <= MAX_URL).then(|| base.to_string());
-    }
-    let (base, opts) = url.rsplit_once('=')?;
-    if base.len() >= MAX_URL || base.contains('?') {
+    if is_private_art(url) {
         return None;
     }
-    let mut size = opts.split('-').filter(|o| o.starts_with(['w', 'h', 's']));
-    let first = size.next()?;
-    let mut short = String::with_capacity((base.len() + 1 + opts.len()).min(MAX_URL));
-    short.push_str(base);
-    short.push('=');
-    short.push_str(first);
-    for opt in size {
-        short.push('-');
-        short.push_str(opt);
-        if short.len() > MAX_URL {
+
+    if is_ytimg_host(host) {
+        let path = path_and_query.split(['?', '#']).next().unwrap_or_default();
+        if let Some(tail) = path
+            .strip_prefix("vi/")
+            .or_else(|| path.strip_prefix("vi_webp/"))
+        {
+            let (id, file) = tail.split_once('/')?;
+            if !is_video_id(id) || file.is_empty() || file.contains('/') {
+                return None;
+            }
+            let stem = file
+                .strip_suffix(".jpg")
+                .or_else(|| file.strip_suffix(".jpeg"))
+                .or_else(|| file.strip_suffix(".webp"))
+                .unwrap_or("");
+            let variant = match stem {
+                "hq720" | "sddefault" | "hqdefault" | "mqdefault" | "maxresdefault" => stem,
+                _ => "hqdefault",
+            };
+            let out = format!("https://i.ytimg.com/vi/{id}/{variant}.jpg");
+            return (out.len() <= MAX_URL).then_some(out);
+        }
+        return (url.len() <= MAX_URL).then(|| url.to_string());
+    }
+
+    if matches!(
+        host,
+        "lh3.googleusercontent.com" | "yt3.googleusercontent.com" | "yt3.ggpht.com"
+    ) {
+        if path_and_query.contains(['?', '#']) {
+            return (url.len() <= MAX_URL).then(|| url.to_string());
+        }
+        let canonical_host = if host == "yt3.googleusercontent.com" {
+            "lh3.googleusercontent.com"
+        } else {
+            host
+        };
+        let last_slash = path_and_query.rfind('/');
+        let seg_start = last_slash.map_or(0, |slash| slash + 1);
+        let (base_path, had_opts) = match path_and_query[seg_start..].find('=') {
+            Some(eq) => (&path_and_query[..seg_start + eq], true),
+            None => (path_and_query, false),
+        };
+        if base_path.is_empty() || base_path.ends_with('/') {
             return None;
         }
+        let last_seg = &base_path[seg_start..];
+        if !had_opts && last_seg.contains('.') {
+            let out = format!("https://{canonical_host}/{base_path}");
+            return (out.len() <= MAX_URL).then_some(out);
+        }
+        let prefix = format!("https://{canonical_host}/{base_path}");
+        for opts in [GUC_OPTS, GUC_SHORT_OPTS] {
+            if prefix.len() + opts.len() <= MAX_URL {
+                return Some(format!("{prefix}{opts}"));
+            }
+        }
+        return None;
     }
-    (short.len() <= MAX_URL).then_some(short)
+
+    (url.len() <= MAX_URL).then(|| url.to_string())
 }
 
 /// Fallback thumbnail URL from a video ID when no usable cover URL was provided.
 pub fn fallback_art(track_id: Option<&str>) -> Option<String> {
     const PREFIX: &str = "https://i.ytimg.com/vi/";
     const SUFFIX: &str = "/hqdefault.jpg";
-    let id = track_id.filter(|id| {
-        !id.is_empty()
-            && PREFIX.len() + id.len() + SUFFIX.len() <= MAX_URL
-            && id
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
-    })?;
+    let id = track_id
+        .filter(|id| PREFIX.len() + id.len() + SUFFIX.len() <= MAX_URL && is_video_id(id))?;
     Some(format!("{PREFIX}{id}{SUFFIX}"))
 }
 
@@ -709,13 +937,157 @@ mod frame_tests {
             let answer = ask(nonce).to_string();
             write_frame(&mut peer, 1, answer.as_bytes()).await.unwrap();
         }
-        assert_eq!(exchange(&mut client, ask("2"), IPC_WAIT).await, Ok(()));
+        assert_eq!(
+            exchange(&mut client, ask("2"), IPC_WAIT).await,
+            Ok(ask("2"))
+        );
 
         peer.write_all(&[1, 0, 0]).await.unwrap();
         assert!(matches!(
             exchange(&mut client, ask("3"), wait).await,
             Err(SendError::Gone(_))
         ));
+    }
+
+    #[tokio::test]
+    async fn accepted_activity_reply_extracts_valid_external_path_only() {
+        let (mut client, mut peer) = tokio::io::duplex(4096);
+        let cases = [
+            (
+                "1",
+                json!({
+                    "cmd": "SET_ACTIVITY",
+                    "nonce": "1",
+                    "evt": null,
+                    "data": {
+                        "name": "featherplay",
+                        "assets": {
+                            "large_image": "mp:external/hash123/https/lh3.googleusercontent.com/cover"
+                        }
+                    }
+                }),
+                Some("external/hash123/https/lh3.googleusercontent.com/cover"),
+            ),
+            (
+                "2",
+                json!({
+                    "cmd": "SET_ACTIVITY",
+                    "nonce": "2",
+                    "evt": null,
+                    "data": {
+                        "name": "",
+                        "assets": {
+                            "large_image": "https://lh3.googleusercontent.com/cover=w544-h544-l90-rj"
+                        }
+                    }
+                }),
+                None,
+            ),
+            (
+                "3",
+                json!({
+                    "cmd": "SET_ACTIVITY",
+                    "nonce": "3",
+                    "evt": null,
+                    "data": {
+                        "name": "featherplay",
+                        "assets": {
+                            "large_image": "mp:external/hash/../secret"
+                        }
+                    }
+                }),
+                None,
+            ),
+        ];
+        for (nonce, reply, expected) in cases {
+            write_frame(&mut peer, 1, reply.to_string().as_bytes())
+                .await
+                .unwrap();
+            let got = exchange(
+                &mut client,
+                json!({"cmd": "SET_ACTIVITY", "nonce": nonce}),
+                IPC_WAIT,
+            )
+            .await
+            .unwrap();
+            assert_eq!(external_asset_path(&got, true).as_deref(), expected);
+            assert_eq!(external_asset_path(&got, false), None);
+        }
+    }
+
+    #[tokio::test]
+    async fn check_external_asset_classifies_200_404_non_image_redirect_and_timeout() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            while let Ok((mut stream, _)) = listener.accept().await {
+                tokio::spawn(async move {
+                    let mut buf = [0u8; 1024];
+                    let n = stream.read(&mut buf).await.unwrap_or(0);
+                    let first = std::str::from_utf8(&buf[..n])
+                        .unwrap_or("")
+                        .lines()
+                        .next()
+                        .unwrap_or("");
+                    let path = first.split_whitespace().nth(1).unwrap_or("");
+                    if path.contains("slow") {
+                        tokio::time::sleep(Duration::from_millis(250)).await;
+                        return;
+                    }
+                    let resp = if path.contains("ok") {
+                        "HTTP/1.1 200 OK\r\nContent-Type: image/jpeg\r\nContent-Length: 4\r\nConnection: close\r\n\r\nJFIF"
+                    } else if path.contains("not-image") {
+                        "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok"
+                    } else if path.contains("redir") {
+                        "HTTP/1.1 302 Found\r\nLocation: https://evil.example/x.jpg\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                    } else if path.contains("limit") {
+                        "HTTP/1.1 429 Too Many Requests\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                    } else if path.contains("err500") {
+                        "HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                    } else {
+                        "HTTP/1.1 404 Not Found\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}"
+                    };
+                    let _ = stream.write_all(resp.as_bytes()).await;
+                });
+            }
+        });
+        let client = reqwest::Client::builder()
+            .no_proxy()
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .unwrap();
+        let base = format!("http://{addr}");
+        let wait = Duration::from_millis(80);
+
+        assert_eq!(
+            check_external_asset_at(&client, &base, "external/h/ok", wait).await,
+            CoverCheck::Ok
+        );
+        assert_eq!(
+            check_external_asset_at(&client, &base, "external/h/missing", wait).await,
+            CoverCheck::Failed
+        );
+        assert_eq!(
+            check_external_asset_at(&client, &base, "external/h/not-image", wait).await,
+            CoverCheck::Failed
+        );
+        assert_eq!(
+            check_external_asset_at(&client, &base, "external/h/redir", wait).await,
+            CoverCheck::Uncertain
+        );
+        assert_eq!(
+            check_external_asset_at(&client, &base, "external/h/limit", wait).await,
+            CoverCheck::Uncertain
+        );
+        assert_eq!(
+            check_external_asset_at(&client, &base, "external/h/err500", wait).await,
+            CoverCheck::Uncertain
+        );
+        assert_eq!(
+            check_external_asset_at(&client, &base, "external/h/slow", wait).await,
+            CoverCheck::Uncertain
+        );
+        server.abort();
     }
 
     #[test]
