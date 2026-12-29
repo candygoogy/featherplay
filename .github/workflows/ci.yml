@@ -389,7 +389,8 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-  # Run all three Linux rigs for every desktop change.
+  # Run all three Linux rigs for desktop changes. linux-rig-appimage.yml owns its own weekly
+  # schedule with the full distribution matrix and summary report, so skip it on CI's schedule.
   rig-sound:
     needs: paths
     if: needs.paths.outputs.desktop != 'false'
@@ -400,5 +401,5 @@ jobs:
     uses: ./.github/workflows/linux-rig.yml
   rig-appimage:
     needs: paths
-    if: needs.paths.outputs.desktop != 'false'
+    if: needs.paths.outputs.desktop != 'false' && github.event_name != 'schedule'
     uses: ./.github/workflows/linux-rig-appimage.yml

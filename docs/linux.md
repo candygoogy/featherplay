@@ -1,10 +1,11 @@
 # featherplay on Linux (experimental)
 
-The Linux build is new. Automatic tests start the AppImage, play a song and let it update
-itself on Ubuntu 22.04 and 24.04, Debian stable, the latest Fedora and Arch (x86_64), and the
-aarch64 build on Ubuntu 22.04 and 24.04, Debian and Fedora; they also install, start and
-remove the `.deb` on Ubuntu and Debian, the `.rpm` on Fedora and the `.pisi` on Pisi Linux
-(x86_64 only). Few people have used it on a real
+The Linux build is new. Automatic tests bring each container fully up to date, start the
+AppImage, play a song and let it update itself across the oldest and newest supported
+Ubuntu (22.04 through latest), Debian (12 and stable), Fedora (36 through latest) and Arch
+(x86_64), with middle releases and full aarch64 coverage tested weekly; they also install,
+start and remove the `.deb` on Ubuntu and Debian, the `.rpm` on Fedora and the `.pisi` on
+Pisi Linux (x86_64 only). Few people have used it on a real
 desktop yet, so reports help, good or bad
 ([open an issue](https://github.com/candygoogy/featherplay/issues)).
 

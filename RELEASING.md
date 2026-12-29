@@ -94,13 +94,19 @@ three Linux rigs in `.github/workflows/` as well.
   duration, silence, dropouts and underruns.
 - `linux-rig-appimage.yml` tests the release AppImage on bare Ubuntu 22.04 without
   network, D-Bus or a keyring. A window must appear within 30 seconds. Check
-  `bundled` in `packaging/linux/build-linux.sh` for missing libraries. The distribution
-  jobs check first frame timing, SIGTERM and session saving. They install, start and
-  remove the Debian, Fedora and Pisi Linux packages where applicable. The Pisi Linux
-  job checks the installed libraries before adding Xvfb. Check dependency names in
-  `build-packages.sh` or `packaging/linux/pisi/pspec.xml.in` if installation fails. The test AppImages use
-  `perf-harness,update-test-server` for playback and a signed local update. Verify
-  replacement and restart into the new version. Record skipped playback separately.
+  `bundled` in `packaging/linux/build-linux.sh` for missing libraries. The unified `distros`
+  job brings every container fully up to date (`apt-get full-upgrade`, `dnf upgrade`,
+  `pacman -Syu`, or `pisi up -dvys --ignore-safety` from the pinned base image) before
+  checking first frame timing, SIGTERM, session saving and package install/removal for
+  `.deb`, `.rpm` and `.pisi`. Pushes test the oldest and newest of each promised system;
+  the weekly schedule adds middle releases and full aarch64 coverage and prints a combined
+  summary naming every system and what changed there. When a test fails, `check-distro.sh`
+  retries the same files on the untouched baseline image so upstream distro changes or
+  mirror outages warn without blocking PRs or releases while our own faults still fail.
+  Check dependency names in `build-packages.sh` or `packaging/linux/pisi/pspec.xml.in` if
+  installation fails on both. The test AppImages use `perf-harness,update-test-server` for
+  playback and a signed local update. Verify replacement and restart into the new version.
+  Record skipped playback separately.
 
 Build the binaries for distribution with the default features. Keep `probe`,
 `perf-harness` and `update-test-server` out of every release asset.
@@ -142,10 +148,14 @@ which fails if the binary is over 50 MB or needs a glibc newer than 2.35), and c
 Its signature, `SHA256SUMS.txt.minisig`, comes from your PC in step 4.
 
 The required `build-pisi` job runs `packaging/linux/build-pisi.sh` on the x86_64 archive.
-It passes the archive and recipe to the pinned Pisi Linux image with networking off.
-The runner checks the package identity, file list, permissions and SHA256 of each file
-against the archive and the updater marker. When changing the digest in
-`packaging/linux/pisi/image`, check both the offline build and the install rig.
+It packs the `.pisi` offline with Python (`packaging/linux/pisi/pack.py`, no Docker or
+network access, so a release cannot break if Pisi changes or a container image disappears)
+and checks the package identity, dependencies, `files.xml`, permissions, `InstallTarHash`
+and SHA256 of each file against the archive and the updater marker. The pinned base image
+in `packaging/linux/pisi/image` is used only by the install rig (updated to today's Pisi
+packages before testing, with the untouched image as the last-known-good baseline). To
+move that fixed image on, pull `pisilinux/chroot:latest`, write its `RepoDigest` into
+`packaging/linux/pisi/image`, and run the Pisi install rig.
 
 The x64 names never change: 0.1.0's links, the site, the README, winget and Scoop use them.
 

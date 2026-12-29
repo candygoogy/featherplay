@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
-# Installs, as root inside a distribution's container, one of four package sets, and lists
-# what it installed in $OUT/packages-<set>.txt:
+# Manages packages as root inside a distribution's container, and writes what it did into
+# $OUT/upgrade.txt or $OUT/packages-<set>.txt:
+#   upgrade  bring the container fully up to date (apt-get full-upgrade, dnf upgrade,
+#            pacman -Syu, or pisi ur + pisi up -dvys --ignore-safety), and record the
+#            package version diff (before -> after) in $OUT/upgrade.txt and
+#            $OUT/upgrade-summary.txt.
 #   runtime  what featherplay's AppImage needs and a desktop install already has: the
 #            libraries the binary links (fontconfig, FreeType, ALSA; no OpenSSL, its TLS is
-#            built in) and those it loads at run time for an X11 or Wayland window (libX11, libX11-xcb, libXcursor,
-#            libXi, libxcb, libxkbcommon, libxkbcommon-x11, libwayland-client), and one font.
+#            built in) and those it loads at run time for an X11 or Wayland window (libX11,
+#            libX11-xcb, libXcursor, libXi, libxcb, libxkbcommon, libxkbcommon-x11,
+#            libwayland-client), and one font.
 #            libs.sh then checks that these are enough, before anything else is installed.
 #   rig      what the rig itself needs: an X server (Xvfb), and for the tests python3 (the
 #            update server), procps (pgrep), findutils and useradd.
@@ -15,12 +20,12 @@
 #            FreeType, ALSA, libX11, libX11-xcb, libxcb, libwayland-client), and the
 #            keyboard data (xkb-data), which every system with a display server has
 #            (xkbcommon can't start without it); the AppImage brings the rest.
-# The distribution is /etc/os-release's ID: ubuntu, debian, fedora or arch.
+# The distribution is /etc/os-release's ID: ubuntu, debian, fedora, arch or pisilinux.
 #
-# Usage: packages.sh runtime|rig|sound|bare
+# Usage: packages.sh upgrade|runtime|rig|sound|bare
 set -euo pipefail
 
-set_name=${1:?usage: packages.sh runtime|rig|sound|bare}
+set_name=${1:?usage: packages.sh upgrade|runtime|rig|sound|bare}
 out=${OUT:-/rig/out}
 mkdir -p "$out"
 # shellcheck disable=SC1091
@@ -46,10 +51,141 @@ apt_update() {
     return 1
 }
 
+pkg_versions() {
+    case $ID in
+    ubuntu | debian)
+        dpkg-query -W -f '${Package}\t${Version}\n' | LC_ALL=C sort
+        ;;
+    fedora)
+        rpm -qa --qf '%{NAME}\t%{VERSION}-%{RELEASE}\n' | LC_ALL=C sort
+        ;;
+    arch)
+        pacman -Q | awk '{print $1 "\t" $2}' | LC_ALL=C sort
+        ;;
+    pisilinux)
+        # pisi li -Ni prints "name | summary | version-release" columns.
+        pisi li -Ni | awk -F'|' '
+            NF >= 3 {
+                name = $1; ver = $3
+                gsub(/^[[:space:]]+|[[:space:]]+$/, "", name)
+                gsub(/^[[:space:]]+|[[:space:]]+$/, "", ver)
+                if (name != "" && name != "Name" && name != "Package Name" && ver != "") print name "\t" ver
+            }
+        ' | LC_ALL=C sort
+        ;;
+    esac
+}
+
+if [ "$set_name" = upgrade ]; then
+    log=$out/upgrade.log
+    : >"$log"
+    pkg_versions >"$out/upgrade-before.txt"
+    echo "packages.sh: upgrading $PRETTY_NAME ($(uname -m))"
+    case $ID in
+    ubuntu | debian)
+        export DEBIAN_FRONTEND=noninteractive
+        if ! apt_update >>"$log" 2>&1; then
+            tail -n 30 "$log" >&2
+            exit 1
+        fi
+        if ! apt-get full-upgrade -y -q -o Acquire::Retries=3 \
+            -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold \
+            >>"$log" 2>&1; then
+            tail -n 30 "$log" >&2
+            exit 1
+        fi
+        ;;
+    fedora)
+        if ! dnf -y -q upgrade >>"$log" 2>&1; then
+            tail -n 30 "$log" >&2
+            exit 1
+        fi
+        ;;
+    arch)
+        if ! pacman -Syu --noconfirm --noprogressbar >>"$log" 2>&1; then
+            tail -n 30 "$log" >&2
+            exit 1
+        fi
+        ;;
+    pisilinux)
+        # Update the binary repository, then upgrade the chroot to today's packages.
+        # -d debug, -v verbose, -y yes-all, -s compare-sha1sum, -b bypass second repo refresh,
+        # --ignore-safety skips desktop system.base bootstrapping in the minimal chroot.
+        if ! pisi ur beta >>"$log" 2>&1; then
+            tail -n 30 "$log" >&2
+            exit 1
+        fi
+        if ! pisi up -dvys -b --ignore-safety >>"$log" 2>&1; then
+            tail -n 30 "$log" >&2
+            exit 1
+        fi
+        ;;
+    *)
+        echo "packages.sh: cannot upgrade unknown distribution '$ID'" >&2
+        exit 1
+        ;;
+    esac
+    : >/tmp/.fp-upgraded
+    pkg_versions >"$out/upgrade-after.txt"
+
+    # Re-read os-release in case the upgrade moved a point release (e.g. Debian/Ubuntu/Pisi).
+    # shellcheck disable=SC1091
+    . /etc/os-release
+
+    awk -F'\t' -v upfile="$out/.upgrade-up" -v addfile="$out/.upgrade-add" \
+        -v remfile="$out/.upgrade-rem" -v sumfile="$out/upgrade-summary.txt" '
+        NR == FNR { before[$1] = $2; bcount++; next }
+        { after[$1] = $2; acount++ }
+        END {
+            up = 0; add = 0; rem = 0
+            for (p in after) {
+                if (!(p in before)) {
+                    print "  " p ": " after[p] > addfile
+                    add++
+                } else if (before[p] != after[p]) {
+                    print "  " p ": " before[p] " -> " after[p] > upfile
+                    up++
+                }
+            }
+            for (p in before) {
+                if (!(p in after)) {
+                    print "  " p ": " before[p] > remfile
+                    rem++
+                }
+            }
+            if (up == 0 && add == 0 && rem == 0) {
+                summary = "already up to date (" acount " packages)"
+            } else {
+                summary = up " upgraded, " add " added, " rem " removed (" bcount " -> " acount " packages)"
+            }
+            print summary > sumfile
+        }
+    ' "$out/upgrade-before.txt" "$out/upgrade-after.txt"
+    {
+        echo "# $PRETTY_NAME ($(uname -m))"
+        echo "summary: $(cat "$out/upgrade-summary.txt")"
+        if [ -s "$out/.upgrade-up" ]; then
+            echo "upgraded:"
+            LC_ALL=C sort "$out/.upgrade-up"
+        fi
+        if [ -s "$out/.upgrade-add" ]; then
+            echo "added:"
+            LC_ALL=C sort "$out/.upgrade-add"
+        fi
+        if [ -s "$out/.upgrade-rem" ]; then
+            echo "removed:"
+            LC_ALL=C sort "$out/.upgrade-rem"
+        fi
+    } >"$out/upgrade.txt"
+    rm -f "$out/.upgrade-up" "$out/.upgrade-add" "$out/.upgrade-rem"
+    echo "packages.sh: upgrade done: $(cat "$out/upgrade-summary.txt")"
+    exit 0
+fi
+
 case "$ID:$set_name" in
 ubuntu:runtime | debian:runtime | ubuntu:bare | debian:bare)
     # 24.04 and Debian 13 renamed ALSA's library for the 64-bit time_t move.
-    apt_update
+    apt_update >"$out/packages-$set_name.log" 2>&1 || { tail -n 30 "$out/packages-$set_name.log" >&2; exit 1; }
     t64=
     if apt-cache show libasound2t64 >/dev/null 2>&1; then t64=t64; fi
     if [ "$set_name" = bare ]; then
@@ -96,24 +232,41 @@ esac
 # shellcheck disable=SC2086
 set -- $pkgs
 
+log=$out/packages-$set_name.log
 echo "packages.sh: $PRETTY_NAME, $set_name: $*"
 case $ID in
 ubuntu | debian)
     export DEBIAN_FRONTEND=noninteractive
-    apt_update
+    if ! apt_update >>"$log" 2>&1; then
+        tail -n 30 "$log" >&2
+        exit 1
+    fi
     before=$(dpkg-query -W -f '${Package}\n' | sort)
-    apt-get install -y -qq --no-install-recommends -o Acquire::Retries=3 "$@" >/dev/null
+    if ! apt-get install -y -qq --no-install-recommends -o Acquire::Retries=3 "$@" >>"$log" 2>&1; then
+        tail -n 30 "$log" >&2
+        exit 1
+    fi
     after=$(dpkg-query -W -f '${Package}\n' | sort)
     ;;
 fedora)
     before=$(rpm -qa --qf '%{NAME}\n' | sort)
-    dnf -y -q install --setopt=install_weak_deps=False "$@"
+    if ! dnf -y -q install --setopt=install_weak_deps=False "$@" >>"$log" 2>&1; then
+        tail -n 30 "$log" >&2
+        exit 1
+    fi
     after=$(rpm -qa --qf '%{NAME}\n' | sort)
     ;;
 arch)
     before=$(pacman -Qq | sort)
-    # A full upgrade with the install: Arch doesn't support partial upgrades.
-    pacman -Syu --noconfirm --needed --noprogressbar "$@" >/dev/null
+    if [ -f /tmp/.fp-upgraded ]; then
+        pac_op=-S
+    else
+        pac_op=-Sy
+    fi
+    if ! pacman "$pac_op" --noconfirm --needed --noprogressbar "$@" >>"$log" 2>&1; then
+        tail -n 30 "$log" >&2
+        exit 1
+    fi
     after=$(pacman -Qq | sort)
     ;;
 esac
