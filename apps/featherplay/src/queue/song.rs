@@ -194,7 +194,8 @@ pub(super) fn song(s: &State, entry: Song, track: &Track, source: &Arc<Source>) 
         _ => None,
     };
     if let Some(reason) = &reason {
-        label.push_str(&format!(" · {reason}"));
+        label.push_str(" · ");
+        label.push_str(reason);
     }
     let playing = match entry {
         Song::Current(_) => crate::playing::song(s, track),
@@ -203,30 +204,32 @@ pub(super) fn song(s: &State, entry: Song, track: &Track, source: &Arc<Source>) 
     crate::playing::tell(s, &mut label, playing);
     let current = matches!(entry, Song::Current(_));
     let upcoming = matches!(entry, Song::Upcoming(..));
-    let editable = upcoming && !s.following();
+    let following = s.following();
+    let editable = upcoming && !following;
     let picked = matches!(entry, Song::Upcoming(_, id) if s.queue.picks.has(id));
+    let raised = current || picked;
     let dragging = super::dragging(s);
     // The pointer has not chosen what came to lie under it.
     let still = upcoming && s.queue.still;
     let hover = !s.theme.hover_held && !dragging && !still;
-    let action = s.tr(if s.following() {
-        crate::menus::track_menu_label(track)
-    } else {
-        action
-    });
     let high = if current { CURRENT } else { ROW };
     // What stands at the end in place of the length, and beside it.
-    let (tools, beside) = tools(s, entry, track, &key, &label, source, editable, dragging);
+    let (tools, beside) = tools(s, entry, track, &key, &label, source, editable && !dragging);
     let over = tools.len() as f32;
     let over = over * TOOL + (over - 1.).max(0.) * TOOLS.0 + TOOLS.1;
     let edge = if beside.is_some() { TOOL + 10. } else { 12. };
-    let covered = (over + edge - 12. - (edge + TIME)).max(0.) + 6.;
+    let overlap = over - 12. - TIME;
 
     // A row of a list is called what it holds, and the list counts it.
-    let name_of = if current || s.following() || matches!(entry, Song::Previous(..)) {
+    let name_of = if current || following || matches!(entry, Song::Previous(..)) {
+        let action = s.tr(if following {
+            crate::menus::track_menu_label(track)
+        } else {
+            action
+        });
         format!("{action} · {label}")
     } else {
-        label.clone()
+        label
     };
     let mut play = parts::target(look, Say::new(&key, &name_of), true)
         .w_full()
@@ -239,12 +242,12 @@ pub(super) fn song(s: &State, entry: Song, track: &Track, source: &Arc<Source>) 
         .child(cover(s, &key, track, playing))
         .child(travel::parts(s).name(details(
             s,
-            entry,
+            raised,
             &name,
             &by,
             reason.as_deref(),
             playing,
-            (hover && !tools.is_empty()).then_some(covered),
+            (hover && overlap > 0.).then_some(overlap + 6.),
         )))
         .on_press({
             let source = source.clone();
@@ -264,20 +267,15 @@ pub(super) fn song(s: &State, entry: Song, track: &Track, source: &Arc<Source>) 
         .w_full()
         .h(high)
         .center_y();
-    if current {
+    if raised {
         play = play.fill(look.tone);
         if let Some(edge) = look.edge {
             play = play.border(1., edge);
         }
-    } else {
+    }
+    if !current {
         if upcoming {
             play = play.a11y_selected(picked);
-        }
-        if picked {
-            play = play.fill(look.tone);
-            if let Some(edge) = look.edge {
-                play = play.border(1., edge);
-            }
         }
         // Enter goes through on_press.
         let source = source.clone();
@@ -321,18 +319,14 @@ pub(super) fn song(s: &State, entry: Song, track: &Track, source: &Arc<Source>) 
     }
     if hover {
         // The whole row is lit, over either of its buttons too.
-        play = play.group_fill(if current || picked {
-            look.tone_hover
-        } else {
-            look.hover
-        });
+        play = play.group_fill(if raised { look.tone_hover } else { look.hover });
         line = motion::row(line.hover_group());
     } else {
         line = line.hover_passes_below();
     }
     let ends = travel::ends(s);
     if let Some(duration) = track.duration {
-        let clock = parts::say(&length(duration), Type::Clock, second(s, current || picked))
+        let clock = parts::say(&length(duration), Type::Clock, second(s, raised))
             .min_w(TIME)
             .align(Align::End)
             .live_offset(&ends);
@@ -380,7 +374,6 @@ pub(super) fn song(s: &State, entry: Song, track: &Track, source: &Arc<Source>) 
 
 /// The buttons that come with the pointer or the keyboard, and the one that is
 /// always there.
-#[allow(clippy::too_many_arguments)]
 fn tools(
     s: &State,
     entry: Song,
@@ -388,8 +381,7 @@ fn tools(
     key: &str,
     label: &str,
     source: &Arc<Source>,
-    editable: bool,
-    dragging: bool,
+    show_edits: bool,
 ) -> (Vec<El>, Option<El>) {
     let look = &s.look;
     let inks = Inks::lit(look);
@@ -416,14 +408,13 @@ fn tools(
         let source = source.clone();
         let of = format!("menu-{key}");
         button(&of, crate::menus::track_menu_label(track), Glyph::More).on_press(
-            crate::menus::opener::of_row(of.clone(), key.to_owned(), move |s| {
-                entry.menu(s, &source)
-            }),
+            crate::menus::opener::of_row(of, key.to_owned(), move |s| entry.menu(s, &source)),
         )
     };
     match entry {
         Song::Current(_) => (Vec::new(), None),
         Song::Previous(..) => (vec![menu()], None),
+        Song::Related(..) if s.following() => (Vec::new(), Some(menu())),
         Song::Related(i, r) => {
             let source = source.clone();
             let id = track.id.clone();
@@ -436,10 +427,9 @@ fn tools(
                     }
                 },
             );
-            let add = if s.following() { Vec::new() } else { vec![add] };
-            (add, Some(menu()))
+            (vec![add], Some(menu()))
         }
-        Song::Upcoming(i, id) if editable && !dragging => {
+        Song::Upcoming(i, id) if show_edits => {
             let edit = |edit: Edit| {
                 let source = source.clone();
                 move |s: &mut State, tx: &mut Tx| {
@@ -509,27 +499,25 @@ fn cover(s: &State, at: &str, track: &Track, playing: Option<&Seen>) -> El {
 /// `covered` is how much of the text the buttons take while they are there.
 fn details(
     s: &State,
-    entry: Song,
+    raised: bool,
     name: &str,
     artist: &str,
     reason: Option<&str>,
     playing: Option<&Seen>,
     covered: Option<f32>,
 ) -> El {
-    let light = &s.look.light;
-    let current = matches!(entry, Song::Current(_));
-    let picked = matches!(entry, Song::Upcoming(_, id) if s.queue.picks.has(id));
+    let dim = second(s, raised);
     let ink = if reason.is_some() {
-        second(s, current || picked)
+        dim
     } else {
-        light.ink
+        s.look.light.ink
     };
     let said = crate::playing::says(s, playing);
     let text = |base: El, artist: &str| {
         let title = parts::say(name, Type::RowTitle, ink)
             .min_w(0.)
             .help_when_truncated(name);
-        let by = parts::say(artist, Type::SecondLine, second(s, current || picked))
+        let by = parts::say(artist, Type::SecondLine, dim)
             .group_color(second(s, true))
             .h(17.)
             .w_full()
@@ -543,25 +531,32 @@ fn details(
     let info = col().grow(1.).min_w(0.);
     // Why it will be skipped is worth more than who it is by.
     let line = reason.unwrap_or(artist);
-    if covered.is_none_or(|covered| covered <= 6.) {
+    let Some(covered) = covered else {
         return text(info, line);
-    }
+    };
     // Both widths are fixed, so the buttons never cause a layout of the list.
     info.child(text(col().w_full(), line).group_opacity(1., 0.))
         .child(
             col()
                 .absolute(0., 0.)
                 .w_full()
-                .pr(covered.unwrap_or(0.))
+                .pr(covered)
                 .group_opacity(0., 1.)
                 .child(text(col().w_full(), line)),
         )
 }
 
-/// A song that is no longer in the list, on its way out.
-pub(super) fn ghost(s: &State, track: &Track) -> El {
-    let (name, by) = song_label(track);
-    let entry = Song::Previous(usize::MAX, 0);
+/// A song leaving the list or travelling with the pointer.
+pub(super) fn ghost(s: &State, track: &Track, dragged: Option<EntryId>) -> El {
+    let (name, mut by) = song_label(track);
+    if let Some(id) = dragged {
+        let held = s.queue.dragging.as_ref().map(|drag| drag.rows.len());
+        let n = held.unwrap_or_else(|| s.queue.picks.with(id));
+        if n > 1 {
+            by = trn!("{n} song" | "{n} songs" % n);
+        }
+    }
+    let picked = dragged.is_some_and(|id| s.queue.picks.has(id));
     row()
         .w_full()
         .h(ROW)
@@ -569,7 +564,7 @@ pub(super) fn ghost(s: &State, track: &Track) -> El {
         .gap(12.)
         .px(space::ROW_REACH)
         .child(s.cover(track, COVER).radius(4.))
-        .child(details(s, entry, &name, &by, None, None, None))
+        .child(details(s, picked, &name, &by, None, None, None))
 }
 
 fn draggable(play: El, entry: Song, id: EntryId) -> El {
@@ -586,21 +581,7 @@ fn draggable(play: El, entry: Song, id: EntryId) -> El {
             let Some(song) = entry.track(s) else {
                 return el();
             };
-            let (name, mut by) = song_label(song);
-            let held = s.queue.dragging.as_ref().map(|drag| drag.rows.len());
-            let n = held.unwrap_or_else(|| s.queue.picks.with(id));
-            if n > 1 {
-                by = trn!("{n} song" | "{n} songs" % n);
-            }
-            let lifted = row()
-                .w_full()
-                .h(ROW)
-                .center_y()
-                .gap(12.)
-                .px(space::ROW_REACH)
-                .radius(radius::ROW)
-                .child(s.cover(song, COVER).radius(4.))
-                .child(details(s, entry, &name, &by, None, None, None));
+            let lifted = ghost(s, song, Some(id)).radius(radius::ROW);
             s.look.carried(lifted, crate::frosted::lifted(s))
         })
         .on_payload_drag_start(move |s: &mut State, _, tx| {

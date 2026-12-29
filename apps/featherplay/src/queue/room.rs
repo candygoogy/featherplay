@@ -390,7 +390,7 @@ impl Making {
         });
         let rows = rows.map(|gone| {
             el().absolute(0., gone.y).w_full().child(match &gone.what {
-                What::Song(track) => ghost(s, track),
+                What::Song(track) => ghost(s, track, None),
                 What::Name(why, from) => part(s, &why.name(s, from), None),
             })
         });
