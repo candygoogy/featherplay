@@ -516,6 +516,20 @@ pub(crate) fn event(s: &mut State, event: &UiEvent) {
     }
 }
 
+fn music_continues(s: &State) -> bool {
+    s.player
+        .as_ref()
+        .is_some_and(|p| p.audible && p.current.is_some())
+}
+
+fn lost(s: &State) -> String {
+    if music_continues(s) {
+        s.tr("Lost the room. Your music keeps playing.")
+    } else {
+        s.tr("Lost the room")
+    }
+}
+
 fn notice(s: &mut State, n: &Notice) {
     use Notice::*;
     if matches!(
@@ -563,10 +577,17 @@ fn notice(s: &mut State, n: &Notice) {
             tr!("The host removed you from this room.").to_owned()
         }
         Ended { reason, host } if reason != "idle" => {
-            tr!("{} ended the room. The music keeps playing here.", host)
+            if music_continues(s) {
+                tr!("{} ended the room. The music keeps playing here.", host)
+            } else {
+                tr!("{} ended the room.", host)
+            }
         }
-        Ended { .. } | Gone => tr!("The room ended. The music keeps playing here.").to_owned(),
-        Lost => tr!("Lost the room. Your music keeps playing.").to_owned(),
+        Ended { .. } | Gone if music_continues(s) => {
+            s.tr("The room ended. The music keeps playing here.")
+        }
+        Ended { .. } | Gone => s.tr("The room ended."),
+        Lost => lost(s),
         HostControls => tr!(
             "Only {} can pause and skip",
             s.rooms.view.as_deref().map_or(tr!("Host"), host)

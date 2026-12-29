@@ -1378,7 +1378,7 @@ fn summary(s: &State, cx: &Cx<State>, v: &TogetherView) -> String {
     match v.phase {
         Phase::Connecting => tr!("Connecting…").to_owned(),
         Phase::Reconnecting => tr!("Reconnecting…").to_owned(),
-        Phase::Lost => tr!("Lost the room. Your music keeps playing.").to_owned(),
+        Phase::Lost => super::lost(s),
         Phase::Open if v.host_away => match v.host_due {
             Some(due) => tr!(
                 "Waiting for {} to come back… {}",

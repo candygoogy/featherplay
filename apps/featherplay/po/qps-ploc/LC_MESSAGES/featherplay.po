@@ -8589,6 +8589,14 @@ msgstr "[Paused for you. The room plays on.]"
 msgid "Playing another copy of this song"
 msgstr "[Playing another copy of this song]"
 
+#: src/rooms.rs:583
+msgid "{} ended the room."
+msgstr "[{} ended the room.]"
+
+#: src/rooms.rs:589
+msgid "The room ended."
+msgstr "[The room ended.]"
+
 #: src/rooms.rs:566
 msgid "{} ended the room. The music keeps playing here."
 msgstr "[{} ended the room. The music keeps playing here.]"

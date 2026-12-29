@@ -611,6 +611,43 @@ fn starting_and_ending_a_room_keep_focus_on_the_page() {
 }
 
 #[test]
+fn a_lost_or_ended_room_only_reports_music_that_is_playing() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut s = crate::probe::start("still-room", true).unwrap();
+    s.rooms.changed(Some(room(false, Phase::Lost)));
+    let mut rt = crate::probe::reduced(s, (1100., 760.));
+    for (playing, audible) in [(false, false), (true, false), (true, true)] {
+        rt.update(|s, _| {
+            let mut p = s.player.clone().unwrap();
+            (p.playing, p.audible, p.loading) = (playing, audible, playing && !audible);
+            s.event(UiEvent::Player(p));
+        });
+        rt.frame(0.);
+        assert_eq!(
+            shows(&rt, "Lost the room. Your music keeps playing."),
+            audible
+        );
+        for notice in [
+            Notice::Lost,
+            Notice::Gone,
+            Notice::Ended {
+                reason: "host_left".into(),
+                host: "Sam".into(),
+            },
+        ] {
+            rt.state.dismiss_notice();
+            rt.state.event(UiEvent::TogetherNotice(notice));
+            let message = rt.state.said().unwrap();
+            assert_eq!(
+                message.contains("music keeps playing"),
+                audible,
+                "{message}"
+            );
+        }
+    }
+}
+
+#[test]
 fn losing_the_connection_never_puts_leave_under_enter() {
     let _scope = HeadlessScopeGuard::enter();
     for (host, key) in [

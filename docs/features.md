@@ -728,6 +728,7 @@ All off until you turn them on, except Match song volumes.
   If you pause or your music stops, a late report from a guest won't start the next song.
   As a guest you can switch between connected outputs and keep following the host.
   Joining a room cancels any automatic retry of your own song.
+  If you lose the room or it ends, the notice says your music continues only when it is playing.
   If you cancel an invitation and start your own room, the old invitation no longer interrupts it.
   If you pause, your sleep timer ends, a device disconnects or your own connection
   stops playback, you stay in the room. Press **Play** or **Catch up** to follow the host again.

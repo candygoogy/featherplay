@@ -9633,6 +9633,14 @@ msgstr "Reprodução pausada para você. A sala continua reproduzindo."
 msgid "Playing another copy of this song"
 msgstr "Reproduzindo outra versão desta música"
 
+#: src/rooms.rs:583
+msgid "{} ended the room."
+msgstr "{} encerrou a sala."
+
+#: src/rooms.rs:589
+msgid "The room ended."
+msgstr "A sala foi encerrada."
+
 #: src/rooms.rs:564
 msgid "{} ended the room. The music keeps playing here."
 msgstr "{} encerrou a sala. A música continua tocando aqui."
