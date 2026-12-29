@@ -621,8 +621,9 @@ All off until you turn them on, except Match song volumes.
 - Open an album with `Enter` and the focus moves to **Play**, or to the first
   available control. When you go back, focus returns to the same part of the
   result, such as its cover, if it's still there.
-- With no control focused, `Space` plays and pauses,
-  `Left` and `Right` seek five seconds and `Up` and `Down` change the volume.
+- Outside text fields and lists where `Space` selects items, `Space` plays or pauses
+  after a click and presses the button, switch or tab you outlined with the keyboard.
+  With no control focused, `Left` and `Right` seek five seconds and `Up` and `Down` change the volume.
 - `Ctrl+Left` and `Ctrl+Right` change song, `Ctrl+S` shuffles and `Ctrl+R` steps through
   Repeat. Extra modifiers cancel these playback shortcuts.
   `Ctrl+L` shows or hides lyrics when enabled. Where the window has no

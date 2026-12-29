@@ -135,6 +135,18 @@ fn space_controls_playback_after_clicking_next_or_a_setting() {
     rt.click_by_role("switch", &rt.state.tr("Show tooltips"));
     assert_eq!(hint(&rt), None);
     assert!(rt.state.player.as_ref().unwrap().playing);
+
+    rt.focus_by_role("switch", &rt.state.tr("Show tooltips"));
+    let space = KeyEvent::from(Key::Text(" ".into()));
+    rt.key(space.clone());
+    rt.repeat_key(space.clone());
+    rt.key_up(space);
+    rt.frame(1. / 60.);
+    assert!(
+        hint(&rt).is_some(),
+        "Space should turn tooltips back on once"
+    );
+    assert!(rt.state.player.as_ref().unwrap().playing);
 }
 
 #[test]

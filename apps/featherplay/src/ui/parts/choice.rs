@@ -4,7 +4,7 @@
 use std::rc::Rc;
 
 use rune::el::FocusGroupAxis;
-use rune::{BoolHandler, Drag, Key, Phase, TextEdit, Tx, row, text_input};
+use rune::{BoolHandler, Drag, Phase, TextEdit, Tx, row, text_input};
 
 use super::slots::{self, Ground, Knob, Slots};
 use super::*;
@@ -202,10 +202,6 @@ pub(crate) fn one_of_several(label: &str) -> El {
         .focus_group()
         .focus_group_axis(FocusGroupAxis::Horizontal)
         .focus_follows()
-        .on_key(|_: &mut State, event, _| {
-            // The arrows have chosen already. Space must not reach playback.
-            event.mods.is_empty() && matches!(&event.key, Key::Text(k) if k == " ")
-        })
 }
 
 /// Where the knob is while `at` is chosen. It gives a little towards the one that is pressed.

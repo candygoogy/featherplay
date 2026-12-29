@@ -10,7 +10,7 @@ use featherplay_core::model::{LikeStatus, RepeatMode, Track, TrackId};
 use featherplay_core::queue::EntryId;
 use featherplay_core::tr;
 use featherplay_integrations::UiCommand;
-use rune::{Key, KeyEvent, Tx};
+use rune::{KeyEvent, Tx};
 
 #[cfg(feature = "probe")]
 use crate::art;
@@ -277,8 +277,6 @@ trait Target: 'static {
     fn moves(&mut self) -> &mut Moves;
 }
 
-// Rune offers Space to the focused button before the overlay's key handler.
-// Catch it on the panel as well, leaving Enter to activate the focused control.
 fn panel_key<T: Target>(model: &mut T, event: &KeyEvent, tx: &mut Tx) -> bool {
     let leaves = crate::shell::leaves(event);
     if leaves {
@@ -297,7 +295,7 @@ fn panel_key<T: Target>(model: &mut T, event: &KeyEvent, tx: &mut Tx) -> bool {
         }
         return true;
     }
-    if !matches!(&event.key, Key::Text(k) if k == " ") || !event.mods.is_empty() {
+    if !crate::shell::space_plays(event, tx) {
         return false;
     }
     if !tx.key_repeat() {
@@ -582,6 +580,8 @@ pub(crate) fn runtime(s: State) -> rune::Runtime<State> {
 
 #[cfg(all(test, feature = "probe"))]
 mod tests {
+    use rune::Key;
+
     use super::*;
 
     /// A poll just before a second, as a pointer or a state brings one, doesn't
@@ -707,6 +707,22 @@ mod tests {
         assert!(matches!(
             rt.state.commands.as_slice(),
             [Command::Next, Command::Toggle, Command::Next]
+        ));
+
+        rt.state.commands.clear();
+        for key in ["mini-next", "mini-seek"] {
+            rt.update(|_, tx| tx.focus(key, true));
+            rt.frame(0.);
+            assert_eq!(rt.presented_focus_key(), Some(key));
+            let space = KeyEvent::from(Key::Text(" ".into()));
+            rt.key(space.clone());
+            rt.repeat_key(space.clone());
+            rt.key_up(space);
+            rt.frame(1. / 60.);
+        }
+        assert!(matches!(
+            rt.state.commands.as_slice(),
+            [Command::Next, Command::Toggle]
         ));
     }
 

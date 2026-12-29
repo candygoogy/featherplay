@@ -148,14 +148,7 @@ impl Inks {
 /// A control without its face. One that cannot be used keeps the focus and its
 /// place, so that a keyboard and a reader can find out why.
 pub(crate) fn target(look: &Look, say: Say<'_>, inside: bool) -> El {
-    let base = row()
-        .key(say.key)
-        .role("button")
-        .label(say.name)
-        .focusable(true)
-        .press_on_return()
-        .hit()
-        .center();
+    let base = super::button_row(say.key, say.name).center();
     let base = ring(look, base, inside);
     match say.can {
         Can::Yes => base,

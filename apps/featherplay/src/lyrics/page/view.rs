@@ -395,16 +395,14 @@ impl Page {
             .radius(10.)
             .focus_ring(2., 2., look.ink);
         let base = match does {
-            Some(does) => base
-                .role("button")
-                .description(does)
-                .press_on_return()
-                .on_press(move |s: &mut S, tx: &mut Tx| {
+            Some(does) => crate::ui::pressable(base).description(does).on_press(
+                move |s: &mut S, tx: &mut Tx| {
                     if let Some((goal, ms)) = (host.page)(s).goal(kind) {
                         (host.press)(s, goal, ms, tx);
                         tx.request_poll();
                     }
-                }),
+                },
+            ),
             None => base.role("text"),
         };
         base.on_pressing_change(host.hold)

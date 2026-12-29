@@ -105,12 +105,17 @@ fn close(s: &mut State, tx: &mut Tx) -> CloseResponse {
     CloseResponse::Close
 }
 
-// Focused buttons normally consume Space before the window handler. Handle
-// it on their ancestor as well, leaving Enter, text edits and modals alone.
+// The panel gets Space before Rune presses the focused button. Leave it to
+// Rune when the keyboard outline is on such a control, in either window.
+pub(crate) fn space_plays(event: &KeyEvent, tx: &Tx) -> bool {
+    matches!(&event.key, Key::Text(k) if k == " ")
+        && event.mods.is_empty()
+        && !tx.text_focused()
+        && !(tx.focus_visible() && tx.has_key_context(crate::ui::SPACE_PRESSES))
+}
+
 fn playback_space(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
-    if !matches!(&event.key, Key::Text(k) if k == " ")
-        || !event.mods.is_empty()
-        || tx.text_focused()
+    if !space_plays(event, tx)
         || s.messages.inside()
         || tx.focused().is_some_and(|key| key.starts_with("picked-"))
         || s.asking()

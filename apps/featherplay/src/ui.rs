@@ -125,16 +125,22 @@ fn legacy_targets_use_the_window_focus_ring() {
     assert!(target.cold.get().unwrap().focus.ring.is_none());
 }
 
-// The shell sets the window's keyboard ring and handles Space for playback.
-pub(crate) fn target(t: &Theme, id: &str, label: &str) -> El {
-    let target = row()
-        .key(id)
-        .role("button")
-        .label(label)
-        .focusable(true)
+pub(crate) const SPACE_PRESSES: &str = "SpacePress";
+
+/// Keep Rune's activation keys on controls with a keyboard outline.
+pub(crate) fn pressable(base: El) -> El {
+    base.role("button")
         .press_on_return()
-        .hit()
-        .center_y();
+        .key_context(SPACE_PRESSES)
+}
+
+fn button_row(id: &str, label: &str) -> El {
+    pressable(row().key(id).label(label).focusable(true)).hit()
+}
+
+// The shell sets the window's keyboard ring.
+pub(crate) fn target(t: &Theme, id: &str, label: &str) -> El {
+    let target = button_row(id, label).center_y();
     if t.hover_held {
         target.hover_passes_below()
     } else {
