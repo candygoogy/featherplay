@@ -641,6 +641,11 @@ pub(super) struct Decorations {
     /// What is asked for now, or failed and isn't asked again for these lines.
     /// Each has a number, and only its own answer counts.
     jobs: HashMap<Language, (u64, Option<Job>)>,
+    /// One short notice per song. After a second failure the same button
+    /// must still let the listener turn the setting off.
+    notified: bool,
+    retried: HashSet<Language>,
+    unchanged: bool,
     count: u64,
     /// The last one that was asked for before the lines changed.
     turned: u64,
@@ -662,6 +667,8 @@ impl Decorations {
 
     /// Other lines for this song.
     pub fn turn(&mut self) {
+        self.retried.clear();
+        self.unchanged = false;
         self.revision = self.revision.wrapping_add(1);
         (self.laid, self.translated, self.romanized) = Default::default();
         self.turned = self.count;
@@ -769,15 +776,22 @@ impl Decorations {
         target: Language,
         romanize: bool,
     ) {
-        let found = |kind: Language| -> Option<Rows> {
+        let found = |kind: Language| -> Option<(Rows, bool)> {
             let known = self.known(song, kind)?;
-            let rows = lines.iter().map(|line| known.get(&same_text(line)));
-            let rows: Vec<_> = rows.collect();
-            let any = rows.iter().any(Option::is_some);
-            any.then(|| rows.into_iter().map(|row| row.cloned().flatten()).collect())
+            let (mut matched, mut changed) = (false, false);
+            let rows = lines
+                .iter()
+                .map(|line| {
+                    let answer = known.get(&same_text(line))?;
+                    matched = true;
+                    changed |= answer.is_some();
+                    answer.clone()
+                })
+                .collect();
+            matched.then_some((rows, !changed))
         };
         let kept = || Some((self.said, found(Some(self.said?))?));
-        let (said, translated) = target
+        let (said, (translated, unchanged)) = target
             .and_then(|_| found(target).map(|rows| (target, rows)).or_else(kept))
             .unwrap_or_default();
         let romanized =
@@ -793,6 +807,7 @@ impl Decorations {
         if (&translated, &romanized) != (&self.translated, &self.romanized) {
             self.revision = self.revision.wrapping_add(1);
         }
+        self.unchanged = unchanged && said == target;
         (self.said, self.translated, self.romanized) = (said, translated, romanized);
     }
 }
@@ -856,6 +871,32 @@ pub(super) fn wanted(s: &State) -> Option<(Language, bool)> {
     asks.then_some((target, romanize))
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum Progress {
+    Idle,
+    Waiting,
+    Retry(u64),
+    Unavailable,
+    Unchanged,
+}
+
+/// Read only the state of this switch. A Discord request is not an
+/// indication that local Romanize was turned on.
+pub(super) fn progress(s: &State, kind: Language) -> Progress {
+    let (target, romanize) = chosen_kinds(s);
+    if !kind.map_or(romanize, |_| target == kind) {
+        return Progress::Idle;
+    }
+    let extra = &s.lyrics.extra;
+    match extra.jobs.get(&kind) {
+        Some((_, Some(_))) => Progress::Waiting,
+        Some((_, None)) if extra.retried.contains(&kind) => Progress::Unavailable,
+        Some((id, None)) => Progress::Retry(*id),
+        None if kind.is_some() && extra.unchanged => Progress::Unchanged,
+        None => Progress::Idle,
+    }
+}
+
 /// Lay what is known under the lines, and ask for what isn't.
 pub(super) fn decorate(s: &mut State) {
     let (target, romanize) = chosen_kinds(s);
@@ -889,7 +930,13 @@ pub(super) fn decorate(s: &mut State) {
     l.extra.trim(&song, &lines);
     l.extra.lay(&song, &sheet, &lines, target, romanize);
     l.extra.laid = laid;
-    if target.is_none() || !matches!(l.extra.jobs.get(&target), Some((_, None))) {
+    l.extra
+        .retried
+        .retain(|kind| kind.map_or(romanize, |_| target == *kind));
+    if !romanize || !matches!(l.extra.jobs.get(&None), Some((_, None))) {
+        s.withdraw_of(Topic::Romanization);
+    }
+    if target.is_none() || !matches!(s.lyrics.extra.jobs.get(&target), Some((_, None))) {
         s.withdraw_of(Topic::Translation);
     }
     let Some((target, romanize)) = wanted.filter(|_| asks) else {
@@ -926,6 +973,7 @@ pub(super) fn decorate(s: &mut State) {
                     super::discord::received(s);
                 }
                 answered(s, id, kind, &asked, answer.ok());
+                explain_failure(s, kind, id);
             });
         }));
         l.extra.jobs.insert(kind, (id, Some(job)));
@@ -989,13 +1037,56 @@ fn answered(
     decorate(s);
 }
 
-fn retry_translation(s: &mut State, kind: Language, id: u64) {
-    let extra = &mut s.lyrics.extra;
-    if matches!(extra.jobs.get(&kind), Some((at, None)) if *at == id) {
+/// A first failure is brief. Reserve the existing persistent retry card for
+/// the case where a language change took a useful translation away.
+fn explain_failure(s: &mut State, kind: Language, id: u64) {
+    if s.hidden
+        || s.lyrics.extra.notified
+        || progress(s, kind) != Progress::Retry(id)
+        || !(super::on_page(s) || super::on_side(s))
+        || s.tells_of(Topic::Translation)
+    {
+        return;
+    }
+    s.lyrics.extra.notified = true;
+    let (why, topic) = if kind.is_some() {
+        (s.tr("Couldn't translate the lyrics."), Topic::Translation)
+    } else {
+        (s.tr("Couldn't get the pronunciation."), Topic::Romanization)
+    };
+    s.mention(
+        Message::new(why)
+            .topic(topic)
+            .act(s.tr("Try again"), move |s| retry_translation(s, kind, id)),
+    );
+}
+
+pub(super) fn retry_translation(s: &mut State, kind: Language, id: u64) {
+    if progress(s, kind) == Progress::Retry(id) {
+        let extra = &mut s.lyrics.extra;
+        extra.retried.insert(kind);
         extra.jobs.remove(&kind);
         extra.laid = None;
         decorate(s);
     }
+}
+
+#[cfg(feature = "probe")]
+pub(super) fn preview_request(s: &mut State, kind: Language, failed: bool) {
+    let id = asks(s, kind);
+    if failed {
+        answered(s, id, kind, &[], None);
+        explain_failure(s, kind, id);
+    }
+}
+
+#[cfg(feature = "probe")]
+fn asks(s: &mut State, kind: Language) -> u64 {
+    let job = task::boxed_on(&s.transport.runtime, std::future::pending());
+    let extra = &mut s.lyrics.extra;
+    extra.count += 1;
+    extra.jobs.insert(kind, (extra.count, Some(Job(job))));
+    extra.count
 }
 
 /// Answers for every line of this song, as if they had been asked for.
@@ -1419,15 +1510,6 @@ mod tests {
     }
 
     #[cfg(feature = "probe")]
-    fn asks(s: &mut State, kind: Language) -> u64 {
-        let job = task::boxed_on(&s.transport.runtime, std::future::pending());
-        let extra = &mut s.lyrics.extra;
-        extra.count += 1;
-        extra.jobs.insert(kind, (extra.count, Some(Job(job))));
-        extra.count
-    }
-
-    #[cfg(feature = "probe")]
     fn failed_switch(previous: Option<&str>) -> State {
         let mut s = crate::probe::start("mini-player", true).unwrap();
         s.settings.mini_lyrics = true;
@@ -1448,6 +1530,31 @@ mod tests {
         let id = asks(&mut s, target);
         answered(&mut s, id, target, &[], None);
         s
+    }
+
+    #[cfg(feature = "probe")]
+    #[test]
+    fn a_late_or_background_failure_does_not_interrupt_playback() {
+        let mut s = crate::probe::start("still-lyrics", true).unwrap();
+        s.settings.nowplaying_side_open = false;
+        crate::lyrics::preview_words(&mut s, "reading-wait");
+        let first = s.lyrics.extra.jobs[&None].0;
+        let second = asks(&mut s, None);
+        answered(&mut s, first, None, &[], None);
+        explain_failure(&mut s, None, first);
+        assert_eq!(progress(&s, None), Progress::Waiting);
+        assert!(s.said().is_none());
+        s.settings.discord = true;
+        s.settings.discord_options.live_lyrics = true;
+        s.settings.discord_options.romanize_lyrics = true;
+        s.hidden = true;
+        assert_eq!(wanted(&s), Some((None, true)));
+        answered(&mut s, second, None, &[], None);
+        explain_failure(&mut s, None, second);
+        assert!(s.said().is_none());
+        s.hidden = false;
+        retry_translation(&mut s, None, first);
+        assert_eq!(progress(&s, None), Progress::Retry(second));
     }
 
     #[cfg(feature = "probe")]

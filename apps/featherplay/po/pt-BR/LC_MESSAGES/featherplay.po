@@ -4952,6 +4952,42 @@ msgstr "Letra do Unison"
 msgid "Couldn't translate the lyrics."
 msgstr "Não foi possível traduzir a letra."
 
+#: src/lyrics/menu.rs:139
+msgid "Translating…"
+msgstr "Traduzindo…"
+
+#: src/lyrics/menu.rs:139
+msgid "Getting pronunciation…"
+msgstr "Buscando a pronúncia…"
+
+#: src/lyrics/menu.rs:139
+msgid "Couldn't get the pronunciation."
+msgstr "Não foi possível obter a pronúncia."
+
+#: src/lyrics/menu.rs:139
+msgid "No different translation to show."
+msgstr "Não há uma tradução diferente para mostrar."
+
+#: src/lyrics/menu.rs:139
+msgid "Translation unavailable. Press to turn off Translate."
+msgstr "Tradução indisponível. Pressione para desativar Traduzir."
+
+#: src/lyrics/menu.rs:139
+msgid "Pronunciation unavailable. Press to turn off Romanize."
+msgstr "Pronúncia indisponível. Pressione para desativar Romanizar."
+
+#: src/lyrics/menu.rs:139
+msgid "Show pronunciation in Latin letters. Google Translate may receive lines in other scripts."
+msgstr "Mostra a pronúncia em letras latinas. O Google Tradutor pode receber versos escritos em outros alfabetos."
+
+#: src/lyrics/menu.rs:139
+msgid "Retry translation"
+msgstr "Tentar traduzir de novo"
+
+#: src/lyrics/menu.rs:139
+msgid "Retry pronunciation"
+msgstr "Buscar a pronúncia de novo"
+
 #: src/lyrics/menu.rs:64
 msgid "Translate to {}"
 msgstr "Traduzir para {}"
@@ -8516,17 +8552,12 @@ msgid "You can choose a language before turning on Translate."
 msgstr "Você pode escolher um idioma antes de ativar Traduzir."
 
 #: src/preferences/table.rs:405
-msgid "Shows Japanese, Korean and other languages in Latin letters."
-msgstr "Mostra japonês, coreano e outros idiomas em letras latinas."
+msgid "Shows how to pronounce the lyrics in Latin letters, just below the original."
+msgstr "Mostra a pronúncia em letras latinas logo abaixo do verso original."
 
 #: src/preferences/table.rs:406
-msgid ""
-"If there's no matching romanization, lines in other scripts go to Google "
-"Translate while lyrics are on screen, even when Translate is off."
-msgstr ""
-"Se não houver uma romanização correspondente, os versos em outros alfabetos "
-"vão para o Google Tradutor enquanto a letra estiver na tela, mesmo com "
-"Traduzir desativado."
+msgid "While lyrics are visible, Google Translate may receive lines in other scripts that lack a reading, even with Translate off. Missing lines may be sent again."
+msgstr "Com a letra na tela, o Google Tradutor pode receber versos de outros alfabetos que ainda não têm pronúncia, mesmo com Traduzir desativado. Versos sem resposta podem ser reenviados."
 
 #: src/preferences/table.rs:411
 msgid "Beside the song and in the whole window."

@@ -288,8 +288,8 @@ pub(super) static SECTIONS: [Section; COUNT] = [
                     .text("You can choose a language before turning on Translate.")
                         .within("Translate"),
                 row("Romanize")
-                    .text("Shows Japanese, Korean and other languages in Latin letters.")
-                    .sent("If there's no matching romanization, lines in other scripts go to Google Translate while lyrics are on screen, even when Translate is off.")
+                    .text("Shows how to pronounce the lyrics in Latin letters, just below the original.")
+                    .sent("While lyrics are visible, Google Translate may receive lines in other scripts that lack a reading, even with Translate off. Missing lines may be sent again.")
                         .under("Show lyrics"),
             ], ..GROUP },
             Group { name: ON_SCREEN, rows: &[

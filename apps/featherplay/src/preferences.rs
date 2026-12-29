@@ -449,6 +449,7 @@ pub(crate) fn save(s: &mut State, change: Change) -> bool {
 
 fn language_changed(s: &mut State) {
     s.withdraw_of(crate::messages::Topic::Translation);
+    s.withdraw_of(crate::messages::Topic::Romanization);
     crate::i18n::Language::new(&s.settings);
     if !s.preferences.search.text.is_empty() {
         page::found_enough(s);

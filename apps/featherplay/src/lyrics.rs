@@ -527,7 +527,8 @@ pub(crate) fn preview_words(s: &mut State, kind: &str) {
     let lines = s.lyrics.lines().iter().map(|l| l.text.clone()).collect();
     let mut sheet = Sheet::default();
     match kind {
-        "scripts" | "reading" | "meaning" | "alone" | "original" | "duplicate" => {
+        "scripts" | "reading" | "meaning" | "alone" | "original" | "duplicate" | "reading-wait"
+        | "reading-failed" | "translation-failed" | "translation-same" => {
             return sample::show(s, kind);
         }
         "timed" => return time_words(s),
@@ -583,6 +584,7 @@ pub(crate) fn reset(s: &mut State) {
 
 fn clear(s: &mut State) {
     s.withdraw_of(crate::messages::Topic::Translation);
+    s.withdraw_of(crate::messages::Topic::Romanization);
     s.lyrics.clear();
 }
 

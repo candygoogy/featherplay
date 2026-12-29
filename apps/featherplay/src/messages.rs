@@ -71,6 +71,7 @@ pub(crate) enum Topic {
     Speaker,
     Room,
     Translation,
+    Romanization,
     #[cfg_attr(feature = "probe", allow(dead_code))]
     Session,
 }

@@ -105,6 +105,15 @@ pub(super) fn show(s: &mut State, kind: &str) {
     s.settings.lyrics_effects = true;
     s.lyrics.karaoke = kind == "alone";
     install(s, sheet.into(), true);
-    lookup::answer(s, None, |i| SAMPLE.get(i).map(|row| row.1.into()));
-    lookup::answer(s, Some("en"), |i| SAMPLE.get(i).map(|row| row.2.into()));
+    if kind.starts_with("reading-") {
+        lookup::answer(s, Some("en"), |i| SAMPLE.get(i).map(|row| row.2.into()));
+        lookup::preview_request(s, None, kind == "reading-failed");
+    } else {
+        lookup::answer(s, None, |i| SAMPLE.get(i).map(|row| row.1.into()));
+        match kind {
+            "translation-failed" => lookup::preview_request(s, Some("en"), true),
+            "translation-same" => lookup::answer(s, Some("en"), |_| None),
+            _ => lookup::answer(s, Some("en"), |i| SAMPLE.get(i).map(|row| row.2.into())),
+        }
+    }
 }

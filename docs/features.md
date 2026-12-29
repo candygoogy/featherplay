@@ -460,8 +460,8 @@ rest** again to continue with that visibility.
   Desktop lyrics shows them under the current line too.
   In the side panel, changes to readings and translations wait for the lines
   to stop moving, for up to one second.
-  **Romanize** can use pronunciations in Latin letters that come with line timings
-  from LRCLIB or YouTube Music.
+  **Romanize** uses matching pronunciations that come with line timings from
+  LRCLIB or YouTube Music, then asks Google Translate for missing readings.
   At least four different Japanese or Korean lines must each share a timestamp with
   a pronunciation that fits the whole line. Replies with their own times stay separate.
   In plain lyrics and files with word timings, featherplay keeps every line.
@@ -472,6 +472,10 @@ rest** again to continue with that visibility.
   capitalization, spacing and punctuation around words. When you change languages,
   the previous translation stays while you wait. If it disappears because the
   new translation failed, choose **Try again** on the message.
+  On the song page, dots under a button mean a request is still in progress.
+  You can turn it off while you wait. If a request fails, use the button
+  with the retry arrow or choose **Try again** on the message. If the retry
+  fails too, the button turns the setting off again.
   Copying and setting times keep the original lines, including uncertain replies.
 - If LRCLIB is down, featherplay shows the song's own lyrics when available.
   If YouTube Music has none, keep the lyrics view open to try LRCLIB once more

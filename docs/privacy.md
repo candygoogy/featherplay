@@ -126,12 +126,14 @@ can differ from the one you use in featherplay.
   detected language matches your choice. In that case, any translations from
   the first group can still appear on matching lines later without sending more
   text. The lines sent can include translations already in the lyrics.
-  **Romanize** uses matching Japanese or Korean readings
-  that share a timestamp with the original lines. Otherwise, including for plain
-  lyrics, it sends lines in other scripts for a reading in Latin letters.
-  featherplay keeps the answers for the last 64 songs and doesn't send those lines again. A
-  line may be sent once more when its song is no longer among them or had many different
-  versions. Results stay in memory for the session and are never written to disk;
+  **Romanize** uses matching Japanese or Korean readings that share a timestamp
+  with the original lines. It can send lines in other scripts that still need
+  readings, including in plain lyrics. If an answer can't be matched to every
+  line, it can send the missing lines in smaller groups, with a limit of eight
+  requests per lookup. A retry can send unanswered lines again.
+  Answers for up to 64 songs stay in memory for the session and are never
+  written to disk. A line may be sent again after a song leaves that cache,
+  after many different versions or for a different translation language;
 - **SponsorBlock**, on by default, only for music videos and uploads (songs have nothing to
   skip). It asks by the first four characters of a hash of the video's ID, so the server
   doesn't learn which video you play;

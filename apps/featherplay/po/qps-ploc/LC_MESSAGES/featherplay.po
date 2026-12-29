@@ -4594,6 +4594,42 @@ msgstr "[Couldn't translate the lyrics.]"
 msgid "English"
 msgstr "[English]"
 
+#: src/lyrics/menu.rs:139
+msgid "Translating…"
+msgstr "[Translating…]"
+
+#: src/lyrics/menu.rs:139
+msgid "Getting pronunciation…"
+msgstr "[Getting pronunciation…]"
+
+#: src/lyrics/menu.rs:139
+msgid "Couldn't get the pronunciation."
+msgstr "[Couldn't get the pronunciation.]"
+
+#: src/lyrics/menu.rs:139
+msgid "No different translation to show."
+msgstr "[No different translation to show.]"
+
+#: src/lyrics/menu.rs:139
+msgid "Translation unavailable. Press to turn off Translate."
+msgstr "[Translation unavailable. Press to turn off Translate.]"
+
+#: src/lyrics/menu.rs:139
+msgid "Pronunciation unavailable. Press to turn off Romanize."
+msgstr "[Pronunciation unavailable. Press to turn off Romanize.]"
+
+#: src/lyrics/menu.rs:139
+msgid "Show pronunciation in Latin letters. Google Translate may receive lines in other scripts."
+msgstr "[Show pronunciation in Latin letters. Google Translate may receive lines in other scripts.]"
+
+#: src/lyrics/menu.rs:139
+msgid "Retry translation"
+msgstr "[Retry translation]"
+
+#: src/lyrics/menu.rs:139
+msgid "Retry pronunciation"
+msgstr "[Retry pronunciation]"
+
 #: src/lyrics/menu.rs:77 src/lyrics/menu.rs:375
 msgid "Translate to {}"
 msgstr "[Translate to {}]"
@@ -7348,12 +7384,12 @@ msgid "You can choose a language before turning on Translate."
 msgstr "[You can choose a language before turning on Translate.]"
 
 #: src/preferences/table.rs:291
-msgid "Shows Japanese, Korean and other languages in Latin letters."
-msgstr "[Shows Japanese, Korean and other languages in Latin letters.]"
+msgid "Shows how to pronounce the lyrics in Latin letters, just below the original."
+msgstr "[Shows how to pronounce the lyrics in Latin letters, just below the original.]"
 
 #: src/preferences/table.rs:292
-msgid "If there's no matching romanization, lines in other scripts go to Google Translate while lyrics are on screen, even when Translate is off."
-msgstr "[If there's no matching romanization, lines in other scripts go to Google Translate while lyrics are on screen, even when Translate is off.]"
+msgid "While lyrics are visible, Google Translate may receive lines in other scripts that lack a reading, even with Translate off. Missing lines may be sent again."
+msgstr "[While lyrics are visible, Google Translate may receive lines in other scripts that lack a reading, even with Translate off. Missing lines may be sent again.]"
 
 #: src/preferences/table.rs:297
 msgid "Beside the song and in the whole window."

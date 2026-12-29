@@ -53,7 +53,6 @@ pub(crate) fn tools(s: &State, stand: Stand, inks: Inks) -> [Vec<El>; 2] {
         round(&s.look, inks, Spot::Song, say, glyph, on).help_side(Side::Bottom)
     };
     let l = &s.lyrics;
-    let switch = |on| if on { On::Tone } else { On::Off };
     // These come with the words, once the others have made room.
     let comes = |button| motion::seat(button, true, crate::song::still_tools(s));
     let mut own = Vec::new();
@@ -73,19 +72,9 @@ pub(crate) fn tools(s: &State, stand: Stand, inks: Inks) -> [Vec<El>; 2] {
     let needed = 2 + usize::from(roman) + usize::from(full);
     let overflow = languages && stand.slots.is_some_and(|slots| slots < needed);
     if languages && !overflow {
-        let on = s.settings.lyrics_translation;
-        let name = tr!("Translate to {}", language(s));
-        let why =
-            s.tr("Send the lyrics to Google Translate and show the translation under each line.");
-        let key = "lyrics-translation-toggle";
-        let turn = button(key, &name, "T", Glyph::Translate, switch(on));
-        own.push(comes(turn.help_row(&*why).on_press(translate)));
+        own.push(comes(language_control(s, true, Some(inks))));
         if roman {
-            let on = s.settings.lyrics_romanization;
-            let (key, name) = ("lyrics-romanization-toggle", s.tr("Romanize"));
-            let turn = button(key, &name, "", Glyph::Roman, switch(on))
-                .on_press(move |s: &mut State| change(s, Change::LyricsRomanization(!on)));
-            own.push(comes(turn));
+            own.push(comes(language_control(s, false, Some(inks))));
         }
     }
     let mut out = Vec::new();
@@ -118,6 +107,108 @@ pub(crate) fn tools(s: &State, stand: Stand, inks: Inks) -> [Vec<El>; 2] {
         more
     });
     [own, out]
+}
+
+/// The button and its row in More always say and do the same thing. A request
+/// never disables a switch, so it can still be cancelled while waiting.
+fn language_control(s: &State, translation: bool, inks: Option<Inks>) -> El {
+    use lookup::Progress;
+    let (key, name, on, kind, glyph, hint, toggle) = if translation {
+        (
+            "lyrics-translation-toggle",
+            tr!("Translate to {}", language(s)),
+            s.settings.lyrics_translation,
+            Some(lookup::language(&s.settings.lyrics_translation_target)),
+            Glyph::Translate,
+            "T",
+            translate as fn(&mut State),
+        )
+    } else {
+        (
+            "lyrics-romanization-toggle",
+            s.tr("Romanize"),
+            s.settings.lyrics_romanization,
+            None,
+            Glyph::Roman,
+            "",
+            romanize as fn(&mut State),
+        )
+    };
+    let progress = lookup::progress(s, kind);
+    let why = s.tr(match (progress, translation) {
+        (Progress::Waiting, true) => "Translating…",
+        (Progress::Waiting, false) => "Getting pronunciation…",
+        (Progress::Retry(_), true) => "Couldn't translate the lyrics.",
+        (Progress::Retry(_), false) => "Couldn't get the pronunciation.",
+        (Progress::Unavailable, true) => "Translation unavailable. Press to turn off Translate.",
+        (Progress::Unavailable, false) => "Pronunciation unavailable. Press to turn off Romanize.",
+        (Progress::Unchanged, _) => "No different translation to show.",
+        (_, true) => "Send the lyrics to Google Translate and show the translation under each line.",
+        (_, false) => "Show pronunciation in Latin letters. Google Translate may receive lines in other scripts.",
+    });
+    let retry = matches!(progress, Progress::Retry(_));
+    let name = if retry {
+        s.tr(if translation {
+            "Retry translation"
+        } else {
+            "Retry pronunciation"
+        })
+    } else {
+        name
+    };
+    let say = Say::new(key, &name);
+    let waiting = progress == Progress::Waiting;
+    let control = if let Some(inks) = inks {
+        let hint = if retry { "" } else { hint };
+        let lit = if retry {
+            On::Never
+        } else if on {
+            On::Tone
+        } else {
+            On::Off
+        };
+        let control = round(&s.look, inks, Spot::Song, say.hint(hint), glyph, lit)
+            .help_side(Side::Bottom)
+            .help_row(&*why);
+        if waiting {
+            let dots = Glyph::More
+                .el(14., inks.ink)
+                .absolute(15., 26.)
+                .a11y_hidden();
+            control.child(motion::waiting(dots.key(format!("{key}-waiting"))))
+        } else if retry {
+            let mark = Glyph::Refresh
+                .el(14., inks.ink)
+                .absolute(28., 2.)
+                .a11y_hidden();
+            control.child(motion::seat(
+                mark.key(format!("{key}-retry")),
+                true,
+                s.wheel.reduced.get(),
+            ))
+        } else {
+            control
+        }
+    } else {
+        let row = Row {
+            turn: (!retry).then(|| Turn::of(s, key, on)),
+            glyph: retry.then_some(Glyph::Refresh),
+            small: &why,
+            ..Row::default()
+        };
+        menu::item(&s.look, say, row)
+    };
+    let control = control.busy(waiting).description(&*why);
+    if let Progress::Retry(id) = progress {
+        control.on_press(move |s: &mut State| lookup::retry_translation(s, kind, id))
+    } else {
+        control.on_press(toggle)
+    }
+}
+
+fn romanize(s: &mut State) {
+    let on = s.settings.lyrics_romanization;
+    change(s, Change::LyricsRomanization(!on));
 }
 
 pub(super) fn translate(s: &mut State) {
@@ -372,22 +463,9 @@ fn panel(s: &State, above: bool, languages: Option<bool>) -> El {
             }));
         }
         if let Some(roman) = languages {
-            let name = tr!("Translate to {}", language(s));
-            let item = turns(
-                "lyrics-translation-toggle",
-                &name,
-                settings.lyrics_translation,
-            );
-            let why = s.tr(
-                "Send the lyrics to Google Translate and show the translation under each line.",
-            );
-            rows.push(item.help(&*why).description(&*why).on_press(translate));
+            rows.push(language_control(s, true, None));
             if roman {
-                let on = settings.lyrics_romanization;
-                let item = turns("lyrics-romanization-toggle", &s.tr("Romanize"), on);
-                rows.push(
-                    item.on_press(move |s: &mut State| change(s, Change::LyricsRomanization(!on))),
-                );
+                rows.push(language_control(s, false, None));
             }
         }
         rows.extend([menu::line(look), sizes(s)]);

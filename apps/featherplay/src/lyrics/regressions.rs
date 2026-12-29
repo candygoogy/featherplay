@@ -665,6 +665,77 @@ fn full_screen_leaving_the_menu_returns_focus_to_the_menu() {
 }
 
 #[test]
+fn language_controls_explain_requests_and_retry_once_without_disabling_the_switch() {
+    use lookup::Progress;
+    let _scope = HeadlessScopeGuard::enter();
+    for (preview, kind, key) in [
+        ("reading-failed", None, "lyrics-romanization-toggle"),
+        (
+            "translation-failed",
+            Some("en"),
+            "lyrics-translation-toggle",
+        ),
+    ] {
+        let mut s = crate::probe::start("still-lyrics", true).unwrap();
+        s.settings.nowplaying_side_open = false;
+        let mut rt = crate::probe::mount(s, (1100., 800.));
+        rt.update(|s, _| preview_words(s, preview));
+        arrive(&mut rt);
+        assert!(matches!(
+            lookup::progress(&rt.state, kind),
+            Progress::Retry(_)
+        ));
+        assert!(
+            rt.state.said().is_some(),
+            "{preview} should have a short explanation"
+        );
+        rt.click(key);
+        arrive(&mut rt);
+        assert_eq!(lookup::progress(&rt.state, kind), Progress::Idle);
+        assert!(rt.state.said().is_none());
+        assert!(rt.state.settings.lyrics_translation && rt.state.settings.lyrics_romanization);
+        rt.update(|s, _| lookup::preview_request(s, kind, true));
+        arrive(&mut rt);
+        assert!(rt.state.said().is_none(), "one notice per song");
+        assert_eq!(lookup::progress(&rt.state, kind), Progress::Unavailable);
+        rt.click(key);
+        arrive(&mut rt);
+        assert_eq!(rt.state.settings.lyrics_translation, kind.is_none());
+        assert_eq!(rt.state.settings.lyrics_romanization, kind.is_some());
+    }
+}
+
+#[test]
+fn a_pending_reading_can_be_cancelled_and_an_echo_is_not_an_error() {
+    use lookup::Progress;
+    let _scope = HeadlessScopeGuard::enter();
+    let mut s = crate::probe::start("still-lyrics", true).unwrap();
+    s.settings.nowplaying_side_open = false;
+    let mut rt = crate::probe::mount(s, (480., 720.));
+    rt.update(|s, _| preview_words(s, "reading-wait"));
+    let dots = |rt: &Runtime<State>| {
+        rt.elements().into_iter().any(|e| {
+            e.key.as_deref() == Some("lyrics-romanization-toggle-waiting")
+                && e.opacity * e.layer_opacity > 0.01
+        })
+    };
+    rt.frame(0.02);
+    rt.frame(0.08);
+    assert!(!dots(&rt), "a fast answer must not flash the dots");
+    arrive(&mut rt);
+    assert_eq!(lookup::progress(&rt.state, None), Progress::Waiting);
+    assert!(dots(&rt));
+    rt.click("lyrics-romanization-toggle");
+    arrive(&mut rt);
+    assert_eq!(lookup::progress(&rt.state, None), Progress::Idle);
+    assert!(!rt.state.settings.lyrics_romanization);
+    rt.update(|s, _| preview_words(s, "translation-same"));
+    arrive(&mut rt);
+    assert_eq!(lookup::progress(&rt.state, Some("en")), Progress::Unchanged);
+    assert!(rt.state.said().is_none());
+}
+
+#[test]
 fn disabling_lyrics_closes_the_view_and_blocks_buttons_and_shortcuts() {
     let _scope = HeadlessScopeGuard::enter();
     let s = crate::probe::start("still-now-playing", true).unwrap();
