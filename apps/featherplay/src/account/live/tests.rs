@@ -104,11 +104,16 @@ fn reconnecting_with_a_different_login_releases_the_old_draft_slot() {
     )
     .unwrap();
     for (source, same_login) in [(original, true), (Source::Live(other), false)] {
+        *s.messages = Default::default();
         s.transport.catalog.set(Source::Unreachable);
         s.event(UiEvent::Unreachable);
+        super::follow(&mut s, &UiEvent::Unreachable);
         s.transport.catalog.set(source);
         s.event(UiEvent::Account { signed_in: true });
+        super::follow(&mut s, &UiEvent::Account { signed_in: true });
         assert_eq!(kept(&s), same_login);
+        let said = s.said().unwrap_or_default();
+        assert_eq!(said.contains("unsent comment was cleared"), !same_login);
     }
 }
 

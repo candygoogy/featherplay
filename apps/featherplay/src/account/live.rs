@@ -451,6 +451,8 @@ fn follow(s: &mut State, event: &UiEvent) {
             // A connection that comes back brings nobody else.
             let same = same(a.source.as_deref(), &source);
             let accepted = a.step == Step::Accepted;
+            // A connection can come back with a login that replaced this one elsewhere.
+            let replaced = lost && !accepted && matches!(source.as_ref(), Source::Live(_));
             let show_unsaved = a.show_unsaved_notice();
             a.cancel();
             a.source = Some(source.clone());
@@ -482,7 +484,7 @@ fn follow(s: &mut State, event: &UiEvent) {
             } else if s.page == Page::Account {
                 enter(s);
                 // The page itself says to sign in again.
-                if s.account.expired && lost {
+                if replaced || s.account.expired && lost {
                     s.notice(s.tr("Your unsent comment was cleared."));
                 }
             } else if s.account.expired {
@@ -491,8 +493,13 @@ fn follow(s: &mut State, event: &UiEvent) {
                 let message = message.glyph(Glyph::Artist).failed().topic(Topic::Session);
                 let sign_in = |s: &mut State| s.navigate(Page::Account);
                 s.tell(message.act(s.tr("Sign in"), sign_in));
-            } else if s.account.identities.is_empty() {
-                learn(s);
+            } else {
+                if replaced {
+                    s.notice(s.tr("Your unsent comment was cleared."));
+                }
+                if s.account.identities.is_empty() {
+                    learn(s);
+                }
             }
         }
         _ => {}
