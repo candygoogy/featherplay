@@ -589,6 +589,7 @@ All off until you turn them on, except Match song volumes.
 - Media keys and the Windows media overlay work, with the cover, title and artist, and the
   taskbar thumbnail has Previous, Play and Next.
 - Left-click the tray icon or press `Ctrl+M` for the mini player. It starts small.
+  Press `Space` to play or pause right away.
   Point at the player or press `Tab` to show the diagonal arrows in the top right.
   Choose **Make larger** or **Make smaller**. The player remembers the size you choose.
   Both sizes and the tray menu have **Shuffle** and **Repeat** (for podcast episodes,

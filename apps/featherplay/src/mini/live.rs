@@ -757,6 +757,8 @@ pub(crate) fn tick(s: &mut State) {
         if returns {
             panel.moves.stand(tx);
         } else if opening {
+            // A new opening can interrupt the fade with the old button still focused.
+            tx.blur();
             panel.moves.begin();
         }
         if shown.frame.why.is_some() {
