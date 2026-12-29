@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "./test";
 import { faded, rests, wake, wears, withoutLyrics } from "./helpers";
 import { textContrast } from "./contrast";
-import { releases, set, songs } from "../src/data/songs";
+import { set, songs } from "../src/data/songs";
 import { albumLine, formatTime } from "../src/demo/player";
 import { aimLine, esc, field, lineName, lineText, nearLine, opening, rgb, srgb, startLine } from "./set";
 
@@ -401,7 +401,7 @@ test.describe("without JavaScript", () => {
 const placement = (page: Page) =>
   replica(page)
     .locator("[data-lines]")
-    .evaluate((list) => {
+    .evaluate((list: HTMLOListElement) => {
       const view = list.parentElement!.clientHeight;
       const li = list.querySelector('[aria-current="true"]')?.parentElement;
       if (!li) return { shift: -new DOMMatrixReadOnly(getComputedStyle(list).transform).m42, rule: 0 };
@@ -462,7 +462,7 @@ test.describe("the lines start at the top, as in the app", () => {
 
   /** Measures in the replica's own pixels (the hero draws it scaled on the laptop). */
   const measure = (page: Page) =>
-    replica(page).evaluate((r) => {
+    replica(page).evaluate((r: HTMLElement) => {
       const scale = r.getBoundingClientRect().height / r.offsetHeight;
       const panel = r.querySelector("[data-lyrics]")!.getBoundingClientRect();
       // The line's own box (its hover tile), as the app's LyricLine rectangle.
@@ -488,7 +488,7 @@ test.describe("the lines start at the top, as in the app", () => {
     await lines.nth(7).evaluate((b: HTMLElement) => b.click());
     const middle = () => replica(page)
       .locator("[data-lines]")
-      .evaluate((list) => {
+      .evaluate((list: HTMLOListElement) => {
         const view = list.parentElement!.clientHeight;
         const li = list.querySelector('[aria-current="true"]')!.parentElement as HTMLElement;
         const shift = -new DOMMatrixReadOnly(getComputedStyle(list).transform).m42;
@@ -501,7 +501,7 @@ test.describe("the lines start at the top, as in the app", () => {
     await lines.last().evaluate((b: HTMLElement) => b.click());
     const end = () => replica(page)
       .locator("[data-lines]")
-      .evaluate((list) => ({
+      .evaluate((list: HTMLOListElement) => ({
         shift: -new DOMMatrixReadOnly(getComputedStyle(list).transform).m42,
         range: Math.max(0, list.offsetHeight - list.parentElement!.clientHeight),
       }));
@@ -516,7 +516,7 @@ test.describe("the lines start at the top, as in the app", () => {
 
     await replica(page).locator("[data-lines] .line").first().evaluate((b: HTMLElement) => b.click());
     await page.waitForTimeout(100);
-    const m = await replica(page).evaluate((r) => {
+    const m = await replica(page).evaluate((r: HTMLElement) => {
       const scale = r.getBoundingClientRect().height / r.offsetHeight;
       const stage = r.querySelector(".stage")!.getBoundingClientRect();
       const rel = (el: Element) => {
@@ -557,7 +557,7 @@ test.describe("the lines start at the top, as in the app", () => {
 
     await replica(page).locator('.bar [data-act="queue"]').click();
     await page.waitForTimeout(100);
-    const m = await replica(page).evaluate((r) => {
+    const m = await replica(page).evaluate((r: HTMLElement) => {
       const scale = r.getBoundingClientRect().height / r.offsetHeight;
       const stage = r.querySelector(".stage")!.getBoundingClientRect();
       const rel = (el: Element) => {

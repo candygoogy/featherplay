@@ -191,7 +191,7 @@ const pages: { page: View; icon: "home" | "library" | "explore" | "history" | "s
       <div class="chips" role="tablist" aria-label="Your library">
         {
           ["Playlists", "Albums", "Artists"].map((c, i) => (
-            <button class="chip" type="button" role="tab" data-chip={i} aria-selected={String(i === 0)} tabindex={i === 0 ? 0 : -1}>
+            <button class="chip" type="button" role="tab" data-chip={i} aria-selected={i === 0 ? "true" : "false"} tabindex={i === 0 ? 0 : -1}>
               <span>{c}</span>
             </button>
           ))
@@ -420,7 +420,7 @@ const pages: { page: View; icon: "home" | "library" | "explore" | "history" | "s
           <Icon name="chevronDown" size={20} />
         </button>
         <!-- A song with no lyrics keeps the cover view, and the pill says so. -->
-        <button class="lyrics-pill" type="button" data-act="lyrics" aria-pressed={String(view === "lyrics")} data-lyrics-toggle>
+        <button class="lyrics-pill" type="button" data-act="lyrics" aria-pressed={view === "lyrics" ? "true" : "false"} data-lyrics-toggle>
           <Icon name="lyrics" size={18} /><span class="pill-has">Lyrics</span><span class="pill-none">No lyrics</span>
         </button>
         <!-- Translate, full screen and the song's menu: a capsule under its words, or beside the
@@ -481,7 +481,7 @@ const pages: { page: View; icon: "home" | "library" | "explore" | "history" | "s
           <span class="from-l">Playing from</span>
           <span class="from-t"><b>{source}</b> <span data-left="">{songsLeft(songs.slice(at + 1))}</span></span>
           <span class="clear save" aria-hidden="true">Save</span>
-          <button class="clear" type="button" data-act="clear" aria-disabled={String(at + 1 >= songs.length)}>Clear</button>
+          <button class="clear" type="button" data-act="clear" aria-disabled={at + 1 >= songs.length ? "true" : "false"}>Clear</button>
         </div>
         <ul class="rows">
           <li class="earlier" data-earlier hidden><span></span><span>Up next</span></li>
@@ -597,7 +597,7 @@ const pages: { page: View; icon: "home" | "library" | "explore" | "history" | "s
               data-act="lyrics"
               data-lyrics-toggle
               aria-label="Lyrics"
-              aria-pressed={String(view === "lyrics")}
+              aria-pressed={view === "lyrics" ? "true" : "false"}
             >
               <Icon name="lyrics" size={20} />
             </button>
@@ -636,7 +636,7 @@ const pages: { page: View; icon: "home" | "library" | "explore" | "history" | "s
             <Icon name="volume" size={20} class="i-on" /><Icon name="volumeOff" size={20} class="i-off" />
           </button>
         </span>
-        <button class="fp-ib queue-btn" type="button" data-act="queue" aria-label="Up next" aria-controls={`${id}-queue`} aria-pressed={String(isNow)}>
+        <button class="fp-ib queue-btn" type="button" data-act="queue" aria-label="Up next" aria-controls={`${id}-queue`} aria-pressed={isNow ? "true" : "false"}>
           <Icon name="queue" size={20} />
         </button>
         <details class="more">

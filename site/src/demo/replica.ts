@@ -50,12 +50,6 @@ function liveRegion(): HTMLElement {
   return toastLive;
 }
 
-/** The page's one player. The first replica's rendered state is where it starts. */
-function sharedPlayer(initial?: Parameters<typeof createPlayer>[1]["initial"]): Player {
-  shared ??= createPlayer(songs, { initial });
-  return shared;
-}
-
 const $ = <T extends Element = HTMLElement>(root: ParentNode, sel: string) => root.querySelector<T>(sel);
 const $$ = <T extends Element = HTMLElement>(root: ParentNode, sel: string) => [...root.querySelectorAll<T>(sel)];
 
@@ -916,8 +910,6 @@ function bindReplica(root: HTMLElement, player: Player) {
   requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove("theme-quiet")));
 }
 
-let bound = false;
-
 function cloneReplica(template: HTMLElement, fromId: string, host: HTMLElement): HTMLElement {
   const id = host.dataset.replicaHost || `${fromId}-copy`;
   const clone = template.cloneNode(true) as HTMLElement;
@@ -938,18 +930,18 @@ function cloneReplica(template: HTMLElement, fromId: string, host: HTMLElement):
 }
 
 export function bindReplicas(): Player | null {
-  const roots = $$<HTMLElement>(document, "[data-replica]");
-  if (!roots.length) return null;
-  const first = roots[0];
-  const player = sharedPlayer({
-    songId: first.dataset.song,
-    positionMs: Number(first.dataset.at ?? 0),
-    view: (first.dataset.view as View) ?? "home",
-    playing: false,
+  if (shared) return shared;
+  const [hero, ...rest] = $$<HTMLElement>(document, "[data-replica]");
+  if (!hero) return null;
+  const player = createPlayer(songs, {
+    initial: {
+      songId: hero.dataset.song,
+      positionMs: Number(hero.dataset.at ?? 0),
+      view: (hero.dataset.view as View) ?? "home",
+      playing: false,
+    },
   });
-  if (bound) return player;
-  bound = true;
-  const [hero, ...rest] = roots;
+  shared = player;
   const hosts = $$<HTMLElement>(document, "[data-replica-host]");
   // Snapshot the pristine server-rendered replica before wiring mutates #replica.
   const template = hosts.length ? (hero.cloneNode(true) as HTMLElement) : null;
