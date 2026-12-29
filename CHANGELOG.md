@@ -25,6 +25,7 @@ Notable changes to featherplay, newest first. The format follows
 - After you move a song with the keyboard in a playlist, `Enter` and the song menu still act on that song.
 - After a restart, the player picks up missing hearts when you open a list with those songs.
 - You can pause and resume a playlist from its page even when **Find in playlist** has no matches.
+- Screen readers announce **Back 15 seconds** and **Forward 30 seconds** as buttons without an on or off state.
 - **Library > Podcasts** also finds shows saved on YouTube that YouTube Music leaves out.
 - A podcast keeps playing when the next page loads just as an episode ends, or when you try again after a page took too long.
 - With **Repeat the list** on, a podcast no longer keeps asking for more pages on every round.

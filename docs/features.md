@@ -157,6 +157,7 @@ If YouTube asks you to wait, **Post** becomes available again when the wait ends
   saved position without interrupting playback. Choose **Undo** to restore it.
   In a show’s sort menu, **Hide played** lasts for that visit.
 - Jump back 15 seconds or forward 30 in the player bar, on Now playing or in the mini player.
+  Screen readers announce each jump as a button. It has no on or off state.
   In a narrow window both jumps move to **More**. In the main window, **Shuffle** and **Repeat** stay in
   **More** for episodes at every width.
 - Near the end of a show, the player loads the next page in the order you

@@ -222,13 +222,19 @@ pub(crate) fn button<A: 'static>(
     on: bool,
     glyph: Glyph,
 ) -> El {
+    let jump = matches!(glyph, Glyph::Back15 | Glyph::Forward30);
     if look.edge.is_some() {
-        let on = if on { On::Tone } else { On::Off };
+        let on = if jump {
+            On::Never
+        } else if on {
+            On::Tone
+        } else {
+            On::Off
+        };
         return button::round(look, inks, Spot::Order, say, glyph, on);
     }
     let ground = look.light.order;
     let shuffles = matches!(glyph, Glyph::Shuffle | Glyph::Back15);
-    let jump = matches!(glyph, Glyph::Back15 | Glyph::Forward30);
     let dim = if say.live() { 1. } else { 0.42 };
     let hover = if say.live() { inks.ink } else { inks.ink2 };
     let draw = move |m: &Drawn, shape: Shape, ink: Color| {
@@ -245,7 +251,7 @@ pub(crate) fn button<A: 'static>(
     let part = move |m: &Drawn| {
         if shuffles { m.shuffle[0] } else { m.repeat[0] }
     };
-    let base = button::marked(look, inks, Spot::Order, say, On::Off, |size, rest| {
+    let base = button::marked(look, inks, Spot::Order, say, On::Never, |size, rest| {
         let layer = |draw: Draws| {
             let shape = followers.shape(now, move |at, shape| {
                 button::in_points(draw(order(at), shape.view_box(20., 20.)), size)

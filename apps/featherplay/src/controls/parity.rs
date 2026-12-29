@@ -890,6 +890,16 @@ fn wheel_over_narrow_song_area_leaves_home_still_and_mute_restores_the_preview()
 #[test]
 fn episode_jumps_use_the_song_slots_and_leave_order_in_more() {
     let _scope = HeadlessScopeGuard::enter();
+    let toggle = |rt: &Runtime<State>, key: &str| {
+        rt.accessibility_tree()
+            .nodes
+            .into_iter()
+            .find(|(_, n)| n.author_id() == Some(key))
+            .unwrap_or_else(|| panic!("no {key}"))
+            .1
+            .toggled()
+            .is_some()
+    };
     for width in [480., 1100.] {
         let mut rt = window(width);
         let at = |rt: &Runtime<State>, key: &str| rt.presented(key).map(|p| p.0);
@@ -900,6 +910,9 @@ fn episode_jumps_use_the_song_slots_and_leave_order_in_more() {
             at(&rt, "play"),
             at(&rt, "next"),
         ];
+        if slots[0].is_some() {
+            assert!(toggle(&rt, "shuffle") && toggle(&rt, "repeat"));
+        }
         let mut episode = rt.state.player.clone().unwrap();
         let track = episode.current.as_mut().unwrap();
         track.video_type = featherplay_core::model::VideoType::Episode;
@@ -919,13 +932,15 @@ fn episode_jumps_use_the_song_slots_and_leave_order_in_more() {
         );
         let mut actions = rt.state.transport.capture_actions();
         for (key, seconds) in [("back-15", 0), ("forward-30", 24)] {
-            if width < 800. {
+            let button = if width < 800. {
                 rt.click("more");
                 rt.frame(0.);
-                rt.click(&format!("more-{key}"));
+                format!("more-{key}")
             } else {
-                rt.click(key);
-            }
+                key.to_owned()
+            };
+            assert!(!toggle(&rt, &button), "{button} is a single jump");
+            rt.click(&button);
             rt.frame(0.);
             let sent = sent(&mut actions);
             assert!(
