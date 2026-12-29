@@ -25,7 +25,9 @@ Notable changes to featherplay, newest first. The format follows
 - Open **Videos** in Search to see YouTube Music's results first, followed by **More from YouTube**. Each video appears once. This replaces **All videos**.
 - Search has one list of recent searches. The field shows what you can search for and its tooltip shows `Ctrl+K`.
 - Settings puts short explanations in each row. **More** and **What's sent** open longer notes. **Needs** takes you to the required setting.
-- **Live lyrics** on Discord start with a plain ♪ in the colour of the text. A **Lyric format** of your own stays as it is.
+- **Live lyrics** on Discord show just the line being sung, without a symbol or the album. A **Lyric format** of your own stays as it is.
+- **Live lyrics** on Discord change up to every 5 seconds instead of every 7, so fewer lines are skipped.
+- Discord no longer repeats the title of a single as its album.
 - **Comments** comes after **Lyrics** and before **Related** in Up next.
 - Open **More** to edit or delete your comment. The question to delete it or discard a draft opens beside it, and the discussion stays in place.
 - Like counts sit inside **Like**. The first like leaves **Dislike** and **Reply** in place.

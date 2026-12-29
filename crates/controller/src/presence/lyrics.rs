@@ -27,6 +27,7 @@ impl TimedLyrics {
     /// Song milliseconds, including blank cues to restore the usual card.
     pub fn new(track_id: String, mut cues: Vec<(u64, String)>) -> Self {
         cues.sort_by_key(|(start, _)| *start);
+        cues.dedup_by(|b, a| a.1.is_empty() && b.1.is_empty());
         Self {
             track_id,
             cues,
@@ -64,18 +65,42 @@ impl TimedLyrics {
         let index = self
             .cues
             .partition_point(|(start, _)| i128::from(*start) <= ms);
-        let next = self.cues.get(index).and_then(|(start, _)| {
-            let delta = i128::from(*start).checked_sub(ms)?;
-            if delta <= 0 {
-                return None;
-            }
-            let ahead = (delta as f64 / speed).ceil();
-            if !ahead.is_finite() || ahead <= 0.0 || ahead >= u64::MAX as f64 {
-                return None;
-            }
-            at.checked_add(Duration::from_millis((ahead as u64).max(1)))
-        });
-        (index, next)
+        let next = self.cues.get(index);
+        (
+            index,
+            next.and_then(|(start, _)| when(*start, ms, speed, at)),
+        )
+    }
+
+    /// Whether the cue is a pause of at least `gap` in real time.
+    pub(super) fn quiet(&self, index: usize, speed: f32, gap: Duration) -> bool {
+        let Some((start, text)) = index.checked_sub(1).and_then(|i| self.cues.get(i)) else {
+            return false;
+        };
+        let sung = self.cues[index..].iter().find(|(_, t)| !t.is_empty());
+        text.is_empty()
+            && sung.is_none_or(|(next, _)| {
+                (next - start) as f64 >= gap.as_millis() as f64 * usable(speed)
+            })
+    }
+
+    /// When the first such pause after `at` begins, or the next line if `lines` count too.
+    pub(super) fn next_worth(
+        &self,
+        np: &NowPlaying,
+        sampled: Instant,
+        offset: i32,
+        at: Instant,
+        gap: Duration,
+        lines: bool,
+    ) -> Option<Instant> {
+        let (ms, speed) = song_time(np, sampled, offset, LEAD, at);
+        let after = self
+            .cues
+            .partition_point(|(start, _)| i128::from(*start) <= ms);
+        let next = (after..self.cues.len())
+            .find(|i| lines && !self.cues[*i].1.is_empty() || self.quiet(i + 1, np.speed, gap))?;
+        when(self.cues[next].0, ms, speed, at)
     }
 
     /// Whether the cue at `at` began within `fresh` of real time before it.
@@ -100,6 +125,27 @@ impl TimedLyrics {
     }
 }
 
+/// The moment after `at`, with the song at `ms`, when it reaches `start`.
+fn when(start: u64, ms: i128, speed: f64, at: Instant) -> Option<Instant> {
+    let delta = i128::from(start).checked_sub(ms)?;
+    if delta <= 0 {
+        return None;
+    }
+    let ahead = (delta as f64 / speed).ceil();
+    if !ahead.is_finite() || ahead <= 0.0 || ahead >= u64::MAX as f64 {
+        return None;
+    }
+    at.checked_add(Duration::from_millis((ahead as u64).max(1)))
+}
+
+fn usable(speed: f32) -> f64 {
+    if speed.is_finite() {
+        f64::from(speed.clamp(0.1, 4.))
+    } else {
+        1.0
+    }
+}
+
 /// Song milliseconds at `at` with the user's offset, and the speed they pass at.
 fn song_time(
     np: &NowPlaying,
@@ -109,11 +155,7 @@ fn song_time(
     at: Instant,
 ) -> (i128, f64) {
     let limit = DiscordOptions::MAX_LYRIC_OFFSET_MS;
-    let speed = if np.speed.is_finite() {
-        f64::from(np.speed.clamp(0.1, 4.))
-    } else {
-        1.0
-    };
+    let speed = usable(np.speed);
     let elapsed =
         Duration::try_from_secs_f64(at.saturating_duration_since(sampled).as_secs_f64() * speed)
             .unwrap_or(Duration::MAX);

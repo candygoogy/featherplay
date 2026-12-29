@@ -551,7 +551,7 @@ fn discord_previews_the_sent_album_and_only_the_member_follows_the_status_choice
                 .unwrap_or_default()
         };
         assert_eq!(text("discord-heading"), tr!("Listening to featherplay"));
-        assert_eq!(text("discord-album"), album);
+        assert_eq!(text("discord-album"), "", "no album beside a lyric");
         let member = text("discord-member-status");
         if lyric {
             assert!(member.starts_with("Listening to ") && member != text("discord-heading"));
@@ -570,6 +570,16 @@ fn discord_previews_the_sent_album_and_only_the_member_follows_the_status_choice
             !lyric
         );
     }
+    rt.update(|s, _| s.settings.discord_options.live_lyrics = false);
+    settle(&mut rt);
+    let shown = rt
+        .elements()
+        .into_iter()
+        .find(|e| e.key.as_deref() == Some("discord-album"));
+    assert_eq!(
+        shown.and_then(|e| e.text.map(|t| t.to_string())).as_deref(),
+        Some(album)
+    );
 }
 
 #[test]

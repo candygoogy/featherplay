@@ -5,3 +5,4 @@
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
 cc f52503093e530cc12fffc8511e837b0f0d4c1f7c39ecf711baf519c1124915bc # shrinks to lines = [(6449, false), (4810, false), (5396, false), (9092, false), (4910, false), (2615, false), (4835, false), (1151, false), (7008, true), (2851, false), (3929, false)], speed = 1.9879671
+cc d6e79c5eccea6e4d2c86373d4d09094a11a985f21ecf1b97e203e727eb19b488 # shrinks to lines = [(8608, false), (2791, false), (3318, false), (2689, false), (320, false), (6506, true), (300, true)], speed = 1.227942

@@ -48,6 +48,12 @@ fn discord_card_defaults_show_the_bar_links_and_button() {
         Some("https://music.youtube.com/browse/MPREb_album")
     );
     assert_eq!(c.image_text.as_deref(), Some("Windowlicker EP"));
+    let mut single = playing();
+    single.album = Some(single.title.clone());
+    assert_eq!(
+        card(&single, read_at(), &DiscordOptions::default()).image_text,
+        None
+    );
     assert_eq!(c.status_text, DiscordStatusText::Title);
     assert_eq!(
         c.button,
@@ -618,6 +624,7 @@ fn discord_live_lyrics_keep_the_song_time_art_and_button_and_never_expand_the_li
     assert_eq!((c.start, c.end), (base.start, base.end));
     assert_eq!(c.image, base.image);
     assert_eq!(c.button, base.button);
+    assert!(base.image_text.is_some() && c.image_text.is_none());
     let json = serde_json::to_value(discord::activity(&c)).unwrap();
     assert_eq!(json["status_display_type"], 1);
     assert_eq!(json["type"], 2);
@@ -645,7 +652,7 @@ fn discord_live_lyrics_keep_the_song_time_art_and_button_and_never_expand_the_li
     let mut long = base.clone();
     discord::add_lyric(&mut long, &np, &o, &lyric);
     let text = long.state.unwrap();
-    assert!(text.starts_with("♪ 雪") && text.len() <= 128);
+    assert!(text.starts_with("雪") && text.len() <= 128);
 }
 
 #[test]

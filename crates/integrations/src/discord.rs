@@ -56,7 +56,7 @@ pub struct Card {
     pub state: Option<String>,
     pub state_url: Option<String>,
     pub image: Option<String>,
-    /// The cover's hover text: the album, or "Paused".
+    /// The third line and the cover's hover text: the album, or "Paused".
     pub image_text: Option<String>,
     pub image_url: Option<String>,
     /// Unix ms. Both for the progress bar, `start` alone for the time elapsed.
@@ -76,7 +76,11 @@ pub fn card(np: &NowPlaying, read_at: SystemTime, o: &DiscordOptions) -> Card {
     };
     let song = link("https://music.youtube.com/watch?v=", np.track_id.as_deref());
     let image_text = if np.playing {
-        np.album.as_deref().and_then(field)
+        // A single is often named after its only song.
+        np.album
+            .as_deref()
+            .filter(|a| *a != np.title)
+            .and_then(field)
     } else {
         Some(paused().to_string())
     };
@@ -182,6 +186,8 @@ pub fn add_lyric(card: &mut Card, np: &NowPlaying, options: &DiscordOptions, lyr
     let Some(rendered) = field(&rendered) else {
         return;
     };
+    // The album would read as another line of the lyrics.
+    card.image_text = None;
     // An artist status needs the artist in the state field. In other modes
     // put both credits on the first line and give the lyric the whole second line.
     if !options.lyric_status
