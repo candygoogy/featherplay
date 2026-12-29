@@ -49,7 +49,7 @@ pub(crate) use ahead::{poll, watch_card, watch_place};
 pub(crate) use data::card_id;
 use data::{Content, Fill, Rows, Toggle, VideoSource};
 pub(crate) use liked::{liked_is_open, open_videos, rated, showing_videos};
-pub(crate) use saves::{Saves, changed};
+pub(crate) use saves::{Saves, changed, confirmed};
 #[cfg(feature = "probe")]
 pub(crate) use view::Book;
 pub(crate) use view::{
@@ -298,7 +298,11 @@ impl Browse {
     /// Keep a continuation's advice even when we already have a longer list.
     fn accept_rows(&mut self, data: &mut Content, tab: Option<Tab>) -> bool {
         let fresh = !data.partial && !data.preview && !tab.is_some_and(|tab| self.web.pending(tab));
-        if !data.accept_cache(self.saved_shows.clone(), |data| {
+        if !data.accept_cache(self.saved_shows.clone(), |data, saved| {
+            if !saved.is_empty() {
+                self.saves
+                    .restore(saved, self.asked.unwrap_or_else(Instant::now));
+            }
             tab.map_or_else(Vec::new, |tab| self.mend(tab, data, fresh))
         }) {
             return false;
@@ -1487,7 +1491,7 @@ fn retry_videos(s: &mut State, part: VideoSource) {
 
 enum Update {
     Loaded(Content),
-    Web(Tab, Content, bool),
+    Web(Tab, Content, bool, Arc<cache::Grid>),
     /// One of the lists of All.
     Shelf(usize, Content),
     ShelfFailed(usize),
@@ -1573,14 +1577,18 @@ async fn until_listed<T, F: Future<Output = Result<T, ApiError>>>(
 fn receive(s: &mut State, generation: u64, origin: Arc<Source>, update: Update) {
     let library = s.library();
     let web = matches!(update, Update::Web(..));
-    let capped = matches!(update, Update::Web(_, _, true));
+    let capped = matches!(update, Update::Web(_, _, true, _));
     let playlists = match &update {
-        Update::Web(Tab::Playlists, data, _) => Some(!data.partial),
+        Update::Web(Tab::Playlists, data, ..) => Some(!data.partial),
         _ => None,
     };
-    let update = if let Update::Web(tab, data, _) = update {
+    let mut grid = None;
+    let update = if let Update::Web(tab, data, _, read) = update {
         if generation != s.browse.generation || !s.browse.web.finish(tab) {
             return;
+        }
+        if !data.partial {
+            grid = Some(read);
         }
         if s.browse.content.all {
             let i = Tab::SHELVES.iter().position(|t| *t == tab).unwrap();
@@ -1634,6 +1642,17 @@ fn receive(s: &mut State, generation: u64, origin: Arc<Source>, update: Update) 
         }
         return;
     }
+    if active {
+        // A show wins over the ordinary playlist in the joined rows.
+        if let Some(web) = grid.as_ref().and_then(|read| read.get())
+            && let Some(then) = s.browse.asked
+        {
+            confirmed::grid(s, web, then);
+        }
+        confirmed::received(s, library, &update);
+    }
+    let catalog = &s.transport.catalog;
+    let b = &mut s.browse;
     if let Some(complete) = playlists {
         s.home.web_received(complete);
     }

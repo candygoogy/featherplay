@@ -1,5 +1,7 @@
 //! What was saved here or taken out of the library. The service can take a
 //! moment to know it, so its older lists and pages are shown with the change.
+pub(crate) mod confirmed;
+
 use super::*;
 use featherplay_ytm::{AlbumSummary, PlaylistSummary};
 
@@ -15,6 +17,8 @@ pub(super) struct Save {
     listed: Option<Instant>,
     /// Only the title changes, including in an existing row on disk.
     rename: bool,
+    /// A playlist save still waiting for its first complete listing.
+    receipt: Option<confirmed::Receipt>,
 }
 
 /// The newest one first. No two of them have an id in common.
@@ -35,6 +39,8 @@ impl Save {
     fn is(&self, id: &str) -> bool {
         let id = bare_playlist_id(id);
         self.ids.iter().any(|x| x == id)
+            || matches!(&self.item, HomeItem::Playlist(p)
+                if confirmed::same(&p.id.0, id))
     }
 
     fn known(&self, then: Instant) -> bool {
@@ -225,6 +231,7 @@ impl Saves {
             at,
             listed: None,
             rename: false,
+            receipt: None,
         };
         self.changes.insert(0, save);
         &self.changes[0]
@@ -257,6 +264,7 @@ impl Saves {
                         at: then,
                         listed: None,
                         rename: true,
+                        receipt: None,
                     });
                 }
             }
@@ -273,7 +281,9 @@ impl Saves {
                 None => there == save.on && then >= save.at,
                 Some(at) => then >= at,
             };
-            if whole && newest {
+            // The sidebar's combined list can already contain our own overlay.
+            // Only a fresh source row can settle a pending receipt.
+            if whole && newest && save.receipt.is_none() {
                 (save.on, save.listed) = (there, Some(then));
             }
             if there != save.on && !save.known(then) {
@@ -431,6 +441,9 @@ impl Saves {
 /// The account has done this. Every list here has it from now on.
 pub(crate) fn changed(s: &mut State, item: &HomeItem, channel: Option<String>, on: bool) {
     all_changed(s, vec![(item.clone(), channel)], on);
+    if matches!(item, HomeItem::Playlist(p) if !p.owned && !podcast_playlist(&p.id.0)) {
+        cache::amend(s, &s.source(), std::iter::once(item));
+    }
 }
 
 /// The same for several at once, in the order in which they were done.
@@ -470,6 +483,16 @@ pub(super) fn all_changed(s: &mut State, items: Vec<(HomeItem, Option<String>)>,
     }
     if of.contains(&Tab::Podcasts) {
         podcasts::known(s);
+    }
+    if (of.contains(&Tab::Playlists) || of.contains(&Tab::Podcasts))
+        && let Some((cache, key)) = crate::home::storage(s, &s.source())
+    {
+        s.browse.saves.record(
+            cache,
+            key,
+            items.iter().map(|(item, _)| item),
+            std::time::SystemTime::now(),
+        );
     }
     crate::home::changed(s, &items, on);
 }

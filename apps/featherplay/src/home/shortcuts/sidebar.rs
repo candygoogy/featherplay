@@ -251,6 +251,9 @@ fn received(
     if s.home.shortcuts.refreshed[slot] {
         return;
     }
+    if list == LibraryList::Playlists && read.complete {
+        browse::confirmed::listed(s, read.rows.iter().map(browse::card_id), asked);
+    }
     let saves = &mut s.browse.saves;
     saves.mend_kind(
         list,
@@ -542,6 +545,7 @@ fn supplement(s: &mut State, _: &mut Tx) {
                 return;
             }
             s.home.web_received(web.complete);
+            browse::confirmed::grid(s, web, asked);
             let sc = &s.home.shortcuts;
             let music = sc.stored.library[Kind::Playlist as usize]
                 .iter()

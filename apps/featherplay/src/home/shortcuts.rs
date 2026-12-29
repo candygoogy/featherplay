@@ -993,6 +993,7 @@ pub(super) fn visit(s: &mut State) {
         let asked = std::time::Instant::now();
         let post = s.post();
         task::blocking_detached(&s.transport.runtime, move || {
+            let saved = crate::browse::confirmed::load(&cache, &key);
             let mut stored = Stored::load(&cache, &key);
             let shows = crate::browse::podcasts::Shows::from_disk(&cache, &key);
             let mut pages = artist_pages(&cache, &key);
@@ -1032,6 +1033,10 @@ pub(super) fn visit(s: &mut State) {
                         });
                     }
                     shortcuts.stored = stored;
+                    s.browse.saves.restore(saved, asked);
+                    for (item, ids, on) in s.browse.saves.playlist_changes(asked) {
+                        shortcuts.learn(item, ids, on, false);
+                    }
                     let open = s.library() == crate::Page::Library;
                     s.browse.restore_shows(shows, open);
                     crate::browse::podcasts::known(s);

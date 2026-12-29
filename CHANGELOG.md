@@ -47,6 +47,7 @@ Notable changes to featherplay, newest first. The format follows
 - In **Library > Songs > In your library**, pause and resume the current song from the top of the list.
 - Searching a show finds played episodes even when **Hide played** is on.
 - **Playlists** includes saved YouTube playlists that YouTube Music leaves out.
+- A playlist you just saved stays in your Library after a restart while YouTube catches up.
 - **Library > Podcasts** also finds shows saved on YouTube that YouTube Music leaves out.
 - A podcast keeps playing when the next page loads just as an episode ends, or when you try again after a page took too long.
 - With **Repeat the list** on, a podcast no longer keeps asking for more pages on every round.

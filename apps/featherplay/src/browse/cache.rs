@@ -10,7 +10,7 @@ use featherplay_ytm::{ApiError, HomeItem};
 use serde::{Serialize, de::DeserializeOwned};
 
 use super::saves::{Listed, Save, lay};
-use super::{Content, Request, Rows, Source, State, Tab, Update, data};
+use super::{Content, Request, Rows, Source, State, Tab, Update, confirmed, data};
 
 pub(super) struct Cache {
     permit: LibraryCache,
@@ -111,7 +111,7 @@ impl Cache {
 
 type Lists = LibraryRead<Vec<featherplay_ytm::PlaylistSummary>>;
 pub(super) type Music = (Tab, tokio::sync::oneshot::Sender<(Lists, Option<Cache>)>);
-type Grid = tokio::sync::OnceCell<featherplay_ytm::api::WebLists>;
+pub(super) type Grid = tokio::sync::OnceCell<featherplay_ytm::api::WebLists>;
 
 #[derive(Default)]
 pub(super) struct Web {
@@ -191,7 +191,9 @@ pub(super) fn start_web(s: &mut State, source: &Arc<Source>, tab: Tab) -> Option
         let result = web.merge(music, tab == Tab::Podcasts);
         let (name, rows) = kind(tab);
         let full = cards(cache, name, result, rows);
-        post.send(move |s| super::receive(s, generation, source, Update::Web(tab, full, capped)));
+        post.send(move |s| {
+            super::receive(s, generation, source, Update::Web(tab, full, capped, grid))
+        });
     });
     s.browse.web.tasks.push((tab, task));
     Some((tab, send))
@@ -277,16 +279,16 @@ pub(super) async fn fetch(
 /// Writes a list with what it lacked.
 type Write = Box<dyn FnOnce(&[Save], &super::podcasts::Shows) + Send>;
 
-pub(super) struct Pending {
-    permit: LibraryCache,
-    save: Option<Write>,
+pub(super) enum Pending {
+    Preview(LibraryCache, confirmed::Saved),
+    Write(LibraryCache, Write),
 }
 
 impl Content {
-    fn from_disk(rows: Rows, permit: LibraryCache) -> Self {
+    fn from_disk(rows: Rows, permit: LibraryCache, confirmed: confirmed::Saved) -> Self {
         Self {
             preview: true,
-            cache: Some(Pending { permit, save: None }),
+            cache: Some(Pending::Preview(permit, confirmed)),
             ..Self::single(rows)
         }
     }
@@ -297,14 +299,16 @@ impl Content {
     pub(super) fn accept_cache(
         &mut self,
         shows: super::podcasts::Shows,
-        mend: impl FnOnce(&mut Self) -> Vec<Save>,
+        mend: impl FnOnce(&mut Self, confirmed::Saved) -> Vec<Save>,
     ) -> bool {
-        let pending = self.cache.take();
-        if pending.as_ref().is_some_and(|p| !p.permit.active()) {
-            return false;
-        }
-        let missing = mend(self);
-        if let Some(save) = pending.and_then(|p| p.save) {
+        let (confirmed, write) = match self.cache.take() {
+            Some(Pending::Preview(permit, saved)) if permit.active() => (saved, None),
+            Some(Pending::Write(permit, save)) if permit.active() => (Vec::new(), Some(save)),
+            Some(_) => return false,
+            None => (Vec::new(), None),
+        };
+        let missing = mend(self, confirmed);
+        if let Some(save) = write {
             task::write_in_order(move || save(&missing, &shows));
         }
         true
@@ -323,15 +327,15 @@ async fn track_list(
     // avoid deep-cloning thousands of tracks when no local saves need merging.
     let pending = visit.filter(|_| result.complete).map(|(cache, _)| {
         let mut raw = Arc::clone(&shared);
-        Pending {
-            permit: cache.permit.clone(),
-            save: Some(Box::new(move |missing: &[Save], _| {
+        Pending::Write(
+            cache.permit.clone(),
+            Box::new(move |missing: &[Save], _| {
                 if !missing.is_empty() {
                     lay(missing, Arc::make_mut(&mut raw));
                 }
                 cache.save(name, &raw);
-            })),
-        }
+            }),
+        )
     });
     Ok(Content {
         partial: !result.complete,
@@ -350,11 +354,20 @@ async fn read_with_cache<T: DeserializeOwned + Send + 'static>(
     if let Some((cache, emit)) = visit.as_mut().filter(|(c, _)| c.read) {
         let disk = cache.permit.clone();
         let key = cache.key.clone();
-        let cached = task::blocking(move || disk.load::<Vec<T>>(&key, name).map(rows));
+        let cached = task::blocking(move || {
+            let saved = if name == LibraryList::Playlists {
+                confirmed::load(&disk, &key)
+            } else {
+                Vec::new()
+            };
+            let list = disk
+                .load::<Vec<T>>(&key, name)
+                .or_else(|| (!saved.is_empty()).then(Vec::new))?;
+            Some(Content::from_disk(rows(list), disk, saved))
+        });
         tokio::pin!(fresh, cached);
         let mut show = |cached| {
-            if let Ok(Some(rows)) = cached {
-                let data = Content::from_disk(rows, cache.permit.clone());
+            if let Ok(Some(data)) = cached {
                 emit(Update::Loaded(data));
             }
         };
@@ -401,16 +414,16 @@ fn cards<T: Listed + Clone + Serialize + Send + 'static>(
     // Clone only complete, persisted lists, before conversion, on this worker.
     let pending = cache.filter(|_| result.complete).map(|cache| {
         let mut raw = result.rows.clone();
-        Pending {
-            permit: cache.permit.clone(),
-            save: Some(Box::new(move |missing: &[Save], shows| {
+        Pending::Write(
+            cache.permit.clone(),
+            Box::new(move |missing: &[Save], shows| {
                 lay(missing, &mut raw);
                 if name == LibraryList::Playlists {
                     raw.retain(|row| !shows.contains(row.id()));
                 }
                 cache.save(name, &raw);
-            })),
-        }
+            }),
+        )
     });
     Content {
         partial: !result.complete,
@@ -427,7 +440,7 @@ impl State {
         super::select_library(self, Tab::Songs);
         let dir = tempfile::tempdir().unwrap();
         let permit = LibraryCache::new(&featherplay_store::Paths::from_home(dir.path()));
-        let data = Content::from_disk(data::tracks(vec![song]), permit);
+        let data = Content::from_disk(data::tracks(vec![song]), permit, Vec::new());
         super::receive(
             self,
             self.browse.generation,
@@ -460,7 +473,7 @@ pub(super) async fn through_disk(
     let mut list = list(visit, LibraryList::Albums, ready(Ok(read)), cards)
         .await
         .unwrap();
-    assert!(list.accept_cache(Default::default(), |data| browse.mend(
+    assert!(list.accept_cache(Default::default(), |data, _| browse.mend(
         Tab::Albums,
         data,
         true
@@ -533,6 +546,88 @@ mod tests {
         );
         let rows: Vec<PlaylistSummary> = permit.load(key, LibraryList::Playlists).unwrap();
         assert_eq!(rows, [saved_card("PLdifferent")]);
+    }
+
+    #[cfg(feature = "probe")]
+    #[tokio::test]
+    async fn a_confirmed_playlist_survives_the_first_empty_refresh_after_restart() {
+        use super::super::{Browse, tests::saved_card};
+        use featherplay_ytm::PlaylistSummary;
+        use std::time::{Duration, Instant};
+
+        for visited in [true, false] {
+            let dir =
+                tempfile::TempDir::new_in(std::env::var_os("FEATHERPLAY_HOME").unwrap()).unwrap();
+            let paths = featherplay_store::Paths::from_home(dir.path());
+            let key = "0/123";
+            let name = LibraryList::Playlists;
+            let cache = |permit: &LibraryCache| Cache {
+                permit: permit.clone(),
+                key: key.into(),
+                tab: Tab::Playlists,
+                read: true,
+            };
+            let saved = saved_card("PLSpokenEvents123");
+            let song = saved_card("PLMusicFirst12");
+            let reply = || LibraryRead::complete(vec![song.clone()]);
+            let tab = Some(Tab::Playlists);
+            let age = Duration::from_secs(8);
+            let at = Instant::now() - age;
+            let confirmed_at = std::time::SystemTime::now() - age;
+            let permit = LibraryCache::new(&paths);
+            let mut first = Browse::default();
+            let item = HomeItem::Playlist(saved.clone());
+            first.saves.note(&item, None, true, at);
+            first.saves.record(
+                permit.clone(),
+                key.into(),
+                [&item].into_iter(),
+                confirmed_at,
+            );
+            if visited {
+                first.asked = Some(at + Duration::from_secs(1));
+                let mut before = cards(Some(cache(&permit)), name, reply(), data::playlists);
+                assert!(first.accept_rows(&mut before, tab));
+            }
+            assert!(task::writes_done(Duration::from_secs(3)).await);
+            drop(first);
+            drop(permit);
+
+            let permit = LibraryCache::new(&paths);
+            let disk: Option<Vec<PlaylistSummary>> = permit.load(key, name);
+            assert_eq!(disk, visited.then(|| vec![saved.clone(), song.clone()]));
+            assert_eq!(
+                confirmed::load(&permit, key),
+                [(confirmed_at, saved.clone())]
+            );
+            let mut restarted = Browse::default();
+            restarted.asked = Some(Instant::now());
+            let mut preview = None;
+            let result = cache(&permit)
+                .load(&Source::Unreachable, &mut |update| {
+                    let Update::Loaded(data) = update else {
+                        unreachable!()
+                    };
+                    preview = Some(data);
+                })
+                .await;
+            assert!(matches!(result, Err(ApiError::Network(_))));
+            let mut preview = preview.unwrap();
+            assert!(restarted.accept_rows(&mut preview, tab));
+            assert_eq!(preview.groups[0].rows.len(), if visited { 2 } else { 1 });
+            restarted.content = preview;
+            let mut fresh = cards(Some(cache(&permit)), name, reply(), data::playlists);
+            assert!(restarted.accept_rows(&mut fresh, tab));
+            restarted.content.replace(fresh);
+            let Rows::Cards(rows) = &restarted.content.groups[0].rows else {
+                unreachable!()
+            };
+            assert_eq!(rows.len(), 2, "the first refresh erased a confirmed save");
+            assert!(rows.iter().any(|row| row.id() == saved.id.0));
+            assert!(task::writes_done(Duration::from_secs(3)).await);
+            let disk: Vec<PlaylistSummary> = permit.load(key, name).unwrap();
+            assert_eq!(disk, [saved, song]);
+        }
     }
 
     fn artist(name: &str) -> ArtistSummary {
@@ -609,11 +704,13 @@ mod tests {
             .unwrap();
             assert!(!content.preview);
             assert_eq!(content.consent_required, !complete);
-            assert!(content.accept_cache(Default::default(), |data| browse.mend(
-                Tab::Artists,
-                data,
-                complete
-            )));
+            assert!(
+                content.accept_cache(Default::default(), |data, _| browse.mend(
+                    Tab::Artists,
+                    data,
+                    complete
+                ))
+            );
         }
         assert!(task::writes_done(Duration::from_secs(10)).await);
         let mut cached = None;
@@ -636,6 +733,6 @@ mod tests {
             &["new", "saved"].map(|id| HomeItem::Artist(artist(id)))
         );
         permit.revoke();
-        assert!(!data.accept_cache(Default::default(), |_| panic!("another login's list")));
+        assert!(!data.accept_cache(Default::default(), |_, _| panic!("another login's list")));
     }
 }

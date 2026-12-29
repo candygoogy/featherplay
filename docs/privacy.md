@@ -41,7 +41,11 @@ can differ from the one you use in featherplay.
   The same check can confirm a change after a lost reply or find a show
   missing from Music when you open it before the saved list loads.
   The player caches the combined lists with your other library pages until
-  you sign out.
+  you sign out. It also keeps the time and playlist details for up to 32
+  recent saves on this channel until YouTube lists them or you remove them.
+  This includes playlists you open here after saving them elsewhere.
+  If a playlist is still missing after an hour, refreshing the Library can
+  check its page once per session to see if you removed it elsewhere.
   If a signed-in request is refused, featherplay can ask for your account menu or
   channel list to check whether the session has expired.
   By default featherplay looks up streams without your account. It uses your account

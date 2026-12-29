@@ -607,6 +607,16 @@ fn saved(first_page: &Value) -> Option<bool> {
         .map(|(saved, _)| saved)
 }
 
+/// A missing toggle, a different list or a guest page cannot disprove a save.
+pub(crate) fn saved_by_account(raw: &str, id: &PlaylistId) -> Result<Option<bool>, ApiError> {
+    let page = json(raw)?;
+    check_error(&page)?;
+    if super::signed_out_of(&page) {
+        return Err(ApiError::AuthExpired);
+    }
+    Ok(explicit_save(&page, bare_playlist_id(&id.0)))
+}
+
 fn privacy(page: &Value, id: &PlaylistId) -> Option<crate::PlaylistPrivacy> {
     let edit = page.pointer(PLAYLIST_HEADER_ITEM)?.pointer(
         "/musicEditablePlaylistDetailHeaderRenderer/editHeader/musicPlaylistEditHeaderRenderer",
@@ -1643,10 +1653,13 @@ pub(super) fn linked_show(runs: &[Value]) -> Option<Arc<ShowRef>> {
     })
 }
 
-// Guest buttons open a sign-in prompt. Only an explicit toggle with both
-// directions naming this show's backing playlist is evidence of membership.
 fn show_saved(page: &Value, id: &PlaylistId) -> Option<bool> {
     let list = id.0.strip_prefix("MPSP").filter(|s| !s.is_empty())?;
+    explicit_save(page, list)
+}
+
+// Guest buttons open a sign-in prompt. Both directions must name this list.
+fn explicit_save(page: &Value, list: &str) -> Option<bool> {
     let header = page
         .pointer(PLAYLIST_HEADER_ITEM)?
         .get("musicResponsiveHeaderRenderer")?;
@@ -1719,6 +1732,33 @@ mod tests {
 
     use super::{Listed, PlaylistPaging, episode, find_first, parse_text};
     use crate::convert::text;
+
+    #[test]
+    fn only_a_matching_account_header_can_disprove_a_save() {
+        let id = crate::PlaylistId("PLoQ2yyK6btZ8tlpaz4E2owmMT9yOUNM1q".into());
+        let raw = include_str!("../../tests/fixtures/playlist.json");
+        assert_eq!(super::saved_by_account(raw, &id), Ok(Some(false)));
+        let wrong = crate::PlaylistId("PLAnotherList12".into());
+        assert_eq!(super::saved_by_account(raw, &wrong), Ok(None));
+        let mut page: Value = serde_json::from_str(raw).unwrap();
+        let buttons = page
+            .pointer_mut(super::PLAYLIST_HEADER_ITEM)
+            .unwrap()
+            .pointer_mut("/musicResponsiveHeaderRenderer/buttons")
+            .unwrap()
+            .as_array_mut()
+            .unwrap();
+        let toggle = buttons
+            .iter_mut()
+            .find_map(|b| b.get_mut("toggleButtonRenderer"))
+            .unwrap();
+        toggle["isToggled"] = Value::Null;
+        let read = |page: &Value| super::saved_by_account(&page.to_string(), &id);
+        assert_eq!(read(&page), Ok(None));
+        page["responseContext"]["mainAppWebResponseContext"]["loggedOut"] = json!(true);
+        assert_eq!(read(&page), Err(crate::ApiError::AuthExpired));
+        assert!(super::saved_by_account("{", &id).is_err());
+    }
 
     #[test]
     fn saved_podcast_uses_the_library_card_and_pages_the_backing_playlist() {

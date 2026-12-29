@@ -20,8 +20,8 @@ use crate::{Paths, atomic};
 
 /// Room for over a kilobyte per row in a 100,000-song library.
 const MAX_BYTES: usize = 128 * 1024 * 1024;
-/// And for a handful of picks.
-const MAX_PICKED: usize = 256 * 1024;
+/// For short lists of picks and save confirmations.
+const MAX_SHORT: usize = 256 * 1024;
 
 /// One of the Library's tabs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,6 +30,8 @@ pub enum LibraryList {
     /// The songs saved to the library (the Library's Songs).
     Songs,
     Playlists,
+    /// Acknowledged playlist saves that have not reached a complete list yet.
+    ConfirmedPlaylists,
     Albums,
     Artists,
     Podcasts,
@@ -64,6 +66,7 @@ impl LibraryList {
             LibraryList::Liked => "liked.json",
             LibraryList::Songs => "songs.json",
             LibraryList::Playlists => "playlists.json",
+            LibraryList::ConfirmedPlaylists => "confirmed-playlists.json",
             LibraryList::Albums => "albums.json",
             LibraryList::Podcasts => "podcasts.json",
             // The subscriptions since 0.9.1; `artists.json` held the artists of the library's
@@ -83,7 +86,7 @@ impl LibraryList {
 
     fn max_bytes(self) -> usize {
         match self {
-            LibraryList::Picked => MAX_PICKED,
+            LibraryList::Picked | LibraryList::ConfirmedPlaylists => MAX_SHORT,
             _ => MAX_BYTES,
         }
     }
@@ -94,10 +97,11 @@ impl LibraryList {
         !Self::FETCHED.contains(&self)
     }
 
-    const FETCHED: [Self; 8] = [
+    const FETCHED: [Self; 9] = [
         Self::Liked,
         Self::Songs,
         Self::Playlists,
+        Self::ConfirmedPlaylists,
         Self::Albums,
         Self::Artists,
         Self::Podcasts,
@@ -334,6 +338,7 @@ mod tests {
             LibraryList::Liked,
             LibraryList::Songs,
             LibraryList::Playlists,
+            LibraryList::ConfirmedPlaylists,
             LibraryList::Albums,
             LibraryList::Artists,
             LibraryList::Podcasts,

@@ -1009,6 +1009,12 @@ impl YtMusic {
             .and_then(sized)
     }
 
+    /// One header request to check a save still missing from the Library.
+    pub async fn playlist_saved(&self, id: &PlaylistId) -> Result<Option<bool>, ApiError> {
+        let raw = self.send_once(&playlist_query(id)).await?;
+        convert::saved_by_account(&raw, id)
+    }
+
     /// The current name and ownership at confirmation. One signed-in request,
     /// without following continuations or retrying a refused read.
     pub async fn playlist_head(&self, id: &PlaylistId) -> Result<PlaylistSummary, ApiError> {

@@ -53,7 +53,7 @@ pub use playlists::{
 };
 pub(crate) use playlists::{
     first_page, library_albums_page, library_playlists_page, library_podcasts_page,
-    library_songs_page, library_subscriptions_page, saved_show,
+    library_songs_page, library_subscriptions_page, saved_by_account, saved_show,
 };
 pub use radio::{radio, radio_page, seed_track};
 pub use search::{
