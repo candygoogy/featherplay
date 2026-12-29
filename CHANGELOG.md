@@ -8,7 +8,7 @@ Notable changes to featherplay, newest first. The format follows
 
 ### Added
 
-- Save and load your settings in **Settings > General**, review what a file will turn on and undo the change in one click.
+- Save and load your settings in **Settings > General**, review what a file will turn on and undo the change in one click. Undo keeps individual shortcuts you edited after loading.
 - Turn on **Pitch follows speed** in **Playback speed** to hear songs lower when slowed down and higher when sped up.
 
 ### Changed

@@ -773,6 +773,8 @@ All off until you turn them on, except Match song volumes.
   called `featherplay-settings.json`. On the same or another computer, choose
   **Load from file…**, select the copy and choose **Apply**. **Undo** in the message
   restores your previous preferences. You can also press `Ctrl+Z` while the message is up.
+  If you change a media shortcut after loading the file, Undo keeps that edit and restores
+  the other shortcuts where they don't conflict.
   The file carries playback, sound, appearance, shortcuts, service and recording choices.
   Review what will turn on before applying. Sign in to your accounts separately.
   Keep a separate copy of any [custom theme](themes.md). Window positions, output device,

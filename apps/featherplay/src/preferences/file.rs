@@ -445,8 +445,7 @@ fn confirm(s: &mut State, tx: &mut Tx) {
 }
 
 fn safe_undo(current: &Settings, edit: &Edit) -> Option<Edit> {
-    let mut next = current.clone();
-    edit.apply(&mut next);
+    let mut next = edit.undo_candidate(current);
     if valid_shortcuts(&next) {
         return Edit::between(current, &next);
     }
@@ -509,6 +508,28 @@ fn safe_undo(current: &Settings, edit: &Edit) -> Option<Edit> {
         }
     }
     Edit::between(current, &next)
+}
+
+#[test]
+fn undo_restores_the_two_media_shortcuts_the_listener_did_not_edit() {
+    let keys = |play: &str, next: &str, previous: &str| Hotkeys {
+        play_pause: play.into(),
+        next: next.into(),
+        previous: previous.into(),
+    };
+    let before = Settings {
+        hotkeys: Some(keys("Ctrl+Alt+P", "Ctrl+Alt+N", "Ctrl+Alt+B")),
+        ..Settings::default()
+    };
+    let mut current = before.clone();
+    current.hotkeys = Some(keys("Ctrl+Alt+X", "Ctrl+Alt+Y", "Ctrl+Alt+Z"));
+    let rollback = Edit::between(&current, &before).unwrap();
+    current.hotkeys.as_mut().unwrap().next = "Ctrl+Alt+M".into();
+    safe_undo(&current, &rollback).unwrap().apply(&mut current);
+    assert_eq!(
+        current.hotkeys,
+        Some(keys("Ctrl+Alt+P", "Ctrl+Alt+M", "Ctrl+Alt+B"))
+    );
 }
 
 fn submit(s: &mut State, plan: Plan, line: ResultLine) {

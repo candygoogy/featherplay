@@ -462,6 +462,27 @@ impl Edit {
         self.apply_changes(s);
     }
 
+    /// Undo can restore individual shortcuts when the listener kept media
+    /// keys enabled. The window checks the resulting set for conflicts.
+    pub fn undo_candidate(&self, current: &Settings) -> Settings {
+        let mut next = current.clone();
+        self.apply(&mut next);
+        if let (Some(from), Some(to), Some(keys)) =
+            (&self.before.hotkeys, &self.after.hotkeys, &mut next.hotkeys)
+        {
+            if keys.play_pause == from.play_pause {
+                keys.play_pause.clone_from(&to.play_pause);
+            }
+            if keys.next == from.next {
+                keys.next.clone_from(&to.next);
+            }
+            if keys.previous == from.previous {
+                keys.previous.clone_from(&to.previous);
+            }
+        }
+        next
+    }
+
     /// Apply only the changes supported by the receiving desktop.
     pub fn between(before: &Settings, after: &Settings) -> Option<Self> {
         let before = Values::from_settings(before);
