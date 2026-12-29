@@ -6587,6 +6587,14 @@ msgstr "[Default (featherplay)]"
 msgid "Language"
 msgstr "[Language]"
 
+#: src/preferences/table.rs:150
+msgid "Plays the song instead of its video when both are available."
+msgstr "[Plays the song instead of its video when both are available.]"
+
+#: src/preferences/table.rs:535
+msgid "Choose Ask to decide each time. If you keep playing in the tray, right-click the icon to quit."
+msgstr "[Choose Ask to decide each time. If you keep playing in the tray, right-click the icon to quit.]"
+
 #: src/preferences/rows.rs:270 src/preferences/table.rs:479 src/preferences/tests/each.rs:64
 msgid "Show library as a list"
 msgstr "[Show library as a list]"
@@ -7121,10 +7129,6 @@ msgstr "[Autoplay, skips, crossfade]"
 msgid "What plays"
 msgstr "[What plays]"
 
-#: src/preferences/table.rs:150
-msgid "Plays the song instead of its video when available. SponsorBlock can skip marked video intros and outros."
-msgstr "[Plays the song instead of its video when available. SponsorBlock can skip marked video intros and outros.]"
-
 #: src/preferences/table.rs:152
 msgid "With Repeat off, Autoplay finds songs like the last one. Turn Autoplay off to restart the list. Repeat the list loops your selection, even a radio or one song. Repeat this song loops the current song. Neither repeat mode adds music."
 msgstr "[With Repeat off, Autoplay finds songs like the last one. Turn Autoplay off to restart the list. Repeat the list loops your selection, even a radio or one song. Repeat this song loops the current song. Neither repeat mode adds music.]"
@@ -7592,10 +7596,6 @@ msgstr "[Starts with only the tray icon. Click it to show or hide the mini playe
 #: src/preferences/table.rs:533
 msgid "Turning this off removes the AppImage entry and icons and stops featherplay opening its links by default."
 msgstr "[Turning this off removes the AppImage entry and icons and stops featherplay opening its links by default.]"
-
-#: src/preferences/table.rs:535
-msgid "Music keeps playing in the tray. Right-click its icon to quit. Choose Ask to decide each time."
-msgstr "[Music keeps playing in the tray. Right-click its icon to quit. Choose Ask to decide each time.]"
 
 #: src/preferences/table.rs:538
 msgid "Click the tray icon to open the main window. Right-click still opens the menu."

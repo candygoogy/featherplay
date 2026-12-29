@@ -6586,6 +6586,14 @@ msgstr ""
 msgid "Language"
 msgstr ""
 
+#: src/preferences/table.rs:150
+msgid "Plays the song instead of its video when both are available."
+msgstr ""
+
+#: src/preferences/table.rs:535
+msgid "Choose Ask to decide each time. If you keep playing in the tray, right-click the icon to quit."
+msgstr ""
+
 #: src/preferences/rows.rs:270 src/preferences/table.rs:479 src/preferences/tests/each.rs:64
 msgid "Show library as a list"
 msgstr ""
@@ -7120,10 +7128,6 @@ msgstr ""
 msgid "What plays"
 msgstr ""
 
-#: src/preferences/table.rs:150
-msgid "Plays the song instead of its video when available. SponsorBlock can skip marked video intros and outros."
-msgstr ""
-
 #: src/preferences/table.rs:152
 msgid "With Repeat off, Autoplay finds songs like the last one. Turn Autoplay off to restart the list. Repeat the list loops your selection, even a radio or one song. Repeat this song loops the current song. Neither repeat mode adds music."
 msgstr ""
@@ -7590,10 +7594,6 @@ msgstr ""
 
 #: src/preferences/table.rs:533
 msgid "Turning this off removes the AppImage entry and icons and stops featherplay opening its links by default."
-msgstr ""
-
-#: src/preferences/table.rs:535
-msgid "Music keeps playing in the tray. Right-click its icon to quit. Choose Ask to decide each time."
 msgstr ""
 
 #: src/preferences/table.rs:538

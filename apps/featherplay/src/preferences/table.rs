@@ -147,7 +147,7 @@ pub(super) static SECTIONS: [Section; COUNT] = [
         groups: &[
             Group { name: /* tr */ "What plays", rows: &[
                 row("Prefer song versions")
-                    .text("Plays the song instead of its video when available. SponsorBlock can skip marked video intros and outros."),
+                    .text("Plays the song instead of its video when both are available."),
                 row("Autoplay similar songs when a list ends")
                     .more("With Repeat off, Autoplay finds songs like the last one. Turn Autoplay off to restart the list. Repeat the list loops your selection, even a radio or one song. Repeat this song loops the current song. Neither repeat mode adds music."),
                 row("SponsorBlock")
@@ -532,7 +532,7 @@ pub(super) static SECTIONS: [Section; COUNT] = [
                 row("Show in the app menu")
                     .text("Turning this off removes the AppImage entry and icons and stops featherplay opening its links by default."),
                 row("When I close the window")
-                    .text("Music keeps playing in the tray. Right-click its icon to quit. Choose Ask to decide each time.")
+                    .text("Choose Ask to decide each time. If you keep playing in the tray, right-click the icon to quit.")
                         .words("tray minimise minimize background quit"),
                 row("Turn off the mini player")
                     .text("Click the tray icon to open the main window. Right-click still opens the menu.")

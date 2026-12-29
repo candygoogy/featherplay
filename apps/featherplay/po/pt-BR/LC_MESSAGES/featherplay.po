@@ -7042,6 +7042,14 @@ msgstr "Padrão (featherplay)"
 msgid "Language"
 msgstr "Idioma"
 
+#: src/preferences/table.rs:150
+msgid "Plays the song instead of its video when both are available."
+msgstr "Toca a música no lugar do vídeo quando as duas versões estão disponíveis."
+
+#: src/preferences/table.rs:535
+msgid "Choose Ask to decide each time. If you keep playing in the tray, right-click the icon to quit."
+msgstr "Escolha Perguntar para decidir a cada vez. Se o app ficar na bandeja, clique no ícone com o botão direito para sair."
+
 #: src/preferences/file.rs:189
 msgctxt "settings file"
 msgid "Discord status"
@@ -7069,7 +7077,7 @@ msgstr "Este arquivo tem atalhos que não podem ser usados ou estão em conflito
 
 #: src/preferences/table.rs:521
 msgid "Includes service choices and shortcuts. Sign-ins and passwords stay on this PC."
-msgstr "Inclui opções de serviços e atalhos. Contas e senhas ficam neste PC."
+msgstr "Inclui atalhos e as opções dos serviços. Suas contas e senhas ficam neste PC."
 
 #: src/preferences/rows.rs:305
 msgid "Starts minimised. Open featherplay from your dock or taskbar."
@@ -7094,10 +7102,6 @@ msgstr "Remover apaga as reproduções importadas. As registradas aqui permanece
 #: src/preferences/services/card.rs:268 src/preferences/tests.rs:555
 msgid "Discord shows Play song to others, not to you."
 msgstr "O Discord mostra Reproduzir música para as outras pessoas, mas não para você."
-
-#: src/preferences/table.rs:150
-msgid "Plays the song instead of its video when available. SponsorBlock can skip marked video intros and outros."
-msgstr "Toca a música no lugar do vídeo quando possível. O SponsorBlock pode pular aberturas e finais marcados."
 
 #: src/preferences/table.rs:152
 msgid "With Repeat off, Autoplay finds songs like the last one. Turn Autoplay off to restart the list. Repeat the list loops your selection, even a radio or one song. Repeat this song loops the current song. Neither repeat mode adds music."
@@ -7266,10 +7270,6 @@ msgstr "Inicia só com o ícone na bandeja. Clique para mostrar ou ocultar o min
 #: src/preferences/table.rs:533
 msgid "Turning this off removes the AppImage entry and icons and stops featherplay opening its links by default."
 msgstr "Desativar remove a entrada e os ícones do AppImage e faz com que o featherplay deixe de abrir seus links por padrão."
-
-#: src/preferences/table.rs:535
-msgid "Music keeps playing in the tray. Right-click its icon to quit. Choose Ask to decide each time."
-msgstr "A música continua na bandeja. Clique no ícone com o botão direito para sair. Escolha Perguntar para decidir a cada vez."
 
 #: src/preferences/table.rs:538
 msgid "Click the tray icon to open the main window. Right-click still opens the menu."
