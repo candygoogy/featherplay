@@ -302,6 +302,8 @@ pub fn validate_external_path(path: &str) -> Option<&str> {
         || tail.is_empty()
         || !path.bytes().all(|b| b > b' ' && b < 0x7f)
         || path.contains(['?', '#', '\\', '@', ':'])
+        // A URL would encode these, and point somewhere else than the path says.
+        || path.contains(['<', '>', '"', '`', '{', '}', '^'])
     {
         return None;
     }

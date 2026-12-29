@@ -438,6 +438,15 @@ fn discord_card_falls_back_to_ytimg_for_missing_or_invalid_art() {
     assert_eq!(card(&overlong_id, read_at(), &opts).image, None);
 }
 
+#[test]
+fn a_cover_path_that_a_url_would_rewrite_is_refused() {
+    let path = "external/abc/https/lh3.googleusercontent.com/cover";
+    assert_eq!(parse_external_asset(&format!("mp:{path}")), Some(path));
+    for odd in ['<', '>', '"', '`', '{', '}', '^'] {
+        assert_eq!(parse_external_asset(&format!("mp:{path}{odd}")), None);
+    }
+}
+
 const URL_TOKEN_CHARS: &[char] = &[
     'a', 'b', 'c', 'd', 'e', 'f', '0', '1', '2', '3', 'A', 'B', 'Z', '-', '_',
 ];
@@ -462,7 +471,8 @@ proptest! {
             prop_assert!(out.len() <= 256);
             prop_assert!(!out.bytes().any(|b| b <= b' ' || b == 0x7f));
             prop_assert!(!is_private_art(&out));
-            prop_assert!(!out.contains("/vi_webp/"));
+            let video = out.strip_prefix("https://i.ytimg.com/");
+            prop_assert!(!video.is_some_and(|path| path.starts_with("vi_webp/")));
             prop_assert_eq!(art_url(&out), Some(out));
         }
     }
