@@ -58,7 +58,7 @@ Notable changes to featherplay, newest first. The format follows
 - **Playlists** includes saved YouTube playlists that YouTube Music leaves out.
 - A playlist you just saved stays in your Library after a restart while YouTube catches up.
 - **Library > Podcasts** also finds shows saved on YouTube that YouTube Music leaves out.
-- A podcast keeps playing when the next page loads just as an episode ends. If a page took too long, trying again adds the rest of the show to the queue.
+- A podcast keeps playing when the next page loads just as an episode ends. If a page took too long, trying again adds the next page to the queue.
 - With **Repeat the list** on, a podcast no longer keeps asking for more pages on every round.
 - **Romanize** fills gaps in included readings and keeps the lines it can match when part of an answer is missing.
 - Partly romanized lyrics no longer replace lyrics in their original script, and LRCLIB prefers the original script with **Word by word** off.
