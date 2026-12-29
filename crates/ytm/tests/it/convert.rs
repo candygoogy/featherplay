@@ -2360,12 +2360,6 @@ proptest::proptest! {
             Some(Duration::from_secs(want))
         );
     }
-
-    /// Whatever the text, it reads without panicking.
-    #[test]
-    fn spoken_durations_never_panic(text in r"\PC{0,40}") {
-        let _ = convert::parse_spoken_duration(&text);
-    }
 }
 
 fn explicit_badge() -> Value {

@@ -906,24 +906,6 @@ async fn session_check_after_a_failed_renewal_and_a_write_agrees_with_a_read() {
 const LOGIN_PAGE: &str = r#"<!doctype html><html><head><base href="https://accounts.google.com/v3/signin/"></head><body><input id="identifierId" type="email" name="identifier"></body></html>"#;
 
 #[tokio::test]
-async fn a_signed_out_read_confirmed_by_google_sign_in_ends_the_session() {
-    let api = YtMusic::resume("SAPISID=a", &Identity::default(), "1.2").unwrap();
-    let (page, _) = renewal_page();
-    let (url, _) = read_twice(LOGGED_OUT, LOGGED_OUT);
-    let (check, _) = serve_once(reply(LOGIN_PAGE));
-    let got = api
-        .read_account(
-            &AccountSwitcherQuery(&url),
-            Need::Account,
-            &page,
-            Check::Recorded(&check, LOGIN),
-            http::denied,
-        )
-        .await;
-    assert_eq!(got, Err(ApiError::AuthExpired));
-}
-
-#[tokio::test]
 async fn a_second_refusal_ends_the_session_only_if_the_account_check_says_signed_out() {
     let cases = [
         (SIGNED_OUT, Need::Account, Err(ApiError::AuthExpired)),

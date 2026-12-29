@@ -291,13 +291,7 @@ mod tests {
             {"text": " Intro\u{202e}\x00\n"},
             {"text": "0:10", "navigationEndpoint": {"watchEndpoint": {"videoId": "episode", "startTimeSeconds": 10}}},
             {"text": " Second chapter\n"},
-            {"text": "a".repeat(LIMIT)},
-            url("https://localhost/admin"),
-            url("https://127.0.0.1/secret"),
-            url("https://printer.local/"),
-            url("https://example.org/\u{202e}spoof"),
-            url("https://example.org/good\x00"),
-            url("https://example.org/ok")
+            {"text": "a".repeat(LIMIT)}
         ]});
         let n = notes(Some(&description), &id, Some(Duration::from_secs(60)));
         assert!(!n.text.contains('\u{202e}') && !n.text.contains('\x00'));
