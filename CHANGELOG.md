@@ -6,6 +6,19 @@ Notable changes to featherplay, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-29
+
+### Highlights
+
+- Open **Comments** in **Up next** to read what people say about the song. With a
+  verified channel you can post, reply and vote.
+- Podcasts have their own pages with notes, chapters and saved progress. Pick up
+  unfinished episodes from **Home**.
+- Turn on **All videos** in Search to find videos across YouTube and play their audio.
+- Tune a radio in **Up next** without interrupting the song.
+- Share **Live lyrics** on Discord. It's off until you turn it on.
+- If the connection drops, **Play** resumes the same song where you left off.
+
 ### Added
 
 - Install featherplay on Pisi Linux (x86_64) and get package updates in the app.
@@ -2355,7 +2368,8 @@ as a per-user installer or a portable exe.
 - A Language setting. featherplay ships in English and is ready for translations
   (CONTRIBUTING.md says how to add one).
 
-[Unreleased]: https://github.com/candygoogy/featherplay/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/candygoogy/featherplay/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/candygoogy/featherplay/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/candygoogy/featherplay/compare/v0.11.1...v0.12.0
 [0.11.1]: https://github.com/candygoogy/featherplay/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/candygoogy/featherplay/compare/v0.10.2...v0.11.0
