@@ -3,10 +3,10 @@
 The Linux build is new. Automatic tests bring each container fully up to date, start the
 AppImage, play a song and let it update itself across the oldest and newest supported
 Ubuntu (22.04 through latest), Debian (12 and stable), Fedora (36 through latest) and Arch
-(x86_64), with middle releases and full aarch64 coverage tested weekly; they also install,
-start and remove the `.deb` on Ubuntu and Debian, the `.rpm` on Fedora and the `.pisi` on
-Pisi Linux (x86_64 only). Few people have used it on a real
-desktop yet, so reports help, good or bad
+(x86_64), with middle releases, openSUSE (Leap 16.0 and Tumbleweed) and full aarch64
+coverage tested weekly; they also install, start and remove the `.deb` on Ubuntu and Debian,
+the `.rpm` on Fedora and openSUSE and the `.pisi` on Pisi Linux (x86_64 only). Few people
+have used it on a real desktop yet, so reports help, good or bad
 ([open an issue](https://github.com/candygoogy/featherplay/issues)).
 
 Sign in through your browser and close it when you're done. Your session goes in your
@@ -49,6 +49,7 @@ has an x86_64 package only. In the download folder, run the command for your sys
 ```sh
 sudo apt install ./featherplay_*_amd64.deb      # Ubuntu, Debian
 sudo dnf install ./featherplay-*.x86_64.rpm     # Fedora
+sudo zypper install ./featherplay-*.x86_64.rpm  # openSUSE
 sudo pisi install ./featherplay-*.x86_64.pisi   # Pisi Linux
 ```
 
@@ -66,7 +67,8 @@ the newer package in your browser.
 
 To remove it, turn off **Start when you log in** (Settings > General) if it's on,
 then run `sudo apt remove featherplay`,
-`sudo dnf remove featherplay` or `sudo pisi rm featherplay`. Your settings, cache and
+`sudo dnf remove featherplay`, `sudo zypper remove featherplay` or
+`sudo pisi rm featherplay`. Your settings, cache and
 keyring items stay until you delete them (see the AppImage's steps). Installing a release
 file adds no package repository to your system.
 
@@ -98,6 +100,7 @@ those four; the `.tar.gz` needs all of them:
 | Ubuntu 24.04, Debian 13 | `libfontconfig1 libfreetype6 libasound2t64 libx11-6 libx11-xcb1 libxcursor1 libxi6 libxcb1 libxkbcommon0 libxkbcommon-x11-0 libwayland-client0 fonts-dejavu-core` | `fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji` |
 | Ubuntu 22.04, Debian 12 | the same, with `libasound2` | the same |
 | Fedora | `fontconfig freetype alsa-lib libX11 libX11-xcb libXcursor libXi libxcb libxkbcommon libxkbcommon-x11 libwayland-client dejavu-sans-fonts` | `google-noto-sans-cjk-fonts google-noto-color-emoji-fonts google-noto-sans-math-fonts google-noto-sans-symbols-fonts google-noto-sans-arabic-fonts google-noto-sans-hebrew-fonts google-noto-sans-thai-fonts google-noto-sans-devanagari-fonts google-noto-sans-armenian-fonts` |
+| openSUSE (Leap 16.0, Tumbleweed) | `fontconfig libfreetype6 libasound2 libX11-6 libX11-xcb1 libXcursor1 libXi6 libxcb1 libxkbcommon0 libxkbcommon-x11-0 libwayland-client0 xkeyboard-config dejavu-fonts` | `google-noto-sans-cjk-fonts google-noto-coloremoji-fonts google-noto-sans-math-fonts google-noto-sans-symbols-fonts google-noto-sans-arabic-fonts google-noto-sans-hebrew-fonts google-noto-sans-thai-fonts google-noto-sans-devanagari-fonts google-noto-sans-armenian-fonts` |
 | Pisi Linux (x86_64) | `fontconfig freetype alsa-lib libX11 libXcursor libXi libxcb libxkbcommon xkeyboard-config wayland-client dejavu-fonts` | `noto-fonts noto-fonts-cjk noto-emoji-fonts` |
 | Arch | `fontconfig freetype2 alsa-lib libx11 libxcursor libxi libxcb libxkbcommon libxkbcommon-x11 wayland ttf-dejavu` | `noto-fonts noto-fonts-cjk noto-fonts-emoji` |
 

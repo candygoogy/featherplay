@@ -31,11 +31,12 @@ with its libraries. The examples below are for x86_64. Pisi Linux packages are x
 
   Ubuntu and Debian   sudo apt install ./featherplay_*_amd64.deb
   Fedora              sudo dnf install ./featherplay-*.x86_64.rpm
+  openSUSE            sudo zypper install ./featherplay-*.x86_64.rpm
   Pisi Linux          sudo pisi install ./featherplay-*.x86_64.pisi
 
 A package install offers updates through the desktop installer or a command to copy.
 
-What it needs: glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36 or newer),
+What it needs: glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36, openSUSE Leap 16.0 or newer),
 fontconfig, FreeType and ALSA (with PipeWire or PulseAudio behind it, as desktops have),
 a Wayland or X11 session and its libraries (libxkbcommon, with libwayland-client, or with
 libX11, libX11-xcb, libxcb, libxkbcommon-x11, libXcursor and libXi).
