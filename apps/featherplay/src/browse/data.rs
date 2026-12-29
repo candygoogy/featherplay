@@ -1,12 +1,13 @@
 //! Convert catalog replies once on the worker. Large track lists stay contiguous
 //! and are shared by the virtual rows, queue builder and playlist editor.
 use std::borrow::Cow;
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use featherplay_controller::link::{self, Link};
 use featherplay_controller::playlist_tools::{self, PlaylistSort, SortDirection};
 use featherplay_controller::stats::CountOf;
-use featherplay_core::model::{ArtistId, ArtistRef, PlaylistId, Track};
+use featherplay_core::model::{ArtistId, ArtistRef, PlaylistId, Track, TrackId};
 use featherplay_core::text::{folded, holds};
 use featherplay_ytm::convert::{bare_playlist_id, podcast_playlist};
 use featherplay_ytm::{
@@ -36,6 +37,8 @@ pub(super) struct Content {
     pub album: Option<Box<featherplay_ytm::AlbumSummary>>,
     pub saving: bool,
     pub groups: Vec<Group>,
+    /// Two-part state when viewing the Videos search tab.
+    pub videos: Option<Videos>,
     pub releases: Option<Box<ReleaseGrid>>,
     pub podcast: bool,
     pub notes: Option<Box<featherplay_ytm::convert::Notes>>,
@@ -50,6 +53,167 @@ pub(super) struct Content {
     /// Still showing a saved list while this visit waits for live rows.
     pub preview: bool,
     pub cache: Option<cache::Pending>,
+}
+
+/// State of one part of the Videos search tab (YouTube Music or YouTube).
+#[derive(Clone, Debug, PartialEq)]
+pub(super) enum VideoPart {
+    Loading,
+    Ready,
+    Failed(ApiError),
+    Retrying,
+}
+
+impl VideoPart {
+    pub(super) fn loading(&self) -> bool {
+        matches!(self, Self::Loading | Self::Retrying)
+    }
+}
+
+/// Inline status shown under the YouTube heading when the second part of Videos
+/// is still loading or failed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum MoreVideosNotice {
+    Loading,
+    Failed { trying: bool },
+}
+
+/// Two-part state for the Videos search tab: YouTube Music's videos first, then
+/// signed-out YouTube's videos with duplicate IDs removed.
+pub(super) struct Videos {
+    pub music: VideoPart,
+    pub youtube: VideoPart,
+    music_tracks: Vec<Track>,
+    youtube_tracks: Vec<Track>,
+}
+
+impl Videos {
+    pub(super) fn loading() -> Self {
+        Self {
+            music: VideoPart::Loading,
+            youtube: VideoPart::Loading,
+            music_tracks: Vec::new(),
+            youtube_tracks: Vec::new(),
+        }
+    }
+
+    pub(super) fn has_music(&self) -> bool {
+        !self.music_tracks.is_empty()
+    }
+
+    pub(super) fn youtube_heading(&self) -> &'static str {
+        if self.has_music() {
+            /* tr */
+            "More from YouTube"
+        } else {
+            /* tr */
+            "From YouTube"
+        }
+    }
+
+    pub(super) fn set_music(&mut self, result: Result<Vec<Track>, ApiError>) -> Vec<Group> {
+        match result {
+            Ok(list) => {
+                self.music_tracks = unique_tracks(list);
+                self.music = VideoPart::Ready;
+            }
+            Err(err) => {
+                self.music = VideoPart::Failed(err);
+            }
+        }
+        self.groups()
+    }
+
+    pub(super) fn set_youtube(&mut self, result: Result<Vec<Track>, ApiError>) -> Vec<Group> {
+        match result {
+            Ok(list) => {
+                self.youtube_tracks = unique_tracks(list);
+                self.youtube = VideoPart::Ready;
+            }
+            Err(err) => {
+                self.youtube = VideoPart::Failed(err);
+            }
+        }
+        self.groups()
+    }
+
+    pub(super) fn retry_youtube(&mut self) -> bool {
+        if !matches!(self.youtube, VideoPart::Failed(_)) {
+            return false;
+        }
+        self.youtube = VideoPart::Retrying;
+        true
+    }
+
+    /// Whole-page failure when Music failed and YouTube yielded nothing to show.
+    pub(super) fn both_failed(&self) -> Option<ApiError> {
+        match (&self.music, &self.youtube) {
+            (VideoPart::Failed(music), VideoPart::Failed(_)) => Some(music.clone()),
+            (VideoPart::Failed(music), VideoPart::Ready) if self.youtube_tracks.is_empty() => {
+                Some(music.clone())
+            }
+            _ => None,
+        }
+    }
+
+    /// Heading and inline status for the second part when it has no rows yet.
+    pub(super) fn youtube_notice(&self) -> Option<(&'static str, MoreVideosNotice)> {
+        if self.music.loading() || self.both_failed().is_some() {
+            return None;
+        }
+        let notice = match &self.youtube {
+            VideoPart::Ready => return None,
+            VideoPart::Loading if !self.has_music() => return None,
+            VideoPart::Loading => MoreVideosNotice::Loading,
+            VideoPart::Failed(_) => MoreVideosNotice::Failed { trying: false },
+            VideoPart::Retrying => MoreVideosNotice::Failed { trying: true },
+        };
+        Some((self.youtube_heading(), notice))
+    }
+
+    fn groups(&self) -> Vec<Group> {
+        if self.music.loading() {
+            return Vec::new();
+        }
+        let mut groups = Vec::new();
+        if !self.music_tracks.is_empty() {
+            groups.push(Group {
+                name: "",
+                rows: tracks(self.music_tracks.clone()),
+                more: None,
+                fill: Fill::Ready,
+            });
+        }
+        if matches!(self.youtube, VideoPart::Ready) {
+            let extra = dedup_youtube(&self.music_tracks, &self.youtube_tracks);
+            if !extra.is_empty() {
+                groups.push(Group {
+                    name: self.youtube_heading(),
+                    rows: tracks(extra),
+                    more: None,
+                    fill: Fill::Ready,
+                });
+            }
+        }
+        groups
+    }
+}
+
+pub(super) fn unique_tracks(tracks: Vec<Track>) -> Vec<Track> {
+    let mut seen = HashSet::with_capacity(tracks.len());
+    tracks
+        .into_iter()
+        .filter(|t| seen.insert(t.id.clone()))
+        .collect()
+}
+
+pub(super) fn dedup_youtube(music: &[Track], youtube: &[Track]) -> Vec<Track> {
+    let mut seen: HashSet<&TrackId> = music.iter().map(|t| &t.id).collect();
+    youtube
+        .iter()
+        .filter(|t| seen.insert(&t.id))
+        .cloned()
+        .collect()
 }
 
 pub(super) struct ReleaseGrid {
@@ -429,6 +593,13 @@ impl Content {
         }
     }
 
+    pub(super) fn videos() -> Self {
+        Self {
+            videos: Some(Videos::loading()),
+            ..Self::default()
+        }
+    }
+
     pub(super) fn single(rows: Rows) -> Self {
         Self {
             groups: vec![Group {
@@ -706,9 +877,7 @@ pub(super) async fn load(source: &Source, request: Request) -> Result<Content, A
                         ..Content::default()
                     });
                 }
-                SearchFilter::Songs | SearchFilter::Videos | SearchFilter::AllVideos => {
-                    tracks(r.songs)
-                }
+                SearchFilter::Songs | SearchFilter::Videos => tracks(r.songs),
                 SearchFilter::Albums => cards(r.albums, HomeItem::Album),
                 SearchFilter::Artists => cards(r.artists, HomeItem::Artist),
                 SearchFilter::Playlists => cards(r.playlists, HomeItem::Playlist),

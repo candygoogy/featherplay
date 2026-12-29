@@ -136,9 +136,6 @@ pub(crate) struct Browse {
     search: Option<(String, SearchFilter)>,
     /// A search started by Find podcasts in the empty library.
     pub(crate) podcast_search: bool,
-    // The Music tab to return to when All videos is turned off.
-    music_tab: Option<SearchFilter>,
-    video_status: Option<(u64, bool)>,
     // Completed tabs of the current search only. Move rows back and forth
     // rather than duplicating tracks or refetching on every chip press.
     search_tabs: Vec<(SearchFilter, Content)>,
@@ -153,6 +150,8 @@ pub(crate) struct Browse {
     received_first: bool,
     web: cache::Web,
     task: Option<JoinHandle<()>>,
+    /// Signed-out YouTube video search for the open Videos tab.
+    videos_task: Option<JoinHandle<()>>,
     source: Option<Arc<Source>>,
     /// When what is on its way was asked for.
     asked: Option<Instant>,
@@ -207,6 +206,9 @@ impl Drop for Playing {
 impl Drop for Browse {
     fn drop(&mut self) {
         if let Some(task) = &self.task {
+            task.abort();
+        }
+        if let Some(task) = &self.videos_task {
             task.abort();
         }
     }
@@ -306,7 +308,7 @@ impl Browse {
     }
 
     pub(crate) fn loading(&self) -> bool {
-        self.task.is_some()
+        self.task.is_some() || self.videos_task.is_some()
     }
 
     /// Play in the header can work while later pages are still coming.
@@ -363,6 +365,9 @@ impl Browse {
             } else {
                 task.abort();
             }
+        }
+        if let Some(task) = self.videos_task.take() {
+            task.abort();
         }
         // Posted callbacks can already be in the UI queue when abort runs.
         self.generation = self.generation.wrapping_add(1);
@@ -486,7 +491,6 @@ pub(crate) struct Visit {
     pub page: Page,
     visit: u64,
     route: Option<Request>,
-    music_tab: Option<SearchFilter>,
     explore: Option<crate::home::Tab>,
     pub(crate) stats: Option<crate::stats::Position>,
     shelf: Option<Left>,
@@ -508,7 +512,6 @@ impl Visit {
             page: s.page,
             visit: s.browse.visit,
             route: s.browse.request(s.page),
-            music_tab: s.browse.music_tab,
             explore: (s.page == Page::Explore).then(|| s.home.tab.clone()),
             stats: (s.page == Page::Stats).then(|| s.stats.position()),
             shelf: matches!(s.page, Page::Library | Page::List | Page::Search).then(|| Left {
@@ -543,7 +546,6 @@ impl Visit {
             .and_then(|flight| flight.restore(&self, bar_top));
         b.ahead.revisiting = matches!(self.page, Page::List | Page::Search).then_some(self.visit);
         b.came = self.shelf;
-        b.music_tab = self.music_tab;
         match self.route {
             Some(Request::List(detail)) => b.detail = Some(detail),
             Some(Request::Library(tab)) => b.tab = tab,
@@ -790,7 +792,7 @@ pub(crate) fn perf_ready(s: &State) -> Result<bool, String> {
     if b.error.is_some() || b.content.partial {
         return Err("Catalog page failed to load completely".into());
     }
-    Ok(b.source.is_some() && b.task.is_none())
+    Ok(b.source.is_some() && !b.loading())
 }
 
 /// Script numbers are independent of the order of tabs in the window.
@@ -844,10 +846,6 @@ pub(crate) fn search_filter(s: &State) -> Option<SearchFilter> {
     s.browse.search.as_ref().map(|(_, filter)| *filter)
 }
 
-pub(crate) fn music_tab(s: &State) -> SearchFilter {
-    s.browse.music_tab.unwrap_or(SearchFilter::All)
-}
-
 pub(crate) fn search_filtered(s: &mut State, query: String, filter: SearchFilter) {
     let q = query.trim();
     if q.is_empty() {
@@ -857,15 +855,7 @@ pub(crate) fn search_filtered(s: &mut State, query: String, filter: SearchFilter
         select_filter(s, filter);
         crate::search::page_changed(s);
     } else {
-        let tab = if filter == SearchFilter::AllVideos {
-            s.browse.music_tab
-        } else {
-            Some(filter)
-        };
-        s.navigate_with(Page::Search, |b| {
-            b.search = Some((q.to_owned(), filter));
-            b.music_tab = tab;
-        });
+        s.navigate_with(Page::Search, |b| b.search = Some((q.to_owned(), filter)));
     }
 }
 
@@ -878,15 +868,10 @@ fn select_filter(s: &mut State, filter: SearchFilter) {
         return;
     }
     let previous = std::mem::replace(current, filter);
-    if filter != SearchFilter::AllVideos {
-        b.music_tab = Some(filter);
-    }
     b.ahead.filter = Some(filter);
     // The outgoing list keeps its live position and opacity until it is gone.
     b.shelf.coming = Default::default();
-    if previous != SearchFilter::AllVideos && filter != SearchFilter::AllVideos {
-        b.shelf.coming.turn(view::search_side(previous, filter));
-    }
+    b.shelf.coming.turn(view::search_side(previous, filter));
     if let Some(source) = b.writes(&s.transport.catalog) {
         if !b.loading() && b.error.is_none() && !b.content.partial {
             b.search_tabs
@@ -1274,6 +1259,15 @@ fn start(s: &mut State, page: Page, keep_library: bool) {
         start_shelves(s, generation, source);
         return;
     }
+    if let Request::Search(query, SearchFilter::Videos) = &request
+        && !matches!(
+            featherplay_controller::link::parse(query),
+            Some(featherplay_controller::link::Link::Track(_))
+        )
+    {
+        start_videos(s, generation, source, query.clone());
+        return;
+    }
     let shown = !s.browse.content.groups.is_empty();
     let cache = cache::reserve(s, &source, &request, shown);
     let web = if let Request::Library(tab) = &request {
@@ -1372,12 +1366,67 @@ fn start_shelves(s: &mut State, generation: u64, source: Arc<Source>) {
     }));
 }
 
+/// Read YouTube Music's videos and signed-out YouTube videos independently for
+/// the open Videos search tab. Each part settles and retries on its own.
+fn start_videos(s: &mut State, generation: u64, source: Arc<Source>, query: String) {
+    s.browse.content = Content::videos();
+    let (music_source, yt_source) = (source.clone(), source);
+    let (music_query, yt_query) = (query.clone(), query);
+    let (music_post, yt_post) = (s.post(), s.post());
+    s.browse.task = Some(task::boxed_on(&s.transport.runtime, async move {
+        let result = music_source
+            .search(&music_query, SearchFilter::Videos)
+            .await
+            .map(|r| r.songs);
+        music_post.send(move |s: &mut State| {
+            receive(s, generation, music_source, Update::MusicVideos(result));
+        });
+    }));
+    s.browse.videos_task = Some(task::boxed_on(&s.transport.runtime, async move {
+        let result = yt_source.search_youtube_videos(&yt_query).await;
+        yt_post.send(move |s: &mut State| {
+            receive(s, generation, yt_source, Update::MoreVideos(result));
+        });
+    }));
+}
+
+/// Retry only the signed-out YouTube part of the Videos tab, keeping Music intact.
+pub(super) fn retry_more_videos(s: &mut State) {
+    if s.library() != Page::Search || s.browse.videos_task.is_some() {
+        return;
+    }
+    let Some((query, SearchFilter::Videos)) = s.browse.search.clone() else {
+        return;
+    };
+    if matches!(s.browse.source.as_deref(), Some(Source::Unreachable)) {
+        s.send(featherplay_controller::controller::Action::Reconnect);
+    }
+    let origin = s.source();
+    let Some(videos) = s.browse.content.videos.as_mut() else {
+        return;
+    };
+    if !videos.retry_youtube() {
+        return;
+    }
+    let generation = s.browse.generation;
+    let source = Arc::new((*origin).clone());
+    let post = s.post();
+    s.browse.videos_task = Some(task::boxed_on(&s.transport.runtime, async move {
+        let result = source.search_youtube_videos(&query).await;
+        post.send(move |s: &mut State| {
+            receive(s, generation, source, Update::MoreVideos(result));
+        });
+    }));
+}
+
 enum Update {
     Loaded(Content),
     Web(Tab, Content, bool),
     /// One of the lists of All.
     Shelf(usize, Content),
     ShelfFailed(usize),
+    MusicVideos(Result<Vec<Track>, ApiError>),
+    MoreVideos(Result<Vec<Track>, ApiError>),
     Part(PlaylistPart),
     ShowRest(Box<featherplay_ytm::PlaylistRest>),
     End(Result<(), ApiError>),
@@ -1493,7 +1542,11 @@ fn receive(s: &mut State, generation: u64, origin: Arc<Source>, update: Update) 
     let catalog = &s.transport.catalog;
     let still = s.wheel.reduced.get();
     let b = &mut s.browse;
-    let active = generation == b.generation && (b.task.is_some() || web);
+    let active = generation == b.generation
+        && match &update {
+            Update::MoreVideos(_) => b.videos_task.is_some(),
+            _ => b.task.is_some() || web,
+        };
     let joined = b
         .playing
         .as_ref()
@@ -1521,6 +1574,63 @@ fn receive(s: &mut State, generation: u64, origin: Arc<Source>, update: Update) 
     }
     let playing = s.player.as_ref().and_then(|p| p.current.as_ref());
     match update {
+        Update::MusicVideos(result) if active => {
+            b.task = None;
+            if let Err(ref error) = result
+                && matches!(error, ApiError::AuthExpired | ApiError::SignInRequired)
+            {
+                if let Some(task) = b.videos_task.take() {
+                    task.abort();
+                }
+                b.tried = None;
+                b.error = Some(error.clone());
+                b.content = Content::default();
+                return;
+            }
+            if let Ok(ref tracks) = result {
+                s.menus.received(tracks, b.asked, playing);
+            }
+            let had_rows = !b.content.groups.is_empty();
+            let settled = !b.loading();
+            if let Some(videos) = b.content.videos.as_mut() {
+                let groups = videos.set_music(result);
+                let both_failed = settled.then(|| videos.both_failed()).flatten();
+                b.content.groups = groups;
+                if !had_rows && !b.content.groups.is_empty() {
+                    b.shelf.coming.here(0, b.tried.is_some() && !still);
+                }
+                if settled {
+                    b.tried = None;
+                    if let Some(error) = both_failed {
+                        b.error = Some(error);
+                    }
+                }
+                b.reorder();
+            }
+        }
+        Update::MoreVideos(result) if active => {
+            b.videos_task = None;
+            if let Ok(ref tracks) = result {
+                s.menus.received(tracks, b.asked, playing);
+            }
+            let had_rows = !b.content.groups.is_empty();
+            let settled = !b.loading();
+            if let Some(videos) = b.content.videos.as_mut() {
+                let groups = videos.set_youtube(result);
+                let both_failed = settled.then(|| videos.both_failed()).flatten();
+                b.content.groups = groups;
+                if !had_rows && !b.content.groups.is_empty() {
+                    b.shelf.coming.here(0, b.tried.is_some() && !still);
+                }
+                if settled {
+                    b.tried = None;
+                    if let Some(error) = both_failed {
+                        b.error = Some(error);
+                    }
+                }
+                b.reorder();
+            }
+        }
         Update::ShowRest(rest) if active && b.content.podcast => {
             b.content.show_rest = Some(rest);
         }

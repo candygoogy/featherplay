@@ -425,7 +425,7 @@ pub(super) fn start(page: &str, dark: bool) -> Result<State, String> {
             browse::search_filtered(
                 &mut s,
                 "pottery".into(),
-                featherplay_ytm::SearchFilter::AllVideos,
+                featherplay_ytm::SearchFilter::Videos,
             );
         }
         "mini-player" | "large-mini-player" => {

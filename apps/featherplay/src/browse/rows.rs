@@ -696,7 +696,7 @@ fn page_song(s: &State, track: &Track, width: f32, pick: Pick) -> El {
     let song = Song::Browse(pick);
     let list_page = s.library() == Page::List;
     let album = list_page && matches!(b.detail, Some(super::Detail::Album(_)));
-    let wide = super::search_filter(s) == Some(super::SearchFilter::AllVideos);
+    let wide = super::search_filter(s) == Some(super::SearchFilter::Videos);
     let videos = wide || super::showing_videos(s);
     let views = b.content.video_views.get(&track.id).filter(|_| {
         matches!(

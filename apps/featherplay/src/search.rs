@@ -37,10 +37,6 @@ pub(crate) struct Search {
     source: Option<Arc<Source>>,
     // Only submitted queries in this session. Never persist them or record links.
     recent: Vec<String>,
-    recent_videos: Vec<String>,
-    videos: bool,
-    sheet_open: bool,
-    switch_focused: bool,
     suggester: Paced,
     shown_for: String,
     shown: SearchSuggestions,
@@ -111,8 +107,8 @@ impl Search {
     }
 
     fn forget(&mut self, index: usize) {
-        if self.edit.text.is_empty() && index < self.recents().len() {
-            self.recents().remove(index);
+        if self.edit.text.is_empty() && index < self.recent.len() {
+            self.recent.remove(index);
             self.history();
         }
     }
@@ -177,27 +173,16 @@ impl Search {
         self.pending = true;
     }
 
-    fn recents(&mut self) -> &mut Vec<String> {
-        if self.videos {
-            &mut self.recent_videos
-        } else {
-            &mut self.recent
-        }
-    }
-
     fn remember(&mut self, query: &str) {
-        let recent = self.recents();
-        recent.retain(|q| !q.eq_ignore_ascii_case(query));
-        recent.insert(0, query.to_owned());
-        recent.truncate(5);
+        self.recent.retain(|q| !q.eq_ignore_ascii_case(query));
+        self.recent.insert(0, query.to_owned());
+        self.recent.truncate(5);
     }
 
     fn history(&mut self) {
-        let typed: String = folded(self.edit.text.trim()).collect();
         let queries = self
-            .recents()
+            .recent
             .iter()
-            .filter(|q| typed.is_empty() || folded(q).collect::<String>().contains(&typed))
             .map(|text| QuerySuggestion {
                 text: text.clone(),
                 typed: 0,
@@ -210,7 +195,7 @@ impl Search {
                 results: Vec::new(),
             },
             Vec::new(),
-            !typed.is_empty(),
+            false,
         );
     }
 
@@ -264,17 +249,12 @@ pub(crate) fn poll(s: &mut State, tx: &mut Tx) -> bool {
 // A page change can move focus to the field when its opener disappears.
 // Only an explicit press or shortcut should open the search history.
 fn show_history(s: &mut State) {
-    if s.search.surface.in_sheet() {
-        s.search.sheet_open = true;
-    }
     if s.search.edit.text.is_empty() && current(s) {
         s.search.history();
     }
 }
 
 pub(crate) fn find_podcasts(s: &mut State, tx: &mut Tx) {
-    // Focus opens history immediately, using the same list as Forget.
-    s.search.videos = false;
     focus(s, tx);
     s.browse.podcast_search = true;
 }
@@ -304,9 +284,6 @@ pub(crate) fn reset(s: &mut State) {
 /// Back restores the submitted query. A different page releases the draft.
 pub(crate) fn page_changed(s: &mut State) {
     dismiss(s);
-    if let Some(filter) = browse::search_filter(s) {
-        s.search.videos = filter == SearchFilter::AllVideos;
-    }
     s.search.edit = match s.page {
         Page::Search => TextEdit::new(browse::query(s).unwrap_or_default()),
         _ => TextEdit::default(),
@@ -316,8 +293,7 @@ pub(crate) fn page_changed(s: &mut State) {
 pub(crate) fn dismiss(s: &mut State) -> bool {
     let search = &mut s.search;
     search.wants_play = false;
-    let open = search.count() > 0 || search.sheet_open;
-    search.sheet_open = false;
+    let open = search.count() > 0;
     s.browse.podcast_search = false;
     search.cancel();
     search.surface.reset();
@@ -359,10 +335,6 @@ fn edited(s: &mut State, tx: &mut Tx) {
         return;
     }
     if !bind(s) {
-        return;
-    }
-    if s.search.videos {
-        s.search.history();
         return;
     }
     let revision = s.search.revision;
@@ -431,7 +403,7 @@ fn quietly(s: &mut State, change: impl FnOnce(&mut State)) {
 
 #[cfg(not(feature = "probe"))]
 pub(crate) fn tray_changed(s: &mut State) {
-    if !s.search.videos && !s.search.shown_for.is_empty() {
+    if !s.search.shown_for.is_empty() {
         let settings = preferences::suggestions(s, &s.search.shown_for);
         if settings != s.search.settings {
             let search = &mut s.search;
@@ -556,7 +528,7 @@ fn play_first(s: &mut State, tx: &mut Tx) {
 
 fn request_first(s: &mut State, tx: &mut Tx) {
     let text = s.search.edit.text.trim();
-    if s.search.videos || text.is_empty() || classify(text) != Query::Music {
+    if text.is_empty() || classify(text) != Query::Music {
         submit(s, tx);
         return;
     }
@@ -657,37 +629,8 @@ pub(crate) fn perf_search(s: &mut State, query: String) {
     }
 }
 
-fn toggle(s: &mut State, tx: &mut Tx) {
-    if s.search.edit.is_composing() || !bind(s) {
-        return;
-    }
-    dismiss(s);
-    s.search.videos = !s.search.videos;
-    let hint = if s.search.videos {
-        s.tr("Search all of YouTube for videos")
-    } else {
-        s.tr("Search songs, albums, artists")
-    };
-    tx.announce(hint, rune::LiveRegion::Polite);
-    let query = s.search.edit.text.trim().to_owned();
-    if !query.is_empty() && classify(&query) == Query::Music {
-        let edit = std::mem::take(&mut s.search.edit);
-        let filter = if s.search.videos {
-            SearchFilter::AllVideos
-        } else {
-            browse::music_tab(s)
-        };
-        s.search.remember(&query);
-        browse::search_filtered(s, query, filter);
-        s.search.edit = edit;
-    }
-    tx.focus("search", false);
-}
-
 fn typed(s: &mut State, query: String) {
-    let filter = if s.search.videos {
-        SearchFilter::AllVideos
-    } else if s.browse.podcast_search {
+    let filter = if s.browse.podcast_search {
         SearchFilter::Podcasts
     } else {
         SearchFilter::All
@@ -695,7 +638,6 @@ fn typed(s: &mut State, query: String) {
     submit_query(s, query, filter);
 }
 
-// Quick search and links from other pages always use Music.
 pub(crate) fn search(s: &mut State, query: String) {
     submit_query(s, query, SearchFilter::All);
 }
@@ -716,7 +658,6 @@ fn submit_query(s: &mut State, query: String, filter: SearchFilter) {
         Query::Unsupported => s.notice(s.tr("Couldn't open the link.")),
         Query::Destination(Link::Track(id)) => browse::search(s, link::track_link(&id)),
         Query::Music => {
-            s.search.videos = filter == SearchFilter::AllVideos;
             s.search.remember(&query);
             browse::search_filtered(s, query, filter);
         }
@@ -772,18 +713,17 @@ mod tests {
 
     #[cfg(feature = "probe")]
     #[test]
-    fn find_podcasts_shows_and_forgets_music_searches_after_all_videos() {
+    fn find_podcasts_opens_and_forgets_recent_searches() {
         let mut s = crate::probe::start("home", true).unwrap();
         assert!(bind(&mut s));
         s.search.remember("Harbour radio");
-        s.search.videos = true;
         s.search.remember("Paper planes");
         find_podcasts(&mut s, &mut Tx::default());
-        assert!(s.browse.podcast_search && !s.search.videos);
-        assert_eq!(s.search.shown.queries[0].text, "Harbour radio");
+        assert!(s.browse.podcast_search);
+        assert_eq!(s.search.shown.queries[0].text, "Paper planes");
         s.search.forget(0);
-        assert!(s.search.recent.is_empty() && s.search.shown.queries.is_empty());
-        assert_eq!(s.search.recent_videos, ["Paper planes"]);
+        assert_eq!(s.search.recent, ["Harbour radio"]);
+        assert_eq!(s.search.shown.queries[0].text, "Harbour radio");
     }
 
     #[cfg(feature = "probe")]
@@ -818,7 +758,6 @@ mod tests {
     fn account_switch_forgets_the_edit_cache_history_and_outstanding_work() {
         let mut search = Search::default();
         search.remember("artist");
-        search.videos = true;
         search.remember("pottery");
         search.history();
         search.edit = TextEdit::new("art");
@@ -831,7 +770,6 @@ mod tests {
         assert_ne!(generation, search.generation);
         assert_ne!(revision, search.revision);
         assert!(search.edit.text.is_empty() && search.recent.is_empty());
-        assert!(!search.videos && search.recent_videos.is_empty());
         assert_eq!(search.count(), 0);
         assert!(matches!(search.suggester.edited("art"), Next::Fetch { .. }));
     }

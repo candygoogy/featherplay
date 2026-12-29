@@ -22,8 +22,6 @@ pub enum SearchFilter {
     Songs,
     /// Videos, uploads that aren't catalog songs among them; read into `songs`.
     Videos,
-    /// A signed-out search of all of YouTube. Only fills `songs`.
-    AllVideos,
     Albums,
     Artists,
     Playlists,

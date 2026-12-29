@@ -384,6 +384,15 @@ impl Source {
         }
     }
 
+    /// Signed-out video search across YouTube (`www.youtube.com`).
+    pub async fn search_youtube_videos(&self, q: &str) -> Result<Vec<Track>, ApiError> {
+        match self {
+            Source::Unreachable => Err(unreachable()),
+            Source::Live(api) | Source::SignedOut(api) => api.search_youtube_videos(q).await,
+            Source::Fixtures(f) => f.search_youtube_videos(),
+        }
+    }
+
     /// What the top bar suggests while `q` is typed. Fixtures have the one recording (for
     /// "daft pu"), whatever is typed; the demo set has none.
     pub async fn search_suggestions(&self, q: &str) -> Result<SearchSuggestions, ApiError> {

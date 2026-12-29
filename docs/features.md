@@ -69,22 +69,16 @@ If YouTube asks you to wait, **Post** becomes available again when the wait ends
   Both search boxes use the app language for labels such as **Song** and **Artist**.
   Press `Ctrl+Enter` to play the top result or click **Play** on the cover of any
   result. With the field empty, select a recent search and press `Delete` to remove it.
-  An unrelated playlist edit leaves the highlighted suggestion in place in both Music and **All videos**.
+  An unrelated playlist edit leaves the highlighted suggestion in place.
   Search results open on **All**, with a top result when YouTube Music provides one.
   Click the picture or name to open the top result. With the picture focused, press `Enter`.
   Filter by songs, videos, albums, artists, playlists, podcasts or episodes. Videos play as audio.
+  Opening **Videos** lists YouTube Music's videos first and more videos from YouTube below,
+  with duplicates removed. If the YouTube part can't load, YouTube Music's videos stay
+  and you can try again under that heading.
   Switching back to a filter shows its last complete results for that search, even if
   nothing matched.
   You can also paste a YouTube or YouTube Music link.
-- Turn on **All videos** in the main search field to search all of YouTube and listen
-  to the audio. The **Videos** filter in Music still searches only YouTube Music.
-  Press `Ctrl+K`, then `Tab` and `Space` to switch. In a narrow window, open Search
-  to find the switch below the field. A lit globe means **All videos** is on.
-  Switching searches the same words again.
-  While it's on, suggestions come from recent video searches in this session.
-  Both `Enter` and `Ctrl+Enter` search. The switch starts off each time you open
-  featherplay or change accounts. Quick search stays on Music.
-  **Find podcasts** returns to Music and shows recent music searches.
 - Choose **Play** on an artist's page to hear the top songs first, then the rest of the
   artist's songs when YouTube Music lists them. **Radio** starts a station instead.
   Look for live performances, playlists and the newest release on the same page.

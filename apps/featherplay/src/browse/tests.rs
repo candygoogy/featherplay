@@ -2177,11 +2177,12 @@ fn video_search_uses_upload_ids_for_the_queue_and_account_actions() {
     use featherplay_core::model::LikeStatus;
     let _scope = rune::tooling::HeadlessScopeGuard::enter();
     let s = crate::probe::start("video-search", true).unwrap();
-    let videos = s.browse.content.groups[0].rows.tracks().unwrap().to_vec();
+    assert_eq!(s.browse.content.groups.len(), 2);
+    let videos = s.browse.content.groups[1].rows.tracks().unwrap().to_vec();
     // Under 800 px Add to playlist opens the full destination picker.
     let mut rt = still(s, (760., 900.));
     let menu = |rt: &mut rune::Runtime<State>, i, action: &str| {
-        let key = format!("browse-menu-0-{i}");
+        let key = format!("browse-menu-1-{i}");
         rt.update(move |_, tx| tx.focus(key, true));
         rt.frame(0.);
         crate::probe::press(rt, rune::Key::Enter);
@@ -2197,7 +2198,7 @@ fn video_search_uses_upload_ids_for_the_queue_and_account_actions() {
     };
     rt.state
         .browse
-        .pick(0, 0)
+        .pick(1, 0)
         .activate(&mut rt.state, Action::Play);
     wait_for(&mut rt, "first upload", |rt| playing(rt, 0));
     menu(&mut rt, 1, "song-enqueue");
@@ -2232,7 +2233,7 @@ fn video_search_uses_upload_ids_for_the_queue_and_account_actions() {
     assert!(rt.state.filters.why(&videos[1]).is_none());
     rt.state
         .browse
-        .pick(0, 2)
+        .pick(1, 2)
         .activate(&mut rt.state, Action::Play);
     wait_for(&mut rt, "explicit pick", |rt| playing(rt, 2));
     rt.state
@@ -2243,7 +2244,7 @@ fn video_search_uses_upload_ids_for_the_queue_and_account_actions() {
     let before = rt.state.transport.catalog.play_id();
     rt.state
         .browse
-        .pick(0, 0)
+        .pick(1, 0)
         .activate(&mut rt.state, Action::Play);
     assert_eq!(before, rt.state.transport.catalog.play_id());
     assert_eq!(
@@ -2254,54 +2255,111 @@ fn video_search_uses_upload_ids_for_the_queue_and_account_actions() {
 
 #[cfg(feature = "probe")]
 #[test]
-fn video_search_is_separate_and_reuses_only_completed_answers() {
+fn videos_tab_fetches_youtube_only_when_open_dedups_and_drops_late_answers() {
     let mut s = crate::probe::start("recorded-search", true).unwrap();
     let f = s.transport.catalog.fixtures().unwrap();
+    // All and other tabs never send the signed-out YouTube request.
     assert_eq!(f.reads("search_all_videos"), 0);
-    select_filter(&mut s, SearchFilter::Videos);
+    select_filter(&mut s, SearchFilter::Songs);
     crate::probe::wait(&mut s, perf_ready).unwrap();
-    assert_eq!(f.reads("search_videos"), 1);
-    let videos = SearchFilter::AllVideos;
-    search_filtered(&mut s, "music".into(), videos);
+    assert_eq!(f.reads("search_all_videos"), 0);
+
+    // Prepare overlapping IDs between YouTube Music and YouTube to prove dedup.
+    let music = f.search(SearchFilter::Videos).unwrap().songs;
+    let mut yt = f.search_youtube_videos().unwrap();
+    let overlap = music[0].clone();
+    let dup_in_yt = yt[0].clone();
+    let unique_yt = yt[1].clone();
+    yt = vec![
+        overlap.clone(),
+        dup_in_yt.clone(),
+        dup_in_yt.clone(),
+        unique_yt.clone(),
+    ];
+    f.answer_music_videos(Some(Ok(music.clone())));
+    f.answer_youtube_videos(Some(Ok(yt)));
+    let reads_before = (f.reads("search_videos"), f.reads("search_all_videos"));
+
+    // Opening Videos sends both requests once and deduplicates by track ID.
+    select_filter(&mut s, SearchFilter::Videos);
     let stale = s.browse.generation;
     let origin = s.source();
     crate::probe::wait(&mut s, perf_ready).unwrap();
-    assert_eq!(f.reads("search_all_videos"), 1);
-    assert_eq!(music_tab(&s), SearchFilter::Videos);
-    search_filtered(&mut s, "music".into(), SearchFilter::Videos);
+    assert_eq!(f.reads("search_videos"), reads_before.0 + 1);
+    assert_eq!(f.reads("search_all_videos"), reads_before.1 + 1);
+    assert_eq!(s.browse.content.groups.len(), 2);
+    assert_eq!(s.browse.content.groups[0].name, "");
+    assert_eq!(s.browse.content.groups[1].name, "More from YouTube");
+    let music_ids: Vec<_> = s.browse.content.groups[0]
+        .rows
+        .tracks()
+        .unwrap()
+        .iter()
+        .map(|t| &t.id)
+        .collect();
+    let yt_ids: Vec<_> = s.browse.content.groups[1]
+        .rows
+        .tracks()
+        .unwrap()
+        .iter()
+        .map(|t| &t.id)
+        .collect();
+    assert!(music_ids.contains(&&overlap.id));
+    assert_eq!(yt_ids, vec![&dup_in_yt.id, &unique_yt.id]);
+
+    // Switching away and back reuses the completed tab without a second request.
+    select_filter(&mut s, SearchFilter::Songs);
     assert!(!s.browse.loading());
-    search_filtered(&mut s, "music".into(), videos);
-    assert!(!s.browse.loading());
-    assert_eq!(f.reads("search_all_videos"), 1);
-    search_filtered(&mut s, "other".into(), videos);
+    // A late YouTube answer from the old Videos visit is ignored on another tab.
     receive(
         &mut s,
         stale,
         origin.clone(),
-        Update::Loaded(Content::default()),
+        Update::MoreVideos(Err(ApiError::Network("late".into()))),
+    );
+    assert!(s.browse.error.is_none());
+    select_filter(&mut s, SearchFilter::Videos);
+    assert!(!s.browse.loading());
+    assert_eq!(f.reads("search_all_videos"), reads_before.1 + 1);
+
+    // A newer query drops any late answer from the old query.
+    search_filtered(&mut s, "other".into(), SearchFilter::Videos);
+    receive(
+        &mut s,
+        stale,
+        origin.clone(),
+        Update::MoreVideos(Ok(vec![dup_in_yt.clone()])),
     );
     receive(
         &mut s,
         stale,
         origin,
-        Update::End(Err(ApiError::Network("late".into()))),
+        Update::MoreVideos(Err(ApiError::Network("late".into()))),
     );
     assert!(s.browse.loading() && s.browse.error.is_none());
     crate::probe::wait(&mut s, perf_ready).unwrap();
+    assert_eq!(f.reads("search_all_videos"), reads_before.1 + 2);
+
+    // Navigating away and going Back restores the Videos tab without refetching.
     crate::search::search(&mut s, "quick".into());
     assert_eq!(search_filter(&s), Some(SearchFilter::All));
     s.back();
+    assert_eq!(query(&s), Some("other"));
+    assert_eq!(search_filter(&s), Some(SearchFilter::Videos));
+    assert!(!s.browse.loading());
+    assert_eq!(f.reads("search_all_videos"), reads_before.1 + 2);
     s.back();
     assert_eq!(query(&s), Some("music"));
-    assert_eq!(search_filter(&s), Some(videos));
-    assert_eq!(music_tab(&s), SearchFilter::Videos);
+    assert_eq!(search_filter(&s), Some(SearchFilter::Videos));
     assert!(!s.browse.loading());
-    s.forward();
-    assert_eq!(query(&s), Some("other"));
-    assert_eq!(search_filter(&s), Some(videos));
-    assert_eq!(f.reads("search_all_videos"), 2);
-    assert_eq!(f.reads("search_videos"), 1);
-    assert_eq!(f.reads("search_suggestions"), 0);
+    assert_eq!(f.reads("search_all_videos"), reads_before.1 + 2);
+
+    // When all YouTube videos duplicate Music (or YouTube is empty), no second heading appears.
+    f.answer_youtube_videos(Some(Ok(vec![overlap])));
+    search_filtered(&mut s, "dedup-all".into(), SearchFilter::Videos);
+    crate::probe::wait(&mut s, perf_ready).unwrap();
+    assert_eq!(s.browse.content.groups.len(), 1);
+    assert_eq!(s.browse.content.groups[0].name, "");
 }
 
 #[cfg(feature = "probe")]

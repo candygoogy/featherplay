@@ -34,22 +34,6 @@ pub(in crate::browse) fn search_side(from: SearchFilter, to: SearchFilter) -> f3
 }
 
 pub(super) fn tabs(s: &State, width: f32, filter: SearchFilter) -> El {
-    if filter == SearchFilter::AllVideos {
-        let label = s.tr("Videos from all of YouTube");
-        return row()
-            .w_full()
-            .h(36.)
-            .gap(8.)
-            .center_y()
-            .role("heading")
-            .label(&label)
-            .child(Glyph::Globe.el(18., s.look.ink2))
-            .child(
-                crate::ui::parts::say(&label, crate::ui::tokens::Type::Label, s.look.ink2)
-                    .grow(1.)
-                    .min_w(0.),
-            );
-    }
     let words = FILTERS.map(|(_, word, _)| s.tr(word));
     let still = s.wheel.reduced.get();
     let group = choice::filters(row().label(s.tr("Search results")));
@@ -68,9 +52,6 @@ pub(super) fn tabs(s: &State, width: f32, filter: SearchFilter) -> El {
 // Filtering the groups does not move the pressed tab or change the top
 // result. Only the original unfiltered answer may supply that result.
 pub(super) fn top(b: &crate::browse::Browse) -> Option<&HomeItem> {
-    if matches!(b.search, Some((_, SearchFilter::AllVideos))) {
-        return None;
-    }
     b.content.top.as_ref().or_else(|| {
         b.search_tabs
             .iter()

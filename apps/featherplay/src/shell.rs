@@ -562,7 +562,7 @@ impl Header {
         } else {
             (self.field, self.field_width)
         };
-        let input = search::kept_field(s, self.field_width, x - self.field);
+        let input = search::kept_field(s, self.field_width);
         let sheet = search::kept_overlay(s, room, below);
         let count = if self.apart { 3. } else { 4. };
         let mut spans = vec![

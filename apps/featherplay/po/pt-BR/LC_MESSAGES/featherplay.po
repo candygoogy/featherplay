@@ -12766,34 +12766,17 @@ msgstr "Os links de tempo alteram a posição para todos na sala."
 msgid "1 reply"
 msgstr "1 resposta"
 
-msgid "All videos"
-msgstr "Todos os vídeos"
-
-msgid "Couldn't load videos"
-msgstr "Não foi possível carregar os vídeos"
-
 msgid "Music"
 msgstr "Música"
 
-msgid "Search all of YouTube for videos"
-msgstr "Pesquisar vídeos em todo o YouTube"
+msgid "More from YouTube"
+msgstr "Mais do YouTube"
 
-msgid "Search all of YouTube"
-msgstr "Pesquisar em todo o YouTube"
+msgid "From YouTube"
+msgstr "Do YouTube"
 
-msgid "Search for “{}” on YouTube"
-msgstr "Pesquisar por “{}” no YouTube"
-
-msgid "Try a different search."
-msgstr "Tente outra pesquisa."
-
-msgid "Videos from all of YouTube"
-msgstr "Vídeos de todo o YouTube"
-
-msgid "{n} video found"
-msgid_plural "{n} videos found"
-msgstr[0] "{n} vídeo encontrado"
-msgstr[1] "{n} vídeos encontrados"
+msgid "Couldn't load more videos."
+msgstr "Não foi possível carregar mais vídeos."
 
 
 msgid "Signing in or out clears comment drafts. A pending comment may still be posted. Choose again to continue."

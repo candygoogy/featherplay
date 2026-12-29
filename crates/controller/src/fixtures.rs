@@ -82,6 +82,10 @@ pub struct Fixtures {
     lengthen: Option<fn(&mut Vec<Track>)>,
     /// What the list of liked videos answers (`answer_liked_videos`).
     videos: Mutex<Result<Vec<Track>, ApiError>>,
+    /// Override for YouTube Music's Videos search (`answer_music_videos`).
+    music_videos: Mutex<Option<Result<Vec<Track>, ApiError>>>,
+    /// Override for signed-out YouTube video search (`answer_youtube_videos`).
+    youtube_videos: Mutex<Option<Result<Vec<Track>, ApiError>>>,
     head: Mutex<Option<Result<PlaylistSummary, ApiError>>>,
 }
 
@@ -149,6 +153,8 @@ impl Fixtures {
             added: Mutex::default(),
             lengthen: None,
             videos: Mutex::new(Ok(Vec::new())),
+            music_videos: Mutex::default(),
+            youtube_videos: Mutex::default(),
             head: Mutex::default(),
         })
     }
@@ -653,19 +659,46 @@ impl Fixtures {
         convert::artist_releases(&self.raw("artist_releases")?)
     }
 
+    /// Override what YouTube Music's Videos search answers in tests.
+    pub fn answer_music_videos(&self, answer: Option<Result<Vec<Track>, ApiError>>) {
+        *self.music_videos.lock_or_recover() = answer;
+    }
+
+    /// Override what signed-out YouTube video search answers in tests.
+    pub fn answer_youtube_videos(&self, answer: Option<Result<Vec<Track>, ApiError>>) {
+        *self.youtube_videos.lock_or_recover() = answer;
+    }
+
     /// Songs, videos and playlists are recorded; albums and artists come from the album and
     /// artist recordings.
     pub fn search(&self, filter: SearchFilter) -> Result<SearchResults, ApiError> {
+        if filter == SearchFilter::Videos
+            && let Some(answer) = self.music_videos.lock_or_recover().clone()
+        {
+            *self
+                .reads
+                .lock_or_recover()
+                .entry("search_videos".into())
+                .or_default() += 1;
+            return Ok(SearchResults {
+                songs: answer?,
+                ..SearchResults::default()
+            });
+        }
         if let Some(d) = &self.demo {
+            if filter == SearchFilter::Videos {
+                *self
+                    .reads
+                    .lock_or_recover()
+                    .entry("search_videos".into())
+                    .or_default() += 1;
+            }
             return Ok(d.search(filter));
         }
         let mut out = SearchResults::default();
         match filter {
             SearchFilter::All => return convert::search_all(&self.raw("search_all")?),
             SearchFilter::Songs => out.songs = convert::search_songs(&self.raw("search_songs")?)?,
-            SearchFilter::AllVideos => {
-                out.songs = convert::search_all_videos(&self.raw("search_all_videos")?)?
-            }
             SearchFilter::Videos => {
                 out.songs = convert::search_videos(&self.raw("search_videos")?)?
             }
@@ -680,6 +713,27 @@ impl Fixtures {
             SearchFilter::Artists => out.artists = self.library_artists()?,
         }
         Ok(out)
+    }
+
+    /// Signed-out YouTube video search (`search_all_videos` fixture or demo uploads).
+    pub fn search_youtube_videos(&self) -> Result<Vec<Track>, ApiError> {
+        if let Some(answer) = self.youtube_videos.lock_or_recover().clone() {
+            *self
+                .reads
+                .lock_or_recover()
+                .entry("search_all_videos".into())
+                .or_default() += 1;
+            return answer;
+        }
+        if let Some(d) = &self.demo {
+            *self
+                .reads
+                .lock_or_recover()
+                .entry("search_all_videos".into())
+                .or_default() += 1;
+            return Ok(d.search_youtube_videos());
+        }
+        convert::search_all_videos(&self.raw("search_all_videos")?)
     }
 
     /// The recorded suggestions for "daft pu", whatever `query` is; the demo set's are made

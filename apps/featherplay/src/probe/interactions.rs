@@ -512,7 +512,6 @@ fn editing_or_refocusing_a_scrolled_search_brings_the_query_back_into_view() {
     wait(&mut rt, "completion", |rt| {
         rt.find_by_role("option", "josh woodward").is_ok()
     });
-    // The sheet can have a fixed row above the scrolling suggestions.
     let list = |rt: &Runtime<State>| {
         rt.find_by_role("listbox", "Search suggestions")
             .unwrap()
@@ -526,14 +525,9 @@ fn editing_or_refocusing_a_scrolled_search_brings_the_query_back_into_view() {
         reset(&mut rt);
         rt.settle_all();
         let query = rt.find_by_role("option", "Search for “josh”").unwrap();
-        let switch = rt
-            .find_by_role("switch", "Search all of YouTube for videos")
-            .unwrap();
         assert_eq!(mark(&rt), query.rect);
         assert_eq!(query.rect[1], list(&rt)[1]);
         assert_eq!(query.visible, query.rect);
-        assert_eq!(switch.visible, switch.rect);
-        assert!(switch.rect[1] + switch.rect[3] <= query.rect[1]);
     };
     check(|rt| press(rt, Key::Text(" ".into())));
     check(|rt| shortcut(rt, 'k'));

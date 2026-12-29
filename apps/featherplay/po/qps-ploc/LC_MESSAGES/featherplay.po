@@ -1324,19 +1324,9 @@ msgstr "[Search results]"
 msgid "Trying…"
 msgstr "[Trying…]"
 
-#: src/browse/view.rs:59 src/browse/view.rs:655
-msgid "Couldn't load videos"
-msgstr "[Couldn't load videos]"
-
 #: src/browse/view.rs:61 src/browse/view.rs:1050 src/browse/view.rs:1074 src/browse/view.rs:1103
 msgid "No videos found"
 msgstr "[No videos found]"
-
-#: src/browse/view.rs:63
-msgid "{n} video found"
-msgid_plural "{n} videos found"
-msgstr[0] "[{n} video found]"
-msgstr[1] "[{n} videos found]"
 
 #: src/browse/view.rs:372 src/browse/view/library.rs:987 src/browse/view/library.rs:1142 src/browse/view/sort.rs:105 src/browse/view/sort.rs:164 src/queue/comments/view.rs:358
 msgid "Sort by"
@@ -1361,10 +1351,6 @@ msgstr "[No song at this link]"
 #: src/browse/view.rs:450
 msgid "It may be private or removed. Try searching for its title."
 msgstr "[It may be private or removed. Try searching for its title.]"
-
-#: src/browse/view.rs:453
-msgid "Try a different search."
-msgstr "[Try a different search.]"
 
 #: src/browse/view.rs:456
 msgid "Check the spelling or try another filter."
@@ -1685,10 +1671,6 @@ msgstr "[Couldn't change the episode order.]"
 #: src/browse/view/episode.rs:250 src/queue/comments/view.rs:143
 msgid "Load more"
 msgstr "[Load more]"
-
-#: src/browse/view/found.rs:38
-msgid "Videos from all of YouTube"
-msgstr "[Videos from all of YouTube]"
 
 #: src/browse/view/found.rs:152
 msgid "Top result"
@@ -8020,10 +8002,6 @@ msgstr "[Remove from queue]"
 msgid "Search suggestions"
 msgstr "[Search suggestions]"
 
-#: src/probe/interactions.rs:530 src/search.rs:667 src/search/view.rs:122 src/search/view.rs:394 src/search/view.rs:1651 src/search/view.rs:1679
-msgid "Search all of YouTube for videos"
-msgstr "[Search all of YouTube for videos]"
-
 #: src/queue.rs:431
 msgid "Queue cleared"
 msgstr "[Queue cleared]"
@@ -8873,14 +8851,6 @@ msgstr[1] "[{n} suggestions]"
 msgid "Ctrl K"
 msgstr "[Ctrl K]"
 
-#: src/search/view.rs:233
-msgid "Search all of YouTube"
-msgstr "[Search all of YouTube]"
-
-#: src/search/view.rs:374 src/search/view.rs:474
-msgid "All videos"
-msgstr "[All videos]"
-
 #: src/search/view.rs:858
 msgid "Remove {} from searches"
 msgstr "[Remove {} from searches]"
@@ -8896,10 +8866,6 @@ msgstr "[Recent searches]"
 #: src/search/view.rs:945
 msgid "Suggestions"
 msgstr "[Suggestions]"
-
-#: src/search/view.rs:960
-msgid "Search for “{}” on YouTube"
-msgstr "[Search for “{}” on YouTube]"
 
 #: src/shell.rs:510
 msgid "Expand sidebar"
@@ -9541,3 +9507,15 @@ msgstr "[{} h {} min left]"
 #: src/browse/rows.rs:1005
 msgid "Notes"
 msgstr "[Notes]"
+
+#: src/browse/data.rs:94
+msgid "More from YouTube"
+msgstr "[More from YouTube]"
+
+#: src/browse/data.rs:97
+msgid "From YouTube"
+msgstr "[From YouTube]"
+
+#: src/browse/view.rs:637
+msgid "Couldn't load more videos."
+msgstr "[Couldn't load more videos.]"

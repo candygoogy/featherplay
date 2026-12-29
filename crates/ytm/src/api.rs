@@ -426,9 +426,6 @@ impl YtMusic {
                 let query: SearchQuery<ytmapi_rs::query::search::BasicSearch> = q.into();
                 return convert::search_all(&self.raw(&query).await?);
             }
-            SearchFilter::AllVideos => {
-                out.songs = convert::search_all_videos(&self.search_raw(q, f).await?)?;
-            }
             SearchFilter::Songs => {
                 let query: SearchQuery<FilteredSearch<SongsFilter>> = q.into();
                 out.songs = convert::search_songs(&self.raw(&query).await?)?;
@@ -461,6 +458,13 @@ impl YtMusic {
         Ok(out)
     }
 
+    /// Signed-out YouTube video search (`www.youtube.com`). Never sends account
+    /// cookies, authorization or visitor headers, and never asks to sign in on
+    /// refusal.
+    pub async fn search_youtube_videos(&self, q: &str) -> Result<Vec<Track>, ApiError> {
+        convert::search_all_videos(&self.public_search(q, holding::ORIGIN).await?)
+    }
+
     // Unlike playlist membership, search must never inherit the account client's
     // default headers, sign the request or try to renew a refused session.
     async fn public_search(&self, query: &str, origin: &str) -> Result<String, ApiError> {
@@ -486,7 +490,6 @@ impl YtMusic {
     /// it before it's stored anywhere. One request, read-only.
     pub async fn search_raw(&self, q: &str, f: SearchFilter) -> Result<String, ApiError> {
         match f {
-            SearchFilter::AllVideos => self.public_search(q, holding::ORIGIN).await,
             SearchFilter::All => {
                 let query: SearchQuery<ytmapi_rs::query::search::BasicSearch> = q.into();
                 self.raw(&query).await

@@ -1323,19 +1323,9 @@ msgstr ""
 msgid "Trying…"
 msgstr ""
 
-#: src/browse/view.rs:59 src/browse/view.rs:655
-msgid "Couldn't load videos"
-msgstr ""
-
 #: src/browse/view.rs:61 src/browse/view.rs:1050 src/browse/view.rs:1074 src/browse/view.rs:1103
 msgid "No videos found"
 msgstr ""
-
-#: src/browse/view.rs:63
-msgid "{n} video found"
-msgid_plural "{n} videos found"
-msgstr[0] ""
-msgstr[1] ""
 
 #: src/browse/view.rs:372 src/browse/view/library.rs:987 src/browse/view/library.rs:1142 src/browse/view/sort.rs:105 src/browse/view/sort.rs:164 src/queue/comments/view.rs:358
 msgid "Sort by"
@@ -1359,10 +1349,6 @@ msgstr ""
 
 #: src/browse/view.rs:450
 msgid "It may be private or removed. Try searching for its title."
-msgstr ""
-
-#: src/browse/view.rs:453
-msgid "Try a different search."
 msgstr ""
 
 #: src/browse/view.rs:456
@@ -1683,10 +1669,6 @@ msgstr ""
 
 #: src/browse/view/episode.rs:250 src/queue/comments/view.rs:143
 msgid "Load more"
-msgstr ""
-
-#: src/browse/view/found.rs:38
-msgid "Videos from all of YouTube"
 msgstr ""
 
 #: src/browse/view/found.rs:152
@@ -8019,10 +8001,6 @@ msgstr ""
 msgid "Search suggestions"
 msgstr ""
 
-#: src/probe/interactions.rs:530 src/search.rs:667 src/search/view.rs:122 src/search/view.rs:394 src/search/view.rs:1651 src/search/view.rs:1679
-msgid "Search all of YouTube for videos"
-msgstr ""
-
 #: src/queue.rs:431
 msgid "Queue cleared"
 msgstr ""
@@ -8872,14 +8850,6 @@ msgstr[1] ""
 msgid "Ctrl K"
 msgstr ""
 
-#: src/search/view.rs:233
-msgid "Search all of YouTube"
-msgstr ""
-
-#: src/search/view.rs:374 src/search/view.rs:474
-msgid "All videos"
-msgstr ""
-
 #: src/search/view.rs:858
 msgid "Remove {} from searches"
 msgstr ""
@@ -8894,10 +8864,6 @@ msgstr ""
 
 #: src/search/view.rs:945
 msgid "Suggestions"
-msgstr ""
-
-#: src/search/view.rs:960
-msgid "Search for “{}” on YouTube"
 msgstr ""
 
 #: src/shell.rs:510
@@ -9539,4 +9505,16 @@ msgstr ""
 
 #: src/browse/rows.rs:1005
 msgid "Notes"
+msgstr ""
+
+#: src/browse/data.rs:94
+msgid "More from YouTube"
+msgstr ""
+
+#: src/browse/data.rs:97
+msgid "From YouTube"
+msgstr ""
+
+#: src/browse/view.rs:637
+msgid "Couldn't load more videos."
 msgstr ""
