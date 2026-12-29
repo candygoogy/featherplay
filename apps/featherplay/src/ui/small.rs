@@ -29,6 +29,28 @@ pub(crate) fn reveal(amount: &mut Swell, open: bool, tick: Tick) {
     amount.step(shown, pace, tick, true);
 }
 
+/// Windows shows the overlay before Rune draws it. Let the compositor see
+/// the panel first, or it can show the bare system material for one frame.
+/// Queue changes in the same order, including a return to solid.
+#[cfg(not(feature = "probe"))]
+pub(crate) fn material<T>(handle: &rune::OverlayHandle<T>, backdrop: rune::WindowBackdrop) {
+    handle.after_presented(move |_, outcome, tx| {
+        if outcome.is_presented() {
+            tx.set_window_backdrop(backdrop);
+        }
+    });
+}
+
+/// Keep the tint in place even on the first, solid frame on Windows.
+/// Only the contents rise and fade in.
+pub(crate) fn contents(panel: El, inside: El, opacity: &Live<f32>) -> El {
+    if NATIVE_FADE {
+        panel.child(inside.live_opacity(opacity))
+    } else {
+        panel.live_opacity(opacity).child(inside)
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Kind {
     Mini,
@@ -417,16 +439,6 @@ impl Toned {
 }
 
 impl Frame {
-    /// Over a system backdrop the tint must be there from the first frame.
-    /// Only the contents rise and fade in. Solid windows fade in as a whole.
-    pub(crate) fn contents(&self, panel: El, inside: El, opacity: &Live<f32>) -> El {
-        if NATIVE_FADE && self.glass {
-            panel.child(inside.live_opacity(opacity))
-        } else {
-            panel.live_opacity(opacity).child(inside)
-        }
-    }
-
     /// The desktop clips its material after composition. Rounding the tint
     /// inside it would expose the bare material, especially at larger zooms.
     pub(crate) fn corner(&self) -> f32 {
@@ -500,6 +512,29 @@ mod tests {
     use super::*;
     use crate::ui::theme::contrast;
     use featherplay_store::{ColourTheme, Settings};
+
+    #[cfg(all(windows, not(feature = "probe")))]
+    #[test]
+    fn the_material_waits_for_a_visible_panel() {
+        use rune::{OverlayHandle, PresentedOutcome, Tx, WindowBackdrop};
+
+        for outcome in [
+            PresentedOutcome::Discarded,
+            PresentedOutcome::Presented(None),
+        ] {
+            let (window, handle) = OverlayHandle::pending();
+            material(&handle, WindowBackdrop::Mica);
+            assert_eq!(window.core.requests.lock().unwrap().window_backdrop, None);
+            let mut tx = Tx::default();
+            for callback in window.after_presented.lock().unwrap().take() {
+                callback(&mut (), outcome, &mut tx);
+            }
+            assert_eq!(
+                tx.cold().and_then(|c| c.window_backdrop),
+                outcome.is_presented().then_some(WindowBackdrop::Mica)
+            );
+        }
+    }
 
     #[test]
     fn skipping_again_keeps_the_colour_at_each_distance_from_the_cover() {

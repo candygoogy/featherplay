@@ -214,10 +214,10 @@ pub(crate) fn pressed(s: &mut State, main_focused: bool) {
     let renderer = s.quick_renderer();
     let display = s.quick.live.screen.display.clone();
     let (width, margin, _) = s.quick.live.screen.fit(frame.zoom);
+    let backdrop = frame.backdrop;
     let handle = app.overlay(move || {
         let spec = OverlaySpec::new("featherplay quick search", (width, 0.), render)
             .renderer(renderer)
-            .window_backdrop(frame.backdrop)
             .edge(ScreenEdge::Top)
             .margin(margin)
             .fit_content_height()
@@ -275,6 +275,9 @@ pub(crate) fn pressed(s: &mut State, main_focused: bool) {
         )
     });
     handle.show();
+    if backdrop.is_active() {
+        crate::ui::small::material(&handle, backdrop);
+    }
     handle.request_keys();
     s.quick.live.handle = Some(handle);
 }
@@ -305,7 +308,7 @@ fn show(
         .as_ref()
         .is_none_or(|old| old.backdrop != frame.backdrop)
     {
-        handle.set_window_backdrop(frame.backdrop);
+        crate::ui::small::material(handle, frame.backdrop);
     }
     if old.is_none_or(|old| old.zoom != frame.zoom) {
         let (width, margin, _) = host.screen.fit(frame.zoom);
@@ -496,6 +499,8 @@ fn dismissing_during_entry_does_not_uncover_the_material() {
         .headless_runtime(size, rune::Env::new(true, 1.));
     rt.set_transparent(true);
     rt.set_render_tier(Some(rune::RenderTier::HardwareGpu));
+    rt.frame(1. / 60.);
+    assert_eq!(rt.presented("quick-search").unwrap().1, 1.);
     rt.set_window_backdrop(rune::WindowBackdrop::Acrylic);
     for _ in 0..4 {
         rt.frame(1. / 60.);

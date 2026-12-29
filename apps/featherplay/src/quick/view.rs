@@ -932,7 +932,7 @@ pub(super) fn render<T: Target>(
         // An empty one keeps the place of what follows.
         .child(if foots { under } else { el().absolute(0., 0.) })
         .child(window.light(look));
-    motion::still(window.contents(panel, inside, &seen))
+    motion::still(small::contents(panel, inside, &seen))
 }
 
 /// The colour of the foot over that of the window: a fifth of the song's.

@@ -435,8 +435,8 @@ fn popup_material(settings: &featherplay_store::Settings) -> WindowBackdrop {
     }
 }
 
-/// Rune sets the material before the first show, including when it recreates
-/// the window. While it stays open the material can appear or go away.
+/// Follow the confirmed material, both on a freshly created window and
+/// when it appears or goes away while the window stays open.
 #[cfg(not(feature = "probe"))]
 pub(crate) fn corners<T: 'static>(spec: rune::OverlaySpec<T>) -> rune::OverlaySpec<T> {
     #[cfg(windows)]

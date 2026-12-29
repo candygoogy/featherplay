@@ -117,7 +117,7 @@ impl Frame {
         if self.pinned {
             panel = panel.window_drag_only();
         }
-        motion::still(window.contents(panel, inside, &open))
+        motion::still(small::contents(panel, inside, &open))
     }
 
     fn deck<T: Target>(

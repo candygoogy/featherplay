@@ -693,7 +693,7 @@ pub(crate) fn tick(s: &mut State) {
     if backdrop != s.mini.host.backdrop
         && let Some(handle) = &s.mini.host.handle
     {
-        handle.set_window_backdrop(backdrop);
+        crate::ui::small::material(handle, backdrop);
         s.mini.host.backdrop = backdrop;
     }
     let opening = s.mini.host.shown.is_none();
