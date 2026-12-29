@@ -240,12 +240,6 @@ fn library_artists_keep_the_rows_around_one_that_cant_be_read() {
             "UC0000000000000000000005"
         ]
     );
-    // The raw pages still supply the continuation even with unreadable rows.
-    assert_eq!(
-        convert::shelf_continuation(&pages[0]).as_deref(),
-        Some("PAGE2")
-    );
-    assert_eq!(convert::shelf_continuation(&pages[1]), None);
 }
 
 // ---------------------------------------------------------------------------

@@ -421,12 +421,13 @@ fn mix_pages() -> Vec<String> {
     pages.iter().map(serde_json::Value::to_string).collect()
 }
 
-/// Follows the mix with the recording answering, and notes in order each page handed
-/// on (its song count) and each page asked for. `stop` says when to stop reading.
+/// Follows the mix's continuation pages with the recording answering, and notes in order
+/// each page asked for and each page handed on (its song count). `stop` stops after the
+/// first continuation page.
 async fn follow_mix(stop: bool) -> Vec<String> {
     let pages = mix_pages();
     let id = PlaylistId("VLRDTMAK5uy_FIXTURE_MIX_100000000000000000000".into());
-    let (first, rest) = convert::playlist_first(&pages[0], &id).expect("first page");
+    let (_, rest) = convert::playlist_first(&pages[0], &id).expect("first page");
     let log = std::sync::Mutex::new(Vec::new());
     let note = |s: String| log.lock().unwrap().push(s);
     let mut asked = 0;
@@ -448,7 +449,7 @@ async fn follow_mix(stop: bool) -> Vec<String> {
             ControlFlow::Continue(())
         }
     };
-    let read = follow_playlist(first, rest, fetch, &mut each)
+    let read = follow_rest(rest.expect("more pages"), fetch, &mut each)
         .await
         .expect("follow");
     note(format!("{read} pages"));
@@ -456,18 +457,16 @@ async fn follow_mix(stop: bool) -> Vec<String> {
 }
 
 #[tokio::test]
-async fn a_playlists_first_page_is_handed_on_before_the_next_is_asked_for() {
+async fn a_playlists_page_is_handed_on_before_the_next_is_asked_for() {
     assert_eq!(
         follow_mix(false).await,
-        [
-            "page 5", "fetch 1", "page 3", "fetch 2", "page 0", "3 pages"
-        ]
+        ["fetch 1", "page 3", "fetch 2", "page 0", "3 pages"]
     );
 }
 
 #[tokio::test]
 async fn no_page_is_asked_for_once_the_reader_has_stopped() {
-    assert_eq!(follow_mix(true).await, ["page 5", "1 pages"]);
+    assert_eq!(follow_mix(true).await, ["fetch 1", "page 3", "2 pages"]);
 }
 
 /// A guest can't read automatic lists, including their continuation pages.
@@ -1146,14 +1145,22 @@ async fn a_show_stops_at_a_repeat_or_bad_page_without_requesting_another() {
         Ok(json!({"onResponseReceivedActions":[{"appendContinuationItemsAction":{"continuationItems":[]}}]}).to_string()),
         Err(ApiError::Network("offline".into())),
     ]{
-        let (p,rest)=convert::playlist_first(&first,&PlaylistId("MPSPPLtest".into())).unwrap();
-        let mut once=Some(answer);
-        let mut parts=0;
-        let result=follow_playlist(p,rest,|token|{
-            assert_eq!(token,"next");
-            std::future::ready(once.take().expect("asked twice"))
-        },&mut |_|{parts+=1;ControlFlow::Continue(())}).await;
+        let (_, rest) = convert::playlist_first(&first, &PlaylistId("MPSPPLtest".into())).unwrap();
+        let mut once = Some(answer);
+        let mut parts = 0;
+        let result = follow_rest(
+            rest.expect("continuation"),
+            |token| {
+                assert_eq!(token, "next");
+                std::future::ready(once.take().expect("asked twice"))
+            },
+            &mut |_| {
+                parts += 1;
+                ControlFlow::Continue(())
+            },
+        )
+        .await;
         assert!(result.is_err());
-        assert_eq!(parts,1);
+        assert_eq!(parts, 0);
     }
 }

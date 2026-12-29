@@ -233,7 +233,7 @@ pub enum Added {
     There,
 }
 
-/// A playlist's page as it arrives (`YtMusic::playlist_by_page`).
+/// A playlist's page as it arrives (`YtMusic::playlist_first`, `YtMusic::playlist_rest`).
 #[derive(Clone, Debug, PartialEq)]
 pub enum PlaylistPart {
     /// The first page: the header and its songs (`pages` is 1).

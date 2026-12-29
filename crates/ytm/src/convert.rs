@@ -43,14 +43,13 @@ pub use explore::{charts, mood_playlists, moods, new_releases};
 pub use history::history;
 pub(crate) use history::history_asks_to_sign_in;
 pub(crate) use home::feed_page;
-pub use home::{home, home_continuation, home_feed, home_more};
+pub use home::{home, home_feed, home_more};
 pub(crate) use liked_videos::{Liked, LikedPage, liked_kinds, liked_page, liked_videos};
 pub use lyrics::{lyrics, lyrics_browse_id, timed_lyrics};
 pub use playlists::{
-    PageRows, PlaylistPaging, PlaylistRest, added, edit_outcome, grid_continuation, library_albums,
-    library_playlists, library_podcasts, library_songs, library_subscriptions, playlist_first,
-    playlist_head, playlist_saved, playlist_summary, playlist_tracks, playlists_with,
-    shelf_continuation,
+    PageRows, PlaylistPaging, PlaylistRest, added, edit_outcome, library_albums, library_playlists,
+    library_podcasts, library_songs, library_subscriptions, playlist_first, playlist_head,
+    playlist_saved, playlist_summary, playlist_tracks, playlists_with,
 };
 pub(crate) use playlists::{
     first_page, library_albums_page, library_playlists_page, library_podcasts_page,
@@ -151,12 +150,6 @@ pub fn video_type(s: &str) -> VideoType {
         "PODCAST_EPISODE" => VideoType::Episode,
         _ => VideoType::Other,
     }
-}
-
-/// The `logged_in` tracking param: `Some(false)` for a signed-out response,
-/// `None` when the response doesn't say.
-pub fn logged_in(raw: &str) -> Option<bool> {
-    logged_in_of(&serde_json::from_str(raw).ok()?)
 }
 
 /// A signed-out reply: `logged_in` is 0 or `loggedOut` is set, at the top or under the

@@ -214,7 +214,3 @@ pub(super) fn account_client(
         .build()
         .map_err(map_error)
 }
-
-pub(super) fn empty() -> ApiError {
-    ApiError::Parse("empty response".into())
-}

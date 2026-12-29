@@ -19,13 +19,12 @@ const RELOAD_TOKEN: &str =
 const BROWSE_FIELD: u64 = 80_226_972;
 
 /// One page of a discography (`YtMusic::artist_releases`): the first, with its chips and
-/// sort orders, or a grid continuation, with its releases only. Paging goes on with
-/// `grid_continuation`.
+/// sort orders, or a grid continuation, with its releases only.
 pub fn artist_releases(raw: &str) -> Result<Releases, ApiError> {
     releases_of(&available(raw)?)
 }
 
-/// `artist_releases`, and the next page's token (`grid_continuation`): the page parsed once.
+/// `artist_releases`, and the next page's token: the page parsed once.
 pub(crate) fn releases_page(raw: &str) -> Result<(Releases, Option<String>), ApiError> {
     let v = available(raw)?;
     Ok((releases_of(&v)?, grid_token(&v)))

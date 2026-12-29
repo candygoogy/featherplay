@@ -211,8 +211,7 @@ fn continuation_token(rows: &[Value]) -> Option<String> {
 }
 
 /// Follows a playlist's pages to the end of its list, a page at a time as they come, the
-/// first one included: `read` for its new songs and the next page's token, or `next_token`
-/// for the token alone.
+/// first one included: `read` gives its new songs and the next page's token.
 #[derive(Default, Clone)]
 pub struct PlaylistPaging {
     shelf: Option<Box<ShowShelf>>,
@@ -416,12 +415,6 @@ impl PlaylistPaging {
             gone_at,
             token,
         })
-    }
-
-    /// The token of the page after `raw`, as `read` gives it; `None` for a page it can't
-    /// read, too.
-    pub fn next_token(&mut self, raw: &str) -> Option<String> {
-        self.read(raw).ok()?.token
     }
 }
 
@@ -1311,8 +1304,8 @@ fn pages_items<T>(
     Ok(out)
 }
 
-/// A grid page, parsed once: its items, each converted by `f`, and the next page's token
-/// (`grid_continuation`). A first page without a grid is an empty library.
+/// A grid page, parsed once: its items, each converted by `f`, and the next page's token.
+/// A first page without a grid is an empty library.
 fn grid_page<T>(raw: &str, first: bool, f: impl FnMut(&Value) -> Option<T>) -> Page<Vec<T>> {
     let Ok(v) = serde_json::from_str::<Value>(raw) else {
         return Page::not_json();
@@ -1343,12 +1336,7 @@ fn grid_page<T>(raw: &str, first: bool, f: impl FnMut(&Value) -> Option<T>) -> P
     }
 }
 
-/// The grid's next-page token, from a first page or a continuation page.
-pub fn grid_continuation(raw: &str) -> Option<String> {
-    grid_token(&serde_json::from_str(raw).ok()?)
-}
-
-/// `grid_continuation` of a page already parsed.
+/// The grid's next-page token from a parsed first page or continuation page.
 pub(super) fn grid_token(v: &Value) -> Option<String> {
     let grid = v.pointer(GRID_CONTINUATION).or_else(|| first_grid(v))?;
     grid.pointer("/continuations/0/nextContinuationData/continuation")
@@ -1532,13 +1520,6 @@ fn subscription_row(item: &Value) -> Option<ArtistSummary> {
         name: first_run_text(flex_column(r, 0))?,
         thumbnail: best_raw(get_path(r, ROW_THUMBNAIL_KEYS)),
     })
-}
-
-/// The next-page token of a library shelf (the artists), from a first page or a continuation
-/// page. Read from the raw page: ytmapi-rs's stream reads it with its typed parser, so one row
-/// it can't read would end the list there.
-pub fn shelf_continuation(raw: &str) -> Option<String> {
-    find_shelf(&serde_json::from_str(raw).ok()?).and_then(shelf_token_of)
 }
 
 fn shelf_token_of(shelf: &Value) -> Option<String> {
@@ -2180,5 +2161,47 @@ mod tests {
             };
             prop_assert_eq!(parse_text(&v, |s| Some(s.to_string())), text(Some(&v)));
         }
+    }
+
+    #[test]
+    fn library_subscriptions_page_keeps_continuation_with_unreadable_rows() {
+        let first = json!({
+            "contents": { "singleColumnBrowseResultsRenderer": { "tabs": [{ "tabRenderer": {
+                "content": { "sectionListRenderer": { "contents": [{ "musicShelfRenderer": {
+                    "contents": [
+                        { "musicResponsiveListItemRenderer": {
+                            "navigationEndpoint": { "browseEndpoint": { "browseId": "UC0000000000000000000001" } },
+                            "flexColumns": [{ "musicResponsiveListItemFlexColumnRenderer": {
+                                "text": { "runs": [{ "text": "One" }] }
+                            } }]
+                        } },
+                        { "musicResponsiveListItemRenderer": { "flexColumns": [] } }
+                    ],
+                    "continuations": [{ "nextContinuationData": { "continuation": "PAGE2" } }]
+                } }] } }
+            } }] } }
+        })
+        .to_string();
+        let second = json!({
+            "continuationContents": { "musicShelfContinuation": {
+                "contents": [
+                    { "musicResponsiveListItemRenderer": { "flexColumns": [] } },
+                    { "musicResponsiveListItemRenderer": {
+                        "navigationEndpoint": { "browseEndpoint": { "browseId": "UC0000000000000000000002" } },
+                        "flexColumns": [{ "musicResponsiveListItemFlexColumnRenderer": {
+                            "text": { "runs": [{ "text": "Two" }] }
+                        } }]
+                    } }
+                ]
+            } }
+        })
+        .to_string();
+
+        let p1 = super::library_subscriptions_page(&first, 0);
+        assert_eq!(p1.token.as_deref(), Some("PAGE2"));
+        assert_eq!(p1.items.unwrap().len(), 1);
+        let p2 = super::library_subscriptions_page(&second, 1);
+        assert_eq!(p2.token, None);
+        assert_eq!(p2.items.unwrap().len(), 1);
     }
 }

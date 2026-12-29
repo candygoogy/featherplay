@@ -399,14 +399,8 @@ fn home_parses_shelves_and_continuation_tokens() {
     );
     assert_home_shelves(&shelves);
 
-    assert_eq!(
-        convert::home_continuation(&pages[0]).as_deref(),
-        Some("FIRST_PAGE_TOKEN")
-    );
-    assert_eq!(
-        convert::home_continuation(&pages[1]).as_deref(),
-        Some("SECOND_PAGE_TOKEN")
-    );
+    let first_feed = convert::home_feed(&pages[..1]).expect("first home feed");
+    assert_eq!(first_feed.more.as_deref(), Some("FIRST_PAGE_TOKEN"));
     let feed = convert::home_feed(&pages).expect("home feed");
     assert_eq!(feed.shelves, shelves);
     assert_eq!(feed.more.as_deref(), Some("SECOND_PAGE_TOKEN"));
@@ -1456,10 +1450,10 @@ fn a_continuation_with_a_row_without_duration_reads() {
     let (first, second) = (first.to_string(), second.to_string());
     let mut paging = convert::PlaylistPaging::default();
     assert_eq!(
-        paging.next_token(&first).as_deref(),
+        paging.read(&first).expect("first").token.as_deref(),
         Some("NEXT_PAGE_TOKEN")
     );
-    assert_eq!(paging.next_token(&second), None);
+    assert_eq!(paging.read(&second).expect("second").token, None);
 
     let tracks = convert::playlist_tracks(&[first, second]).expect("parse");
     assert_eq!(tracks.len(), first_count + more);
@@ -1480,7 +1474,6 @@ fn mix_tracks(
     assert_eq!(pages.len(), expected.len());
     let whole = convert::playlist_tracks(pages).expect("whole mix");
     let mut paging = convert::PlaylistPaging::default();
-    let mut tokens = convert::PlaylistPaging::default();
     let mut offset = 0;
     for (i, (page, &(count, token))) in pages.iter().zip(expected).enumerate() {
         let rows = paging
@@ -1490,7 +1483,6 @@ fn mix_tracks(
         assert_eq!(rows.tracks.len(), count, "page {i} tracks");
         assert_eq!(rows.tracks, whole[offset..offset + count], "page {i} order");
         assert_eq!(rows.token.as_deref(), token, "page {i} next");
-        assert_eq!(tokens.next_token(page).as_deref(), token, "page {i} token");
         offset += count;
     }
     assert_eq!(offset, whole.len(), "all tracks accounted for");
@@ -1896,12 +1888,9 @@ fn a_playlists_first_page_gives_each_songs_entry_and_whether_it_can_be_edited() 
     );
 
     let whole = fixture("playlist");
-    assert_eq!(
-        convert::PlaylistPaging::default().next_token(&whole),
-        None,
-        "single page"
-    );
-    let (theirs, _) = convert::playlist_first(&whole, &PlaylistId("PLx".into())).expect("plain");
+    let (theirs, theirs_rest) =
+        convert::playlist_first(&whole, &PlaylistId("PLx".into())).expect("plain");
+    assert!(theirs_rest.is_none(), "single page");
     assert!(!theirs.editable);
     assert_eq!(theirs.entries.len(), theirs.tracks.len());
     assert!(theirs.entries.iter().all(Option::is_some));

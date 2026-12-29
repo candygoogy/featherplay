@@ -67,7 +67,7 @@ use ytmapi_rs::query::{
 use self::check::{Check, Evidence};
 use self::cookies::Cookies;
 use self::guest::{GuestToken, plausible_version};
-use self::http::{account_client, empty, guest_error, guest_reply, http_client, refused, sized};
+use self::http::{account_client, guest_error, guest_reply, http_client, refused, sized};
 use self::query::{
     AccountMenuQuery, Browse, HomeQuery, MOBILE_BROWSE_URL, MoveInPlaylist, Post,
     RemoveFromPlaylist, mobile_browse,
@@ -662,76 +662,34 @@ impl YtMusic {
         id: &PlaylistId,
         card: Option<&PlaylistSummary>,
     ) -> Result<Playlist, ApiError> {
-        let mut whole: Option<Playlist> = None;
-        let pages = self
-            .by_page(id, card, |part| {
-                match (part, &mut whole) {
-                    (PlaylistPart::First(p), _) => whole = Some(*p),
-                    (
-                        PlaylistPart::More {
-                            tracks,
-                            entries,
-                            added,
-                            gone,
-                            gone_at,
-                        },
-                        Some(p),
-                    ) => {
-                        let before = p.tracks.len() + p.gone;
-                        p.gone_at.extend(gone_at.iter().map(|at| before + at));
-                        p.tracks.extend(tracks);
-                        p.entries.extend(entries);
-                        p.added.extend(added);
-                        p.gone += gone;
+        let (mut playlist, rest) = self.playlist_card_first(id, card).await?;
+        playlist.pages = match rest {
+            Some(rest) => {
+                self.playlist_rest(rest, |part| {
+                    if let PlaylistPart::More {
+                        tracks,
+                        entries,
+                        added,
+                        gone,
+                        gone_at,
+                    } = part
+                    {
+                        let before = playlist.tracks.len() + playlist.gone;
+                        playlist
+                            .gone_at
+                            .extend(gone_at.iter().map(|at| before + at));
+                        playlist.tracks.extend(tracks);
+                        playlist.entries.extend(entries);
+                        playlist.added.extend(added);
+                        playlist.gone += gone;
                     }
-                    (PlaylistPart::More { .. }, None) => {}
-                }
-                ControlFlow::Continue(())
-            })
-            .await?;
-        let mut playlist = whole.ok_or_else(empty)?;
-        playlist.pages = pages;
+                    ControlFlow::Continue(())
+                })
+                .await?
+            }
+            None => 1,
+        };
         Ok(playlist)
-    }
-
-    /// `playlist` a page at a time: each is handed to `each` as soon as it's read, before
-    /// the next is asked for, so a long list (a mix of 500 songs is 19 pages, ~10 s) shows
-    /// its first songs after one request. Pages are fetched one after another, at most
-    /// `MAX_PAGES`, to the end of the list (`PlaylistPaging`), or until `each` breaks.
-    /// Returns how many pages were read. A page that fails after the first ends it with
-    /// that error; the pages handed on stay handed on.
-    pub async fn playlist_by_page(
-        &self,
-        id: &PlaylistId,
-        each: impl FnMut(PlaylistPart) -> ControlFlow<()> + Send,
-    ) -> Result<usize, ApiError> {
-        self.by_page(id, None, each).await
-    }
-
-    async fn by_page(
-        &self,
-        id: &PlaylistId,
-        card: Option<&PlaylistSummary>,
-        mut each: impl FnMut(PlaylistPart) -> ControlFlow<()> + Send,
-    ) -> Result<usize, ApiError> {
-        let (first, rest) = self.playlist_card_first(id, card).await?;
-        if first.summary.id.0 == convert::LIKED_VIDEOS {
-            let more = each(PlaylistPart::First(Box::new(first))).is_continue();
-            return match rest.filter(|_| more) {
-                Some(rest) => self.playlist_rest(rest, each).await,
-                None => Ok(1),
-            };
-        }
-        let query = playlist_query(
-            &rest
-                .as_ref()
-                .map_or_else(|| first.summary.id.clone(), PlaylistRest::query_id),
-        );
-        let base = Post::of(&query);
-        let base = &base;
-        let private = convert::account_playlist(&id.0);
-        let fetch = move |token: String| self.playlist_page(base, private, token);
-        follow_playlist(first, rest, fetch, &mut each).await
     }
 
     /// A playlist's continuation uses the same account or catalogue read as its first page.
@@ -833,8 +791,8 @@ impl YtMusic {
         Ok(result)
     }
 
-    /// The rest of a playlist from where `playlist_first` stopped, a page at a time as
-    /// `playlist_by_page` reads them. Returns how many pages were read, the first included.
+    /// The rest of a playlist from where `playlist_first` stopped, a page at a time.
+    /// Returns how many pages were read, the first included.
     pub async fn playlist_rest(
         &self,
         rest: PlaylistRest,
@@ -1143,11 +1101,6 @@ impl YtMusic {
         } else {
             self.write(UnsubscribeArtistsQuery::new([id])).await
         }
-    }
-
-    /// The first batch of a playlist's radio: songs like the playlist's.
-    pub async fn playlist_radio(&self, p: &PlaylistId) -> Result<Vec<Track>, ApiError> {
-        Ok(self.playlist_radio_page(p).await?.tracks)
     }
 
     pub async fn playlist_radio_page(&self, p: &PlaylistId) -> Result<RadioPage, ApiError> {
@@ -1638,28 +1591,6 @@ where
     }
     releases.items.truncate(MAX_RELEASES);
     Ok(releases)
-}
-
-/// Follows a playlist from its `first` page and where the list goes on after it (`rest`):
-/// hands `first` to `each`, then the pages after as `follow_rest` does. Returns how many
-/// pages were read.
-async fn follow_playlist<F, Fut>(
-    first: Playlist,
-    rest: Option<PlaylistRest>,
-    fetch: F,
-    each: &mut impl FnMut(PlaylistPart) -> ControlFlow<()>,
-) -> Result<usize, ApiError>
-where
-    F: FnMut(String) -> Fut,
-    Fut: Future<Output = Result<String, ApiError>>,
-{
-    if each(PlaylistPart::First(Box::new(first))).is_break() {
-        return Ok(1);
-    }
-    match rest {
-        Some(rest) => follow_rest(rest, fetch, each).await,
-        None => Ok(1),
-    }
 }
 
 /// Asks `fetch` for each page after `rest` by its token and hands its songs to `each`, to

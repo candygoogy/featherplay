@@ -70,7 +70,7 @@ pub fn home_more(raw: &str) -> Result<HomeFeed, ApiError> {
 }
 
 /// A page of the Home feed, parsed once: its shelves (`home_page`) but "Music videos for
-/// you", and the next page's token (`home_continuation`).
+/// you", and the next page's token.
 pub(crate) fn feed_page(raw: &str) -> Page<Vec<HomeShelf>> {
     let Ok(v) = serde_json::from_str::<Value>(raw) else {
         return Page::not_json();
@@ -162,11 +162,6 @@ pub(super) fn shelves_of(
         .filter(|shelf| keep(shelf))
         .filter_map(home_shelf)
         .collect())
-}
-
-/// The next-page token of a Home page, first page or continuation.
-pub fn home_continuation(raw: &str) -> Option<String> {
-    continuation_of(&serde_json::from_str(raw).ok()?)
 }
 
 fn continuation_of(v: &Value) -> Option<String> {
