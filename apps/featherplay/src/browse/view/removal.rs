@@ -125,9 +125,21 @@ pub(super) fn removable(s: &State, item: &HomeItem) -> bool {
     match item {
         HomeItem::Track(_) => false,
         HomeItem::Playlist(p) => {
-            !p.owned
-                && !account_playlist(&p.id.0)
-                && (!p.web_only || matches!(s.home.sidebar_playlist(&p.id.0), Some((_, false))))
+            let id = bare_playlist_id(&p.id.0);
+            if p.owned || account_playlist(id) {
+                return false;
+            }
+            if !p.web_only {
+                return true;
+            }
+            // The page can precede the sidebar, come from Back, or allow
+            // edits as a collaborator. Only trust it for this exact list.
+            if let Some(page) =
+                crate::browse::playlist(s).filter(|page| bare_playlist_id(&page.summary.id.0) == id)
+            {
+                return !page.summary.owned && page.saved == Some(true);
+            }
+            matches!(s.home.sidebar_playlist(id), Some((_, false)))
         }
         _ => true,
     }

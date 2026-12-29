@@ -510,6 +510,51 @@ fn older_lists_have_it_too() {
 }
 
 #[test]
+fn saved_web_page_can_remove_and_undo_without_sidebar_ownership() {
+    let _scope = HeadlessScopeGuard::enter();
+    for collaborative in [false, true] {
+        let mut s = crate::probe::start("still-playlist", true).unwrap();
+        let book = Shared::default();
+        s.browse.pretend = Some(book.clone());
+        let id = "PLAfternoon123";
+        let mut card = crate::browse::tests::saved_card(id);
+        s.browse.detail = Some(Detail::Playlist(card.id.clone()));
+        let Rows::Playlist(page) = &mut s.browse.content.groups[0].rows else {
+            unreachable!()
+        };
+        page.summary = card.clone();
+        page.saved = Some(true);
+        page.editable = collaborative;
+        card.web_only = true;
+        if !collaborative {
+            // Search or Back brought up the header before the web grid.
+            s.home.playlist_page(page);
+        }
+        let item = HomeItem::Playlist(card.clone());
+        s.home.playlist_cards(std::slice::from_ref(&item), true);
+        if collaborative {
+            s.home.playlist_page(page);
+        }
+        assert!(s.home.sidebar_playlist(id).is_none());
+        card.id.0 = "PLMorningTests".into();
+        assert!(!removable(&s, &HomeItem::Playlist(card)));
+        let mut shelf = Shelf {
+            rt: crate::browse::tests::still(s, (1100., 760.)),
+            book,
+            all: vec![id.into()],
+        };
+        shelf.rt.click("browse-save");
+        shelf.ends();
+        assert_eq!(shelf.calls(), [(1, "off", id.into())], "{}", shelf.said());
+        assert!(!removable(&shelf.rt.state, &item));
+        shelf.rt.click("notice-act");
+        shelf.ends();
+        assert_eq!(shelf.calls(), [(2, "on", id.into())]);
+        assert!(removable(&shelf.rt.state, &item));
+    }
+}
+
+#[test]
 fn ordinary_web_playlist_needs_its_header_then_removal_has_undo() {
     let _scope = HeadlessScopeGuard::enter();
     let mut shelf = Shelf::open("library-playlists");
