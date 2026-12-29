@@ -6147,6 +6147,110 @@ msgstr ""
 msgid "Language"
 msgstr ""
 
+#: src/preferences.rs:159 src/preferences/file.rs:71 src/preferences/rows.rs:41 src/preferences/table.rs:701 src/preferences/tests/each.rs:162
+msgid "Settings file"
+msgstr ""
+
+#: src/preferences/file.rs:37
+msgid "Apply"
+msgstr ""
+
+#: src/preferences/file.rs:40
+msgid "Apply playback and display settings? Active services may refresh music, Discord status or lyrics."
+msgstr ""
+
+#: src/preferences/file.rs:45
+msgid "Reading settings…"
+msgstr ""
+
+#: src/preferences/file.rs:46
+msgid "Saving settings…"
+msgstr ""
+
+#: src/preferences/file.rs:55
+msgid "Save to file…"
+msgstr ""
+
+#: src/preferences/file.rs:56
+msgid "Load from file…"
+msgstr ""
+
+#: src/preferences/file.rs:67
+msgid "Save settings"
+msgstr ""
+
+#: src/preferences/file.rs:67
+msgid "Load settings"
+msgstr ""
+
+#: src/preferences/file.rs:88
+msgid "Couldn't open the file window."
+msgstr ""
+
+#: src/preferences/file.rs:100
+msgid "Settings saved"
+msgstr ""
+
+#: src/preferences/file.rs:102
+msgid "Couldn't save the file. Try another folder."
+msgstr ""
+
+#: src/preferences/file.rs:129
+msgid "Settings already match"
+msgstr ""
+
+#: src/preferences/file.rs:135
+msgid "Couldn't read the settings file."
+msgstr ""
+
+#: src/preferences/file.rs:136
+msgid "This file is too large. Choose a settings file up to 64 KB."
+msgstr ""
+
+#: src/preferences/file.rs:137
+msgid "This isn't a featherplay settings file."
+msgstr ""
+
+#: src/preferences/file.rs:138
+msgid "The settings file is damaged or incomplete."
+msgstr ""
+
+#: src/preferences/file.rs:139
+msgid "This file needs a newer version of featherplay."
+msgstr ""
+
+#: src/preferences/file.rs:171
+msgid "Couldn't apply settings. Nothing changed."
+msgstr ""
+
+#: src/preferences/file.rs:178
+msgid "Couldn't save settings on this PC. Nothing changed."
+msgstr ""
+
+#: src/preferences/file.rs:194
+msgid "Settings loaded"
+msgstr ""
+
+#: src/preferences/file.rs:199
+msgid "Previous settings restored"
+msgstr ""
+
+#: src/preferences/file.rs:205
+msgid "Skipped device and unknown settings."
+msgstr ""
+
+#: src/preferences/file.rs:206
+msgid "Skipped unknown settings."
+msgstr ""
+
+#: src/preferences/file.rs:207
+msgid "Device settings stayed on this PC."
+msgstr ""
+
+#: src/preferences/table.rs:702
+msgid "Accounts, services and devices stay as they are."
+msgstr ""
+
 #: src/preferences/rows.rs:265 src/preferences/table.rs:629 src/preferences/tests/each.rs:61
 msgid "Show library as a list"
 msgstr ""

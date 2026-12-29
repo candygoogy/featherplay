@@ -7039,6 +7039,110 @@ msgstr "Padrão (featherplay)"
 msgid "Language"
 msgstr "Idioma"
 
+#: src/preferences.rs:159 src/preferences/file.rs:71 src/preferences/rows.rs:41 src/preferences/table.rs:701 src/preferences/tests/each.rs:162
+msgid "Settings file"
+msgstr "Arquivo de configurações"
+
+#: src/preferences/file.rs:37
+msgid "Apply"
+msgstr "Aplicar"
+
+#: src/preferences/file.rs:40
+msgid "Apply playback and display settings? Active services may refresh music, Discord status or lyrics."
+msgstr "Aplicar ajustes de reprodução e aparência? Os serviços ativos podem atualizar músicas, o status no Discord ou letras."
+
+#: src/preferences/file.rs:45
+msgid "Reading settings…"
+msgstr "Lendo configurações…"
+
+#: src/preferences/file.rs:46
+msgid "Saving settings…"
+msgstr "Salvando configurações…"
+
+#: src/preferences/file.rs:55
+msgid "Save to file…"
+msgstr "Salvar em arquivo…"
+
+#: src/preferences/file.rs:56
+msgid "Load from file…"
+msgstr "Carregar do arquivo…"
+
+#: src/preferences/file.rs:67
+msgid "Save settings"
+msgstr "Salvar configurações"
+
+#: src/preferences/file.rs:67
+msgid "Load settings"
+msgstr "Carregar configurações"
+
+#: src/preferences/file.rs:88
+msgid "Couldn't open the file window."
+msgstr "Não foi possível abrir a janela de arquivos."
+
+#: src/preferences/file.rs:100
+msgid "Settings saved"
+msgstr "Configurações salvas"
+
+#: src/preferences/file.rs:102
+msgid "Couldn't save the file. Try another folder."
+msgstr "Não foi possível salvar o arquivo. Tente outra pasta."
+
+#: src/preferences/file.rs:129
+msgid "Settings already match"
+msgstr "As configurações já são iguais"
+
+#: src/preferences/file.rs:135
+msgid "Couldn't read the settings file."
+msgstr "Não foi possível ler o arquivo de configurações."
+
+#: src/preferences/file.rs:136
+msgid "This file is too large. Choose a settings file up to 64 KB."
+msgstr "Arquivo muito grande. Escolha um arquivo de configurações de até 64 KB."
+
+#: src/preferences/file.rs:137
+msgid "This isn't a featherplay settings file."
+msgstr "Este arquivo não contém configurações do featherplay."
+
+#: src/preferences/file.rs:138
+msgid "The settings file is damaged or incomplete."
+msgstr "O arquivo de configurações está danificado ou incompleto."
+
+#: src/preferences/file.rs:139
+msgid "This file needs a newer version of featherplay."
+msgstr "Este arquivo requer uma versão mais recente do featherplay."
+
+#: src/preferences/file.rs:171
+msgid "Couldn't apply settings. Nothing changed."
+msgstr "Não foi possível aplicar as configurações. Nada mudou."
+
+#: src/preferences/file.rs:178
+msgid "Couldn't save settings on this PC. Nothing changed."
+msgstr "Não foi possível salvar as configurações neste PC. Nada mudou."
+
+#: src/preferences/file.rs:194
+msgid "Settings loaded"
+msgstr "Configurações carregadas"
+
+#: src/preferences/file.rs:199
+msgid "Previous settings restored"
+msgstr "Configurações anteriores restauradas"
+
+#: src/preferences/file.rs:205
+msgid "Skipped device and unknown settings."
+msgstr "As opções do dispositivo e as desconhecidas foram ignoradas."
+
+#: src/preferences/file.rs:206
+msgid "Skipped unknown settings."
+msgstr "As configurações desconhecidas foram ignoradas."
+
+#: src/preferences/file.rs:207
+msgid "Device settings stayed on this PC."
+msgstr "As configurações do dispositivo ficaram neste PC."
+
+#: src/preferences/table.rs:702
+msgid "Accounts, services and devices stay as they are."
+msgstr "Contas, serviços e dispositivos permanecem como estão."
+
 #: src/preferences/rows.rs:265 src/preferences/table.rs:629
 #: src/preferences/tests/each.rs:61
 msgid "Show library as a list"

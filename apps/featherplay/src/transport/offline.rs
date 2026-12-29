@@ -72,6 +72,8 @@ fn tone(dir: &TempDir) -> Result<Tone, String> {
 // controls, even if a new window binding starts emitting account actions.
 fn local(action: &Action) -> bool {
     match action {
+        // The portable type has no account, service or credential fields.
+        Action::Account(AccountAction::ApplySettings(_)) => true,
         Action::Account(AccountAction::Set(change)) => matches!(
             change,
             Change::Autoplay(_)

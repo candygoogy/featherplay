@@ -168,6 +168,7 @@ pub(crate) fn wheel(s: &mut State, key: &str) {
 
 /// Whether the page is another one now.
 pub(crate) fn poll(s: &mut State, tx: &mut Tx) -> bool {
+    super::file::poll(s, tx);
     let hearing = s.preferences.hearing.is_some();
     if std::mem::replace(&mut s.preferences.hushed, hearing) != hearing {
         crate::desktop::hush(s, hearing);

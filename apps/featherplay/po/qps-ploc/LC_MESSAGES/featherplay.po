@@ -6148,6 +6148,110 @@ msgstr "[Default (featherplay)]"
 msgid "Language"
 msgstr "[Language]"
 
+#: src/preferences.rs:159 src/preferences/file.rs:71 src/preferences/rows.rs:41 src/preferences/table.rs:701 src/preferences/tests/each.rs:162
+msgid "Settings file"
+msgstr "[Settings file]"
+
+#: src/preferences/file.rs:37
+msgid "Apply"
+msgstr "[Apply]"
+
+#: src/preferences/file.rs:40
+msgid "Apply playback and display settings? Active services may refresh music, Discord status or lyrics."
+msgstr "[Apply playback and display settings? Active services may refresh music, Discord status or lyrics.]"
+
+#: src/preferences/file.rs:45
+msgid "Reading settings…"
+msgstr "[Reading settings…]"
+
+#: src/preferences/file.rs:46
+msgid "Saving settings…"
+msgstr "[Saving settings…]"
+
+#: src/preferences/file.rs:55
+msgid "Save to file…"
+msgstr "[Save to file…]"
+
+#: src/preferences/file.rs:56
+msgid "Load from file…"
+msgstr "[Load from file…]"
+
+#: src/preferences/file.rs:67
+msgid "Save settings"
+msgstr "[Save settings]"
+
+#: src/preferences/file.rs:67
+msgid "Load settings"
+msgstr "[Load settings]"
+
+#: src/preferences/file.rs:88
+msgid "Couldn't open the file window."
+msgstr "[Couldn't open the file window.]"
+
+#: src/preferences/file.rs:100
+msgid "Settings saved"
+msgstr "[Settings saved]"
+
+#: src/preferences/file.rs:102
+msgid "Couldn't save the file. Try another folder."
+msgstr "[Couldn't save the file. Try another folder.]"
+
+#: src/preferences/file.rs:129
+msgid "Settings already match"
+msgstr "[Settings already match]"
+
+#: src/preferences/file.rs:135
+msgid "Couldn't read the settings file."
+msgstr "[Couldn't read the settings file.]"
+
+#: src/preferences/file.rs:136
+msgid "This file is too large. Choose a settings file up to 64 KB."
+msgstr "[This file is too large. Choose a settings file up to 64 KB.]"
+
+#: src/preferences/file.rs:137
+msgid "This isn't a featherplay settings file."
+msgstr "[This isn't a featherplay settings file.]"
+
+#: src/preferences/file.rs:138
+msgid "The settings file is damaged or incomplete."
+msgstr "[The settings file is damaged or incomplete.]"
+
+#: src/preferences/file.rs:139
+msgid "This file needs a newer version of featherplay."
+msgstr "[This file needs a newer version of featherplay.]"
+
+#: src/preferences/file.rs:171
+msgid "Couldn't apply settings. Nothing changed."
+msgstr "[Couldn't apply settings. Nothing changed.]"
+
+#: src/preferences/file.rs:178
+msgid "Couldn't save settings on this PC. Nothing changed."
+msgstr "[Couldn't save settings on this PC. Nothing changed.]"
+
+#: src/preferences/file.rs:194
+msgid "Settings loaded"
+msgstr "[Settings loaded]"
+
+#: src/preferences/file.rs:199
+msgid "Previous settings restored"
+msgstr "[Previous settings restored]"
+
+#: src/preferences/file.rs:205
+msgid "Skipped device and unknown settings."
+msgstr "[Skipped device and unknown settings.]"
+
+#: src/preferences/file.rs:206
+msgid "Skipped unknown settings."
+msgstr "[Skipped unknown settings.]"
+
+#: src/preferences/file.rs:207
+msgid "Device settings stayed on this PC."
+msgstr "[Device settings stayed on this PC.]"
+
+#: src/preferences/table.rs:702
+msgid "Accounts, services and devices stay as they are."
+msgstr "[Accounts, services and devices stay as they are.]"
+
 #: src/preferences/rows.rs:265 src/preferences/table.rs:629 src/preferences/tests/each.rs:61
 msgid "Show library as a list"
 msgstr "[Show library as a list]"

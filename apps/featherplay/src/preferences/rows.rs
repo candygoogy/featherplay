@@ -38,6 +38,7 @@ pub(super) fn row(f: &Form<'_>, e: &Entry) -> Row {
         "Card size" => window::cards,
         "High contrast" => window::high_contrast,
         "Now playing side panel" => window::side_panel,
+        "Settings file" => super::file::row,
         LOGIN => startup_apps::login,
         "Show in the app menu" => startup_apps::menu,
         "Title bar" => window::title_bar,

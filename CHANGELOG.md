@@ -6,6 +6,10 @@ Notable changes to featherplay, newest first. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Save your settings to a file in **Settings > General**, load them on another PC and undo the change in one click.
+
 ## [0.13.0] - 2026-12-29
 
 ### Highlights

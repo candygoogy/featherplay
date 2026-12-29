@@ -1113,6 +1113,13 @@ save of the settings or the queue that fails is said once a run (`tell_failed_sa
 that nobody waits for (such as listening stats and session updates) run one after another on
 `featherplay-writes`, so the newer copy lands last.
 
+**Settings > General > Settings file** reads and writes a separate JSON document.
+`crates/store/src/portable.rs` lists the values that can travel. A test requires a decision
+for every new `Settings` field. Version 1 requires all its fields and checks the whole file
+within 64 KiB. Extra keys are reported and discarded. `preferences/file.rs` asks before
+applying the edit. For Apply and Undo, `SettingsFile::replace` serializes with pending saves
+and commits once before the controller or window changes any live setting.
+
 | Where | What | Written by |
 |---|---|---|
 | `{config}/settings.toml` | Settings, written by `SettingsFile` on `featherplay-writes` (only the newest of those waiting; sign-in, account switch and sign-out write at once, and the last one at quit); its `[desktop_lyrics]` table holds the strip's switch, size, lock and place, and `[main_window]` where the main window was left (`apps/featherplay/src/placement.rs` saves it, `crates/controller/src/window_place.rs` decides where it opens) | `crates/store/src/settings.rs`, `crates/store/src/desktop_lyrics.rs`, `crates/store/src/window_place.rs`, `crates/controller/src/controller/session_file.rs` |

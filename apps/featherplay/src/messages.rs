@@ -67,6 +67,7 @@ pub(crate) enum Mark {
 /// What a message belongs to, for one that is no longer true.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Topic {
+    SettingsFile,
     Speaker,
     Room,
     Translation,

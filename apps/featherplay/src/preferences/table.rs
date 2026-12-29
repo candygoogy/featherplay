@@ -687,7 +687,7 @@ pub(super) static SECTIONS: [Section; COUNT] = [
             /* tr */ "If music keeps playing when you close the window, right-click the tray icon and choose Quit.",
         ]),
         groups: &[
-            Group { name: "Language", rows: &[
+            Group { rows: &[
                 row("Language")
                     .text(if cfg!(windows) {
                         /* tr */ "System follows Windows."
@@ -698,6 +698,9 @@ pub(super) static SECTIONS: [Section; COUNT] = [
                             /* tr */ "What if my language is missing?",
                             /* tr */ "System uses your display language when available and falls back to English.",
                         ),
+                row("Settings file")
+                    .text("Accounts, services and devices stay as they are.")
+                    .words("save load export import backup restore transfer copy settings preferences json copiar salvar carregar importar exportar restaurar"),
             ], ..GROUP },
             Group { name: "Start and close", rows: &[
                 row(LOGIN)

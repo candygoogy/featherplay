@@ -10,6 +10,7 @@ mod aside;
 pub(crate) use aside::song_light;
 mod editor;
 mod equalizer;
+mod file;
 mod filter;
 mod form;
 mod frame;
@@ -82,6 +83,7 @@ pub(crate) struct Preferences {
     counts: Cell<Option<[usize; table::COUNT]>>,
     first: Cell<Option<&'static str>>,
     drafts: editor::Drafts,
+    file: file::Transfer,
     open: Option<Open>,
     /// One request from the press that opened the editor, until its first layout.
     opening_fields: bool,
@@ -131,6 +133,7 @@ enum Open {
     LastfmKeys,
     Token,
     ProxyLogin,
+    LoadSettings,
     /// Questions before a step that cannot be taken back.
     ClearStats,
     Regenerate,
@@ -153,6 +156,7 @@ impl Open {
             Self::LastfmKeys => "Last.fm API settings",
             Self::Token => "Scrobble to ListenBrainz",
             Self::ProxyLogin => "Proxy credentials",
+            Self::LoadSettings => "Settings file",
             Self::ClearStats => "Clear listening stats",
             Self::Regenerate => "Regenerate access token",
             Self::Forget => "Forget suggestions",
@@ -179,7 +183,11 @@ impl Open {
     fn asks(self) -> bool {
         matches!(
             self,
-            Self::ClearStats | Self::Regenerate | Self::Forget | Self::ResetLyrics
+            Self::ClearStats
+                | Self::Regenerate
+                | Self::Forget
+                | Self::ResetLyrics
+                | Self::LoadSettings
         )
     }
 
@@ -208,6 +216,9 @@ struct Fold {
 }
 
 pub(crate) fn event(s: &mut State, event: &UiEvent) {
+    if let UiEvent::SettingsApplied(ok) = event {
+        file::applied(s, *ok);
+    }
     services::event(s, event);
     if matches!(event, UiEvent::Discord(_)) && s.settings.discord_options.live_lyrics {
         crate::lyrics::sync(s);
@@ -415,14 +426,7 @@ pub(crate) fn save(s: &mut State, change: Change) -> bool {
         Change::MiniCorner(_) => crate::mini::settle(s),
         #[cfg(all(target_os = "linux", not(feature = "probe")))]
         Change::SystemTitleBar(_) => crate::renderer::request_title_bar(s),
-        Change::Language(_) => {
-            s.withdraw_of(crate::messages::Topic::Translation);
-            crate::i18n::Language::new(&s.settings);
-            if !s.preferences.search.text.is_empty() {
-                page::found_enough(s);
-            }
-            crate::lyrics::sync(s);
-        }
+        Change::Language(_) => language_changed(s),
         Change::Accent(_)
         | Change::ThemeAccent(_)
         | Change::CustomAccent(_)
@@ -439,6 +443,15 @@ pub(crate) fn save(s: &mut State, change: Change) -> bool {
         _ => {}
     }
     true
+}
+
+fn language_changed(s: &mut State) {
+    s.withdraw_of(crate::messages::Topic::Translation);
+    crate::i18n::Language::new(&s.settings);
+    if !s.preferences.search.text.is_empty() {
+        page::found_enough(s);
+    }
+    crate::lyrics::sync(s);
 }
 
 /// Settings at a page that shows this text, however long it is.

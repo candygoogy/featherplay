@@ -159,6 +159,7 @@ const ANSWERS: &[(&str, &str, Edit)] = &[
 /// These are typed, moved, recorded, asked about or lead somewhere, which the
 /// other tests do, or belong to the desktop.
 const OTHERS: &[&str] = &[
+    "Settings file",
     "Blocked artists",
     "Listen together",
     "Equalizer",
