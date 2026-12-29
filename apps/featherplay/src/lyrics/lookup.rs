@@ -320,18 +320,20 @@ async fn best<R: Future<Output = Sheet>>(
 
 /// Keep the original script even when a pronunciation has matching starts.
 /// A stray name or note in the original script doesn't make a reading native.
-/// Count lines, not their share, so words wrapped differently still match.
+/// Count lines and non-Latin letters, not their share, so words wrapped
+/// differently still match while a partly romanized sheet cannot win.
 fn loses_script<'a>(reference: impl Iterator<Item = &'a str>, candidate: &[Line]) -> bool {
-    fn native<'a>(lines: impl Iterator<Item = &'a str>) -> (usize, usize) {
+    fn native<'a>(lines: impl Iterator<Item = &'a str>) -> (usize, usize, usize) {
         lines
             .filter(|l| !l.trim().is_empty())
-            .fold((0, 0), |(native, sung), l| {
-                (native + usize::from(enrich::has_non_latin(l)), sung + 1)
+            .fold((0, 0, 0), |(native, letters, sung), l| {
+                let count = enrich::non_latin_letters(l);
+                (native + usize::from(count > 0), letters + count, sung + 1)
             })
     }
-    let (kept, _) = native(candidate.iter().map(|l| l.text.as_str()));
-    let (native, sung) = native(reference);
-    native * 2 > sung && kept * 2 < native
+    let (kept, kept_letters, _) = native(candidate.iter().map(|l| l.text.as_str()));
+    let (native, letters, sung) = native(reference);
+    native * 2 > sung && (kept * 5 < native * 4 || kept_letters * 5 < letters * 4)
 }
 
 /// A slowed or sped-up version with copied times stands alone. A timing
@@ -1907,6 +1909,58 @@ lines:
             &song(64_000, 0, 5),
             false
         ));
+    }
+
+    #[test]
+    fn a_partly_romanized_sheet_cannot_beat_native_lyrics() {
+        let make = |native_kept: usize| {
+            let lines: Vec<Line> = (0..20)
+                .map(|i| Line {
+                    start: Duration::from_secs(6 + 4 * i as u64),
+                    text: if i < native_kept {
+                        format!("달빛 우편함 파란 소포 {i}")
+                    } else if i < 12 {
+                        format!("dalbit upyeonham paran sopo {i}")
+                    } else {
+                        format!("Sung line number {i}")
+                    },
+                })
+                .collect();
+            Sheet {
+                lines,
+                ..Sheet::default()
+            }
+        };
+        let reference = make(12);
+        assert!(!matches_reference(&make(6), &reference, false));
+        assert!(!matches_reference(&make(9), &reference, false));
+        assert!(matches_reference(&make(12), &reference, false));
+
+        // Splitting 6 surviving native lines into 12 half-lines still loses half the script.
+        let mut split_half = make(6);
+        for i in 0..6 {
+            let start = split_half.lines[i].start;
+            split_half.lines[i].text = format!("달빛 우편함 {i}");
+            split_half.lines.push(Line {
+                start: start + Duration::from_millis(500),
+                text: format!("파란 소포 {i}"),
+            });
+        }
+        split_half.lines.sort_by_key(|l| l.start);
+        assert!(!matches_reference(&split_half, &reference, false));
+
+        // Wrapping a Latin line in a bilingual sheet keeps all native text.
+        let mut bilingual = reference.clone();
+        bilingual.lines.truncate(19);
+        bilingual.lines[10].text = "Sung line number 10".into();
+        bilingual.lines[11].text = "Sung line number 11".into();
+        let mut wrapped = bilingual.clone();
+        let last = wrapped.lines.last().unwrap().start;
+        wrapped.lines.push(Line {
+            start: last + Duration::from_secs(2),
+            text: "Sung line number 19".into(),
+        });
+        assert!(matches_reference(&wrapped, &bilingual, false));
     }
 
     #[tokio::test(start_paused = true)]
