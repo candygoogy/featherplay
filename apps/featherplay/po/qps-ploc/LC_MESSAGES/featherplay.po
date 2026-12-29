@@ -2148,13 +2148,13 @@ msgstr "[No time estimate yet]"
 msgid "Pauses at {} (in {} min)"
 msgstr "[Pauses at {} (in {} min)]"
 
-#: src/controls/panels.rs:265
-msgid "Pauses when this chapter ends (in {} min)"
-msgstr "[Pauses when this chapter ends (in {} min)]"
+#: src/controls/panels.rs:266
+msgid "Pauses when this chapter ends (in {})"
+msgstr "[Pauses when this chapter ends (in {})]"
 
-#: src/controls/panels.rs:267
-msgid "Pauses when this episode ends (in {} min)"
-msgstr "[Pauses when this episode ends (in {} min)]"
+#: src/controls/panels.rs:268
+msgid "Pauses when this episode ends (in {})"
+msgstr "[Pauses when this episode ends (in {})]"
 
 #: src/controls/panels.rs:269
 msgid "Pauses when this song ends (in {} min)"
@@ -9522,6 +9522,22 @@ msgstr "[missing {} (or start from a theme with extends = \"catppuccin-mocha\")]
 msgid "{} on {}: {}:1"
 msgstr "[{} on {}: {}:1]"
 
-#: src/browse/view/library.rs:1325
-msgid "If the creator didn’t mark a YouTube show as a podcast, check Playlists."
-msgstr "[If the creator didn’t mark a YouTube show as a podcast, check Playlists.]"
+#: src/browse/view/library.rs:1340
+msgid "Podcasts saved on YouTube or YouTube Music appear here.\nIf the creator didn’t mark a show as a podcast, check Playlists."
+msgstr "[Podcasts saved on YouTube or YouTube Music appear here.\nIf the creator didn’t mark a show as a podcast, check Playlists.]"
+
+#: src/browse/rows.rs:279
+msgid "{} h"
+msgstr "[{} h]"
+
+#: src/browse/rows.rs:282
+msgid "{} h left"
+msgstr "[{} h left]"
+
+#: src/browse/rows.rs:283
+msgid "{} h {} min left"
+msgstr "[{} h {} min left]"
+
+#: src/browse/rows.rs:1005
+msgid "Notes"
+msgstr "[Notes]"

@@ -311,8 +311,32 @@ pub(super) fn header(s: &State, layout: Layout) -> El {
         plain(known.map_or(&data.title, |(name, _)| name)).into_owned()
     };
     let same_show = data.podcast && plain(by).trim().eq_ignore_ascii_case(name.trim());
-    let info = layout.info(s, &kind, &name, if liked || same_show { "" } else { by });
+    let mut info = layout.info(s, &kind, &name, if liked || same_show { "" } else { by });
     let n = data.groups.first().map_or(0, |g| g.rows.len());
+    if data.podcast && n != 0 {
+        let count = if data.show_rest.is_some() {
+            trn!("{n} episode loaded" | "{n} episodes loaded" % n)
+        } else {
+            trn!("{n} episode" | "{n} episodes" % n)
+        };
+        let duration = (!data.length.is_zero()).then(|| crate::ui::times::minutes(data.length));
+        let summary = if let Some(time) = duration {
+            let line = format!("{count} · {time}");
+            if crate::ui::figures::wide(&line, Type::SecondLine) <= layout.text_width() {
+                line
+            } else {
+                format!("{count}\n{time}")
+            }
+        } else {
+            count
+        };
+        info = info.child(
+            crate::ui::parts::words(&summary, Type::SecondLine, t.dim)
+                .w_full()
+                .key("show-length")
+                .wrap_anywhere(),
+        );
+    }
     let room = layout.text_width();
     let compact = room < 320.;
     let side = if compact { 36. } else { 40. };
@@ -490,13 +514,6 @@ pub(super) fn tools(s: &State, width: f32, choice: Option<&super::liked::Choice>
     let b = &s.browse;
     let data = &b.content;
     let n = data.groups.first().map_or(0, |g| g.rows.len());
-    let count = if data.show_rest.is_some() {
-        trn!("{n} episode loaded" | "{n} episodes loaded" % n)
-    } else if data.podcast {
-        trn!("{n} episode" | "{n} episodes" % n)
-    } else {
-        trn!("{n} song" | "{n} songs" % n)
-    };
     let mut bar = row().w_full().h(TOOLS).center_y().gap(8.);
     let playlist = data.list_id().is_some() && n > 0;
     if playlist && b.order.finding {
@@ -513,7 +530,14 @@ pub(super) fn tools(s: &State, width: f32, choice: Option<&super::liked::Choice>
             let time = crate::ui::figures::in_line(muted(&s.theme, &time), &time);
             bar = bar.child(b.shelf.coming.fresh(time));
         }
+    } else if data.podcast {
+        if playlist {
+            bar = bar
+                .child(super::sort::button(s, width))
+                .child(super::sort::hide_played(s));
+        }
     } else {
+        let count = trn!("{n} song" | "{n} songs" % n);
         bar = bar.child(
             crate::ui::figures::in_line(line(&count, 14., 650., s.theme.text), &count)
                 .shrink()
@@ -521,22 +545,14 @@ pub(super) fn tools(s: &State, width: f32, choice: Option<&super::liked::Choice>
                 .help_when_truncated(&count),
         );
     }
-    if choice.is_none() && !data.length.is_zero() && width > 340. {
+    if choice.is_none() && !data.podcast && !data.length.is_zero() && width > 340. {
         let time = duration(data.length);
-        // Preserve the full loaded count when both labels would be cut.
-        let fits = !data.podcast || {
-            let count_width = slots::wide(&count, crate::ui::font(14., 650.), 2.);
-            let time_width = crate::ui::figures::wide(&time, Type::SecondLine);
-            count_width + time_width + 36. + super::sort::wide(s, width) + 4. * 8. <= width
-        };
-        if fits {
-            bar = bar.child(
-                crate::ui::figures::in_line(muted(&s.theme, &time), &time)
-                    .min_w(0.)
-                    .shrink()
-                    .help_when_truncated(&time),
-            );
-        }
+        bar = bar.child(
+            crate::ui::figures::in_line(muted(&s.theme, &time), &time)
+                .min_w(0.)
+                .shrink()
+                .help_when_truncated(&time),
+        );
     }
     bar = bar.child(el().grow(1.));
     if data.plays.any() && width > 360. {
@@ -561,7 +577,10 @@ pub(super) fn tools(s: &State, width: f32, choice: Option<&super::liked::Choice>
             super::super::open_find(s);
             tx.focus("browse-find", false);
         });
-        bar = bar.child(find).child(super::sort::button(s, width));
+        bar = bar.child(find);
+        if !data.podcast {
+            bar = bar.child(super::sort::button(s, width));
+        }
     }
     bar
 }

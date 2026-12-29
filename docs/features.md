@@ -155,10 +155,12 @@ If YouTube asks you to wait, **Post** becomes available again when the wait ends
   Choose one to resume it on this PC. Choose **Hide from Home**
   in the shelf menu to hide it without losing progress. Bring it back in
   **Settings > Look > Continue listening**.
-- The second line shows how much time is left. A check after the title marks a finished episode.
-  In its menu choose **Mark as played** or **Mark as unplayed**. Both reset the
+- Below the show title you can see how many episodes have loaded and their total length.
+  Choose **Hide played** beside the sort order to hide finished episodes for this visit.
+- The second line shows how much time is left in hours and minutes.
+  Press the circle beside **Notes** to mark an episode as played. Press the check
+  to mark it as unplayed. Both actions are also in the episode menu. They reset the
   saved position without interrupting playback. Choose **Undo** to restore it.
-  In a show’s sort menu, **Hide played** lasts for that visit.
 - Jump back 15 seconds or forward 30 in the player bar, on Now playing or in the mini player.
   Screen readers announce each jump as a button. It has no on or off state.
   In a narrow window both jumps move to **More**. In the main window, **Shuffle** and **Repeat** stay in
@@ -173,7 +175,7 @@ If YouTube asks you to wait, **Post** becomes available again when the wait ends
   Playback stops after the last queued episode unless you select Repeat.
   Choose **End of episode** in the sleep timer to stop before the next one.
   Lyrics and Related wait until you ask for them on an episode.
-- Choose **Episode details** on a row or in its menu to read notes and open links.
+- Choose **Notes** on a show row or **Episode details** in its menu to read notes and open links.
   A screen reader announces the episode title on both buttons. On Home, in **Up next**
   and on the player page, the menu for an episode is called **Episode menu**.
   **Copy link** in that menu gives you the YouTube Music episode page. Paste it in

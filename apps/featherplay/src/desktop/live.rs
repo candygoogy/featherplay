@@ -395,6 +395,8 @@ impl Desktop {
                     tr!("Fading out").into()
                 } else if t.left.is_none() {
                     tr!("No time estimate yet").into()
+                } else if self.episode {
+                    crate::ui::times::episode_minutes(t.minutes.into(), false)
                 } else {
                     tr!("{} min left", t.minutes)
                 }

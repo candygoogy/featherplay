@@ -18,7 +18,7 @@ use crate::prepare;
 use crate::ui::parts::list;
 use crate::ui::parts::pop::Aimed as _;
 use crate::ui::tokens::{Type, radius, space};
-use crate::ui::{Icon, Theme, body, button, face, line, motion, parts, target, track_duration_at};
+use crate::ui::{Icon, Theme, body, face, line, motion, parts, target, track_duration_at};
 
 pub(crate) const ROW: f32 = 56.;
 
@@ -280,11 +280,7 @@ pub(crate) fn episode_progress(s: &State, track: &Track, compact: bool) -> Optio
         .filter(|d| !d.is_zero());
     Some(if let Some(left) = left {
         let minutes = left.as_secs().div_ceil(60).max(1);
-        if compact {
-            tr!("{} min", minutes)
-        } else {
-            tr!("{} min left", minutes)
-        }
+        crate::ui::times::episode_minutes(minutes, compact)
     } else {
         let time = crate::ui::times::clock(at.as_secs());
         if compact {
@@ -930,15 +926,16 @@ impl Song {
             track,
             unavailable.then_some("This song isn't available."),
         );
-        let seek =
-            matches!(self, Self::Browse(_)) && episode && current(s, track) && !s.following();
+        let show_row = matches!(self, Self::Browse(_))
+            && s.browse.content.podcast
+            && track.video_type == VideoType::Episode;
         let sought = match self {
             Self::Browse(_) => Sought::of(s),
             _ => Sought::default(),
         };
         let show_album = width >= 640.
             && !sought.show
-            && !seek
+            && !show_row
             && !matches!(s.browse.detail, Some(super::Detail::Album(_)) if s.library() == Page::List);
         let told = sought.song(track, show_album && self.added(s).is_none());
         let name = told.title.text;
@@ -954,16 +951,21 @@ impl Song {
                 by = by.then(" · ", date, &[]);
             }
         }
-        let compact_jumps = seek && width < 400.;
+        let compact = show_row && width < 400.;
         let played = episode && s.browse.episodes.played(&track.id);
-        if played {
-            by = by.then(" · ", &s.tr("Played"), &[]);
-        } else if episode && let Some(left) = episode_left(s, track) {
-            by = by.then(" · ", &left, &[]);
+        let progress = if played {
+            Some(s.tr("Played"))
+        } else if episode {
+            episode_left(s, track)
+        } else {
+            None
+        };
+        if let Some(text) = &progress {
+            by = by.then(" · ", text, &[]);
         }
         // At high zoom keep room for the title. The complete second line
         // is still available on hover and in the row's accessible name.
-        if compact_jumps && let Some(duration) = track.duration {
+        if compact && let Some(duration) = track.duration {
             by = by.then(" · ", &crate::ui::times::length(duration), &[]);
         }
         let mut label = if by.text.is_empty() {
@@ -979,8 +981,18 @@ impl Song {
         crate::playing::tell(s, &mut label, playing);
         let (group, mut tile) = self.frame(s, &label);
         let narrow = width < 520.;
-        let right = if compact_jumps {
-            2. * list::ACTION + space::ROW_REACH
+        let notes = if show_row {
+            s.tr("Notes")
+        } else {
+            String::new()
+        };
+        let notes_width = if show_row {
+            parts::slots::wide(&notes, Type::Button.style(), 8.)
+        } else {
+            0.
+        };
+        let right = if show_row {
+            notes_width + list::ACTION + space::ROW_REACH + if compact { list::ACTION } else { 66. }
         } else if episode {
             116.
         } else if narrow {
@@ -994,21 +1006,29 @@ impl Song {
         if let Some(why) = skip.as_ref().filter(|_| told.kept) {
             by = by.then(" · ", why, &[]);
         }
-        let artist = parts::say(&by.text, Type::SecondLine, t.dim.alpha(alpha));
-        let artist = list::lit(&s.look, artist, &by.found)
-            .w_full()
-            .help_when_truncated(&by.text);
+        // Preserve the full date and length for hover, focus and Find.
+        let second = progress
+            .as_deref()
+            .filter(|_| compact && !told.kept && skip.is_none())
+            .unwrap_or(&by.text);
+        let artist = parts::say(second, Type::SecondLine, t.dim.alpha(alpha));
+        let artist = if second == by.text {
+            list::lit(&s.look, artist, &by.found).help_when_truncated(&by.text)
+        } else {
+            artist.help(&by.text)
+        }
+        .w_full();
         let ink = if played { t.dim } else { t.text };
         let name_line = parts::say(&name, Type::RowTitle, ink.alpha(alpha));
         let mut name_line =
             list::lit(&s.look, name_line, &told.title.found).help_when_truncated(&name);
-        if !played {
+        if !played || show_row {
             name_line = name_line.w_full();
         }
         if let Some(sign) = playing.filter(|_| skip.is_none()) {
             name_line = sign.title(name_line);
         }
-        if played {
+        if played && !show_row {
             name_line = row()
                 .w_full()
                 .center_y()
@@ -1049,43 +1069,9 @@ impl Song {
             let words = sought.in_albums();
             tile = tile.child(album_column(s, track, pick, words, column, alpha));
         }
-        if let Self::Browse(pick) = self
-            && seek
-        {
-            let mut jumps = row().center_y().gap(8.);
-            for (id, label, action, glyph, delta) in [
-                (
-                    "episode-back",
-                    "−15 s",
-                    "Back 15 seconds",
-                    parts::Glyph::Back15,
-                    -15000,
-                ),
-                (
-                    "episode-ahead",
-                    "+30 s",
-                    "Forward 30 seconds",
-                    parts::Glyph::Forward30,
-                    30000,
-                ),
-            ] {
-                let action = s.tr(action);
-                let jump = if compact_jumps {
-                    list::tool(&s.look, parts::Say::new(id, &action), glyph, None, false)
-                } else {
-                    button(t, id, label, false)
-                };
-                jumps = jumps.child(
-                    jump.label(format!("{action} · {name}"))
-                        .help(t.tooltip(&action))
-                        .on_press(move |s: &mut State| seek_episode(s, pick, delta)),
-                );
-            }
-            tile = tile.child(jumps);
-        }
         let rate = !episode && !s.following();
         let mut tools = row().w(right).h(ROW);
-        if !compact_jumps && let Some(duration) = track.duration {
+        if !compact && let Some(duration) = track.duration {
             let time = track_duration_at(t, duration, 14.).color(t.dim.alpha(alpha));
             let time = if self.held(s) {
                 time.opacity(0.)
@@ -1103,16 +1089,33 @@ impl Song {
         }
         if track.video_type == VideoType::Episode {
             let key = self.key("details");
-            let label = s.tr("Episode details");
-            let info = list::tool(
-                &s.look,
-                parts::Say::new(&key, &label),
-                parts::Glyph::Info,
-                None,
-                false,
-            )
-            .label(format!("{label} · {name}"))
-            .absolute((right - space::ROW_REACH - 66. - list::ACTION).max(0.), 12.)
+            let info = if show_row {
+                tools = tools.child(
+                    self.played_button(s, &name, played)
+                        .absolute(notes_width, 12.),
+                );
+                face(
+                    t,
+                    target(t, &key, &format!("{notes} · {name}")),
+                    16.,
+                    0.96,
+                    (t.hover, t.pressed()),
+                )
+                .size(notes_width, list::ACTION)
+                .child(parts::say(&notes, Type::Button, t.dim).group_color(t.text))
+                .absolute(0., 12.)
+            } else {
+                let label = s.tr("Episode details");
+                list::tool(
+                    &s.look,
+                    parts::Say::new(&key, &label),
+                    parts::Glyph::Info,
+                    None,
+                    false,
+                )
+                .label(format!("{label} · {name}"))
+                .absolute((right - space::ROW_REACH - 66. - list::ACTION).max(0.), 12.)
+            }
             .on_aimed_press(
                 move |s| pick.at(s),
                 move |s: &mut State, _| {
@@ -1149,6 +1152,52 @@ impl Song {
         let menu = s.tr(crate::menus::track_menu_label(track));
         tools = tools.child(self.menu(s, &menu, &name, right));
         group.child(tile.child(tools))
+    }
+
+    fn played_button(self, s: &State, name: &str, played: bool) -> El {
+        let t = &s.theme;
+        let action = s.tr(if played {
+            "Mark as unplayed"
+        } else {
+            "Mark as played"
+        });
+        let enabled = s.browse.episodes.available && s.rooms.view.is_none();
+        let circle = el().size(16., 16.).radius(8.).center();
+        let circle = if played {
+            circle
+                .fill(t.solid)
+                .child(Icon::Check.element(13., t.on_solid))
+        } else {
+            circle.border(1.5, t.dim)
+        };
+        let circle = motion::answers(
+            circle.key(if played { "played" } else { "unplayed" }),
+            s.wheel.reduced.get(),
+        );
+        let target = target(t, &self.key("played"), &format!("{action} · {name}"));
+        face(t, target, 16., 0.96, (t.hover, t.pressed()))
+            .checked(played)
+            .size(list::ACTION, list::ACTION)
+            .disabled(!enabled)
+            .help(t.tooltip(&action))
+            .child(circle.opacity(if enabled { 1. } else { 0.42 }))
+            .on_aimed_press(
+                move |s| self.at(s),
+                move |s: &mut State, _| {
+                    if s.browse.episodes.available
+                        && s.rooms.view.is_none()
+                        && let Some((source, track)) = self.item(s)
+                        && track.video_type == VideoType::Episode
+                        && s.browse.episodes.played(&track.id) == played
+                    {
+                        s.send(featherplay_controller::controller::Action::MarkEpisode(
+                            track.id.clone(),
+                            !played,
+                            source,
+                        ));
+                    }
+                },
+            )
     }
 
     pub(crate) fn menu(self, s: &State, label: &str, name: &str, width: f32) -> El {
@@ -1391,16 +1440,6 @@ impl Song {
                 .child(sign.tool(40., veil)),
             None => button.child(veil),
         }
-    }
-}
-
-fn seek_episode(s: &mut State, pick: Pick, delta: i64) {
-    if !s.browse.current(pick) || s.following() {
-        return;
-    }
-    let track = s.browse_song(pick.group, pick.index);
-    if track.is_some_and(|t| s.current().is_some_and(|c| c.id == t.id)) {
-        s.seek_by(delta);
     }
 }
 

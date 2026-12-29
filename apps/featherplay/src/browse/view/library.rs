@@ -984,6 +984,21 @@ fn tools(s: &State, m: &Measure) -> El {
     let round = [!finding, !b.tab.songs(), s.signed_in];
     let round = 36. * round.into_iter().filter(|there| *there).count() as f32;
     let worded = slots::wide(&word, Type::Button.style(), 8.) + 28.;
+    if b.tab == Tab::Podcasts && fits && !finding && !empty_groups(s) {
+        let find = s.tr("Find podcasts");
+        let button = slots::wide(&find, Type::Button.style(), 8.) + 28.;
+        if taken + round + worded + button + 16. <= width {
+            let action = tool(
+                look,
+                Say::new("library-find-podcasts", &find),
+                Glyph::Microphone,
+                Some(&find),
+                false,
+            )
+            .on_press(crate::search::find_podcasts);
+            bar = bar.child(motion::answers(action, s.wheel.reduced.get()));
+        }
+    }
     let name = s.tr("Sort by");
     bar = bar.child(
         opens(
@@ -1323,7 +1338,7 @@ fn nothing(s: &State) -> El {
             Glyph::Microphone,
             /* tr */ "No podcasts yet",
             /* tr */
-            "If the creator didn’t mark a YouTube show as a podcast, check Playlists.",
+            "Podcasts saved on YouTube or YouTube Music appear here.\nIf the creator didn’t mark a show as a podcast, check Playlists.",
         ),
     };
     let tab = s.browse.tab;

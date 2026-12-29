@@ -260,15 +260,31 @@ fn sleep_line(s: &State, timer: SleepState, album: bool) -> String {
         return s.tr("No time estimate yet");
     }
     let minutes = timer.minutes;
+    let left = || crate::ui::times::episode_minutes(minutes.into(), true);
     match timer.kind {
         SleepKind::Time => tr!("Pauses at {} (in {} min)", s.controls.sleep_at, minutes),
-        SleepKind::ChapterEnd => tr!("Pauses when this chapter ends (in {} min)", minutes),
+        SleepKind::ChapterEnd => tr!("Pauses when this chapter ends (in {})", left()),
         SleepKind::SongEnd if super::order::is_episode(s.current()) => {
-            tr!("Pauses when this episode ends (in {} min)", minutes)
+            tr!("Pauses when this episode ends (in {})", left())
         }
         SleepKind::SongEnd => tr!("Pauses when this song ends (in {} min)", minutes),
         SleepKind::ListEnd if album => tr!("Pauses when this album ends (in {} min)", minutes),
         SleepKind::ListEnd => tr!("Pauses when this list ends (in {} min)", minutes),
+    }
+}
+
+#[cfg(all(test, feature = "probe"))]
+#[test]
+fn the_episode_sleep_timer_also_reports_hours() {
+    let s = crate::probe::start("still-listening-podcast", true).unwrap();
+    for kind in [SleepKind::ChapterEnd, SleepKind::SongEnd] {
+        let timer = SleepState {
+            kind,
+            minutes: 212,
+            fading: false,
+            left: Some(Duration::from_secs(212 * 60)),
+        };
+        assert!(sleep_line(&s, timer, false).ends_with("(in 3 h 32 min)"));
     }
 }
 

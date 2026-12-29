@@ -43,6 +43,26 @@ pub(crate) fn minutes(time: Duration) -> String {
     }
 }
 
+pub(crate) fn episode_minutes(minutes: u64, compact: bool) -> String {
+    let (h, m) = (minutes / 60, minutes % 60);
+    match (compact, h, m) {
+        (true, 0, _) => tr!("{} min", m),
+        (true, _, 0) => tr!("{} h", h),
+        (true, _, _) => tr!("{} h {} min", h, m),
+        (false, 0, _) => tr!("{} min left", m),
+        (false, _, 0) => tr!("{} h left", h),
+        (false, _, _) => tr!("{} h {} min left", h, m),
+    }
+}
+
+#[test]
+fn podcast_progress_uses_hours_and_remaining_minutes() {
+    assert_eq!(episode_minutes(59, false), "59 min left");
+    assert_eq!(episode_minutes(60, false), "1 h left");
+    assert_eq!(episode_minutes(212, false), "3 h 32 min left");
+    assert_eq!(episode_minutes(212, true), "3 h 32 min");
+}
+
 #[test]
 fn a_length_is_rounded_and_a_moment_is_not() {
     assert_eq!(length(Duration::from_millis(214_600)), "3:35");

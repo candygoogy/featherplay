@@ -3430,8 +3430,29 @@ fn saved_podcast_empty_partial_list_still_offers_find_and_retry() {
     s.browse.content.partial = true;
     s.browse.error = None;
     let rt = still(s, (1100., 760.));
+    assert!(rt.find("library-find-podcasts").is_none());
     assert!(rt.find("library-first").is_some(), "missing Find podcasts");
     assert!(rt.find("browse-retry").is_some(), "missing web retry");
+}
+
+#[cfg(feature = "probe")]
+#[test]
+fn the_podcast_shelf_only_offers_discovery_where_the_label_fits() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    for width in [480., 1900.] {
+        let mut s = crate::probe::start("still-library", true).unwrap();
+        s.browse.finish_request();
+        s.browse.tab = Tab::Podcasts;
+        s.browse.content = Content::single(data::podcasts(vec![saved_card("MPSPPLSoundings123")]));
+        s.browse.reorder();
+        let mut rt = still(s, (width, 800.));
+        let key = "library-find-podcasts";
+        assert_eq!(rt.find(key).is_some(), width > 480.);
+        if width > 480. {
+            rt.click(key);
+            assert!(rt.state.browse.podcast_search);
+        }
+    }
 }
 
 #[test]
@@ -4048,8 +4069,7 @@ fn podcast_hide_played_keeps_paging_and_restores_the_visit() {
     let marks: featherplay_core::player::EpisodeMarks =
         serde_json::from_value(finished.into()).unwrap();
     rt.update(|s, _| s.browse.episodes = marks.progress(""));
-    rt.click("browse-sort");
-    rt.frame(0.);
+    assert!(rt.find("browse-sort-menu").is_none());
     rt.click("order-hide-played");
     rt.frame(0.25);
     assert_eq!(playlist_order(&rt.state), Some([].as_slice()));
@@ -4123,14 +4143,73 @@ fn keyboard_sort_and_load_more_keep_the_filtered_episode_in_reach() {
 
 #[cfg(feature = "probe")]
 #[test]
-fn playing_episode_has_a_gap_between_the_jumps() {
+fn playing_episode_keeps_the_jumps_in_the_bar_and_the_show_actions_apart() {
     let _scope = rune::tooling::HeadlessScopeGuard::enter();
     for width in [320., 480., 1100.] {
         let s = crate::probe::start("still-listening-podcast", true).unwrap();
-        let rt = still(s, (width, 760.));
-        let [x, _, w, _] = rt.presented("episode-back").unwrap().0;
-        let [next, _, _, _] = rt.presented("episode-ahead").unwrap().0;
-        assert!(next - (x + w) >= 7.9, "{width}: {next} - ({x} + {w})");
+        let mut rt = still(s, (width, 760.));
+        assert!(rt.find("episode-back").is_none() && rt.find("episode-ahead").is_none());
+        let rect = |key| {
+            rt.presented(key)
+                .unwrap_or_else(|| panic!("{width}: {key}"))
+                .0
+        };
+        let [x, y, w, _] = rect("browse-sort");
+        let [next, top, ..] = rect("order-hide-played");
+        assert!(next - (x + w) >= 7.9 && y == top, "{width}: sort and hide");
+        let [x, _, w, _] = rect("browse-details-0-0");
+        let [mark, _, check, _] = rect("browse-played-0-0");
+        let [more, ..] = rect("browse-menu-0-0");
+        assert!(
+            mark >= x + w && more >= mark + check,
+            "{width}: overlapping actions"
+        );
+        assert!(rt.find("show-length").is_some());
+        if width >= 800. {
+            let [x, _, w, _] = rect("back-15");
+            assert!(rect("forward-30")[0] - (x + w) >= 7.9);
+        } else {
+            rt.click("more");
+            rt.frame(0.);
+            assert!(rt.find("more-back-15").is_some() && rt.find("more-forward-30").is_some());
+        }
+    }
+}
+
+#[cfg(feature = "probe")]
+#[test]
+fn podcast_row_toggles_the_played_mark_without_starting_playback() {
+    use featherplay_controller::controller::Action;
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let mut rt = still(
+        crate::probe::start("still-podcast", true).unwrap(),
+        (1100., 760.),
+    );
+    let mut actions = rt.state.transport.capture_actions();
+    for (i, mark) in [(0, true), (1, false)] {
+        let id = rt.state.browse_song(0, i).unwrap().id.clone();
+        let key = format!("browse-played-0-{i}");
+        let tree = rt.accessibility_tree();
+        let action = tree
+            .nodes
+            .iter()
+            .find(|(_, n)| n.author_id() == Some(key.as_str()))
+            .and_then(|(_, n)| n.label())
+            .unwrap();
+        assert!(
+            action.starts_with(if mark {
+                "Mark as played"
+            } else {
+                "Mark as unplayed"
+            }),
+            "{action}"
+        );
+        rt.click(&key);
+        rt.frame(0.);
+        assert!(
+            matches!(actions.try_recv(), Ok(Action::MarkEpisode(sent, on, _)) if sent == id && on == mark)
+        );
+        assert!(actions.try_recv().is_err());
     }
 }
 
@@ -4141,7 +4220,7 @@ fn show_controls_say_which_episode_they_open() {
     let s = crate::probe::start("still-podcast", true).unwrap();
     let rt = still(s, (480., 600.));
     let tree = rt.accessibility_tree();
-    for key in ["browse-details-0-0", "browse-menu-0-0"] {
+    for key in ["browse-details-0-0", "browse-played-0-0", "browse-menu-0-0"] {
         let name = tree
             .nodes
             .iter()

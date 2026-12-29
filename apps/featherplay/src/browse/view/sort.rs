@@ -36,6 +36,22 @@ fn open(s: &mut State) {
 
 const FIELD: f32 = 280.;
 
+pub(super) fn hide_played(s: &State) -> El {
+    use crate::ui::parts::{Say, button};
+    let hidden = s.browse.order.hide_played;
+    let generation = s.browse.generation;
+    let label = s.tr("Hide played");
+    button::pill(&s.look, Say::new("order-hide-played", &label), hidden, None)
+        .checked(hidden)
+        .h(36.)
+        .on_press(move |s: &mut State| {
+            if s.browse.generation == generation && s.browse.content.podcast {
+                s.browse.order.hide_played = !hidden;
+                super::reorder(s);
+            }
+        })
+}
+
 fn show_order(s: &State) -> Option<bool> {
     s.browse
         .content
@@ -83,6 +99,18 @@ pub(super) fn wide(s: &State, width: f32) -> f32 {
     } else {
         measure(&name)
     };
+    if s.browse.content.podcast {
+        let hide = crate::ui::parts::slots::wide(
+            &s.tr("Hide played"),
+            crate::ui::tokens::Type::Button.style(),
+            14.,
+        );
+        return if width >= bare + hide + 36. + 3. * 8. {
+            bare
+        } else {
+            36.
+        };
+    }
     let room = width - FIELD - 8.;
     if room >= bare {
         return bare.max(measure(&format!("{name} ↓"))).min(room);
@@ -219,33 +247,6 @@ pub(super) fn menu(s: &State) -> El {
             };
             order.sort = sort;
             super::reorder(s);
-        }));
-    }
-    if s.browse.content.podcast {
-        let hidden = s.browse.order.hide_played;
-        let name = s.tr("Hide played");
-        let mut item = hit(t, "order-hide-played", &name)
-            .role("menuitem")
-            .focus_ring(2., -2., s.look.ink)
-            .a11y_selected(hidden)
-            .h(36.)
-            .px(10.)
-            .gap(8.)
-            .child(
-                line(&name, 14., 400., t.text)
-                    .grow(1.)
-                    .min_w(0.)
-                    .help_when_truncated(&name),
-            );
-        if hidden {
-            item = item.child(Icon::Check.element(18., t.text));
-        }
-        panel = panel.child(item.on_press(move |s: &mut State| {
-            if s.browse.generation == generation && s.browse.order.open.is_some() {
-                close(s);
-                s.browse.order.hide_played = !hidden;
-                super::reorder(s);
-            }
         }));
     }
     let panel = crate::ui::parts::menu::scrolling(panel);

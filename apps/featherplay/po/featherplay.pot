@@ -2147,12 +2147,12 @@ msgstr ""
 msgid "Pauses at {} (in {} min)"
 msgstr ""
 
-#: src/controls/panels.rs:265
-msgid "Pauses when this chapter ends (in {} min)"
+#: src/controls/panels.rs:266
+msgid "Pauses when this chapter ends (in {})"
 msgstr ""
 
-#: src/controls/panels.rs:267
-msgid "Pauses when this episode ends (in {} min)"
+#: src/controls/panels.rs:268
+msgid "Pauses when this episode ends (in {})"
 msgstr ""
 
 #: src/controls/panels.rs:269
@@ -9521,6 +9521,22 @@ msgstr ""
 msgid "{} on {}: {}:1"
 msgstr ""
 
-#: src/browse/view/library.rs:1325
-msgid "If the creator didn’t mark a YouTube show as a podcast, check Playlists."
+#: src/browse/view/library.rs:1340
+msgid "Podcasts saved on YouTube or YouTube Music appear here.\nIf the creator didn’t mark a show as a podcast, check Playlists."
+msgstr ""
+
+#: src/browse/rows.rs:279
+msgid "{} h"
+msgstr ""
+
+#: src/browse/rows.rs:282
+msgid "{} h left"
+msgstr ""
+
+#: src/browse/rows.rs:283
+msgid "{} h {} min left"
+msgstr ""
+
+#: src/browse/rows.rs:1005
+msgid "Notes"
 msgstr ""
