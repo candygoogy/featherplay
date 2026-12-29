@@ -53,9 +53,11 @@ const LYRIC_LIMIT: usize = LIMIT - 2;
 const LYRIC_GAP: Duration =
     Duration::from_millis((LIMIT_TIME.as_millis() as u64).div_ceil(LYRIC_LIMIT as u64));
 /// A line that began longer ago than `LINE_FRESH` waits for the next one if that comes within
-/// `LINE_HOLD`. Sent halfway, it would stand there late for a whole `LYRIC_GAP`.
+/// `LINE_HOLD`. Sent halfway, it would stand there late for a whole `LYRIC_GAP`. A pause in
+/// the singing takes the old line away sooner.
 const LINE_FRESH: Duration = Duration::from_millis(750);
 const LINE_HOLD: Duration = Duration::from_secs(4);
+const PAUSE_HOLD: Duration = Duration::from_secs(2);
 /// How long a change rests before it's sent when another went out within `LIMIT_TIME`; twice
 /// that when two did.
 const REST: Duration = Duration::from_secs(1);
@@ -1014,20 +1016,28 @@ impl<C: Connect> Worker<C> {
         let since = self.sampled?;
         let at = if self.stalled { since } else { now };
         let offset = self.options.lyric_offset_ms;
-        let (index, next) = self.lyric.as_ref()?.sample(np, since, offset, at);
+        let lead = if self.stalled {
+            Duration::ZERO
+        } else {
+            lyrics::LEAD
+        };
+        let (index, next) = self.lyric.as_ref()?.sample(np, since, offset, lead, at);
         Some((index, next.filter(|_| !self.stalled)))
     }
 
     /// When to send instead, if the current line is too far gone to be worth an update.
     fn better_line(&self, now: Instant) -> Option<Instant> {
-        let (_, next) = self.cue(now)?;
-        let next = next.filter(|at| *at <= now + LINE_HOLD)?;
+        let sheet = self.lyric.as_ref()?;
+        let (index, next) = self.cue(now)?;
+        let hold = if sheet.line(index).is_some() {
+            LINE_HOLD
+        } else {
+            PAUSE_HOLD
+        };
+        let next = next.filter(|at| *at <= now + hold && sheet.line(index + 1).is_some())?;
         let (np, _) = self.latest.as_ref()?;
         let offset = self.options.lyric_offset_ms;
-        let fresh = self
-            .lyric
-            .as_ref()?
-            .began(np, self.sampled?, offset, now, LINE_FRESH);
+        let fresh = sheet.began(np, self.sampled?, offset, now, LINE_FRESH);
         (!fresh).then_some(next)
     }
 
@@ -1036,7 +1046,7 @@ impl<C: Connect> Worker<C> {
         sheet.acknowledge(index);
         if let Some((then, next)) = self.cue(slot) {
             self.due = if then != index && sheet.line(index) != sheet.line(then) {
-                Some(slot)
+                Some(self.better_line(slot).unwrap_or(slot))
             } else {
                 next
             };
@@ -1644,6 +1654,12 @@ mod tests {
             r.paced(Msg::Show(song), 0, 1);
             let sheet = Arc::new(TimedLyrics::new("a".into(), cues));
             r.paced(Msg::Lyric(Some(sheet)), 1, 100_000);
+            assert!(
+                r.wakes < r.sets(),
+                "woke {} times for {}",
+                r.wakes,
+                r.sets()
+            );
             let seen = r.fake.seen();
             let sent = seen.updates.iter().skip(1).map(|at| {
                 let ms = at.saturating_duration_since(r.t0) + lyrics::LEAD;
@@ -1661,6 +1677,25 @@ mod tests {
         assert!(sheet.preview().is_none(), "the next line is close");
         r.paced(Msg::Lyric(Some(sheet.clone())), 7_000, 9_000);
         assert_eq!(sheet.preview().unwrap().text, "long");
+        check_limit(&r);
+    }
+
+    #[test]
+    fn discord_takes_an_old_line_away_when_the_singing_pauses() {
+        let mut r = rig(true, live());
+        let cues = vec![
+            (37_000, "before".into()),
+            (40_000, String::new()),
+            (47_500, "after".into()),
+        ];
+        r.paced(Msg::Show(np("a", true)), 0, 1);
+        let sheet = Arc::new(TimedLyrics::new("a".into(), cues));
+        r.paced(Msg::Lyric(Some(sheet.clone())), 1, 7_000);
+        assert_eq!(sheet.preview().unwrap().text, "before");
+        r.paced(Msg::Lyric(Some(sheet.clone())), 7_000, 14_000);
+        assert!(sheet.preview().is_none() && !r.w.shown_lyric);
+        r.paced(Msg::Lyric(Some(sheet.clone())), 14_000, 30_000);
+        assert_eq!(sheet.preview().unwrap().text, "after");
         check_limit(&r);
     }
 
@@ -1721,7 +1756,7 @@ mod tests {
             "a".into(),
             vec![
                 (30_000, "one".into()),
-                (41_000, String::new()),
+                (40_000, String::new()),
                 (50_000, "two".into()),
             ],
         ));
@@ -2025,10 +2060,11 @@ mod tests {
             let mut r = rig(true, live());
             r.paced(Msg::Show(at(0)), 0, 1);
             // The stall is at 38 s, so "two" is right until the sound is back.
+            // "three" is so close that only the lead could bring it in early.
             let cues = [
                 (30_000, "one".into()),
                 (37_000, "two".into()),
-                (39_000, "three".into()),
+                (38_100, "three".into()),
             ];
             let sheet = Arc::new(TimedLyrics::new("a".into(), cues.into()));
             let shows = |r: &Rig, line| format!("{:?}", r.w.shown).contains(line);

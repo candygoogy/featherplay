@@ -8,6 +8,7 @@ use featherplay_integrations::discord::Lyric;
 use featherplay_store::DiscordOptions;
 
 /// Discord takes about a quarter of a second to answer, so a line leaves that much early.
+/// Never while the song buffers: its clock stands still.
 pub(super) const LEAD: Duration = Duration::from_millis(250);
 
 pub struct TimedLyrics {
@@ -56,9 +57,10 @@ impl TimedLyrics {
         np: &NowPlaying,
         sampled: Instant,
         offset: i32,
+        lead: Duration,
         at: Instant,
     ) -> (usize, Option<Instant>) {
-        let (ms, speed) = song_time(np, sampled, offset, at);
+        let (ms, speed) = song_time(np, sampled, offset, lead, at);
         let index = self
             .cues
             .partition_point(|(start, _)| i128::from(*start) <= ms);
@@ -85,7 +87,7 @@ impl TimedLyrics {
         at: Instant,
         fresh: Duration,
     ) -> bool {
-        let (ms, speed) = song_time(np, sampled, offset, at);
+        let (ms, speed) = song_time(np, sampled, offset, LEAD, at);
         let index = self
             .cues
             .partition_point(|(start, _)| i128::from(*start) <= ms);
@@ -99,7 +101,13 @@ impl TimedLyrics {
 }
 
 /// Song milliseconds at `at` with the user's offset, and the speed they pass at.
-fn song_time(np: &NowPlaying, sampled: Instant, offset: i32, at: Instant) -> (i128, f64) {
+fn song_time(
+    np: &NowPlaying,
+    sampled: Instant,
+    offset: i32,
+    lead: Duration,
+    at: Instant,
+) -> (i128, f64) {
     let limit = DiscordOptions::MAX_LYRIC_OFFSET_MS;
     let speed = if np.speed.is_finite() {
         f64::from(np.speed.clamp(0.1, 4.))
@@ -109,7 +117,7 @@ fn song_time(np: &NowPlaying, sampled: Instant, offset: i32, at: Instant) -> (i1
     let elapsed =
         Duration::try_from_secs_f64(at.saturating_duration_since(sampled).as_secs_f64() * speed)
             .unwrap_or(Duration::MAX);
-    let shift = i128::from(offset.clamp(-limit, limit)) + (LEAD.as_millis() as f64 * speed) as i128;
+    let shift = i128::from(offset.clamp(-limit, limit)) + (lead.as_millis() as f64 * speed) as i128;
     let ms = np.position.saturating_add(elapsed).as_millis() as i128 + shift;
     (ms, speed)
 }
@@ -133,7 +141,7 @@ mod tests {
             speed: f32::NAN,
             ..Default::default()
         };
-        let (index, next) = sheet.sample(&np, base, 0, base + Duration::from_millis(100));
+        let (index, next) = sheet.sample(&np, base, 0, LEAD, base + Duration::from_millis(100));
         assert_eq!(
             sheet.line(index).as_ref().map(|l| l.text.as_str()),
             Some("first")
@@ -166,7 +174,7 @@ mod tests {
                 speed,
                 ..Default::default()
             };
-            let (index, next) = sheet.sample(&np, base, offset, at);
+            let (index, next) = sheet.sample(&np, base, offset, LEAD, at);
             prop_assert!(index <= cues.len());
             if let Some(wake) = next {
                 prop_assert!(wake > at);
