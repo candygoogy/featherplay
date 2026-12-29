@@ -37,7 +37,14 @@ pub(in crate::browse) fn search_side(from: SearchFilter, to: SearchFilter) -> f3
 pub(super) fn tabs(s: &State, width: f32, filter: SearchFilter) -> El {
     let words = FILTERS.map(|(_, word, _)| s.tr(word));
     let still = s.wheel.reduced.get();
-    let group = choice::filters(row().label(s.tr("Search results")));
+    // The first arrow after a click arrives with the pointer's hidden outline.
+    let group = choice::filters(row().label(s.tr("Search results"))).on_focus_group_move(
+        |_: &mut State, item, tx| {
+            if let Some(key) = item.key {
+                tx.focus(key, true);
+            }
+        },
+    );
     let widths = words
         .iter()
         .map(|name| crate::ui::figures::wide(name, Type::RowTitle) + 24.);
@@ -47,9 +54,7 @@ pub(super) fn tabs(s: &State, width: f32, filter: SearchFilter) -> El {
             move |s: &mut State, tx: &mut Tx| {
                 super::super::select_filter(s, kind);
                 // Each filter opens a new scroll view, including the row of filters.
-                if tx.focus_visible() {
-                    tx.focus(key, true);
-                }
+                tx.focus(key, tx.focus_visible());
             },
         );
         tabs::filter(&s.look, item, name, filter == kind, still)

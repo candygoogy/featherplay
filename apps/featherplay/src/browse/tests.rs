@@ -74,6 +74,31 @@ fn search_arrows_keep_the_outline_across_wrapped_filters() {
 
 #[cfg(feature = "probe")]
 #[test]
+fn search_arrows_start_from_the_filter_chosen_with_the_mouse() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let s = crate::probe::start("search", true).unwrap();
+    let mut rt = still(s, (1100., 800.));
+    rt.click("search-albums");
+    rt.frame(0.);
+    assert_eq!(search_filter(&rt.state), Some(SearchFilter::Albums));
+    assert_eq!(rt.presented_focus_key(), Some("search-albums"), "on click");
+    rt.update(|_, tx| assert!(!tx.focus_visible()));
+    for key in ["search-albums", "search-artists", "search-videos"] {
+        wait_for(&mut rt, key, |rt| !rt.state.browse.loading());
+        rt.frame(0.1);
+        rt.settle_all();
+        assert_eq!(rt.presented_focus_key(), Some(key), "after loading");
+        rt.update(|_, tx| assert_eq!(tx.focus_visible(), key != "search-albums"));
+        if key != "search-videos" {
+            type_key(&mut rt, rune::Key::Right, rune::Mods::NONE);
+        }
+    }
+    assert_eq!(search_filter(&rt.state), Some(SearchFilter::Videos));
+    rt.update(|_, tx| assert!(tx.focus_visible()));
+}
+
+#[cfg(feature = "probe")]
+#[test]
 fn search_enter_and_space_keep_the_tab_until_tab_enters_the_results() {
     use rune::Key;
     let _scope = rune::tooling::HeadlessScopeGuard::enter();

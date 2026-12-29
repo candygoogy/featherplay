@@ -35,7 +35,7 @@ Notable changes to featherplay, newest first. The format follows
 - Album covers are less likely to flash blank when you restore a minimised window.
 - If your session expires while you write a comment, the message says that the unsent comment was cleared.
 - When you jump to a setting from the search in Settings, it no longer stops under the top bar.
-- Keyboard focus stays on the Search filter you choose. Press `Tab` to move into the results.
+- After you click a Search filter, the arrow keys move between filters. Press `Tab` to move into the results.
 - The Discord preview names the app on the card, shows the album when sent and lists only your own status.
 - The **Now playing** background stays visible when you resize the window with **Up next** open.
 - After you move a song with the keyboard in a playlist, `Enter` and the song menu still act on that song.
