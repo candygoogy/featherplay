@@ -222,8 +222,7 @@ pub(super) struct Following {
     hide: bool,
     oldest: Option<bool>,
     rest: featherplay_ytm::PlaylistRest,
-    requested: Option<QueueEntry>,
-    pages: u8,
+    pages: std::collections::HashMap<QueueEntry, u8>,
     wait: Option<PageWait>,
     /// Failed or timed out on the open show page; only Retry on that visit continues.
     retry: bool,
@@ -253,11 +252,10 @@ fn begin(s: &mut State, wait: bool) {
     let q = s.browse.show_queue.as_mut().unwrap();
     let p = s.player.as_ref().unwrap();
     let queue = &p.queue;
-    if q.requested != queue.current {
-        q.requested = queue.current;
-        q.pages = 0;
+    if let Some(current) = queue.current {
+        let count = q.pages.entry(current).or_insert(0);
+        *count = count.saturating_add(1);
     }
-    q.pages = q.pages.saturating_add(1);
     if !(wait || p.playing || p.loading || queue.show_need == ShowNeed::Continue) {
         return;
     }
@@ -345,8 +343,7 @@ pub(super) fn started(s: &mut State, from: &PlayingFrom) {
                 hide: b.order.hide_played,
                 oldest: oldest(b),
                 rest: rest.clone(),
-                requested: None,
-                pages: 0,
+                pages: std::collections::HashMap::new(),
                 wait: None,
                 retry: false,
                 page_read: None,
@@ -445,10 +442,14 @@ pub(crate) fn next_page(s: &mut State) {
         }
         return;
     }
+    let spent = p
+        .queue
+        .current
+        .and_then(|id| q.pages.get(&id).copied())
+        .unwrap_or(0);
     if busy
         || p.queue.show_need == ShowNeed::Enough
-        || q.requested == p.queue.current
-            && (p.queue.show_need != ShowNeed::Continue || q.pages >= MAX_PAGES)
+        || spent > 0 && (p.queue.show_need != ShowNeed::Continue || spent >= MAX_PAGES)
     {
         q.wait = None;
         return;
@@ -975,7 +976,7 @@ fn hidden_show_pages_continue_up_to_five_in_a_row() {
         let _hold = s.capture_replies(next_page);
         let q = s.browse.show_queue.as_ref().unwrap();
         assert!(q.task.is_some());
-        assert_eq!(q.pages, 3);
+        assert_eq!(q.pages.get(&EntryId(4)).copied(), Some(3));
         if late {
             assert!(matches!(
                 sent.try_recv(),
@@ -1152,4 +1153,97 @@ fn retry_after_the_page_safeguard_still_feeds_the_queue() {
     s.navigate(Page::Home);
     next_page(&mut s);
     assert!(s.browse.show_queue.is_none());
+}
+
+#[cfg(all(test, feature = "probe"))]
+#[test]
+fn repeat_all_does_not_renew_an_episodes_page_allowance() {
+    use featherplay_core::queue::EntryId;
+    use featherplay_ytm::convert::PageRows;
+
+    let mut s = crate::probe::start("podcast", true).unwrap();
+    s.browse.order.hide_played = true;
+    s.browse.reorder();
+    let rows = playlist_rows(&s).unwrap().tracks.clone();
+    let hidden = rows[1].clone();
+    assert!(s.browse.episodes.played(&hidden.id));
+    s.browse.pick(0, 2).activate(&mut s, Action::Play);
+    let q = s.browse.show_queue.as_ref().unwrap();
+    let rest = q.rest.clone();
+    let join = Ticket {
+        play: q.play,
+        asked: q.asked,
+    };
+    let p = s.player.as_mut().unwrap();
+    p.current = Some(rows[2].clone());
+    p.upcoming = vec![rows[3].clone()].into();
+    p.playing = true;
+    p.repeat = featherplay_core::model::RepeatMode::All;
+    p.queue.current = Some(EntryId(3));
+    p.queue.show_order = Some(Arc::new((1..=4).map(EntryId).collect()));
+    p.queue.playing_from = q.from.clone();
+    p.queue.answered = q.asked;
+    p.queue.show_need = ShowNeed::Prefetch;
+    s.navigate(Page::Home);
+    let source = s.source();
+
+    let hidden_page = || PageRows {
+        tracks: vec![hidden.clone()],
+        entries: vec![None],
+        added: vec![],
+        gone: 0,
+        gone_at: vec![],
+        token: None,
+    };
+
+    let drain_reads = |s: &mut State| {
+        let mut count = 0usize;
+        let _hold = s.capture_replies(next_page);
+        while s.browse.show_queue.as_ref().is_some_and(|q| q.task.is_some()) {
+            count += 1;
+            let _hold = s.capture_replies(|s| {
+                apply_background(s, join, &source, Ok((hidden_page(), Some(rest.clone()))));
+            });
+            assert!(count <= 20, "unbounded reads on hidden pages");
+        }
+        count
+    };
+
+    // First pass: A prefetches 1 page, B checks 5 pages and stops.
+    let mut reads = drain_reads(&mut s);
+    assert_eq!(reads, 1, "first visit to A");
+
+    let p = s.player.as_mut().unwrap();
+    p.current = Some(rows[3].clone());
+    p.upcoming = Default::default();
+    p.queue.current = Some(EntryId(4));
+    p.queue.show_need = ShowNeed::Continue;
+    reads += drain_reads(&mut s);
+    assert_eq!(reads, 6, "first visit to B");
+
+    // Repeat All wraps to A, then back to B: neither gets a fresh allowance.
+    let p = s.player.as_mut().unwrap();
+    p.current = Some(rows[2].clone());
+    p.upcoming = vec![rows[3].clone()].into();
+    p.queue.current = Some(EntryId(3));
+    p.queue.show_need = ShowNeed::Prefetch;
+    reads += drain_reads(&mut s);
+    assert_eq!(reads, 6, "second visit to A renewed prefetch");
+
+    let p = s.player.as_mut().unwrap();
+    p.current = Some(rows[3].clone());
+    p.upcoming = Default::default();
+    p.queue.current = Some(EntryId(4));
+    p.queue.show_need = ShowNeed::Continue;
+    reads += drain_reads(&mut s);
+    assert_eq!(reads, 6, "second visit to B renewed the five-page budget");
+
+    // If B is later refused while A plays, A still gets its remaining 4 reads (5 total).
+    let p = s.player.as_mut().unwrap();
+    p.current = Some(rows[2].clone());
+    p.upcoming = Default::default();
+    p.queue.current = Some(EntryId(3));
+    p.queue.show_need = ShowNeed::Continue;
+    reads += drain_reads(&mut s);
+    assert_eq!(reads, 10, "A should use only its remaining 4 reads");
 }
