@@ -84,6 +84,29 @@ fn word_file<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Arc<str>>,
 
 type Reading = (Lyrics, Option<Companion>, bool);
 
+struct Candidate {
+    found: Lookup,
+    plain: Option<String>,
+    synced: bool,
+    known_length: bool,
+    script: Script,
+}
+
+impl Candidate {
+    fn beats(&self, exact: &Candidate, non_latin_query: bool) -> bool {
+        (self.known_length || !exact.known_length)
+            && match (self.synced, exact.synced) {
+                (true, false) => true,
+                (true, true) => {
+                    (self.known_length && !exact.known_length)
+                        || self.script.more_native_than(exact.script)
+                }
+                (false, false) => non_latin_query && self.script.more_native_than(exact.script),
+                (false, true) => false,
+            }
+    }
+}
+
 impl Record {
     /// Synced lines when the record has them, else its plain text (`plain_text`). `None` for
     /// an instrumental or an empty record.
@@ -185,6 +208,19 @@ impl Record {
         match self.lyrics()? {
             Lyrics::Synced(lines) => Some(lines),
             Lyrics::Plain(_) => None,
+        }
+    }
+
+    fn candidate(self, reading: Reading, via: Via, length: Option<Duration>, script: Script) -> Candidate {
+        let known_length = self.length_difference(length).is_some();
+        let synced = matches!(reading.0, Lyrics::Synced(_));
+        let (found, plain) = self.found(reading, via);
+        Candidate {
+            found,
+            plain,
+            synced,
+            known_length,
+            script,
         }
     }
 
@@ -327,7 +363,7 @@ pub fn parse_search(json: &str) -> Result<Vec<Record>, Error> {
 /// lyrics, and a length within a few seconds of the track's (any length when it's
 /// unknown). Synced before plain, then the closest length.
 pub fn best_match(records: Vec<Record>, q: &Query) -> Option<Record> {
-    let (mut record, (lyrics, ..)) = best_reading(records, q)?;
+    let (mut record, (lyrics, ..), _) = best_reading(records, q)?;
     // A caller reading this record on its own won't have the track length.
     if let Lyrics::Plain(text) = lyrics {
         record.synced_lyrics = None;
@@ -380,7 +416,7 @@ fn synced_script(lines: &[Line], lyricsfile: Option<&str>, length: Option<Durati
 
 // Parse a candidate just once. A nearer but unusable timing must not
 // hide another recording with good lines, nor a weaker sheet a more native one.
-fn best_reading(records: Vec<Record>, q: &Query) -> Option<(Record, Reading)> {
+fn best_reading(records: Vec<Record>, q: &Query) -> Option<(Record, Reading, Script)> {
     let off = |r: &Record| r.length_difference(q.duration);
     let same = same_recording(q);
     let mut candidates: Vec<_> = records
@@ -432,7 +468,7 @@ fn best_reading(records: Vec<Record>, q: &Query) -> Option<(Record, Reading)> {
             Lyrics::Plain(_) => {}
         }
     }
-    synced.or(plain).map(|(r, reading, _)| (r, reading))
+    synced.or(plain)
 }
 
 /// Two titles name the same song: equal once `normalise`d, which drops case, accents,
@@ -677,7 +713,6 @@ impl LrcLib {
         retry: impl FnOnce() -> bool,
     ) -> Result<(Lookup, Option<String>), Error> {
         let mut exact = None;
-        let mut exact_synced = false;
         let mut failed = None;
         let non_latin_query = enrich::has_non_latin(&q.title) || enrich::has_non_latin(&q.artist);
         if let (Some(album), Some(duration)) = (&q.album, q.duration) {
@@ -693,45 +728,39 @@ impl LrcLib {
                 Err(e) => Err(e),
             };
             match record {
-                Ok(Some(r)) if same_recording(q)(&r) => match r.read(q.duration) {
-                    Some((Lyrics::Synced(lines), companion, doubled))
-                        if r.length_difference(q.duration).is_some() =>
-                    {
-                        let native =
-                            synced_script(&lines, r.lyricsfile.as_deref(), q.duration).is_native();
-                        let found = r.found((Lyrics::Synced(lines), companion, doubled), Via::Exact);
-                        if !non_latin_query || native {
-                            return Ok(found);
+                Ok(Some(r)) if same_recording(q)(&r) => {
+                    if let Some(reading) = r.read(q.duration) {
+                        let script = match &reading.0 {
+                            Lyrics::Synced(lines) => {
+                                synced_script(lines, r.lyricsfile.as_deref(), q.duration)
+                            }
+                            Lyrics::Plain(text) => Script::of(text.lines()),
+                        };
+                        let candidate = r.candidate(reading, Via::Exact, q.duration, script);
+                        if candidate.synced
+                            && candidate.known_length
+                            && (!non_latin_query || candidate.script.is_native())
+                        {
+                            return Ok((candidate.found, candidate.plain));
                         }
-                        exact_synced = true;
-                        exact = Some(found);
+                        exact = Some(candidate);
                     }
-                    fallback => exact = fallback.map(|l| r.found(l, Via::Exact)),
-                },
+                }
                 Ok(_) => {}
                 Err(e @ Error::RateLimited) => return Err(e),
                 Err(e @ Error::Network(_)) if !retry() => return Err(e),
                 Err(e) => failed = Some(e),
             }
         }
-        let searched = self.search(q).await;
-        let searched_wins = matches!(
-            &searched,
-            Ok((
-                Lookup::Found {
-                    lyrics: Lyrics::Synced(lines),
-                    lyricsfile,
-                    ..
-                },
-                _,
-            )) if !exact_synced
-                || synced_script(lines, lyricsfile.as_deref(), q.duration).is_native()
-        );
-        match (searched, exact, failed) {
-            (Ok(found), _, _) if searched_wins => Ok(found),
-            (_, Some(exact), _) => Ok(exact),
-            (Ok((Lookup::Missed { .. }, _)), None, Some(e)) => Err(e),
-            (other, _, _) => other,
+        match (self.search(q).await, exact, failed) {
+            (Ok((Some(found), _)), Some(exact), _) if found.beats(&exact, non_latin_query) => {
+                Ok((found.found, found.plain))
+            }
+            (_, Some(exact), _) => Ok((exact.found, exact.plain)),
+            (Ok((Some(found), _)), None, _) => Ok((found.found, found.plain)),
+            (Ok((None, _)), None, Some(e)) => Err(e),
+            (Ok((None, results)), None, None) => Ok((Lookup::Missed { results }, None)),
+            (Err(e), None, _) => Err(e),
         }
     }
 
@@ -798,7 +827,7 @@ impl LrcLib {
             .into_iter()
             .filter(|r| r.id != id && r.lines().is_some_and(|l| !copied(&l)))
             .collect();
-        if let Some((r, lyrics @ (Lyrics::Synced(_), ..))) = best_reading(own, q) {
+        if let Some((r, lyrics @ (Lyrics::Synced(_), ..), _)) = best_reading(own, q) {
             return r.found(lyrics, Via::Search { results }).0;
         }
         // Keep the companion's exact line indices even without timing.
@@ -902,19 +931,19 @@ impl LrcLib {
     }
 
     /// The best match from `/api/search` by title and artist and its plain fallback.
-    async fn search(&self, q: &Query) -> Result<(Lookup, Option<String>), Error> {
+    async fn search(&self, q: &Query) -> Result<(Option<Candidate>, usize), Error> {
         let params = [
             ("track_name", q.title.as_str()),
             ("artist_name", q.artist.as_str()),
         ];
         let Some(body) = self.fetch("search", &params).await? else {
-            return Ok((Lookup::Missed { results: 0 }, None));
+            return Ok((None, 0));
         };
         let records = parse_search(&body)?;
         let results = records.len();
-        let best =
-            best_reading(records, q).map(|(r, lyrics)| r.found(lyrics, Via::Search { results }));
-        Ok(best.unwrap_or((Lookup::Missed { results }, None)))
+        let best = best_reading(records, q)
+            .map(|(r, lyrics, script)| r.candidate(lyrics, Via::Search { results }, q.duration, script));
+        Ok((best, results))
     }
 
     /// `/api/search` for `text` (any of title, artist and album, as typed): every record

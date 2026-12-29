@@ -767,3 +767,143 @@ async fn a_romanized_exact_record_for_a_non_latin_title_checks_search_for_native
     ));
     assert_eq!(served.load(Ordering::SeqCst), 1);
 }
+
+#[tokio::test]
+async fn unknown_length_or_plain_search_respects_exact_length_and_script() {
+    let q = Query {
+        album: Some("Album".into()),
+        ..query("青い小包", "Artist", Some(200))
+    };
+    let exact_rom_synced = serde_json::json!({
+        "id": 1, "trackName": "青い小包", "artistName": "Artist",
+        "duration": 200, "syncedLyrics": "[00:02.00]Aoi kozutsumi",
+    });
+    let unknown_nat_synced = serde_json::json!({
+        "id": 2, "trackName": "青い小包", "artistName": "Artist",
+        "duration": null, "syncedLyrics": "[00:20.00]青い小包",
+    });
+    // Unknown-duration native search result must not beat a known-duration exact synced match.
+    let (base, served) = serve(
+        (200, exact_rom_synced.to_string()),
+        (200, serde_json::json!([unknown_nat_synced]).to_string()),
+        2,
+    );
+    let got = LrcLib::with_base(&base).unwrap().find(&q).await.unwrap();
+    assert!(
+        matches!(
+            got,
+            Lookup::Found {
+                via: Via::Exact,
+                id: Some(1),
+                lyrics: Lyrics::Synced(_),
+                ..
+            }
+        ),
+        "{got:?}"
+    );
+    assert_eq!(served.load(Ordering::SeqCst), 2);
+
+    // Native plain search result of known duration replaces a romanized plain exact match.
+    let exact_rom_plain = serde_json::json!({
+        "id": 3, "trackName": "青い小包", "artistName": "Artist",
+        "duration": 200, "plainLyrics": "Aoi kozutsumi",
+    });
+    let search_nat_plain = serde_json::json!({
+        "id": 4, "trackName": "青い小包", "artistName": "Artist",
+        "duration": 201, "plainLyrics": "青い小包",
+    });
+    let (base, served) = serve(
+        (200, exact_rom_plain.to_string()),
+        (200, serde_json::json!([search_nat_plain]).to_string()),
+        2,
+    );
+    let got = LrcLib::with_base(&base).unwrap().find(&q).await.unwrap();
+    assert!(
+        matches!(
+            got,
+            Lookup::Found {
+                via: Via::Search { .. },
+                id: Some(4),
+                lyrics: Lyrics::Plain(_),
+                ..
+            }
+        ),
+        "{got:?}"
+    );
+    assert_eq!(served.load(Ordering::SeqCst), 2);
+
+    // Unknown-duration native plain search result must not replace a known-duration exact plain match.
+    let unknown_nat_plain = serde_json::json!({
+        "id": 5, "trackName": "青い小包", "artistName": "Artist",
+        "duration": null, "plainLyrics": "青い小包",
+    });
+    let (base, served) = serve(
+        (200, exact_rom_plain.to_string()),
+        (200, serde_json::json!([unknown_nat_plain]).to_string()),
+        2,
+    );
+    let got = LrcLib::with_base(&base).unwrap().find(&q).await.unwrap();
+    assert!(
+        matches!(
+            got,
+            Lookup::Found {
+                via: Via::Exact,
+                id: Some(3),
+                lyrics: Lyrics::Plain(_),
+                ..
+            }
+        ),
+        "{got:?}"
+    );
+    assert_eq!(served.load(Ordering::SeqCst), 2);
+
+    // A single stray native letter in /api/get must still search for a real native sheet.
+    let stray_exact = serde_json::json!({
+        "id": 6, "trackName": "青い小包", "artistName": "Artist",
+        "duration": 200, "syncedLyrics": "[00:02.00]Aoi kozutsumi (青)",
+    });
+    let native_synced = serde_json::json!({
+        "id": 7, "trackName": "青い小包", "artistName": "Artist",
+        "duration": 201, "syncedLyrics": "[00:02.00]青い小包",
+    });
+    let (base, served) = serve(
+        (200, stray_exact.to_string()),
+        (200, serde_json::json!([native_synced]).to_string()),
+        2,
+    );
+    let got = LrcLib::with_base(&base).unwrap().find(&q).await.unwrap();
+    assert!(
+        matches!(
+            got,
+            Lookup::Found {
+                via: Via::Search { .. },
+                id: Some(7),
+                lyrics: Lyrics::Synced(_),
+                ..
+            }
+        ),
+        "{got:?}"
+    );
+    assert_eq!(served.load(Ordering::SeqCst), 2);
+
+    // A mostly-English song with two native lines still settles in one exact request.
+    let mixed_exact = serde_json::json!({
+        "id": 8, "trackName": "青い小包", "artistName": "Artist",
+        "duration": 200,
+        "syncedLyrics": "[00:01.00]Placeholder morning\n[00:05.00]달빛 소포\n[00:09.00]Every light\n[00:13.00]파란 바다",
+    });
+    let (base, served) = serve((200, mixed_exact.to_string()), (500, String::new()), 1);
+    let got = LrcLib::with_base(&base).unwrap().find(&q).await.unwrap();
+    assert!(
+        matches!(
+            got,
+            Lookup::Found {
+                via: Via::Exact,
+                id: Some(8),
+                ..
+            }
+        ),
+        "{got:?}"
+    );
+    assert_eq!(served.load(Ordering::SeqCst), 1);
+}
