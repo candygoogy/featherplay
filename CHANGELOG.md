@@ -8,7 +8,7 @@ Notable changes to featherplay, newest first. The format follows
 
 ### Added
 
-- Save your settings in **Settings > General**, review what a file will turn on and undo the change in one click.
+- Save and load your settings in **Settings > General**, review what a file will turn on and undo the change in one click.
 - Turn on **Pitch follows speed** in **Playback speed** to hear songs lower when slowed down and higher when sped up.
 
 ### Changed
@@ -21,13 +21,12 @@ Notable changes to featherplay, newest first. The format follows
 ### Fixed
 
 - The Discord preview names the app on the card, shows the album when sent and lists only your own status.
-- After you move a song with the keyboard in a playlist, `Enter` and the song menu
-  still act on that song.
+- After you move a song with the keyboard in a playlist, `Enter` and the song menu still act on that song.
 - After a restart, the player picks up missing hearts when you open a list with those songs.
 - **Library > Podcasts** also finds shows saved on YouTube that YouTube Music leaves out.
-- A podcast keeps playing when the next episode is refused just as one ends, or when you try again after its page took too long.
+- A podcast keeps playing when the next page loads just as an episode ends, or when you try again after a page took too long.
 - With **Repeat the list** on, a podcast no longer keeps asking for more pages on every round.
-- A partly romanized sheet no longer replaces lyrics in their original script. LRCLIB lyrics also prefer the original script with **Word by word** off.
+- Partly romanized lyrics no longer replace lyrics in their original script, and LRCLIB prefers the original script with **Word by word** off.
 - Discord no longer shows the featherplay logo when it can't load a song's cover: the video's picture takes its place.
 
 ## [0.13.0] - 2026-12-29

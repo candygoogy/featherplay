@@ -739,13 +739,14 @@ All off until you turn them on, except Match song volumes.
   restores your previous preferences. You can also press `Ctrl+Z` while the message is up.
   The file carries playback, sound, appearance, shortcuts, service and recording choices.
   Review what will turn on before applying. Sign in to your accounts separately.
-  Keep a separate copy of any [custom theme](themes.md). Device locations, output,
+  Keep a separate copy of any [custom theme](themes.md). Window positions, output device,
   volume, network addresses and [private data](privacy.md#settings-you-save-to-a-file)
-  stay on each PC. Turn on **Start when you sign in** separately on each computer.
+  stay on each PC. Turn on **Start when you sign in to Windows** (or **Start when you log in**)
+  separately on each computer.
   The file carries **Start in the tray**, which takes effect only at sign-in.
   Unsupported desktop choices and unknown settings are skipped.
   A choice missing from an older file keeps its current value. The whole file must pass
-  validation. Files larger than 64 KiB or from a newer format are refused.
+  validation. Files larger than 64 KB or from a newer format are refused.
 - **Settings > Look** lets you choose Dark, Light or System to follow the desktop.
   Under **Theme**, choose Default, Catppuccin Mocha or Latte, Dracula, Nord, or Gruvbox Dark
   or Light. [Themes](themes.md) also explains custom TOML
@@ -785,7 +786,7 @@ All off until you turn them on, except Match song volumes.
   A correction under a setting changes language too, while the value you typed stays in place.
 - **Search settings** looks through all eleven sections. When the section list is hidden,
   **Back to music** sits to the left of the search field. In a wide window, lyrics and
-  Discord previews appear beside the settings. Music search also suggests
+  Discord previews, and the keyboard shortcuts list, appear beside the settings. Music search also suggests
   settings unless you turn off **Show settings in search suggestions** in Settings > General.
   Choose a suggested setting to open its section with the row highlighted.
 - Open **More** below a setting for longer explanations or **What's sent** for details

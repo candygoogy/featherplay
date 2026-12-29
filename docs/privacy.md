@@ -35,8 +35,10 @@ can differ from the one you use in featherplay.
   Tuning makes no changes to your account.
   When you're signed in, featherplay also uses your session on www.youtube.com to check
   which playlists already contain a song and to find liked videos missing from YouTube Music.
-  Opening **Podcasts** or **All** in the Library also reads that channel's saved
-  playlists on www.youtube.com to find shows missing from YouTube Music.
+  Opening **Podcasts** or **All** in the Library (or confirming a podcast change after a
+  lost reply) also reads that channel's playlists on www.youtube.com to find shows missing
+  from YouTube Music, ignoring other playlists. The merged list is cached on disk with your
+  other library pages until you sign out.
   If a signed-in request is refused, featherplay can ask for your account menu or
   channel list to check whether the session has expired.
   By default featherplay looks up streams without your account. It uses your account
@@ -134,8 +136,9 @@ can differ from the one you use in featherplay.
   or, if its login expired, the next one you connect. If you disconnect first, those
   unnamed entries are discarded when you connect again.
 - **Discord**, only if you turn on the status, through the Discord app you run on your PC.
-  With Discord status on, featherplay checks on Discord's picture server whether the cover
-  arrived. **Live lyrics** is off by default. If you enable it as well as **Discord status** and
+  With Discord status on, featherplay checks the cover link Discord returns on
+  `media.discordapp.net` (with no account or Discord token) so it can fall back to the
+  video's picture if Discord can't load the cover. **Live lyrics** is off by default. If you enable it as well as **Discord status** and
   **Show lyrics**, the player can look up lyrics while hidden and send the current line
   and any text in your format to Discord. The format is saved in settings. Turning off
   **Live lyrics** keeps the ordinary song card. No Discord user token is needed.
@@ -210,9 +213,9 @@ out leaves the copy where you saved it.
 The file contains no accounts, channel names, cookies, passwords, session keys, API tokens,
 proxy settings, network addresses, file paths, pins, searches or listening history.
 It can show whether device settings were left out. It cannot change your sign-in, the
-local API, remote control, room address or name, proxy or DNS settings.
-**Start when you sign in** stays on each PC. The file carries **Start in the tray**,
-which applies only where you've turned on **Start when you sign in**.
+local API, Amuse, room address or name, proxy or DNS settings.
+**Start when you sign in to Windows** (or **Start when you log in**) stays on each PC.
+The file carries **Start in the tray**, which applies only where startup at sign-in is on.
 
 **Load from file…** reads the file locally. Before you choose **Apply**, featherplay names
 newly enabled services and recording choices. This can include sharing plays or lyrics,
