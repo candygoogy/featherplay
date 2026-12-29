@@ -15,6 +15,14 @@ use crate::ui::parts::{Can, Say, setting};
 const LOAD: &str = "pref-Settings file";
 const SAVE: &str = "pref-Settings file-save";
 
+pub(super) struct Applying {
+    edit: Edit,
+    rollback: Option<Edit>,
+    #[cfg(not(feature = "probe"))]
+    updates: (bool, bool),
+    line: ResultLine,
+}
+
 #[derive(Default)]
 pub(super) enum Transfer {
     #[default]
@@ -22,7 +30,7 @@ pub(super) enum Transfer {
     Saving,
     Reading,
     Review(Box<Edit>, ResultLine, String, bool),
-    Applying(Box<Edit>, ResultLine),
+    Applying(Box<Applying>),
 }
 
 #[derive(Clone, Copy)]
@@ -356,27 +364,27 @@ fn submit(s: &mut State, edit: Edit, line: ResultLine) {
     if !matches!(s.preferences.file, Transfer::Idle) {
         return;
     }
-    if s.send(Action::Account(AccountAction::ApplySettings(Box::new(
+    if !s.send(Action::Account(AccountAction::ApplySettings(Box::new(
         edit.clone(),
     )))) {
-        s.preferences.file = Transfer::Applying(Box::new(edit), line);
-    } else {
-        failed(s, s.tr("Couldn't apply settings. Nothing changed."));
-    }
-}
-
-pub(super) fn applied(s: &mut State, ok: bool) {
-    let Transfer::Applying(edit, line) = std::mem::take(&mut s.preferences.file) else {
-        return;
-    };
-    if !ok {
-        return failed(
-            s,
-            s.tr("Couldn't save settings on this PC. Nothing changed."),
-        );
+        return failed(s, s.tr("Couldn't apply settings. Nothing changed."));
     }
     let old = s.settings.clone();
+    #[cfg(not(feature = "probe"))]
+    let updates = (old.check_for_updates, old.install_updates);
     edit.apply(&mut s.settings);
+    let rollback = Edit::between(&s.settings, &old);
+    sync_window(s, &old);
+    s.preferences.file = Transfer::Applying(Box::new(Applying {
+        edit,
+        rollback,
+        #[cfg(not(feature = "probe"))]
+        updates,
+        line,
+    }));
+}
+
+fn sync_window(s: &mut State, old: &Settings) {
     s.update_theme();
     crate::home::listening(s);
     if old.language != s.settings.language {
@@ -405,16 +413,39 @@ pub(super) fn applied(s: &mut State, ok: bool) {
     }
     #[cfg(not(feature = "probe"))]
     {
-        if (!old.check_for_updates && s.settings.check_for_updates)
-            || (!old.install_updates && s.settings.install_updates)
-        {
-            super::update::resume(s);
-        }
         if old.mini_corner != s.settings.mini_corner {
             crate::mini::settle(s);
         }
         crate::mini::tick(s);
         crate::quick::tick(s);
+    }
+}
+
+pub(super) fn applied(s: &mut State, ok: bool) {
+    let Transfer::Applying(applying) = std::mem::take(&mut s.preferences.file) else {
+        return;
+    };
+    let Applying {
+        edit,
+        rollback,
+        #[cfg(not(feature = "probe"))]
+        updates,
+        line,
+    } = *applying;
+    if !ok {
+        if let Some(rollback) = rollback {
+            let before = s.settings.clone();
+            rollback.apply(&mut s.settings);
+            sync_window(s, &before);
+        }
+        return failed(
+            s,
+            s.tr("Couldn't save settings on this PC. Nothing changed."),
+        );
+    }
+    #[cfg(not(feature = "probe"))]
+    if (!updates.0 && s.settings.check_for_updates) || (!updates.1 && s.settings.install_updates) {
+        super::update::resume(s);
     }
     match line {
         ResultLine::Loaded { unknown, omitted } => {

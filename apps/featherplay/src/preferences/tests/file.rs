@@ -86,12 +86,16 @@ fn settings_file_uses_the_desktop_choosers_and_applies_only_after_review() {
         }
     }
     rt.click("pref-apply-file");
-    wait(&mut rt, |s| s.settings == saved);
+    wait(&mut rt, |s| {
+        s.settings == saved && matches!(s.preferences.file, Transfer::Idle)
+    });
     for _ in 0..50 {
         rt.frame(1. / 60.);
     }
     rt.click("notice-undo");
-    wait(&mut rt, |s| s.settings == changed);
+    wait(&mut rt, |s| {
+        s.settings == changed && matches!(s.preferences.file, Transfer::Idle)
+    });
     assert!(rt.find("notice-undo").is_none());
 
     std::fs::write(&path, "{").unwrap();
@@ -164,14 +168,87 @@ fn another_computers_file_names_new_sharing_before_apply_and_cannot_import_addre
     assert!(!said.contains("account play history") && !said.contains("ListenBrainz"));
     assert_eq!(rt.state.settings, before);
     rt.click("pref-apply-file");
-    wait(&mut rt, |s| s.settings.discord);
+    wait(&mut rt, |s| {
+        s.settings.discord && matches!(s.preferences.file, Transfer::Idle)
+    });
     assert!(rt.state.settings.keep_listening_stats && rt.state.settings.sponsorblock);
     assert!(!rt.state.settings.local_api && rt.state.settings.proxy.is_empty());
     for _ in 0..50 {
         rt.frame(1. / 60.);
     }
     rt.click("notice-undo");
-    wait(&mut rt, |s| s.settings == before);
+    wait(&mut rt, |s| {
+        s.settings == before && matches!(s.preferences.file, Transfer::Idle)
+    });
     read(&mut rt, r#""play_history":false"#);
     assert_eq!(question(&mut rt), "Apply these settings?");
+}
+
+#[test]
+fn concurrent_edits_while_applying_stay_in_sync_on_success_and_failure() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut rt = sized(480., |s| {
+        s.preferences.tab = Tab::General;
+        s.settings.tooltips = true;
+        s.settings.zoom = 100;
+        s.settings.mono = false;
+    });
+    let home = std::env::var_os("FEATHERPLAY_HOME").unwrap();
+    std::fs::create_dir_all(&home).unwrap();
+    let dir = tempfile::TempDir::new_in(home).unwrap();
+    let path = dir.path().join("race.json");
+    let open_and_review = |rt: &mut Runtime<State>, fields: &str| {
+        let json = format!(
+            r#"{{"format":"featherplay-settings","version":1,"device_settings_omitted":false,"settings":{{{fields}}}}}"#
+        );
+        std::fs::write(&path, json).unwrap();
+        rt.click("pref-Settings file");
+        rt.resolve_file_dialog(Some(path.clone())).unwrap();
+        wait(rt, |s| matches!(s.preferences.file, Transfer::Review(..)));
+    };
+
+    // 1. Success path: toggling tooltips while Applying is in flight stays in sync with FIFO controller.
+    open_and_review(&mut rt, r#""tooltips":false"#);
+    let mut actions = rt.state.transport.capture_actions();
+    rt.click("pref-apply-file");
+    rt.frame(0.);
+    assert!(matches!(rt.state.preferences.file, Transfer::Applying(..)));
+    assert!(!rt.state.settings.tooltips);
+    rt.update(|s, _| {
+        assert!(save(s, Change::Tooltips(true)));
+        assert!(save(s, Change::Tooltips(false)));
+        assert!(save(s, Change::Tooltips(true)));
+    });
+    let mut controller = Settings {
+        tooltips: true,
+        ..Settings::default()
+    };
+    while let Ok(action) = actions.try_recv() {
+        match action {
+            Action::Account(AccountAction::ApplySettings(edit)) => edit.apply(&mut controller),
+            Action::Account(AccountAction::Set(change)) => change.apply(&mut controller),
+            _ => {}
+        }
+    }
+    rt.update(|s, _| s.event(UiEvent::SettingsApplied(true)));
+    rt.frame(0.);
+    assert_eq!(rt.state.settings.tooltips, controller.tooltips);
+    assert!(rt.state.settings.tooltips);
+
+    // 2. Failure path: only still-untouched fields roll back; concurrent edits stay.
+    open_and_review(&mut rt, r#""tooltips":false,"zoom":120"#);
+    rt.click("pref-apply-file");
+    rt.frame(0.);
+    assert!(!rt.state.settings.tooltips);
+    assert_eq!(rt.state.settings.zoom, 120);
+    rt.update(|s, _| {
+        assert!(save(s, Change::Tooltips(true)));
+        assert!(save(s, Change::Mono(true)));
+    });
+    while actions.try_recv().is_ok() {}
+    rt.update(|s, _| s.event(UiEvent::SettingsApplied(false)));
+    rt.frame(0.);
+    assert_eq!(rt.state.settings.zoom, 100);
+    assert!(rt.state.settings.tooltips);
+    assert!(rt.state.settings.mono);
 }
