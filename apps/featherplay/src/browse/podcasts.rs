@@ -123,6 +123,7 @@ fn read_page(s: &mut State, request: Read, automatic: bool) {
     if let Some(q) = &mut b.show_queue
         && join.is_some()
     {
+        q.retry = false;
         q.page_read = Some(generation);
     }
     b.task = Some(task::boxed_on(&s.transport.runtime, async move {
@@ -176,7 +177,7 @@ fn read_page(s: &mut State, request: Read, automatic: bool) {
                         extend(s, tracks, entries, rest.as_ref());
                     }
                     Err(_) if !active => failed(s),
-                    Err(_) => s.browse.show_queue.as_mut().unwrap().wait = None,
+                    Err(_) => page_failed(s),
                     _ => {}
                 }
             }
@@ -224,6 +225,8 @@ pub(super) struct Following {
     requested: Option<QueueEntry>,
     pages: u8,
     wait: Option<PageWait>,
+    /// Failed or timed out on the open show page; only Retry on that visit continues.
+    retry: bool,
     /// The page owns this read until it leaves. Then the queue takes its task.
     pub(super) page_read: Option<u64>,
     pub(super) task: Option<JoinHandle<()>>,
@@ -292,8 +295,10 @@ pub(crate) fn poll(s: &mut State, tx: &mut rune::Tx) -> bool {
     {
         task.abort();
         s.browse.content.show_retry = Some(Read::More);
+        page_failed(s);
+    } else {
+        failed(s);
     }
-    failed(s);
     true
 }
 
@@ -343,6 +348,7 @@ pub(super) fn started(s: &mut State, from: &PlayingFrom) {
                 requested: None,
                 pages: 0,
                 wait: None,
+                retry: false,
                 page_read: None,
                 task: None,
             })
@@ -431,6 +437,14 @@ pub(crate) fn next_page(s: &mut State) {
     if q.task.is_some() || q.page_read.is_some() {
         return;
     }
+    if q.retry {
+        if active {
+            q.wait = None;
+        } else {
+            s.browse.show_queue = None;
+        }
+        return;
+    }
     if busy
         || p.queue.show_need == ShowNeed::Enough
         || q.requested == p.queue.current
@@ -479,6 +493,14 @@ fn apply_background(
         next_page(s);
     } else {
         failed(s);
+    }
+}
+
+fn page_failed(s: &mut State) {
+    if let Some(q) = &mut s.browse.show_queue {
+        q.wait = None;
+        q.page_read = None;
+        q.retry = true;
     }
 }
 
@@ -1046,4 +1068,88 @@ fn hidden_show_pages_continue_up_to_five_in_a_row() {
             assert_eq!(drain(&mut sent), ["done"]);
         }
     }
+}
+
+#[cfg(all(test, feature = "probe"))]
+#[test]
+fn retry_after_the_page_safeguard_still_feeds_the_queue() {
+    use featherplay_controller::controller::Action as Sent;
+    use featherplay_core::queue::EntryId;
+
+    let start_and_expire = || {
+        let mut s = crate::probe::start("podcast", true).unwrap();
+        let mut sent = s.transport.capture_actions();
+        let rows = playlist_rows(&s).unwrap().tracks.clone();
+        s.browse.pick(0, 2).activate(&mut s, Action::Play);
+        let q = s.browse.show_queue.as_ref().unwrap();
+        let p = s.player.as_mut().unwrap();
+        p.current = Some(rows[2].clone());
+        p.upcoming = vec![rows[3].clone()].into();
+        p.playing = true;
+        p.queue.show_need = ShowNeed::Prefetch;
+        p.queue.current = Some(EntryId(3));
+        p.queue.show_order = Some(Arc::new((1..=4).map(EntryId).collect()));
+        p.queue.playing_from = q.from.clone();
+        p.queue.answered = q.asked;
+
+        let _lost = s.capture_replies(next_page);
+        assert!(s.browse.loading());
+        let _ = std::iter::from_fn(|| sent.try_recv().ok()).count();
+
+        let _scope = rune::tooling::HeadlessScopeGuard::enter();
+        let mut rt =
+            super::tests::still(crate::probe::start("podcast", true).unwrap(), (1100., 760.));
+        rt.update(|_, tx| {
+            s.browse
+                .show_queue
+                .as_mut()
+                .unwrap()
+                .wait
+                .as_mut()
+                .unwrap()
+                .until = Instant::now();
+            assert!(poll(&mut s, tx));
+        });
+        assert!(!s.browse.loading());
+        assert_eq!(s.browse.content.show_retry, Some(Read::More));
+        let ended: Vec<_> = std::iter::from_fn(|| sent.try_recv().ok())
+            .filter_map(|a| match a {
+                Sent::ShowPage { reading: false, .. } => Some("done"),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(ended, ["done"]);
+        (s, sent, rows.len())
+    };
+
+    // Clicking Retry on the same visit loads the page and still feeds the queue.
+    let (mut s, mut sent, before) = start_and_expire();
+    let _hold = s.capture_replies(next_page);
+    assert!(!s.browse.loading(), "should wait for Retry");
+    let reply = s
+        .capture_replies(|s| read(s, Read::More))
+        .recv_timeout(Duration::from_secs(2))
+        .expect("retried show page");
+    reply(&mut s);
+    assert_eq!(playlist_rows(&s).unwrap().tracks.len(), before + 2);
+    let actions: Vec<_> = std::iter::from_fn(|| sent.try_recv().ok())
+        .filter_map(|a| match a {
+            Sent::ShowPage { last, reading } => {
+                assert_eq!(last, EntryId(4));
+                Some(if reading { "reading" } else { "done" })
+            }
+            Sent::QueueFrom(QueueAction::Extend { tracks, .. }, ..) => {
+                assert_eq!(tracks.len(), 2);
+                Some("extend")
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(actions, ["reading", "extend", "done"]);
+
+    // Leaving the show without retrying stops automatic additions.
+    let (mut s, _, _) = start_and_expire();
+    s.navigate(Page::Home);
+    next_page(&mut s);
+    assert!(s.browse.show_queue.is_none());
 }
