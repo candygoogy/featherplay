@@ -651,6 +651,43 @@ mod tests {
 
     #[cfg(feature = "probe")]
     #[test]
+    fn the_whole_library_only_names_lists_that_can_still_grow() {
+        use super::super::tests::{saved_card, still};
+
+        let _scope = rune::tooling::HeadlessScopeGuard::enter();
+        for exhausted in [true, false] {
+            let mut s = crate::probe::start("still-library", true).unwrap();
+            s.browse.finish_request();
+            s.browse.tab = Tab::All;
+            s.browse.content = s.browse.shelves();
+            for group in &mut s.browse.content.groups {
+                group.fill = super::super::Fill::Ready;
+            }
+            for (tab, rows) in [
+                (
+                    Tab::Playlists,
+                    data::playlists(vec![saved_card("PLAfternoon123")]),
+                ),
+                (Tab::Podcasts, data::podcasts(vec![])),
+            ] {
+                let task = s.transport.runtime.spawn(std::future::pending::<()>());
+                s.browse.web.tasks.push((tab, task));
+                let short = Content {
+                    partial: true,
+                    ..Content::single(rows)
+                };
+                let update = Update::Web(tab, short, exhausted, playlist_grid(&mut s));
+                let (generation, source) = (s.browse.generation, s.source());
+                super::super::receive(&mut s, generation, source, update);
+            }
+            assert_eq!(s.browse.content.partial, !exhausted);
+            let rt = still(s, (1100., 760.));
+            assert_eq!(rt.find("library-trouble").is_some(), !exhausted);
+        }
+    }
+
+    #[cfg(feature = "probe")]
+    #[test]
     fn saved_podcast_undo_after_refresh_still_excludes_the_backing_playlist() {
         use super::super::{podcasts::Shows, saves, tests::saved_card};
         use featherplay_ytm::PlaylistSummary;
