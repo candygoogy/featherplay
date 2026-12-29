@@ -75,19 +75,16 @@ if [ "$action" = install ]; then
             # Weak dependencies on, as dnf's default is (Fedora's container image turns them off).
             dnf -y install --setopt=install_weak_deps=True "$file" >"$out/pkg-install.txt" 2>&1
             code=$?
-            recommends=$(rpm -qp --recommends "$file" 2>/dev/null | sed 's/ .*//')
         else
             # Weak dependencies on, as zypper's default on desktops is (containers set
             # solver.onlyRequires). Local unsigned .rpm needs --allow-unsigned-rpm.
             zypper --non-interactive install --recommends --allow-unsigned-rpm "$file" >"$out/pkg-install.txt" 2>&1
             code=$?
             [ "$code" = 102 ] && code=0
-            # Fedora's Noto font names in Recommends are skipped by zypper on openSUSE;
-            # still check the cross-distro recommendations (ca-certificates, xdg-utils).
-            recommends=$(rpm -qp --recommends "$file" 2>/dev/null | sed 's/ .*//' | grep -v '^google-noto-')
         fi
         expected=$(rpm -qp "$file" 2>/dev/null)
         installed=$(rpm -q featherplay 2>/dev/null)
+        recommends=$(rpm -qp --recommends "$file" 2>/dev/null)
         is_installed() { rpm -q --whatprovides "$1" >/dev/null 2>&1; }
     fi
     if [ "$code" != 0 ] || [ -z "$expected" ] || [ "$installed" != "$expected" ]; then
@@ -95,9 +92,29 @@ if [ "$action" = install ]; then
         exit 1
     fi
     missing=
-    for r in $recommends; do
-        is_installed "$r" || missing="$missing $r"
-    done
+    if [ "$format" = rpm ]; then
+        while IFS= read -r line; do
+            [ -n "$line" ] || continue
+            if [[ $line == '('*' or '*')' ]]; then
+                ok=0
+                for opt in ${line//[()]/}; do
+                    [ "$opt" = or ] && continue
+                    if is_installed "$opt"; then
+                        ok=1
+                        break
+                    fi
+                done
+                [ "$ok" = 1 ] || missing="$missing $line"
+            else
+                opt=${line%% *}
+                is_installed "$opt" || missing="$missing $opt"
+            fi
+        done <<<"$recommends"
+    else
+        for r in $recommends; do
+            is_installed "$r" || missing="$missing $r"
+        done
+    fi
     [ -z "$missing" ] || result FAIL "recommended but not installed:$missing"
     absent=
     doc=/usr/share/doc/featherplay/THIRD_PARTY.md

@@ -263,6 +263,8 @@ opensuse-leap:rig | opensuse-tumbleweed:rig)
     pkgs="xorg-x11-server-Xvfb python3 procps findutils shadow"
     ;;
 opensuse-leap:sound | opensuse-tumbleweed:sound)
+    # Leap 16.0 removed the pulseaudio daemon (PipeWire only); container.sh skips `play` there
+    # when this fails, while Tumbleweed still ships pulseaudio and runs `play`.
     pkgs="pulseaudio pulseaudio-utils alsa-plugins-pulse"
     ;;
 *)
