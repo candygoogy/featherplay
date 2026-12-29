@@ -47,7 +47,10 @@ has_library() {
     fi
     echo "$list"
     echo "# loaded at run time"
-    if [ "$bin" != /usr/bin/featherplay ]; then cache=$(ldconfig -p 2>/dev/null); fi
+    if [ "$bin" != /usr/bin/featherplay ]; then
+        ldconfig=$(command -v ldconfig || echo /sbin/ldconfig)
+        cache=$("$ldconfig" -p 2>/dev/null)
+    fi
     for so in $dlopened; do
         if has_library "$so"; then
             echo "$so: found"

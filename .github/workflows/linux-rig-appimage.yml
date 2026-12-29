@@ -8,12 +8,12 @@ name: Linux rig (AppImage)
 #   gh workflow run linux-rig-appimage.yml --ref <branch>
 #
 # Every distribution container is brought fully up to date before the test (apt-get
-# full-upgrade, dnf upgrade, pacman -Syu, or pisi ur + pisi up -dvys --ignore-safety) and
-# records its image digest, date and upgraded package list. When a test fails, check-distro.sh
-# retries the exact same files on the untouched baseline image: a fault that reproduces there
-# is OUR_FAULT (fails the job and blocks); a failure only on today's updated system or an
-# unreachable mirror is UPSTREAM_* (warns without turning PRs or releases red, and alerts in
-# the weekly report).
+# full-upgrade, dnf upgrade, pacman -Syu, zypper update/dist-upgrade, or pisi ur + pisi up
+# -dvys --ignore-safety) and records its image digest, date and upgraded package list. When
+# a test fails, check-distro.sh retries the exact same files on the untouched baseline image:
+# a fault that reproduces there is OUR_FAULT (fails the job and blocks); a failure only on
+# today's updated system or an unreachable mirror is UPSTREAM_* (warns without turning PRs
+# or releases red, and alerts in the weekly report).
 #
 # Jobs, each for x86_64 and aarch64 (GitHub's ARM64 runners) unless noted:
 #   build-release  the AppImage, archive, .deb, .rpm and (on x86_64, offline via build-pisi.sh)
@@ -22,10 +22,11 @@ name: Linux rig (AppImage)
 #   build-test     the test AppImage twice, the crate's version and that version bumped (patch
 #                  + 1, in Cargo.toml only), with `perf-harness` and `update-test-server`,
 #                  without LTO. Neither feature is ever on in a published build.
-#   distros        one unified job for Ubuntu, Debian, Fedora, Arch and Pisi Linux via
-#                  scripts/rig/appimage/check-distro.sh (calling container.sh). Push runs
+#   distros        one unified job for Ubuntu, Debian, Fedora, Arch, openSUSE and Pisi Linux
+#                  via scripts/rig/appimage/check-distro.sh (calling container.sh). Push runs
 #                  oldest and newest of each promised system; weekly/full adds Ubuntu 24.04,
-#                  Ubuntu rolling, Fedora 44 and full aarch64 coverage.
+#                  Ubuntu rolling, Fedora 44, openSUSE Leap 16.0, openSUSE Tumbleweed and full
+#                  aarch64 coverage.
 #   bare           the release AppImage (x86_64) in bare ubuntu:22.04 without network, D-Bus
 #                  or keyring (scripts/rig/appimage/bare.sh).
 #   report         weekly and manual runs only: combines every verdict.txt and upgrade.txt
@@ -206,7 +207,7 @@ jobs:
         include: >-
           ${{ fromJSON(
             (github.event_name == 'schedule' || inputs.scope == 'full')
-            && '[{"arch":"x86_64","runner":"ubuntu-24.04","image":"ubuntu:22.04","label":"ubuntu:22.04"},{"arch":"x86_64","runner":"ubuntu-24.04","image":"ubuntu:24.04","label":"ubuntu:24.04"},{"arch":"x86_64","runner":"ubuntu-24.04","image":"ubuntu:latest","label":"ubuntu:latest"},{"arch":"x86_64","runner":"ubuntu-24.04","image":"ubuntu:rolling","label":"ubuntu:rolling"},{"arch":"x86_64","runner":"ubuntu-24.04","image":"debian:12","label":"debian:12"},{"arch":"x86_64","runner":"ubuntu-24.04","image":"debian:stable","label":"debian:stable"},{"arch":"x86_64","runner":"ubuntu-24.04","image":"fedora:36","label":"fedora:36"},{"arch":"x86_64","runner":"ubuntu-24.04","image":"fedora:44","label":"fedora:44"},{"arch":"x86_64","runner":"ubuntu-24.04","image":"fedora:latest","label":"fedora:latest"},{"arch":"x86_64","runner":"ubuntu-24.04","image":"archlinux:latest","label":"archlinux:latest"},{"arch":"x86_64","runner":"ubuntu-24.04","image":"pisi","label":"Pisi Linux"},{"arch":"aarch64","runner":"ubuntu-24.04-arm","image":"ubuntu:22.04","label":"ubuntu:22.04"},{"arch":"aarch64","runner":"ubuntu-24.04-arm","image":"ubuntu:24.04","label":"ubuntu:24.04"},{"arch":"aarch64","runner":"ubuntu-24.04-arm","image":"ubuntu:latest","label":"ubuntu:latest"},{"arch":"aarch64","runner":"ubuntu-24.04-arm","image":"ubuntu:rolling","label":"ubuntu:rolling"},{"arch":"aarch64","runner":"ubuntu-24.04-arm","image":"debian:12","label":"debian:12"},{"arch":"aarch64","runner":"ubuntu-24.04-arm","image":"debian:stable","label":"debian:stable"},{"arch":"aarch64","runner":"ubuntu-24.04-arm","image":"fedora:36","label":"fedora:36"},{"arch":"aarch64","runner":"ubuntu-24.04-arm","image":"fedora:44","label":"fedora:44"},{"arch":"aarch64","runner":"ubuntu-24.04-arm","image":"fedora:latest","label":"fedora:latest"}]'
+            && '[{"arch":"x86_64","runner":"ubuntu-24.04","image":"ubuntu:22.04","label":"ubuntu:22.04"},{"arch":"x86_64","runner":"ubuntu-24.04","image":"ubuntu:24.04","label":"ubuntu:24.04"},{"arch":"x86_64","runner":"ubuntu-24.04","image":"ubuntu:latest","label":"ubuntu:latest"},{"arch":"x86_64","runner":"ubuntu-24.04","image":"ubuntu:rolling","label":"ubuntu:rolling"},{"arch":"x86_64","runner":"ubuntu-24.04","image":"debian:12","label":"debian:12"},{"arch":"x86_64","runner":"ubuntu-24.04","image":"debian:stable","label":"debian:stable"},{"arch":"x86_64","runner":"ubuntu-24.04","image":"fedora:36","label":"fedora:36"},{"arch":"x86_64","runner":"ubuntu-24.04","image":"fedora:44","label":"fedora:44"},{"arch":"x86_64","runner":"ubuntu-24.04","image":"fedora:latest","label":"fedora:latest"},{"arch":"x86_64","runner":"ubuntu-24.04","image":"archlinux:latest","label":"archlinux:latest"},{"arch":"x86_64","runner":"ubuntu-24.04","image":"opensuse/leap:16.0","label":"openSUSE Leap 16.0"},{"arch":"x86_64","runner":"ubuntu-24.04","image":"opensuse/tumbleweed:latest","label":"openSUSE Tumbleweed"},{"arch":"x86_64","runner":"ubuntu-24.04","image":"pisi","label":"Pisi Linux"},{"arch":"aarch64","runner":"ubuntu-24.04-arm","image":"ubuntu:22.04","label":"ubuntu:22.04"},{"arch":"aarch64","runner":"ubuntu-24.04-arm","image":"ubuntu:24.04","label":"ubuntu:24.04"},{"arch":"aarch64","runner":"ubuntu-24.04-arm","image":"ubuntu:latest","label":"ubuntu:latest"},{"arch":"aarch64","runner":"ubuntu-24.04-arm","image":"ubuntu:rolling","label":"ubuntu:rolling"},{"arch":"aarch64","runner":"ubuntu-24.04-arm","image":"debian:12","label":"debian:12"},{"arch":"aarch64","runner":"ubuntu-24.04-arm","image":"debian:stable","label":"debian:stable"},{"arch":"aarch64","runner":"ubuntu-24.04-arm","image":"fedora:36","label":"fedora:36"},{"arch":"aarch64","runner":"ubuntu-24.04-arm","image":"fedora:44","label":"fedora:44"},{"arch":"aarch64","runner":"ubuntu-24.04-arm","image":"fedora:latest","label":"fedora:latest"},{"arch":"aarch64","runner":"ubuntu-24.04-arm","image":"opensuse/leap:16.0","label":"openSUSE Leap 16.0"},{"arch":"aarch64","runner":"ubuntu-24.04-arm","image":"opensuse/tumbleweed:latest","label":"openSUSE Tumbleweed"}]'
             || '[{"arch":"x86_64","runner":"ubuntu-24.04","image":"ubuntu:22.04","label":"ubuntu:22.04"},{"arch":"x86_64","runner":"ubuntu-24.04","image":"ubuntu:latest","label":"ubuntu:latest"},{"arch":"x86_64","runner":"ubuntu-24.04","image":"debian:12","label":"debian:12"},{"arch":"x86_64","runner":"ubuntu-24.04","image":"debian:stable","label":"debian:stable"},{"arch":"x86_64","runner":"ubuntu-24.04","image":"fedora:36","label":"fedora:36"},{"arch":"x86_64","runner":"ubuntu-24.04","image":"fedora:latest","label":"fedora:latest"},{"arch":"x86_64","runner":"ubuntu-24.04","image":"archlinux:latest","label":"archlinux:latest"},{"arch":"x86_64","runner":"ubuntu-24.04","image":"pisi","label":"Pisi Linux"},{"arch":"aarch64","runner":"ubuntu-24.04-arm","image":"ubuntu:22.04","label":"ubuntu:22.04"},{"arch":"aarch64","runner":"ubuntu-24.04-arm","image":"debian:stable","label":"debian:stable"},{"arch":"aarch64","runner":"ubuntu-24.04-arm","image":"fedora:latest","label":"fedora:latest"}]'
           ) }}
     name: ${{ matrix.label }} (${{ matrix.arch }})

@@ -2,9 +2,9 @@
 # Manages packages as root inside a distribution's container, and writes what it did into
 # $OUT/upgrade.txt or $OUT/packages-<set>.txt:
 #   upgrade  bring the container fully up to date (apt-get full-upgrade, dnf upgrade,
-#            pacman -Syu, or pisi ur + pisi up -dvys --ignore-safety), and record the
-#            package version diff (before -> after) in $OUT/upgrade.txt and
-#            $OUT/upgrade-summary.txt.
+#            pacman -Syu, zypper update/dist-upgrade, or pisi ur + pisi up -dvys
+#            --ignore-safety), and record the package version diff (before -> after) in
+#            $OUT/upgrade.txt and $OUT/upgrade-summary.txt.
 #   runtime  what featherplay's AppImage needs and a desktop install already has: the
 #            libraries the binary links (fontconfig, FreeType, ALSA; no OpenSSL, its TLS is
 #            built in) and those it loads at run time for an X11 or Wayland window (libX11,
@@ -20,7 +20,8 @@
 #            FreeType, ALSA, libX11, libX11-xcb, libxcb, libwayland-client), and the
 #            keyboard data (xkb-data), which every system with a display server has
 #            (xkbcommon can't start without it); the AppImage brings the rest.
-# The distribution is /etc/os-release's ID: ubuntu, debian, fedora, arch or pisilinux.
+# The distribution is /etc/os-release's ID: ubuntu, debian, fedora, arch, opensuse-leap,
+# opensuse-tumbleweed or pisilinux.
 #
 # Usage: packages.sh upgrade|runtime|rig|sound|bare
 set -euo pipefail
@@ -51,12 +52,22 @@ apt_update() {
     return 1
 }
 
+zypper_refresh() {
+    local stamp=/tmp/.fp-zypper-refreshed
+    [ -f "$stamp" ] && return 0
+    if zypper --non-interactive --gpg-auto-import-keys refresh; then
+        : >"$stamp"
+        return 0
+    fi
+    return 1
+}
+
 pkg_versions() {
     case $ID in
     ubuntu | debian)
         dpkg-query -W -f '${Package}\t${Version}\n' | LC_ALL=C sort
         ;;
-    fedora)
+    fedora | opensuse-leap | opensuse-tumbleweed)
         rpm -qa --qf '%{NAME}\t%{VERSION}-%{RELEASE}\n' | LC_ALL=C sort
         ;;
     arch)
@@ -103,6 +114,26 @@ if [ "$set_name" = upgrade ]; then
         ;;
     arch)
         if ! pacman -Syu --noconfirm --noprogressbar >>"$log" 2>&1; then
+            tail -n 30 "$log" >&2
+            exit 1
+        fi
+        ;;
+    opensuse-leap | opensuse-tumbleweed)
+        if ! zypper_refresh >>"$log" 2>&1; then
+            tail -n 30 "$log" >&2
+            exit 1
+        fi
+        zyp_cmd=update
+        [ "$ID" = opensuse-tumbleweed ] && zyp_cmd=dist-upgrade
+        zyp_rc=0
+        zypper --non-interactive "$zyp_cmd" --no-recommends >>"$log" 2>&1 || zyp_rc=$?
+        if [ "$zyp_rc" = 103 ]; then
+            # zypper updated itself and asks to run again to finish the remaining packages.
+            zyp_rc=0
+            zypper --non-interactive "$zyp_cmd" --no-recommends >>"$log" 2>&1 || zyp_rc=$?
+        fi
+        # 102 = ZYPPER_EXIT_INF_REBOOT_NEEDED (upgrade succeeded, e.g. glibc updated).
+        if [ "$zyp_rc" != 0 ] && [ "$zyp_rc" != 102 ]; then
             tail -n 30 "$log" >&2
             exit 1
         fi
@@ -224,6 +255,16 @@ arch:rig)
 arch:sound)
     pkgs="pulseaudio pulseaudio-alsa alsa-plugins"
     ;;
+opensuse-leap:runtime | opensuse-tumbleweed:runtime)
+    pkgs="fontconfig libfreetype6 libasound2 libX11-6 libX11-xcb1 libXcursor1 libXi6 libxcb1
+          libxkbcommon0 libxkbcommon-x11-0 libwayland-client0 xkeyboard-config dejavu-fonts"
+    ;;
+opensuse-leap:rig | opensuse-tumbleweed:rig)
+    pkgs="xorg-x11-server-Xvfb python3 procps findutils shadow"
+    ;;
+opensuse-leap:sound | opensuse-tumbleweed:sound)
+    pkgs="pulseaudio pulseaudio-utils alsa-plugins-pulse"
+    ;;
 *)
     echo "packages.sh: no '$set_name' packages for $ID" >&2
     exit 1
@@ -268,6 +309,20 @@ arch)
         exit 1
     fi
     after=$(pacman -Qq | sort)
+    ;;
+opensuse-leap | opensuse-tumbleweed)
+    if ! zypper_refresh >>"$log" 2>&1; then
+        tail -n 30 "$log" >&2
+        exit 1
+    fi
+    before=$(rpm -qa --qf '%{NAME}\n' | sort)
+    zyp_rc=0
+    zypper --non-interactive install --no-recommends "$@" >>"$log" 2>&1 || zyp_rc=$?
+    if [ "$zyp_rc" != 0 ] && [ "$zyp_rc" != 102 ]; then
+        tail -n 30 "$log" >&2
+        exit 1
+    fi
+    after=$(rpm -qa --qf '%{NAME}\n' | sort)
     ;;
 esac
 

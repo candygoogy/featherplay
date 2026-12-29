@@ -5,8 +5,8 @@
 # (container.sh adds them to results.txt), and the details to $OUT/pkg-*.txt.
 #
 #   install  first notes every path outside /home, /tmp, /proc, /sys and the rig whose name
-#            holds "featherplay" (none in a fresh container); then apt-get, dnf or pisi installs it
-#            (online). Checks: the package is installed, each package it recommends too (a
+#            holds "featherplay" (none in a fresh container); then apt-get, dnf, zypper or
+#            pisi installs it (online). Checks: the package is installed, each package it recommends too (a
 #            misspelt name is skipped silently by both managers), the files are where they
 #            belong, the package marker names the format (the updater reads it:
 #            updates/install.rs, `package_at`), and the desktop database, where the system
@@ -39,7 +39,7 @@ leftovers() {
 
 case $ID in
 ubuntu | debian) format=deb ;;
-fedora) format=rpm ;;
+fedora | opensuse-leap | opensuse-tumbleweed) format=rpm ;;
 pisilinux) format=pisi ;;
 *)
     result FAIL "no package for $ID"
@@ -71,12 +71,23 @@ if [ "$action" = install ]; then
         installed=$(pisi li -Ni | awk -F'|' '/^featherplay +\|/ {gsub(/ /, "", $3); print $3}')
         recommends=
     else
-        # Weak dependencies on, as dnf's default is (Fedora's container image turns them off).
-        dnf -y install --setopt=install_weak_deps=True "$file" >"$out/pkg-install.txt" 2>&1
-        code=$?
+        if [ "$ID" = fedora ]; then
+            # Weak dependencies on, as dnf's default is (Fedora's container image turns them off).
+            dnf -y install --setopt=install_weak_deps=True "$file" >"$out/pkg-install.txt" 2>&1
+            code=$?
+            recommends=$(rpm -qp --recommends "$file" 2>/dev/null | sed 's/ .*//')
+        else
+            # Weak dependencies on, as zypper's default on desktops is (containers set
+            # solver.onlyRequires). Local unsigned .rpm needs --allow-unsigned-rpm.
+            zypper --non-interactive install --recommends --allow-unsigned-rpm "$file" >"$out/pkg-install.txt" 2>&1
+            code=$?
+            [ "$code" = 102 ] && code=0
+            # Fedora's Noto font names in Recommends are skipped by zypper on openSUSE;
+            # still check the cross-distro recommendations (ca-certificates, xdg-utils).
+            recommends=$(rpm -qp --recommends "$file" 2>/dev/null | sed 's/ .*//' | grep -v '^google-noto-')
+        fi
         expected=$(rpm -qp "$file" 2>/dev/null)
         installed=$(rpm -q featherplay 2>/dev/null)
-        recommends=$(rpm -qp --recommends "$file" 2>/dev/null | sed 's/ .*//')
         is_installed() { rpm -q --whatprovides "$1" >/dev/null 2>&1; }
     fi
     if [ "$code" != 0 ] || [ -z "$expected" ] || [ "$installed" != "$expected" ]; then

@@ -3,7 +3,7 @@
 # the system fully up to date (packages.sh upgrade, on by default via RIG_UPGRADE=1), installs
 # the runtime packages (packages.sh runtime), checks the AppImage finds its libraries with only
 # those (libs.sh), adds the rig's own and a sound server (packages.sh rig, sound), installs
-# featherplay's .deb (Ubuntu, Debian), .rpm (Fedora) or .pisi (Pisi Linux, package test only)
+# featherplay's .deb (Ubuntu, Debian), .rpm (Fedora, openSUSE) or .pisi (Pisi Linux, package test only)
 # from <rig>/release with the system's package manager (package.sh install), takes the
 # container off the network, runs the tests (run.sh; with the package, its `package` test too)
 # as an unprivileged user, and removes the package again (package.sh remove). Everything they
@@ -17,8 +17,9 @@
 #
 # Usage: container.sh <image> <rig dir>
 #   <image>    ubuntu:22.04, ubuntu:latest, debian:12, debian:stable, fedora:36, fedora:latest,
-#              archlinux:latest, or the digest in packaging/linux/pisi/image (any container
-#              whose /etc/os-release ID is ubuntu, debian, fedora, arch or pisilinux)
+#              archlinux:latest, opensuse/leap:16.0, opensuse/tumbleweed:latest, or the digest
+#              in packaging/linux/pisi/image (any container whose /etc/os-release ID is ubuntu,
+#              debian, fedora, arch, opensuse-leap, opensuse-tumbleweed or pisilinux)
 #   <rig dir>  the layout run.sh describes, mounted at /rig
 # Env:
 #   RIG_UPGRADE=1 (default)  run packages.sh upgrade before testing; 0 leaves base untouched
@@ -43,7 +44,7 @@ is_mirror_error() {
     local file=$1
     [ -f "$file" ] || return 1
     grep -Eiq \
-        'Could not resolve|Temporary failure resolving|Name or service not known|Failed to fetch|Connection timed out|Connection refused|Cannot download|Errors during downloading metadata|Cannot prepare internal mirrorlist|Could not connect|Couldn.t connect to server|SSL connect error|HTTP Error 50[0-9]|502 Bad Gateway|503 Service Unavailable|504 Gateway Timeout|URLError|urlopen error|socket\.timeout|TimeoutError|Failed to retrieve|failed retrieving file|unable to retrieve|Transfer closed|Operation too slow|Connection reset by peer|Network is unreachable|No route to host|Could not fetch|Failed to synchronize|Error: Failed to download metadata' \
+        'Could not resolve|Temporary failure resolving|Name or service not known|Failed to fetch|Connection timed out|Connection refused|Cannot download|Errors during downloading metadata|Cannot prepare internal mirrorlist|Could not connect|Couldn.t connect to server|SSL connect error|HTTP Error 50[0-9]|502 Bad Gateway|503 Service Unavailable|504 Gateway Timeout|URLError|urlopen error|socket\.timeout|TimeoutError|Failed to retrieve|failed retrieving file|unable to retrieve|Transfer closed|Operation too slow|Connection reset by peer|Network is unreachable|No route to host|Could not fetch|Failed to synchronize|Error: Failed to download metadata|Download \(curl\) error|Timeout exceeded when accessing|Valid metadata not found|File .* not found on medium|Error retrieving|Empty destination in URI|Repository .* is invalid' \
         "$file"
 }
 
@@ -218,7 +219,7 @@ deb_arch=amd64
 pkg=
 case $os_id in
 ubuntu | debian) pkg=$(cd "$rig/release" && ls featherplay_*_"$deb_arch".deb 2>/dev/null | head -1) ;;
-fedora) pkg=$(cd "$rig/release" && ls featherplay-*."$arch".rpm 2>/dev/null | head -1) ;;
+fedora | opensuse-leap | opensuse-tumbleweed) pkg=$(cd "$rig/release" && ls featherplay-*."$arch".rpm 2>/dev/null | head -1) ;;
 pisilinux)
     files=("$rig"/release/featherplay-*."$arch".pisi)
     if [ "${#files[@]}" = 1 ] && [ -f "${files[0]}" ]; then
@@ -268,7 +269,7 @@ if [ -n "$pkg" ]; then
 fi
 
 in_box sh -c 'mkdir -p /tmp/.X11-unix && chmod 1777 /tmp/.X11-unix'
-in_box useradd -m tester
+in_box sh -c 'PATH="$PATH:/usr/sbin:/sbin" useradd -m tester'
 # Offline from here: the app starts signed out with no network, and the update server is
 # on 127.0.0.1 inside the container.
 docker network disconnect bridge "$name" || {
