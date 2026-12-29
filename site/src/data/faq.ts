@@ -34,7 +34,7 @@ export const faqGroups: FaqGroup[] = [
         q: "Does it run on Linux or macOS?",
         a: [
           "**Windows is the main platform.** featherplay uses the Windows media overlay, taskbar buttons, notification area and Credential Manager.",
-          "**There’s also an experimental Linux build:** an AppImage, a .deb (Ubuntu, Debian), an .rpm (Fedora) and a .tar.gz, for x86_64 and aarch64, plus a .pisi (Pisi Linux) for x86_64, on glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36 or later). It comes with featherplay’s own title bar (or your desktop’s frame in *Settings > Window*) and follows your desktop’s light or dark style. Automatic tests run it on Ubuntu, Debian, Fedora, Arch and Pisi Linux, but few people have used it on a real desktop yet, so reports help. macOS can be built from source, with no download yet.",
+          "**There’s also an experimental Linux build:** an AppImage, a .deb (Ubuntu, Debian), an .rpm (Fedora) and a .tar.gz, for x86_64 and aarch64, plus a .pisi (Pisi Linux) for x86_64, on glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36 or later). It comes with featherplay’s own title bar (or your desktop’s frame in *Settings > General > Title bar*) and follows your desktop’s light or dark style. Automatic tests run it on Ubuntu, Debian, Fedora, Arch and Pisi Linux, but few people have used it on a real desktop yet, so reports help. macOS can be built from source, with no download yet.",
         ],
         link: { href: links.linux, text: "Linux: the steps and the known limits" },
       },
@@ -53,8 +53,8 @@ export const faqGroups: FaqGroup[] = [
       {
         q: "Do I need an account?",
         a: [
-          "No. Without signing in, featherplay searches, opens artists, albums and public playlists, shows Home and Explore, and plays songs with their radio and lyrics.",
-          "Sign in for your library, liked songs, history, likes and playlists.",
+          "No. Without signing in, featherplay searches music, videos and podcasts, opens artists, albums and public playlists, shows Home and Explore, plays songs with their radio and lyrics, and lets you read comments.",
+          "Sign in for your library, liked songs, history, likes, playlists and saved podcasts.",
           "When you’re signed in, songs you play for more than a few seconds go into your YouTube Music history by default. *Add what I play to my history* in Settings > Account turns that off.",
         ],
       },
@@ -69,13 +69,13 @@ export const faqGroups: FaqGroup[] = [
             "**With any other browser,** choose *Paste from any browser*: sign in at music.youtube.com in a private window, press F12, open the Network tab, type browse in its filter and reload, then right-click the browse request, pick Copy and then Copy as cURL, and paste it into featherplay.",
             "**With another browser on your computer,** choose *Paste from any browser*. Sign in at music.youtube.com in a private window and open the browser’s developer tools. In Network, filter for *browse* and reload. From the browse request’s menu, choose Copy, then Copy as cURL. Paste it into featherplay.",
           ],
-          "**The session is kept** in *Windows Credential Manager*, or on Linux in your desktop’s keyring (the Secret Service, such as GNOME Keyring or KWallet). yt-dlp never receives your session cookies. Stream lookups normally run without an account. For age restrictions or a bot check, featherplay can retry with your session. After a bot check it can keep using your session for lookups on that route for 30 minutes. The session gives the same access to your account as a signed-in browser, so treat it like a password; *Sign out* in Settings removes it.",
+          "**The session is kept** in *Windows Credential Manager*, or on Linux in your desktop’s keyring (the Secret Service, such as GNOME Keyring or KWallet). yt-dlp never receives your session cookies. Stream lookups normally run without an account. For age restrictions or a bot check, featherplay can retry with your session. After a bot check it can keep using your session for lookups on that route for 30 minutes. The session gives the same access to your account as a signed-in browser, so treat it like a password; *Sign out* from your account menu in the sidebar or in *Settings > Account* removes it.",
         ],
       },
       {
         q: "Is my account safe with it?",
         a: [
-          "Your YouTube Music session, your Last.fm session and API key, your ListenBrainz token, the local API’s token and your proxy’s user name and password are stored in Windows Credential Manager or on Linux in your desktop’s keyring. Without a keyring, featherplay keeps your Linux sign-in only until you quit. Your browser uses a temporary profile for sign-in. yt-dlp never receives your session. The code is public for anyone to read.",
+          "Your YouTube Music session, your Last.fm session and API key, your ListenBrainz token, the local API’s token and your proxy’s user name and password are stored in Windows Credential Manager or on Linux in your desktop’s keyring. Without a keyring, featherplay keeps your Linux sign-in only until you quit. Your browser uses a temporary profile for sign-in. yt-dlp never receives your session. If you save settings to a file in *Settings > General*, accounts, cookies, passwords, tokens and proxy details stay on your PC. The code is public for anyone to read.",
           "It is still an unofficial client, using YouTube Music in a way Google doesn’t support. If that worries you, sign in with a second account, or listen without signing in.",
         ],
       },
@@ -83,12 +83,13 @@ export const faqGroups: FaqGroup[] = [
         id: "connects",
         q: "What does it connect to?",
         a: [
-          "featherplay sends no telemetry. The app contacts the *Listen together* relay when you start a room, check an invite or join. It checks the room before you confirm. It connects to YouTube Music and Google for your music, covers, streams and sign-in, and to GitHub to fetch yt-dlp and Deno in the background on the first run, to update yt-dlp and, by default, to check for featherplay updates. If GitHub is unreachable, Windows can fetch yt-dlp from this site. Deno also has its own download server.",
+          "featherplay sends no telemetry. The app contacts the *Listen together* relay when you start a room, check an invite or join. It checks the room before you confirm. It connects to YouTube Music, YouTube and Google for your music, covers, streams and sign-in, and to GitHub to fetch yt-dlp and Deno in the background on the first run, to update yt-dlp and, by default, to check for featherplay updates. If GitHub is unreachable, Windows can fetch yt-dlp from this site. Deno also has its own download server.",
+          "On www.youtube.com, opening *Comments* reads the current video’s discussion and sends your posts or votes when signed in. Searching *All videos* sends your query without your account cookies. Signed in, featherplay also reads www.youtube.com to check which playlists already contain a song, find liked videos missing from YouTube Music, and read that channel’s playlists for saved podcasts missing from YouTube Music.",
           "LRCLIB gets the song’s title, artist, album and length only while lyrics are on screen, on the desktop or shared on Discord. It also gets your searches in *Choose other lyrics*.",
           "With *Lyrics timed by the word* on, Unison gets the video ID. If it can’t match a music video, it also gets the title, artist, album and length. It’s off by default and used only while lyrics are on screen, on the desktop or shared on Discord.",
-          "Google Translate gets lyrics in batches when you turn on Translate or Romanize. Translation stops after the first eight non-blank lines if it detects the target language.",
+          "Google Translate gets lyrics when you turn on *Translate* or *Romanize* (including *Romanize lyrics* under Discord). Translation sends the first eight lines, then the rest unless Google detects your chosen language. Romanize uses matching readings in the lyrics first, and sends other lines for Latin letters.",
           "SponsorBlock is on by default for music videos and uploads. It gets the first four characters of a hash of the video’s ID, without the full ID.",
-          "Last.fm and ListenBrainz hear from it only if you connect them, and Discord only if you turn on the status, through the Discord app on your own PC. Google’s or Cloudflare’s DNS over HTTPS is asked only with Look up YouTube directly on, and only for YouTube’s server names. A custom SOCKS4 or SOCKS5 proxy disables these lookups.",
+          "Last.fm and ListenBrainz hear from it only if you connect them. Discord hears from it only if you turn on *Discord status*, through the Discord app on your own PC. With *Discord status* on, featherplay checks the cover link Discord returns on media.discordapp.net (with no account or Discord token) so it can fall back to the video’s picture if Discord can’t load the cover. *Live lyrics* is off by default; with it, *Discord status* and *Show lyrics* on, lyrics can load in the background and your current line and lyric format go to Discord. Google’s or Cloudflare’s DNS over HTTPS is asked only with *Look up YouTube directly* on, and only for YouTube’s server names. A custom SOCKS4 or SOCKS5 proxy disables these lookups.",
           "The *Listen together* relay shares playback and room details. It deletes the room when it ends. Cloudflare sees your IP address. The relay uses a daily hash of it to limit abuse. For *Play on*, featherplay searches for DLNA speakers on your local network only while the Play on menu is open (turn this off in *Settings > Sound > Find speakers on the network*), and streams only on your local network while a speaker plays.",
         ],
       },
@@ -102,14 +103,14 @@ export const faqGroups: FaqGroup[] = [
         id: "from-pear",
         q: "I use Pear Desktop. What carries over?",
         a: [
-          "Most of Pear’s plugins are settings in featherplay: the scrobbler (Last.fm and ListenBrainz), taskbar media controls, shortcuts and media keys, SponsorBlock, Discord status, synced lyrics, a player bar visualizer, Listen together and notifications are built in. Its local API supports Pear’s routes and WebSocket. Tools that rely on Pear’s sign-in prompt won’t connect. They need to accept a token from Settings. featherplay never shows the video, so if you watch the music videos, use YouTube Music itself.",
+          "Most of Pear’s plugins are settings in featherplay: the scrobbler (Last.fm and ListenBrainz), taskbar media controls, shortcuts and media keys, SponsorBlock, Discord status, synced lyrics, playback speed (with *Pitch follows speed*), a player bar visualizer, Listen together and notifications are built in. Its local API supports Pear’s routes and WebSocket. Tools that rely on Pear’s sign-in prompt won’t connect. They need to accept a token from Settings. featherplay never shows the video, so if you watch the music videos, use YouTube Music itself.",
         ],
         link: { href: links.pearPlugins, text: "Compare the plugins" },
       },
       {
         q: "Does it work with stream overlays and Stream Deck?",
         a: [
-          "Yes, if the tool accepts a token. Turn on the API server in *Settings > Local API* and copy the token into the tool. Overlays, Stream Deck plugins and scripts on your PC can then see what’s playing and control it.",
+          "Yes, if the tool accepts a token. Turn on *API server* in *Settings > Network* and copy the token into the tool. Overlays, Stream Deck plugins and scripts on your PC can then see what’s playing and control it.",
           "Amuse support, a switch in the same place, answers the Amuse now-playing widget on port 9863. It only reads, and it has no token, so while it’s on, any app on your PC can see what’s playing. Of websites, only the Amuse widget’s page can.",
         ],
       },
@@ -117,7 +118,7 @@ export const faqGroups: FaqGroup[] = [
         id: "listen-together",
         q: "How does Listen together work?",
         a: [
-          "Start a room from *Play on* in the player bar (or *Listen together…* in a song’s menu) and send its link or code. Friends open the link or type the code under *Play on > Join a room*, confirm the prompt, and follow the host’s playback in their own copy of featherplay.",
+          "Open *Listen together* in the header (or in *Settings > Playback*) to start a room and send its link or code. Friends open the link or type the code under *Listen together > Join a room*, confirm the prompt, and follow the host’s playback in their own copy of featherplay.",
           "The app checks the invite with the relay before you confirm. The relay shares the song, position, play or pause, the host’s next few songs, room settings and the names you enter. It also handles playback controls and reports when a guest can’t play a song. It gets no audio, chat or account details.",
         ],
       },
@@ -142,8 +143,8 @@ export const faqGroups: FaqGroup[] = [
         q: "Some songs won’t play. Why?",
         a: [
           "Some songs aren’t licensed in the country YouTube thinks you’re in. featherplay dims them, skips them in the queue and says so once per queue.",
-          "If many songs fail but play in a browser, the usual cause is a DNS service or filter that sends YouTube to its own servers in another country, as NextDNS’s YouTube option and some smart-DNS services do. featherplay may then say “Songs can’t play: DNS reroutes YouTube.” Turn that option off in your DNS service, or turn on *Look up YouTube directly* in *Settings > Playback*: featherplay then asks Google’s or Cloudflare’s DNS over HTTPS for YouTube’s servers only.",
-          "On a VPN or proxy, YouTube sometimes asks to confirm you aren’t a bot. If you’re signed in, featherplay falls back to a signed-in lookup automatically; if you’re signed out or YouTube still blocks that network, playback stops with a notice so you can sign in, switch servers, or set a custom *Proxy* (HTTP, HTTPS, SOCKS4 or SOCKS5) in *Settings > Playback*.",
+          "If many songs fail but play in a browser, the usual cause is a DNS service or filter that sends YouTube to its own servers in another country, as NextDNS’s YouTube option and some smart-DNS services do. featherplay may then say “Songs can’t play: DNS reroutes YouTube.” Turn that option off in your DNS service, or turn on *Look up YouTube directly* in *Settings > Network*: featherplay then asks Google’s or Cloudflare’s DNS over HTTPS for YouTube’s servers only.",
+          "On a VPN or proxy, YouTube sometimes asks to confirm you aren’t a bot. If you’re signed in, featherplay falls back to a signed-in lookup automatically; if you’re signed out or YouTube still blocks that network, playback stops with a notice so you can sign in, switch servers, or set a custom *Proxy* (HTTP, HTTPS, SOCKS4 or SOCKS5) in *Settings > Network*.",
         ],
         link: { href: links.cantPlay, text: "How to check, in the README" },
       },
@@ -152,13 +153,13 @@ export const faqGroups: FaqGroup[] = [
         q: "How do I uninstall it?",
         a: [
           "**Installed:** uninstall it from *Settings > Apps*. That removes everything featherplay keeps: settings, cache, the helpers, the sign-in window’s data, its entries in Credential Manager and its entry for starting when you sign in.",
-          "**Portable:** turn off *Start when you sign in to Windows* if it’s on, delete the exe and its two folders, %APPDATA%\\featherplay and %LOCALAPPDATA%\\featherplay, then remove the Windows Credentials whose names end in .featherplay in Credential Manager.",
-          "**Linux:** turn off *Show in the app menu* and *Start when you log in* if they’re on, then remove the package (sudo apt remove featherplay or sudo dnf remove featherplay), delete the AppImage, or remove the unpacked .tar.gz and what you installed from it in ~/.local. Delete ~/.config/featherplay, ~/.cache/featherplay and ~/.local/state/featherplay, then remove the items whose names end in @featherplay from your keyring.",
+          "**Portable:** turn off *Start when you sign in to Windows* in *Settings > General* if it’s on, quit featherplay and run featherplay --unregister in its folder. Then delete the exe and its two folders, %APPDATA%\\featherplay and %LOCALAPPDATA%\\featherplay, and remove the Windows Credentials whose names end in .featherplay in Credential Manager.",
+          "**Linux:** turn off *Show in the app menu* and *Start when you log in* if they’re on, then remove the package (sudo apt remove featherplay, sudo dnf remove featherplay or sudo pisi rm featherplay), delete the AppImage, or remove the unpacked .tar.gz and what you installed from it in ~/.local. Delete ~/.config/featherplay, ~/.cache/featherplay and ~/.local/state/featherplay, then remove the items whose names end in @featherplay from your keyring.",
         ],
       },
       {
         q: "How do I report a bug?",
-        a: ["Open an issue on GitHub. Say what you did, what you expected and what happened, and add the version from *Settings > Account > About featherplay*."],
+        a: ["Open an issue on GitHub. Say what you did, what you expected and what happened, and add the version or *Copy diagnostics* from *Settings > About*."],
         link: { href: `${repo}/issues`, text: "Open an issue on GitHub" },
       },
     ],

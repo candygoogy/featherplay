@@ -90,7 +90,7 @@ const size = (f: Parameters<typeof sizeLabel>[0]) => sizeLabel(f).replace(" ", "
           <h3 class="o-title">Also for Linux, experimental</h3>
           <p class="o-note">
             {/* One line: a line break here would show as a space before the comma. */}
-            An AppImage for x86_64, on glibc 2.35 or newer{packages.length > 0 && ", or a package: "}{packages.map((p, i) => <>{i > 0 && ", "}the <a class="text-link" href={p.file.url} data-release-link data-package={p.label}>{p.label}</a> for {p.systems}</>)}. Tested automatically on Ubuntu, Debian, Fedora and Arch; only lightly on real
+            An AppImage for x86_64, on glibc 2.35 or newer{packages.length > 0 && ", or a package: "}{packages.map((p, i) => <>{i > 0 && ", "}the <a class="text-link" href={p.file.url} data-release-link data-package={p.label}>{p.label}</a> for {p.systems}</>)}. Tested automatically on Ubuntu, Debian, Fedora, Arch and Pisi Linux; only lightly on real
             desktops so far. The .tar.gz and the aarch64 builds are on the <a class="text-link" href={linux.page}>release page</a>, the steps and
             limits in the <a class="text-link" href={links.linux}>README</a>.
           </p>
@@ -139,7 +139,7 @@ const size = (f: Parameters<typeof sizeLabel>[0]) => sizeLabel(f).replace(" ", "
           <p>These files are for x86_64 with glibc 2.35 or newer.</p>
           <a href={linux.page}>Other Linux builds</a>
           <a href={links.linux}>Linux instructions</a>
-          <p>The release page also has .tar.gz and aarch64 builds. Tested automatically on Ubuntu, Debian, Fedora and Arch, with limited testing on real desktops.</p>
+          <p>The release page also has .tar.gz and aarch64 builds. Tested automatically on Ubuntu, Debian, Fedora, Arch and Pisi Linux, with limited testing on real desktops.</p>
         </>
       )
     }

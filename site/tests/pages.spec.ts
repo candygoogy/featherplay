@@ -84,7 +84,7 @@ test("a narrow window can read and copy a room code and open it directly in feat
   await card.getByRole("button", { name: "Copy the code" }).click();
   await expect(page.locator("body")).toHaveAttribute("data-copied", "ABCD-2345");
   await expect(card.getByRole("status")).toHaveText("Code copied");
-  await expect(card).toContainText(/From Play\son in the player bar/);
+  await expect(card).toContainText(/From Listen\stogether in the header/);
   await expect(card).not.toContainText("song menu");
 
   // A second fragment invite in this tab doesn't reload the document.
