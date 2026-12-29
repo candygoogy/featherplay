@@ -1199,7 +1199,12 @@ fn repeat_all_does_not_renew_an_episodes_page_allowance() {
     let drain_reads = |s: &mut State| {
         let mut count = 0usize;
         let _hold = s.capture_replies(next_page);
-        while s.browse.show_queue.as_ref().is_some_and(|q| q.task.is_some()) {
+        while s
+            .browse
+            .show_queue
+            .as_ref()
+            .is_some_and(|q| q.task.is_some())
+        {
             count += 1;
             let _hold = s.capture_replies(|s| {
                 apply_background(s, join, &source, Ok((hidden_page(), Some(rest.clone()))));
