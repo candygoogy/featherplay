@@ -7,6 +7,9 @@ use featherplay_integrations::NowPlaying;
 use featherplay_integrations::discord::Lyric;
 use featherplay_store::DiscordOptions;
 
+/// Discord takes about a quarter of a second to answer, so a line leaves that much early.
+pub(super) const LEAD: Duration = Duration::from_millis(250);
+
 pub struct TimedLyrics {
     pub track_id: String,
     cues: Vec<(u64, String)>,
@@ -55,18 +58,7 @@ impl TimedLyrics {
         offset: i32,
         at: Instant,
     ) -> (usize, Option<Instant>) {
-        let limit = DiscordOptions::MAX_LYRIC_OFFSET_MS;
-        let shift = i128::from(offset.clamp(-limit, limit));
-        let speed = if np.speed.is_finite() {
-            f64::from(np.speed.clamp(0.1, 4.))
-        } else {
-            1.0
-        };
-        let elapsed = Duration::try_from_secs_f64(
-            at.saturating_duration_since(sampled).as_secs_f64() * speed,
-        )
-        .unwrap_or(Duration::MAX);
-        let ms = np.position.saturating_add(elapsed).as_millis() as i128 + shift;
+        let (ms, speed) = song_time(np, sampled, offset, at);
         let index = self
             .cues
             .partition_point(|(start, _)| i128::from(*start) <= ms);
@@ -83,6 +75,43 @@ impl TimedLyrics {
         });
         (index, next)
     }
+
+    /// Whether the cue at `at` began within `fresh` of real time before it.
+    pub(super) fn began(
+        &self,
+        np: &NowPlaying,
+        sampled: Instant,
+        offset: i32,
+        at: Instant,
+        fresh: Duration,
+    ) -> bool {
+        let (ms, speed) = song_time(np, sampled, offset, at);
+        let index = self
+            .cues
+            .partition_point(|(start, _)| i128::from(*start) <= ms);
+        index
+            .checked_sub(1)
+            .and_then(|i| self.cues.get(i))
+            .is_some_and(|(start, _)| {
+                (ms - i128::from(*start)) as f64 <= fresh.as_millis() as f64 * speed
+            })
+    }
+}
+
+/// Song milliseconds at `at` with the user's offset, and the speed they pass at.
+fn song_time(np: &NowPlaying, sampled: Instant, offset: i32, at: Instant) -> (i128, f64) {
+    let limit = DiscordOptions::MAX_LYRIC_OFFSET_MS;
+    let speed = if np.speed.is_finite() {
+        f64::from(np.speed.clamp(0.1, 4.))
+    } else {
+        1.0
+    };
+    let elapsed =
+        Duration::try_from_secs_f64(at.saturating_duration_since(sampled).as_secs_f64() * speed)
+            .unwrap_or(Duration::MAX);
+    let shift = i128::from(offset.clamp(-limit, limit)) + (LEAD.as_millis() as f64 * speed) as i128;
+    let ms = np.position.saturating_add(elapsed).as_millis() as i128 + shift;
+    (ms, speed)
 }
 
 #[cfg(test)]

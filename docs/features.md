@@ -737,8 +737,9 @@ All off until you turn them on, except Match song volumes.
 - Under **Settings > Discord**, try **Live lyrics** with sharing off to see a sample.
   Enable **Show lyrics** in Lyrics and **Discord status** in Discord to share the current
   synced line on the song card. To see it in the member list too, choose **Status text >
-  Listening to the current lyric**. Allow about seven seconds between lines. Fast lines
-  can be skipped to leave room for a new song or a pause. Pauses, gaps, songs without
+  Listening to the current lyric**. Discord limits how often a status can change, so allow
+  about seven seconds between lines. A line is sent as it starts, and fast lines can be
+  skipped to leave room for a new song or a pause. Pauses, gaps, songs without
   synced lyrics and tracks supplied by a room host use the ordinary card.
   **Romanize lyrics** is off by default. It can send lines to Google Translate to put
   them in Latin letters. This choice is separate from the lyrics on your screen.
