@@ -404,6 +404,51 @@ pub(crate) fn is_hangul(c: char) -> bool {
     matches!(u32::from(c), 0xAC00..=0xD7AF | 0x1100..=0x11FF | 0x3130..=0x318F)
 }
 
+/// Non-Latin letters a sheet needs before it counts as native script (not a stray
+/// letter or a single credit line in a romanized sheet).
+const MIN_NATIVE: usize = 4;
+
+/// How much of a sheet is written outside the Latin alphabet: non-Latin letters,
+/// all alphabetic letters, lines carrying non-Latin letters, and all non-blank lines.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Script {
+    pub native: usize,
+    pub letters: usize,
+    pub native_lines: usize,
+    pub sung_lines: usize,
+}
+
+impl Script {
+    pub fn of<'a>(lines: impl IntoIterator<Item = &'a str>) -> Script {
+        let mut s = Script::default();
+        for line in lines.into_iter().filter(|l| !l.trim().is_empty()) {
+            let mut native = 0;
+            for c in line.chars().filter(|c| c.is_alphabetic()) {
+                s.letters += 1;
+                if !is_latin(c) {
+                    native += 1;
+                }
+            }
+            s.native += native;
+            s.native_lines += usize::from(native > 0);
+            s.sung_lines += 1;
+        }
+        s
+    }
+
+    /// Whether the sheet carries real non-Latin text rather than a stray letter or
+    /// single credit line in a romanized sheet.
+    pub fn is_native(self) -> bool {
+        self.native >= MIN_NATIVE && (self.native_lines >= 2 || self.native * 10 >= self.letters)
+    }
+
+    /// Whether `self` carries clearly more native text than `other`: native on its own
+    /// and over a quarter more non-Latin letters than `other`.
+    pub fn more_native_than(self, other: Self) -> bool {
+        self.is_native() && self.native * 4 > other.native * 5
+    }
+}
+
 /// Whether `text` contains a letter outside the Latin writing-system blocks. Combining
 /// marks and punctuation do not count; accented Latin lyrics therefore do not offer a
 /// romanization that would merely repeat them.

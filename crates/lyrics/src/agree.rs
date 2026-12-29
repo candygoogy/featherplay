@@ -171,8 +171,10 @@ pub fn same_words(lines: &[Line], reference: &[Line]) -> bool {
 // Require nine in ten informative starts in both directions, one to one,
 // plus either shared Latin lines or matching Japanese/Korean readings.
 fn matches_romanization(lines: &[Line], reference: &[Line], of: usize) -> bool {
-    use crate::enrich::has_non_latin;
-    if reference.iter().any(|l| has_non_latin(&l.text)) || !other_script(lines, reference) {
+    use crate::enrich::{Script, has_non_latin};
+    let mine = Script::of(lines.iter().map(|l| l.text.as_str()));
+    let theirs = Script::of(reference.iter().map(|l| l.text.as_str()));
+    if !mine.more_native_than(theirs) || !other_script(lines, reference) {
         return false;
     }
     let mut reading = reference
@@ -193,6 +195,14 @@ fn matches_romanization(lines: &[Line], reference: &[Line], of: usize) -> bool {
             latin += 1;
             matched += usize::from(pair.is_some_and(|l| mostly_in(&words, &letters(&l.text))));
         } else if let Some(other) = pair {
+            if has_non_latin(&other.text) {
+                if mostly_in(&words, &letters(&other.text)) {
+                    continue;
+                }
+                if Script::of([other.text.as_str()]).is_native() {
+                    return false;
+                }
+            }
             readings.push((line.text.as_str(), other.text.as_str()));
         }
     }
