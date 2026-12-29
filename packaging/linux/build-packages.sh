@@ -2,7 +2,7 @@
 # Builds the Debian and Fedora packages from the files build-linux.sh staged, for this
 # machine's architecture (`uname -m`):
 #   target/linux/featherplay_<version>_<amd64|arm64>.deb      Debian, Ubuntu and their kin
-#   target/linux/featherplay-<version>.<x86_64|aarch64>.rpm   Fedora (and its kin)
+#   target/linux/featherplay-<version>.<x86_64|aarch64>.rpm   Fedora, openSUSE and their kin
 # build-pisi.sh makes the x86_64 Pisi Linux package separately, from the archive.
 # Both packages here install the staged files in the system's folders:
 #   /usr/bin/featherplay, the binary as it is (no RUNPATH, no libraries of its own)
@@ -74,7 +74,8 @@ glibc=$(readelf -W --dyn-syms "$bin" | grep -o 'GLIBC_[0-9.]*' | sed 's/GLIBC_//
 [ -n "$glibc" ] || die "no glibc version in $bin"
 deb_depends=("libc6 (>= $glibc)")
 rpm_requires=("glibc >= $glibc")
-# What the binary links, each soname to its package on Debian/Ubuntu and on Fedora.
+# What the binary links: each soname to its package on Debian and Ubuntu. The .rpm names the
+# library itself, since Fedora and openSUSE call the packages differently.
 for so in $(readelf -d "$bin" | sed -n 's/.*Shared library: \[\(.*\)\]/\1/p'); do
     case $so in
     libc.so.6 | libm.so.6 | libpthread.so.0 | libdl.so.2 | librt.so.1 | ld-linux-*) continue ;;
@@ -82,24 +83,28 @@ for so in $(readelf -d "$bin" | sed -n 's/.*Shared library: \[\(.*\)\]/\1/p'); d
     # also cover direct links from the platform crate.
     libxkbcommon.so.0 | libxkbcommon-x11.so.0 | libxcb.so.1 | libwayland-client.so.0 | \
         libX11.so.6 | libfontconfig.so.1 | libfreetype.so.6) continue ;;
-    libgcc_s.so.1) deb=libgcc-s1 rpm=libgcc ;;
-    libstdc++.so.6) deb=libstdc++6 rpm=libstdc++ ;;
+    libgcc_s.so.1) deb=libgcc-s1 ;;
+    libstdc++.so.6) deb=libstdc++6 ;;
     # Ubuntu 24.04 and Debian 13 renamed it for the 64-bit time_t move.
-    libasound.so.2) deb="libasound2t64 | libasound2" rpm=alsa-lib ;;
-    libdbus-1.so.3) deb=libdbus-1-3 rpm=dbus-libs ;;
+    libasound.so.2) deb="libasound2t64 | libasound2" ;;
+    libdbus-1.so.3) deb=libdbus-1-3 ;;
     *) die "the binary links $so, which has no package here: add it to this list" ;;
     esac
     deb_depends+=("$deb")
-    rpm_requires+=("$rpm")
+    rpm_requires+=("$so()(64bit)")
 done
 # What it loads for its window (libs.sh's run-time list), and the font for the
 # interface's symbols when nothing else has them.
 deb_depends+=(libx11-6 libx11-xcb1 libxcursor1 libxi6 libxcb1 libxkbcommon0 libxkbcommon-x11-0
     libwayland-client0 libfontconfig1 libfreetype6 fonts-dejavu-core hicolor-icon-theme)
-rpm_requires+=(libX11 libX11-xcb libXcursor libXi libxcb libxkbcommon libxkbcommon-x11
-    libwayland-client fontconfig freetype dejavu-sans-fonts hicolor-icon-theme)
+for so in libX11.so.6 libX11-xcb.so.1 libXcursor.so.1 libXi.so.6 libxcb.so.1 libxkbcommon.so.0 \
+    libxkbcommon-x11.so.0 libwayland-client.so.0 libfontconfig.so.1 libfreetype.so.6; do
+    rpm_requires+=("$so()(64bit)")
+done
+rpm_requires+=("(dejavu-sans-fonts or dejavu-fonts)" hicolor-icon-theme)
 deb_recommends=(fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji ca-certificates xdg-utils)
-rpm_recommends=(google-noto-sans-cjk-fonts google-noto-color-emoji-fonts
+rpm_recommends=(google-noto-sans-cjk-fonts
+    "(google-noto-color-emoji-fonts or google-noto-coloremoji-fonts)"
     google-noto-sans-math-fonts google-noto-sans-symbols-fonts google-noto-sans-arabic-fonts
     google-noto-sans-hebrew-fonts google-noto-sans-thai-fonts
     google-noto-sans-devanagari-fonts google-noto-sans-armenian-fonts ca-certificates xdg-utils)
