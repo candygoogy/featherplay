@@ -509,6 +509,15 @@ impl PlayState {
     }
 }
 
+impl RoomState {
+    fn checked(self) -> Option<RoomState> {
+        Some(RoomState {
+            play: self.play.checked()?,
+            age_ms: self.age_ms,
+        })
+    }
+}
+
 impl Member {
     fn checked(mut self) -> Member {
         self.name = clean_name(&self.name);
@@ -525,10 +534,7 @@ impl RelayMsg {
                 w.members = w.members.into_iter().map(Member::checked).collect();
                 w.host_grace_ms = w.host_grace_ms.map(|g| g.min(MAX_GRACE_MS));
                 w.state = match w.state {
-                    Some(s) => Some(RoomState {
-                        play: s.play.checked()?,
-                        age_ms: s.age_ms,
-                    }),
+                    Some(s) => Some(s.checked()?),
                     None => None,
                 };
                 RelayMsg::Welcome(w)
@@ -536,10 +542,7 @@ impl RelayMsg {
             RelayMsg::Members { members } => RelayMsg::Members {
                 members: members.into_iter().map(Member::checked).collect(),
             },
-            RelayMsg::State(s) => RelayMsg::State(RoomState {
-                play: s.play.checked()?,
-                age_ms: s.age_ms,
-            }),
+            RelayMsg::State(s) => RelayMsg::State(s.checked()?),
             RelayMsg::CantPlay { ref track, .. } if !is_video_id(track) => return None,
             RelayMsg::HostAway { grace_ms } => RelayMsg::HostAway {
                 grace_ms: grace_ms.map(|g| g.min(MAX_GRACE_MS)),

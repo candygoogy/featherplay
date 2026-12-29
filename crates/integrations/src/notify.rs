@@ -9,9 +9,8 @@ use crate::NowPlaying;
 /// it off the UI thread. Errors are logged, not returned: a missing toast is not worth
 /// interrupting playback for.
 pub fn notify_track(np: &NowPlaying) {
-    let detail = match &np.album {
-        Some(album) if !album.is_empty() => format!("{}, {album}", np.artist),
-        _ => np.artist.clone(),
-    };
-    notify(&np.title, &detail);
+    match &np.album {
+        Some(album) if !album.is_empty() => notify(&np.title, &format!("{}, {album}", np.artist)),
+        _ => notify(&np.title, &np.artist),
+    }
 }

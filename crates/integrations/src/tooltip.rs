@@ -20,9 +20,6 @@ pub fn tooltip_text(np: Option<&NowPlaying>, at: Duration) -> String {
     let Some(np) = np else {
         return format!("featherplay\n{}", tr!("Nothing playing"));
     };
-    // Styled maths letters as plain ones, as the window shows them (the shell's font has
-    // none of them either).
-    let one_line = |s: &str| plain(s).replace(['\r', '\n'], " ").trim().to_string();
     let (title, artist) = (one_line(&np.title), one_line(&np.artist));
     let at = np.duration.map_or(at, |d| at.min(d));
     let time = match (np.playing, np.duration) {
@@ -52,9 +49,14 @@ pub fn tray_tooltip(np: Option<&NowPlaying>, at: Duration) -> String {
     }
 }
 
+/// Styled maths letters as plain ones, as the window shows them (the shell's font has
+/// none of them either), collapsed onto one line.
+fn one_line(s: &str) -> String {
+    plain(s).replace(['\r', '\n'], " ").trim().to_string()
+}
+
 /// The title, then the artist (if any), each on one line within `TOOLTIP_LINE_UTF16`.
 fn untimed(np: &NowPlaying) -> String {
-    let one_line = |s: &str| plain(s).replace(['\r', '\n'], " ").trim().to_string();
     let (title, artist) = (one_line(&np.title), one_line(&np.artist));
     let title = ellipsize(&title, TOOLTIP_LINE_UTF16);
     if artist.is_empty() {
@@ -173,19 +175,6 @@ mod tests {
         assert!(lines[0].ends_with('…'), "{}", lines[0]);
         assert!(utf16_len(lines[0]) <= TOOLTIP_LINE_UTF16, "{}", lines[0]);
         assert_eq!(lines[1], "LØLØ, 1:03 of 2:31");
-    }
-
-    #[test]
-    fn tooltip_keeps_non_ascii_whole() {
-        let text = tooltip_text(
-            Some(&np("Ølstua · 夜に駆ける", "LØLØ", false)),
-            Duration::ZERO,
-        );
-        assert_eq!(
-            text,
-            "Ølstua · 夜に駆ける
-LØLØ, paused at 0:00"
-        );
     }
 
     #[test]

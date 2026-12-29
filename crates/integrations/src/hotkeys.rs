@@ -45,11 +45,11 @@ fn route(id: u32, on_press: Route) {
         .push((id, on_press));
 }
 
-fn unroute(ids: &[u32]) {
+fn unroute(id: u32) {
     ROUTES
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
-        .retain(|(id, _)| !ids.contains(id));
+        .retain(|(seen, _)| *seen != id);
 }
 
 /// Parses `"Ctrl+Alt+Space"`-style text. A key without a modifier is refused: as a global
@@ -100,7 +100,7 @@ impl System for Native {
     }
 
     fn release(&self, key: HotKey) {
-        unroute(&[key.id()]);
+        unroute(key.id());
         let _ = self.manager.unregister(key);
     }
 }
@@ -305,7 +305,7 @@ impl QuickKey {
 
 impl Drop for QuickKey {
     fn drop(&mut self) {
-        unroute(&[self.key.id()]);
+        unroute(self.key.id());
         let _ = self.manager.unregister(self.key);
     }
 }

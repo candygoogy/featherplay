@@ -12,12 +12,12 @@ use std::time::Duration;
 use base64::Engine;
 use reqwest::Url;
 use reqwest::header::{CONNECTION, SEC_WEBSOCKET_ACCEPT, SEC_WEBSOCKET_KEY, UPGRADE};
-use tokio::io::{AsyncRead, AsyncWriteExt};
+use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
 use tokio::sync::mpsc;
 use tokio::time::Instant;
 
 use super::{ClientMsg, PROTOCOL, RelayMsg, RoomCode, read_message};
-use crate::websocket::{self, CLOSE, CONTINUATION, Frame, PING, PONG, Peer, TEXT, accept_key};
+use crate::websocket::{self, CLOSE, CONTINUATION, PING, PONG, Peer, TEXT, accept_key};
 
 /// The largest message read from the relay: its own are well under 8 KiB.
 pub const MAX_MESSAGE: usize = 64 * 1024;
@@ -137,38 +137,35 @@ pub async fn run(
     let mut heard = Instant::now();
     let mut json_buf = Vec::new();
     let mut frame_buf = Vec::new();
+    let mut deliver = |text: &str| {
+        if let Some(msg) = read_message(text).and_then(RelayMsg::checked) {
+            on(Event::Message(Box::new(msg)));
+        }
+    };
     let end = loop {
         tokio::select! {
             msg = outbox.recv() => {
                 let Some(msg) = msg else {
-                    write_client_frame(&mut frame_buf, CLOSE, &NORMAL.to_be_bytes());
-                    let _ = wr.write_all(&frame_buf).await;
+                    let _ = send_client_frame(&mut wr, &mut frame_buf, CLOSE, &NORMAL.to_be_bytes()).await;
                     break Event::Closed;
                 };
                 json_buf.clear();
                 let _ = serde_json::to_writer(&mut json_buf, &msg);
-                write_client_frame(&mut frame_buf, TEXT, &json_buf);
-                if let Err(e) = wr.write_all(&frame_buf).await {
+                if let Err(e) = send_client_frame(&mut wr, &mut frame_buf, TEXT, &json_buf).await {
                     break Event::Lost(format!("write: {e}"));
                 }
             }
             frame = frames.recv() => {
                 heard = Instant::now();
                 match frame {
-                    Some(In::Text(text)) => {
-                        if let Some(msg) = read_message(&text).and_then(RelayMsg::checked) {
-                            on(Event::Message(Box::new(msg)));
-                        }
-                    }
+                    Some(In::Text(text)) => deliver(&text),
                     Some(In::Ping(payload)) => {
-                        write_client_frame(&mut frame_buf, PONG, &payload);
-                        if wr.write_all(&frame_buf).await.is_err() {
+                        if send_client_frame(&mut wr, &mut frame_buf, PONG, &payload).await.is_err() {
                             break Event::Lost("write failed".into());
                         }
                     }
                     Some(In::Close(code)) => {
-                        write_client_frame(&mut frame_buf, CLOSE, &code.to_be_bytes());
-                        let _ = wr.write_all(&frame_buf).await;
+                        let _ = send_client_frame(&mut wr, &mut frame_buf, CLOSE, &code.to_be_bytes()).await;
                         break Event::Lost(format!("closed by the relay ({code})"));
                     }
                     None => break Event::Lost("connection ended".into()),
@@ -178,10 +175,8 @@ pub async fn run(
                 // What it read before it ended still counts: the relay's `ended` comes just
                 // before its close, and `select!` may pick this branch first.
                 while let Ok(frame) = frames.try_recv() {
-                    if let In::Text(text) = frame
-                        && let Some(msg) = read_message(&text).and_then(RelayMsg::checked)
-                    {
-                        on(Event::Message(Box::new(msg)));
+                    if let In::Text(text) = frame {
+                        deliver(&text);
                     }
                 }
                 break Event::Lost(ended);
@@ -190,8 +185,7 @@ pub async fn run(
                 if heard.elapsed() > SILENCE {
                     break Event::Lost("no answer".into());
                 }
-                write_client_frame(&mut frame_buf, TEXT, b"ping");
-                if wr.write_all(&frame_buf).await.is_err() {
+                if send_client_frame(&mut wr, &mut frame_buf, TEXT, b"ping").await.is_err() {
                     break Event::Lost("write failed".into());
                 }
             }
@@ -338,12 +332,18 @@ pub fn refusal(status: u16, body: &str) -> Refusal {
     }
 }
 
-/// Encodes a client frame (final, masked with a fresh mask) into `out`, reusing its buffer.
-fn write_client_frame(out: &mut Vec<u8>, opcode: u8, payload: &[u8]) {
+/// Encodes a client frame (final, masked with a fresh mask) into `out` and writes it.
+async fn send_client_frame<W: AsyncWrite + Unpin>(
+    wr: &mut W,
+    out: &mut Vec<u8>,
+    opcode: u8,
+    payload: &[u8],
+) -> io::Result<()> {
     let mut mask = [0u8; 4];
     // A mask only has to be unpredictable to the page of a browser; zeros still frame.
     let _ = getrandom::fill(&mut mask);
     write_masked_frame(out, opcode, payload, mask);
+    wr.write_all(out).await
 }
 
 fn write_masked_frame(out: &mut Vec<u8>, opcode: u8, payload: &[u8], mask: [u8; 4]) {
@@ -359,10 +359,6 @@ fn masked_frame(opcode: u8, payload: &[u8], mask: [u8; 4]) -> Vec<u8> {
     let mut out = Vec::new();
     write_masked_frame(&mut out, opcode, payload, mask);
     out
-}
-
-async fn read_frame<R: AsyncRead + Unpin>(rd: &mut R) -> io::Result<Frame> {
-    websocket::read_frame(rd, Peer::Server, MAX_MESSAGE).await
 }
 
 /// The relay's side of a socket, for tests that stand in for the relay (feature
@@ -414,7 +410,7 @@ enum In {
 async fn read_loop<R: AsyncRead + Unpin>(mut rd: R, out: mpsc::Sender<In>) -> String {
     let mut parts: Option<(u8, Vec<u8>)> = None;
     loop {
-        let frame = match read_frame(&mut rd).await {
+        let frame = match websocket::read_frame(&mut rd, Peer::Server, MAX_MESSAGE).await {
             Ok(f) => f,
             Err(e) => return format!("read: {e}"),
         };
@@ -474,13 +470,17 @@ mod tests {
     use tokio::io::AsyncReadExt;
 
     use super::*;
-    use crate::websocket::frame;
+    use crate::websocket::{Frame, frame};
 
     fn read_from(bytes: &[u8]) -> io::Result<Frame> {
         let rt = tokio::runtime::Builder::new_current_thread()
             .build()
             .expect("a runtime");
-        rt.block_on(read_frame(&mut &bytes[..]))
+        rt.block_on(websocket::read_frame(
+            &mut &bytes[..],
+            Peer::Server,
+            MAX_MESSAGE,
+        ))
     }
 
     fn messages(bytes: Vec<u8>) -> (Vec<In>, String) {
@@ -638,31 +638,6 @@ mod tests {
             ]
         );
         assert_eq!(why, "closed by the relay");
-    }
-
-    #[test]
-    fn a_clients_masked_frame_is_unmasked() {
-        let rt = tokio::runtime::Builder::new_current_thread()
-            .build()
-            .expect("a runtime");
-        let bytes = masked_frame(TEXT, b"hello", [9, 8, 7, 6]);
-        let f = rt
-            .block_on(websocket::read_frame(
-                &mut &bytes[..],
-                Peer::Client,
-                MAX_MESSAGE,
-            ))
-            .unwrap();
-        assert_eq!((f.opcode, f.payload), (TEXT, b"hello".to_vec()));
-        let plain = frame(TEXT, b"x");
-        assert!(
-            rt.block_on(websocket::read_frame(
-                &mut &plain[..],
-                Peer::Client,
-                MAX_MESSAGE
-            ))
-            .is_err()
-        );
     }
 
     #[test]

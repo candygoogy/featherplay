@@ -25,10 +25,8 @@ pub struct Segment {
 
 /// The first 4 hex characters of the SHA-256 of the videoId.
 pub fn hash_prefix(id: &TrackId) -> String {
-    Sha256::digest(id.0.as_bytes())[..2]
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
+    let digest = Sha256::digest(id.0.as_bytes());
+    format!("{:02x}{:02x}", digest[0], digest[1])
 }
 
 /// Only music videos and user uploads have non-music parts; songs (ATV) are the audio.
