@@ -34,7 +34,7 @@ export const faqGroups: FaqGroup[] = [
         q: "Does it run on Linux or macOS?",
         a: [
           "**Windows is the main platform.** featherplay uses the Windows media overlay, taskbar buttons, notification area and Credential Manager.",
-          "**There’s also an experimental Linux build:** an AppImage, a .deb (Ubuntu, Debian), an .rpm (Fedora) and a .tar.gz, for x86_64 and aarch64, on glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36 or later). It comes with featherplay’s own title bar (or your desktop’s frame in *Settings > Window*) and follows your desktop’s light or dark style. Automatic tests run it on Ubuntu, Debian, Fedora and Arch, but few people have used it on a real desktop yet, so reports help. macOS can be built from source, with no download yet.",
+          "**There’s also an experimental Linux build:** an AppImage, a .deb (Ubuntu, Debian), an .rpm (Fedora) and a .tar.gz, for x86_64 and aarch64, plus a .pisi (Pisi Linux) for x86_64, on glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36 or later). It comes with featherplay’s own title bar (or your desktop’s frame in *Settings > Window*) and follows your desktop’s light or dark style. Automatic tests run it on Ubuntu, Debian, Fedora, Arch and Pisi Linux, but few people have used it on a real desktop yet, so reports help. macOS can be built from source, with no download yet.",
         ],
         link: { href: links.linux, text: "Linux: the steps and the known limits" },
       },
@@ -84,8 +84,8 @@ export const faqGroups: FaqGroup[] = [
         q: "What does it connect to?",
         a: [
           "featherplay sends no telemetry. The app contacts the *Listen together* relay when you start a room, check an invite or join. It checks the room before you confirm. It connects to YouTube Music and Google for your music, covers, streams and sign-in, and to GitHub to fetch yt-dlp and Deno in the background on the first run, to update yt-dlp and, by default, to check for featherplay updates. If GitHub is unreachable, Windows can fetch yt-dlp from this site. Deno also has its own download server.",
-          "LRCLIB gets the song’s title, artist, album and length only while lyrics are on screen. It also gets your searches in *Choose other lyrics*.",
-          "With *Lyrics timed by the word* on, Unison gets the video ID. If it can’t match a music video, it also gets the title, artist, album and length. Lyrictified gets only the title and may keep it for a later lookup. Both services are off by default and used only while lyrics are on screen.",
+          "LRCLIB gets the song’s title, artist, album and length only while lyrics are on screen, on the desktop or shared on Discord. It also gets your searches in *Choose other lyrics*.",
+          "With *Lyrics timed by the word* on, Unison gets the video ID. If it can’t match a music video, it also gets the title, artist, album and length. It’s off by default and used only while lyrics are on screen, on the desktop or shared on Discord.",
           "Google Translate gets lyrics in batches when you turn on Translate or Romanize. Translation stops after the first eight non-blank lines if it detects the target language.",
           "SponsorBlock is on by default for music videos and uploads. It gets the first four characters of a hash of the video’s ID, without the full ID.",
           "Last.fm and ListenBrainz hear from it only if you connect them, and Discord only if you turn on the status, through the Discord app on your own PC. Google’s or Cloudflare’s DNS over HTTPS is asked only with Look up YouTube directly on, and only for YouTube’s server names. A custom SOCKS4 or SOCKS5 proxy disables these lookups.",
