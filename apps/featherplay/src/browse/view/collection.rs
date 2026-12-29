@@ -322,15 +322,18 @@ pub(super) fn header(s: &State, layout: Layout) -> El {
         .w_full()
         .flex_wrap();
     if n > 0 || choice {
-        let first = b.pick(0, b.order.index(0).unwrap_or_default());
-        let enabled = n > 0 && b.order.index(0).is_some();
-        // Without the choice the two are only there with something to play.
-        let rests = |el: El| {
-            if !choice {
-                return el;
-            }
-            let patience = motion::PATIENCE as f32;
-            motion::rests(el, !enabled, patience, s.wheel.reduced.get())
+        let index = b.order.index(0);
+        let first = b.pick(0, index.unwrap_or_default());
+        let can_start = n > 0 && index.is_some();
+        // Find changes what can be started, but the queue can still pause and resume.
+        let can_play = can_start || (n > 0 && crate::browse::plays(s) != list::Now::No);
+        let rests = |el: El, enabled: bool| {
+            motion::rests(
+                el.disabled(!enabled),
+                !enabled,
+                motion::PATIENCE as f32,
+                s.wheel.reduced.get(),
+            )
         };
         let (play, plays, act) = play_all(s, first);
         let icon = if plays { Icon::Pause } else { Icon::Play };
@@ -353,7 +356,7 @@ pub(super) fn header(s: &State, layout: Layout) -> El {
             .h(side)
             .child(line(&play, 14., 600., t.on_solid))
         };
-        actions = actions.child(rests(primary.disabled(!enabled).on_press(act)));
+        actions = actions.child(rests(primary.on_press(act), can_play));
         if !data.podcast {
             actions = actions.child(rests(
                 (if room >= 380. {
@@ -370,8 +373,8 @@ pub(super) fn header(s: &State, layout: Layout) -> El {
                     .radius(side / 2.)
                     .fill(t.selected())
                 })
-                .disabled(!enabled)
                 .on_press(move |s: &mut State| first.activate(s, Action::Shuffle)),
+                can_start,
             ));
         }
     }

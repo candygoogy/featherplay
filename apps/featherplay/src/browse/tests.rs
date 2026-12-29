@@ -1355,6 +1355,43 @@ fn episode_lists_and_other_peoples_playlists_allow_picks_without_edits() {
 
 #[cfg(feature = "probe")]
 #[test]
+fn an_empty_filter_keeps_pause_and_resume_for_the_playing_list() {
+    use featherplay_controller::controller::Action as Sent;
+    use rune::{Key, Mods, tooling::HeadlessScopeGuard};
+
+    let _scope = HeadlessScopeGuard::enter();
+    let mut s = crate::probe::start("still-playlist", true).unwrap();
+    let list = playlist(&s).unwrap().summary.id.clone();
+    s.player.as_mut().unwrap().queue.playing_from.page = Some(Place::Playlist(list));
+    let mut rt = still(s, (1100., 760.));
+    rt.click("playlist-find");
+    rt.frame(0.);
+    type_key(&mut rt, Key::Text("no such song".into()), Mods::NONE);
+    assert_eq!(playlist_order(&rt.state), Some([].as_slice()));
+
+    let mut actions = rt.state.transport.capture_actions();
+    for playing in [true, false] {
+        rt.update(move |s, _| s.player.as_mut().unwrap().playing = playing);
+        rt.frame(0.);
+        rt.click("browse-play-0");
+        assert!(
+            matches!(actions.try_recv(), Ok(Sent::Toggle)),
+            "playing = {playing}"
+        );
+        rt.click("browse-shuffle");
+        assert!(actions.try_recv().is_err());
+    }
+    rt.update(|s, _| s.player.as_mut().unwrap().queue.playing_from.page = None);
+    rt.frame(0.);
+    for key in ["browse-play-0", "browse-shuffle"] {
+        rt.click(key);
+        assert!(actions.try_recv().is_err());
+        assert!(rt.presented(key).unwrap().1 < 0.5);
+    }
+}
+
+#[cfg(feature = "probe")]
+#[test]
 fn filtering_podcasts_opens_the_matching_read_only_show_and_plays_its_episodes() {
     use featherplay_controller::controller::Action;
     use rune::{Key, tooling::HeadlessScopeGuard};

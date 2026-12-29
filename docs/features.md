@@ -384,7 +384,8 @@ rest** again to continue with that visibility.
   artist's name to visit their page.
   The list you started shows which song is loading, playing or paused. If a song appears
   twice, the playlist marks just the copy you started when it can tell them apart.
-  Use **Pause** and **Play** on that page to pause and resume the song.
+  Use **Pause** and **Play** on that page to pause and resume the song, even when
+  **Find in playlist** has no matches.
 - In the player bar, **Like** sits beside **Shuffle** and **Lyrics** beside **Repeat**.
   In a narrow window, **Lyrics** moves next to **More**. Open **More** for **Like**
   and the other controls that don't fit in the bar.
