@@ -16,6 +16,9 @@ Notable changes to featherplay, newest first. The format follows
 - After you move a song with the keyboard in a playlist, `Enter` and the song menu
   still act on that song.
 - **Library > Podcasts** also finds shows saved on YouTube that YouTube Music leaves out.
+- A podcast keeps playing when the next episode is refused just as one ends, or when you try again after its page took too long.
+- With **Repeat the list** on, a podcast no longer keeps asking for more pages on every round.
+- A partly romanized sheet no longer replaces lyrics in their original script. LRCLIB lyrics also prefer the original script with **Word by word** off.
 
 ## [0.13.0] - 2026-12-29
 
