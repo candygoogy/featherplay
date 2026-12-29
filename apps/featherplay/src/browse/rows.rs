@@ -1404,6 +1404,15 @@ impl Song {
     pub(crate) fn cover(self, s: &State, track: &Track, label: &str) -> El {
         let pick = self;
         let t = &s.theme;
+        // An episode among search's videos has their shape.
+        let wide = matches!(self, Self::Browse(_))
+            && super::search_filter(s) == Some(super::SearchFilter::Videos);
+        let (width, picture) = if wide {
+            let width = list::VIDEO_WIDTH;
+            (width, s.video_cover(track, width, 40.))
+        } else {
+            (40., s.cover(track, 40.))
+        };
         let playing = self.playing(s, track);
         let now = crate::playing::state(playing);
         let glyph = match now {
@@ -1420,20 +1429,20 @@ impl Song {
             }),
             &format!("{action} · {label}"),
         )
-        .size(40., 40.)
+        .size(width, 40.)
         .radius(4.)
         .press_group()
         .on_press(move |s: &mut State| pick.activate(s, Action::Cover))
         .on_secondary_press(crate::menus::opener::secondary(move |s| {
             pick.activate(s, Action::Menu)
         }))
-        .child(s.cover(track, 40.).radius(4.));
+        .child(picture.radius(4.));
         if !t.hover_held {
             button = button.hover_group();
         }
         let veil = row()
             .absolute(0., 0.)
-            .size(40., 40.)
+            .size(width, 40.)
             .radius(4.)
             .center()
             .group_press()
@@ -1444,8 +1453,12 @@ impl Song {
         let button = motion::row(prepare::Row::Song(self).press(button));
         match playing {
             Some(sign) => button
-                .child(sign.over(&self.key("row"), &s.look, 40., 4., true))
-                .child(sign.tool(40., veil)),
+                .child(
+                    sign.over(&self.key("row"), &s.look, 40., 4., true)
+                        .w(width)
+                        .center(),
+                )
+                .child(sign.tool(40., veil).w(width)),
             None => button.child(veil),
         }
     }
@@ -1466,6 +1479,23 @@ mod tests {
             index: 0,
         };
         col().w(width).child(song(s, track, width, pick))
+    }
+
+    #[test]
+    fn an_episode_among_the_videos_has_their_shape() {
+        use super::super::{SearchFilter, perf_ready, select_filter};
+        let _scope = HeadlessScopeGuard::enter();
+        let mut s = crate::probe::start("search", true).unwrap();
+        let f = s.transport.catalog.fixtures().unwrap();
+        let mut music = f.search(SearchFilter::Videos).unwrap().songs;
+        music[0].video_type = VideoType::Episode;
+        f.answer_music_videos(Some(Ok(music)));
+        select_filter(&mut s, SearchFilter::Videos);
+        crate::probe::wait(&mut s, perf_ready).unwrap();
+        let rt = super::super::tests::still(s, (1100., 760.));
+        let cover = Song::Browse(rt.state.browse.pick(0, 0)).key("track");
+        let (rect, _) = rt.presented(&cover).unwrap();
+        assert_eq!(rect[2..], [list::VIDEO_WIDTH, 40.]);
     }
 
     #[test]
