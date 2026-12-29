@@ -1619,8 +1619,8 @@ fn video_search_switch_preserves_selection_and_local_suggestions() {
     use crate::probe::{PRIMARY, press};
     use featherplay_ytm::SearchFilter;
     let _scope = rune::tooling::HeadlessScopeGuard::enter();
-    // The Linux probe leaves more of the title bar free for the search field.
-    let less_room = !cfg!(target_os = "linux");
+    // Without the window buttons of Windows the title bar leaves more room for the field.
+    let less_room = cfg!(windows);
     for (width, zoom, sheet) in [
         (1280., 100, false),
         (760., 100, false),
