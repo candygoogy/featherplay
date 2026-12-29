@@ -652,13 +652,14 @@ fn is_path(text: &str) -> bool {
 fn file_name(path: &str) -> String {
     let name = path.rsplit(['/', '\\']).next().unwrap_or_default();
     let name = sound(name).unwrap_or(name).replace("%20", " ");
+    let name = name.trim();
     let words = name.trim_start_matches(|c: char| c.is_ascii_digit());
     let after = [" - ", ". ", "."]
         .iter()
         .find_map(|sign| words.strip_prefix(sign));
     match after {
-        Some(rest) if words.len() < name.len() && !rest.is_empty() => rest.to_owned(),
-        _ => name,
+        Some(rest) if words.len() < name.len() && !rest.is_empty() => rest.trim_start().to_owned(),
+        _ => name.to_owned(),
     }
 }
 

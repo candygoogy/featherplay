@@ -226,6 +226,19 @@ fn a_file_is_read_as_a_person_would() {
     assert_eq!(broken.lists[0].songs[0].title, "Café");
 }
 
+#[test]
+fn a_name_cut_out_of_a_path_has_no_space_at_its_ends() {
+    for (path, name) in [
+        ("/music/ Song .mp3", "Song"),
+        ("/music/%20Song%20.mp3", "Song"),
+        ("/music/01.  Song.mp3", "Song"),
+        ("/0/\u{1}\"", "\""),
+    ] {
+        let got = read(format!("title,artist\nOther,{path}").as_bytes(), "a.csv").unwrap();
+        assert_eq!(got.lists[0].songs[0].artist, name, "{path}");
+    }
+}
+
 /// Any name a file can hold: signs that CSV uses among them, no space at the ends. What
 /// looks like a folder is made shorter on purpose, so none does.
 fn name() -> impl Strategy<Value = String> {
