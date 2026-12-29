@@ -996,6 +996,41 @@ fn opening_the_song_takes_its_colours_from_the_full_cover() {
     assert_eq!(start(120), start(226), "kept the thumbnail's colours");
 }
 
+#[cfg(feature = "probe")]
+#[test]
+fn a_theme_that_changed_out_of_sight_takes_its_colours_once_the_cover_is_back() {
+    use featherplay_store::settings::ThemeMode;
+
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let shown = |first: ThemeMode| {
+        let mut s = crate::probe::start("still-now-playing", true).unwrap();
+        s.player.as_mut().unwrap().playing = false;
+        let theme = |s: &mut State, mode| {
+            s.settings.theme = mode;
+            s.update_theme();
+        };
+        theme(&mut s, first);
+        let url: Arc<str> = track_url(s.current().unwrap()).unwrap().into();
+        let cover = |s: &mut State| s.hold_reply(|s| ask(s, &url, Crop::Square, 226, false));
+        cover(&mut s)(&mut s);
+        let mut app = crate::shell::app(s);
+        app.spec.view = |s, cx| el().children(crate::song::sees(s, cx));
+        let mut rt = app.headless_runtime((1280., 800.), rune::Env::new(true, 1.));
+        rt.frame(0.);
+        rt.frame(1. / 60.);
+        // The covers went with the window's graphics.
+        reset(&mut rt.state);
+        rt.update(|s, _| theme(s, ThemeMode::Light));
+        rt.frame(1. / 60.);
+        let back = cover(&mut rt.state);
+        back(&mut rt.state);
+        rt.frame(1. / 60.);
+        rt.frame(1.);
+        rt.state.song.bar().unwrap()[0]
+    };
+    assert_eq!(shown(ThemeMode::Dark), shown(ThemeMode::Light));
+}
+
 /// The song that was there when the app closed is there as it opens. Its cover comes small
 /// for the bar and then larger for Home, and neither may colour the window a second time.
 #[cfg(feature = "probe")]

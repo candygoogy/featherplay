@@ -913,6 +913,11 @@ pub(crate) fn playing_cells(s: &State) -> Option<crate::ui::light::Cells> {
     light_cells(s, playing_entry(s)?.0, true)
 }
 
+/// Whether this cover can be drawn now, at any size.
+pub(crate) fn here(s: &State, url: &str) -> bool {
+    s.art.entries.get(url).is_some_and(|e| e.ready.is_some())
+}
+
 /// A cover as the patches of colour its light is made of: softened for the
 /// player bar, or as they are for the song's page.
 pub(crate) fn light_cells(s: &State, url: &str, soft: bool) -> Option<crate::ui::light::Cells> {

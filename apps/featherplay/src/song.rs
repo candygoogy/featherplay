@@ -45,6 +45,8 @@ pub(crate) struct Song {
     new_credit: bool,
     new_lyrics: bool,
     made: Option<Made>,
+    /// Those were made before their cover was here.
+    blind: bool,
     light: Light,
     inks: Option<Inks>,
     /// The player bar's ground while it lies on the page, and as it is shown.
@@ -228,9 +230,11 @@ impl Song {
             theme: [t.bg, t.text, accent],
             kind: [t.dark, t.themed, t.high_contrast, t.system],
         };
-        if s.song.made.as_ref() == Some(&made) {
+        let here = made.sleeve.as_ref().is_some_and(|url| art::here(s, url));
+        if s.song.made.as_ref() == Some(&made) && !(s.song.blind && here) {
             return false;
         }
+        s.song.blind = made.sleeve.is_some() && !here;
         let ground = |url: Option<&Arc<str>>| {
             let cells = url.and_then(|url| art::light_cells(s, url, false));
             Ground::new(cells.as_ref(), &s.theme, &s.look)
