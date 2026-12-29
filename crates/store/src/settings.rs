@@ -907,7 +907,8 @@ impl std::fmt::Debug for DiscordOptions {
 
 impl DiscordOptions {
     pub const MAX_LYRIC_OFFSET_MS: i32 = 10_000;
-    pub const DEFAULT_LYRIC_FORMAT: &'static str = "🎵 {lyrics}";
+    /// A plain note takes the text's colour. Discord draws the emoji as a dark picture.
+    pub const DEFAULT_LYRIC_FORMAT: &'static str = "♪ {lyrics}";
 
     /// The template is a single line. An empty field restores the default.
     pub fn valid_lyric_format(value: &str) -> bool {

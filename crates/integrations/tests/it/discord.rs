@@ -645,7 +645,7 @@ fn discord_live_lyrics_keep_the_song_time_art_and_button_and_never_expand_the_li
     let mut long = base.clone();
     discord::add_lyric(&mut long, &np, &o, &lyric);
     let text = long.state.unwrap();
-    assert!(text.starts_with("🎵 雪") && text.len() <= 128);
+    assert!(text.starts_with("♪ 雪") && text.len() <= 128);
 }
 
 #[test]
