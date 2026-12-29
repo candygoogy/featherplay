@@ -76,7 +76,7 @@ pub(crate) fn web_lists(raw: &str) -> Result<WebPage, ApiError> {
                 // Music supplies its own lists and albums. Their presence
                 // says nothing about the completeness of the web grid.
                 if row["contentId"].as_str().is_some_and(|id| {
-                    id == "WL"
+                    matches!(id, "WL" | "YS")
                         || !id.starts_with("VL") && super::account_playlist(id)
                         || !id.starts_with("PL") && super::shaped_playlist(id)
                 }) {
@@ -269,6 +269,7 @@ mod tests {
             "LM",
             "LL",
             "WL",
+            "YS",
         ];
         for id in other {
             let mixed = grid(&["PLAfternoon123", id]).unwrap();
@@ -285,6 +286,20 @@ mod tests {
             assert!(mixed.complete && mixed.known == 1, "{stranger}");
             assert_eq!(grid(&[stranger]).unwrap().known, 0, "{stranger}");
         }
+        // YouTube's own list, which opens the playlist its first video is from.
+        let mut own = item("YS");
+        own["lockupViewModel"]["rendererContext"] =
+            json!({"watchEndpoint":{"videoId":"abc","playlistId":"PLEvening12345"}});
+        let page = json!({"contents":{"gridRenderer":{"items":[item("PLAfternoon123"),own]}}});
+        let page = web_lists(&page.to_string()).unwrap();
+        assert!(page.complete && page.rows.len() == 1);
+        // YouTube's own list, which opens the playlist its first video is from.
+        let mut own = item("YS");
+        own["lockupViewModel"]["rendererContext"] =
+            json!({"watchEndpoint":{"videoId":"abc","playlistId":"PLEvening12345"}});
+        let page = json!({"contents":{"gridRenderer":{"items":[item("PLAfternoon123"),own]}}});
+        let page = web_lists(&page.to_string()).unwrap();
+        assert!(page.complete && page.rows.len() == 1);
         let mut untitled = item("PLEvening12345");
         untitled["lockupViewModel"]["metadata"] = json!({});
         let opens = |to: &str| json!({"newRenderer":{"open":to}});
