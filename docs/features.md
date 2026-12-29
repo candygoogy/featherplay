@@ -73,9 +73,10 @@ If YouTube asks you to wait, **Post** becomes available again when the wait ends
   Search results open on **All**, with a top result when YouTube Music provides one.
   Click the picture or name to open the top result. With the picture focused, press `Enter`.
   Filter by songs, videos, albums, artists, playlists, podcasts or episodes. Videos play as audio.
-  Opening **Videos** lists YouTube Music's videos first and more videos from YouTube below,
-  with duplicates removed. If the YouTube part can't load, YouTube Music's videos stay
-  and you can try again under that heading.
+  Open **Videos** to see YouTube Music's results first, followed by **More from YouTube**.
+  If only YouTube has matches, the heading reads **From YouTube**. Each video appears
+  once. If either service fails, its **Try again** button reloads just that part.
+  You can still play the videos that loaded.
   Switching back to a filter shows its last complete results for that search, even if
   nothing matched.
   You can also paste a YouTube or YouTube Music link.

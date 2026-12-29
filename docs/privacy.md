@@ -61,11 +61,11 @@ can differ from the one you use in featherplay.
 - **Stats** looks up artist photos on YouTube Music. When a visible artist has no
   channel ID, for example after a ListenBrainz import, featherplay sends the artist's
   name to YouTube Music search to find the photo, as it did in 0.11.1.
-- Opening the **Videos** filter in Search sends your search words to www.youtube.com
-  to list more videos below YouTube Music's results. This request is not sent while
-  you type or on any other search tab, and it leaves out your account cookies and
-  sign-in, even when you're signed in. YouTube sees your IP address or your proxy's.
-  Your usual history setting applies when you play a result.
+- Only the **Videos** filter in Search asks www.youtube.com for additional results.
+  It sends your search words when you open **Videos** or retry that part of the list,
+  never as you type. This request goes without account cookies or sign-in details
+  and stays out of your account's search history. YouTube sees your IP address or
+  your proxy's. Your usual history setting applies when you play a result.
 - **Playlist imports** use signed-out YouTube Music searches for the songs in your file.
   Stream addresses are left out of searches and saved imports. A stream needs a song
   title in the file. Keep the title separate from the address. A title containing

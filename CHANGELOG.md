@@ -16,7 +16,8 @@ Notable changes to featherplay, newest first. The format follows
 - Show pages put **Hide played** beside the sort order and **Notes** and a played toggle on each episode.
 - Long episodes show the time left in hours and minutes.
 - After you reopen the app, **Play** can start the last song sooner.
-- Search no longer has a separate **All videos** switch; open **Videos** to see YouTube Music videos first and more from YouTube below.
+- Open **Videos** in Search to see YouTube Music's results first, followed by **More from YouTube**. Each video appears once.
+- Search has one list of recent searches. The field shows what you can search for and its tooltip shows `Ctrl+K`.
 - Settings puts short explanations in each row. **More** and **What's sent** open longer notes. **Needs** takes you to the required setting.
 - **Comments** comes after **Lyrics** and before **Related** in Up next.
 - Open **More** to edit or delete your comment. The question to delete it or discard a draft opens beside it, and the discussion stays in place.
