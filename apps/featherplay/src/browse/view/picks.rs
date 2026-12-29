@@ -798,7 +798,11 @@ mod tests {
             }
             rt.pointer_up(to.0, to.1);
             rt.frame(0.1);
-            assert_eq!(crate::home::card_pinned(&rt.state, &item), Some(false));
+            assert_eq!(
+                crate::home::card_pinned(&rt.state, &item),
+                Some(false),
+                "new: {new}, gone: {lost}"
+            );
             if new {
                 let open = |rt: &Runtime<State>| rt.find("playlist-submit").is_some();
                 wait_for(&mut rt, "a new playlist", open);
