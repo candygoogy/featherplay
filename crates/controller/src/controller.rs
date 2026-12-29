@@ -58,7 +58,7 @@ use std::time::{Duration, Instant, SystemTime};
 use featherplay_audio::{AudioEngine, Compressor, StreamSource};
 use featherplay_core::model::{LikeStatus, Track, TrackId};
 use featherplay_core::player::{
-    Effect, Input, ListEnd, PlaybackPrefs, Player, Status, StreamInfo, TICK,
+    Effect, Input, ListEnd, PlaybackPrefs, Player, SLOW_TICK, Status, StreamInfo, TICK,
 };
 use featherplay_core::scrobble::Alternates;
 use featherplay_core::tr;
@@ -975,11 +975,21 @@ impl Controller {
     /// How long after the last tick the next one is due, while the player `needs_ticks()`:
     /// `Player::next_tick`, or `TICK` while something here follows the position closely.
     fn next_tick(&mut self) -> Duration {
-        let closely = self.segments.as_ref().is_some_and(|(_, s)| !s.is_empty())
+        let near_skip = self.segments.as_ref().is_some_and(|(_, segments)| {
+            // Removing silence can jump straight into a segment. Otherwise
+            // follow closely from two slow ticks before it, as for a fade.
+            if self.settings.skip_silence != SkipSilence::Off {
+                return !segments.is_empty();
+            }
+            let at = self.player.position();
+            let soon = at.saturating_add((2 * SLOW_TICK).mul_f32(self.effective_speed()));
+            segments.iter().any(|s| s.start <= soon && at < s.end)
+        });
+        if near_skip
             || self.segments_later
             || self.together.in_room()
-            || self.sleep_follows_closely();
-        if closely {
+            || self.sleep_follows_closely()
+        {
             TICK
         } else {
             self.player.next_tick()
@@ -1981,6 +1991,66 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "test-support")]
+    fn start_for_ticks(c: &mut Controller, t: Track) {
+        let id = t.id.clone();
+        let duration = t.duration;
+        c.player.handle(Input::PlayTracks {
+            tracks: vec![t],
+            start: 0,
+            radio: false,
+        });
+        c.player.handle(Input::Resolved {
+            id,
+            result: Ok(StreamInfo {
+                expires_at: SystemTime::now() + Duration::from_secs(3600),
+                duration,
+            }),
+        });
+        c.player.handle(Input::AudioStarted);
+    }
+
+    #[cfg(feature = "test-support")]
+    #[tokio::test]
+    async fn a_video_ticks_slowly_between_skips_but_catches_the_next_one_at_double_speed() {
+        let home = crate::test_home("segment-ticks");
+        let mut c = offline(Paths::from_home(&home)).await;
+        let mut video = track("video");
+        video.video_type = VideoType::MusicVideo;
+        start_for_ticks(&mut c, video);
+        c.settings.playback_speed = 200;
+        c.player.update_speed(200);
+        let secs = Duration::from_secs;
+        let now = SystemTime::now();
+        let tick = |c: &mut Controller, at| {
+            c.player.handle(Input::Tick {
+                position: secs(at),
+                now: now + secs(at) / 2,
+                music_end: None,
+            });
+        };
+        tick(&mut c, 0);
+        tick(&mut c, 2);
+        c.segments = Some((
+            id("video"),
+            vec![Segment {
+                start: secs(60),
+                end: secs(70),
+            }],
+        ));
+        assert_eq!(c.next_tick(), SLOW_TICK);
+        c.settings.skip_silence = SkipSilence::Everywhere;
+        assert_eq!(c.next_tick(), TICK, "the position can jump");
+        c.settings.skip_silence = SkipSilence::Off;
+        tick(&mut c, 56);
+        assert_eq!(c.next_tick(), TICK, "two seconds before the segment");
+        tick(&mut c, 60);
+        assert_eq!(c.next_tick(), TICK);
+        c.skip_segment(secs(60));
+        assert_eq!(c.player.position(), secs(70));
+        assert!(c.segments.unwrap().1.is_empty());
+    }
+
     /// In the middle of a song the ticks come once a second: what is done between two of them
     /// finds the engine's position all the same.
     #[cfg(feature = "test-support")]
@@ -1995,19 +2065,7 @@ mod tests {
             asked: 0,
         };
         let playing = |c: &mut Controller, ago: Duration| {
-            c.player.handle(Input::PlayTracks {
-                tracks: vec![track("a")],
-                start: 0,
-                radio: false,
-            });
-            c.player.handle(Input::Resolved {
-                id: id("a"),
-                result: Ok(StreamInfo {
-                    expires_at: SystemTime::now() + Duration::from_secs(3600),
-                    duration: Some(Duration::from_secs(200)),
-                }),
-            });
-            c.player.handle(Input::AudioStarted);
+            start_for_ticks(c, track("a"));
             // The engine plays nothing: its position is 0.
             c.player.handle(Input::Tick {
                 position: stale,

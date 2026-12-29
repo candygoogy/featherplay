@@ -18,6 +18,7 @@ Notable changes to featherplay, newest first. The format follows
 - Now playing and the queue show chapters and notes for episodes, with lyrics kept for songs.
 - **Earlier** counts both songs and episodes.
 - After you reopen the app, **Play** can start the last song sooner.
+- With **SponsorBlock** on, the player wakes less often between marked sections.
 - Open **Videos** in Search to see YouTube Music's results first, followed by **More from YouTube**. Each video appears once. This replaces **All videos**.
 - Search has one list of recent searches. The field shows what you can search for and its tooltip shows `Ctrl+K`.
 - Settings puts short explanations in each row. **More** and **What's sent** open longer notes. **Needs** takes you to the required setting.
