@@ -1177,12 +1177,17 @@ impl Song {
             circle.key(if played { "played" } else { "unplayed" }),
             s.wheel.reduced.get(),
         );
-        let target = target(t, &self.key("played"), &format!("{action} · {name}"));
+        let target =
+            target(t, &self.key("played"), &format!("{action} · {name}")).help(t.tooltip(&action));
+        let target = if s.rooms.view.is_some() {
+            let why = s.tr(crate::rooms::PACED);
+            target.aria_disabled(true).description(&why).help_row(why)
+        } else {
+            target.disabled(!enabled)
+        };
         face(t, target, 16., 0.96, (t.hover, t.pressed()))
             .checked(played)
             .size(list::ACTION, list::ACTION)
-            .disabled(!enabled)
-            .help(t.tooltip(&action))
             .child(circle.opacity(if enabled { 1. } else { 0.42 }))
             .on_aimed_press(
                 move |s| self.at(s),

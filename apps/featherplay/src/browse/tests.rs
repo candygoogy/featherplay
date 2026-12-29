@@ -4321,6 +4321,24 @@ fn podcast_row_toggles_the_played_mark_without_starting_playback() {
         );
         assert!(actions.try_recv().is_err());
     }
+    rt.update(|s, _| {
+        let room = crate::rooms::preview(
+            true,
+            featherplay_controller::controller::TogetherPhase::Open,
+        );
+        s.rooms.changed(Some(room));
+    });
+    rt.frame(0.);
+    let key = "browse-played-0-0";
+    assert!(rt.accessibility_tree().nodes.iter().any(|(_, n)| {
+        n.author_id() == Some(key)
+            && n.description()
+                .unwrap_or_default()
+                .contains(crate::rooms::PACED)
+    }));
+    rt.click(key);
+    rt.frame(0.);
+    assert!(actions.try_recv().is_err(), "room changed a played mark");
 }
 
 #[cfg(feature = "probe")]
