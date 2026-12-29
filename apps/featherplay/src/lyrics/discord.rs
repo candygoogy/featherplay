@@ -204,7 +204,7 @@ mod tests {
         );
         s.lyrics
             .extra
-            .learn(&song, None, &["朝".into()], vec![Some("Asa".into())]);
+            .learn(&song, None, &["朝".into()], vec![Some("Asa".into())], &[]);
         let mut actions = s.transport.capture_actions();
         for _ in 0..100 {
             publish(&mut s);

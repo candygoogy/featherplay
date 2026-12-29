@@ -315,7 +315,9 @@ Under `apps/featherplay/src/`, start with these modules.
   a reading go to Google Translate. Each line in a batch carries matching
   numbered tags. Unmatched lines alone are tried in smaller batches, up to
   eight requests per romanization lookup. A network error stops the lookup.
-  Successful readings stay cached and gaps can be requested on the next visit.
+  Successful readings and confirmed blanks stay cached. Unresolved rows can
+  be requested on the next visit. A 429 pauses both Google endpoints across
+  songs for five minutes, or up to an hour if Retry-After requests longer.
   Translate uses the sung lines, including any translations in the file. The two
   options have separate requests and cache answers by text. A change of translation
   language keeps the last translation while waiting. A failure clears it and offers

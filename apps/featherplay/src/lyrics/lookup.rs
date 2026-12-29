@@ -622,7 +622,7 @@ fn unison_sheet(
 /// in Latin letters.
 type Language = Option<&'static str>;
 pub(super) type Rows = Arc<[Option<String>]>;
-/// Answers by the text of their line. Only translations cache empty answers.
+/// Answers by line text. An empty answer is cached only when confirmed.
 type Known = HashMap<String, Option<String>>;
 
 /// Translations and romanizations have nothing to do with each other: each has
@@ -682,16 +682,19 @@ impl Decorations {
         kind: Language,
         asked: &[String],
         answers: Vec<Option<String>>,
+        unresolved: &[usize],
     ) {
         let at = self.answers.iter().position(|(id, _)| id == song);
         let old = at.and_then(|at| self.answers.remove(at));
         let mut kinds = old.map(|(_, kinds)| kinds).unwrap_or_default();
         let known: &mut Known = kinds.entry(kind).or_default();
-        let asked = asked.iter().zip(answers);
         known.extend(
             asked
-                .filter(|(line, answer)| !line.is_empty() && (kind.is_some() || answer.is_some()))
-                .map(|(line, answer)| (same_text(line), answer)),
+                .iter()
+                .zip(answers)
+                .enumerate()
+                .filter(|(i, (line, _))| !line.is_empty() && unresolved.binary_search(i).is_err())
+                .map(|(_, (line, answer))| (same_text(line), answer)),
         );
         if self.answers.len() >= 64 {
             self.answers.pop_front();
@@ -910,12 +913,10 @@ pub(super) fn decorate(s: &mut State) {
             };
             if kind.is_none() {
                 let sent = asked.iter().filter(|line| !line.is_empty()).count();
-                let read = answer
-                    .as_ref()
-                    .map_or(0, |batch| batch.lines.iter().flatten().count());
-                if read < sent {
+                let missing = answer.as_ref().map_or(sent, |batch| batch.unresolved.len());
+                if missing > 0 {
                     featherplay_controller::log!(
-                        "lyrics: romanization returned {read} of {sent} rows"
+                        "lyrics: romanization missed {missing} of {sent} rows"
                     );
                 }
             }
@@ -956,15 +957,10 @@ fn answered(
     if let Some(answer) = answer {
         // Keep a failed job for this visit only, even when some lines came
         // back. Otherwise learning those lines would ask again on every reply.
-        let incomplete = kind.is_none()
-            && asked
-                .iter()
-                .zip(&answer.lines)
-                .any(|(line, row)| row.is_none() && enrich::has_non_latin(line));
-        if !incomplete || id <= extra.turned {
+        if answer.unresolved.is_empty() || id <= extra.turned {
             extra.jobs.remove(&kind);
         }
-        extra.learn(&key.id, kind, asked, answer.lines);
+        extra.learn(&key.id, kind, asked, answer.lines, &answer.unresolved);
     } else if id <= extra.turned {
         extra.jobs.remove(&kind);
         extra.laid = None;
@@ -1016,7 +1012,7 @@ pub(super) fn answer(s: &mut State, kind: Language, of: impl Fn(usize) -> Option
     };
     let answers = (0..lines.len()).map(of).collect();
     let song = key.id.clone();
-    l.extra.learn(&song, kind, &lines, answers);
+    l.extra.learn(&song, kind, &lines, answers, &[]);
     decorate(s);
 }
 
@@ -1354,7 +1350,7 @@ mod tests {
         s.settings.lyrics_romanization = true;
         s.settings.lyrics_translation = true;
         s.settings.lyrics_translation_target = "en".into();
-        let lines = ["かばん", "つくえ"].map(String::from);
+        let lines = ["かばん", "つくえ", "まど"].map(String::from);
         let sheet = Sheet {
             plain: lines.to_vec(),
             ..Sheet::default()
@@ -1362,13 +1358,16 @@ mod tests {
         crate::lyrics::install(&mut s, sheet.into(), true);
         let id = asks(&mut s, None);
         let batch = enrich::Batch {
-            lines: vec![Some("Kaban".into()), None],
+            lines: vec![Some("Kaban".into()), None, None],
             detected_language: Some("ja".into()),
+            unresolved: vec![1],
         };
         answered(&mut s, id, None, &lines, Some(batch));
         // A translation arriving second must neither drop the reading nor
         // start another request for the gap.
-        answer(&mut s, Some("en"), |i| Some(["Bag", "Desk"][i].into()));
+        answer(&mut s, Some("en"), |i| {
+            Some(["Bag", "Desk", "Window"][i].into())
+        });
         assert_eq!(s.lyrics.extra.translated[1].as_deref(), Some("Desk"));
         for _ in 0..10 {
             decorate(&mut s);
@@ -1385,7 +1384,7 @@ mod tests {
             s.lyrics
                 .extra
                 .lacks(song, None, s.lyrics.sheet.as_ref().unwrap(), &lines),
-            Some(vec![String::new(), "つくえ".into()])
+            Some(vec![String::new(), "つくえ".into(), String::new()])
         );
     }
 
@@ -1507,6 +1506,7 @@ mod tests {
         let batch = || enrich::Batch {
             lines: vec![Some("late".into()); 3],
             detected_language: None,
+            unresolved: Vec::new(),
         };
         answered(&mut s, old, en, &asked, None);
         answered(&mut s, old, en, &asked, Some(batch()));
@@ -1554,6 +1554,7 @@ mod tests {
         let translated = enrich::Batch {
             lines: vec![Some("em português".into()); 3],
             detected_language: None,
+            unresolved: Vec::new(),
         };
         answered(&mut s, retry, pt, &asked, Some(translated));
         assert_eq!(rows(&s)[1], "em português");

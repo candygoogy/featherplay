@@ -17,7 +17,8 @@
 use std::collections::{HashMap, VecDeque};
 use std::fmt;
 use std::ops::Range;
-use std::time::Duration;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
@@ -26,6 +27,27 @@ use crate::http::BodyError;
 const BASE: &str = "https://translate.googleapis.com/translate_a";
 const USER_AGENT: &str = concat!("featherplay/", env!("CARGO_PKG_VERSION"));
 const TIMEOUT: Duration = Duration::from_secs(15);
+
+/// Google's translation and reading endpoints share one pause across songs.
+/// A simultaneous refusal can extend it, never shorten it.
+static RESUME: Mutex<Option<Instant>> = Mutex::new(None);
+
+/// Whether Google has asked us to pause new lyric requests.
+pub fn rate_limited() -> bool {
+    RESUME
+        .lock()
+        .unwrap()
+        .is_some_and(|until| until > Instant::now())
+}
+
+fn postpone(now: Instant, retry_after: Option<&str>) {
+    let seconds = retry_after
+        .and_then(|s| s.parse::<u64>().ok())
+        .unwrap_or(300)
+        .clamp(300, 3600);
+    let mut resume = RESUME.lock().unwrap();
+    *resume = (*resume).max(Some(now + Duration::from_secs(seconds)));
+}
 
 /// Characters of lyric text per request. Google's own translator page takes 5,000 at a
 /// time; staying under that keeps us inside what the service is built to answer, while a
@@ -50,6 +72,9 @@ const MAX_ROMANIZATION_REQUESTS: usize = 8;
 pub struct Batch {
     pub lines: Vec<Option<String>>,
     pub detected_language: Option<String>,
+    /// Input positions with no dependable answer, in order. Other empty
+    /// entries are intentional blanks and may be cached.
+    pub unresolved: Vec<usize>,
 }
 
 /// A translation request failed or returned a shape this client cannot safely line up with
@@ -119,6 +144,7 @@ impl Client {
         }
         Ok(Batch {
             lines: plan.spread(&answers),
+            unresolved: Vec::new(),
             detected_language: most_common(languages)
                 .or_else(|| (source_lang != "auto").then(|| source_lang.to_owned())),
         })
@@ -151,6 +177,9 @@ impl Client {
         params: &[(&str, &str)],
         form: &[(&str, &str)],
     ) -> Result<String, Error> {
+        if rate_limited() {
+            return Err(Error::response("Google Translate rate limit"));
+        }
         let response = featherplay_proxy::shared_api_client()
             .post(format!("{BASE}/{path}"))
             .header(reqwest::header::USER_AGENT, USER_AGENT)
@@ -161,6 +190,15 @@ impl Client {
             .await
             .map_err(|e| Error::request(&e))?;
         let status = response.status();
+        if status == reqwest::StatusCode::TOO_MANY_REQUESTS {
+            postpone(
+                Instant::now(),
+                response
+                    .headers()
+                    .get("Retry-After")
+                    .and_then(|v| v.to_str().ok()),
+            );
+        }
         if !status.is_success() {
             return Err(Error::response(format!(
                 "Google Translate answered {status}"
@@ -188,6 +226,7 @@ async fn romanize_with<F: Future<Output = Result<String, Error>>>(
     });
     let mut answers = vec![None; plan.unique.len()];
     let mut detected_language = None;
+    let mut resolved = vec![false; plan.unique.len()];
     // A literal mark in a line is safe on its own, without any framing.
     let costs = plan.unique.iter().map(|line| {
         if line.contains(LINE_MARK) {
@@ -210,24 +249,33 @@ async fn romanize_with<F: Future<Output = Result<String, Error>>>(
         let joined = join_lines(&texts);
         let body = match request(joined).await {
             Ok(body) => body,
-            Err(error) if answers.iter().all(Option::is_none) => return Err(error),
+            Err(error) if !resolved.contains(&true) => return Err(error),
             Err(_) => break,
         };
         let (text, language) = read_romanization(&body).unwrap_or_default();
+        let count = indices.len();
+        let pieces = match text.as_deref() {
+            Some(text) => split_lines(text, count),
+            // An empty song-sized response alone cannot settle every row.
+            // Confirm no transliteration on a smaller request or a singleton.
+            None if language.is_some() && (count == 1 || attempt >= original_chunks) => {
+                vec![Some(""); count]
+            }
+            None => vec![None; count],
+        };
         if detected_language.is_none() {
             detected_language =
                 language.or_else(|| (source_lang != "auto").then(|| source_lang.to_owned()));
         }
-        let count = indices.len();
-        let pieces = split_lines(text.as_deref().unwrap_or_default(), count);
         let mut missing = Vec::new();
         for (i, piece) in indices.into_iter().zip(pieces) {
-            // A stray number or punctuation left by damaged tags isn't a reading.
-            answers[i] = piece
-                .filter(|part| part.chars().any(|c| is_latin(c) && c.is_alphabetic()))
-                .and_then(|part| useful(&plan.unique[i], part));
-            if answers[i].is_none() {
+            let Some(piece) = piece else {
                 missing.push(i);
+                continue;
+            };
+            resolved[i] = true;
+            if piece.chars().any(|c| is_latin(c) && c.is_alphabetic()) {
+                answers[i] = useful(&plan.unique[i], piece);
             }
         }
         if count > 1 {
@@ -245,6 +293,12 @@ async fn romanize_with<F: Future<Output = Result<String, Error>>>(
     Ok(Batch {
         lines: plan.spread(&answers),
         detected_language,
+        unresolved: plan
+            .slots
+            .iter()
+            .enumerate()
+            .filter_map(|(i, slot)| slot.is_some_and(|n| !resolved[n]).then_some(i))
+            .collect(),
     })
 }
 
@@ -612,6 +666,7 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(calls, 3);
+        assert!(result.unresolved.is_empty());
         assert_eq!(
             result
                 .lines
@@ -646,6 +701,7 @@ mod tests {
         .unwrap();
         assert_eq!(calls, 2);
         assert_eq!(result.lines, [None, Some("Tsukue".into()), None]);
+        assert_eq!(result.unresolved, [0, 2]);
 
         let lines: Vec<_> = (0..100).map(|i| format!("つくえ {i}")).collect();
         let mut count = 0;
@@ -663,11 +719,77 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(count, MAX_ROMANIZATION_REQUESTS);
+        assert_eq!(
+            result.unresolved,
+            (count - 3..lines.len()).collect::<Vec<_>>()
+        );
         // Full batch and both halves lost their tags. The remaining requests
         // were singletons, so even this song gets some certain readings.
         for (i, row) in result.lines.iter().enumerate() {
             assert_eq!(row, &(i < count - 3).then(|| format!("Tsukue {i}")));
         }
+    }
+
+    #[tokio::test]
+    async fn confirmed_blanks_are_distinct_from_unanswered_repeats() {
+        let lines = owned(&["かばん", "つくえ", "かばん", "ひかり"]);
+        let result = romanize_with(&lines, "ja", |query| {
+            std::future::ready(Ok(if query.contains(LINE_MARK) {
+                r#"{"sentences":[{"src_translit":"¶1¶¶1¶ ¶2¶Hikari¶2¶"}]}"#
+            } else {
+                "not JSON"
+            }
+            .into()))
+        })
+        .await
+        .unwrap();
+        assert_eq!(result.lines, [None, None, None, Some("Hikari".into())]);
+        assert_eq!(result.unresolved, [0, 2]);
+
+        // Keep a confirmed blank even when it is the only result before a refusal.
+        let result = romanize_with(&lines[..2], "ja", |query| {
+            std::future::ready(if query.contains(LINE_MARK) {
+                Ok(r#"{"sentences":[{"src_translit":"¶0¶¶0¶"}]}"#.into())
+            } else {
+                Err(Error::response("429"))
+            })
+        })
+        .await
+        .unwrap();
+        assert_eq!(result.unresolved, [1]);
+
+        // A whole answer with only a language must not cost both lines.
+        let result = romanize_with(&lines[..2], "ja", |query| {
+            let body = if query == "かばん" {
+                r#"{"src":"ja","sentences":[{"src_translit":"Kaban"}]}"#
+            } else {
+                r#"{"src":"ja","sentences":[]}"#
+            };
+            std::future::ready(Ok(body.into()))
+        })
+        .await
+        .unwrap();
+        assert_eq!(result.lines, [Some("Kaban".into()), None]);
+        assert!(result.unresolved.is_empty());
+    }
+
+    #[test]
+    fn a_rate_limit_pauses_both_google_endpoints_across_songs() {
+        let now = Instant::now();
+        postpone(now, None);
+        assert!(rate_limited());
+        assert_eq!(
+            *RESUME.lock().unwrap(),
+            Some(now + Duration::from_secs(300))
+        );
+        postpone(now, Some("720"));
+        postpone(now, Some("1"));
+        assert_eq!(
+            *RESUME.lock().unwrap(),
+            Some(now + Duration::from_secs(720))
+        );
+        *RESUME.lock().unwrap() = Some(now);
+        assert!(!rate_limited());
     }
 
     #[test]
