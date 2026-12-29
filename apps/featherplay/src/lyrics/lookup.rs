@@ -130,12 +130,14 @@ impl Sheet {
         let credit = featherplay_core::tr!("Lyrics from LRCLIB").to_string();
         let mut sheet = match text {
             Text::Synced(lines) => {
-                let lines_native = lines.iter().any(|l| enrich::has_non_latin(&l.text));
-                if (words || !lines_native)
+                let lines_script = enrich::Script::of(lines.iter().map(|l| l.text.as_str()));
+                if (words || file.is_some_and(enrich::has_non_latin))
                     && let Some(mut timed) = file
                         .and_then(featherplay_lyrics::words::parse_lyricsfile)
                         .map(|parts| Self::timed(parts, credit.clone()))
-                    && (words || timed.lines.iter().any(|l| enrich::has_non_latin(&l.text)))
+                    && (words
+                        || enrich::Script::of(timed.lines.iter().map(|l| l.text.as_str()))
+                            .more_native_than(lines_script))
                     && lrclib::plausible_timing(&timed.lines, length)
                     && agree::same_words(&timed.lines, &lines)
                     && !loses_script(lines.iter().map(|l| l.text.as_str()), &timed.lines)
@@ -328,21 +330,12 @@ async fn best<R: Future<Output = Sheet>>(
 }
 
 /// Keep the original script even when a pronunciation has matching starts.
-/// A stray name or note in the original script doesn't make a reading native.
-/// Count lines and non-Latin letters, not their share, so words wrapped
-/// differently still match while a partly romanized sheet cannot win.
+/// Compare native letter counts, not line counts, so wrapped lines still match
+/// while a partly romanized sheet cannot win.
 fn loses_script<'a>(reference: impl Iterator<Item = &'a str>, candidate: &[Line]) -> bool {
-    fn native<'a>(lines: impl Iterator<Item = &'a str>) -> (usize, usize, usize) {
-        lines
-            .filter(|l| !l.trim().is_empty())
-            .fold((0, 0, 0), |(native, letters, sung), l| {
-                let count = enrich::non_latin_letters(l);
-                (native + usize::from(count > 0), letters + count, sung + 1)
-            })
-    }
-    let (kept, kept_letters, _) = native(candidate.iter().map(|l| l.text.as_str()));
-    let (native, letters, sung) = native(reference);
-    native * 2 > sung && (kept * 5 < native * 4 || kept_letters * 5 < letters * 4)
+    let reference = enrich::Script::of(reference);
+    let candidate = enrich::Script::of(candidate.iter().map(|l| l.text.as_str()));
+    reference.native_lines * 2 > reference.sung_lines && reference.more_native_than(candidate)
 }
 
 /// A slowed or sped-up version with copied times stands alone. A timing
@@ -1970,6 +1963,44 @@ lines:
             text: "Sung line number 19".into(),
         });
         assert!(matches_reference(&wrapped, &bilingual, false));
+    }
+
+    #[test]
+    fn merged_native_lines_still_match_a_native_reference() {
+        let reference = Sheet {
+            lines: (0..40)
+                .map(|i| Line {
+                    start: Duration::from_secs(4 + 2 * i as u64),
+                    text: format!("青い小包を運ぶ {i}"),
+                })
+                .collect(),
+            ..Sheet::default()
+        };
+        // Merge 9 adjacent pairs (40 -> 31 lines) while keeping every native character.
+        let mut merged_lines = Vec::new();
+        let mut i = 0;
+        while i < reference.lines.len() {
+            if i < 18 {
+                merged_lines.push(Line {
+                    start: reference.lines[i].start,
+                    text: format!(
+                        "{} {}",
+                        reference.lines[i].text,
+                        reference.lines[i + 1].text
+                    ),
+                });
+                i += 2;
+            } else {
+                merged_lines.push(reference.lines[i].clone());
+                i += 1;
+            }
+        }
+        assert_eq!(merged_lines.len(), 31);
+        let merged = Sheet {
+            lines: merged_lines,
+            ..Sheet::default()
+        };
+        assert!(matches_reference(&merged, &reference, false));
     }
 
     #[test]

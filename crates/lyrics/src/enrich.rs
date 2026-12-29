@@ -456,13 +456,6 @@ pub fn has_non_latin(text: &str) -> bool {
     text.chars().any(|c| c.is_alphabetic() && !is_latin(c))
 }
 
-/// Number of letters outside the Latin writing-system blocks.
-pub fn non_latin_letters(text: &str) -> usize {
-    text.chars()
-        .filter(|&c| c.is_alphabetic() && !is_latin(c))
-        .count()
-}
-
 pub(crate) fn is_latin(c: char) -> bool {
     matches!(
         u32::from(c),
