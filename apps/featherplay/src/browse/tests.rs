@@ -3310,6 +3310,39 @@ async fn mix_streams_in_order_and_missing_metadata_never_retargets_an_edit() {
     assert_eq!(order.index(0), Some(9));
 }
 
+#[test]
+fn a_saved_podcast_is_never_also_a_playlist_whichever_shelf_arrives_first() {
+    let card = |id: &str| featherplay_ytm::PlaylistSummary {
+        id: PlaylistId(id.into()),
+        title: "Soundings".into(),
+        author: None,
+        thumbnail: None,
+        avatar: None,
+        views: None,
+        count: None,
+        owned: false,
+    };
+    for order in [[0, 3], [3, 0]] {
+        let mut b = Browse::default();
+        b.asked = Some(Instant::now());
+        b.content = b.shelves();
+        for i in order {
+            let rows = if i == 0 {
+                data::playlists(vec![card("PLSoundings123"), card("PLother")])
+            } else {
+                data::podcasts(vec![card("MPSPPLSoundings123")])
+            };
+            let mut page = Content::single(rows);
+            assert!(b.accept_rows(&mut page, Some(Tab::SHELVES[i])));
+            b.content.groups[i].rows = page.groups.pop().unwrap().rows;
+        }
+        assert_eq!(
+            b.cards_here(),
+            HashSet::from(["MPSPPLSoundings123", "PLother"])
+        );
+    }
+}
+
 #[tokio::test]
 async fn podcast_tab_keeps_automatic_feeds_and_show_on_short_refresh() {
     let source = recordings();
@@ -4043,6 +4076,13 @@ fn podcast_search_opens_a_show_and_saves_only_with_a_known_toggle() {
             playlist_rows(&rt.state).and_then(|p| p.saved) == Some(expected)
         });
     }
+    wait_for(&mut rt, "Undo removing the show", |rt| {
+        rt.find("notice-act").is_some()
+    });
+    rt.click("notice-act");
+    wait_for(&mut rt, "show restored", |rt| {
+        playlist_rows(&rt.state).and_then(|p| p.saved) == Some(true)
+    });
     rt.update(|s, _| {
         let Rows::Playlist(p) = &mut s.browse.content.groups[0].rows else {
             panic!("expected a show")

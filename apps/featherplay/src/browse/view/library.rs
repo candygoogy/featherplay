@@ -1322,7 +1322,7 @@ fn nothing(s: &State) -> El {
         Tab::Podcasts => (
             Glyph::Microphone,
             /* tr */ "No podcasts yet",
-            /* tr */ "Save a podcast and it shows up here.",
+            /* tr */ "Shows you save on YouTube or YouTube Music appear here.",
         ),
     };
     let tab = s.browse.tab;

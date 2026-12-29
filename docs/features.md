@@ -123,7 +123,11 @@ If YouTube asks you to wait, **Post** becomes available again when the wait ends
   [#33](https://github.com/candygoogy/featherplay/pull/33)).
 - If Google asks for consent partway through a list, you can still use the rows that
   loaded. Choose **Open in browser** to review your choices, then refresh the list.
-- In **Library > Podcasts**, open a saved show or look for **New episodes** and
+- **Library > Podcasts** brings together the shows you saved on YouTube Music
+  and YouTube with the same channel. A saved video alone doesn't add its show.
+  Choose **Remove from library** to take a show out of both lists. **Undo** puts it back.
+  Some shows may be unavailable where you are.
+- Open a saved show or look for **New episodes** and
   **Episodes for later** when available. Start an unfinished episode again to pick up
   where you left off on this PC.
   If the show lists only whole minutes, playback still resumes at the saved second.

@@ -661,6 +661,16 @@ fn failed(s: &State, width: f32) -> El {
             /* tr */ "The music service didn't answer. Nothing is lost.",
         );
         quiet(&s.look, None, &title, Some(&line), Some(again), false)
+    } else if super::playlist_page(s).is_some_and(|id| id.0.starts_with("MPSP"))
+        && matches!(error, Some(ApiError::NotFound | ApiError::Parse(_)))
+    {
+        home::quiet_page(
+            s,
+            Glyph::Microphone,
+            [&s.tr("This podcast isn't available."), ""],
+            Some(again),
+            width,
+        )
     } else if list && lost {
         let title = s.tr(/* tr */ "The songs didn't load");
         let line = s.tr(

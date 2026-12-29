@@ -1683,10 +1683,6 @@ msgstr ""
 msgid "No podcasts yet"
 msgstr ""
 
-#: src/browse/view/library.rs:1197
-msgid "Save a podcast and it shows up here."
-msgstr ""
-
 #: src/browse/view/library.rs:1202 src/home/shortcuts/drops.rs:383 src/home/shortcuts/sidebar.rs:382 src/home/shortcuts/sidebar.rs:490 src/playlists/sheet.rs:343 src/probe/gallery/parts.rs:1044 src/shell/sidebar.rs:965
 msgid "New playlist"
 msgstr ""
@@ -9918,4 +9914,12 @@ msgstr ""
 
 #: src/controls/words.rs:205
 msgid "Pauses after this chapter"
+msgstr ""
+
+#: src/browse/view.rs:667
+msgid "This podcast isn't available."
+msgstr ""
+
+#: src/browse/view/library.rs:1325
+msgid "Shows you save on YouTube or YouTube Music appear here."
 msgstr ""

@@ -625,12 +625,12 @@ fn save(s: &State, saved: bool) -> El {
                 t.text
             }),
         )
-        .on_press(move |s: &mut State| {
+        .on_press(move |s: &mut State, tx: &mut Tx| {
             if s.browse.generation != generation {
                 return;
             }
             if s.browse.content.podcast {
-                crate::browse::podcasts::save(s, saved);
+                crate::browse::podcasts::save(s, saved, tx);
             } else if playlist(s).is_some()
                 && let Some(source) = s.browse.source.clone()
             {

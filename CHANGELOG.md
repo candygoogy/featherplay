@@ -15,6 +15,7 @@ Notable changes to featherplay, newest first. The format follows
 
 - After you move a song with the keyboard in a playlist, `Enter` and the song menu
   still act on that song.
+- **Library > Podcasts** also finds shows saved on YouTube that YouTube Music leaves out.
 
 ## [0.13.0] - 2026-12-29
 

@@ -6,6 +6,66 @@ use featherplay_core::player::ShowNeed;
 use featherplay_core::queue::EntryId as QueueEntry;
 use std::time::Duration;
 
+impl Browse {
+    /// The two shelves can arrive in either order. The playlist id on a web
+    /// card and the show id on Music refer to the same saved item.
+    pub(super) fn separate_shows(&mut self, data: &mut Content, podcasts: bool, fresh: bool) {
+        let Some(Rows::Cards(items)) = data.groups.first_mut().map(|g| &mut g.rows) else {
+            return;
+        };
+        if podcasts {
+            // A failed web read must not let a longer disk preview hide a new
+            // Music save. Keep missing older cards after the live results.
+            if data.partial {
+                let previous = if self.content.all {
+                    self.content.groups.last()
+                } else {
+                    self.content.groups.first()
+                };
+                if let Some(Rows::Cards(previous)) = previous.map(|group| &group.rows) {
+                    let ids: HashSet<_> =
+                        items.iter().map(|item| card_id(item).to_owned()).collect();
+                    items.extend(
+                        previous
+                            .iter()
+                            .filter(|item| !ids.contains(card_id(item)))
+                            .cloned(),
+                    );
+                }
+            }
+            if fresh {
+                self.saved_shows.clear();
+            }
+            for item in &*items {
+                if let HomeItem::Playlist(card) = item
+                    && let Some(id) = card.id.0.strip_prefix("MPSP")
+                {
+                    self.saved_shows.insert(id.into());
+                }
+            }
+        }
+        let keep = |item: &HomeItem| {
+            !self
+                .saved_shows
+                .contains(bare_playlist_id(card_id(item)))
+        };
+        if !podcasts {
+            items.retain(keep);
+            return;
+        }
+        if self.content.all
+            && let Rows::Cards(cards) = &mut self.content.groups[0].rows
+        {
+            cards.retain(keep);
+        }
+        for (tab, rows) in &mut self.kept {
+            if let (Tab::Playlists, Rows::Cards(cards)) = (tab, rows) {
+                cards.retain(keep);
+            }
+        }
+    }
+}
+
 /// Reuse only the offsets in the last few episode pages on this account.
 /// Leaving a page keeps chapter sleep available. No notes request on play.
 #[derive(Default)]
@@ -552,7 +612,7 @@ fn extend(
 
 /// The playlist editor remains unavailable. A write needs a confirmed button
 /// and the current source, even if a different show is opened while it runs.
-pub(super) fn save(s: &mut State, expected: bool) {
+pub(super) fn save(s: &mut State, expected: bool, tx: &mut rune::Tx) {
     let Some(p) = playlist_rows(s)
         .filter(|p| p.summary.id.0.starts_with("MPSP") && p.saved == Some(expected))
     else {
@@ -562,6 +622,10 @@ pub(super) fn save(s: &mut State, expected: bool) {
     let Some(source) = s.browse.writes(&s.transport.catalog) else {
         return;
     };
+    if expected {
+        view::remove(s, vec![HomeItem::Playlist(list)], tx);
+        return;
+    }
     if view::removes(s)
         || !crate::menus::account(s, &source, "Sign in to save playlists to your library")
         || !s.browse.saving.insert(list.id.clone())
@@ -573,13 +637,7 @@ pub(super) fn save(s: &mut State, expected: bool) {
     crate::menus::request(
         s,
         source,
-        move |src| async move {
-            if expected {
-                src.remove_playlist_from_library(&id).await
-            } else {
-                src.save_to_library(&id).await
-            }
-        },
+        move |src| async move { src.save_to_library(&id).await },
         move |s, result| {
             s.browse.saving.remove(&list.id);
             let data = &mut s.browse.content;
@@ -587,10 +645,10 @@ pub(super) fn save(s: &mut State, expected: bool) {
                 && p.summary.id == list.id
             {
                 data.saving = false;
-                p.saved = result.as_ref().ok().map(|_| !expected);
+                p.saved = result.as_ref().ok().map(|_| true);
             }
             match result {
-                Ok(()) => changed(s, &HomeItem::Playlist(list.clone()), None, !expected),
+                Ok(()) => changed(s, &HomeItem::Playlist(list.clone()), None, true),
                 Err(e) => s.tell(crate::menus::failed(
                     s,
                     &list.title,

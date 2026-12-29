@@ -2129,8 +2129,11 @@ msgid "No podcasts yet"
 msgstr "Nenhum podcast ainda"
 
 #: src/browse/view/library.rs:1197
-msgid "Save a podcast and it shows up here."
-msgstr "Salve um podcast e ele aparece aqui."
+msgid "Shows you save on YouTube or YouTube Music appear here."
+msgstr "Os programas que você salva no YouTube ou no YouTube Music aparecem aqui."
+
+msgid "This podcast isn't available."
+msgstr "Este podcast não está disponível."
 
 #: src/browse/view/library.rs:1202 src/home/shortcuts/drops.rs:383
 #: src/home/shortcuts/sidebar.rs:382 src/home/shortcuts/sidebar.rs:490

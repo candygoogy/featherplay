@@ -126,6 +126,8 @@ pub(crate) struct Browse {
     playing_episode: Option<featherplay_core::model::TrackId>,
     show_queue: Option<Box<podcasts::Following>>,
     chapters: podcasts::Chapters,
+    /// Backing playlist ids already listed under Podcasts.
+    saved_shows: HashSet<String>,
     ahead: ahead::Pages,
     flight: Option<flight::Flight>,
     tab: Tab,
@@ -288,6 +290,9 @@ impl Browse {
         let fresh = !data.partial && !data.preview;
         if !data.accept_cache(|data| tab.map_or_else(Vec::new, |tab| self.mend(tab, data, fresh))) {
             return false;
+        }
+        if let Some(Tab::Podcasts | Tab::Playlists) = tab {
+            self.separate_shows(data, tab == Some(Tab::Podcasts), fresh);
         }
         if data.consent_required {
             self.error = Some(ApiError::ConsentRequired);
