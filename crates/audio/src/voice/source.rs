@@ -322,15 +322,14 @@ impl RingSource {
                 .stretch
                 .as_deref_mut()
                 .expect("read_stretched runs with a stretcher");
+            // A pull can span two speeds. Read the start of the chunk directly
+            // while all its frames are still in the stretcher.
+            let behind = stretch.latency_frames() as u64;
             let got = stretch.pull(&mut self.local);
             self.local.truncate(got);
             if got > 0 {
-                // The frames read from the ring, less those the stretcher holds and those
-                // about to play: where the chunk playing now starts, in track time.
-                let speed = f64::from(stretch.speed());
-                let behind = stretch.latency_frames() as f64 + (got / ch) as f64 * speed;
                 let front = self.voice.front_frame.load(Ordering::Relaxed);
-                let played = front.saturating_sub(behind.round() as u64);
+                let played = front.saturating_sub(behind);
                 self.voice.played_frame.store(played, Ordering::Relaxed);
                 return Some(Read::Sound);
             }
@@ -986,6 +985,32 @@ mod tests {
                     previous = pitch;
                 }
             }
+        }
+    }
+
+    #[test]
+    fn a_speed_change_counts_queued_frames_at_their_original_speed() {
+        for (pitched, from, to, advanced) in [
+            (true, 0.5, 2., 512),
+            (false, 0.5, 2., 512),
+            (false, 2., 0.5, 2048),
+        ] {
+            let v = Arc::new(VoiceShared::new(1, "tone".into()));
+            v.set_format(
+                ChannelCount::new(2).unwrap(),
+                SampleRate::new(48_000).unwrap(),
+            );
+            v.publish_seek(48_000);
+            v.push(v.slots.get().unwrap(), &[0.5; TAKE * 4]);
+            let controls = with_pitch(from, pitched);
+            let (tx, _rx) = mpsc::channel();
+            let mut src = v.source(controls.clone(), tx).unwrap();
+            // The first 1,024 frames leave another 416 ready at the old rate.
+            assert_eq!(src.by_ref().take(TAKE).count(), TAKE);
+            assert_eq!(v.played_frame.load(Ordering::Relaxed), 48_000);
+            controls.set_speed(to);
+            assert!(src.next().is_some());
+            assert_eq!(v.played_frame.load(Ordering::Relaxed), 48_000 + advanced);
         }
     }
 

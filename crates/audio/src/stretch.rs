@@ -70,6 +70,8 @@ pub(crate) struct Stretch {
     /// How far, in frames, the search may move a sequence from its nominal start.
     seek: usize,
     speed: f32,
+    /// The rate that produced the queued block, even after a new speed was requested.
+    out_speed: f32,
     pitch_follows_speed: bool,
     resampler: resample::Filter,
     /// Interleaved input, `frames` of it held (zero padding included, after `finish`).
@@ -126,6 +128,7 @@ impl Stretch {
             overlap,
             seek,
             speed: 1.0,
+            out_speed: 1.0,
             pitch_follows_speed: false,
             resampler: resample::Filter::new(),
             input: zeros(capacity * channels),
@@ -233,6 +236,7 @@ impl Stretch {
             if !more {
                 return done;
             }
+            self.out_speed = self.speed();
         }
     }
 
@@ -261,8 +265,10 @@ impl Stretch {
     /// nominal start of the next sequence, so it may be off by up to the seek window (12 ms).
     pub(crate) fn latency_frames(&self) -> usize {
         let queued = (self.out_end - self.out_start) / self.channels;
-        let ahead = (self.real as f64 - self.pos).max(0.0);
-        (ahead + queued as f64 * f64::from(self.speed)).round() as usize
+        // A fast WSOLA hop can put the next start past the input we have.
+        // Count back from there before clamping to the available frames.
+        let next = self.pos - queued as f64 * f64::from(self.out_speed);
+        (self.real as f64 - next).max(0.0).round() as usize
     }
 
     /// 1.0x with nothing pending: copies the input straight out.
