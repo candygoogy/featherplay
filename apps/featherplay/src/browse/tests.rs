@@ -4161,6 +4161,42 @@ fn load_more_keeps_the_episodes_already_on_screen_at_full_opacity() {
 
 #[cfg(feature = "probe")]
 #[test]
+fn find_in_a_show_includes_played_episodes_until_cleared() {
+    use featherplay_controller::controller::Action as Sent;
+    use rune::{Key, Mods, tooling::HeadlessScopeGuard};
+
+    let _scope = HeadlessScopeGuard::enter();
+    let mut rt = still(
+        crate::probe::start("still-podcast", true).unwrap(),
+        (1100., 760.),
+    );
+    let played = rt.state.browse_song(0, 1).unwrap().id.clone();
+    assert!(rt.state.browse.episodes.played(&played));
+    rt.click("order-hide-played");
+    rt.frame(0.);
+    assert_eq!(playlist_order(&rt.state), Some([0, 2, 3].as_slice()));
+
+    rt.click("playlist-find");
+    rt.frame(0.);
+    type_key(&mut rt, Key::Text("foghorn".into()), Mods::NONE);
+    assert_eq!(playlist_order(&rt.state), Some([1].as_slice()));
+    let mut actions = rt.state.transport.capture_actions();
+    rt.click("browse-play-0");
+    let Ok(Sent::QueueFrom(QueueAction::PlayFrom { tracks, .. }, ..)) = actions.try_recv() else {
+        panic!("missing playback from the search result");
+    };
+    assert_eq!(tracks.len(), 1);
+    assert_eq!(tracks[0].id, played);
+
+    rt.update(|_, tx| tx.focus("browse-find", true));
+    rt.frame(0.);
+    type_key(&mut rt, Key::Escape, Mods::NONE);
+    assert_eq!(playlist_order(&rt.state), Some([0, 2, 3].as_slice()));
+    assert!(actions.try_recv().is_err());
+}
+
+#[cfg(feature = "probe")]
+#[test]
 fn podcast_hide_played_keeps_paging_and_restores_the_visit() {
     let _scope = rune::tooling::HeadlessScopeGuard::enter();
     let mut rt = still(crate::probe::start("podcast", true).unwrap(), (1100., 760.));

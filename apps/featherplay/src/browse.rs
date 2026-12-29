@@ -255,6 +255,10 @@ struct Order {
 }
 
 impl Order {
+    fn hides_played(&self) -> bool {
+        self.hide_played && self.find.text.trim().is_empty()
+    }
+
     fn rebuild(&mut self, data: &Content) {
         self.gap = None;
         self.revision = self.revision.wrapping_add(1);
@@ -398,7 +402,7 @@ impl Browse {
         }
         self.order.rebuild(&self.content);
         if self.content.podcast
-            && self.order.hide_played
+            && self.order.hides_played()
             && let Some(tracks) = self.content.groups.first().and_then(|g| g.rows.tracks())
         {
             let shown = self
@@ -424,7 +428,7 @@ impl Browse {
     }
 
     pub(crate) fn refresh_played(&mut self) {
-        if self.content.podcast && self.order.hide_played {
+        if self.content.podcast && self.order.hides_played() {
             self.reorder();
         }
     }

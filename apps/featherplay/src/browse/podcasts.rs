@@ -376,7 +376,7 @@ impl Following {
             && (!ordered(b)
                 || self.oldest != oldest(b)
                 || self.filter != b.order.find.text.as_str()
-                || self.hide != b.order.hide_played)
+                || self.hide != b.order.hides_played())
     }
 }
 
@@ -479,7 +479,7 @@ pub(super) fn started(s: &mut State, from: &PlayingFrom) {
                 order: None,
                 from: from.clone(),
                 filter: b.order.find.text.to_string(),
-                hide: b.order.hide_played,
+                hide: b.order.hides_played(),
                 oldest: oldest(b),
                 rest: rest.clone(),
                 pages: std::collections::HashMap::new(),

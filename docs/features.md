@@ -154,6 +154,7 @@ If YouTube asks you to wait, **Post** becomes available again when the wait ends
   **Settings > Look > Continue listening**.
 - Below the show title you can see how many episodes have loaded and their total length.
   Choose **Hide played** beside the sort order to hide finished episodes for this visit.
+  **Find** includes played episodes in the results until you clear the search.
 - The second line shows how much time is left in hours and minutes.
   Press the circle beside **Notes** to mark an episode as played. Press the check
   to mark it as unplayed. Both actions are also in the episode menu. They reset the
