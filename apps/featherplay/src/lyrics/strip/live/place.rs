@@ -74,6 +74,9 @@ pub(super) fn poll(strip: &mut Strip, now: f64, _: &mut Tx) -> bool {
 }
 
 pub(crate) fn flush_place(s: &mut State) {
+    if crate::preferences::applying_file(s) {
+        return;
+    }
     let Some(point) = s.lyrics.strip.drag.lock_or_recover().take() else {
         return;
     };

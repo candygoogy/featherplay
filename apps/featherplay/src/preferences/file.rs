@@ -39,8 +39,7 @@ pub(super) struct Plan {
 pub(super) struct Applying {
     rollback: Option<Edit>,
     renderer: Option<RendererChange>,
-    #[cfg(not(feature = "probe"))]
-    updates: (bool, bool),
+    before: Settings,
     line: ResultLine,
 }
 
@@ -511,21 +510,21 @@ fn submit(s: &mut State, plan: Plan, line: ResultLine) {
         return failed(s, s.tr("Couldn't apply settings. Nothing changed."));
     }
     let old = s.settings.clone();
-    #[cfg(not(feature = "probe"))]
-    let updates = (old.check_for_updates, old.install_updates);
+    // Keep edits made before the reply in controller order. Live windows
+    // can save settings of their own, so only refresh them after the reply.
     edit.apply(&mut s.settings);
     let rollback = Edit::between(&s.settings, &old);
-    sync_window(s, &old);
     s.preferences.file = Transfer::Applying(Box::new(Applying {
         rollback,
         renderer: plan.renderer,
-        #[cfg(not(feature = "probe"))]
-        updates,
+        before: old,
         line,
     }));
 }
 
 fn sync_window(s: &mut State, old: &Settings) {
+    #[cfg(not(feature = "probe"))]
+    crate::lyrics::flush_place(s);
     s.update_theme();
     crate::home::listening(s);
     if old.sidebar_kind != s.settings.sidebar_kind
@@ -578,23 +577,27 @@ pub(super) fn applied(s: &mut State, ok: bool) {
     let Applying {
         rollback,
         renderer,
-        #[cfg(not(feature = "probe"))]
-        updates,
+        before,
         line,
     } = *applying;
+    if !ok
+        && let Some(undo) = rollback
+            .as_ref()
+            .and_then(|edit| safe_undo(&s.settings, edit))
+    {
+        undo.apply(&mut s.settings);
+    }
+    sync_window(s, &before);
     if !ok {
-        if let Some(rollback) = rollback.and_then(|edit| safe_undo(&s.settings, &edit)) {
-            let before = s.settings.clone();
-            rollback.apply(&mut s.settings);
-            sync_window(s, &before);
-        }
         return failed(
             s,
             s.tr("Couldn't save settings on this PC. Nothing changed."),
         );
     }
     #[cfg(not(feature = "probe"))]
-    if (!updates.0 && s.settings.check_for_updates) || (!updates.1 && s.settings.install_updates) {
+    if (!before.check_for_updates && s.settings.check_for_updates)
+        || (!before.install_updates && s.settings.install_updates)
+    {
         super::update::resume(s);
     }
     switch(s, rollback, renderer, line);
@@ -777,4 +780,49 @@ fn the_file_notice_and_undo_wait_for_the_renderer() {
     rt.update(|s, _| renderer::answer(s, Ok(())));
     rt.frame(0.);
     assert_eq!(rt.state.messages.last(), before + 1);
+}
+
+#[cfg(all(test, feature = "probe"))]
+#[test]
+fn a_rejected_file_cannot_save_its_settings_through_the_live_windows() {
+    use featherplay_controller::controller::UiEvent;
+
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let mut s = crate::probe::start("still-settings", true).unwrap();
+    s.settings.lyrics = true;
+    s.settings.desktop_lyrics.on = false;
+    s.settings.desktop_lyrics.locked = false;
+    s.settings.desktop_lyrics.hinted = false;
+    let mut actions = s.transport.capture_actions();
+    let before = s.settings.clone();
+    let mut next = before.clone();
+    next.desktop_lyrics.on = true;
+    let plan = Plan {
+        edit: Edit::between(&before, &next),
+        renderer: None,
+    };
+    submit(
+        &mut s,
+        plan,
+        ResultLine::Loaded {
+            unknown: false,
+            omitted: false,
+        },
+    );
+    assert!(matches!(
+        actions.try_recv(),
+        Ok(Action::Account(AccountAction::ApplySettings(_)))
+    ));
+    // A playback update can also refresh the strip while the reply is pending.
+    crate::lyrics::tick(&mut s);
+    let mut controller = before.clone();
+    while let Ok(action) = actions.try_recv() {
+        if let Action::Account(AccountAction::Set(change)) = action {
+            change.apply(&mut controller);
+        }
+    }
+    s.event(UiEvent::SettingsApplied(false));
+    assert_eq!(controller.desktop_lyrics, before.desktop_lyrics);
+    assert_eq!(s.settings, controller);
+    assert_eq!(controller, before);
 }

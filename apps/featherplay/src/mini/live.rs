@@ -679,7 +679,7 @@ pub(super) fn hide(s: &mut State) {
 }
 
 pub(crate) fn tick(s: &mut State) {
-    if !is_open(s) {
+    if !is_open(s) || crate::preferences::applying_file(s) {
         return;
     }
     let opening = s.mini.host.shown.is_none();

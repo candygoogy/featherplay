@@ -211,6 +211,12 @@ struct Fold {
     ink: Followers<f32>,
 }
 
+/// A separate window must not save a hint or placement derived from a
+/// tentative edit. The reply refreshes those windows even after a rollback.
+pub(crate) fn applying_file(s: &State) -> bool {
+    matches!(s.preferences.file, file::Transfer::Applying(_))
+}
+
 pub(crate) fn event(s: &mut State, event: &UiEvent) {
     if let UiEvent::SettingsApplied(ok) = event {
         file::applied(s, *ok);

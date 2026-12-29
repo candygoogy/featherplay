@@ -59,6 +59,9 @@ fn take_tone(s: &mut State) {
 }
 
 pub(crate) fn tick(s: &mut State) {
+    if crate::preferences::applying_file(s) {
+        return;
+    }
     #[cfg(not(feature = "probe"))]
     live::tick(s);
     #[cfg(feature = "probe")]

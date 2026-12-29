@@ -175,7 +175,7 @@ fn spawn_overlay(s: &State, handle: AppHandle<State>) -> OverlayHandle<Strip> {
                     press.lock_or_recover().armed = true;
                     hint.send(|s| {
                         if std::mem::take(&mut s.lyrics.strip.hint) {
-                            tick(s);
+                            super::tick(s);
                         }
                     });
                 }
@@ -231,7 +231,7 @@ pub(crate) fn attach(s: &mut State, handle: AppHandle<State>) {
     }
     s.lyrics.strip.app = Some(handle);
     if replacing || s.lyrics.strip.returns {
-        tick(s);
+        super::tick(s);
     } else if crate::lyrics::desktop_visible(s) {
         crate::lyrics::sync(s);
     }
