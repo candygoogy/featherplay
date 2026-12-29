@@ -330,6 +330,56 @@ impl Controller {
         }
         change.apply(&mut self.settings);
         self.save_settings();
+        self.changed(change);
+    }
+
+    pub(super) fn apply_settings(&mut self, edit: &featherplay_store::portable::Edit) -> bool {
+        let mut next = self.settings.clone();
+        edit.apply(&mut next);
+        if !self.settings_file.replace(&next) {
+            return false;
+        }
+        // All observers must see the final settings, even from the first effect.
+        // Feed the player one set of preferences, not a series of queue edits.
+        let old = std::mem::replace(&mut self.settings, next);
+        let s = &self.settings;
+        let prefs_changed = crate::controller::prefs(&old) != crate::controller::prefs(s);
+        let speed_changed = s.playback_speed != old.playback_speed;
+        if speed_changed {
+            self.audio.set_speed(self.effective_speed());
+        }
+        if s.crossfade != old.crossfade {
+            self.audio.set_crossfade(self.crossfades());
+        }
+        let changes = [
+            (s.skip_explicit != old.skip_explicit).then_some(Change::SkipExplicit(s.skip_explicit)),
+            (s.skip_silence != old.skip_silence).then_some(Change::SkipSilence(s.skip_silence)),
+            (s.sleep_timer != old.sleep_timer).then_some(Change::SleepTimer(s.sleep_timer)),
+            (s.streaming_quality != old.streaming_quality)
+                .then_some(Change::StreamingQuality(s.streaming_quality)),
+            (s.equalizer != old.equalizer || s.equalizer_bands != old.equalizer_bands)
+                .then_some(Change::Equalizer(s.equalizer, s.equalizer_bands)),
+            (s.loudness != old.loudness).then_some(Change::Loudness(s.loudness)),
+            (s.match_volumes != old.match_volumes).then_some(Change::MatchVolumes(s.match_volumes)),
+            (s.mono != old.mono || s.balance != old.balance).then_some(Change::Mono(s.mono)),
+            (s.keep_playing_on_output_device_change != old.keep_playing_on_output_device_change)
+                .then_some(Change::KeepPlayingOnOutputDeviceChange(
+                    s.keep_playing_on_output_device_change,
+                )),
+        ];
+        if prefs_changed {
+            self.input(Input::SetPrefs(self.playback_prefs()));
+        }
+        for change in changes.into_iter().flatten() {
+            self.changed(change);
+        }
+        if speed_changed {
+            self.push_now_playing();
+        }
+        true
+    }
+
+    fn changed(&mut self, change: Change) {
         match change {
             Change::PreferSongVersions(_)
             | Change::SkipNonMusicInRadio(_)

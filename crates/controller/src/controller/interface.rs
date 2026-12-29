@@ -375,6 +375,8 @@ pub enum FileProblem {
 /// Sent to the UI thread through `UiLink::events`.
 #[derive(Clone, Debug)]
 pub enum UiEvent {
+    /// Whether a settings import or its Undo reached disk.
+    SettingsApplied(bool),
     Player(Box<PlayerState>),
     EpisodeProgress(
         Box<featherplay_core::player::EpisodeProgress>,

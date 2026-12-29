@@ -1597,6 +1597,77 @@ mod tests {
 
     #[cfg(feature = "test-support")]
     #[tokio::test]
+    async fn portable_settings_are_live_only_after_a_successful_save() {
+        use featherplay_store::portable::File;
+
+        let home = crate::test_home("portable-settings");
+        let paths = Paths::from_home(&home);
+        let mut c = offline(paths.clone()).await;
+        let old = c.settings.clone();
+        c.save_settings_now();
+        let next = Settings {
+            playback_speed: 125,
+            skip_explicit: true,
+            crossfade: 5,
+            ..old.clone()
+        };
+        let edit = File::capture(&next).edit(&old).unwrap();
+        let (send, received) = std::sync::mpsc::channel();
+        c.ui.events = Box::new(move |event| {
+            if let UiEvent::SettingsApplied(ok) = event {
+                send.send(ok).unwrap();
+            }
+        });
+        let apply = |c: &mut Controller, edit| {
+            c.action(Action::Account(AccountAction::ApplySettings(Box::new(
+                edit,
+            ))));
+            received.try_recv().expect("settings reply")
+        };
+        // Deny only the final rename. On Windows hold the old file open
+        // without delete sharing. Elsewhere block its place with a directory.
+        let target = paths.config.join("settings.toml");
+        let bytes = std::fs::read(&target).unwrap();
+        #[cfg(windows)]
+        let held = {
+            use std::os::windows::fs::OpenOptionsExt;
+            std::fs::File::options()
+                .read(true)
+                .share_mode(1)
+                .open(&target)
+                .unwrap()
+        };
+        #[cfg(not(windows))]
+        let original = {
+            let original = paths.config.join("original.toml");
+            std::fs::rename(&target, &original).unwrap();
+            std::fs::create_dir(&target).unwrap();
+            original
+        };
+        assert!(!apply(&mut c, edit.clone()));
+        assert_eq!(c.settings, old);
+        #[cfg(windows)]
+        drop(held);
+        #[cfg(not(windows))]
+        {
+            std::fs::remove_dir(&target).unwrap();
+            std::fs::rename(original, &target).unwrap();
+        }
+        c.settings_file.flush();
+        assert_eq!(std::fs::read(&target).unwrap(), bytes);
+        assert_eq!(Settings::load(&paths), old);
+        assert!(apply(&mut c, edit.clone()));
+        assert_eq!(c.settings, next);
+        assert_eq!(Settings::load(&paths), next);
+        assert_eq!(c.effective_speed(), 1.25);
+        assert!(c.listen_filters().skip_explicit && c.crossfades());
+        assert!(apply(&mut c, edit.reversed()));
+        assert_eq!(c.settings, old);
+        assert_eq!(Settings::load(&paths), old);
+    }
+
+    #[cfg(feature = "test-support")]
+    #[tokio::test]
     async fn disabling_sponsorblock_ignores_an_in_flight_reply() {
         let home = crate::test_home("late-segments");
         let mut c = offline(Paths::from_home(&home)).await;

@@ -187,6 +187,19 @@ impl EpisodeFile {
 }
 
 impl SettingsFile {
+    /// An import or Undo becomes live only after its atomic rename. Keep an
+    /// older queued save if this one fails, but never retry a rejected import.
+    pub fn replace(&self, candidate: &Settings) -> bool {
+        let file = &self.0;
+        let _writing = file.writing.lock_or_recover();
+        if Settings::held(&file.paths) || !(file.write)(candidate, &file.paths) {
+            return false;
+        }
+        file.waiting.lock_or_recover().take();
+        file.failed.store(false, Ordering::Relaxed);
+        true
+    }
+
     pub fn settings(paths: Paths) -> SettingsFile {
         Later::new(
             paths,
@@ -1088,5 +1101,30 @@ mod tests {
         file.flush();
         assert_eq!(Settings::load(&paths).volume, 0.4, "written at quit");
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn portable_replace_keeps_a_pending_save_only_if_the_import_failed() {
+        let (_home, paths) = home("portable");
+        let file = SettingsFile::new(
+            paths.clone(),
+            |s, p| s.zoom != 120 && s.save(p).is_ok(),
+            |_, newer| newer,
+        );
+        let choice = |zoom| Settings {
+            zoom,
+            ..Settings::default()
+        };
+        file.save_now(&choice(100));
+        let write = file.queue(choice(110)).unwrap();
+        assert!(!file.replace(&choice(120)));
+        assert_eq!(Settings::load(&paths).zoom, 100);
+        write();
+        assert_eq!(Settings::load(&paths).zoom, 110);
+        let old = file.queue(choice(130)).unwrap();
+        assert!(file.replace(&choice(140)));
+        old();
+        file.flush();
+        assert_eq!(Settings::load(&paths).zoom, 140);
     }
 }

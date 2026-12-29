@@ -110,6 +110,8 @@ pub enum AccountAction {
     SwitchIdentity(Identity),
     /// A change on the Settings page.
     Set(Change),
+    /// One validated file, or its inverse. Acknowledged after the save.
+    ApplySettings(Box<featherplay_store::portable::Edit>),
     /// The Settings page opened: report the Last.fm state.
     LastfmStatus,
     /// The window showed `UiEvent::LastfmKeyRefused`: it isn't sent again.
@@ -296,6 +298,10 @@ impl Controller {
                 self.switch_identity(identity);
             }
             AccountAction::Set(change) => self.change(change),
+            AccountAction::ApplySettings(edit) => {
+                let saved = self.apply_settings(&edit);
+                (self.ui.events)(UiEvent::SettingsApplied(saved));
+            }
             AccountAction::LastfmStatus => self.look_at_accounts(),
             AccountAction::LastfmConnect => self.lastfm_connect(),
             AccountAction::LastfmRefusalShown => self.scrobblers.told(),
