@@ -197,13 +197,7 @@ impl YtMusic {
     #[inline(never)]
     pub fn remove_from_history<'a>(&'a self, token: &'a str) -> Boxed<'a, ()> {
         Box::pin(async move {
-            let raw = self
-                .account()?
-                .0
-                .raw_json_query::<Post>(Post::of(&FeedbackQuery(token)))
-                .await
-                .map_err(map_error)
-                .and_then(super::http::sized)?;
+            let raw = self.send_once(&FeedbackQuery(token)).await?;
             if super::http::denied(&raw) {
                 return self.write_result(Err(ApiError::AuthExpired)).await;
             }

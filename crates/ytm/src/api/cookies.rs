@@ -4,10 +4,11 @@
 //! it. The browser header has no domain metadata, so a renewal from any other host is never
 //! taken and the header is never sent anywhere but the music site.
 
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use featherplay_core::session::MUSIC_HOST;
+use featherplay_core::sync::LockExt;
 use reqwest::Url;
 
 use super::{Session, YtMusic};
@@ -49,11 +50,7 @@ impl Cookies {
     }
 
     pub(super) fn header(&self) -> Arc<str> {
-        self.0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .header
-            .clone()
+        self.0.lock_or_recover().header.clone()
     }
 
     /// Applies the `Set-Cookie` values of a reply from `url`, if it's the music site. A
@@ -66,7 +63,7 @@ impl Cookies {
         if !trusted {
             return;
         }
-        let mut jar = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut jar = self.0.lock_or_recover();
         if let Some(next) = merge(&jar.header, lines) {
             if let Some(save) = &jar.save {
                 save(jar.header.to_string(), next.clone());
@@ -93,7 +90,7 @@ impl YtMusic {
         save: impl Fn(String, String) + Send + Sync + 'static,
     ) {
         if let Session::Account { cookies, .. } = &self.session {
-            let mut jar = cookies.0.lock().unwrap_or_else(PoisonError::into_inner);
+            let mut jar = cookies.0.lock_or_recover();
             if stored != &*jar.header {
                 save(stored.to_owned(), jar.header.to_string());
             }

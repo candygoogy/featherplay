@@ -11,30 +11,11 @@ use super::http::sized_body;
 use crate::{ApiError, PlaylistMove, PlaylistRemove};
 
 /// The Home feed's first page (`FEmusic_home`), fetched as raw JSON.
-pub(super) struct HomeQuery;
-
-impl<A: AuthToken> Query<A> for HomeQuery {
-    type Output = Unparsed;
-    type Method = PostMethod;
-}
-
-impl PostQuery for HomeQuery {
-    fn header(&self) -> serde_json::Map<String, serde_json::Value> {
-        serde_json::Map::from_iter([("browseId".to_string(), "FEmusic_home".into())])
-    }
-    fn params(&self) -> Vec<(&str, std::borrow::Cow<'_, str>)> {
-        vec![]
-    }
-    fn path(&self) -> &str {
-        "browse"
-    }
-}
-
-impl ParseFrom<HomeQuery> for Unparsed {
-    fn parse_from(_: ProcessedResult<HomeQuery>) -> ytmapi_rs::Result<Self> {
-        Ok(Unparsed)
-    }
-}
+pub(super) const HOME: Browse<'static> = Browse {
+    id: "FEmusic_home",
+    params: None,
+    country: None,
+};
 
 /// A `browse` page by id, fetched as raw JSON: Explore's pages (new releases, charts,
 /// moods and genres, a mood's playlists) and the history. ytmapi-rs 0.3.3 has no charts

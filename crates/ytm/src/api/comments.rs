@@ -1,8 +1,11 @@
 //! WEB comments have their own client version. Never pass a Music cursor
 //! here or follow a redirect with account headers or a public write.
 use super::{YtMusic, http};
-use crate::comments::{Cursor, Failure, Page, video_id};
-use crate::convert::comments::{answer, discover, page};
+use crate::comments::{
+    Action, Actor, Comment, Cursor, Failure, Origin, Outcome, Page, Submission, video_id,
+};
+use crate::convert::comments::{answer, discover, forms, page};
+use featherplay_core::sync::LockExt;
 use reqwest::Client;
 use serde_json::{Value, json};
 use std::time::Duration;
@@ -41,12 +44,26 @@ fn authorize(
     Ok(page)
 }
 
+fn discussion_builder() -> reqwest::ClientBuilder {
+    featherplay_proxy::client()
+        .http1_only()
+        .connect_timeout(Duration::from_secs(5))
+        .timeout(Duration::from_secs(20))
+        .redirect(reqwest::redirect::Policy::none())
+        .retry(reqwest::retry::never())
+}
+
+fn cooldown(res: &reqwest::Response) -> u64 {
+    res.headers()
+        .get("Retry-After")
+        .and_then(|v| v.to_str().ok()?.parse::<u64>().ok())
+        .unwrap_or(60)
+        .clamp(1, 3600)
+}
+
 impl YtMusic {
     fn discussion_client(&self) -> Result<Client, Failure> {
-        let mut pool = self
-            .discussion
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut pool = self.discussion.lock_or_recover();
         let route = featherplay_proxy::route();
         if let Some((id, client)) = &pool.http
             && *id == route
@@ -64,11 +81,7 @@ impl YtMusic {
     /// Drop idle WEB connections on tab close. An action already on the wire
     /// keeps its own handle until the reply arrives.
     pub fn release_comments(&self) {
-        self.discussion
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .http
-            .take();
+        self.discussion.lock_or_recover().http.take();
     }
 
     fn discussion_request(
@@ -160,17 +173,13 @@ impl YtMusic {
             let route = featherplay_proxy::route();
             let cached = self
                 .discussion
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .lock_or_recover()
                 .cached(route, at.is_none());
             let checked = match cached {
                 Some(previous) if !writing => previous,
                 _ => {
                     let result = self.comment_actor(&http).await;
-                    self.discussion
-                        .lock()
-                        .unwrap_or_else(std::sync::PoisonError::into_inner)
-                        .checked = Some((route, result.clone()));
+                    self.discussion.lock_or_recover().checked = Some((route, result.clone()));
                     result
                 }
             };
@@ -196,52 +205,8 @@ impl YtMusic {
         }
         Ok(page)
     }
-}
 
-fn discussion_builder() -> reqwest::ClientBuilder {
-    featherplay_proxy::client()
-        .http1_only()
-        .connect_timeout(Duration::from_secs(5))
-        .timeout(Duration::from_secs(20))
-        .redirect(reqwest::redirect::Policy::none())
-        .retry(reqwest::retry::never())
-}
-fn cooldown(res: &reqwest::Response) -> u64 {
-    res.headers()
-        .get("Retry-After")
-        .and_then(|v| v.to_str().ok()?.parse::<u64>().ok())
-        .unwrap_or(60)
-        .clamp(1, 3600)
-}
-
-use crate::comments::{Action, Actor, Comment, Origin, Outcome, Submission};
-use crate::convert::comments::forms;
-
-impl YtMusic {
-    /// Reports only whether each account menu carries an unambiguous active
-    /// channel, for the opt-in coordinator check.
-    pub async fn comment_evidence(&self, expected: &str) -> Result<(bool, bool, bool), Failure> {
-        if !self.signed_in() {
-            return Err(Failure::Unverified);
-        }
-        let music = self
-            .account_menu_raw()
-            .await
-            .map_err(|_| Failure::Unverified)?;
-        let music = answer(&music, true)?;
-        let http = self.discussion_client()?;
-        let web = self
-            .discussion_read(&http, "account/account_menu", json!({}), false)
-            .await?;
-        Ok((
-            forms::matches_channel(&music, expected),
-            forms::matches_channel(&web, expected),
-            forms::actor(&music, &web, self.session_number(), self.identity().clone())
-                .is_some_and(|a| a.id == expected),
-        ))
-    }
-
-    async fn comment_actor(&self, http: &Client) -> Result<Option<Actor>, Failure> {
+    async fn account_menus(&self, http: &Client) -> Result<(Value, Value), Failure> {
         if !self.signed_in() {
             return Err(Failure::Unverified);
         }
@@ -253,6 +218,27 @@ impl YtMusic {
         let web = self
             .discussion_read(http, "account/account_menu", json!({}), false)
             .await?;
+        Ok((music, web))
+    }
+
+    /// Reports only whether each account menu carries an unambiguous active
+    /// channel, for the opt-in coordinator check.
+    pub async fn comment_evidence(&self, expected: &str) -> Result<(bool, bool, bool), Failure> {
+        if !self.signed_in() {
+            return Err(Failure::Unverified);
+        }
+        let http = self.discussion_client()?;
+        let (music, web) = self.account_menus(&http).await?;
+        Ok((
+            forms::matches_channel(&music, expected),
+            forms::matches_channel(&web, expected),
+            forms::actor(&music, &web, self.session_number(), self.identity().clone())
+                .is_some_and(|a| a.id == expected),
+        ))
+    }
+
+    async fn comment_actor(&self, http: &Client) -> Result<Option<Actor>, Failure> {
+        let (music, web) = self.account_menus(http).await?;
         if forms::no_channel(&music, &web) {
             return Ok(None);
         }

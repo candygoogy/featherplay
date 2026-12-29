@@ -185,6 +185,25 @@ impl Comment {
                 })
                 .sum::<usize>()
     }
+
+    pub fn allows(&self, actor: &Actor, action: Action) -> bool {
+        self.forms.allows(action)
+            && match action {
+                Action::Edit | Action::Delete => {
+                    self.forms.own
+                        && self.channel.as_ref() == Some(&actor.id)
+                        && (action != Action::Edit
+                            || !self.forms.edit_reply
+                            || self.parent.is_some())
+                }
+                Action::Unlike => self.vote == Vote::Like,
+                Action::Undislike => self.vote == Vote::Dislike,
+                Action::Like => self.vote != Vote::Like,
+                Action::Dislike => self.vote != Vote::Dislike,
+                Action::Reply => true,
+                Action::Post => false,
+            }
+    }
 }
 
 // The application can choose an intent, never a service route or a token.
@@ -361,30 +380,7 @@ impl Page {
             state_key,
         })
     }
-}
 
-impl Comment {
-    pub fn allows(&self, actor: &Actor, action: Action) -> bool {
-        self.forms.allows(action)
-            && match action {
-                Action::Edit | Action::Delete => {
-                    self.forms.own
-                        && self.channel.as_ref() == Some(&actor.id)
-                        && (action != Action::Edit
-                            || !self.forms.edit_reply
-                            || self.parent.is_some())
-                }
-                Action::Unlike => self.vote == Vote::Like,
-                Action::Undislike => self.vote == Vote::Dislike,
-                Action::Like => self.vote != Vote::Like,
-                Action::Dislike => self.vote != Vote::Dislike,
-                Action::Reply => true,
-                Action::Post => false,
-            }
-    }
-}
-
-impl Page {
     /// The offline probe has neither a real channel nor real capabilities.
     pub fn fixture_actions(&mut self) {
         self.fixture_actions_as(Default::default());

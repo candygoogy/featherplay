@@ -40,9 +40,10 @@ use std::fmt;
 use std::future::Future;
 use std::ops::ControlFlow;
 use std::pin::Pin;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 
 use featherplay_core::model::{AlbumId, ArtistId, LikeStatus, PlaylistId, Track, TrackId};
+use featherplay_core::sync::LockExt;
 use ytmapi_rs::YtMusicBuilder;
 use ytmapi_rs::auth::{AuthToken, BrowserToken};
 use ytmapi_rs::common::{
@@ -69,8 +70,8 @@ use self::cookies::Cookies;
 use self::guest::{GuestToken, plausible_version};
 use self::http::{account_client, guest_error, guest_reply, http_client, refused, sized};
 use self::query::{
-    AccountMenuQuery, Browse, HomeQuery, MOBILE_BROWSE_URL, MoveInPlaylist, Post,
-    RemoveFromPlaylist, mobile_browse,
+    AccountMenuQuery, Browse, HOME, MOBILE_BROWSE_URL, MoveInPlaylist, Post, RemoveFromPlaylist,
+    mobile_browse,
 };
 use crate::convert::{self, PlaylistRest, map_error};
 use crate::{
@@ -383,7 +384,7 @@ impl YtMusic {
 
     /// The public HTTP client for the current route.
     fn public_http(&self) -> reqwest::Client {
-        let mut guard = self.public.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut guard = self.public.lock_or_recover();
         let route = featherplay_proxy::route();
         if guard.0 != route {
             match http_client(&Identity::default()) {
@@ -399,7 +400,7 @@ impl YtMusic {
     fn guest_client(
         guest: &Mutex<(u64, ytmapi_rs::YtMusic<GuestToken>)>,
     ) -> ytmapi_rs::YtMusic<GuestToken> {
-        let mut guard = guest.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut guard = guest.lock_or_recover();
         let route = featherplay_proxy::route();
         if guard.0 != route {
             match http_client(&Identity::default()).and_then(|http| {
@@ -420,40 +421,17 @@ impl YtMusic {
     /// One query. Read the unfiltered shelves directly since ytmapi-rs
     /// cannot parse the current card layout.
     pub async fn search(&self, q: &str, f: SearchFilter) -> Result<SearchResults, ApiError> {
+        let raw = self.search_raw(q, f).await?;
         let mut out = SearchResults::default();
         match f {
-            SearchFilter::All => {
-                let query: SearchQuery<ytmapi_rs::query::search::BasicSearch> = q.into();
-                return convert::search_all(&self.raw(&query).await?);
-            }
-            SearchFilter::Songs => {
-                let query: SearchQuery<FilteredSearch<SongsFilter>> = q.into();
-                out.songs = convert::search_songs(&self.raw(&query).await?)?;
-            }
-            SearchFilter::Videos => {
-                let query: SearchQuery<FilteredSearch<VideosFilter>> = q.into();
-                out.songs = convert::search_videos(&self.raw(&query).await?)?;
-            }
-            SearchFilter::Albums => {
-                let query: SearchQuery<FilteredSearch<AlbumsFilter>> = q.into();
-                out.albums = convert::search_albums(&self.raw(&query).await?)?;
-            }
-            SearchFilter::Artists => {
-                let query: SearchQuery<FilteredSearch<ArtistsFilter>> = q.into();
-                out.artists = convert::search_artists(&self.raw(&query).await?)?;
-            }
-            SearchFilter::Podcasts | SearchFilter::Episodes => {
-                let mut results = convert::search_all(&self.search_raw(q, f).await?)?;
-                if f == SearchFilter::Podcasts {
-                    out.podcasts = std::mem::take(&mut results.podcasts);
-                } else {
-                    out.episodes = std::mem::take(&mut results.episodes);
-                }
-            }
-            SearchFilter::Playlists => {
-                let query: SearchQuery<FilteredSearch<PlaylistsFilter>> = q.into();
-                out.playlists = convert::search_playlists(&self.raw(&query).await?)?;
-            }
+            SearchFilter::All => return convert::search_all(&raw),
+            SearchFilter::Songs => out.songs = convert::search_songs(&raw)?,
+            SearchFilter::Videos => out.songs = convert::search_videos(&raw)?,
+            SearchFilter::Albums => out.albums = convert::search_albums(&raw)?,
+            SearchFilter::Artists => out.artists = convert::search_artists(&raw)?,
+            SearchFilter::Podcasts => out.podcasts = convert::search_all(&raw)?.podcasts,
+            SearchFilter::Episodes => out.episodes = convert::search_all(&raw)?.episodes,
+            SearchFilter::Playlists => out.playlists = convert::search_playlists(&raw)?,
         }
         Ok(out)
     }
@@ -1022,7 +1000,7 @@ impl YtMusic {
         Ok(raw)
     }
 
-    async fn send_once(&self, query: &impl PostQuery) -> Result<String, ApiError> {
+    pub(super) async fn send_once(&self, query: &impl PostQuery) -> Result<String, ApiError> {
         self.account()?
             .0
             .raw_json_query::<Post>(&Post::of(query))
@@ -1118,7 +1096,7 @@ impl YtMusic {
     pub async fn home_first(&self) -> Result<HomeFeed, ApiError> {
         // A signed-out reply was already checked (`read_account`): it ends the session only
         // when the account check says signed out, and otherwise still carries the catalogue.
-        let first = convert::feed_page(&self.raw(&HomeQuery).await?);
+        let first = convert::feed_page(&self.raw(&HOME).await?);
         Ok(HomeFeed {
             shelves: first.items?,
             more: first.token,
@@ -1132,7 +1110,7 @@ impl YtMusic {
         // Each page is parsed once, the first before the next is asked for.
         let mut feed = self.home_first().await?;
         if let Some(token) = feed.more.clone()
-            && let Ok(page) = self.raw_post(Post::of(&HomeQuery).next(token)).await
+            && let Ok(page) = self.raw_post(Post::of(&HOME).next(token)).await
         {
             feed.more_from(convert::feed_page(&page));
         }
@@ -1142,7 +1120,7 @@ impl YtMusic {
     /// The next page of the Home feed, from `HomeFeed::more`: one request. Home asks for it
     /// as the user scrolls near the end.
     pub async fn home_more(&self, token: &str) -> Result<HomeFeed, ApiError> {
-        let query = Post::of(&HomeQuery).next(token.to_string());
+        let query = Post::of(&HOME).next(token.to_string());
         convert::home_more(&self.raw_post(query).await?)
     }
 
@@ -1459,7 +1437,7 @@ impl YtMusic {
         let Session::Account { state, cookies, .. } = &self.session else {
             return Err(ApiError::SignInRequired);
         };
-        let mut guard = state.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut guard = state.lock_or_recover();
         let route = featherplay_proxy::route();
         let header = cookies.header();
         if guard.route != route || !Arc::ptr_eq(&guard.header, &header) {
@@ -1484,10 +1462,7 @@ impl YtMusic {
         };
         let (_, http, _) = self.account_snapshot()?;
         let version = page::sign_in(&http, url, cookies).await?;
-        state
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .update(cookies.header(), &version)?;
+        state.lock_or_recover().update(cookies.header(), &version)?;
         Ok(version)
     }
 
