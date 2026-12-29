@@ -295,6 +295,11 @@ fn stage(
     let name = path
         .file_name()
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "path has no file name"))?;
+    // Only its owner can read a new file. One that takes another's place keeps its rights.
+    let mut new = File::options();
+    new.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut new, 0o600);
     let (staged, mut file) = loop {
         let mut tmp_name = name.to_os_string();
         tmp_name.push(format!(
@@ -303,7 +308,7 @@ fn stage(
             WRITES.fetch_add(1, Ordering::Relaxed)
         ));
         let tmp = dir.join(tmp_name);
-        match File::create_new(&tmp) {
+        match new.open(&tmp) {
             Ok(file) => {
                 break (
                     Staged {
@@ -318,7 +323,6 @@ fn stage(
             Err(e) => return Err(e),
         }
     };
-    // A file that others may not read stays closed to them, before anything is in it.
     #[cfg(unix)]
     if let Ok(old) = fs::metadata(path) {
         let _ = file.set_permissions(old.permissions());

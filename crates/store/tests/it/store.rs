@@ -1987,17 +1987,20 @@ fn writes_of_one_file_at_once_all_succeed() {
 
 #[cfg(unix)]
 #[test]
-fn a_file_only_its_owner_may_read_stays_that_way_when_it_is_replaced() {
+fn a_new_file_is_its_owners_alone_and_a_replaced_one_keeps_its_rights() {
     use std::os::unix::fs::PermissionsExt;
 
     let home = TestHome::new("atomic-mode");
     let file = home.0.join("settings.json");
+    let mode = || fs::metadata(&file).unwrap().permissions().mode() & 0o777;
     write_atomic(&file, b"first").unwrap();
-    fs::set_permissions(&file, fs::Permissions::from_mode(0o600)).unwrap();
+    assert_eq!(mode(), 0o600);
     write_atomic(&file, b"second").unwrap();
-    assert_eq!(fs::read(&file).unwrap(), b"second");
-    let mode = fs::metadata(&file).unwrap().permissions().mode();
-    assert_eq!(mode & 0o777, 0o600);
+    assert_eq!(mode(), 0o600);
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o640)).unwrap();
+    write_atomic(&file, b"third").unwrap();
+    assert_eq!(fs::read(&file).unwrap(), b"third");
+    assert_eq!(mode(), 0o640);
 }
 
 #[test]

@@ -221,7 +221,7 @@ can read your choice. An unfinished play from the previous run waits until then.
 **Save to file…** in **Settings > General** writes a readable JSON file where you choose.
 It includes service switches, shortcuts and Discord options, including the application ID
 and any text you typed for live lyrics. Check that text before sharing your file. Signing
-out leaves the copy where you saved it.
+out leaves the copy where you saved it. On Linux a new file can be read by your user only.
 
 The file contains no accounts, channel names, cookies, passwords, session keys, API tokens,
 proxy settings, network addresses, file paths, pins, searches or listening history.
