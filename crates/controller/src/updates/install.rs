@@ -335,7 +335,12 @@ pub fn shell_quote(word: &str) -> Cow<'_, str> {
 /// installer for it. apt takes a file only as a path with a slash in it, so a relative one
 /// starts with `./`; the path is quoted as one word (`shell_quote`).
 pub fn install_command(package: Package, path: &str) -> String {
-    let has = |tool: &str| Path::new("/usr/bin").join(tool).exists();
+    install_command_with(package, path, |tool| {
+        Path::new("/usr/bin").join(tool).exists()
+    })
+}
+
+fn install_command_with(package: Package, path: &str, has: impl Fn(&str) -> bool) -> String {
     let tool = match package {
         Package::Deb => "sudo apt install",
         Package::Rpm => rpm_command(has),
@@ -1412,40 +1417,61 @@ pub(super) mod tests {
 
     #[test]
     fn the_command_installs_the_downloaded_package_by_its_path() {
-        let cases = [
+        let cases: &[(Package, &[&str], &str, &str)] = &[
             (
                 Package::Deb,
+                &[],
                 "/home/sam/.cache/featherplay/updates/featherplay_0.11.0_amd64.deb",
                 "sudo apt install /home/sam/.cache/featherplay/updates/featherplay_0.11.0_amd64.deb",
             ),
             (
                 Package::Rpm,
+                &["dnf"],
                 "/home/sam/My cache/featherplay-0.11.0.x86_64.rpm",
                 "sudo dnf install '/home/sam/My cache/featherplay-0.11.0.x86_64.rpm'",
             ),
             (
+                Package::Rpm,
+                &["zypper"],
+                "/home/sam/My cache/featherplay-0.11.0.x86_64.rpm",
+                "sudo zypper install '/home/sam/My cache/featherplay-0.11.0.x86_64.rpm'",
+            ),
+            (
                 Package::Pisi,
+                &[],
                 "/home/sam/My cache/featherplay-0.13.0.x86_64.pisi",
                 "sudo pisi install '/home/sam/My cache/featherplay-0.13.0.x86_64.pisi'",
             ),
             (
                 Package::Deb,
+                &[],
                 "/home/o'neil/featherplay_0.11.0_amd64.deb",
                 r"sudo apt install '/home/o'\''neil/featherplay_0.11.0_amd64.deb'",
             ),
             (
                 Package::Deb,
+                &[],
                 "featherplay_0.11.0_amd64.deb",
                 "sudo apt install ./featherplay_0.11.0_amd64.deb",
             ),
             (
                 Package::Rpm,
+                &["dnf"],
                 "/tmp/$(reboot)/`id`;x.rpm",
                 "sudo dnf install '/tmp/$(reboot)/`id`;x.rpm'",
             ),
+            (
+                Package::Rpm,
+                &["zypper"],
+                "/tmp/$(reboot)/`id`;x.rpm",
+                "sudo zypper install '/tmp/$(reboot)/`id`;x.rpm'",
+            ),
         ];
-        for (package, path, want) in cases {
-            assert_eq!(install_command(package, path), want);
+        for &(package, tools, path, want) in cases {
+            assert_eq!(
+                install_command_with(package, path, |tool| tools.contains(&tool)),
+                want
+            );
         }
     }
 
@@ -1496,14 +1522,15 @@ pub(super) mod tests {
         #[test]
         fn the_command_quotes_any_path_as_one_word(
             path in proptest::string::string_regex("[ -~é€\u{3000}-\u{30ff}\t\n]{0,40}").unwrap(),
-            format in 0..3u8,
+            format in 0..4u8,
         ) {
-            let (package, tool) = match format {
-                0 => (Package::Deb, "apt"),
-                1 => (Package::Rpm, "dnf"),
-                _ => (Package::Pisi, "pisi"),
+            let (package, tools, tool): (Package, &[&str], &str) = match format {
+                0 => (Package::Deb, &[], "apt"),
+                1 => (Package::Rpm, &["dnf"], "dnf"),
+                2 => (Package::Rpm, &["zypper"], "zypper"),
+                _ => (Package::Pisi, &[], "pisi"),
             };
-            let line = install_command(package, &path);
+            let line = install_command_with(package, &path, |name| tools.contains(&name));
             let words = shell_words(&line).expect("parses as plain words");
             let want = if path.starts_with('/') { path.clone() } else { format!("./{path}") };
             proptest::prop_assert_eq!(words, vec!["sudo".to_string(), tool.into(), "install".into(), want]);

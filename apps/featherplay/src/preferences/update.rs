@@ -495,12 +495,13 @@ mod tests {
 
     #[test]
     fn about_keeps_the_package_command_after_the_desktop_accepts_it() {
-        for (package, tool) in [
-            (Package::Deb, "apt"),
-            (Package::Rpm, "dnf"),
+        let cases: &[(Package, &[&str])] = &[
+            (Package::Deb, &["apt"]),
+            (Package::Rpm, &["dnf", "zypper"]),
             #[cfg(target_arch = "x86_64")]
-            (Package::Pisi, "pisi"),
-        ] {
+            (Package::Pisi, &["pisi"]),
+        ];
+        for &(package, tools) in cases {
             let kind = Kind::Package(package);
             let mut status = Status {
                 kind,
@@ -522,8 +523,25 @@ mod tests {
                 signed: true,
             });
             assert_eq!(status.banner(true), Banner::Handed);
+            let expected_path = std::path::absolute(
+                status
+                    .stamp
+                    .ready
+                    .as_ref()
+                    .unwrap()
+                    .path(Path::new("My cache"))
+                    .unwrap(),
+            )
+            .unwrap();
+            let want = install::install_command(package, &expected_path.to_string_lossy());
             let line = handed_command(&status, Path::new("My cache")).unwrap();
-            assert!(line.starts_with(&format!("sudo {tool} install ")));
+            assert_eq!(line, want);
+            assert!(
+                tools
+                    .iter()
+                    .any(|tool| line.starts_with(&format!("sudo {tool} install "))),
+                "unexpected command: {line}"
+            );
             assert!(line.contains(&file));
             status.kind = Kind::Installed;
             assert_eq!(handed_command(&status, Path::new("My cache")), None);
