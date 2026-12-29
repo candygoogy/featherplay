@@ -28,7 +28,7 @@ see the [comparison for that version](https://github.com/candygoogy/featherplay/
 | Audio Compressor | **Built in**, off by default, as "Even out loudness" (Settings > Sound): Light, or Strong with Pear's settings. |
 | Skip Silences | **Built in**, off by default, as "Skip silence" (Settings > Playback): the start and end of a song, or everywhere (silences of 2 s or more inside a song shortened). |
 | Crossfade | **Built in**, off by default. In Settings > Playback, choose 2, 5, 8 or 12 seconds. Songs on the same album play without an automatic fade. Turn on **Fade on skip** to fade when you change songs yourself. |
-| Playback Speed | **Built in.** Choose 0.5× to 2× in Settings > Playback, with the pitch kept. |
+| Playback Speed | **Built in.** Choose 0.5× to 2× in Settings > Playback. Songs keep their pitch unless you turn on **Pitch follows speed**. |
 | API Server | **Built in**, off by default, as the [local API](local-api.md): Pear's port, routes and WebSocket, with a token from Settings. |
 | Amuse | **Built in**, off by default: [the same endpoint](local-api.md#amuse) on port 9863, for the Amuse widget. |
 | Tuna OBS, Lumia Stream | Not as such: overlays, bots and scripts can read the [local API](local-api.md) instead. |

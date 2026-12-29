@@ -29,6 +29,7 @@ const SWITCHES: &[(&str, Edit)] = turns! {
     "Skip songs marked “Not for me”" => skip_disliked;
     "Skip explicit songs" => skip_explicit;
     "Fade on skip" => fade_on_skip;
+    "Pitch follows speed" => pitch_follows_speed;
     "Sleep timer" => sleep_timer;
     "Skip songs most guests can't hear" => listen_together_skip_unplayable;
     "Match song volumes" => match_volumes;

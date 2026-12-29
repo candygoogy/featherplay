@@ -340,6 +340,7 @@ fn settings_defaults_when_missing() {
             crossfade: 0,
             fade_on_skip: false,
             playback_speed: 100,
+            pitch_follows_speed: false,
             sleep_timer: false,
             sleep_fade: 20,
             tooltips: true,
@@ -495,6 +496,7 @@ fn every_setting_changed() -> Settings {
         crossfade: 12,
         fade_on_skip: true,
         playback_speed: 125,
+        pitch_follows_speed: true,
         sleep_timer: true,
         sleep_fade: 0,
         tooltips: false,
@@ -707,6 +709,7 @@ clear_after_minutes = 3"
         ("skip_silence = \"always\"".into(), d()),
         ("crossfade = 7".into(), d()),
         ("playback_speed = 25".into(), d()),
+        ("pitch_follows_speed = 1".into(), d()),
     ];
     for bad in ["80", "70000", "-1", "\"high\""] {
         cases.push((

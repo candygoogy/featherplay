@@ -279,6 +279,9 @@ impl Controller {
     async fn run_here(mut self) {
         self.audio.set_volume(self.engine_volume());
         self.sound_like_settings(&self.audio);
+        // Only this player. Import's separate preview keeps its pitch.
+        self.audio
+            .set_pitch_follows_speed(self.settings.pitch_follows_speed);
         self.audio
             .set_skip_silences(skip_silences(self.settings.skip_silence));
         self.audio.set_crossfade(self.settings.crossfade > 0);

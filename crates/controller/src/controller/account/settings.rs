@@ -145,6 +145,7 @@ pub enum Change {
     FadeOnSkip(bool),
     /// The playback speed in percent, one of `Settings::SPEEDS` (100 is normal).
     PlaybackSpeed(u8),
+    PitchFollowsSpeed(bool),
     /// The sleep timer's button and tray submenu; off also turns a running timer off.
     SleepTimer(bool),
     /// Seconds the music fades out before the sleep timer pauses (one of
@@ -284,6 +285,7 @@ impl Change {
             Change::Crossfade(v) => s.crossfade = v,
             Change::FadeOnSkip(v) => s.fade_on_skip = v,
             Change::PlaybackSpeed(v) => s.playback_speed = v,
+            Change::PitchFollowsSpeed(v) => s.pitch_follows_speed = v,
             Change::SleepTimer(v) => s.sleep_timer = v,
             Change::SleepFade(v) => s.sleep_fade = v,
             Change::SignInBrowser(v) => s.sign_in_browser = Some(v),
@@ -405,6 +407,7 @@ impl Controller {
                 self.input(Input::SetPrefs(self.playback_prefs()));
                 self.push_now_playing();
             }
+            Change::PitchFollowsSpeed(on) => self.audio.set_pitch_follows_speed(on),
             // At once, without a fade, and the volume comes back.
             Change::SleepTimer(false) => self.sleep_action(crate::controller::SleepAction::Off),
             // Streams already resolved keep their format.

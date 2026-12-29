@@ -6905,8 +6905,24 @@ msgstr ""
 msgid "Speed and volume"
 msgstr ""
 
+#: src/controls/panels.rs:579 src/preferences/rows.rs:117 src/preferences/table.rs:247 src/preferences/table.rs:1076 src/preferences/tests/each.rs:32 src/preferences/tests/safety.rs:495
+msgid "Pitch follows speed"
+msgstr ""
+
 #: src/preferences/table.rs:242
-msgid "Same pitch. Shown in the bar unless it's 1×."
+msgid "Shown in the bar unless it's 1×."
+msgstr ""
+
+#: src/preferences/table.rs:248
+msgid "Slower songs sound lower, faster songs higher."
+msgstr ""
+
+#: src/preferences/table.rs:250
+msgid "Does this affect podcasts?"
+msgstr ""
+
+#: src/preferences/table.rs:251
+msgid "No. Episodes keep their original pitch at every speed."
 msgstr ""
 
 #: src/preferences/table.rs:244

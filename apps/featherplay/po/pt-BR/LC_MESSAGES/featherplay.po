@@ -8003,8 +8003,20 @@ msgid "Speed and volume"
 msgstr "Velocidade e volume"
 
 #: src/preferences/table.rs:242
-msgid "Same pitch. Shown in the bar unless it's 1×."
-msgstr "Mesmo tom. Aparece na barra, a menos que seja 1×."
+msgid "Shown in the bar unless it's 1×."
+msgstr "Aparece na barra, a menos que seja 1×."
+
+msgid "Pitch follows speed"
+msgstr "Tom acompanha a velocidade"
+
+msgid "Slower songs sound lower, faster songs higher."
+msgstr "Mais devagar, o som fica mais grave. Mais rápido, mais agudo."
+
+msgid "Does this affect podcasts?"
+msgstr "Isso afeta os podcasts?"
+
+msgid "No. Episodes keep their original pitch at every speed."
+msgstr "Não. Os episódios mantêm o tom original em qualquer velocidade."
 
 #: src/preferences/table.rs:244
 msgid "Back to normal speed"

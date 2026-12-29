@@ -559,8 +559,10 @@ All off until you turn them on, except Match song volumes.
 - **Crossfade** in Settings > Playback blends songs over 2, 5, 8 or 12 seconds.
   Songs on the same album play in order without an automatic fade. Turn on **Fade on
   skip** to fade when you change songs yourself.
-- Playback speed from 0.5× to 2×, at the same pitch (**More** in the player bar, or
-  Settings > Playback). In a Listen together room, speed and crossfade are off for everyone
+- Choose **Playback speed** from 0.5× to 2× in **More** on the player bar or Settings > Playback.
+  Songs keep their pitch by default. Turn on **Pitch follows speed** to hear a lower pitch
+  at 0.75× or a higher one at 1.25×. The choice is saved. Podcasts and import previews
+  always keep their pitch. In a Listen together room, speed and crossfade are off for everyone
   while someone listens along. Your own come back afterwards.
   In the speed menu, use the arrow keys to reach **2×** and press `Enter` to choose it.
 - **Mono** plays both channels in each ear, for one earbud or hearing on one side.

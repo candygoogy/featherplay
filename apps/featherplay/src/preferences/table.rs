@@ -239,10 +239,16 @@ pub(super) static SECTIONS: [Section; COUNT] = [
             ], ..GROUP },
             Group { name: /* tr */ "Speed and volume", rows: &[
                 row("Playback speed")
-                    .text("Same pitch. Shown in the bar unless it's 1×.")
+                    .text("Shown in the bar unless it's 1×.")
                         .asks(
                             /* tr */ "Back to normal speed",
                             /* tr */ "Choose 1× to play at the recorded speed and clear the speed indicator from the bar.",
+                        ),
+                row("Pitch follows speed")
+                    .text("Slower songs sound lower, faster songs higher.")
+                        .asks(
+                            /* tr */ "Does this affect podcasts?",
+                            /* tr */ "No. Episodes keep their original pitch at every speed.",
                         ),
                 row("Volume step")
                     .text("For the wheel and the Up and Down keys.")
@@ -1070,7 +1076,9 @@ impl Entry {
     pub(super) fn bar(&self, s: &State) -> Option<&'static str> {
         match self.name {
             "Look up YouTube directly" if proxied(s) => Some(/* tr */ "A proxy is in use."),
-            "Crossfade" | "Fade on skip" | "Playback speed" if crate::rooms::paced(s) => {
+            "Crossfade" | "Fade on skip" | "Playback speed" | "Pitch follows speed"
+                if crate::rooms::paced(s) =>
+            {
                 Some(crate::rooms::PACED)
             }
             "Accent" if s.system_contrast.is_some() => {

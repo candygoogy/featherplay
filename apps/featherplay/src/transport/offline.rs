@@ -88,6 +88,7 @@ fn local(action: &Action) -> bool {
                 | Change::Crossfade(_)
                 | Change::FadeOnSkip(_)
                 | Change::PlaybackSpeed(_)
+                | Change::PitchFollowsSpeed(_)
                 | Change::StreamingQuality(_)
                 | Change::SleepTimer(_)
                 | Change::SleepFade(_)

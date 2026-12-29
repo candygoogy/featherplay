@@ -12,6 +12,7 @@ use std::time::Duration;
 use super::bar::Places;
 use super::more;
 use crate::ui::parts::button::{On, Spot, pill, round};
+use crate::ui::parts::choice::Turn;
 use crate::ui::parts::menu;
 use crate::ui::parts::pop::{Aimed as _, Entry as _};
 use crate::ui::parts::{self, Glyph, Inks, Say, pop};
@@ -489,6 +490,12 @@ fn current_entry(s: &State) -> Option<featherplay_core::queue::EntryId> {
     s.player.as_ref()?.queue.current
 }
 
+fn can_change_pitch(s: &State) -> bool {
+    !crate::rooms::paced(s)
+        && s.current()
+            .is_none_or(|t| t.video_type != featherplay_core::model::VideoType::Episode)
+}
+
 fn show(s: &State) -> Option<&featherplay_core::model::PlaylistId> {
     if !s.browse.episodes.available
         || crate::rooms::paced(s)
@@ -567,6 +574,29 @@ fn speed(s: &State) -> Vec<El> {
         out.push(
             choice_row(s, Say::new("speed-default", &label), rate.is_none())
                 .on_aimed_press(current_entry, choose(None)),
+        );
+    } else if can_change_pitch(s) {
+        let key = "speed-pitch";
+        let name = s.tr("Pitch follows speed");
+        let row = menu::Row {
+            turn: Some(Turn::of(s, key, s.settings.pitch_follows_speed)),
+            ..menu::Row::default()
+        };
+        out.push(
+            menu::item(&s.look, Say::new(key, &name), row).on_aimed_press(
+                current_entry,
+                |s, tx| {
+                    if !pop::meant(s, tx) || !can_change_pitch(s) {
+                        return;
+                    }
+                    let on = !s.settings.pitch_follows_speed;
+                    if s.send(Action::Account(AccountAction::Set(
+                        Change::PitchFollowsSpeed(on),
+                    ))) {
+                        s.settings.pitch_follows_speed = on;
+                    }
+                },
+            ),
         );
     }
     out
@@ -792,6 +822,7 @@ fn episode_choices_name_the_current_show_and_chapter_without_changing_music() {
             "{page}: {x} {y} {w} {h}"
         );
         if page.ends_with("speed") {
+            assert!(rt.find("speed-pitch").is_none());
             assert_eq!(
                 choice(&rt.state, Panel::Speed).as_deref(),
                 Some("speed-default")
@@ -885,6 +916,15 @@ fn all_panels_from_more_fit_above_the_bar_at_full_zoom() {
             }
             assert_eq!(rt.presented_focus_key(), Some("speed-200"));
             assert!(rt.find("speed-200").is_some());
+            press(&mut rt, Key::Down);
+            assert_eq!(rt.presented_focus_key(), Some("speed-pitch"));
+            press(&mut rt, Key::Enter);
+            assert!(rt.state.settings.pitch_follows_speed);
+            assert_eq!(rt.state.settings.playback_speed, 100);
+            assert_eq!(rt.presented_focus_key(), Some("speed-pitch"));
+            rt.click("speed-pitch");
+            rt.frame(0.);
+            assert!(!rt.state.settings.pitch_follows_speed);
         }
         press(&mut rt, Key::Escape);
         rt.step_headless(0.1);

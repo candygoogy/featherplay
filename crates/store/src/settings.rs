@@ -275,10 +275,13 @@ pub struct Settings {
     /// "Fade on skip": with crossfade on, Next, Previous and a click on another song fade
     /// too instead of cutting (off by default).
     pub fade_on_skip: bool,
-    /// "Playback speed" (Settings > Playback and the bar), in percent, with the pitch kept:
+    /// "Playback speed" (Settings > Playback and the bar), in percent:
     /// one of `SPEEDS`, 100 (the default) being normal. Any other value loads as 100.
     #[serde(deserialize_with = "lenient_speed")]
     pub playback_speed: u8,
+    /// Songs change pitch with speed. Off by default. Episodes always keep their pitch.
+    #[serde(deserialize_with = "lenient")]
+    pub pitch_follows_speed: bool,
     /// "Sleep timer" (Settings > Playback, off by default): the player bar's button and the
     /// tray menu's submenu that pause the music after a while. Anything but a bool loads as
     /// off.
@@ -800,6 +803,7 @@ impl Default for Settings {
             crossfade: 0,
             fade_on_skip: false,
             playback_speed: Settings::NORMAL_SPEED,
+            pitch_follows_speed: false,
             sleep_timer: false,
             sleep_fade: Settings::SLEEP_FADE,
             tooltips: true,

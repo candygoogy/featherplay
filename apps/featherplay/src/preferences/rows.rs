@@ -115,6 +115,7 @@ fn plain(f: &Form<'_>, e: &Entry) -> Row {
                 .zip(["0.5×", "0.75×", "1×", "1.25×", "1.5×", "2×"]),
             |_, v| Change::PlaybackSpeed(v),
         ),
+        "Pitch follows speed" => f.toggle(e, |p| p.pitch_follows_speed, Change::PitchFollowsSpeed),
         "Volume step" => f.pick(
             e,
             p.volume_step,

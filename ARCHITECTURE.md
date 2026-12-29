@@ -845,10 +845,13 @@ In order, from the decoded samples to the device:
    (`voice.rs`). On Linux ALSA can ask for two 50 ms periods back to back as output
    starts. The decoder buffers 100 ms of playback before the mixer starts, allowing
    for speed and resampling, or the rest of the track if it's shorter.
-3. **Speed** (`crates/audio/src/stretch.rs`), a time-stretcher that keeps the pitch. At
-   1.0x it passes samples through untouched, and a voice holds none until the speed first
-   leaves 1.0x: the engine thread makes one then and hands it over, as the audio thread
-   never allocates (`VoiceShared::offer_stretch`).
+3. **Speed** (`crates/audio/src/stretch.rs`) keeps the pitch by default. When songs follow
+   the speed, `stretch/resample.rs` uses a windowed-sinc filter on the same source clock.
+   The two modes share the 10 ms crossfade. Each voice knows if it plays an episode, so
+   even in a crossfade the episode keeps its pitch. At 1.0x the samples pass through
+   untouched. Only when the speed first leaves 1.0x does the engine thread make a
+   stretcher for the voice and hand it over, as the audio thread never allocates
+   (`VoiceShared::offer_stretch`).
 4. **Per-voice gains** (`RingSource` in `voice.rs`): the song's level for "Match song
    volumes" (from the stream's loudness), the **crossfade** gain, and a short de-click ramp
    on pause, stop and skip.

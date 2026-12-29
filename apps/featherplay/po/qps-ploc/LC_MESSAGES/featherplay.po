@@ -6906,9 +6906,25 @@ msgstr "[When you skip during playback, the fade lasts up to two seconds, even i
 msgid "Speed and volume"
 msgstr "[Speed and volume]"
 
+#: src/controls/panels.rs:579 src/preferences/rows.rs:117 src/preferences/table.rs:247 src/preferences/table.rs:1076 src/preferences/tests/each.rs:32 src/preferences/tests/safety.rs:495
+msgid "Pitch follows speed"
+msgstr "[Pitch follows speed]"
+
 #: src/preferences/table.rs:242
-msgid "Same pitch. Shown in the bar unless it's 1×."
-msgstr "[Same pitch. Shown in the bar unless it's 1×.]"
+msgid "Shown in the bar unless it's 1×."
+msgstr "[Shown in the bar unless it's 1×.]"
+
+#: src/preferences/table.rs:248
+msgid "Slower songs sound lower, faster songs higher."
+msgstr "[Slower songs sound lower, faster songs higher.]"
+
+#: src/preferences/table.rs:250
+msgid "Does this affect podcasts?"
+msgstr "[Does this affect podcasts?]"
+
+#: src/preferences/table.rs:251
+msgid "No. Episodes keep their original pitch at every speed."
+msgstr "[No. Episodes keep their original pitch at every speed.]"
 
 #: src/preferences/table.rs:244
 msgid "Back to normal speed"

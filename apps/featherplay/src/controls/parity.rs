@@ -1032,7 +1032,7 @@ fn the_keyboard_goes_into_a_menu_and_comes_back() {
     assert_eq!(press(&mut rt, Key::Down), at("more-play-on"));
     assert_eq!(press(&mut rt, Key::Down), at("more-speed"));
     assert_eq!(press(&mut rt, Key::Enter), at("speed-100"));
-    crate::probe::menu_wraps(&mut rt, "bar-popup-back", "speed-200");
+    crate::probe::menu_wraps(&mut rt, "bar-popup-back", "speed-pitch");
     assert_eq!(press(&mut rt, Key::Escape), at("more-speed"));
     // Another panel in its place, on what is chosen there or its first row. Back and
     // Escape both lead to the row it came from, also when a pointer took the ring away.

@@ -4,7 +4,7 @@
 
 use std::time::{Duration, Instant, SystemTime};
 
-use featherplay_core::model::{Track, TrackId};
+use featherplay_core::model::{Track, TrackId, VideoType};
 use featherplay_core::player::{Effect, Input, Status};
 use featherplay_core::scrobble::eligible;
 use featherplay_integrations::notify_track;
@@ -15,6 +15,14 @@ use crate::place::Place;
 use crate::scrobbler::Heard;
 
 impl Controller {
+    // At a crossfade the window can still show the previous entry.
+    fn audio_kind(&self) -> VideoType {
+        self.player
+            .queue()
+            .current()
+            .map_or(VideoType::Other, |t| t.video_type)
+    }
+
     pub(super) fn effect(&mut self, effect: Effect) -> Option<Input> {
         match effect {
             Effect::Resolve(id) => return self.resolve(id),
@@ -31,7 +39,7 @@ impl Controller {
                 log!("load {} at {:.1}s", id.0, start.as_secs_f64());
                 self.crossfade = None;
                 self.track_loaded(&id, &src.url);
-                self.audio.load(src.clone(), start);
+                self.audio.load_track(src.clone(), start, self.audio_kind());
                 self.loaded(src, false);
             }
             Effect::Crossfade { id, fade } => {
@@ -45,7 +53,8 @@ impl Controller {
                 self.aside_over();
                 self.crossfade = Some((id.clone(), fade));
                 self.track_loaded(&id, &src.url);
-                self.audio.crossfade_to(src.clone(), fade);
+                self.audio
+                    .crossfade_to_track(src.clone(), fade, self.audio_kind());
                 self.loaded(src, false);
             }
             Effect::FadeOut(fade) => self.audio.fade_out(fade),
