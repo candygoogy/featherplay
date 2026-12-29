@@ -293,6 +293,18 @@ test("the compact queue gives way to another page and to a second search", async
   expect(await r.locator('[data-pane="search"]').evaluate((el: HTMLElement) => el.inert)).toBe(false);
 });
 
+test("emptying the search field takes its result away", async ({ page }) => {
+  await page.goto("/#app");
+  await wake(page);
+  const field = replica(page).locator("[data-search-input]");
+  const found = replica(page).locator("[data-search-result] > *");
+  await field.fill("light");
+  await field.press("Enter");
+  await expect(found).toHaveCount(1);
+  await field.fill("");
+  await expect(found).toHaveCount(0);
+});
+
 test("the queue opens at a width between two pixels, and is there in the frame the app is resized", async ({ page }) => {
   await page.goto("/#app");
   await wake(page);

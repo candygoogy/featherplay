@@ -509,6 +509,10 @@ function bindReplica(root: HTMLElement, player: Player) {
   });
   // A pasted link (or anything pasted) searches at once, as the app does.
   searchInput.addEventListener("paste", () => setTimeout(search, 0));
+  // An emptied field takes what it found with it.
+  searchInput.addEventListener("input", () => {
+    if (!searchInput.value && last.view === "search" && last.query) player.search("");
+  });
 
   seek.addEventListener("input", () => player.seek(Number(seek.value)));
   // The time under the pointer, above the seek line.
