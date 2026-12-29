@@ -96,7 +96,6 @@ fn the_token_shows_its_last_four_characters_and_no_more() {
 #[test]
 fn a_way_to_a_setting_ends_at_something_safe_and_changes_nothing() {
     let _scope = HeadlessScopeGuard::enter();
-    // Beside the answers no row has a mark for them, which would be the first in it.
     let mut rt = sized(1568., connected);
     let mut actions = rt.state.transport.capture_actions();
     let all: Vec<_> = table::all()

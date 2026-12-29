@@ -11,8 +11,13 @@ Notable changes to featherplay, newest first. The format follows
 - Save your settings in **Settings > General**, review what a file will turn on and undo the change in one click.
 - Turn on **Pitch follows speed** in **Playback speed** to hear songs lower when slowed down and higher when sped up.
 
+### Changed
+
+- Settings puts short explanations in each row. **More** and **What's sent** open longer notes. **Needs** takes you to the required setting.
+
 ### Fixed
 
+- The Discord preview names the app on the card, shows the album when sent and lists only your own status.
 - After you move a song with the keyboard in a playlist, `Enter` and the song menu
   still act on that song.
 - **Library > Podcasts** also finds shows saved on YouTube that YouTube Music leaves out.

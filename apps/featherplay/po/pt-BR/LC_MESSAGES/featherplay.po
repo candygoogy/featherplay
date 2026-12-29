@@ -7042,6 +7042,290 @@ msgstr "Padrão (featherplay)"
 msgid "Language"
 msgstr "Idioma"
 
+#: src/preferences/rows.rs:305
+msgid "Starts minimised. Open featherplay from your dock or taskbar."
+msgstr "Inicia minimizado. Abra o featherplay pelo dock ou pela barra de tarefas."
+
+#: src/preferences/services.rs:204
+msgid "Connected. Switch off to pause scrobbles or disconnect to sign out."
+msgstr "Conectado. Desative para pausar os scrobbles ou desconecte para sair."
+
+#: src/preferences/services.rs:334
+msgid "Copy your user token from ListenBrainz settings to send listens to your profile."
+msgstr "Copie o token de usuário nas configurações do ListenBrainz para enviar reproduções ao seu perfil."
+
+#: src/preferences/services.rs:356
+msgid "Connected. Switch off to pause listens and keep your token."
+msgstr "Conectado. Desative para pausar os envios e manter seu token."
+
+#: src/preferences/services.rs:395
+msgid "Take them out removes imported plays. Plays recorded here stay."
+msgstr "Remover apaga as reproduções importadas. As registradas aqui permanecem."
+
+#: src/preferences/services/card.rs:268 src/preferences/tests.rs:555
+msgid "Discord shows Play song to others, not to you."
+msgstr "O Discord mostra Reproduzir música para as outras pessoas, mas não para você."
+
+#: src/preferences/table.rs:150
+msgid "Plays the song instead of its video when available. SponsorBlock can skip marked video intros and outros."
+msgstr "Toca a música no lugar do vídeo quando possível. O SponsorBlock pode pular aberturas e finais marcados."
+
+#: src/preferences/table.rs:152
+msgid "With Repeat off, Autoplay finds songs like the last one. Turn Autoplay off to restart the list. Repeat the list loops your selection, even a radio or one song. Repeat this song loops the current song. Neither repeat mode adds music."
+msgstr "Com Repetir desativado, a reprodução automática busca músicas como a última. Desative a reprodução automática para voltar ao início da lista. Repetir a lista repete a seleção, mesmo que seja uma rádio ou uma música. Repetir esta música mantém a faixa atual. Nenhum modo acrescenta músicas."
+
+#: src/preferences/table.rs:154
+msgid "Skips music video intros and outros only where listeners marked their start and end."
+msgstr "Pula aberturas e finais de videoclipes apenas onde os ouvintes marcaram o início e o fim."
+
+#: src/preferences/table.rs:159
+msgid "Excludes uploads and podcasts from radio and autoplay. You can still pick them in playlists."
+msgstr "Exclui uploads e podcasts do rádio e da reprodução automática. Você ainda pode escolhê-los nas playlists."
+
+#: src/preferences/table.rs:162
+msgid "Skips them in playlists, albums and radio."
+msgstr "Pula essas músicas em playlists, álbuns e rádios."
+
+#: src/preferences/table.rs:165
+msgid "Skips them in playlists, albums and radio. You can still select dimmed songs."
+msgstr "Pula essas músicas em playlists, álbuns e rádios. Você ainda pode selecionar as músicas esmaecidas."
+
+#: src/preferences/table.rs:168
+msgid "Their songs appear dimmed and are skipped. Block artists on their page or in a song’s menu. Unblock them here."
+msgstr "As músicas ficam esmaecidas e são puladas. Bloqueie artistas na página deles ou no menu da música. Desbloqueie aqui."
+
+#: src/preferences/table.rs:173
+msgid "Start and end keeps pauses within a song. Everywhere shortens those lasting two seconds or more."
+msgstr "Início e fim mantém as pausas no meio da música. Em toda parte encurta as de dois segundos ou mais."
+
+#: src/preferences/table.rs:175
+msgid "Blends one song into the next, except on the same album. For manual changes, use Fade on skip."
+msgstr "Mistura o fim de uma música com o início da próxima, exceto no mesmo álbum. Para trocas manuais, use a transição ao pular."
+
+#: src/preferences/table.rs:178
+msgid "Fades for up to two seconds when you choose Next, Previous or another song."
+msgstr "Faz a transição em até dois segundos ao escolher Próxima, Anterior ou outra música."
+
+#: src/preferences/table.rs:184
+msgid "Choose 1× for the recorded speed and to hide the speed indicator in the player bar."
+msgstr "Escolha 1× para usar a velocidade original e ocultar o indicador na barra de reprodução."
+
+#: src/preferences/table.rs:186
+msgid "Slower songs sound lower, faster songs higher. Podcasts keep their pitch."
+msgstr "Músicas mais lentas soam mais graves e as rápidas, mais agudas. Podcasts mantêm o tom."
+
+#: src/preferences/table.rs:188
+msgid "For the wheel and the Up and Down keys. At 5%, two presses take the volume from 30% to 40%."
+msgstr "Para a roda do mouse e as setas para cima e para baixo. Com 5%, dois toques aumentam o volume de 30% para 40%."
+
+#: src/preferences/table.rs:192
+msgid "Adds a timer to More in the player bar. The music pauses when it ends."
+msgstr "Adiciona um temporizador a Mais na barra de reprodução. A música pausa quando o tempo acaba."
+
+#: src/preferences/table.rs:194
+msgid "A longer fade lowers the volume earlier. The timer still decides when the music pauses."
+msgstr "Uma duração maior começa a reduzir o volume mais cedo. O temporizador ainda determina quando a música pausa."
+
+#: src/preferences/table.rs:200
+msgid "Start a room to invite friends or join theirs to hear the same song at the same time."
+msgstr "Crie uma sala para convidar amigos ou entre na deles para ouvir a mesma música ao mesmo tempo."
+
+#: src/preferences/table.rs:223
+msgid "Brings up quiet parts within a song and lowers loud ones. Try Light first. Strong reduces the difference further."
+msgstr "Aumenta os trechos baixos da música e reduz os altos. Experimente Leve primeiro. Forte reduz ainda mais a diferença."
+
+#: src/preferences/table.rs:233
+msgid "Plays both channels on each side so you hear every instrument even with one earbud."
+msgstr "Toca os dois canais de cada lado para você ouvir todos os instrumentos mesmo com um fone só."
+
+#: src/preferences/table.rs:241
+msgid "For speakers and TVs, turn on Find speakers on the network and open Play on."
+msgstr "Para caixas de som e TVs, ative Buscar alto-falantes na rede e abra Reproduzir em."
+
+#: src/preferences/table.rs:244
+msgid "Switches to the system default. When off or if no output is available, playback pauses."
+msgstr "Muda para a saída padrão do sistema. Se estiver desativado ou não houver saída, a reprodução pausa."
+
+#: src/preferences/table.rs:247
+msgid "High tries Opus, then AAC, using about the same data as Standard (AAC). Loaded songs keep their quality."
+msgstr "Alta tenta Opus e depois AAC, usando quase os mesmos dados de Padrão (AAC). As músicas carregadas mantêm a qualidade."
+
+#: src/preferences/table.rs:249
+msgid "Scans for DLNA speakers and TVs only while Play on is open. Experimental."
+msgstr "Busca alto-falantes e TVs DLNA apenas enquanto Reproduzir em estiver aberto. Experimental."
+
+#: src/preferences/table.rs:271
+msgid "For lyrics on screen, on the desktop or on Discord, LRCLIB gets the title, artist, album and length. It also gets your searches in Choose other lyrics. Turning this off still allows word timing from Unison."
+msgstr "Para letras na tela, na área de trabalho ou no Discord, o LRCLIB recebe título, artista, álbum e duração. Também recebe suas buscas em Escolher outra letra. Desativar ainda permite a sincronização por palavra do Unison."
+
+#: src/preferences/table.rs:274
+msgid "Lights up each word as it’s sung. Uses Unison (Better Lyrics) and word timings from LRCLIB when available."
+msgstr "Destaca cada palavra cantada. Usa o Unison (Better Lyrics) e os tempos das palavras do LRCLIB quando disponíveis."
+
+#: src/preferences/table.rs:275
+msgid "Unison gets the video ID when lyrics are shown or shared on Discord. If it can't match a music video, it also gets the title, artist, album and length. Turn this off to stop requests to Unison."
+msgstr "O Unison recebe o ID do vídeo quando a letra aparece ou é compartilhada no Discord. Se não identificar o videoclipe, também recebe título, artista, álbum e duração. Desative para parar os pedidos ao Unison."
+
+#: src/preferences/table.rs:280
+msgid "Shows a translation below each line. Google Translate gets the first eight lines while lyrics are on screen, then the rest unless it detects your chosen language."
+msgstr "Mostra a tradução abaixo de cada verso. O Google Tradutor recebe os primeiros oito versos enquanto a letra aparece, depois o restante, a menos que detecte o idioma escolhido."
+
+#: src/preferences/table.rs:295
+msgid "Sung words glow. Other lines blur until you point at them or scroll."
+msgstr "As palavras cantadas brilham. As outras linhas ficam desfocadas até você apontar para elas ou rolar."
+
+#: src/preferences/table.rs:301
+msgid "Shows the current line above other apps. Drag it to move it."
+msgstr "Mostra o verso atual sobre outros apps. Arraste para mover."
+
+#: src/preferences/table.rs:325
+msgid "Sends a play to each connected service you enable after half a song or 4 minutes. Local stats work independently."
+msgstr "Envia a reprodução a cada serviço conectado e ativo após metade da música ou 4 minutos. As estatísticas locais funcionam separadamente."
+
+#: src/preferences/table.rs:327
+msgid "Includes podcasts and user uploads alongside songs and official music videos."
+msgstr "Inclui podcasts e envios de usuários junto com músicas e videoclipes oficiais."
+
+#: src/preferences/table.rs:330
+msgid "Sends the original title if available, otherwise the displayed one. May drop “(Lyrics)” from video titles."
+msgstr "Envia o título original quando disponível ou o exibido. Pode remover “(Lyrics)” dos títulos de vídeos."
+
+#: src/preferences/table.rs:333
+msgid "Uses the first video tag for the artist’s name. Without a tag or with this off, uses the first listed artist."
+msgstr "Usa a primeira tag do vídeo para o nome do artista. Sem tag ou com a opção desativada, usa o primeiro artista da lista."
+
+#: src/preferences/table.rs:339
+msgid "featherplay’s API account is in use. Saving your own key signs you out of Last.fm."
+msgstr "A conta da API do featherplay está em uso. Salvar sua chave desconecta você do Last.fm."
+
+#: src/preferences/table.rs:346
+msgid "Nothing is sent. See counts in Stats, on artist and album pages or in a song’s menu. Turning this off hides them and stops counting."
+msgstr "Nada é enviado. Veja contagens em Estatísticas, nas páginas de artistas e álbuns ou no menu da música. Desativar oculta os dados e interrompe a contagem."
+
+#: src/preferences/table.rs:348
+msgid "Your songs, artists and hours. Use Past listens to add earlier plays from ListenBrainz."
+msgstr "Suas músicas, artistas e horas. Use Reproduções anteriores para incluir o histórico do ListenBrainz."
+
+#: src/preferences/table.rs:356
+msgid "Removes plays stored here. Sent scrobbles stay. To hide counts without deleting them, turn off Listening stats."
+msgstr "Remove as reproduções locais. Os scrobbles enviados ficam. Para ocultar a contagem sem apagá-la, desative Estatísticas de reprodução."
+
+#: src/preferences/table.rs:384
+msgid "The title opens the song, the artist opens their page, the cover opens the album."
+msgstr "O título abre a música, o artista abre sua página e a capa abre o álbum."
+
+#: src/preferences/table.rs:394
+msgid "Shows the current line on your profile. Fast lines may be skipped."
+msgstr "Mostra o verso atual no perfil. Versos rápidos podem ser pulados."
+
+#: src/preferences/table.rs:395
+msgid "With Discord status and Show lyrics on, Discord gets the current line and any text in your format. Lyrics can load in the background, even when the player is hidden."
+msgstr "Com Status no Discord e Mostrar letras ativados, o Discord recebe o verso atual e o texto do seu formato. O app pode buscar letras em segundo plano, mesmo oculto."
+
+#: src/preferences/table.rs:398
+msgid "Uses readings in the lyrics first. Google Translate may receive other lines in the background to put them in Latin letters."
+msgstr "Usa primeiro as leituras da letra. O Google Tradutor pode receber outros versos em segundo plano para convertê-los em caracteres latinos."
+
+#: src/preferences/table.rs:464
+msgid "Colours show softly through the player bar, menus and dialogs. Needs a graphics card."
+msgstr "As cores aparecem suavemente através da barra de reprodução, dos menus e das caixas de diálogo. Requer placa de vídeo."
+
+#: src/preferences/table.rs:529
+msgid "Starts with only the tray icon. Click it to show or hide the mini player, or open the main window if the mini player is off."
+msgstr "Inicia só com o ícone na bandeja. Clique para mostrar ou ocultar o minirreprodutor ou abrir a janela principal se ele estiver desativado."
+
+#: src/preferences/table.rs:533
+msgid "Turning this off removes the AppImage entry and icons and stops featherplay opening its links by default."
+msgstr "Desativar remove a entrada e os ícones do AppImage e faz com que o featherplay deixe de abrir seus links por padrão."
+
+#: src/preferences/table.rs:535
+msgid "Music keeps playing in the tray. Right-click its icon to quit. Choose Ask to decide each time."
+msgstr "A música continua na bandeja. Clique no ícone com o botão direito para sair. Escolha Perguntar para decidir a cada vez."
+
+#: src/preferences/table.rs:538
+msgid "Click the tray icon to open the main window. Right-click still opens the menu."
+msgstr "Clique no ícone da bandeja para abrir a janela principal. O botão direito continua abrindo o menu."
+
+#: src/preferences/table.rs:546
+msgid "Shows the title above the artist and album, when known, as each song starts."
+msgstr "Mostra o título acima do artista e do álbum, quando conhecido, no início de cada música."
+
+#: src/preferences/table.rs:549
+msgid "Rest on a button to see its name and keys. Ctrl+/ lists shortcuts even with tooltips off."
+msgstr "Passe o mouse sobre um botão para ver o nome e as teclas. Ctrl+/ lista os atalhos mesmo com as dicas desativadas."
+
+#: src/preferences/table.rs:551
+msgid "Lists settings below music results. Press Ctrl+F on this page to search settings alone."
+msgstr "Lista configurações abaixo dos resultados de música. Pressione Ctrl+F nesta página para buscar só nas configurações."
+
+#: src/preferences/table.rs:555
+msgid "Integrated puts Back, search and window buttons together. System uses your desktop’s title bar."
+msgstr "Integrada reúne Voltar, busca e botões da janela. Sistema usa a barra de título do ambiente."
+
+#: src/preferences/table.rs:557
+msgid "The graphics card gives smoother motion and supports frosted glass. The processor uses less memory."
+msgstr "A placa de vídeo oferece movimentos mais suaves e permite o vidro fosco. O processador usa menos memória."
+
+#: src/preferences/table.rs:575
+msgid "Play, pause and skip from any app. Each key needs Ctrl, Alt, Shift or Win."
+msgstr "Reproduza, pause e pule em qualquer app. Cada tecla precisa de Ctrl, Alt, Shift ou Win."
+
+#: src/preferences/table.rs:577
+msgid "Play, pause and skip from any app. Each key needs Ctrl, Alt, Shift or Super."
+msgstr "Reproduza, pause e pule em qualquer app. Cada tecla precisa de Ctrl, Alt, Shift ou Super."
+
+#: src/preferences/table.rs:604
+msgid "If songs fail, tries Google DNS, then Cloudflare. A proxy handles lookups itself, so check its address first."
+msgstr "Se as músicas falharem, tenta o DNS do Google e depois o da Cloudflare. Um proxy faz as próprias consultas. Confira o endereço dele primeiro."
+
+#: src/preferences/table.rs:607
+msgid "HTTP, HTTPS or SOCKS, for example socks5://127.0.0.1:1080. Leave blank for the system proxy."
+msgstr "HTTP, HTTPS ou SOCKS, por exemplo socks5://127.0.0.1:1080. Deixe em branco para usar o proxy do sistema."
+
+#: src/preferences/table.rs:610
+msgid "Enter the username and password separately if the proxy requires them."
+msgstr "Insira o usuário e a senha separadamente se o proxy exigir."
+
+#: src/preferences/table.rs:616
+msgid "Lets local tools read the current song and control playback with the port and access token."
+msgstr "Permite que ferramentas locais leiam a música atual e controlem a reprodução com a porta e o token de acesso."
+
+#: src/preferences/table.rs:617
+msgid "For stream overlays, Stream Deck and scripts that use Pear Desktop’s API. Give the tool the port and token. Only apps on this PC can connect."
+msgstr "Para sobreposições de transmissão, Stream Deck e scripts que usam a API do Pear Desktop. Informe a porta e o token à ferramenta. Só apps neste PC podem se conectar."
+
+#: src/preferences/table.rs:620
+msgid "Use the same free port in your tool. Choose 1024 to 65535, except 9863 for Amuse. Pear Desktop uses 26538."
+msgstr "Use a mesma porta livre na ferramenta. Escolha de 1024 a 65535, exceto 9863, reservada ao Amuse. O Pear Desktop usa 26538."
+
+#: src/preferences/table.rs:623
+msgid "Only the end shows on stream. Keep the token out of screenshots and shared scripts."
+msgstr "Só o final aparece na transmissão. Não inclua o token em capturas de tela ou scripts compartilhados."
+
+#: src/preferences/table.rs:624
+msgid "In scripts, send an Authorization header containing the word Bearer, a space and your token. Regenerate the token if someone else has seen it."
+msgstr "Em scripts, envie um cabeçalho Authorization com a palavra Bearer, um espaço e o token. Gere outro token se alguém o tiver visto."
+
+#: src/preferences/table.rs:628
+msgid "Apps on this PC and pages at https://6klabs.com can read the current song without a token. They can’t control playback."
+msgstr "Apps neste PC e páginas em https://6klabs.com podem ler a música atual sem token. Não podem controlar a reprodução."
+
+#: src/preferences/table.rs:633
+msgid "Disconnects apps using the old token. Copy the replacement into each tool you want to reconnect."
+msgstr "Desconecta os apps que usam o token antigo. Copie o novo token para cada ferramenta que quiser reconectar."
+
+#: src/preferences/table.rs:652
+msgid "Adds songs you play for more than a few seconds to your music account. Repeat plays shape recommendations."
+msgstr "Adiciona à sua conta as músicas tocadas por mais de alguns segundos. Repetições influenciam as recomendações."
+
+#: src/preferences/table.rs:667
+msgid "Asks GitHub daily and when songs keep failing. You can always use Check now."
+msgstr "Consulta o GitHub diariamente e quando as músicas continuam falhando. Você sempre pode usar Verificar agora."
+
+#: src/preferences/table.rs:669
+msgid "Downloads and checks new versions in the background. You choose when to install them."
+msgstr "Baixa e verifica novas versões em segundo plano. Você escolhe quando instalar."
+
 #: src/art/tests.rs:1027 src/preferences/file.rs:284
 msgid "{} and {}"
 msgstr "{} e {}"
@@ -7285,11 +7569,6 @@ msgstr "Linha"
 msgid "Collapse sidebar"
 msgstr "Recolher barra lateral"
 
-#: src/preferences/rows.rs:299
-msgid "Your desktop has no tray, so the window starts minimised."
-msgstr ""
-"Seu ambiente de trabalho não tem bandeja, então a janela inicia minimizada."
-
 #: src/preferences/rows.rs:306
 msgid "Ask"
 msgstr "Perguntar"
@@ -7434,10 +7713,6 @@ msgstr "Desconectar"
 msgid "Disconnect Last.fm"
 msgstr "Desconectar Last.fm"
 
-#: src/preferences/services.rs:204
-msgid "Connected. Scrobbles go to your Last.fm profile."
-msgstr "Conectado. Os scrobbles vão para o seu perfil do Last.fm."
-
 #: src/preferences/services.rs:206
 msgid "Off keeps the connection."
 msgstr "Desativar mantém a conexão."
@@ -7547,12 +7822,6 @@ msgstr ""
 "Cole o token de usuário de listenbrainz.org/settings. O featherplay o "
 "verifica no ListenBrainz e o salva no seu keyring."
 
-#: src/preferences/services.rs:334
-msgid "Send listens to your ListenBrainz profile with your user token."
-msgstr ""
-"Envia suas escutas para o seu perfil do ListenBrainz usando seu token de "
-"usuário."
-
 #: src/preferences/services.rs:345
 msgid "Disconnect ListenBrainz"
 msgstr "Desconectar ListenBrainz"
@@ -7560,10 +7829,6 @@ msgstr "Desconectar ListenBrainz"
 #: src/preferences/services.rs:349
 msgid "Change token…"
 msgstr "Alterar token…"
-
-#: src/preferences/services.rs:356
-msgid "Connected. Listens go to your ListenBrainz profile."
-msgstr "Conectado. Suas escutas vão para o seu perfil do ListenBrainz."
 
 #: src/preferences/services.rs:358
 msgid "Off keeps the token."
@@ -7624,22 +7889,6 @@ msgstr "Ative Mostrar letras em Letras para compartilhar versos sincronizados."
 #: src/preferences/services/card.rs:258
 msgid "The preview uses a sample lyric."
 msgstr "A prévia usa um verso de exemplo."
-
-#: src/preferences/table.rs:565
-msgid "Preview the current line here. Sharing needs Discord status and Show lyrics."
-msgstr "Confira o verso atual aqui. Para compartilhar, ative Status no Discord e Mostrar letras."
-
-#: src/preferences/table.rs:566
-msgid "Fast lines may be skipped. Lyrics can load in the background."
-msgstr "Versos rápidos podem ser pulados. A letra pode ser carregada em segundo plano."
-
-#: src/preferences/table.rs:569
-msgid "Google Translate may receive lyrics to put them in Latin letters."
-msgstr "O Google Tradutor pode receber a letra para transcrevê-la em letras latinas."
-
-#: src/preferences/table.rs:570
-msgid "Uses readings that come with the lyrics first. Other lines can go to Google Translate in the background."
-msgstr "Usa primeiro a pronúncia que vem com a letra. Outros versos podem ser enviados ao Google Tradutor em segundo plano."
 
 #: src/preferences/table.rs:574
 msgid "Use {lyrics}, {title} and {artist}. Leave blank for the default."
@@ -7838,10 +8087,6 @@ msgstr "{} decorridos"
 msgid "Discord preview"
 msgstr "Prévia do Discord"
 
-#: src/preferences/services/card.rs:232
-msgid "Discord shows this button to others, not to you."
-msgstr "O Discord mostra este botão para outras pessoas, não para você."
-
 #: src/preferences/services/card.rs:235
 msgid ""
 "This is what friends would see. Nothing shows while Discord status is off."
@@ -7903,10 +8148,6 @@ msgstr "Reprodução"
 msgid "Autoplay, skips, crossfade"
 msgstr "Autoplay, pulos, crossfade"
 
-#: src/preferences/table.rs:163
-msgid "What happens at the end of a list?"
-msgstr "O que acontece no fim de uma lista?"
-
 #: src/preferences/table.rs:164
 msgid ""
 "With Repeat off, Autoplay looks for songs like the last one. Turn Autoplay "
@@ -7919,14 +8160,6 @@ msgstr ""
 msgid "What plays"
 msgstr "O que toca"
 
-#: src/preferences/table.rs:169
-msgid "The song in place of its music video, if there is one."
-msgstr "A música no lugar do videoclipe, quando ela existe."
-
-#: src/preferences/table.rs:171
-msgid "Why does a song have an intro?"
-msgstr "Por que uma música tem introdução?"
-
 #: src/preferences/table.rs:172
 msgid ""
 "Music videos sometimes include dialogue or skits. If you're listening to a "
@@ -7936,10 +8169,6 @@ msgstr ""
 "um vídeo, o SponsorBlock pode pular introduções e encerramentos marcados "
 "pelos ouvintes."
 
-#: src/preferences/table.rs:176
-msgid "What if Repeat is on?"
-msgstr "E se a repetição estiver ativada?"
-
 #: src/preferences/table.rs:177
 msgid ""
 "“Repeat the list” plays what you chose again, a radio or a single song too, "
@@ -7948,14 +8177,6 @@ msgstr ""
 "“Repetir a lista” toca de novo o que você escolheu, mesmo que seja uma rádio "
 "ou uma única música, e não adiciona nada. “Repetir esta música” continua "
 "tocando a música atual."
-
-#: src/preferences/table.rs:180
-msgid "Skips marked intros and outros in music videos."
-msgstr "Pula introduções e encerramentos marcados em videoclipes."
-
-#: src/preferences/table.rs:182
-msgid "Who chooses what to skip?"
-msgstr "Quem escolhe o que pular?"
 
 #: src/preferences/table.rs:183
 msgid ""
@@ -7969,14 +8190,6 @@ msgstr ""
 msgid "Songs to skip"
 msgstr "Músicas a pular"
 
-#: src/preferences/table.rs:189
-msgid "No user uploads or podcasts in radio and autoplay."
-msgstr "Sem envios de usuários nem podcasts na rádio e no Autoplay."
-
-#: src/preferences/table.rs:191
-msgid "What about my playlists?"
-msgstr "E as minhas playlists?"
-
 #: src/preferences/table.rs:192
 msgid ""
 "This filter only affects radio and Autoplay. You can still pick a podcast or "
@@ -7984,14 +8197,6 @@ msgid ""
 msgstr ""
 "Este filtro só afeta a rádio e o Autoplay. Você ainda pode escolher um "
 "podcast ou um envio em uma playlist."
-
-#: src/preferences/table.rs:196
-msgid "In playlists, albums and radio."
-msgstr "Em playlists, álbuns e rádio."
-
-#: src/preferences/table.rs:198
-msgid "Prefer to skip an artist?"
-msgstr "Prefere pular um artista?"
 
 #: src/preferences/table.rs:199
 msgid ""
@@ -8001,14 +8206,6 @@ msgstr ""
 "Bloqueie o artista pelo menu de uma música ou pela página dele. Você pode "
 "desfazer isso em Artistas bloqueados."
 
-#: src/preferences/table.rs:203
-msgid "In playlists, albums and radio. Lists dim them."
-msgstr "Em playlists, álbuns e rádio. Elas aparecem esmaecidas nas listas."
-
-#: src/preferences/table.rs:205
-msgid "Why is a song dimmed?"
-msgstr "Por que uma música está esmaecida?"
-
 #: src/preferences/table.rs:206
 msgid ""
 "You can still choose the song yourself. Songs by blocked artists also appear "
@@ -8016,14 +8213,6 @@ msgid ""
 msgstr ""
 "Você ainda pode escolher a música. Músicas de artistas bloqueados também "
 "aparecem esmaecidas."
-
-#: src/preferences/table.rs:210
-msgid "Skipped, and dimmed in lists."
-msgstr "Puladas e esmaecidas nas listas."
-
-#: src/preferences/table.rs:212
-msgid "How do I add an artist?"
-msgstr "Como adiciono um artista?"
 
 #: src/preferences/table.rs:213
 msgid ""
@@ -8037,14 +8226,6 @@ msgstr ""
 msgid "Between songs"
 msgstr "Entre músicas"
 
-#: src/preferences/table.rs:219
-msgid "Before a song starts and after it ends."
-msgstr "Antes de uma música começar e depois que ela termina."
-
-#: src/preferences/table.rs:221
-msgid "Listening to live recordings?"
-msgstr "Está ouvindo gravações ao vivo?"
-
 #: src/preferences/table.rs:222
 msgid ""
 "Choose Start and end to keep pauses inside the recording. Everywhere "
@@ -8053,14 +8234,6 @@ msgstr ""
 "Escolha Início e fim para manter as pausas dentro da gravação. Em toda a "
 "música encurta essas pausas quando elas duram pelo menos dois segundos."
 
-#: src/preferences/table.rs:225
-msgid "The end of a song fades into the next."
-msgstr "O fim de uma música se mistura ao início da próxima."
-
-#: src/preferences/table.rs:227 src/preferences/table.rs:970
-msgid "Why didn't the songs blend?"
-msgstr "Por que as músicas não se misturaram?"
-
 #: src/preferences/table.rs:228
 msgid ""
 "The player skips the automatic fade when it recognises both songs as part of "
@@ -8068,14 +8241,6 @@ msgid ""
 msgstr ""
 "O player não faz o fade automático quando reconhece que as duas músicas são "
 "do mesmo álbum. Para trocas manuais, ative Fade ao pular."
-
-#: src/preferences/table.rs:232
-msgid "Applies to Next, Previous and picking a song."
-msgstr "Vale para Próxima, Anterior e ao escolher uma música."
-
-#: src/preferences/table.rs:234
-msgid "How long is a manual fade?"
-msgstr "Quanto dura um fade manual?"
 
 #: src/preferences/table.rs:235
 msgid ""
@@ -8089,25 +8254,8 @@ msgstr ""
 msgid "Speed and volume"
 msgstr "Velocidade e volume"
 
-#: src/preferences/table.rs:242
-msgid "Shown in the bar unless it's 1×."
-msgstr "Aparece na barra, a menos que seja 1×."
-
 msgid "Pitch follows speed"
 msgstr "Tom acompanha a velocidade"
-
-msgid "Slower songs sound lower, faster songs higher."
-msgstr "Mais devagar, o som fica mais grave. Mais rápido, mais agudo."
-
-msgid "Does this affect podcasts?"
-msgstr "Isso afeta os podcasts?"
-
-msgid "No. Episodes keep their original pitch at every speed."
-msgstr "Não. Os episódios mantêm o tom original em qualquer velocidade."
-
-#: src/preferences/table.rs:244
-msgid "Back to normal speed"
-msgstr "Voltar à velocidade normal"
 
 #: src/preferences/table.rs:245
 msgid ""
@@ -8116,14 +8264,6 @@ msgid ""
 msgstr ""
 "Escolha 1× para tocar na velocidade da gravação e tirar o indicador de "
 "velocidade da barra."
-
-#: src/preferences/table.rs:248
-msgid "For the wheel and the Up and Down keys."
-msgstr "Para a roda do mouse e as teclas de seta para cima e para baixo."
-
-#: src/preferences/table.rs:250
-msgid "Fine volume control"
-msgstr "Ajuste fino do volume"
 
 #: src/preferences/table.rs:251
 msgid ""
@@ -8136,28 +8276,12 @@ msgstr ""
 msgid "At night"
 msgstr "À noite"
 
-#: src/preferences/table.rs:256
-msgid "Adds a timer to More in the player bar."
-msgstr "Adiciona um timer ao menu Mais da barra de reprodução."
-
-#: src/preferences/table.rs:258
-msgid "When does the countdown start?"
-msgstr "Quando a contagem começa?"
-
 #: src/preferences/table.rs:259
 msgid ""
 "The countdown starts when you choose a time. When it ends, the music pauses."
 msgstr ""
 "A contagem começa quando você escolhe um tempo. Quando ela termina, a música "
 "pausa."
-
-#: src/preferences/table.rs:262
-msgid "How long the music fades before it pauses."
-msgstr "Quanto tempo o volume leva para diminuir antes da pausa."
-
-#: src/preferences/table.rs:264
-msgid "A quieter ending"
-msgstr "Um final mais suave"
 
 #: src/preferences/table.rs:265
 msgid ""
@@ -8170,14 +8294,6 @@ msgstr ""
 #: src/preferences/table.rs:270
 msgid "With friends"
 msgstr "Com amigos"
-
-#: src/preferences/table.rs:272
-msgid "The same song at the same moment. Start a room, or join one."
-msgstr "A mesma música, no mesmo momento. Crie uma sala ou entre em uma."
-
-#: src/preferences/table.rs:274
-msgid "Joining a friend"
-msgstr "Como entrar na sala de um amigo"
 
 #: src/preferences/table.rs:275
 msgid ""
@@ -8204,10 +8320,6 @@ msgstr "Som"
 msgid "Volume, equalizer, output"
 msgstr "Volume, equalizador, saída"
 
-#: src/preferences/table.rs:294
-msgid "Which volume setting?"
-msgstr "Qual ajuste de volume usar?"
-
 #: src/preferences/table.rs:295
 msgid ""
 "If one song is louder than the next, match song volumes. If the chorus "
@@ -8216,10 +8328,6 @@ msgstr ""
 "Se uma música é mais alta que a seguinte, iguale o volume das músicas. Se o "
 "refrão encobre um verso suave, experimente Leve em Nivelar intensidade "
 "sonora."
-
-#: src/preferences/table.rs:301
-msgid "What happens to quiet songs?"
-msgstr "O que acontece com músicas baixas?"
 
 #: src/preferences/table.rs:302
 msgid ""
@@ -8237,14 +8345,6 @@ msgstr ""
 "Reduz o volume das músicas mais altas para igualá-lo ao das demais, como faz "
 "o player oficial do YouTube Music."
 
-#: src/preferences/table.rs:307
-msgid "Quiet parts up, loud parts down."
-msgstr "Aumenta as partes baixas e abaixa as altas."
-
-#: src/preferences/table.rs:309
-msgid "Listening in a noisy room?"
-msgstr "Está em um lugar barulhento?"
-
 #: src/preferences/table.rs:310
 msgid ""
 "Try Light first. Strong brings the quietest and loudest parts closer "
@@ -8252,10 +8352,6 @@ msgid ""
 msgstr ""
 "Experimente Leve primeiro. Forte aproxima mais as partes baixas das altas, "
 "então a música perde mais da sua dinâmica."
-
-#: src/preferences/table.rs:317
-msgid "Adjust one band"
-msgstr "Ajuste uma faixa"
 
 #: src/preferences/table.rs:318
 msgid ""
@@ -8277,14 +8373,6 @@ msgstr ""
 msgid "Left and right"
 msgstr "Esquerda e direita"
 
-#: src/preferences/table.rs:324
-msgid "Both channels in each ear, and on speakers."
-msgstr "Os dois canais em cada ouvido e também nos alto-falantes."
-
-#: src/preferences/table.rs:326
-msgid "Using one earbud?"
-msgstr "Usando só um fone?"
-
 #: src/preferences/table.rs:327
 msgid ""
 "In stereo, an instrument might only play on the side you're missing. Mono "
@@ -8292,10 +8380,6 @@ msgid ""
 msgstr ""
 "Em estéreo, um instrumento pode tocar só no lado que você não está ouvindo. "
 "Com Mono, você o ouve em qualquer um dos lados."
-
-#: src/preferences/table.rs:332
-msgid "Centre the sound"
-msgstr "Centralizar o som"
 
 #: src/preferences/table.rs:333
 msgid ""
@@ -8309,10 +8393,6 @@ msgstr ""
 msgid "Where it plays"
 msgstr "Onde toca"
 
-#: src/preferences/table.rs:340
-msgid "Where's my speaker?"
-msgstr "Onde está meu alto-falante?"
-
 #: src/preferences/table.rs:341
 msgid ""
 "Turn on Find speakers on the network, then open Play on to look for speakers "
@@ -8320,14 +8400,6 @@ msgid ""
 msgstr ""
 "Ative Encontrar alto-falantes na rede e abra Reproduzir em para procurar "
 "alto-falantes e TVs."
-
-#: src/preferences/table.rs:345
-msgid "Goes on through the system default."
-msgstr "Continua pelo padrão do sistema."
-
-#: src/preferences/table.rs:347
-msgid "Changing headphones?"
-msgstr "Vai trocar de fone?"
 
 #: src/preferences/table.rs:348
 msgid ""
@@ -8337,14 +8409,6 @@ msgstr ""
 "Deixe desativado para pausar antes de mudar para outra saída. Se não houver "
 "nenhuma saída disponível, a reprodução pausa de qualquer forma."
 
-#: src/preferences/table.rs:352
-msgid "High sounds better and uses about the same data."
-msgstr "Alta tem som melhor e usa quase os mesmos dados."
-
-#: src/preferences/table.rs:354
-msgid "Which format will I hear?"
-msgstr "Qual formato vou ouvir?"
-
 #: src/preferences/table.rs:355
 msgid ""
 "High tries Opus first and falls back to AAC. Standard uses AAC. Songs "
@@ -8352,14 +8416,6 @@ msgid ""
 msgstr ""
 "Alta tenta primeiro o Opus e recorre ao AAC se necessário. Padrão usa AAC. "
 "Músicas já carregadas mantêm a qualidade."
-
-#: src/preferences/table.rs:358
-msgid "DLNA speakers and TVs, in Play on. Experimental."
-msgstr "Alto-falantes e TVs DLNA, em Reproduzir em. Experimental."
-
-#: src/preferences/table.rs:360
-msgid "When does scanning run?"
-msgstr "Quando a busca acontece?"
 
 #: src/preferences/table.rs:361
 msgid ""
@@ -8372,10 +8428,6 @@ msgstr ""
 #: src/preferences/table.rs:365
 msgid "The music comes from this PC. Sleep would stop it."
 msgstr "A música vem deste PC. A suspensão a interromperia."
-
-#: src/preferences/table.rs:367
-msgid "Why keep this PC awake?"
-msgstr "Por que manter este PC ativo?"
 
 #: src/preferences/table.rs:368
 msgid ""
@@ -8410,21 +8462,9 @@ msgstr ""
 "e a duração da música. Mesmo com essa opção desativada, você pode usar "
 "letras sincronizadas por palavra."
 
-#: src/preferences/table.rs:392
-msgid "Asks Unison (Better Lyrics) and uses word timings from LRCLIB when available."
-msgstr "Consulta o Unison (Better Lyrics) e usa a sincronização por palavra do LRCLIB quando disponível."
-
-#: src/preferences/table.rs:393
-msgid "Each word lights up as it's sung. Unison gets the video ID when lyrics are shown or shared on Discord. If it can't match a music video, it also gets the title, artist, album and length. Turn this off to stop requests to Unison."
-msgstr "Cada palavra se ilumina ao ser cantada. O Unison recebe o ID do vídeo quando a letra é exibida ou compartilhada no Discord. Se não reconhecer um videoclipe, também recebe o título, o artista, o álbum e a duração. Desative esta opção para parar de consultar o Unison."
-
 #: src/preferences/table.rs:396
 msgid "Translation"
 msgstr "Tradução"
-
-#: src/preferences/table.rs:398
-msgid "Shows a translation below each line."
-msgstr "Mostra uma tradução abaixo de cada verso."
 
 #: src/preferences/table.rs:399
 msgid ""
@@ -8455,25 +8495,9 @@ msgstr ""
 msgid "Beside the song and in the whole window."
 msgstr "Ao lado da música e na janela inteira."
 
-#: src/preferences/table.rs:414
-msgid "The sung words glow, the lines around them blur."
-msgstr "As palavras cantadas brilham, e os versos ao redor ficam desfocados."
-
-#: src/preferences/table.rs:415
-msgid "Point at the lines or scroll, and they come into focus."
-msgstr "Aponte para os versos ou role a página, e eles entram em foco."
-
 #: src/preferences/table.rs:418
 msgid "Synced lines inside the mini player."
 msgstr "Versos sincronizados dentro do mini player."
-
-#: src/preferences/table.rs:421
-msgid "The sung line in a strip above your other apps."
-msgstr "O verso cantado em uma faixa acima dos seus outros apps."
-
-#: src/preferences/table.rs:422
-msgid "Drag it where you like. Lock it to let clicks through."
-msgstr "Arraste-a para onde quiser. Trave-a para deixar os cliques passarem."
 
 #: src/preferences/table.rs:426
 msgid "Clicks go through to what is behind."
@@ -8494,10 +8518,6 @@ msgstr "Scrobbling"
 msgid "Last.fm and ListenBrainz"
 msgstr "Last.fm e ListenBrainz"
 
-#: src/preferences/table.rs:444
-msgid "Where do my plays go?"
-msgstr "Para onde vão minhas reproduções?"
-
 #: src/preferences/table.rs:445
 msgid ""
 "Last.fm and ListenBrainz each have a switch. Listening stats can count plays "
@@ -8507,14 +8527,6 @@ msgstr ""
 "de reprodução podem contar o que toca neste PC mesmo com o Scrobble "
 "desativado."
 
-#: src/preferences/table.rs:450
-msgid "Sends a song after half of it, or 4 minutes."
-msgstr "Envia uma música depois da metade ou de 4 minutos."
-
-#: src/preferences/table.rs:452
-msgid "Which services get a play?"
-msgstr "Quais serviços recebem uma reprodução?"
-
 #: src/preferences/table.rs:453
 msgid ""
 "Only the profiles connected and enabled below. Listening stats can keep "
@@ -8522,14 +8534,6 @@ msgid ""
 msgstr ""
 "Só os perfis conectados e ativados abaixo. As estatísticas de reprodução "
 "podem continuar contando localmente mesmo com o Scrobble desativado."
-
-#: src/preferences/table.rs:456
-msgid "User uploads and podcasts too."
-msgstr "Envios de usuários e podcasts também."
-
-#: src/preferences/table.rs:458
-msgid "Only want music on your profile?"
-msgstr "Quer só música no seu perfil?"
 
 #: src/preferences/table.rs:459
 msgid ""
@@ -8539,14 +8543,6 @@ msgstr ""
 "Deixe desativado para enviar músicas e videoclipes oficiais, sem incluir "
 "podcasts nem envios de usuários."
 
-#: src/preferences/table.rs:463
-msgid "The video's original title, not the translated one."
-msgstr "O título original do vídeo, não o traduzido."
-
-#: src/preferences/table.rs:465
-msgid "Which title reaches my profile?"
-msgstr "Qual título chega ao meu perfil?"
-
 #: src/preferences/table.rs:466
 msgid ""
 "If the original title is missing, the player uses the title shown here. For "
@@ -8554,14 +8550,6 @@ msgid ""
 msgstr ""
 "Se não houver título original, o player usa o título mostrado aqui. Em "
 "vídeos, ele também pode remover “(Lyrics)” do final."
-
-#: src/preferences/table.rs:470
-msgid "The artist as the label spells it."
-msgstr "O artista como a gravadora escreve."
-
-#: src/preferences/table.rs:472
-msgid "What if several artists are listed?"
-msgstr "E se houver vários artistas?"
 
 #: src/preferences/table.rs:473
 msgid ""
@@ -8575,10 +8563,6 @@ msgstr ""
 msgid "Where to"
 msgstr "Para onde"
 
-#: src/preferences/table.rs:480
-msgid "Taking a break from Last.fm?"
-msgstr "Quer dar um tempo do Last.fm?"
-
 #: src/preferences/table.rs:481
 msgid ""
 "Once connected, switch it off to pause submissions and keep the connection. "
@@ -8587,14 +8571,6 @@ msgstr ""
 "Depois de conectar, desative para pausar os envios e manter a conexão. Use "
 "Desconectar se quiser fazer login de novo na próxima vez."
 
-#: src/preferences/table.rs:484
-msgid "featherplay's API account is in use."
-msgstr "A conta de API do featherplay está em uso."
-
-#: src/preferences/table.rs:486
-msgid "Do I need my own key?"
-msgstr "Preciso da minha própria chave?"
-
 #: src/preferences/table.rs:487
 msgid ""
 "If you're using featherplay's API account, you can keep it. Saving your own "
@@ -8602,10 +8578,6 @@ msgid ""
 msgstr ""
 "Se você usa a conta de API do featherplay, pode continuar com ela. Ao salvar "
 "sua própria chave, você sai da sua conta do Last.fm."
-
-#: src/preferences/table.rs:492
-msgid "Where's my user token?"
-msgstr "Onde está meu token de usuário?"
 
 #: src/preferences/table.rs:493
 msgid ""
@@ -8619,14 +8591,6 @@ msgstr ""
 msgid "Kept on this PC"
 msgstr "Guardado neste PC"
 
-#: src/preferences/table.rs:499
-msgid "Counts your plays. Nothing is sent."
-msgstr "Conta suas reproduções. Nada é enviado."
-
-#: src/preferences/table.rs:501
-msgid "Where are the counts?"
-msgstr "Onde vejo as contagens?"
-
 #: src/preferences/table.rs:502
 msgid ""
 "Open Stats in the sidebar, or look on artist and album pages and in a song's "
@@ -8636,10 +8600,6 @@ msgstr ""
 "e no menu de uma música. Desativar isto oculta as contagens e interrompe o "
 "registro de reproduções."
 
-#: src/preferences/table.rs:506
-msgid "Missing earlier plays?"
-msgstr "Faltam reproduções antigas?"
-
 #: src/preferences/table.rs:507
 msgid ""
 "If you used ListenBrainz before featherplay, you can bring those plays into "
@@ -8648,14 +8608,6 @@ msgstr ""
 "Se você usava o ListenBrainz antes do featherplay, pode trazer essas "
 "reproduções para suas estatísticas em Escutas anteriores."
 
-#: src/preferences/table.rs:509
-msgid "Your songs, artists and hours."
-msgstr "Suas músicas, artistas e horas."
-
-#: src/preferences/table.rs:513
-msgid "Can I undo an import?"
-msgstr "Posso desfazer uma importação?"
-
 #: src/preferences/table.rs:514
 msgid ""
 "Choose Take them out to remove all imported plays from your local stats. "
@@ -8663,15 +8615,6 @@ msgid ""
 msgstr ""
 "Escolha Remover para tirar todas as reproduções importadas das suas "
 "estatísticas locais. As reproduções registradas aqui permanecem."
-
-#: src/preferences/table.rs:521
-msgid "Removes every play kept here. Sent scrobbles stay."
-msgstr ""
-"Remove todas as reproduções guardadas aqui. Os scrobbles enviados permanecem."
-
-#: src/preferences/table.rs:523
-msgid "Only want to hide the counts?"
-msgstr "Quer só ocultar as contagens?"
 
 #: src/preferences/table.rs:524
 msgid ""
@@ -8696,10 +8639,6 @@ msgstr "Tenta novamente enquanto houver música tocando."
 #: src/preferences/table.rs:547
 msgid "In member lists and direct messages."
 msgstr "Em listas de membros e mensagens diretas."
-
-#: src/preferences/table.rs:554
-msgid "On the title, the artist and the cover."
-msgstr "No título, no artista e na capa."
 
 #: src/preferences/table.rs:555
 msgid ""
@@ -8791,10 +8730,6 @@ msgstr ""
 "Também no mini player e na pesquisa rápida, com o tema Padrão e um fundo "
 "sólido. Requer uma placa de vídeo e a transparência ativada no Windows."
 
-#: src/preferences/table.rs:619
-msgid "Needs a graphics card."
-msgstr "Requer uma placa de vídeo."
-
 #: src/preferences/table.rs:623
 msgid "Size and motion"
 msgstr "Tamanho e movimento"
@@ -8851,10 +8786,6 @@ msgstr "Geral"
 msgid "Language, startup, tray"
 msgstr "Idioma, inicialização, bandeja"
 
-#: src/preferences/table.rs:664
-msgid "How do I quit?"
-msgstr "Como faço para sair?"
-
 #: src/preferences/table.rs:665
 msgid ""
 "If music keeps playing when you close the window, right-click the tray icon "
@@ -8862,18 +8793,6 @@ msgid ""
 msgstr ""
 "Se a música continuar tocando quando você fechar a janela, clique com o "
 "botão direito no ícone da bandeja e escolha Sair."
-
-#: src/preferences/table.rs:671
-msgid "System follows Windows."
-msgstr "Sistema segue o Windows."
-
-#: src/preferences/table.rs:673
-msgid "System follows your desktop."
-msgstr "Sistema segue seu ambiente de trabalho."
-
-#: src/preferences/table.rs:676
-msgid "What if my language is missing?"
-msgstr "E se meu idioma não estiver na lista?"
 
 #: src/preferences/table.rs:677
 msgid ""
@@ -8890,10 +8809,6 @@ msgstr "Inicialização e fechamento"
 msgid "Nothing plays until you press play."
 msgstr "Nada toca até você iniciar a reprodução."
 
-#: src/preferences/table.rs:684
-msgid "Want a quiet start?"
-msgstr "Quer um início discreto?"
-
 #: src/preferences/table.rs:685
 msgid ""
 "If your desktop has a tray, turn on Start in the tray to keep the main "
@@ -8901,14 +8816,6 @@ msgid ""
 msgstr ""
 "Se seu ambiente de trabalho tem uma bandeja, ative Iniciar na bandeja para "
 "manter a janela principal fechada ao entrar."
-
-#: src/preferences/table.rs:689
-msgid "No window, only the tray icon."
-msgstr "Sem janela, só o ícone da bandeja."
-
-#: src/preferences/table.rs:691 src/preferences/table.rs:977
-msgid "How do I open the player?"
-msgstr "Como abro o player?"
 
 #: src/preferences/table.rs:692
 msgid ""
@@ -8918,14 +8825,6 @@ msgstr ""
 "Clique no ícone da bandeja para mostrar ou ocultar o mini player. Com o mini "
 "player desativado, esse clique abre a janela principal."
 
-#: src/preferences/table.rs:697
-msgid "Also opens featherplay links."
-msgstr "Também abre links do featherplay."
-
-#: src/preferences/table.rs:699
-msgid "What if I turn this off?"
-msgstr "E se eu desativar isto?"
-
 #: src/preferences/table.rs:700
 msgid ""
 "The AppImage removes its menu entry and icons. It also gives up its place as "
@@ -8934,14 +8833,6 @@ msgstr ""
 "O AppImage remove sua entrada do menu e seus ícones. Ele também deixa de ser "
 "o padrão para links do featherplay."
 
-#: src/preferences/table.rs:703
-msgid "In the tray, the music goes on."
-msgstr "Na bandeja, a música continua."
-
-#: src/preferences/table.rs:705
-msgid "How do I quit from the tray?"
-msgstr "Como saio pela bandeja?"
-
 #: src/preferences/table.rs:706
 msgid ""
 "Right-click the tray icon and choose Quit. Choose Ask here if you want to "
@@ -8949,14 +8840,6 @@ msgid ""
 msgstr ""
 "Clique com o botão direito no ícone da bandeja e escolha Sair. Escolha "
 "Perguntar aqui se quiser decidir cada vez que fechar a janela."
-
-#: src/preferences/table.rs:710
-msgid "The tray icon opens the main window."
-msgstr "O ícone da bandeja abre a janela principal."
-
-#: src/preferences/table.rs:712
-msgid "What about the tray menu?"
-msgstr "E o menu da bandeja?"
 
 #: src/preferences/table.rs:713
 msgid ""
@@ -8974,14 +8857,6 @@ msgstr "Onde ele aparece na tela."
 msgid "Notifications and hints"
 msgstr "Notificações e dicas"
 
-#: src/preferences/table.rs:722
-msgid "When the song changes."
-msgstr "Quando a música muda."
-
-#: src/preferences/table.rs:724
-msgid "What's in the notification?"
-msgstr "O que aparece na notificação?"
-
 #: src/preferences/table.rs:725
 msgid ""
 "The title appears above the artist's name. If the album is known, it appears "
@@ -8990,28 +8865,12 @@ msgstr ""
 "O título aparece acima do nome do artista. Se o álbum for conhecido, ele "
 "aparece ao lado do artista."
 
-#: src/preferences/table.rs:729
-msgid "Names and keys, when you rest on a button."
-msgstr "Nomes e teclas, ao parar o cursor sobre um botão."
-
-#: src/preferences/table.rs:731
-msgid "Looking for a shortcut?"
-msgstr "Procurando um atalho?"
-
 #: src/preferences/table.rs:732
 msgid ""
 "Press Ctrl+/ to see the keyboard shortcuts together, even with tooltips off."
 msgstr ""
 "Pressione Ctrl+/ para ver todos os atalhos de teclado juntos, mesmo com as "
 "dicas desativadas."
-
-#: src/preferences/table.rs:735
-msgid "Below the music results."
-msgstr "Abaixo dos resultados de música."
-
-#: src/preferences/table.rs:737
-msgid "Search only settings"
-msgstr "Pesquisar só nas configurações"
 
 #: src/preferences/table.rs:738
 msgid ""
@@ -9025,14 +8884,6 @@ msgstr ""
 msgid "Drawing"
 msgstr "Renderização"
 
-#: src/preferences/table.rs:743
-msgid "Integrated puts everything in one row."
-msgstr "Integrada coloca tudo em uma linha."
-
-#: src/preferences/table.rs:745
-msgid "What changes at the top?"
-msgstr "O que muda no topo?"
-
 #: src/preferences/table.rs:746
 msgid ""
 "Integrated puts Back, search and the window buttons together. System uses "
@@ -9040,14 +8891,6 @@ msgid ""
 msgstr ""
 "Integrada reúne Voltar, a pesquisa e os botões da janela. Sistema usa a "
 "barra de título do seu ambiente de trabalho."
-
-#: src/preferences/table.rs:749
-msgid "The graphics card is smoothest, the processor lighter."
-msgstr "A placa de vídeo é mais fluida, e o processador, mais leve."
-
-#: src/preferences/table.rs:751
-msgid "What needs the graphics card?"
-msgstr "O que precisa da placa de vídeo?"
 
 #: src/preferences/table.rs:752
 msgid ""
@@ -9069,18 +8912,6 @@ msgstr "Atalhos e teclas de mídia"
 msgid "All of them, in one list."
 msgstr "Todos eles, em uma lista."
 
-#: src/preferences/table.rs:771
-msgid "Play, pause and skip from any app."
-msgstr "Reproduza, pause e pule de qualquer app."
-
-#: src/preferences/table.rs:773
-msgid "Each key needs Ctrl, Alt, Shift or Win."
-msgstr "Cada tecla precisa de Ctrl, Alt, Shift ou Win."
-
-#: src/preferences/table.rs:775
-msgid "Each key needs Ctrl, Alt, Shift or Super."
-msgstr "Cada tecla precisa de Ctrl, Alt, Shift ou Super."
-
 #: src/preferences/table.rs:785
 msgid "Find a song and play it, from any app."
 msgstr "Encontre e reproduza uma música a partir de qualquer app."
@@ -9092,10 +8923,6 @@ msgstr "Rede"
 #: src/preferences/table.rs:796
 msgid "Connection and proxy"
 msgstr "Conexão e proxy"
-
-#: src/preferences/table.rs:800
-msgid "Can't play a song?"
-msgstr "Uma música não toca?"
 
 #: src/preferences/table.rs:801
 msgid ""
@@ -9109,14 +8936,6 @@ msgstr ""
 msgid "Connection"
 msgstr "Conexão"
 
-#: src/preferences/table.rs:806
-msgid "If songs can't play. Asks Google or Cloudflare."
-msgstr "Se as músicas não tocarem. Consulta o Google ou a Cloudflare."
-
-#: src/preferences/table.rs:808
-msgid "Who gets the lookup?"
-msgstr "Quem recebe a consulta?"
-
 #: src/preferences/table.rs:809
 msgid ""
 "With direct lookup on, the player asks Google's DNS service first, then "
@@ -9127,14 +8946,6 @@ msgstr ""
 "do Google e, se necessário, o da Cloudflare. Com um proxy, é ele que faz a "
 "consulta, e isto não tem efeito."
 
-#: src/preferences/table.rs:813
-msgid "HTTP, HTTPS or SOCKS. Blank follows the system."
-msgstr "HTTP, HTTPS ou SOCKS. Em branco, segue o sistema."
-
-#: src/preferences/table.rs:815
-msgid "What does an address look like?"
-msgstr "Como é um endereço?"
-
 #: src/preferences/table.rs:816
 msgid ""
 "For example, socks5://127.0.0.1:1080. If the proxy needs a username and "
@@ -9142,14 +8953,6 @@ msgid ""
 msgstr ""
 "Por exemplo, socks5://127.0.0.1:1080. Se o proxy exigir nome de usuário e "
 "senha, adicione-os separadamente abaixo."
-
-#: src/preferences/table.rs:820
-msgid "If the proxy asks for them."
-msgstr "Se o proxy as exigir."
-
-#: src/preferences/table.rs:822
-msgid "When do I add credentials?"
-msgstr "Quando adiciono as credenciais?"
 
 #: src/preferences/table.rs:823
 msgid ""
@@ -9163,14 +8966,6 @@ msgstr ""
 msgid "Local API"
 msgstr "API local"
 
-#: src/preferences/table.rs:830
-msgid "For stream overlays, Stream Deck and scripts."
-msgstr "Para overlays de transmissão, Stream Deck e scripts."
-
-#: src/preferences/table.rs:832
-msgid "Which tools can connect?"
-msgstr "Quais ferramentas podem se conectar?"
-
 #: src/preferences/table.rs:833
 msgid ""
 "Local tools built for Pear Desktop's API can read the current song and "
@@ -9180,14 +8975,6 @@ msgstr ""
 "atual e controlar a reprodução. Informe a porta e o token de acesso à "
 "ferramenta para conectar."
 
-#: src/preferences/table.rs:837
-msgid "26538 is the one Pear Desktop uses."
-msgstr "A 26538 é a que o Pear Desktop usa."
-
-#: src/preferences/table.rs:839
-msgid "Port already in use?"
-msgstr "A porta já está em uso?"
-
 #: src/preferences/table.rs:840
 msgid ""
 "Choose a free port from 1024 to 65535, except 9863. That one is reserved for "
@@ -9195,14 +8982,6 @@ msgid ""
 msgstr ""
 "Escolha uma porta livre de 1024 a 65535, exceto a 9863, que é reservada para "
 "o Amuse. Defina a mesma porta na sua ferramenta."
-
-#: src/preferences/table.rs:844
-msgid "Only its end shows, so it's safe on stream."
-msgstr "Só o final aparece, então é seguro em transmissões ao vivo."
-
-#: src/preferences/table.rs:846
-msgid "How does a script use it?"
-msgstr "Como um script usa isto?"
 
 #: src/preferences/table.rs:847
 msgid ""
@@ -9212,14 +8991,6 @@ msgstr ""
 "Envie um cabeçalho Authorization com a palavra Bearer, um espaço e o token. "
 "Não deixe o token aparecer em capturas de tela nem em scripts compartilhados."
 
-#: src/preferences/table.rs:852
-msgid "Apps on this PC see what's playing, without a token."
-msgstr "Os apps neste PC veem o que está tocando, sem um token."
-
-#: src/preferences/table.rs:854
-msgid "Who can see the song?"
-msgstr "Quem pode ver a música?"
-
 #: src/preferences/table.rs:855
 msgid ""
 "Apps on this PC and pages at https://6klabs.com can read the current song "
@@ -9227,10 +8998,6 @@ msgid ""
 msgstr ""
 "Apps neste PC e páginas em https://6klabs.com podem ler a música atual sem "
 "um token. Eles não podem controlar a reprodução pelo Amuse."
-
-#: src/preferences/table.rs:862
-msgid "After changing the token"
-msgstr "Depois de trocar o token"
 
 #: src/preferences/table.rs:863
 msgid ""
@@ -9240,17 +9007,9 @@ msgstr ""
 "Copie o novo token para cada ferramenta que quiser reconectar. O antigo "
 "deixa de funcionar."
 
-#: src/preferences/table.rs:865
-msgid "Apps using the current one are disconnected."
-msgstr "Os apps que usam o atual são desconectados."
-
 #: src/preferences/table.rs:874
 msgid "Profiles and history"
 msgstr "Perfis e histórico"
-
-#: src/preferences/table.rs:885
-msgid "In your music account, as on the web and phone."
-msgstr "Na sua conta de música, como na web e no celular."
 
 #: src/preferences/table.rs:886
 msgid ""
@@ -9268,23 +9027,6 @@ msgstr "Sobre"
 #: src/preferences/table.rs:893
 msgid "Updates and licences"
 msgstr "Atualizações e licenças"
-
-#: src/preferences/table.rs:902
-msgid "Asks GitHub once a day, and when songs keep failing."
-msgstr ""
-"Consulta o GitHub uma vez por dia e quando as músicas continuam falhando."
-
-#: src/preferences/table.rs:903
-msgid "When this is off, use Check now to look for updates."
-msgstr "Com isto desativado, use Verificar agora para procurar atualizações."
-
-#: src/preferences/table.rs:905
-msgid "You choose when to install them."
-msgstr "Você escolhe quando instalar."
-
-#: src/preferences/table.rs:906
-msgid "Downloads a newer version in the background and checks it."
-msgstr "Baixa uma versão mais recente em segundo plano e a verifica."
 
 #: src/preferences/table.rs:909
 msgid "If something goes wrong"
@@ -9326,10 +9068,6 @@ msgstr ""
 "O player não faz o fade automático quando reconhece que as duas músicas são "
 "do mesmo álbum. Ao pular manualmente, ainda pode haver um fade de até dois "
 "segundos."
-
-#: src/preferences/table.rs:978
-msgid "Choose featherplay in your dock or taskbar."
-msgstr "Escolha o featherplay no dock ou na barra de tarefas."
 
 #: src/preferences/table.rs:1002
 msgid "Check automatically"

@@ -687,7 +687,9 @@ All off until you turn them on, except Match song volumes.
   ListenBrainz token. The old one stays in use until ListenBrainz accepts the new one.
 - Turn on **Discord status** under Settings > Discord to share what you're playing.
   **Custom app ID** lets you show your own application's name. **Clear after a pause**
-  removes the song from your status after a minute by default.
+  removes the song from your status after a minute by default. In the preview, the
+  card names the app and includes the album when Discord receives it. **Status text**
+  changes your line in the member list.
 - Under **Settings > Discord**, try **Live lyrics** with sharing off to see a sample.
   Enable **Show lyrics** in Lyrics and **Discord status** in Discord to share the current
   synced line on the song card. To see it in the member list too, choose **Status text >
@@ -774,7 +776,10 @@ All off until you turn them on, except Match song volumes.
   Português (Brasil) to switch immediately. Untranslated text appears in English.
   A correction under a setting changes language too, while the value you typed stays in place.
 - **Search settings** looks through all eleven sections. When the section list is hidden,
-  **Back to music** sits to the left of the search field. In a wide window, help appears
-  beside the settings, with previews for lyrics and Discord. Music search also suggests
+  **Back to music** sits to the left of the search field. In a wide window, lyrics and
+  Discord previews appear beside the settings. Music search also suggests
   settings unless you turn off **Show settings in search suggestions** in Settings > General.
   Choose a suggested setting to open its section with the row highlighted.
+- Open **More** below a setting for longer explanations or **What's sent** for details
+  about what a service receives. A **Needs** link takes you to the required setting and
+  focuses its control. You decide whether to switch it on.

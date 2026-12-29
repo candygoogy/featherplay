@@ -40,6 +40,14 @@ fn sample() -> NowPlaying {
     }
 }
 
+fn heading(o: &DiscordOptions) -> String {
+    if o.valid_custom_app_id().is_some() {
+        tr!("Listening to Custom app").into()
+    } else {
+        tr!("Listening to featherplay").into()
+    }
+}
+
 /// What the status says in a list of members.
 fn status(o: &DiscordOptions, card: &discord::Card) -> String {
     let named = match card.status_text {
@@ -49,8 +57,7 @@ fn status(o: &DiscordOptions, card: &discord::Card) -> String {
     };
     match named {
         Some(name) => tr!("Listening to {}", name),
-        None if o.valid_custom_app_id().is_some() => tr!("Listening to Custom app").into(),
-        None => tr!("Listening to featherplay").into(),
+        None => heading(o),
     }
 }
 
@@ -74,17 +81,12 @@ fn lit(look: &Look, part: &'static str, reach: f32, node: El) -> El {
 
 /// The list of members, with the status in it.
 fn members(look: &Look, status: El) -> El {
-    let face = || el().size(30., 30.).radius(15.).fill(look.tone);
-    let blank = |wide: f32| el().w_frac(wide).h(8.).radius(4.).fill(look.tone);
-    let other = || {
-        row()
-            .w_full()
-            .gap(10.)
-            .center_y()
-            .child(face())
-            .child(col().grow(1.).gap(6.).child(blank(0.6)).child(blank(0.38)))
-    };
-    let you = face().center().child(Glyph::Artist.el(16., look.ink2));
+    let you = el()
+        .size(30., 30.)
+        .radius(15.)
+        .fill(look.tone)
+        .center()
+        .child(Glyph::Artist.el(16., look.ink2));
     let you = row().w_full().gap(10.).center_y().child(you).child(
         col()
             .grow(1.)
@@ -93,21 +95,12 @@ fn members(look: &Look, status: El) -> El {
             .child(parts::say(tr!("You"), Type::Button, look.ink))
             .child(lit(look, STATUS, 4., row().items_start()).child(status)),
     );
-    let list = col()
+    col()
         .w_full()
-        .padding(20.)
-        .gap(12.)
-        .radius(radius::SURFACE)
-        .fill(look.raised)
-        .a11y_hidden()
-        .child(parts::say(tr!("Member list"), Type::Label, look.ink2))
+        .gap(8.)
+        .child(el().w_full().h(1.).fill(look.edge.unwrap_or(look.rail)))
+        .child(parts::say(tr!("Member list"), Type::Label, look.ink2).mt(4.))
         .child(you)
-        .child(other())
-        .child(other());
-    match look.edge {
-        Some(edge) => list.border(1., edge),
-        None => list,
-    }
 }
 
 /// A local sample is also available on builds without an application ID.
@@ -147,42 +140,30 @@ pub(in crate::preferences) fn view(f: &Form<'_>) -> El {
             has_line = true;
         }
     }
-    let line = |value: &str, style, colour, linked: bool| {
-        let word = parts::say(value, style, colour).help_when_truncated(value);
-        let line = linked.then(|| {
-            el().pin(Some(0.), None, Some(0.), Some(1.))
-                .h(1.)
-                .fill(look.rail)
-        });
-        col().max_w_full().child(word).children(line)
-    };
-    let small = |value: &str| parts::say(value, Type::SecondLine, look.ink2);
-    let mut song = lit(look, LINKS, 6., col().items_start()).child(line(
+    let line =
+        |value: &str, style, colour| parts::say(value, style, colour).help_when_truncated(value);
+    let mut song = lit(look, LINKS, 6., col().items_start().gap(2.)).child(line(
         &card.details,
         Type::RowTitle,
         look.ink,
-        card.details_url.is_some(),
     ));
     if let Some(text) = &card.state {
-        song = song.child(line(
-            text,
-            Type::SecondLine,
-            look.ink2,
-            card.state_url.is_some(),
-        ));
+        song = song.child(line(text, Type::SecondLine, look.ink2));
+    }
+    if let Some(album) = &card.image_text {
+        song = song.child(line(album, Type::SecondLine, look.ink2).key("discord-album"));
     }
     // A switch changes the preview. Neither the clock nor typing in
     // the format field should start that change again.
     let still = s.wheel.reduced.get();
-    let answer = |el: El| {
-        let mode = match (has_line, o.lyric_status) {
-            (true, true) => "preview-lyric-status",
-            (true, false) => "preview-lyric",
-            (false, _) => "preview-title",
-        };
-        motion::answers(el.key(mode), still)
+    let mode = match (has_line, o.lyric_status, card.status_text) {
+        (true, true, _) => "preview-lyric-status",
+        (true, false, DiscordStatusText::Artist) => "preview-lyric-artist",
+        (true, false, _) => "preview-lyric",
+        (false, _, _) => "preview-title",
     };
-    let song = lit(look, LYRICS, 4., col().items_start()).child(answer(song));
+    let song =
+        lit(look, LYRICS, 4., col().items_start()).child(motion::answers(song.key(mode), still));
     let at = times::moment(track.position.as_millis() as u64);
     let time = match (card.start, card.end, track.duration) {
         (_, Some(_), Some(total)) => {
@@ -228,7 +209,7 @@ pub(in crate::preferences) fn view(f: &Form<'_>) -> El {
     let side = if beside { 108. } else { 72. };
     let cover = parts::cover::cover(look, side, art::playing_pixels(s));
     let status = status(o, &card);
-    let heading = || answer(small(&status));
+    let heading = heading(o);
     let activity = row()
         .w_full()
         .gap(if beside { 18. } else { 14. })
@@ -250,7 +231,7 @@ pub(in crate::preferences) fn view(f: &Form<'_>) -> El {
     .role("group")
     .label(tr!("Discord preview"))
     .gap(10.)
-    .child(lit(look, STATUS, 6., row().items_start()).child(heading()))
+    .child(parts::say(&heading, Type::Button, look.ink).key("discord-heading"))
     .child(activity);
     if let Some(edge) = look.edge {
         face = face.border(1., edge);
@@ -271,6 +252,11 @@ pub(in crate::preferences) fn view(f: &Form<'_>) -> El {
             look.ink,
         )));
     }
+    let member = line(&status, Type::SecondLine, look.ink2).key("discord-member-status");
+    let answer = col()
+        .key(format!("member-{mode}-{:?}", card.status_text))
+        .child(member);
+    face = face.child(members(look, motion::answers(answer, still)));
     let mut under = Vec::new();
     let hint = if !s.settings.lyrics {
         tr!("Turn on Show lyrics in Lyrics to share synced lines.")
@@ -279,7 +265,7 @@ pub(in crate::preferences) fn view(f: &Form<'_>) -> El {
     };
     let explain = o.live_lyrics && (!s.settings.lyrics || sample_line);
     if card.button.is_some() {
-        under.push(f.note(tr!("Discord shows this button to others, not to you.")));
+        under.push(f.note(tr!("Discord shows Play song to others, not to you.")));
     }
     if !sharing {
         under.push(f.note(tr!(
@@ -301,12 +287,7 @@ pub(in crate::preferences) fn view(f: &Form<'_>) -> El {
         .child(motion::opens(hint, explain, still))
         .child(col().w_full().gap(gap).children(under));
     if beside {
-        return col()
-            .w_full()
-            .gap(14.)
-            .child(face)
-            .child(members(look, heading()))
-            .child(notes.px(2.));
+        return col().w_full().gap(14.).child(face).child(notes.px(2.));
     }
     col()
         .w_full()
@@ -331,6 +312,8 @@ fn the_card_uses_the_music_and_only_a_valid_custom_id() {
         options.status_text = choice;
         let card = discord::card(&track, SystemTime::now(), &options);
         assert_eq!(status(&options, &card), tr!("Listening to {}", name));
+        assert_eq!(heading(&options), tr!("Listening to featherplay"));
+        assert_eq!(card.image_text.as_deref(), track.album.as_deref());
         assert!(card.details_url.is_some() && card.state_url.is_some());
     }
     options.status_text = DiscordStatusText::App;
@@ -342,5 +325,7 @@ fn the_card_uses_the_music_and_only_a_valid_custom_id() {
         options.custom_app_id = id.into();
         let card = discord::card(&track, SystemTime::now(), &options);
         assert_eq!(status(&options, &card), expected);
+        assert_eq!(heading(&options), expected);
+        assert_eq!(card.image_text.as_deref(), track.album.as_deref());
     }
 }

@@ -99,10 +99,6 @@ pub(crate) struct Preferences {
     dropdown: Option<&'static str>,
     /// The keyboard opened it: it is there at once.
     by_keys: bool,
-    /// The row that the answer is about, and the one the pointer rests on, with
-    /// the time from when that one is.
-    asked: Option<&'static str>,
-    resting: Option<(&'static str, f64)>,
     keys: Fold,
     lyrics: Fold,
     /// The keys still shown while their rows close.

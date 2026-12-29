@@ -220,17 +220,25 @@ fn a_setting_that_waits_for_another_one_says_so_and_leads_there() {
     let (_, language) = table::find("Translation language").unwrap();
     assert_eq!(language.blocker(&rt.state), Some("Show lyrics"));
 
-    // Searching shows the prerequisite in the row. The disclosure must
-    // still open before enabling lyrics or sending anything.
+    // A row that cannot be used has just one route to its prerequisite.
+    // The link focuses the switch. It never gives consent on the way.
     look_for(&mut rt, "romanize");
-    let link = "pref-more-Romanize";
-    assert!(rt.find("pref-needs-Romanize").is_some());
+    let link = "pref-needs-Romanize";
+    assert!(rt.find("pref-more-Romanize").is_none());
+    let tree = rt.accessibility_tree();
+    let (_, node) = tree
+        .nodes
+        .iter()
+        .find(|(_, n)| n.author_id() == Some(link))
+        .unwrap();
+    assert_eq!(format!("{:?}", node.role()), "Link");
     rt.update(|_, tx| tx.focus(link, true));
     settle(&mut rt);
     assert_eq!(rt.presented_focus_key(), Some(link));
+    let before = rt.state.settings.clone();
     press(&mut rt, Key::Enter);
-    assert!(rt.state.preferences.told.contains("Romanize"));
-    assert!(!rt.state.settings.lyrics);
+    assert_eq!(rt.presented_focus_key(), Some("pref-Show lyrics"));
+    assert_eq!(rt.state.settings, before);
 }
 
 #[test]
@@ -350,7 +358,6 @@ fn a_section_keeps_its_place_through_others_and_a_search() {
 #[test]
 fn the_keyboard_goes_through_sections_then_rows_and_answers_choose_with_the_arrows() {
     let _scope = HeadlessScopeGuard::enter();
-    // Wide enough for the answer beside, so no row has a mark for it.
     let mut rt = sized(1440., |s| s.settings.loudness = Loudness::Off);
     let first = format!("preferences-tab-{}", Tab::Playback as usize);
     rt.update(|_, tx| tx.focus(first, true));
@@ -379,11 +386,15 @@ fn the_keyboard_goes_through_sections_then_rows_and_answers_choose_with_the_arro
         assert_eq!(rt.state.settings.loudness, value);
     }
     press(&mut rt, Key::Tab);
+    assert_eq!(rt.presented_focus_key(), Some("pref-more-Equalizer"));
+    press(&mut rt, Key::Tab);
     assert_eq!(rt.presented_focus_key(), Some("pref-Equalizer-0"));
     let back = KeyEvent {
         key: Key::Tab,
         mods: Mods::SHIFT,
     };
+    press(&mut rt, back.clone());
+    assert_eq!(rt.presented_focus_key(), Some("pref-more-Equalizer"));
     press(&mut rt, back);
     assert_eq!(rt.presented_focus_key(), Some("pref-Even out loudness-2"));
 }
@@ -495,52 +506,129 @@ fn saved_looks_show_as_before_and_stay_as_they_are() {
     }
 }
 
-/// The question that the page answers beside the form.
-fn asked(rt: &Runtime<State>) -> &'static str {
-    let tab = rt.state.preferences.tab;
-    aside::asked(&rt.state, tab).expect("an answer").0
+#[test]
+fn discord_previews_the_sent_album_and_only_the_member_follows_the_status_choice() {
+    use featherplay_store::DiscordStatusText::{App, Artist, Title};
+    let _scope = HeadlessScopeGuard::enter();
+    let mut rt = sized(1100., |s| {
+        s.preferences.tab = Tab::Discord;
+        // A sample line is available without sending a status.
+        s.settings.discord = false;
+        s.settings.discord_options.live_lyrics = true;
+    });
+    let song = featherplay_controller::controller::now_playing(
+        rt.state.current().unwrap(),
+        true,
+        std::time::Duration::ZERO,
+    );
+    let album = song.album.as_deref().expect("fixture album");
+    for (choice, lyric) in [(Title, false), (Artist, false), (App, false), (App, true)] {
+        rt.update(|s, _| {
+            let o = &mut s.settings.discord_options;
+            o.status_text = choice;
+            o.lyric_status = lyric;
+            o.play_button = !lyric;
+        });
+        settle(&mut rt);
+        let all = rt.elements();
+        let text = |key| {
+            all.iter()
+                .find(|e| e.key.as_deref() == Some(key))
+                .and_then(|e| e.text.as_deref())
+                .unwrap_or_default()
+        };
+        assert_eq!(text("discord-heading"), tr!("Listening to featherplay"));
+        assert_eq!(text("discord-album"), album);
+        let member = text("discord-member-status");
+        if lyric {
+            assert!(member.starts_with("Listening to ") && member != text("discord-heading"));
+        } else {
+            let name = match choice {
+                Artist => song.artist.clone(),
+                Title => format!("{} · {}", song.title, song.artist),
+                App => "featherplay".into(),
+            };
+            assert_eq!(member, tr!("Listening to {}", name));
+        }
+        assert_eq!(
+            all.iter().any(
+                |e| e.text.as_deref() == Some("Discord shows Play song to others, not to you.")
+            ),
+            !lyric
+        );
+    }
 }
 
 #[test]
-fn the_answer_follows_the_keyboard_and_a_pointer_that_rests() {
+fn the_same_line_opens_each_long_explanation_by_keyboard_and_pointer() {
     let _scope = HeadlessScopeGuard::enter();
-    let mut s = crate::probe::start("still-settings/Playback", true).unwrap();
-    s.settings.reduce_motion = ReduceMotion::On;
-    let mut rt = crate::browse::tests::window(s, (1568., 980.));
-    settle(&mut rt);
-    assert_eq!(asked(&rt), "Playback");
-    rt.update(|_, tx| tx.focus("pref-SponsorBlock", true));
-    settle(&mut rt);
-    assert_eq!(asked(&rt), "SponsorBlock");
-    let answer = rt.presented("answer-SponsorBlock").expect("it is drawn").0;
-    let form = rt.presented(&row("SponsorBlock")).unwrap().0;
-    assert_eq!(answer[0], form[0] + form[2] + aside::BETWEEN);
-
-    // On its way over the rows the pointer changes nothing.
-    let over = |rt: &mut Runtime<State>, name: &str| {
-        let [x, y, ..] = rt.presented(&row(name)).unwrap().0;
-        rt.pointer_move(x + 40., y + 12.);
-        rt.frame(1. / 60.);
-    };
-    over(&mut rt, "Skip non-music in radio");
-    rt.frame(0.1);
-    over(&mut rt, "Skip explicit songs");
-    rt.frame(0.1);
-    assert_eq!(asked(&rt), "SponsorBlock");
-    rt.frame(0.1);
-    rt.frame(1. / 60.);
-    assert_eq!(asked(&rt), "Skip explicit songs");
-    // A press asks only the row it is in.
-    rt.click("pref-Crossfade");
-    settle(&mut rt);
-    assert_eq!(asked(&rt), "Crossfade");
-    press(&mut rt, Key::Escape);
-    rt.click("preferences-search");
-    settle(&mut rt);
-    assert_eq!(asked(&rt), "Crossfade");
-
-    open(&mut rt, Tab::Sound);
-    assert_eq!(asked(&rt), "Sound");
+    let mut rt = sized(1100., open_all);
+    let mut seen = Vec::new();
+    for (tab, e) in table::all() {
+        if e.more.is_empty() || !e.available(&rt.state) {
+            continue;
+        }
+        rt.update(|s, _| page::go(s, tab));
+        settle(&mut rt);
+        let key = format!("pref-more-{}", e.name);
+        rt.update(|_, tx| {
+            tx.scroll_key_to(&key, 300.);
+            tx.focus(&key, true);
+        });
+        settle(&mut rt);
+        // A short note belongs in the description. Use the actual width
+        // left by this control in a 1100-point window.
+        let words = rt
+            .elements()
+            .into_iter()
+            .find(|el| el.path.contains(&row(e.name)) && el.key.as_deref() == Some("pref-words"))
+            .unwrap_or_else(|| panic!("missing words for {key}"));
+        let style = crate::ui::tokens::Type::Text.style();
+        let (_, one) = rune::text::measure("A", &[], style, None);
+        let together = format!("{} {}", e.text, e.more);
+        let (_, height) = rune::text::measure(&together, &[], style, Some(words.rect[2]));
+        assert!(
+            height > 2. * one + 0.5,
+            "{key} fits in two lines at {}",
+            words.rect[2]
+        );
+        let check = |rt: &mut Runtime<State>, open| {
+            let tree = rt.accessibility_tree();
+            let (_, node) = tree
+                .nodes
+                .iter()
+                .find(|(_, n)| n.author_id() == Some(&key))
+                .unwrap_or_else(|| panic!("missing {key}"));
+            assert_eq!(node.is_expanded(), Some(open), "{key}");
+            assert_eq!(rt.state.preferences.told.contains(e.name), open, "{key}");
+            if open {
+                assert_eq!(
+                    node.description(),
+                    Some(rt.state.tr(e.more).as_str()),
+                    "{key}"
+                );
+            }
+        };
+        check(&mut rt, false);
+        press(&mut rt, Key::Enter);
+        check(&mut rt, true);
+        rt.click(&key);
+        settle(&mut rt);
+        check(&mut rt, false);
+        seen.push(e.name);
+    }
+    for required in [
+        "Live lyrics",
+        "Equalizer",
+        "Look up synced lyrics on LRCLIB",
+        "Lyrics timed by the word",
+        "Romanize",
+        "Logs and bug reports",
+    ] {
+        assert!(seen.contains(&required), "{required}");
+    }
+    let (_, translation) = table::find("Translate").unwrap();
+    assert!(translation.more.is_empty() && translation.text.contains("Google Translate"));
 }
 
 /// The theme files as the folder would hold them.

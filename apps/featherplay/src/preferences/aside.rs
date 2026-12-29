@@ -1,36 +1,29 @@
-//! What stands beside the form of a section when there is room: the answer to
-//! the question somebody may have at the row they are at, or what the settings
-//! make, a page of lyrics or the card that friends see on Discord. The keys
-//! that work in the window are beside their own section.
+//! The lyrics and Discord previews and the keyboard reference, shown beside
+//! their settings when there is room.
 
 use std::cell::RefCell;
 use std::sync::Arc;
-use std::time::Duration;
 
 use featherplay_core::{i18n, tr};
 use featherplay_store::LyricsSize;
-use rune::{El, Family, Pixels, Span, TextStyle, Tx, col, el, row, text};
+use rune::{El, Family, Pixels, Span, TextStyle, col, el, row, text};
 
 use super::form::Form;
 use super::services::card;
-use super::table::{self, Tab, section};
+use super::table::Tab;
 use crate::ui::light::{Band, cast};
-use crate::ui::motion;
 use crate::ui::parts::{self, cover, say};
 use crate::ui::tokens::{Type, radius};
 use crate::{State, art, controls};
 
 /// Between the form and what stands beside it.
 pub(super) const BETWEEN: f32 = 48.;
-/// The pointer rests this long on a row before the answer is about it.
-const REST: Duration = Duration::from_millis(180);
 const CORNER: f32 = 14.;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Side {
     /// The form has all of the width.
     Alone,
-    Answer,
     Sample,
     Keys,
 }
@@ -42,7 +35,6 @@ impl Side {
             Tab::Lyrics if s.settings.lyrics => Self::Sample,
             Tab::Discord if card::available(s) => Self::Sample,
             Tab::Keyboard => Self::Keys,
-            _ if section(tab).asks.is_some() => Self::Answer,
             _ => Self::Alone,
         }
     }
@@ -50,79 +42,9 @@ impl Side {
     pub(super) fn wide(self) -> f32 {
         match self {
             Self::Alone => 0.,
-            Self::Answer => 304.,
             Self::Sample | Self::Keys => 360.,
         }
     }
-}
-
-/// Somebody is at this row, by a key or a press.
-pub(super) fn ask(s: &mut State, name: &'static str) {
-    let p = &mut s.preferences;
-    p.resting = None;
-    p.asked = Some(name);
-}
-
-/// The pointer came to a row, or left it.
-pub(super) fn rest(s: &mut State, name: &'static str, over: bool, tx: &mut Tx) {
-    let p = &mut s.preferences;
-    if !over {
-        p.resting.take_if(|(at, _)| *at == name);
-    } else if p.asked != Some(name) {
-        p.resting = Some((name, tx.clock() + REST.as_secs_f64()));
-        tx.wake_after(REST);
-    }
-    tx.live_only();
-}
-
-/// Whether the answer is another one now.
-pub(super) fn poll(s: &mut State, tx: &mut Tx) -> bool {
-    let Some((name, at)) = s.preferences.resting else {
-        return false;
-    };
-    let left = at - tx.clock();
-    if left > 0.001 {
-        tx.wake_after(Duration::from_secs_f64(left));
-        return false;
-    }
-    ask(s, name);
-    tx.animated();
-    true
-}
-
-/// The question that the page answers now, and the answer.
-pub(super) fn asked(s: &State, tab: Tab) -> Option<(&'static str, table::Asked)> {
-    let row = s.preferences.asked.and_then(table::find);
-    row.filter(|(at, _)| *at == tab)
-        .and_then(|(_, e)| Some((e.name, e.asked(s)?)))
-        .or_else(|| Some((section(tab).name, section(tab).asked(s)?)))
-}
-
-fn answer(f: &Form<'_>, tab: Tab) -> Option<El> {
-    let (s, look) = (f.s, f.look);
-    let (name, [question, answer]) = asked(s, tab)?;
-    let mut one = col().key(format!("answer-{name}")).w_full().gap(8.);
-    if let Some(edge) = look.edge {
-        let line = el().pin(Some(0.), Some(0.), None, Some(0.));
-        one = one.pl(20.).child(line.w(3.).fill(edge));
-    }
-    let one = one
-        .child(
-            text(s.tr(question))
-                .font(Type::Section.style())
-                .color(look.ink)
-                .w_full()
-                .wrap(),
-        )
-        .child(
-            text(s.tr(answer))
-                .font(Type::Text.style().lh(22.))
-                .color(look.ink2)
-                .w_full()
-                .max_w(272.)
-                .wrap(),
-        );
-    Some(motion::answers(one, f.still))
 }
 
 /// In this much height, with its top where the form begins.
@@ -140,14 +62,10 @@ pub(super) fn beside(f: &Form<'_>, tab: Tab, tall: f32) -> El {
                 .children(strip.then(|| desktop(f.s, wide).mt(CORNER)))
         }
         Tab::Discord => base.child(card::view(f)),
-        // What it says is part of what each control says of itself.
-        _ => base.pt(NAMED).children(answer(f, tab)).a11y_hidden(),
+        _ => unreachable!("only the lyrics and Discord sections have a preview"),
     }
     .inert()
 }
-
-/// The name over the first panel, which the answer begins beside.
-const NAMED: f32 = 33.;
 
 /// Every key that works in the window.
 pub(super) fn keys(f: &Form<'_>) -> El {

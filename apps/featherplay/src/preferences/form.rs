@@ -443,7 +443,12 @@ impl<'a> Form<'a> {
         let say = Say::new(&key, &label).can(self.can());
         let value = choice::value(look, say, &said, open, self.still)
             .shrink()
-            .mr(-8.);
+            .fill(look.tone)
+            .hover_fill(if say.live() {
+                look.tone_hover
+            } else {
+                look.tone
+            });
         if self.needs.is_some() {
             return value;
         }

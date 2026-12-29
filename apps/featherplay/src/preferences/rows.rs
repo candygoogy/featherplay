@@ -302,7 +302,7 @@ fn plain(f: &Form<'_>, e: &Entry) -> Row {
             if crate::desktop::can_hide(s) {
                 row
             } else {
-                row.text(f.tr("Your desktop has no tray, so the window starts minimised."))
+                row.text(f.tr("Starts minimised. Open featherplay from your dock or taskbar."))
             }
         }
         "When I close the window" => f.pick(

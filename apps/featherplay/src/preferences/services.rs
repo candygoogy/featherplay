@@ -129,7 +129,7 @@ const PAUSED: &str = /* tr */ "Connected. Paused while Scrobble is off.";
 /// Whether plays go to a service. Only that waits for Scrobble, its account does
 /// not.
 fn service(f: &Form<'_>, e: &Entry, read: fn(&Settings) -> bool, apply: fn(bool) -> Change) -> Row {
-    let needs = (!f.s.settings.scrobbling).then(|| needed(f.s, "Scrobble").0);
+    let needs = (!f.s.settings.scrobbling).then(|| needed(f.s, "Scrobble"));
     let f = Form {
         needs: f.needs.or(needs.as_deref()),
         ..*f
@@ -201,7 +201,7 @@ pub(super) fn lastfm(f: &Form<'_>, e: &Entry) -> Row {
             row.text(f.tr(if !s.settings.scrobbling {
                 PAUSED
             } else if s.settings.lastfm_enabled {
-                "Connected. Scrobbles go to your Last.fm profile."
+                "Connected. Switch off to pause scrobbles or disconnect to sign out."
             } else {
                 "Off keeps the connection."
             }))
@@ -331,7 +331,7 @@ fn token_field(f: &Form<'_>, row: Row) -> Row {
 pub(super) fn brainz(f: &Form<'_>, e: &Entry) -> Row {
     let s = f.s;
     let status = brainz_status(s);
-    let ask = /* tr */ "Send listens to your ListenBrainz profile with your user token.";
+    let ask = /* tr */ "Copy your user token from ListenBrainz settings to send listens to your profile.";
     let row = match status {
         Some(ListenBrainzStatus::SignedIn) => {
             let mut row = service(f, e, |p| p.listenbrainz_enabled, Change::ListenBrainz);
@@ -353,7 +353,7 @@ pub(super) fn brainz(f: &Form<'_>, e: &Entry) -> Row {
             let row = row.text(f.tr(if !s.settings.scrobbling {
                 PAUSED
             } else if s.settings.listenbrainz_enabled {
-                "Connected. Listens go to your ListenBrainz profile."
+                "Connected. Switch off to pause listens and keep your token."
             } else {
                 "Off keeps the token."
             }));
@@ -390,6 +390,11 @@ pub(super) fn past(f: &Form<'_>) -> Row {
         None => Row::default(),
     }
     .text(past.line);
+    if past.act.is_some_and(|(key, ..)| key == "stats-remove") {
+        row = row.under([
+            f.note(&f.tr("Take them out removes imported plays. Plays recorded here stay."))
+        ]);
+    }
     if past.failed {
         row = row.under([f.wrong(&f.tr("The listens couldn't be brought in. Try again later."))]);
     }

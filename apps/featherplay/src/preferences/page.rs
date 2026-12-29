@@ -18,7 +18,6 @@ use super::table::{
 };
 use super::{State, about, rows};
 use crate::Page;
-use crate::controls::measured;
 use crate::ui::look::{Look, laid};
 use crate::ui::motion::speed;
 use crate::ui::parts::button::pill;
@@ -97,8 +96,6 @@ pub(super) fn go(s: &mut State, tab: Tab) {
     p.landed = None;
     let below = tab as usize > p.tab as usize;
     p.tab = tab;
-    p.asked = None;
-    p.resting = None;
     p.aim_at(Aim::Offset(p.places[tab as usize]));
     if !s.wheel.reduced.get() {
         let from = if below { 12. } else { -12. };
@@ -178,7 +175,6 @@ pub(crate) fn poll(s: &mut State, tx: &mut Tx) -> bool {
     }
     if s.page != Page::Settings {
         let p = &mut s.preferences;
-        p.resting = None;
         p.last = None;
         p.stood = None;
         p.arrival.land();
@@ -251,7 +247,7 @@ pub(crate) fn poll(s: &mut State, tx: &mut Tx) -> bool {
         tx.wake_after(Duration::ZERO);
     }
     let tidied = super::editor::tidy(s, tx);
-    aside::poll(s, tx) || gone.is_some() || shut || tidied
+    gone.is_some() || shut || tidied
 }
 
 fn aim(s: &mut State, tx: &mut Tx) {
@@ -301,7 +297,6 @@ fn scrolled(s: &mut State, list: &'static str, tab: Tab, at: ScrollPos, tx: &mut
     crate::scene::scrolled(s, list, at.offset[1]);
     let p = &mut s.preferences;
     p.position = at;
-    p.resting = None;
     if list == LIST && p.tab == tab {
         p.places[tab as usize] = at.offset[1];
     }
@@ -415,7 +410,7 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>, (width, height): (f32, f32), g
         .grow(1.)
         .min_h(0.)
         .child(list);
-    if matches!(side, Side::Answer | Side::Sample) {
+    if side == Side::Sample {
         let y = s.class().title_lead() + super::frame::TITLE_HEIGHT + AFTER_TITLE;
         let beside = aside::beside(&f, tab, height - 14. - y);
         page = page.child(beside.absolute(column + BETWEEN, y));
@@ -493,16 +488,13 @@ fn heading(look: &Look, name: &str) -> El {
 
 fn open_section(f: &Form<'_>, section: &'static Section, column: f32) -> El {
     let (s, tab) = (f.s, section.tab);
-    let mut whole = row()
+    let whole = row()
         .key(format!("preferences-body-{}", tab as usize))
         .role("tabpanel")
         .label(s.tr(section.name))
         .items_start()
         .gap(BETWEEN)
         .on_mount(move |s: &mut State, tx| arrive(s, Some(tab), tx));
-    if let Some([question, answer]) = section.asked(s) {
-        whole = whole.description(format!("{} {}", s.tr(question), s.tr(answer)));
-    }
     let mut body = col().w(column);
     let mut above = 0.;
     if tab == Tab::About {
@@ -555,7 +547,7 @@ fn whole_group(f: &Form<'_>, group: &'static Group, rows: &[&'static Entry]) -> 
             .gap(16.)
             .justify_between()
             .children((!name.is_empty()).then(|| heading(look, &s.tr(name))))
-            .children(waits.map(|first| needs(f, group.name, first).shrink()))
+            .children(waits.map(|first| needs(f, group.name, first).mx(0.).shrink()))
     });
     let mut all = panel(s);
     if f.side == Side::Alone {
@@ -586,7 +578,7 @@ fn whole_group(f: &Form<'_>, group: &'static Group, rows: &[&'static Entry]) -> 
             continue;
         }
         // Siblings hanging from the same switch share the first link.
-        // Leave the setting's own explanation in the following rows.
+        // The group heading can also carry it for the whole group.
         let hangs = i > 0 && e.hangs(group);
         let shared = hangs && !rows[i - 1].free && rows[i - 1].under == e.under;
         let place = Place {
@@ -658,7 +650,7 @@ fn setting(f: &Form<'_>, e: &'static Entry, place: Place, found: Option<&Found>)
     let first = e.blocker(f.s).filter(|_| !leaves);
     let bar = e.bar(f.s).filter(|_| !leaves).map(|bar| f.s.tr(bar));
     let needs = first
-        .map(|first| needed(f.s, first).0)
+        .map(|first| needed(f.s, first))
         .or_else(|| bar.clone());
     let f = Form {
         needs: needs.as_deref(),
@@ -672,33 +664,42 @@ fn setting(f: &Form<'_>, e: &'static Entry, place: Place, found: Option<&Found>)
     setting_row(&f, e, of, place, first.filter(|_| !place.told), found)
 }
 
-/// "Needs Crossfade", and where in it the name stands.
-pub(super) fn needed(s: &State, first: &'static str) -> (String, std::ops::Range<usize>) {
+pub(super) fn needed(s: &State, first: &'static str) -> String {
     let name = table::find(first).map_or_else(String::new, |(_, e)| e.label(s));
-    let said = tr!("Needs {}", name);
-    let at = said.find(&name).unwrap_or_default();
-    (said, at..at + name.len())
+    tr!("Needs {}", name)
 }
 
-/// The same as a way to that setting.
-fn needs(f: &Form<'_>, of: &str, first: &'static str) -> El {
-    let look = f.look;
-    let (said, name) = needed(f.s, first);
-    let key = format!("pref-needs-{of}");
-    let link = Span::new(name.start, name.end)
-        .color(look.ink)
-        .underline(look.field_edge);
-    let words = text(&said)
-        .font(Type::Text.style())
-        .color(look.ink2)
-        .spans([link])
-        .wrap();
-    target(look, Say::new(&key, &said), false)
-        .role("link")
-        .radius(4.)
+fn quiet_action(look: &Look, key: &str, label: &str, caption: &str) -> El {
+    let action = target(look, Say::new(key, label), false)
+        .radius(6.)
+        .min_h(26.)
         .min_w(0.)
         .justify_start()
-        .child(words)
+        .gap(4.)
+        .mx(-6.)
+        .px(6.)
+        .hover_fill(look.hover)
+        .child(
+            text(caption)
+                .font(Type::Button.style())
+                .color(look.ink)
+                .wrap()
+                .shrink()
+                .min_w(0.),
+        );
+    parts::felt(action, 0.97).hover_group()
+}
+
+fn needs(f: &Form<'_>, of: &str, first: &'static str) -> El {
+    let said = needed(f.s, first);
+    let key = format!("pref-needs-{of}");
+    quiet_action(f.look, &key, &said, &said)
+        .role("link")
+        .child(
+            Glyph::ArrowUp
+                .el(16., f.look.ink)
+                .rotate(std::f32::consts::FRAC_PI_2),
+        )
         .on_press(move |s: &mut State| {
             if let Some((tab, entry)) = table::find(first) {
                 land(s, tab, entry);
@@ -718,6 +719,13 @@ fn setting_row(
 ) -> El {
     let (s, look) = (f.s, f.look);
     let label = e.label(s);
+    // Keep the compact equalizer's list beside its title as Reset and Bring
+    // back appear. A long import question needs a whole line on small windows.
+    let basis = match e.name {
+        "Equalizer" if of.choice_width.is_none() => 0.,
+        "Settings file" if of.text.is_some() && f.col < 560. => f.col,
+        _ => 200.,
+    };
     let said = of.text.unwrap_or_else(|| s.tr(e.text));
     let mark = found.map(|found| found.needle);
     let ink = if f.needs.is_some() {
@@ -726,12 +734,8 @@ fn setting_row(
         look.ink
     };
     let title = marked(&label, look, ink, mark, true);
-    let asked = e.asked(s).map(|[_, answer]| s.tr(answer));
-    let more = if e.more.is_empty() {
-        asked.clone().filter(|_| f.side != Side::Answer)
-    } else {
-        Some(s.tr(e.more))
-    };
+    let more = (f.needs.is_none() && !e.more.is_empty()).then(|| s.tr(e.more));
+    let explains = more.is_some();
     let told = more.is_some() && s.preferences.told.contains(e.name);
     let title = match found {
         // Its name leads to where it stands.
@@ -758,31 +762,17 @@ fn setting_row(
         }
         None => title,
     };
-    let title = if more.is_some() && !e.sent {
-        // No wider than its words, for what follows them.
-        let style = Type::SettingTitle.style();
-        let title = title.max_w(measured(&label, style.size, style.weight).ceil() + 1.);
-        row()
-            .w_full()
-            .gap(2.)
-            .child(title.shrink().min_w(0.))
-            .child(tells(f, e, &label, told))
-    } else {
-        title
-    };
     let title = place.inks(s, title, LINE_ONE);
-    // The equalizer has only a title and an info button beside its list.
-    let compact = e.name == "Equalizer" && of.choice_width.is_none();
     let mut words = col()
         .key("pref-words")
         .grow(1.)
-        .flex_basis(if compact { 0. } else { 200. })
+        .flex_basis(basis)
         .min_w(0.)
         .shrink()
         .child(title.key("pref-title"));
     let detail = if let Some(first) = waits {
         Some(row().w_full().child(needs(f, e.name, first)))
-    } else if !said.is_empty() {
+    } else if !said.is_empty() && !(place.told && f.needs.is_some()) {
         let line = marked(&said, look, look.ink2, mark, false).mt(2.);
         let line = if said.contains('%') {
             crate::ui::figures::in_line(line, &said)
@@ -800,23 +790,11 @@ fn setting_row(
     } else {
         None
     };
-    // A prerequisite can replace the summary, never the privacy disclosure.
     if let Some(detail) = detail {
-        words = words.child(
-            if e.sent {
-                row()
-                    .w_full()
-                    .flex_wrap()
-                    .gap(6.)
-                    .child(detail.shrink())
-                    .child(tells(f, e, &label, told))
-            } else {
-                detail
-            }
-            .key("pref-said"),
-        );
+        words = words.child(detail.key("pref-said"));
     }
     if let Some(more) = more {
+        words = words.child(row().w_full().mt(2.).child(tells(f, e, &label, told)));
         let more = told.then(|| marked(&more, look, look.ink2, mark, false).pt(4.));
         let more = col()
             .key(format!("told-{}", e.name))
@@ -845,7 +823,7 @@ fn setting_row(
                 of.controls
                     .into_iter()
                     .map(|control| {
-                        [&said, asked.as_deref().unwrap_or_default(), &of.about]
+                        [said.as_str(), of.about.as_str()]
                             .into_iter()
                             .fold(control, El::append_control_description)
                     })
@@ -858,16 +836,24 @@ fn setting_row(
                     }),
             )
     });
-    let controls = controls.map(|all| place.inks(s, all, LINE_TWO));
+    let controls = controls.map(|all| {
+        let all = if explains { all.mt(6.) } else { all };
+        place.inks(s, all, LINE_TWO)
+    });
     let top = row()
         .key("pref-top")
         .w_full()
         .flex_wrap()
-        .center_y()
         .justify_end()
         .gap(16.)
         .child(words)
         .children(controls);
+    // Keep the switch by the summary as the explanation opens below it.
+    let top = if explains {
+        top.items_start()
+    } else {
+        top.center_y()
+    };
     let left = if place.hangs { HANGS } else { INSET };
     let mut whole = col()
         .key(row_key(e.name))
@@ -910,28 +896,15 @@ fn setting_row(
             .child(line);
         whole = whole.child(crate::ui::motion::lit(warning, on, f.still));
     }
-    let name = e.name;
-    match f.side {
-        // The eye has a long way from the words to the control.
-        Side::Alone => {
-            let ground = el()
-                .pin(Some(0.), Some(0.), Some(0.), Some(0.))
-                .radius(PANEL)
-                .fill(Color::TRANSPARENT)
-                .group_fill(look.hover)
-                .a11y_hidden();
-            whole = whole.hover_group().child(ground);
-        }
-        Side::Answer if asked.is_some() => {
-            whole = whole
-                .on_hover_change(move |s: &mut State, over, tx| aside::rest(s, name, over, tx))
-                .on_focus_within_change(move |s: &mut State, within, _| {
-                    if within {
-                        aside::ask(s, name);
-                    }
-                });
-        }
-        _ => {}
+    // The eye has a long way from the words to the control.
+    if f.side == Side::Alone {
+        let ground = el()
+            .pin(Some(0.), Some(0.), Some(0.), Some(0.))
+            .radius(PANEL)
+            .fill(Color::TRANSPARENT)
+            .group_fill(look.hover)
+            .a11y_hidden();
+        whole = whole.hover_group().child(ground);
     }
     if place.line {
         whole = whole.child(
@@ -992,36 +965,26 @@ fn sent_to(s: &State, row: El, name: &'static str, safe: Option<String>) -> El {
 fn tells(f: &Form<'_>, e: &Entry, label: &str, told: bool) -> El {
     let (look, name) = (f.look, e.name);
     let key = format!("pref-more-{name}");
-    let sent = f.tr("What's sent");
+    let caption = if e.sent {
+        f.tr("What's sent")
+    } else {
+        f.tr("More")
+    };
     let word = if e.sent {
-        format!("{sent}: {label}")
+        format!("{caption}: {label}")
     } else {
         tr!("More about {}", label)
     };
-    let base = target(look, Say::new(&key, &word), false)
+    quiet_action(look, &key, &word, &caption)
         .expanded(told)
+        .description(if told { f.tr(e.more) } else { String::new() })
+        .child(crate::ui::motion::Arrow::new(16.).el(look.ink2, told, f.still))
         .on_press(move |s: &mut State| {
             let told = &mut s.preferences.told;
             if !told.remove(name) {
                 told.insert(name);
             }
-        });
-    if e.sent {
-        let line = Span::new(0, sent.len()).underline(look.field_edge);
-        let words = text(&sent)
-            .font(Type::Text.style())
-            .color(look.ink)
-            .spans([line]);
-        return base.min_h(24.).my(-3.).radius(4.).child(words);
-    }
-    let ink = if told { look.ink } else { look.ink2 };
-    base.size(24., 24.)
-        .my(-2.)
-        .shrink_by(0.)
-        .radius(12.)
-        .hover_fill(look.hover)
-        .help(word)
-        .child(Glyph::Info.el(16., ink))
+        })
 }
 
 /// Text with what was searched for in it.
@@ -1101,14 +1064,11 @@ fn find(f: &Form<'_>, section: &'static Section, needle: &Query) -> Rows {
     let whole = needle.matches(&[&title]);
     let hit = |e: &'static Entry, label: &str, group: &str| {
         let said = s.tr(e.text);
-        let [question, answer] = e.asked(s).unwrap_or_default().map(|line| s.tr(line));
         let more = s.tr(e.more);
         // A query can span the heading, the explanation and a choice.
         // Only ask the control for its choices if the words alone miss.
         needle.matches_with(
-            &[
-                label, e.name, e.words, &title, group, e.under, &said, &question, &answer, &more,
-            ],
+            &[label, e.name, e.words, &title, group, e.under, &said, &more],
             || {
                 if e.name == table::LICENCES {
                     return Default::default();
