@@ -329,6 +329,26 @@ fn check_rows(rt: &Runtime<State>) {
     );
 }
 
+#[test]
+fn growing_the_window_places_the_new_queue_rows_in_one_pass() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut s = super::start("still-recorded-now-playing", true).unwrap();
+    s.player.as_mut().unwrap().playing = false;
+    s.settings.nowplaying_side_open = true;
+    let mut rt = counting_window(s, (1280., 720.), true, 1.);
+    assert!(rt.presented("upcoming-14").is_none());
+    rt.set_viewport((1920., 1080.), 1.);
+    rt.frame(STEP);
+    assert!(rt.find("upcoming-14").is_some());
+    let stats = rt.stats;
+    assert!(
+        stats.layout_placed_nodes <= stats.layout_total_nodes,
+        "placed the queue twice ({} placements for {} nodes)",
+        stats.layout_placed_nodes,
+        stats.layout_total_nodes
+    );
+}
+
 pub(super) fn long_queue() -> State {
     let mut s = super::start("queue", true).unwrap();
     let player = s.player.as_ref().unwrap();

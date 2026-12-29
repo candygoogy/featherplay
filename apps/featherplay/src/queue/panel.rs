@@ -145,6 +145,16 @@ fn up_next(s: &State, source: Arc<Source>, room: Room) -> El {
     if coming == 0 {
         list = list.child(more.unwrap_or_else(|| nothing(s)));
     } else {
+        // Give a new scroll view its height before it picks its first rows.
+        // On resize a queue that fits can skip measuring the old window again.
+        let height = (room.height - top).max(0.);
+        list = list.h(height);
+        let keep = if s.scene.rise().moving() && !s.scene.rise().open() {
+            // While the song closes, allow for a partial row at each edge.
+            (room.height / ROW).ceil() as usize + 1
+        } else {
+            (height / ROW).ceil() as usize
+        };
         // Position keys keep edits from moving the viewport. The inner
         // controls are keyed by entry so a press can't transfer to a
         // replacement song (including a second copy of the same recording).
@@ -166,6 +176,7 @@ fn up_next(s: &State, source: Arc<Source>, room: Room) -> El {
             // Queue rows also mount their menus and drag targets. Keep
             // about a fifth of a viewport ready on either side while moving.
             .virtual_overscan(0.18, 0.02)
+            .virtual_keep_mounted_up_to(keep)
             .virtual_rows_version((coming, s.queue.revision, s.settings.autoplay, card(s)));
         list = list.child(prepare::List::Upcoming.watch(rows));
         // A list that ends says what comes then.
