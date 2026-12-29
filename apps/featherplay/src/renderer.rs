@@ -76,6 +76,8 @@ pub(crate) fn once_drawn(s: &mut State, then: impl FnOnce(&mut State) + Send + '
 pub(crate) struct RendererSwitch {
     pending: Option<Renderer>,
     failure: Option<&'static str>,
+    #[cfg(all(test, feature = "probe"))]
+    pub(crate) hold: bool,
     /// The graphics card was lost and the processor draws, whatever is chosen.
     #[cfg(not(feature = "probe"))]
     away: bool,
@@ -103,6 +105,11 @@ pub(crate) fn request(s: &mut State, choice: Renderer) {
         return;
     }
     s.renderer.failure = None;
+    #[cfg(all(test, feature = "probe"))]
+    if s.renderer.hold {
+        s.renderer.pending = Some(choice);
+        return;
+    }
     #[cfg(all(not(feature = "probe"), any(windows, target_os = "linux")))]
     {
         s.renderer.pending = Some(choice);
@@ -112,6 +119,15 @@ pub(crate) fn request(s: &mut State, choice: Renderer) {
     }
     #[cfg(any(feature = "probe", not(any(windows, target_os = "linux"))))]
     save(s, choice);
+}
+
+#[cfg(all(test, feature = "probe"))]
+pub(crate) fn answer(s: &mut State, result: Result<(), &'static str>) {
+    let choice = s.renderer.pending.take().unwrap();
+    s.renderer.failure = result.err();
+    if result.is_ok() {
+        save(s, choice);
+    }
 }
 
 fn save(s: &mut State, choice: Renderer) {

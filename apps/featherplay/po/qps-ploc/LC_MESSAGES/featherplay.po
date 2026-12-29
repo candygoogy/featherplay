@@ -6101,6 +6101,18 @@ msgstr "[Couldn't apply settings. Nothing changed.]"
 msgid "Couldn't save settings on this PC. Nothing changed."
 msgstr "[Couldn't save settings on this PC. Nothing changed.]"
 
+#: src/preferences/file.rs:629
+msgid "The drawing choice wasn't saved."
+msgstr "[The drawing choice wasn't saved.]"
+
+#: src/preferences/file.rs:634
+msgid "Other settings loaded. The drawing choice wasn't saved."
+msgstr "[Other settings loaded. The drawing choice wasn't saved.]"
+
+#: src/preferences/file.rs:659
+msgid "Other settings restored. The drawing choice wasn't saved."
+msgstr "[Other settings restored. The drawing choice wasn't saved.]"
+
 #: src/preferences/file.rs:604
 msgid "Settings loaded"
 msgstr "[Settings loaded]"

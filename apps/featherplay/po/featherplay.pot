@@ -6100,6 +6100,18 @@ msgstr ""
 msgid "Couldn't save settings on this PC. Nothing changed."
 msgstr ""
 
+#: src/preferences/file.rs:629
+msgid "The drawing choice wasn't saved."
+msgstr ""
+
+#: src/preferences/file.rs:634
+msgid "Other settings loaded. The drawing choice wasn't saved."
+msgstr ""
+
+#: src/preferences/file.rs:659
+msgid "Other settings restored. The drawing choice wasn't saved."
+msgstr ""
+
 #: src/preferences/file.rs:604
 msgid "Settings loaded"
 msgstr ""

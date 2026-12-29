@@ -16,7 +16,7 @@ const LOAD: &str = "pref-Settings file";
 const SAVE: &str = "pref-Settings file-save";
 
 #[derive(Clone, Copy)]
-struct RendererChange {
+pub(super) struct RendererChange {
     from: Renderer,
     to: Renderer,
 }
@@ -52,6 +52,7 @@ pub(super) enum Transfer {
     Reading,
     Review(Box<Plan>, ResultLine, String, bool),
     Applying(Box<Applying>),
+    Switching(Option<Box<Edit>>, RendererChange, ResultLine),
 }
 
 #[derive(Clone, Copy)]
@@ -74,7 +75,9 @@ pub(super) fn row(f: &Form<'_>, _: &Entry) -> Row {
     }
     let busy = match s.preferences.file {
         Transfer::Reading => Some(f.tr("Reading settings…")),
-        Transfer::Saving | Transfer::Applying(..) => Some(f.tr("Saving settings…")),
+        Transfer::Saving | Transfer::Applying(..) | Transfer::Switching(..) => {
+            Some(f.tr("Saving settings…"))
+        }
         _ => None,
     };
     let button = |key, label: String, save| {
@@ -360,6 +363,15 @@ fn read(s: &mut State, result: Result<File, Error>) {
 // The read finishes between frames. Give the first key to Cancel, and
 // discard the proposal if the listener has left the question.
 pub(super) fn poll(s: &mut State, tx: &mut Tx) {
+    // The host wakes the window on completion. A different pending choice
+    // means the listener has already replaced this request.
+    if let Transfer::Switching(rollback, change, line) = &mut s.preferences.file
+        && s.renderer.pending() != Some(change.to)
+    {
+        let (rollback, change, line) = (rollback.take().map(|edit| *edit), *change, *line);
+        s.preferences.file = Transfer::Idle;
+        finish(s, rollback, Some(change), line);
+    }
     if let Transfer::Review(_, _, _, first) = &mut s.preferences.file {
         if s.preferences.open != Some(Open::LoadSettings) {
             s.preferences.file = Transfer::Idle;
@@ -491,12 +503,7 @@ fn submit(s: &mut State, plan: Plan, line: ResultLine) {
         return;
     }
     let Some(edit) = plan.edit else {
-        let requested = plan.renderer.filter(|r| r.applies(s));
-        if let Some(r) = requested {
-            crate::renderer::request(s, r.to);
-        }
-        finish(s, None, requested, line);
-        return;
+        return switch(s, None, plan.renderer, line);
     };
     if !s.send(Action::Account(AccountAction::ApplySettings(Box::new(
         edit.clone(),
@@ -561,8 +568,12 @@ fn sync_window(s: &mut State, old: &Settings) {
 }
 
 pub(super) fn applied(s: &mut State, ok: bool) {
-    let Transfer::Applying(applying) = std::mem::take(&mut s.preferences.file) else {
-        return;
+    let applying = match std::mem::take(&mut s.preferences.file) {
+        Transfer::Applying(applying) => applying,
+        other => {
+            s.preferences.file = other;
+            return;
+        }
     };
     let Applying {
         rollback,
@@ -586,11 +597,21 @@ pub(super) fn applied(s: &mut State, ok: bool) {
     if (!updates.0 && s.settings.check_for_updates) || (!updates.1 && s.settings.install_updates) {
         super::update::resume(s);
     }
-    let requested = renderer.filter(|r| r.applies(s));
-    if let Some(r) = requested {
-        crate::renderer::request(s, r.to);
+    switch(s, rollback, renderer, line);
+}
+
+fn switch(
+    s: &mut State,
+    rollback: Option<Edit>,
+    renderer: Option<RendererChange>,
+    line: ResultLine,
+) {
+    if let Some(change) = renderer.filter(|r| r.applies(s)) {
+        crate::renderer::request(s, change.to);
+        s.preferences.file = Transfer::Switching(rollback.map(Box::new), change, line);
+    } else {
+        finish(s, rollback, None, line);
     }
-    finish(s, rollback, requested, line);
 }
 
 fn finish(
@@ -599,18 +620,31 @@ fn finish(
     requested: Option<RendererChange>,
     line: ResultLine,
 ) {
+    let skipped = requested.is_some_and(|r| {
+        s.renderer.failure().is_some()
+            || s.renderer.pending().is_some()
+            || s.settings.renderer != r.to
+    });
+    if skipped && rollback.is_none() {
+        return failed(s, s.tr("The drawing choice wasn't saved."));
+    }
     match line {
         ResultLine::Loaded { unknown, omitted } => {
-            let message = result_message(s, s.tr("Settings loaded"), unknown, omitted);
+            let message = if skipped {
+                let title = s.tr("Other settings loaded. The drawing choice wasn't saved.");
+                result_message(s, title, unknown, omitted).whole()
+            } else {
+                result_message(s, s.tr("Settings loaded"), unknown, omitted).done()
+            };
             s.tell(
                 message
-                    .done()
                     .topic(Topic::SettingsFile)
                     .undo(s.tr("Undo"), move |s| {
                         let edit = rollback
                             .as_ref()
                             .and_then(|edit| safe_undo(&s.settings, edit));
                         let renderer = requested
+                            .filter(|_| !skipped)
                             .map(|r| RendererChange {
                                 from: r.to,
                                 to: r.from,
@@ -620,6 +654,10 @@ fn finish(
                     }),
             );
         }
+        ResultLine::Undo if skipped => failed(
+            s,
+            s.tr("Other settings restored. The drawing choice wasn't saved."),
+        ),
         ResultLine::Undo => s.tell(Message::line(s.tr("Previous settings restored")).done()),
     }
 }
@@ -656,4 +694,87 @@ fn review_skips_unavailable_downloads_and_flags_a_change_to_visible_lyrics() {
     );
     next.lyrics = false;
     assert_eq!(question(&s, &next, false), "Apply these settings?");
+}
+
+#[cfg(all(test, feature = "probe"))]
+#[test]
+fn the_file_notice_and_undo_wait_for_the_renderer() {
+    use crate::{messages, renderer};
+    use Renderer::{Gpu, Software};
+    use featherplay_controller::controller::UiEvent;
+
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let mut s = crate::probe::start("still-settings", true).unwrap();
+    let _actions = s.transport.capture_actions();
+    s.settings.renderer = Gpu;
+    s.settings.mono = false;
+    s.renderer.hold = true;
+    let mut rt = crate::browse::tests::window(s, (1100., 800.));
+    let line = ResultLine::Loaded {
+        unknown: false,
+        omitted: false,
+    };
+    let load = |s: &mut State, to, edit| {
+        let renderer = Some(RendererChange {
+            from: s.settings.renderer,
+            to,
+        });
+        submit(s, Plan { edit, renderer }, line);
+    };
+    rt.update(|s, _| load(s, Software, None));
+    rt.frame(0.);
+    assert_eq!(rt.state.renderer.pending(), Some(Software));
+    assert_eq!(rt.state.said(), None);
+    rt.update(|s, _| renderer::answer(s, Ok(())));
+    rt.frame(0.);
+    assert_eq!(rt.state.said().as_deref(), Some("Settings loaded"));
+    rt.update(|s, tx| assert!(messages::undo(s, tx)));
+    rt.frame(0.);
+    assert_eq!(rt.state.renderer.pending(), Some(Gpu));
+    assert_eq!(rt.state.said(), None);
+    rt.update(|s, _| renderer::answer(s, Err("Unavailable")));
+    rt.frame(0.);
+    assert_eq!(rt.state.settings.renderer, Software);
+    assert_eq!(rt.state.said().unwrap(), "The drawing choice wasn't saved.");
+    rt.update(|s, tx| {
+        assert!(!messages::undo(s, tx));
+        s.dismiss_notice();
+        s.settings.renderer = Gpu;
+        let mut next = s.settings.clone();
+        next.mono = true;
+        let edit = Edit::between(&s.settings, &next);
+        load(s, Software, edit);
+        s.event(UiEvent::SettingsApplied(true));
+    });
+    rt.frame(0.);
+    assert_eq!(rt.state.said(), None);
+    rt.update(|s, _| renderer::answer(s, Err("Unavailable")));
+    rt.frame(0.);
+    assert_eq!(
+        rt.state.said().unwrap(),
+        "Other settings loaded. The drawing choice wasn't saved."
+    );
+    rt.update(|s, tx| {
+        // The listener has since made the choice the file couldn't make.
+        renderer::request(s, Software);
+        renderer::answer(s, Ok(()));
+        assert!(messages::undo(s, tx));
+        s.event(UiEvent::SettingsApplied(true));
+    });
+    assert!(!rt.state.settings.mono);
+    assert_eq!(rt.state.settings.renderer, Software);
+    assert_eq!(rt.state.renderer.pending(), None);
+
+    // A newer row choice settles the file once even if the host answers later.
+    let before = rt.state.messages.last();
+    rt.update(|s, _| {
+        s.dismiss_notice();
+        load(s, Gpu, None);
+        renderer::request(s, Software);
+    });
+    rt.frame(0.);
+    assert!(matches!(rt.state.preferences.file, Transfer::Idle));
+    rt.update(|s, _| renderer::answer(s, Ok(())));
+    rt.frame(0.);
+    assert_eq!(rt.state.messages.last(), before + 1);
 }

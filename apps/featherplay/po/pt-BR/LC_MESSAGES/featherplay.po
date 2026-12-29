@@ -7515,6 +7515,18 @@ msgstr "Não foi possível aplicar as configurações. Nada mudou."
 msgid "Couldn't save settings on this PC. Nothing changed."
 msgstr "Não foi possível salvar as configurações neste PC. Nada mudou."
 
+#: src/preferences/file.rs:629
+msgid "The drawing choice wasn't saved."
+msgstr "A opção de renderização não foi salva."
+
+#: src/preferences/file.rs:634
+msgid "Other settings loaded. The drawing choice wasn't saved."
+msgstr "As outras configurações foram carregadas. A opção de renderização não foi salva."
+
+#: src/preferences/file.rs:659
+msgid "Other settings restored. The drawing choice wasn't saved."
+msgstr "As outras configurações foram restauradas. A opção de renderização não foi salva."
+
 #: src/preferences/file.rs:194
 msgid "Settings loaded"
 msgstr "Configurações carregadas"
