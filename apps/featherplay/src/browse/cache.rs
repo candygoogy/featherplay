@@ -210,12 +210,17 @@ pub(super) fn start_web(s: &mut State, source: &Arc<Source>, tab: Tab) -> Option
                 return;
             }
         };
-        let capped = music.complete && web.capped;
+        let exhausted = music.complete && web.exhausted;
         let result = web.merge(music, tab == Tab::Podcasts);
         let (name, rows) = kind(tab);
         let full = cards(cache, name, result, rows);
         post.send(move |s| {
-            super::receive(s, generation, source, Update::Web(tab, full, capped, grid))
+            super::receive(
+                s,
+                generation,
+                source,
+                Update::Web(tab, full, exhausted, grid),
+            )
         });
     });
     s.browse.web.tasks.push((tab, task));
@@ -613,6 +618,34 @@ mod tests {
             let reopened = LibraryCache::new(&paths);
             let shows = Shows::from_disk(&reopened, key);
             assert_eq!(shows.card(&show.id.0).map(Arc::as_ref), Some(&show));
+        }
+    }
+
+    #[cfg(feature = "probe")]
+    #[test]
+    fn only_a_list_that_can_still_grow_offers_to_try_again() {
+        use super::super::{Page, tests::still};
+
+        let _scope = rune::tooling::HeadlessScopeGuard::enter();
+        for exhausted in [true, false] {
+            let mut s = crate::probe::start("still-library", true).unwrap();
+            assert!(s.library() == Page::Library);
+            s.browse.finish_request();
+            s.browse.tab = Tab::Podcasts;
+            s.browse.content = Content::single(data::podcasts(vec![]));
+            let task = s.transport.runtime.spawn(std::future::pending::<()>());
+            s.browse.web.tasks.push((Tab::Podcasts, task));
+            let short = Content {
+                partial: true,
+                ..Content::single(data::podcasts(vec![]))
+            };
+            let update = Update::Web(Tab::Podcasts, short, exhausted, playlist_grid(&mut s));
+            let (generation, source) = (s.browse.generation, s.source());
+            super::super::receive(&mut s, generation, source, update);
+            assert_eq!(s.browse.content.partial, !exhausted);
+            let rt = still(s, (1100., 760.));
+            assert!(rt.find("library-first").is_some(), "missing Find podcasts");
+            assert_eq!(rt.find("browse-retry").is_some(), !exhausted);
         }
     }
 

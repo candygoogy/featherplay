@@ -54,7 +54,7 @@ pub(crate) fn web_lists(raw: &str) -> Result<WebPage, ApiError> {
         .ok_or_else(|| ApiError::Parse("missing saved playlist grid".into()))?;
     let mut rows = Vec::new();
     let mut next = None;
-    let mut unknown = 0;
+    let mut unknown = Vec::new();
     for item in items {
         if let Some(more) = item.get("continuationItemRenderer") {
             let token = find_first(more, "continuationCommand")
@@ -79,24 +79,56 @@ pub(crate) fn web_lists(raw: &str) -> Result<WebPage, ApiError> {
                 }
                 match list(row, kind == "LOCKUP_CONTENT_TYPE_PODCAST") {
                     Some(card) => rows.push(card),
-                    None => unknown += 1,
+                    None => unknown.push(entry_kind(item, row)),
                 }
             }
             Some("LOCKUP_CONTENT_TYPE_VIDEO") => {}
-            _ => unknown += 1,
+            _ => unknown.push(entry_kind(item, row)),
         }
     }
-    if unknown != 0 {
-        log::warn!("ytm: {unknown} unrecognised web playlist entries");
-        if unknown == items.len() {
+    if !unknown.is_empty() {
+        log::warn!(
+            "ytm: {} unrecognised web playlist entries: {}",
+            unknown.len(),
+            unknown
+                .iter()
+                .take(3)
+                .cloned()
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
+        if unknown.len() == items.len() {
             return Err(ApiError::Parse("unrecognised saved playlist grid".into()));
         }
     }
     Ok(WebPage {
         rows,
         next,
-        complete: unknown == 0,
+        complete: unknown.is_empty(),
     })
+}
+
+/// What an unknown entry is, without its title or whole ID, for the log.
+fn entry_kind(item: &Value, row: &Value) -> String {
+    let short = |s: &str, n| {
+        s.chars()
+            .filter(|c| c.is_ascii_alphanumeric() || *c == '_')
+            .take(n)
+            .collect::<String>()
+    };
+    let content = item.pointer("/richItemRenderer/content").unwrap_or(item);
+    let name = content
+        .as_object()
+        .and_then(|o| o.keys().next())
+        .map_or("empty", String::as_str);
+    let id = row["contentId"].as_str().unwrap_or_default();
+    format!(
+        "{} {} {}+{}",
+        short(name, 40),
+        short(row["contentType"].as_str().unwrap_or("untyped"), 48),
+        short(id, 2),
+        id.len()
+    )
 }
 
 fn list(row: &Value, show: bool) -> Option<PlaylistSummary> {
@@ -174,6 +206,20 @@ mod tests {
         assert_eq!(one.author.as_deref(), Some("Harbour Radio"));
         assert_eq!(one.thumbnail.as_deref(), Some("large"));
         assert!(!one.owned);
+    }
+
+    #[test]
+    fn an_unknown_entry_is_named_without_its_title_or_whole_id() {
+        let item = json!({"richItemRenderer":{"content":{"lockupViewModel":{
+            "contentType":"LOCKUP_CONTENT_TYPE_COURSE", "contentId":"ECprivate12345",
+            "metadata":{"lockupMetadataViewModel":{"title":{"content":"My evening class"}}}
+        }}}});
+        let row = &item["richItemRenderer"]["content"]["lockupViewModel"];
+        assert_eq!(
+            entry_kind(&item, row),
+            "lockupViewModel LOCKUP_CONTENT_TYPE_COURSE EC+14"
+        );
+        assert_eq!(entry_kind(&json!({}), &Value::Null), "empty untyped +0");
     }
 
     #[test]

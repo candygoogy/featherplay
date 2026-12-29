@@ -1577,7 +1577,7 @@ async fn until_listed<T, F: Future<Output = Result<T, ApiError>>>(
 fn receive(s: &mut State, generation: u64, origin: Arc<Source>, update: Update) {
     let library = s.library();
     let web = matches!(update, Update::Web(..));
-    let capped = matches!(update, Update::Web(_, _, true, _));
+    let exhausted = matches!(update, Update::Web(_, _, true, _));
     let playlists = match &update {
         Update::Web(Tab::Playlists, data, ..) => Some(!data.partial),
         _ => None,
@@ -1733,9 +1733,9 @@ fn receive(s: &mut State, generation: u64, origin: Arc<Source>, update: Update) 
             {
                 b.chapters.remember(id, notes);
             }
-            // The local page cap cannot confirm removals, but retrying
-            // the same bounded read would only reach the same limit.
-            if capped {
+            // A page limit or an unknown entry cannot confirm removals,
+            // but asking again would only give the same list.
+            if exhausted {
                 data.partial = false;
             }
             b.content.replace(data);
@@ -1779,7 +1779,7 @@ fn receive(s: &mut State, generation: u64, origin: Arc<Source>, update: Update) 
             if cached {
                 group.fill = Fill::Refreshing;
             } else {
-                group.fill = if complete || capped {
+                group.fill = if complete || exhausted {
                     Fill::Ready
                 } else {
                     Fill::Partial

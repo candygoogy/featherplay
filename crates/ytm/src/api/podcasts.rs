@@ -9,14 +9,15 @@ use super::{ApiError, LibraryRead, PlaylistSummary, convert};
 
 type Shows = LibraryRead<Vec<PlaylistSummary>>;
 
-/// One grid serves both lists. A local page limit is not a service error,
-/// but cannot confirm the removal of an item on a later page.
+/// One grid serves both lists. A local page limit or an entry we don't know is
+/// not a service error, but neither can confirm that a missing item was removed.
 #[derive(Default)]
 pub struct WebLists {
     pub shows: Vec<PlaylistSummary>,
     pub playlists: Vec<PlaylistSummary>,
     pub complete: bool,
-    pub capped: bool,
+    /// Every page we ask for was read, so asking again would add nothing.
+    pub exhausted: bool,
 }
 
 impl WebLists {
@@ -91,6 +92,7 @@ pub(super) async fn web<F: Future<Output = Result<String, ApiError>>>(
         result.append(grid.rows);
         let Some(token) = grid.next else {
             result.complete = recognised;
+            result.exhausted = true;
             return result;
         };
         if !tokens.insert(token.clone()) {
@@ -99,7 +101,7 @@ pub(super) async fn web<F: Future<Output = Result<String, ApiError>>>(
         }
         body = json!({"continuation":token});
     }
-    result.capped = recognised;
+    result.exhausted = true;
     result
 }
 
@@ -275,7 +277,7 @@ mod tests {
             ]}}}).to_string()))
         }).await;
         assert_eq!(count, 12);
-        assert!(grid.capped && !grid.complete);
+        assert!(grid.exhausted && !grid.complete);
         let rows = grid.merge(
             music(&["PLOtherFirst12", "PLSoundings123", "VLPLAfternoon123"]),
             false,
@@ -291,6 +293,20 @@ mod tests {
         assert_eq!(rows.rows[1].title, "Music");
         assert!(rows.rows[2].web_only && !rows.rows[2].owned);
         assert_eq!(grid.merge(music(&[]), true).rows.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn an_unknown_entry_cannot_confirm_a_removal_but_leaves_nothing_to_ask_again() {
+        let page = json!({"contents":{"richGridRenderer":{"contents":[
+            card("PLSoundings123"),
+            {"lockupViewModel":{"contentType":"LOCKUP_CONTENT_TYPE_COURSE","contentId":"PLLessons12345"}},
+        ]}}});
+        let grid = web(std::time::Duration::from_secs(1), |_| {
+            ready(Ok(page.to_string()))
+        })
+        .await;
+        assert_eq!(grid.shows.len(), 1);
+        assert!(grid.exhausted && !grid.complete);
     }
 
     #[tokio::test]
