@@ -9434,14 +9434,12 @@ msgid "Playing from"
 msgstr "Tocando de"
 
 #: src/queue/panel.rs:508
-msgid "{n} earlier song"
-msgid_plural "{n} earlier songs"
-msgstr[0] "{n} música anterior"
-msgstr[1] "{n} músicas anteriores"
+msgid "Earlier · {}"
+msgstr "Anteriores · {}"
 
 #: src/queue/panel.rs:558
-msgid "Clear the earlier songs"
-msgstr "Limpar as músicas anteriores"
+msgid "Clear earlier items"
+msgstr "Limpar itens anteriores"
 
 #: src/queue/panel.rs:627
 msgid "Clear the songs added by you"
@@ -13005,14 +13003,6 @@ msgstr "Pausa quando este episódio terminar (em {})"
 #: src/controls/words.rs:206
 msgid "Pauses after this episode"
 msgstr "Pausa após este episódio"
-
-#: src/lyrics/view.rs:314
-msgid "Look for lyrics"
-msgstr "Buscar letra"
-
-#: src/lyrics/view.rs:375
-msgid "Podcast episode"
-msgstr "Episódio de podcast"
 
 #: src/queue/panel.rs:227
 msgid "Playback stops after this episode."

@@ -8,19 +8,18 @@ use crate::ui::parts::{Say, tabs, target};
 const HIGH: f32 = 36.;
 
 pub(super) fn view(s: &State, span: f32) -> El {
-    let lyrics = s.settings.lyrics && !crate::lyrics::showing(s);
     let items = [
-        (Tab::UpNext, "queue-tab-up-next", "Up next"),
-        (Tab::Lyrics, "queue-tab-lyrics", "Lyrics"),
-        (
+        Some((Tab::UpNext, "queue-tab-up-next", "Up next")),
+        super::details(s).map(|(key, name)| (Tab::Details, key, name)),
+        Some((
             Tab::Comments,
             "queue-tab-comments",
             /* tr */ "Comments",
-        ),
-        (Tab::Related, "queue-tab-related", /* tr */ "Related"),
+        )),
+        Some((Tab::Related, "queue-tab-related", /* tr */ "Related")),
     ]
     .into_iter()
-    .filter(|(choice, _, _)| lyrics || *choice != Tab::Lyrics)
+    .flatten()
     .map(|(choice, key, label)| (choice, key, s.tr(label)))
     .collect::<Vec<_>>();
     let count = items.len();
@@ -70,7 +69,7 @@ pub(super) fn view(s: &State, span: f32) -> El {
                 .min_w(minimum)
                 .shrink()
                 .px(4.);
-            tabs::item(
+            let tab_item = tabs::item(
                 &look,
                 item,
                 &label,
@@ -81,7 +80,12 @@ pub(super) fn view(s: &State, span: f32) -> El {
             .on_press(move |s: &mut State, tx: &mut rune::Tx| {
                 super::select(s, choice);
                 tx.scroll_into_view_in("queue-tabs", key);
-            })
+            });
+            if choice == Tab::Details {
+                crate::ui::motion::answers(tab_item, s.wheel.reduced.get())
+            } else {
+                tab_item
+            }
         });
     group
         .scroll_x()
@@ -199,7 +203,7 @@ fn reopening_the_panel_after_the_mini_player_preserves_each_named_tab() {
         let s = crate::probe::start("still-queue", true).unwrap();
         let mut rt = crate::probe::reduced(s, size);
         for (choice, key, pane) in [
-            (Tab::Lyrics, "queue-tab-lyrics", "lyrics-pane"),
+            (Tab::Details, "queue-tab-lyrics", "lyrics-pane"),
             (Tab::Comments, "queue-tab-comments", "comments-pane"),
             (Tab::Related, "queue-tab-related", "related-pane"),
             (Tab::UpNext, "queue-tab-up-next", "up-next-pane"),

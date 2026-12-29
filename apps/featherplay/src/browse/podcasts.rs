@@ -146,7 +146,7 @@ pub(crate) fn known(s: &mut State) {
 }
 
 /// Reuse only the offsets in the last few episode pages on this account.
-/// Leaving a page keeps chapter sleep available. No notes request on play.
+/// Leaving a page keeps chapter sleep available.
 #[derive(Default)]
 pub(super) struct Chapters(Vec<(TrackId, Arc<[Duration]>)>);
 

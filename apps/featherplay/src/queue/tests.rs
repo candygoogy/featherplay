@@ -154,6 +154,7 @@ fn earlier_plays_end_above_the_next_song_even_when_folded() {
     let _scope = HeadlessScopeGuard::enter();
     let mut s = crate::probe::start("still-queue", true).unwrap();
     s.queue.previous.tracks = (0..4).map(track).collect();
+    s.queue.previous.tracks[0].video_type = featherplay_core::model::VideoType::Episode;
     let mut rt = crate::probe::reduced(s, (1100., 960.));
     for expanded in [false, true, false] {
         rt.frame(0.5);
@@ -162,6 +163,9 @@ fn earlier_plays_end_above_the_next_song_even_when_folded() {
                 .unwrap_or_else(|| panic!("missing {key}"))
                 .0[1]
         };
+        assert!(rt.elements().iter().any(
+            |e| e.path.contains("previous-toggle") && e.text.as_deref() == Some("Earlier · 4")
+        ));
         let boundary = top("queue-next-label");
         assert!(top("current") < boundary && boundary < top("upcoming-0"));
         assert_eq!(rt.find("previous-clear").is_some(), expanded);

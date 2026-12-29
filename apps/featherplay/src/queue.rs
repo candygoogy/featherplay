@@ -86,11 +86,24 @@ enum Tab {
     UpNext,
     Related,
     Comments,
-    Lyrics,
+    Details,
+}
+
+// The second tab follows the track. Keep the selection even when the
+// current episode has nothing to show, or the song has its lyrics on stage.
+fn details(s: &State) -> Option<(&'static str, &'static str)> {
+    if crate::browse::listening::episode(s) {
+        let waiting = s.queue.tab == Tab::Details && crate::browse::listening::pending(s);
+        crate::browse::listening::tab(s)
+            .or(waiting.then_some("Notes"))
+            .map(|name| ("queue-tab-notes", name))
+    } else {
+        (s.settings.lyrics && !crate::lyrics::showing(s)).then_some(("queue-tab-lyrics", "Lyrics"))
+    }
 }
 
 fn tab(s: &State) -> Tab {
-    if s.queue.tab == Tab::Lyrics && (!s.settings.lyrics || crate::lyrics::showing(s)) {
+    if s.queue.tab == Tab::Details && details(s).is_none() {
         Tab::UpNext
     } else {
         s.queue.tab
@@ -98,7 +111,14 @@ fn tab(s: &State) -> Tab {
 }
 
 pub(crate) fn side_lyrics(s: &State) -> bool {
-    !s.hidden && s.queue_visible() && tab(s) == Tab::Lyrics
+    !s.hidden
+        && s.queue_visible()
+        && tab(s) == Tab::Details
+        && !crate::browse::listening::episode(s)
+}
+
+pub(crate) fn side_notes(s: &State) -> bool {
+    !s.hidden && s.queue_visible() && tab(s) == Tab::Details && crate::browse::listening::episode(s)
 }
 
 /// Whether something is dragged over the list, from there or from a page.
@@ -151,12 +171,8 @@ pub(crate) fn poll_pointer(s: &mut State) -> bool {
 }
 
 fn select(s: &mut State, tab: Tab) {
-    if crate::controls::order::is_episode(s.current()) {
-        match tab {
-            Tab::Related => s.browse.episode_related = true,
-            Tab::Lyrics => s.browse.episode_lyrics = true,
-            _ => {}
-        }
+    if tab == Tab::Related && crate::controls::order::is_episode(s.current()) {
+        s.browse.episode_related = true;
     }
     s.queue.tab = tab;
     s.queue.dragging = None;
@@ -167,7 +183,7 @@ fn select(s: &mut State, tab: Tab) {
 #[cfg(feature = "probe")]
 pub(crate) fn preview_lyrics(s: &mut State) {
     s.settings.nowplaying_side_open = true;
-    select(s, Tab::Lyrics);
+    select(s, Tab::Details);
 }
 
 pub(crate) fn open_source(s: &mut State) {

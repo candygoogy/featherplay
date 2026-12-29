@@ -4854,14 +4854,6 @@ msgstr "[Timed by line]"
 msgid "Synced unavailable"
 msgstr "[Synced unavailable]"
 
-#: src/lyrics/view.rs:314
-msgid "Look for lyrics"
-msgstr "[Look for lyrics]"
-
-#: src/lyrics/view.rs:381
-msgid "Podcast episode"
-msgstr "[Podcast episode]"
-
 #: src/lyrics/view.rs:413
 msgid "timed by {}"
 msgstr "[timed by {}]"
@@ -8361,16 +8353,6 @@ msgstr "[Save queue as a playlist]"
 msgid "Playing from"
 msgstr "[Playing from]"
 
-#: src/queue/panel.rs:591
-msgid "{n} earlier song"
-msgid_plural "{n} earlier songs"
-msgstr[0] "[{n} earlier song]"
-msgstr[1] "[{n} earlier songs]"
-
-#: src/queue/panel.rs:618
-msgid "Clear the earlier songs"
-msgstr "[Clear the earlier songs]"
-
 #: src/queue/panel.rs:753
 msgid "Clear what you added"
 msgstr "[Clear what you added]"
@@ -9523,3 +9505,11 @@ msgstr "[Couldn't load videos.]"
 #: src/browse/view/found.rs:134
 msgid "Couldn't load videos from YouTube Music."
 msgstr "[Couldn't load videos from YouTube Music.]"
+
+#: src/queue/panel.rs:600
+msgid "Earlier · {}"
+msgstr "[Earlier · {}]"
+
+#: src/queue/panel.rs:627
+msgid "Clear earlier items"
+msgstr "[Clear earlier items]"

@@ -172,7 +172,9 @@ fn letter_key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
             let alone = karaoke(s);
             super::menu::set_look(s, true, !alone);
         },
-        "t" if s.page.is_stage() && s.settings.lyrics => super::menu::translate,
+        "t" if s.page.is_stage() && s.settings.lyrics && !crate::browse::listening::episode(s) => {
+            super::menu::translate
+        }
         _ => return false,
     };
     if !tx.key_repeat() {
@@ -200,7 +202,11 @@ pub(crate) fn immersive_key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> boo
         }
         return false;
     }
-    if !under(s) && !tx.text_focused() && options::size_key(s, event, tx) {
+    if !crate::browse::listening::episode(s)
+        && !under(s)
+        && !tx.text_focused()
+        && options::size_key(s, event, tx)
+    {
         return true;
     }
     if !s.page.is_stage() || under(s) && event.key != Key::Escape {

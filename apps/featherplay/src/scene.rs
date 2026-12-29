@@ -575,7 +575,7 @@ impl Slides {
             // its view from the start.
             let gone = self.rise.value() == 0.;
             let words = if place == Place::Whole {
-                lyrics::showing(s)
+                crate::song::showing(s)
             } else {
                 s.scene.view == View::Lyrics
             };

@@ -6,6 +6,7 @@ pub(crate) use cache::playlist_grid;
 mod data;
 pub(crate) mod flight;
 mod liked;
+pub(crate) mod listening;
 mod marks;
 mod plays;
 pub(crate) mod podcasts;
@@ -123,7 +124,7 @@ enum Request {
 #[derive(Default)]
 pub(crate) struct Browse {
     pub(crate) episodes: featherplay_core::player::EpisodeProgress,
-    pub(crate) episode_lyrics: bool,
+    listening: Option<Box<listening::Listening>>,
     pub(crate) episode_related: bool,
     playing_episode: Option<featherplay_core::model::TrackId>,
     show_queue: Option<Box<podcasts::Following>>,
@@ -416,6 +417,7 @@ impl Browse {
             .filter(|t| t.video_type == featherplay_core::model::VideoType::Episode)
             .map(|t| &t.id);
         if self.playing_episode.as_ref() != id {
+            self.listening = None;
             self.playing_episode = id.cloned();
             self.refresh_played();
         }
@@ -984,6 +986,31 @@ pub(crate) fn synced(s: &mut State, change: impl FnOnce(&mut Vec<HomeItem>)) {
     if let Some(task) = s.browse.task.take() {
         task.abort();
     }
+}
+
+/// A short saved list with local artwork, including both automatic feeds.
+#[cfg(feature = "probe")]
+pub(crate) fn preview_shows(s: &mut State) -> Result<(), String> {
+    let source = s.source();
+    let Source::Fixtures(demo) = &*source else {
+        return Err("Missing fixtures".into());
+    };
+    let show = demo
+        .playlist(&PlaylistId("MPSPPLSoundings".into()))
+        .map_err(|e| e.to_string())?;
+    let covers = demo.library_playlists().map_err(|e| e.to_string())?;
+    let mut feeds = demo.library_podcasts().map_err(|e| e.to_string())?;
+    feeds.retain(|p| account_playlist(&p.id.0));
+    for (feed, art) in feeds.iter_mut().zip(covers) {
+        feed.thumbnail = art.thumbnail;
+    }
+    feeds.push(show.summary);
+    let b = &mut s.browse;
+    b.finish_request();
+    b.tab = Tab::Podcasts;
+    b.content = Content::single(data::podcasts(feeds));
+    b.reorder();
+    Ok(())
 }
 
 /// A page as it is on a bad day.

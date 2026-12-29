@@ -549,7 +549,7 @@ fn transport(b: &Tools<'_>, p: &Places, whys: &Whys) -> Vec<El> {
             s.send(Action::SetRepeat(next_repeat(mode)));
         }));
     }
-    if repeat.is_some() {
+    if repeat.is_some() && !episode {
         out.push(lyrics_button(b, p.beside_play(p.outside)));
     }
     out
@@ -688,7 +688,7 @@ fn lyrics_switch(b: &Tools<'_>, at: (f32, f32), whys: &Whys) -> El {
         reason = s.tr("Lyrics are off in Settings");
         Can::No(&reason)
     } else if lyrics::none(s) {
-        reason = s.tr(lyrics::missing(s));
+        reason = s.tr(lyrics::missing());
         Can::No(&reason)
     } else {
         whys.song()
@@ -1131,7 +1131,7 @@ pub(crate) fn bar(s: &State, cx: &mut Cx<State>, lit: Option<Lit>) -> El {
                     .flatten(),
             )
             .children(
-                p.narrow()
+                (p.narrow() && !order::is_episode(s.current()))
                     .then(|| lyrics_button(&b, (p.before_edge(46.), p.middle))),
             )
     } else {

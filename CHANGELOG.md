@@ -15,6 +15,8 @@ Notable changes to featherplay, newest first. The format follows
 
 - Show pages put **Hide played** beside the sort order and **Notes** and a played toggle on each episode.
 - Long episodes show the time left in hours and minutes.
+- Now playing and the queue show chapters and notes for episodes, with lyrics kept for songs.
+- **Earlier** counts both songs and episodes.
 - After you reopen the app, **Play** can start the last song sooner.
 - Open **Videos** in Search to see YouTube Music's results first, followed by **More from YouTube**. Each video appears once.
 - Search has one list of recent searches. The field shows what you can search for and its tooltip shows `Ctrl+K`.

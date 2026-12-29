@@ -76,7 +76,16 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>, room: Room) -> El {
         Tab::UpNext => ("up-next-pane", up_next(s, source, room)),
         Tab::Related => ("related-pane", recommendations(s, source, room)),
         Tab::Comments => ("comments-pane", super::comments::view(s, room)),
-        Tab::Lyrics => (
+        Tab::Details if crate::browse::listening::episode(s) => (
+            "notes-pane",
+            parts(s).name(crate::browse::listening::view(
+                s,
+                true,
+                s.look.light.ink,
+                room.end,
+            )),
+        ),
+        Tab::Details => (
             "lyrics-pane",
             // The words end above the bar.
             parts(s).name(crate::lyrics::side(s, cx, room.width).pb((room.end - 8.).max(0.))),
@@ -588,7 +597,7 @@ fn previous(s: &State, source: &Arc<Source>) -> El {
     let count = p.tracks.len();
     let revision = p.revision;
     let look = &s.look;
-    let label = trn!("{n} earlier song" | "{n} earlier songs" % count);
+    let label = tr!("Earlier · {}", count);
     let toggle = target(look, Say::new("previous-toggle", &label), true)
         .min_w(0.)
         .shrink()
@@ -615,7 +624,7 @@ fn previous(s: &State, source: &Arc<Source>) -> El {
         let clear = clear(
             s,
             "previous-clear".into(),
-            s.tr(/* tr */ "Clear the earlier songs"),
+            s.tr(/* tr */ "Clear earlier items"),
         )
         .on_press(move |s: &mut State, tx: &mut Tx| {
             if tx.focus_visible() {

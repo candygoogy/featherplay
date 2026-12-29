@@ -65,8 +65,10 @@ pub(crate) fn tools(s: &State, stand: Stand, inks: Inks) -> [Vec<El>; 2] {
     let roman = l.non_latin && !stand.cover;
     // On Cover, Translate sets the preference for when the words open.
     // Waiting for the lookup would move Full screen and More under the pointer.
-    let languages =
-        (words || stand.cover && s.current().is_some()) && s.settings.lyrics && !stand.taken;
+    let languages = (words || stand.cover && s.current().is_some())
+        && s.settings.lyrics
+        && !stand.taken
+        && !crate::browse::listening::episode(s);
     // Keep the language pair together. More and full screen keep their places.
     let needed = 2 + usize::from(roman) + usize::from(full);
     let overflow = languages && stand.slots.is_some_and(|slots| slots < needed);
@@ -354,7 +356,14 @@ fn panel(s: &State, above: bool, languages: Option<bool>) -> El {
     };
     let mut rows = Vec::new();
     let full = s.song.width() < 800. && !super::immersive(s);
-    if settings.lyrics {
+    let lyrics = settings.lyrics && !crate::browse::listening::episode(s);
+    if settings.lyrics && !lyrics && full {
+        rows.push(item(FULL, "Full screen", "F11", |s, _| {
+            close(s);
+            immersive::toggle(s);
+        }));
+    }
+    if lyrics {
         rows.push(looks(s));
         // The button for it has no room beside the others in a narrow window.
         if full {
@@ -514,14 +523,14 @@ fn panel(s: &State, above: bool, languages: Option<bool>) -> El {
             song_menu(s);
         })));
     }
-    let label = s.tr("Lyrics menu");
+    let label = s.tr(if lyrics { "Lyrics menu" } else { "More" });
     let (from, side) = if above {
         ("now-tools", Side::Top)
     } else {
         (TRIGGER, Side::Bottom)
     };
     let mut base = menu::menu(look, MENU, &label, TRIGGER, WIDTH);
-    if settings.lyrics {
+    if lyrics {
         // The menu skips nested focus groups. Bridge the two ends of the
         // vertical list to the selected picture, leaving Left and Right to Rune.
         let next = if full { FULL } else { "lyrics-size-Small" };

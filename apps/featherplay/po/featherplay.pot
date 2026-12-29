@@ -4853,14 +4853,6 @@ msgstr ""
 msgid "Synced unavailable"
 msgstr ""
 
-#: src/lyrics/view.rs:314
-msgid "Look for lyrics"
-msgstr ""
-
-#: src/lyrics/view.rs:381
-msgid "Podcast episode"
-msgstr ""
-
 #: src/lyrics/view.rs:413
 msgid "timed by {}"
 msgstr ""
@@ -8360,16 +8352,6 @@ msgstr ""
 msgid "Playing from"
 msgstr ""
 
-#: src/queue/panel.rs:591
-msgid "{n} earlier song"
-msgid_plural "{n} earlier songs"
-msgstr[0] ""
-msgstr[1] ""
-
-#: src/queue/panel.rs:618
-msgid "Clear the earlier songs"
-msgstr ""
-
 #: src/queue/panel.rs:753
 msgid "Clear what you added"
 msgstr ""
@@ -9521,4 +9503,12 @@ msgstr ""
 
 #: src/browse/view/found.rs:134
 msgid "Couldn't load videos from YouTube Music."
+msgstr ""
+
+#: src/queue/panel.rs:600
+msgid "Earlier · {}"
+msgstr ""
+
+#: src/queue/panel.rs:627
+msgid "Clear earlier items"
 msgstr ""

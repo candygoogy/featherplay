@@ -171,7 +171,11 @@ If YouTube asks you to wait, **Post** becomes available again when the wait ends
   paused. Editing the queue or changing the show filter stops automatic additions.
   Playback stops after the last queued episode unless you select Repeat.
   Choose **End of episode** in the sleep timer to stop before the next one.
-  Lyrics and Related wait until you ask for them on an episode.
+  Open **Related** to ask for related songs.
+- **Now playing** shows the current chapter and episode notes when available.
+  Choose a chapter to jump to it. In the queue, the second tab shows **Chapters**
+  or **Notes**. If neither is available, only the cover and playback controls remain
+  on Now playing. Lyrics return when you switch back to a song.
 - Choose **Notes** on a show row or **Episode details** in its menu to read notes and open links.
   A screen reader announces the episode title on both buttons. On Home, in **Up next**
   and on the player page, the menu for an episode is called **Episode menu**.
@@ -344,11 +348,12 @@ rest** again to continue with that visibility.
 
 ## Up next
 
-- Press `U` to open or close **Up next**. Expand the count of earlier songs above the
-  current one to replay any of your last 50 plays from this session without losing your
+- Press `U` to open or close **Up next**. Expand **Earlier** above the
+  current track to replay any of your last 50 plays from this session without losing your
   queue. A song on repeat is listed once.
 - Use Left and Right on the tabs to move through **Up next**, **Lyrics**, **Comments**
   and **Related**. **Lyrics** steps aside when turned off or already on the song's page.
+  For an episode, **Chapters** or **Notes** takes its place when available.
   **Related** shows similar songs.
 - Drag songs into order, remove them or clear the queue. **Save** makes the
   queue a new playlist (Private, Unlisted or Public).
@@ -368,7 +373,7 @@ rest** again to continue with that visibility.
   You can drag covers from Search, Library and the shelves on Home, Explore and
   artist pages. Drop songs or covers on the **Up next** button to add them at the end.
   If nothing plays, the first song starts.
-- **Clear** beside **Added by you** or the earlier songs clears only those. Earlier songs
+- **Clear** beside **Added by you** or **Earlier** clears only those. Earlier plays
   you clear can't be brought back.
 - After you add songs, remove them, clear the queue or move several, choose **Undo** or press
   `Ctrl+Z` before the message disappears or you change the queue again.

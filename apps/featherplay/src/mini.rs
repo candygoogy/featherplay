@@ -85,7 +85,7 @@ pub(crate) fn expanded(s: &State) -> bool {
 }
 
 fn wants_lyrics(s: &State) -> bool {
-    s.settings.lyrics && s.settings.mini_lyrics && !lyrics::unrequested(s)
+    s.settings.lyrics && s.settings.mini_lyrics && !crate::browse::listening::episode(s)
 }
 
 fn layout(s: &State) -> Layout {
@@ -188,8 +188,10 @@ fn apply(s: &mut State, command: Command) {
         Command::Close => close(s),
         Command::Pin => s.mini.pinned = !s.mini.pinned,
         Command::Show | Command::ShowLyrics => {
-            if matches!(command, Command::ShowLyrics) && s.settings.lyrics {
-                s.browse.episode_lyrics = true;
+            if matches!(command, Command::ShowLyrics)
+                && s.settings.lyrics
+                && !crate::browse::listening::episode(s)
+            {
                 s.navigate(Page::Lyrics);
             }
             close_unpinned(s);
@@ -211,15 +213,8 @@ fn apply(s: &mut State, command: Command) {
             }
         }
         Command::Expand => {
-            if s.settings.lyrics {
+            if s.settings.lyrics && !crate::browse::listening::episode(s) {
                 let open = !wants_lyrics(s);
-                if open && lyrics::unrequested(s) {
-                    s.browse.episode_lyrics = true;
-                    if s.settings.mini_lyrics {
-                        lyrics::sync(s);
-                        return;
-                    }
-                }
                 let change = Change::MiniLyrics(open);
                 if s.send(Action::Account(AccountAction::Set(change.clone()))) {
                     change.apply(&mut s.settings);
@@ -382,7 +377,7 @@ impl Frame {
             volume: controls::volume_shows(s),
             side: s.controls.names.from,
             pinned: s.mini.pinned,
-            offered: s.settings.lyrics,
+            offered: s.settings.lyrics && !crate::browse::listening::episode(s),
             stage: wants_lyrics(s).then(|| MiniLines::new(s)),
             below: false,
             away: false,

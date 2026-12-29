@@ -351,15 +351,22 @@ pub(crate) fn words(s: &State) -> Words {
     {
         return under;
     }
-    if lyrics::showing(s) {
+    if showing(s) {
         Words::Shown
     } else {
         Words::Away
     }
 }
 
+pub(crate) fn showing(s: &State) -> bool {
+    crate::browse::listening::showing(s) || lyrics::showing(s)
+}
+
 /// Whether the page is open for the words, and there are some or may be.
 fn wanted(s: &State) -> bool {
+    if crate::browse::listening::episode(s) {
+        return !s.hidden && crate::browse::listening::showing(s);
+    }
     !s.hidden
         && s.page == crate::Page::Lyrics
         && s.settings.lyrics
@@ -458,7 +465,8 @@ pub(crate) fn poll(s: &mut State, tx: &mut Tx) -> bool {
         let now = s.scene.at();
         passing(&self::measures(s, window), from, &now)
     });
-    let at = (seen && (words.open() || words.moving())).then_some((&at, card, open, over));
+    let at = (!crate::browse::listening::episode(s) && seen && (words.open() || words.moving()))
+        .then_some((&at, card, open, over));
     lyrics::poll_page(s, tx, at) || dirty
 }
 
@@ -931,7 +939,7 @@ fn lyrics_switch(s: &State, name: &str, glyph: Option<Glyph>, pill: bool, width:
     let reason = if !s.settings.lyrics {
         Some(s.tr("Lyrics are off in Settings"))
     } else if lyrics::none(s) {
-        Some(s.tr(lyrics::missing(s)))
+        Some(s.tr(lyrics::missing()))
     } else if s.current().is_none() {
         Some(s.tr("Play a song to see its lyrics here"))
     } else {
@@ -991,7 +999,11 @@ fn head(s: &State, f: &Frame, margins: (f32, f32), m: &Measures) -> El {
     let room_width = if s.rooms.view.is_some() { 40. } else { 0. };
     let fixed = if lyrics::immersive(s) { 2. } else { 1. };
     let available = right - left - 44. - room_width - 4. - fixed * BUTTONS;
-    let (lyrics, width) = lyrics_button(s, small, available);
+    let (lyrics, width) = if crate::browse::listening::episode(s) {
+        (el(), 0.)
+    } else {
+        lyrics_button(s, small, available)
+    };
     let lyrics = lyrics.absolute(left + 44., 8.);
     let end = 44. + width;
     // In a room, its page is one press away.
@@ -1051,7 +1063,19 @@ pub(crate) fn view(
     // Without words the cover has the page, and nothing of them is left on it.
     let gives = f.card().moving() || f.alone().moving();
     let shown = (f.lyrics().open() || f.lyrics().moving()) && (!now.hidden || gives);
-    let words = if shown { lyrics::page_view(s) } else { el() };
+    let words =
+        if !shown {
+            el()
+        } else if crate::browse::listening::episode(s) {
+            let place = now.words;
+            let width = (place.w - place.pads[0] - place.pads[1] + 20.).clamp(0., 560.);
+            let left = place.x + (place.w - width + place.pads[0] - place.pads[1]) * 0.5;
+            col().absolute(left, place.y).size(width, place.h).child(
+                crate::browse::listening::view(s, false, tool_inks(s).ink, 0.),
+            )
+        } else {
+            lyrics::page_view(s)
+        };
     let words = if shown && now.hidden {
         words.inert()
     } else {

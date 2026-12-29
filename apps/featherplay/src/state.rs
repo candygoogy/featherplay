@@ -1281,7 +1281,6 @@ impl State {
                             != player.current.as_ref().map(|t| (&t.id, t.video_type))
                 });
                 if changed {
-                    self.browse.episode_lyrics = false;
                     self.browse.episode_related = false;
                 }
                 self.browse.episode_changed(player.current.as_ref());
@@ -1550,9 +1549,14 @@ impl State {
             // needs a new view at a line boundary, or at each word when
             // motion is reduced.
             let side = lyrics::on_side(self);
+            let chapters = browse::listening::showing(self) || queue::side_notes(self);
             let next_cue = |ms| {
-                side.then(|| self.lyrics.next_change(ms, self.wheel.reduced.get()))
-                    .flatten()
+                if chapters {
+                    browse::listening::next_change(self, ms)
+                } else {
+                    side.then(|| self.lyrics.next_change(ms, self.wheel.reduced.get()))
+                        .flatten()
+                }
             };
             let mut cue = next_cue(self.position_ms);
             let crossed = cue.is_some_and(|at| next >= at) || next < self.position_ms;
@@ -1586,8 +1590,8 @@ impl State {
             // tells the time.
             let second = self.position_ms / 1_000 != next / 1_000;
             let told = tx.focused() == Some("seek") || tx.assistive_technology();
-            dirty |=
-                (second && told) || (crossed && (side || (cfg!(feature = "probe") && secondary)));
+            dirty |= (second && told)
+                || (crossed && (side || chapters || (cfg!(feature = "probe") && secondary)));
             self.position_ms = next;
         } else {
             tx.cancel_wake(CLOCK);

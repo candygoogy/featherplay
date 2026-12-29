@@ -54,7 +54,8 @@ can differ from the one you use in featherplay.
   If the connection drops while a song plays, featherplay listens for up to two minutes
   for a notice from Windows or, on Linux, NetworkManager that it's back. It then asks for the
   same song once. It sends nothing to test the connection.
-- Opening **Episode details** asks YouTube Music for the episode and its notes.
+- Opening **Notes**, **Episode details**, **Now playing** or the queue during an
+  episode asks YouTube Music for its notes and chapters. Episodes skip lyrics lookups.
   Choosing an external link in the notes opens that address in your browser.
   The queue can keep the show's name and ID and the episode date. Notes stay
   in memory while you browse.

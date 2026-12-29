@@ -614,7 +614,7 @@ fn buttons_only(s: &State) -> bool {
 
 /// Whether the lines can be read and pressed on the song's page.
 pub(crate) fn on_page(s: &State) -> bool {
-    crate::song::words(s) == crate::song::Words::Shown
+    !crate::browse::listening::episode(s) && crate::song::words(s) == crate::song::Words::Shown
 }
 
 /// Whether they are seen in Up next's own tab.
@@ -671,28 +671,15 @@ pub(crate) fn desktop_offered(s: &State) -> bool {
 }
 
 pub(crate) fn desktop_visible(s: &State) -> bool {
-    s.settings.desktop_lyrics.on && desktop_offered(s)
+    s.settings.desktop_lyrics.on && desktop_offered(s) && !crate::browse::listening::episode(s)
 }
 
-pub(crate) fn missing(s: &State) -> &'static str {
-    if crate::controls::order::is_episode(s.current()) {
-        "Not found"
-    } else {
-        "No lyrics for this song"
-    }
-}
-
-/// An open panel, Mini preference or hover belongs to the previous song.
-pub(crate) fn unrequested(s: &State) -> bool {
-    crate::controls::order::is_episode(s.current()) && !s.browse.episode_lyrics
-}
-
-pub(crate) fn ask(s: &mut State) {
-    s.browse.episode_lyrics = true;
-    sync(s);
+pub(crate) fn missing() -> &'static str {
+    "No lyrics for this song"
 }
 
 pub(crate) fn sync(s: &mut State) {
+    crate::browse::listening::sync(s);
     if !s.page.is_stage() || !s.settings.lyrics {
         s.lyrics.leave_immersive();
         s.lyrics.karaoke = false;
@@ -708,10 +695,13 @@ pub(crate) fn sync(s: &mut State) {
     }
     let visible =
         (s.settings.lyrics && lines_visible(s)) || desktop_visible(s) || discord::enabled(s);
-    if unrequested(s) {
+    if crate::browse::listening::episode(s) {
+        s.lyrics.karaoke = false;
+        s.lyrics.picker.close();
         if s.lyrics.request.is_some() {
             clear(s);
         }
+        tick(s);
         return;
     }
     if !visible || s.current().is_none() {
@@ -966,7 +956,7 @@ impl MiniLines {
     pub fn new(s: &State) -> Self {
         let l = &s.lyrics;
         Self {
-            missing: missing(s),
+            missing: missing(),
             key: l
                 .request
                 .as_ref()
@@ -1305,7 +1295,8 @@ fn an_open_lyrics_tab_and_discord_do_not_request_words_for_another_episode() {
     sync(&mut s);
     assert!(s.lyrics.request.is_none());
     crate::queue::preview_lyrics(&mut s);
-    assert!(s.lyrics.request.is_some());
+    from_bar(&mut s);
+    assert!(s.lyrics.request.is_none());
     let mut next = s.player.clone().unwrap();
     next.current = Some(next.upcoming[0].clone());
     s.event(UiEvent::Player(next.clone()));

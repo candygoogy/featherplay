@@ -219,6 +219,10 @@ impl Film {
                 let file = std::path::PathBuf::from(rest);
                 self.change(move |s| crate::imports::take(s, file));
             }
+            "shows" => {
+                browse::preview_shows(&mut self.stepper.runtime_mut().state)?;
+                self.change(|_| ());
+            }
             // The page as it is when nothing, or not all, came.
             "bad" => {
                 let s = &mut self.stepper.runtime_mut().state;
@@ -536,6 +540,42 @@ pub(crate) fn film(file: &Path, script: &str) -> Result<(), String> {
     let looks: Vec<_> = head.collect();
     let dark = !looks.contains(&"light");
     let mut state = super::start(page, dark)?;
+    if looks.contains(&"pt-BR") {
+        state.settings.language = "pt-BR".into();
+        crate::i18n::Language::new(&state.settings);
+    }
+    // A mixed queue to exercise the second tab without a live account.
+    if looks.contains(&"mixed") {
+        let source = state.source();
+        let featherplay_controller::catalog::Source::Fixtures(demo) = &*source else {
+            return Err("Missing fixtures".into());
+        };
+        let mut song = demo
+            .radio()
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .next()
+            .ok_or("Missing song")?;
+        // Keep this film independent of any song's text.
+        song.id.0 = "song-without-words".into();
+        let mut player = state.player.clone().ok_or("Missing play state")?;
+        let episode = player.current.clone().ok_or("Missing episode")?;
+        let notes = player
+            .upcoming
+            .first()
+            .cloned()
+            .ok_or("Missing next episode")?;
+        let mut empty = notes.clone();
+        empty.id.0 = "missing-notes".into();
+        player.position = std::time::Duration::from_secs(787);
+        if looks.contains(&"earlier") {
+            for track in [&song, &notes, &song, &episode] {
+                crate::queue::event(&mut state, &UiEvent::TrackStarted(Box::new(track.clone())));
+            }
+        }
+        player.upcoming = vec![song, episode, notes, empty].into();
+        state.event(UiEvent::Player(player));
+    }
     state.desk = looks.contains(&"glass");
     state.settings.mini_lyrics = looks.contains(&"words");
     if looks.contains(&"contrast") {
