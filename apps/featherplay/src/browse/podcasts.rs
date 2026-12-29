@@ -44,11 +44,7 @@ impl Browse {
                 }
             }
         }
-        let keep = |item: &HomeItem| {
-            !self
-                .saved_shows
-                .contains(bare_playlist_id(card_id(item)))
-        };
+        let keep = |item: &HomeItem| !self.saved_shows.contains(bare_playlist_id(card_id(item)));
         if !podcasts {
             items.retain(keep);
             return;
