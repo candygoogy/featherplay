@@ -1286,7 +1286,8 @@ impl Controller {
                 self.player.position(),
             )
         };
-        let audible = matches!(self.player.status(), Status::Playing);
+        // While the sound stalls, Discord's lyrics wait as on screen.
+        let audible = matches!(self.player.status(), Status::Playing) && !self.buffering;
         if self
             .shown
             .as_ref()
@@ -2049,6 +2050,21 @@ mod tests {
         c.skip_segment(secs(60));
         assert_eq!(c.player.position(), secs(70));
         assert!(c.segments.unwrap().1.is_empty());
+    }
+
+    #[cfg(feature = "test-support")]
+    #[tokio::test]
+    async fn a_stalled_song_is_not_told_as_heard() {
+        let home = crate::test_home("stalled-presence");
+        let mut c = offline(Paths::from_home(&home)).await;
+        start_for_ticks(&mut c, track("a"));
+        for stalled in [false, true, false] {
+            c.buffering = stalled;
+            c.push_now_playing();
+            let (np, heard) = c.shown.as_ref().unwrap();
+            assert!(np.playing, "the buttons still offer pause");
+            assert_eq!(*heard, !stalled);
+        }
     }
 
     /// In the middle of a song the ticks come once a second: what is done between two of them

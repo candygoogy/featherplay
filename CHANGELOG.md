@@ -51,6 +51,7 @@ Notable changes to featherplay, newest first. The format follows
 - A podcast keeps playing when the next page loads just as an episode ends, or when you try again after a page took too long.
 - With **Repeat the list** on, a podcast no longer keeps asking for more pages on every round.
 - Partly romanized lyrics no longer replace lyrics in their original script, and LRCLIB prefers the original script with **Word by word** off.
+- **Live lyrics** on Discord wait while the song buffers instead of running ahead.
 - Discord no longer shows the featherplay logo when it can't load a song's cover: the video's picture takes its place.
 - Liked podcast episodes keep their episode controls, notes and resume position in **Liked songs > Videos** and are no longer checked for SponsorBlock segments, and pasted links to **New Episodes** and **Episodes for later** open those lists.
 - The Linux `.rpm` package now installs on openSUSE Leap and Tumbleweed as well as Fedora. When there's no installer for an update, featherplay shows the `zypper` command there.
