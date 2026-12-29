@@ -42,9 +42,11 @@ def main():
         raise SystemExit("usage: report.py <artifacts dir>")
     root = Path(sys.argv[1])
     event = os.environ.get("EVENT_NAME", "")
+    scope = os.environ.get("RIG_SCOPE", "full")
     distros_result = os.environ.get("DISTROS_RESULT", "success")
     bare_result = os.environ.get("BARE_RESULT", "success")
     summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+    strict_upstream = event == "schedule" or (event == "workflow_dispatch" and scope != "push")
 
     rows = []
     details = []
@@ -81,7 +83,7 @@ def main():
                     print(f"::error::{msg}")
                 else:
                     upstream_issues.append(msg)
-                    level = "error" if event == "schedule" else "warning"
+                    level = "error" if strict_upstream else "warning"
                     print(f"::{level}::{msg}")
                 details.append((f"{system} ({arch})", verdict, reason, upgrade, changes))
         elif (subdir / "results.txt").is_file():
@@ -127,7 +129,7 @@ def main():
 
     if our_faults:
         sys.exit(1)
-    if event == "schedule" and upstream_issues:
+    if strict_upstream and upstream_issues:
         sys.exit(1)
 
 

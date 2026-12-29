@@ -6,7 +6,13 @@ public until you publish that draft.
 
 ## 1. Bump the version
 
-On `main`, with everything for the release merged. The Rust version in
+On `main`, with everything for the release merged. Before bumping the version, run the
+full Linux rig by hand (`gh workflow run linux-rig-appimage.yml --ref main`, which
+defaults to `scope: full`) and read its summary table; a system marked `UPSTREAM_CHANGED`
+or never tested (`UPSTREAM_MIRROR` after a second try) is repaired or decided on before
+the release. A manual full run ends red for `UPSTREAM_CHANGED` just as the weekly run does.
+
+The Rust version in
 `rust-toolchain.toml` stays as it is until the release is out: moving to a new Rust is its
 own change, before or after (CONTRIBUTING.md, "Moving to a new Rust").
 
@@ -102,7 +108,8 @@ three Linux rigs in `.github/workflows/` as well.
   the weekly schedule adds middle releases and full aarch64 coverage and prints a combined
   summary naming every system and what changed there. When a test fails, `check-distro.sh`
   retries the same files on the untouched baseline image so upstream distro changes or
-  mirror outages warn without blocking PRs or releases while our own faults still fail.
+  mirror outages warn without blocking pushes or PRs while our own faults still fail; weekly
+  and manual full runs end red on upstream changes so nothing goes out unseen.
   Check dependency names in `build-packages.sh` or `packaging/linux/pisi/pspec.xml.in` if
   installation fails on both. The test AppImages use `perf-harness,update-test-server` for
   playback and a signed local update. Verify replacement and restart into the new version.

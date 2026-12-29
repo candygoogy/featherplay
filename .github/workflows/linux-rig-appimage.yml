@@ -345,8 +345,9 @@ jobs:
           retention-days: 14
 
   # Weekly and manual runs combine every distribution's verdict and upgrade diff into one
-  # summary table. On the weekly schedule, any upstream change or mirror outage fails this
-  # report job so it is noticed without ever turning PRs, ci.yml or releases red.
+  # summary table. On the weekly schedule and manual full runs, any upstream change or mirror
+  # outage fails this report job so it is noticed before a release without turning PRs,
+  # ci.yml or release.yml red.
   report:
     needs: [distros, bare]
     if: ${{ always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
@@ -374,6 +375,7 @@ jobs:
         shell: bash
         env:
           EVENT_NAME: ${{ github.event_name }}
+          RIG_SCOPE: ${{ github.event_name == 'schedule' && 'full' || inputs.scope }}
           DISTROS_RESULT: ${{ needs.distros.result }}
           BARE_RESULT: ${{ needs.bare.result }}
         run: python3 scripts/rig/appimage/report.py rig-reports
