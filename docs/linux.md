@@ -1,9 +1,9 @@
 # featherplay on Linux (experimental)
 
 The Linux build is new. Automatic tests bring each container fully up to date, start the
-AppImage, play a song and let it update itself across the oldest and newest supported
-Ubuntu (22.04 through latest), Debian (12 and stable), Fedora (36 through latest) and Arch
-(x86_64), with middle releases, openSUSE (Leap 16.0 and Tumbleweed) and full aarch64
+AppImage, play a song where a sound server is installed, and let it update itself across
+the oldest and newest supported Ubuntu (22.04 through latest), Debian (12 and stable),
+Fedora (36 through latest) and Arch (x86_64), with middle releases, openSUSE (Leap 16.0 and Tumbleweed) and full aarch64
 coverage tested weekly; they also install, start and remove the `.deb` on Ubuntu and Debian,
 the `.rpm` on Fedora and openSUSE and the `.pisi` on Pisi Linux (x86_64 only). Few people
 have used it on a real desktop yet, so reports help, good or bad

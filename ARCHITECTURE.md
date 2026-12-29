@@ -317,7 +317,7 @@ Under `apps/featherplay/src/`, start with these modules.
   eight requests per romanization lookup. A network error stops the lookup.
   Successful readings and confirmed blanks stay cached. Unresolved rows can
   be requested on the next visit. A 429 pauses both Google endpoints across
-  songs for five minutes, or up to an hour if Retry-After requests longer.
+  songs for five minutes, or up to an hour if Retry-After asks for more seconds.
   Translate uses the sung lines, including any translations in the file. The two
   options have separate requests and cache answers by text. A change of translation
   language keeps the last translation while waiting. A failure clears it and offers

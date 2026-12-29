@@ -644,10 +644,10 @@ jobs:
             echo "- \`$setup_arm64\`: the installer for ARM64 PCs, such as Snapdragon laptops."
             echo "- \`featherplay.exe\` (x64) and \`featherplay-arm64.exe\` (ARM64): the portable exes. Keep \`THIRD_PARTY.md\` with them; it holds the licence notices."
             echo
-            echo "Linux (experimental), for Ubuntu 22.04, Debian 12, Fedora 36 or newer, and Pisi Linux:"
+            echo "Linux (experimental), for Ubuntu 22.04, Debian 12, Fedora 36 and openSUSE Leap 16.0 or newer, openSUSE Tumbleweed, and Pisi Linux:"
             echo
             echo "- \`featherplay-x86_64.AppImage\`: for x86_64 PCs. Make it executable and run it. It updates itself."
-            echo "- \`featherplay_${VERSION}_amd64.deb\` (Ubuntu, Debian) and \`featherplay-$VERSION.x86_64.rpm\` (Fedora): the same program as a package, installed with \`sudo apt install ./featherplay_${VERSION}_amd64.deb\` or \`sudo dnf install ./featherplay-$VERSION.x86_64.rpm\`."
+            echo "- \`featherplay_${VERSION}_amd64.deb\` (Ubuntu, Debian) and \`featherplay-$VERSION.x86_64.rpm\` (Fedora, openSUSE): the same program as a package, installed with \`sudo apt install ./featherplay_${VERSION}_amd64.deb\`, \`sudo dnf install ./featherplay-$VERSION.x86_64.rpm\` or \`sudo zypper install ./featherplay-$VERSION.x86_64.rpm\`."
             echo "- \`featherplay-$VERSION.x86_64.pisi\` (Pisi Linux, x86_64 only). Install it with \`sudo pisi install ./featherplay-$VERSION.x86_64.pisi\`."
             echo "- For all three packages, **Install update** opens the desktop installer or shows the command to copy."
             echo "- \`featherplay-x86_64.tar.gz\`: the same program as plain files, with a README on installing it. It tells you about updates but doesn't install them."
