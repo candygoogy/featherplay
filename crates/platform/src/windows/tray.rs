@@ -31,9 +31,11 @@ use super::icons;
 use super::media_controls::{MediaControls, MediaEvent};
 use super::taskbar::light_taskbar;
 use crate::window;
-use menu::{TrayMenu, in_taskbar_mode};
+use menu::TrayMenu;
+use theme::in_taskbar_mode;
 
 mod menu;
+mod theme;
 
 /// Whether the hover text may say where the song is: yes, it's brought up to date as the
 /// pointer comes onto the icon (`TrayEvent::Hover`).
