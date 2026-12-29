@@ -7120,7 +7120,7 @@ msgid "Skips them in playlists, albums and radio. You can still select dimmed so
 msgstr "Pula essas músicas em playlists, álbuns e rádios. Você ainda pode selecionar as músicas esmaecidas."
 
 #: src/preferences/table.rs:168
-msgid "Their songs appear dimmed and are skipped. Block artists on their page or in a song’s menu. Unblock them here."
+msgid "Their songs appear dimmed and are skipped. Block artists on their page or in a song's menu. Unblock them here."
 msgstr "As músicas ficam esmaecidas e são puladas. Bloqueie artistas na página deles ou no menu da música. Desbloqueie aqui."
 
 #: src/preferences/table.rs:173
@@ -7188,7 +7188,7 @@ msgid "For lyrics on screen, on the desktop or on Discord, LRCLIB gets the title
 msgstr "Para letras na tela, na área de trabalho ou no Discord, o LRCLIB recebe título, artista, álbum e duração. Também recebe suas buscas em Escolher outra letra. Desativar ainda permite a sincronização por palavra do Unison."
 
 #: src/preferences/table.rs:274
-msgid "Lights up each word as it’s sung. Uses Unison (Better Lyrics) and word timings from LRCLIB when available."
+msgid "Lights up each word as it's sung. Uses Unison (Better Lyrics) and word timings from LRCLIB when available."
 msgstr "Destaca cada palavra cantada. Usa o Unison (Better Lyrics) e os tempos das palavras do LRCLIB quando disponíveis."
 
 #: src/preferences/table.rs:275
@@ -7220,15 +7220,15 @@ msgid "Sends the original title if available, otherwise the displayed one. May d
 msgstr "Envia o título original quando disponível ou o exibido. Pode remover “(Lyrics)” dos títulos de vídeos."
 
 #: src/preferences/table.rs:333
-msgid "Uses the first video tag for the artist’s name. Without a tag or with this off, uses the first listed artist."
+msgid "Uses the first video tag for the artist's name. Without a tag or with this off, uses the first listed artist."
 msgstr "Usa a primeira tag do vídeo para o nome do artista. Sem tag ou com a opção desativada, usa o primeiro artista da lista."
 
 #: src/preferences/table.rs:339
-msgid "featherplay’s API account is in use. Saving your own key signs you out of Last.fm."
+msgid "featherplay's API account is in use. Saving your own key signs you out of Last.fm."
 msgstr "A conta da API do featherplay está em uso. Salvar sua chave desconecta você do Last.fm."
 
 #: src/preferences/table.rs:346
-msgid "Nothing is sent. See counts in Stats, on artist and album pages or in a song’s menu. Turning this off hides them and stops counting."
+msgid "Nothing is sent. See counts in Stats, on artist and album pages or in a song's menu. Turning this off hides them and stops counting."
 msgstr "Nada é enviado. Veja contagens em Estatísticas, nas páginas de artistas e álbuns ou no menu da música. Desativar oculta os dados e interrompe a contagem."
 
 #: src/preferences/table.rs:348
@@ -7288,7 +7288,7 @@ msgid "Lists settings below music results. Press Ctrl+F on this page to search s
 msgstr "Lista configurações abaixo dos resultados de música. Pressione Ctrl+F nesta página para buscar só nas configurações."
 
 #: src/preferences/table.rs:555
-msgid "Integrated puts Back, search and window buttons together. System uses your desktop’s title bar."
+msgid "Integrated puts Back, search and window buttons together. System uses your desktop's title bar."
 msgstr "Integrada reúne Voltar, busca e botões da janela. Sistema usa a barra de título do ambiente."
 
 #: src/preferences/table.rs:557
@@ -7320,7 +7320,7 @@ msgid "Lets local tools read the current song and control playback with the port
 msgstr "Permite que ferramentas locais leiam a música atual e controlem a reprodução com a porta e o token de acesso."
 
 #: src/preferences/table.rs:617
-msgid "For stream overlays, Stream Deck and scripts that use Pear Desktop’s API. Give the tool the port and token. Only apps on this PC can connect."
+msgid "For stream overlays, Stream Deck and scripts that use Pear Desktop's API. Give the tool the port and token. Only apps on this PC can connect."
 msgstr "Para sobreposições de transmissão, Stream Deck e scripts que usam a API do Pear Desktop. Informe a porta e o token à ferramenta. Só apps neste PC podem se conectar."
 
 #: src/preferences/table.rs:620
@@ -7336,7 +7336,7 @@ msgid "In scripts, send an Authorization header containing the word Bearer, a sp
 msgstr "Em scripts, envie um cabeçalho Authorization com a palavra Bearer, um espaço e o token. Gere outro token se alguém o tiver visto."
 
 #: src/preferences/table.rs:628
-msgid "Apps on this PC and pages at https://6klabs.com can read the current song without a token. They can’t control playback."
+msgid "Apps on this PC and pages at https://6klabs.com can read the current song without a token. They can't control playback."
 msgstr "Apps neste PC e páginas em https://6klabs.com podem ler a música atual sem token. Não podem controlar a reprodução."
 
 #: src/preferences/table.rs:633

@@ -165,7 +165,7 @@ pub(super) static SECTIONS: [Section; COUNT] = [
                     .text("Skips them in playlists, albums and radio. You can still select dimmed songs.")
                         .words("filters"),
                 row("Blocked artists")
-                    .text("Their songs appear dimmed and are skipped. Block artists on their page or in a song’s menu. Unblock them here.")
+                    .text("Their songs appear dimmed and are skipped. Block artists on their page or in a song's menu. Unblock them here.")
                         .words("filters unblock"),
             ], ..GROUP },
             Group { name: /* tr */ "Between songs", rows: &[
@@ -271,7 +271,7 @@ pub(super) static SECTIONS: [Section; COUNT] = [
                     .sent("For lyrics on screen, on the desktop or on Discord, LRCLIB gets the title, artist, album and length. It also gets your searches in Choose other lyrics. Turning this off still allows word timing from Unison.")
                         .under("Show lyrics"),
                 row("Lyrics timed by the word")
-                    .text("Lights up each word as it’s sung. Uses Unison (Better Lyrics) and word timings from LRCLIB when available.")
+                    .text("Lights up each word as it's sung. Uses Unison (Better Lyrics) and word timings from LRCLIB when available.")
                     .sent("Unison gets the video ID when lyrics are shown or shared on Discord. If it can't match a music video, it also gets the title, artist, album and length. Turn this off to stop requests to Unison.")
                         .under("Show lyrics"),
             ], ..GROUP },
@@ -330,20 +330,20 @@ pub(super) static SECTIONS: [Section; COUNT] = [
                     .text("Sends the original title if available, otherwise the displayed one. May drop “(Lyrics)” from video titles.")
                         .under("Scrobble"),
                 row("Use alternative artists")
-                    .text("Uses the first video tag for the artist’s name. Without a tag or with this off, uses the first listed artist.")
+                    .text("Uses the first video tag for the artist's name. Without a tag or with this off, uses the first listed artist.")
                         .under("Scrobble"),
             ], ..GROUP },
             Group { name: /* tr */ "Where to", rows: &[
                 row("Scrobble to Last.fm").words("last fm connect disconnect services"),
                 row("Last.fm API settings")
-                    .text("featherplay’s API account is in use. Saving your own key signs you out of Last.fm.")
+                    .text("featherplay's API account is in use. Saving your own key signs you out of Last.fm.")
                         .words("api key shared secret chave segredo compartilhado").within("Scrobble to Last.fm"),
                 row("Scrobble to ListenBrainz")
                     .words("listenbrainz user token connect disconnect services"),
             ], ..GROUP },
             Group { name: /* tr */ "Kept on this PC", rows: &[
                 row("Listening stats")
-                    .text("Nothing is sent. See counts in Stats, on artist and album pages or in a song’s menu. Turning this off hides them and stops counting."),
+                    .text("Nothing is sent. See counts in Stats, on artist and album pages or in a song's menu. Turning this off hides them and stops counting."),
                 row("Stats")
                     .text("Your songs, artists and hours. Use Past listens to add earlier plays from ListenBrainz.")
                         .under("Listening stats"),
@@ -552,7 +552,7 @@ pub(super) static SECTIONS: [Section; COUNT] = [
             ], ..GROUP },
             Group { name: /* tr */ "Drawing", rows: &[
                 row("Title bar")
-                    .text("Integrated puts Back, search and window buttons together. System uses your desktop’s title bar."),
+                    .text("Integrated puts Back, search and window buttons together. System uses your desktop's title bar."),
                 row("Draw with")
                     .text("The graphics card gives smoother motion and supports frosted glass. The processor uses less memory.")
                         .words("renderer processor cpu graphics card gpu"),
@@ -614,7 +614,7 @@ pub(super) static SECTIONS: [Section; COUNT] = [
             Group { name: "Local API", rows: &[
                 row("API server")
                     .text("Lets local tools read the current song and control playback with the port and access token.")
-                    .more("For stream overlays, Stream Deck and scripts that use Pear Desktop’s API. Give the tool the port and token. Only apps on this PC can connect.")
+                    .more("For stream overlays, Stream Deck and scripts that use Pear Desktop's API. Give the tool the port and token. Only apps on this PC can connect.")
                         .words("local api server"),
                 row("Port")
                     .text("Use the same free port in your tool. Choose 1024 to 65535, except 9863 for Amuse. Pear Desktop uses 26538.")
@@ -625,7 +625,7 @@ pub(super) static SECTIONS: [Section; COUNT] = [
                         .words("local api server")
                         .under("API server"),
                 row("Amuse")
-                    .text("Apps on this PC and pages at https://6klabs.com can read the current song without a token. They can’t control playback.")
+                    .text("Apps on this PC and pages at https://6klabs.com can read the current song without a token. They can't control playback.")
                         .words("local api"),
             ], ..GROUP },
             Group { name: "", apart: true, rows: &[
