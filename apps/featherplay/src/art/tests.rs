@@ -963,6 +963,39 @@ fn failed_covers_on_screen_share_one_view_to_be_asked_for_again() {
     }
 }
 
+#[cfg(feature = "probe")]
+#[test]
+fn opening_the_song_takes_its_colours_from_the_full_cover() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let start = |width| {
+        let mut s = crate::probe::start("still-now-playing", true).unwrap();
+        s.player.as_mut().unwrap().playing = false;
+        let url: Arc<str> = track_url(s.current().unwrap()).unwrap().into();
+        let cover = |s: &mut State, edge| s.hold_reply(|s| ask(s, &url, Crop::Square, edge, false));
+        let first = cover(&mut s, width);
+        first(&mut s);
+        assert_eq!(s.art.entries[&url].ready.as_ref().unwrap().edge, width);
+        let full = (width == 120).then(|| cover(&mut s, 226));
+        let mut app = crate::shell::app(s);
+        app.spec.view = |s, cx| {
+            // Ask for another layout before mount, as a virtual queue can.
+            let _ = cx.layout("panel");
+            el().child(el().key("panel").size(120., 120.))
+                .children(crate::song::sees(s, cx))
+        };
+        let mut rt = app.headless_runtime((1280., 800.), rune::Env::new(true, 1.));
+        rt.frame(0.);
+        assert!(rt.state.song.bar().is_some(), "no light on the first frame");
+        if let Some(full) = full {
+            full(&mut rt.state);
+        }
+        assert_eq!(rt.state.art.entries[&url].ready.as_ref().unwrap().edge, 226);
+        rt.frame(1. / 60.);
+        rt.state.song.bar().unwrap()[0]
+    };
+    assert_eq!(start(120), start(226), "kept the thumbnail's colours");
+}
+
 /// The song that was there when the app closed is there as it opens. Its cover comes small
 /// for the bar and then larger for Home, and neither may colour the window a second time.
 #[cfg(feature = "probe")]

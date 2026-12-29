@@ -1196,7 +1196,8 @@ pub(crate) fn sees(s: &State, cx: &mut Cx<State>) -> Option<El> {
     let full = lyrics::immersive(s);
     // A virtual list can ask for the view again before mount. Keep the
     // resize through every pass until poll fills the new picture.
-    let resized = s.song.full.replace(full) != full || resized || s.song.resized.get();
+    let pending = s.song.resized.get();
+    let resized = s.song.full.replace(full) != full || resized || pending;
     s.song.resized.set(resized);
     if resized && known && s.song.there && s.scene.song_there() && !s.hidden {
         s.song.light.resize([w, h]);
@@ -1233,11 +1234,17 @@ pub(crate) fn sees(s: &State, cx: &mut Cx<State>) -> Option<El> {
         }
     }
     ((resized || !known) && s.scene.song_there()).then(|| {
+        let first = pending && s.song.made.is_none();
         el().absolute(0., 0.)
             .size(0., 0.)
             .key("measure-song")
-            .on_mount(|s: &mut State, tx| {
+            .on_mount(move |s: &mut State, tx| {
                 poll(s, tx);
+                // An extra layout can bring this first poll forward. Paint
+                // the thumbnail now, but sample the cover at the usual poll.
+                if first && art::playing_thumbnail_only(s) {
+                    s.song.made = None;
+                }
             })
     })
 }

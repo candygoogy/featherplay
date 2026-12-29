@@ -852,6 +852,11 @@ pub(crate) fn sleeve(s: &State) -> Option<Arc<str>> {
     Some(playing_entry(s)?.0.clone())
 }
 
+/// Only the smallest cover, as requested by a queue row, is ready.
+pub(crate) fn playing_thumbnail_only(s: &State) -> bool {
+    playing_entry(s).is_some_and(|(_, cover)| cover.edge == edge_for(1))
+}
+
 /// The cover that plays, at whatever size it is here already.
 pub(crate) fn playing_pixels(s: &State) -> Option<&Pixels> {
     Some(playing_entry(s)?.1.whole())
