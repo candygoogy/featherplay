@@ -36,6 +36,7 @@ Notable changes to featherplay, newest first. The format follows
 - If you open the top search result from its cover, going back puts the keyboard focus there again.
 - `Space` presses the button outlined by the keyboard in the player and mini player. After a click it still plays or pauses.
 - Reopen the mini player right away and `Space` still plays or pauses until you move the focus.
+- You can type in Quick search as soon as you reopen it, even while the old window is fading out.
 - **Playlists** includes saved YouTube playlists that YouTube Music leaves out.
 - **Library > Podcasts** also finds shows saved on YouTube that YouTube Music leaves out.
 - A podcast keeps playing when the next page loads just as an episode ends, or when you try again after a page took too long.

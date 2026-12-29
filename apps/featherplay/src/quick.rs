@@ -189,7 +189,10 @@ struct Input {
 impl Input {
     /// Another opening, of a window that may still be going away.
     fn reopen(&mut self) {
+        // The mounted field still has focus. Clear its draft and undo history in place.
+        self.edit.clear();
         *self = Self {
+            edit: std::mem::take(&mut self.edit),
             revision: self.revision,
             moves: std::mem::take(&mut self.moves),
             ..Self::default()
@@ -730,6 +733,26 @@ mod tests {
         rt.key(event.clone());
         rt.key_up(event);
         rt.frame(1. / 60.);
+    }
+
+    #[test]
+    fn quick_search_accepts_typing_when_reopened_during_the_fade() {
+        let _scope = HeadlessScopeGuard::enter();
+        let state = crate::probe::start("quick-search", true).unwrap();
+        let mut rt = crate::shell::app(state).headless_runtime((1100., 700.), Env::new(true, 1.));
+        rt.frame(0.);
+        rt.frame(0.25);
+        press(&mut rt, Key::Text("76".into()), Mods::NONE);
+        assert_eq!(rt.state.quick.input.edit.text, "76");
+        press(&mut rt, Key::Escape, Mods::NONE);
+        assert!(rt.state.quick.leaves);
+        rt.update(|s, _| start_preview(s));
+        rt.frame(1. / 60.);
+        assert_eq!(rt.presented_focus_key(), Some("quick-input"));
+        press(&mut rt, Key::Command('z'), Mods::CMD);
+        assert!(rt.state.quick.input.edit.text.is_empty());
+        press(&mut rt, Key::Text("31".into()), Mods::NONE);
+        assert_eq!(rt.state.quick.input.edit.text, "31");
     }
 
     #[test]

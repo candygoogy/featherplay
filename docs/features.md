@@ -91,6 +91,7 @@ If YouTube asks you to wait, **Post** becomes available again when the wait ends
   the result in featherplay. Before you type, it offers your last five picks, which stay on
   this PC, separately for each account and for use without one. If the main window has
   focus or your desktop can't show the box, the shortcut focuses the main search field.
+  Each time you open Quick search, you can start typing in a fresh field.
   If the only matching playlist is deleted, press `Enter` to search for what you typed.
 - In the song menu (⋯), play a song next, add it to the queue or a playlist, start a radio,
   copy its link, or go to its artist or album (by [Sfielks](https://github.com/Sfielks),
