@@ -114,6 +114,7 @@ If YouTube asks you to wait, **Post** becomes available again when the wait ends
 - Library opens on **All**. Choose **Playlists**, **Albums**, **Artists**, **Songs** or
   **Podcasts** to see one kind. **Songs** has two lists, **Liked** and **In your library**.
   In a narrow window, look below those tabs for **Shuffle** and **Play**.
+  Use **Pause** and **Play** above either list to control the queue you started there.
   Filter as you type. **Sort by** offers A to Z and Z to A, and in some lists also by
   artist or newest first. **Card size** beside it changes between a list and small, medium
   or large cards. **Show library as a list** in Settings > Look does the same

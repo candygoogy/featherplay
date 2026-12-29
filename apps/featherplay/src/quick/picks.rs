@@ -112,7 +112,7 @@ async fn load(
                 .await?;
             }
         }
-        Place::History => {}
+        Place::History | Place::SavedSongs => {}
     }
     Ok(())
 }

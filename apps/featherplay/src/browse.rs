@@ -610,12 +610,16 @@ pub(crate) fn liked(s: &mut State) {
 }
 
 pub(crate) fn library(s: &mut State) {
+    library_tab(s, Tab::All);
+}
+
+fn library_tab(s: &mut State, tab: Tab) {
     if s.page == Page::Library {
         s.dismiss_overlays();
         crate::search::page_changed(s);
-        select_library(s, Tab::All);
+        select_library(s, tab);
     } else {
-        s.navigate_with(Page::Library, |b| b.tab = Tab::All);
+        s.navigate_with(Page::Library, |b| b.tab = tab);
     }
 }
 
@@ -662,6 +666,9 @@ pub(crate) fn open_find(s: &mut State) {
 
 /// Whether the library shows this place, also under the song.
 pub(crate) fn showing_place(s: &State, place: &Place) -> bool {
+    if s.library() == Page::Library {
+        return s.browse.tab == Tab::Songs && *place == Place::SavedSongs;
+    }
     if s.library() != Page::List {
         return false;
     }
@@ -717,6 +724,7 @@ fn place_of(s: &State, rows: &Rows) -> Option<Place> {
         (_, Page::Library, _) if b.tab == Tab::Liked => {
             Some(Place::Playlist(PlaylistId("LM".into())))
         }
+        (_, Page::Library, _) if b.tab == Tab::Songs => Some(Place::SavedSongs),
         _ => None,
     }
 }
@@ -928,6 +936,7 @@ pub(crate) fn open_place(s: &mut State, place: Place) {
         Place::Album(id) => open(s, Detail::Album(id)),
         Place::Artist(id) => open(s, Detail::Artist(id)),
         Place::History => s.navigate(Page::History),
+        Place::SavedSongs => library_tab(s, Tab::Songs),
     }
 }
 
@@ -2050,6 +2059,7 @@ impl Pick {
                     };
                     let label = match &place {
                         Place::Playlist(id) => list_name(id, title).into_owned(),
+                        Place::SavedSongs => s.tr("Library"),
                         _ => title.clone(),
                     };
                     PlayingFrom::on_page(label, place)

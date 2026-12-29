@@ -1,6 +1,4 @@
-//! Where a pick leads or a queue came from, as the window shows it: an album, a playlist, an
-//! artist, the history. The app maps it to its page (`From<Place> for Page`), which this
-//! crate can't name: a page is the window's.
+//! Where a pick leads or a queue came from. The window knows how to open each place.
 
 use featherplay_core::model::{AlbumId, ArtistId, PlaylistId};
 
@@ -12,4 +10,6 @@ pub enum Place {
     Artist(ArtistId),
     /// The listening history.
     History,
+    /// Library songs saved separately from the Liked songs playlist.
+    SavedSongs,
 }

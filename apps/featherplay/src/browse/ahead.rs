@@ -268,7 +268,7 @@ pub(crate) fn watch_place(s: &State, tile: El, place: &Place) -> El {
         Place::Album(id) => Detail::Album(id.clone()),
         Place::Artist(id) => Detail::Artist(id.clone()),
         Place::Playlist(id) => s.browse.playlist_detail(id),
-        Place::History => return tile,
+        Place::History | Place::SavedSongs => return tile,
     };
     watch(s, tile, detail)
 }

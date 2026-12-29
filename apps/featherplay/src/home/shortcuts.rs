@@ -548,7 +548,7 @@ pub(crate) fn played(s: &mut State, place: Place, label: String, track: &Track) 
         Place::Playlist(id) => (Kind::Playlist, bare_playlist_id(&id.0).to_string()),
         Place::Album(id) => (Kind::Album, id.0),
         Place::Artist(id) => (Kind::Artist, id.0),
-        Place::History => return,
+        Place::History | Place::SavedSongs => return,
     };
     let mut entry = Entry::new(kind, id, label);
     if kind == Kind::Playlist

@@ -1355,6 +1355,46 @@ fn episode_lists_and_other_peoples_playlists_allow_picks_without_edits() {
 
 #[cfg(feature = "probe")]
 #[test]
+fn the_saved_songs_header_resumes_the_queue_it_started() {
+    use rune::tooling::HeadlessScopeGuard;
+
+    let _scope = HeadlessScopeGuard::enter();
+    let mut rt = opened("songs");
+    rt.click("library-saved");
+    wait_for(&mut rt, "saved songs", |rt| {
+        perf_ready(&rt.state) == Ok(true)
+    });
+    rt.frame(0.25);
+    let second = rt.state.browse.order.index(1).unwrap();
+    let tracks = rt.state.browse.content.groups[0].rows.tracks().unwrap();
+    let id = tracks[second].id.clone();
+    assert!(rt.state.current().is_none_or(|t| t.id != id));
+    rt.click(&format!("browse-track-0-{second}"));
+    wait_for(&mut rt, "second saved song", |rt| {
+        rt.state.current().is_some_and(|t| t.id == id) && rt.state.player.as_ref().unwrap().audible
+    });
+
+    for (action, playing) in [("pause", false), ("resume", true)] {
+        rt.click("library-play");
+        wait_for(&mut rt, action, |rt| {
+            assert_eq!(rt.state.current().unwrap().id, id, "{action}");
+            let player = rt.state.player.as_ref().unwrap();
+            player.playing == playing && player.audible == playing
+        });
+    }
+
+    let from = &rt.state.player.as_ref().unwrap().queue.playing_from;
+    let page = from.page.clone().unwrap();
+    assert!(at_place(&rt.state, &page));
+    rt.click("library-liked");
+    wait_for(&mut rt, "liked", |rt| perf_ready(&rt.state) == Ok(true));
+    assert!(!at_place(&rt.state, &page));
+    rt.update(|s, _| open_place(s, page));
+    assert_eq!(rt.state.browse.tab, Tab::Songs);
+}
+
+#[cfg(feature = "probe")]
+#[test]
 fn an_empty_filter_keeps_pause_and_resume_for_the_playing_list() {
     use featherplay_controller::controller::Action as Sent;
     use rune::{Key, Mods, tooling::HeadlessScopeGuard};

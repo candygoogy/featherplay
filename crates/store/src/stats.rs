@@ -103,6 +103,7 @@ pub enum FromKind {
     Playlist,
     Artist,
     History,
+    SavedSongs,
     Radio,
     Autoplay,
     #[default]
@@ -589,12 +590,13 @@ mod tests {
     fn record() -> impl Strategy<Value = PlayRecord> {
         let artist = (text(), opt_text()).prop_map(|(name, id)| Artist { name, id });
         let album = (text(), text()).prop_map(|(id, title)| Album { id, title });
-        let from = (0..7u8, opt_text()).prop_map(|(k, id)| Source {
+        let from = (0..8u8, opt_text()).prop_map(|(k, id)| Source {
             kind: [
                 FromKind::Album,
                 FromKind::Playlist,
                 FromKind::Artist,
                 FromKind::History,
+                FromKind::SavedSongs,
                 FromKind::Radio,
                 FromKind::Autoplay,
                 FromKind::Other,

@@ -204,6 +204,7 @@ pub(super) fn page_source(page: &Place) -> Source {
         Place::Playlist(id) => (FromKind::Playlist, Some(id.0.clone())),
         Place::Artist(id) => (FromKind::Artist, Some(id.0.clone())),
         Place::History => (FromKind::History, None),
+        Place::SavedSongs => (FromKind::SavedSongs, None),
     };
     Source { kind, id }
 }
@@ -214,6 +215,7 @@ fn source_page(source: Source) -> Option<Place> {
         (FromKind::Playlist, Some(id)) => Place::Playlist(PlaylistId(id)),
         (FromKind::Artist, Some(id)) => Place::Artist(ArtistId(id)),
         (FromKind::History, _) => Place::History,
+        (FromKind::SavedSongs, _) => Place::SavedSongs,
         _ => return None,
     })
 }
