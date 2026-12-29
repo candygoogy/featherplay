@@ -7340,8 +7340,8 @@ msgid "Translation"
 msgstr "[Translation]"
 
 #: src/preferences/table.rs:285
-msgid "Shows a translation below each line. Google Translate gets the first eight lines while lyrics are on screen, then the rest unless it detects your chosen language."
-msgstr "[Shows a translation below each line. Google Translate gets the first eight lines while lyrics are on screen, then the rest unless it detects your chosen language.]"
+msgid "Shows translations below the lyrics. While lyrics are visible, Google Translate gets up to eight lines first, then the rest unless it detects your chosen language."
+msgstr "[Shows translations below the lyrics. While lyrics are visible, Google Translate gets up to eight lines first, then the rest unless it detects your chosen language.]"
 
 #: src/preferences/table.rs:288
 msgid "You can choose a language before turning on Translate."

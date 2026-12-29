@@ -122,9 +122,11 @@ can differ from the one you use in featherplay.
 - **Google Translate**, while lyrics are on screen and **Translate** or **Romanize** is
   on. This includes desktop lyrics. Turning on **Romanize lyrics** under Discord also
   lets Google receive synced lines in the background while sharing is enabled.
-  **Translate** sends the first eight lines, then the rest unless Google detects the
-  chosen language. This includes translations
-  already in the lyrics. **Romanize** uses matching Japanese or Korean readings
+  **Translate** sends up to eight nonblank lines first, then the rest unless the
+  detected language matches your choice. In that case, any translations from
+  the first group can still appear on matching lines later without sending more
+  text. The lines sent can include translations already in the lyrics.
+  **Romanize** uses matching Japanese or Korean readings
   that share a timestamp with the original lines. Otherwise, including for plain
   lyrics, it sends lines in other scripts for a reading in Latin letters.
   featherplay keeps the answers for the last 64 songs and doesn't send those lines again. A

@@ -282,7 +282,7 @@ pub(super) static SECTIONS: [Section; COUNT] = [
             ], ..GROUP },
             Group { name: "Translation", rows: &[
                 row("Translate")
-                    .text("Shows a translation below each line. Google Translate gets the first eight lines while lyrics are on screen, then the rest unless it detects your chosen language.")
+                    .text("Shows translations below the lyrics. While lyrics are visible, Google Translate gets up to eight lines first, then the rest unless it detects your chosen language.")
                         .under("Show lyrics"),
                 row("Translation language")
                     .text("You can choose a language before turning on Translate.")

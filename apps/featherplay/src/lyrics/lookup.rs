@@ -14,6 +14,7 @@ use featherplay_core::{
 };
 use featherplay_lyrics::{
     Line, Lyrics as Text, Part, WordLine, agree, enrich,
+    enrich::already_in_target,
     lrc::MAX_LINE,
     lrclib::{self, LrcLib, Record},
     parallel::{self, Companion},
@@ -1026,8 +1027,7 @@ async fn translate_song(
 ) -> Result<enrich::Batch, enrich::Error> {
     let split = first_chunk_len(lines);
     let mut batch = client.translate(&lines[..split], target).await?;
-    if already_in_target(batch.detected_language.as_deref(), target) {
-        batch.lines = vec![None; lines.len()];
+    if finish_opening(&mut batch, lines, target) {
         return Ok(batch);
     }
     if split < lines.len() {
@@ -1059,6 +1059,31 @@ async fn translate_song(
     Ok(batch)
 }
 
+/// Detection controls only what leaves the PC next. Keep useful answers
+/// from the opening, including on later repeats of those same lines.
+fn finish_opening(batch: &mut enrich::Batch, lines: &[String], target: &str) -> bool {
+    if !already_in_target(batch.detected_language.as_deref(), target) {
+        return false;
+    }
+    let split = batch.lines.len();
+    let known: HashMap<_, _> = lines
+        .iter()
+        .zip(&batch.lines)
+        .filter_map(|(line, answer)| answer.as_ref().map(|text| (same_text(line), text.clone())))
+        .collect();
+    if known.is_empty() {
+        batch.lines.resize(lines.len(), None);
+    } else {
+        // Match the cache key so a later repeat cannot overwrite a useful answer.
+        batch.lines.extend(
+            lines[split..]
+                .iter()
+                .map(|line| known.get(&same_text(line)).cloned()),
+        );
+    }
+    true
+}
+
 /// The lines up to and including the `FIRST_CHUNK`th non-blank one.
 fn first_chunk_len(lines: &[String]) -> usize {
     lines
@@ -1067,20 +1092,6 @@ fn first_chunk_len(lines: &[String]) -> usize {
         .filter(|(_, line)| !line.trim().is_empty())
         .nth(FIRST_CHUNK - 1)
         .map_or(lines.len(), |(index, _)| index + 1)
-}
-
-/// Whether the language Google detected is already `target`: the same language, unless
-/// both name a region or script and those differ (`pt-PT` isn't `pt-BR`, `zh-TW` isn't
-/// `zh-CN`). A bare `pt` counts for `pt-BR`: a Portuguese song needs no Portuguese line under
-/// each line, so it sends no more than the first chunk, as an English song does for `en`.
-fn already_in_target(detected: Option<&str>, target: &str) -> bool {
-    let Some(detected) = detected else {
-        return false;
-    };
-    let (language, detail) = detected.split_once(['-', '_']).unwrap_or((detected, ""));
-    let (want, want_detail) = target.split_once(['-', '_']).unwrap_or((target, ""));
-    language.eq_ignore_ascii_case(want)
-        && (detail.is_empty() || want_detail.is_empty() || detail.eq_ignore_ascii_case(want_detail))
 }
 
 #[cfg(test)]
@@ -1291,6 +1302,25 @@ mod tests {
         decorate(&mut s);
         assert!(s.lyrics.extra.translated.is_empty());
         assert_eq!(wanted(&s), Some((Some("en"), false)));
+    }
+
+    #[test]
+    fn a_mixed_opening_keeps_its_translation_without_sending_the_rest() {
+        let mut lines: Vec<_> = (0..12).map(|i| format!("Label {i}")).collect();
+        lines[2] = "駅".into();
+        lines[9] = " 駅 ".into();
+        lines[10] = "港".into();
+        let mut result = enrich::Batch {
+            lines: vec![None; first_chunk_len(&lines)],
+            detected_language: Some("en".into()),
+            unresolved: Vec::new(),
+        };
+        result.lines[2] = Some("Station".into());
+        assert!(finish_opening(&mut result, &lines, "en"));
+        assert_eq!(result.lines.len(), lines.len());
+        assert_eq!(result.lines[2].as_deref(), Some("Station"));
+        assert_eq!(result.lines[9], result.lines[2]);
+        assert_eq!(result.lines.iter().flatten().count(), 2);
     }
 
     #[test]

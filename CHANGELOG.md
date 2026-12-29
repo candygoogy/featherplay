@@ -28,6 +28,7 @@ Notable changes to featherplay, newest first. The format follows
 
 ### Fixed
 
+- **Translate** keeps useful translations from a mixed-language opening and skips lines that only repeat the original with different spacing, capitalization or punctuation.
 - Album covers are less likely to flash blank when you restore a minimised window.
 - If your session expires while you write a comment, the message says that the unsent comment was cleared.
 - When you jump to a setting from the search in Settings, it no longer stops under the top bar.

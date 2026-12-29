@@ -7224,8 +7224,8 @@ msgid "Unison gets the video ID when lyrics are shown or shared on Discord. If i
 msgstr "O Unison recebe o ID do vídeo quando a letra aparece ou é compartilhada no Discord. Se não identificar o videoclipe, também recebe título, artista, álbum e duração. Desative para parar os pedidos ao Unison."
 
 #: src/preferences/table.rs:280
-msgid "Shows a translation below each line. Google Translate gets the first eight lines while lyrics are on screen, then the rest unless it detects your chosen language."
-msgstr "Mostra a tradução abaixo de cada verso. O Google Tradutor recebe os primeiros oito versos enquanto a letra aparece, depois o restante, a menos que detecte o idioma escolhido."
+msgid "Shows translations below the lyrics. While lyrics are visible, Google Translate gets up to eight lines first, then the rest unless it detects your chosen language."
+msgstr "Mostra as traduções abaixo dos versos. Com a letra na tela, o Google Tradutor recebe até oito versos e depois os demais, a menos que detecte o idioma escolhido."
 
 #: src/preferences/table.rs:295
 msgid "Sung words glow. Other lines blur until you point at them or scroll."

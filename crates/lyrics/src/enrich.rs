@@ -138,8 +138,15 @@ impl Client {
             for ((slot, text), (translation, language)) in
                 answers[range].iter_mut().zip(texts).zip(read)
             {
+                // A song may switch languages between two lines. Keep detection for
+                // the whole batch independent of what is worth showing under each line.
+                *slot = translation_for(
+                    text,
+                    &translation,
+                    language.as_deref().unwrap_or(source_lang),
+                    target,
+                );
                 languages.extend(language);
-                *slot = useful(text, &translation);
             }
         }
         Ok(Batch {
@@ -454,7 +461,42 @@ fn useful(source: &str, answer: &str) -> Option<String> {
         .replace("``", "\u{201C}")
         .replace("''", "\u{201D}")
         .replace('`', "'");
-    (!answer.is_empty() && answer.to_lowercase() != source.trim().to_lowercase()).then_some(answer)
+    (!answer.is_empty() && !words(source).eq(words(&answer))).then_some(answer)
+}
+
+/// Ignore typographic changes around words but keep word boundaries, accents,
+/// numbers and punctuation inside a word (including apostrophes).
+fn words(text: &str) -> impl Iterator<Item = char> + '_ {
+    text.split_whitespace()
+        .map(|w| {
+            w.trim_matches(
+                &[
+                    '.', ',', ';', ':', '!', '?', '…', '。', '、', '，', '！', '？', '"', '“', '”',
+                    '「', '」',
+                ][..],
+            )
+        })
+        .filter(|w| !w.is_empty())
+        .flat_map(|w| w.chars().flat_map(char::to_lowercase).chain([' ']))
+}
+
+fn translation_for(source: &str, answer: &str, detected: &str, target: &str) -> Option<String> {
+    if already_in_target(Some(detected), target) {
+        return None;
+    }
+    useful(source, answer)
+}
+
+/// A bare language matches a regional target, but two distinct regions or
+/// scripts (such as zh-TW and zh-CN) may still need translation.
+pub fn already_in_target(detected: Option<&str>, target: &str) -> bool {
+    let Some(detected) = detected else {
+        return false;
+    };
+    let (language, detail) = detected.split_once(['-', '_']).unwrap_or((detected, ""));
+    let (want, want_detail) = target.split_once(['-', '_']).unwrap_or((target, ""));
+    language.eq_ignore_ascii_case(want)
+        && (detail.is_empty() || want_detail.is_empty() || detail.eq_ignore_ascii_case(want_detail))
 }
 
 /// The language most lines came back with; on a tie, the one seen first.
@@ -819,6 +861,14 @@ mod tests {
     }
 
     #[test]
+    fn a_translation_that_only_changes_spacing_or_punctuation_is_an_echo() {
+        assert_eq!(useful("Ticket, please!", "TICKET  please."), None);
+        assert_eq!(useful("Ticket", "Tickets").as_deref(), Some("Tickets"));
+        assert_eq!(useful("tres", "très").as_deref(), Some("très"));
+        assert_eq!(useful("a part", "apart").as_deref(), Some("apart"));
+    }
+
+    #[test]
     fn chunks_keep_to_the_text_and_line_limits() {
         assert_eq!(chunks([]), Vec::<Range<usize>>::new());
         assert_eq!(chunks([3_000, 1_500, 1]), [0..2, 2..3]);
@@ -889,7 +939,29 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_translation_keeps_its_own_language_even_when_another_is_more_common() {
+        assert_eq!(
+            translation_for("駅", "Station", "ja", "en").as_deref(),
+            Some("Station")
+        );
+        assert_eq!(translation_for("Station", "The station", "en", "en"), None);
+        assert_eq!(
+            translation_for("trem", "comboio", "pt-BR", "pt-PT").as_deref(),
+            Some("comboio")
+        );
+    }
+
     proptest! {
+        #[test]
+        fn changes_around_words_are_not_an_extra_line(parts in prop::collection::vec("[a-z]{1,10}", 1..16)) {
+            let source = parts.join(" ");
+            let echo = format!("“{}!”", parts.join(",  ").to_uppercase());
+            prop_assert_eq!(useful(&source, &echo), None);
+            let changed = format!("{echo} 42");
+            prop_assert_eq!(useful(&source, &changed), Some(changed));
+        }
+
         /// Lines joined with the mark split back into the same lines, trimmed, whatever
         /// spaces or line breaks the service leaves around the mark.
         #[test]
