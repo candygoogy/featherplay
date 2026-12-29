@@ -13083,3 +13083,7 @@ msgstr "Usar a velocidade padrão ({})"
 #: src/controls/words.rs:205
 msgid "Pauses after this chapter"
 msgstr "Pausa após este capítulo"
+
+#: src/browse/view/found.rs:123
+msgid "Couldn't load videos."
+msgstr "Não foi possível carregar vídeos."

@@ -45,6 +45,7 @@ pub(crate) use sort::close as close_sort;
 /// What moves or runs out on the Library's page. Says whether to build again.
 pub(super) fn poll(s: &mut State, tx: &mut Tx) -> bool {
     episode::focus(s, tx);
+    found::focus(s, tx);
     coming::poll(s, tx);
     covers::poll(s);
     library::poll_top(s, tx);
@@ -392,24 +393,21 @@ fn groups(s: &State, mut page: El, width: f32, stacked: bool) -> El {
     let t = &s.theme;
     let collection = collection_open(s);
     let broken = !b.loading() && (b.error.is_some() || data.partial);
-    let videos_notice = data.videos.as_ref().and_then(data::Videos::youtube_notice);
-    if empty_groups(s)
-        && data.top.is_none()
-        && videos_notice.is_none()
-        && (broken || b.tried.is_some())
+    if let Some(videos) = &data.videos
+        && (!empty_groups(s) || videos.youtube_notice().is_some())
     {
+        return found::videos(s, page, width, videos);
+    }
+    if empty_groups(s) && data.top.is_none() && (broken || b.tried.is_some()) {
         return page.child(failed(s, width));
     }
-    if b.loading() && empty_groups(s) && data.top.is_none() && videos_notice.is_none() {
+    if b.loading() && empty_groups(s) && data.top.is_none() {
         return page.child(loading_rows(s, width));
     }
     if broken && empty_groups(s) {
         page = page.child(failure(s));
     }
     if empty_groups(s) {
-        if let Some((heading, notice)) = videos_notice {
-            return page.child(more_videos_notice(s, heading, notice, false));
-        }
         if data.top.is_some() {
             return page;
         }
@@ -433,7 +431,11 @@ fn groups(s: &State, mut page: El, width: f32, stacked: bool) -> El {
                     home::act(s, "search-again", "Clear search").on_press(crate::search::clear);
                 let of = Glyph::Search;
                 let words = [heading.as_str(), &s.tr(detail)];
-                return page.child(home::quiet_page(s, of, words, Some(clear), width));
+                let empty = home::quiet_page(s, of, words, Some(clear), width);
+                return page.child(motion::answers(
+                    empty.key("search-empty"),
+                    s.wheel.reduced.get(),
+                ));
             }
             if super::showing_videos(s) {
                 let line = s.tr(
@@ -574,9 +576,6 @@ fn groups(s: &State, mut page: El, width: f32, stacked: bool) -> El {
             );
         }
     }
-    if let Some((heading, notice)) = videos_notice {
-        page = page.child(more_videos_notice(s, heading, notice, true));
-    }
     if broken || (b.loading() && !b.received_first && (b.tried.is_some() || data.partial)) {
         page = page.child(ended(s));
     } else if !b.loading()
@@ -606,52 +605,6 @@ fn gone(data: &super::Content, videos: bool) -> Option<String> {
             trn!("{n} song isn't available" | "{n} songs aren't available" % n)
         }
     })
-}
-
-/// Plain heading and inline loading or retry row for the signed-out YouTube
-/// part of the Videos tab.
-fn more_videos_notice(
-    s: &State,
-    heading: &'static str,
-    notice: data::MoreVideosNotice,
-    after_music: bool,
-) -> El {
-    let t = &s.theme;
-    let mut bar = row()
-        .w_full()
-        .h(36.)
-        .center_y()
-        .gap(8.)
-        .child(section(t, &s.tr(heading)).shrink().min_w(0.));
-    if after_music {
-        bar = bar.mt(20.);
-    }
-    let mut status = row()
-        .key("videos-more-status")
-        .w_full()
-        .py(12.)
-        .gap(14.)
-        .center_y()
-        .role("status");
-    match notice {
-        data::MoreVideosNotice::Loading => {
-            status = status.child(muted(t, &s.tr("Loading…")));
-        }
-        data::MoreVideosNotice::Failed { trying } => {
-            let line = s.tr("Couldn't load more videos.");
-            let again = home::try_with(
-                s,
-                "videos-more-retry",
-                trying,
-                false,
-                super::retry_more_videos,
-            );
-            status = status
-                .child(parts::words(&line, Type::SecondLine, s.look.ink2).shrink())
-                .child(again);
-        }
-    }
-    col().key("videos-more").w_full().child(bar).child(status)
 }
 
 /// Nothing of the page came. A list keeps its head and offers a retry.
@@ -830,7 +783,9 @@ pub(crate) fn loading_rows(s: &State, width: f32) -> El {
             .key("loading-rows")
             .child(row().h(56.).center_y().child(muted(&s.theme, &label)))
             .child(parts::list::song_places(&s.look, false))
-    } else if matches!(filter, Some(SearchFilter::Songs | SearchFilter::Videos)) {
+    } else if filter == Some(SearchFilter::Videos) {
+        parts::list::video_places(&s.look).key("loading-rows")
+    } else if filter == Some(SearchFilter::Songs) {
         parts::list::song_places(&s.look, false).key("loading-rows")
     } else if releases
         || matches!(
@@ -1080,10 +1035,12 @@ fn videos_tab_keeps_music_when_youtube_fails_and_retries_only_youtube() {
     let mut rt = super::tests::still(s, (760., 900.));
     assert!(has_text(&rt, "From YouTube"));
     assert!(!has_text(&rt, "More from YouTube"));
-    assert!(has_text(&rt, "Couldn't load more videos."));
+    assert!(has_text(&rt, "Couldn't load videos."));
     assert!(!has_text(&rt, "No videos found"));
     f.answer_youtube_videos(None);
-    rt.click("videos-more-retry");
+    rt.update(|_, tx| tx.focus("videos-more-retry", true));
+    rt.frame(0.);
+    crate::probe::press(&mut rt, Key::Enter);
     super::tests::wait_for(&mut rt, "retry empty music", |rt| {
         !rt.state.browse.loading()
     });
@@ -1091,6 +1048,7 @@ fn videos_tab_keeps_music_when_youtube_fails_and_retries_only_youtube() {
     assert!(has_text(&rt, "From YouTube"));
     assert!(!has_text(&rt, "More from YouTube"));
     assert_eq!(rt.state.browse_song(0, 0).unwrap().id.0, "clayWheel01");
+    assert_eq!(rt.presented_focus_key(), Some("browse-row-0-0"));
 }
 
 #[cfg(all(test, feature = "probe"))]

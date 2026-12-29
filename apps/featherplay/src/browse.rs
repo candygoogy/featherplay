@@ -987,6 +987,25 @@ pub(crate) fn preview(s: &mut State, what: &str) -> Result<(), String> {
             None
         }
         "empty" => None,
+        // Hold the second answer for an offscreen film, then post it on cue.
+        "videos-wait" | "videos-fail" | "videos-only" | "videos-ready" => {
+            let f = s.transport.catalog.fixtures().ok_or("No fixtures")?;
+            let videos = b.content.videos.as_mut().ok_or("Open Videos first")?;
+            let mut music = f.radio().map_err(|e| e.to_string())?;
+            music.truncate(if what == "videos-only" { 0 } else { 2 });
+            *videos = data::Videos::loading();
+            b.content.groups = videos.set_music(Ok(music));
+            if what != "videos-wait" {
+                let answer = if what == "videos-fail" {
+                    Err(ApiError::Network("offline".into()))
+                } else {
+                    f.search_youtube_videos()
+                };
+                b.content.groups = videos.set_youtube(answer);
+            }
+            b.reorder();
+            return Ok(());
+        }
         "partly" => {
             b.content.partial = true;
             if let Some(Rows::Playlist(p)) = b.content.groups.first_mut().map(|g| &mut g.rows) {

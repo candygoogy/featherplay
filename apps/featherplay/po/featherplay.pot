@@ -9514,3 +9514,7 @@ msgstr ""
 #: src/browse/view.rs:637
 msgid "Couldn't load more videos."
 msgstr ""
+
+#: src/browse/view/found.rs:123
+msgid "Couldn't load videos."
+msgstr ""

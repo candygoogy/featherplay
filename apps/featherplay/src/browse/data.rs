@@ -163,7 +163,6 @@ impl Videos {
         }
         let notice = match &self.youtube {
             VideoPart::Ready => return None,
-            VideoPart::Loading if !self.has_music() => return None,
             VideoPart::Loading => MoreVideosNotice::Loading,
             VideoPart::Failed(_) => MoreVideosNotice::Failed { trying: false },
             VideoPart::Retrying => MoreVideosNotice::Failed { trying: true },

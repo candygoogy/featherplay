@@ -392,7 +392,10 @@ pub(super) fn list(s: &State, group: usize, n: usize, tracks: bool, width: f32) 
             .virtual_rows_append_only();
         // Earlier groups on an artist or in All are fixed-size previews.
         // Reserve their extent so shelves below never overlap growing rows.
-        let list = if group + 1 < s.browse.content.groups.len() {
+        // The music rows keep the same parent while YouTube answers. Reparenting
+        // a virtual list would lose a press or keyboard focus on those rows.
+        let content = &s.browse.content;
+        let list = if group + 1 < content.groups.len() || (group == 0 && content.videos.is_some()) {
             col().w_full().h(n as f32 * ROW).child(list)
         } else {
             list

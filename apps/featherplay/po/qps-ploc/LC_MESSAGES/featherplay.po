@@ -9515,3 +9515,7 @@ msgstr "[From YouTube]"
 #: src/browse/view.rs:637
 msgid "Couldn't load more videos."
 msgstr "[Couldn't load more videos.]"
+
+#: src/browse/view/found.rs:123
+msgid "Couldn't load videos."
+msgstr "[Couldn't load videos.]"

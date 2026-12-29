@@ -571,7 +571,7 @@ pub(crate) fn bar(look: &Look, w: f32, h: f32) -> El {
 /// lengths, so a list does not look like a table.
 #[cfg(feature = "probe")]
 pub(crate) fn song_place(look: &Look, nth: usize) -> El {
-    row_place(look, nth, false)
+    row_place(look, nth, false, width::ROW_COVER)
 }
 
 pub(crate) fn collection_places(look: &Look, album: bool) -> El {
@@ -591,14 +591,22 @@ pub(crate) fn collection_places(look: &Look, album: bool) -> El {
 
 /// The rows of it alone, under tools that are there.
 pub(crate) fn song_places(look: &Look, album: bool) -> El {
+    row_places(look, album, width::ROW_COVER)
+}
+
+pub(crate) fn video_places(look: &Look) -> El {
+    row_places(look, false, VIDEO_WIDTH)
+}
+
+fn row_places(look: &Look, album: bool, cover: f32) -> El {
     let mut places = col().w_full().a11y_hidden().inert();
     for i in 0..3 {
-        places = places.child(row_place(look, i, album).mx(-space::ROW_REACH));
+        places = places.child(row_place(look, i, album, cover).mx(-space::ROW_REACH));
     }
     places
 }
 
-fn row_place(look: &Look, nth: usize, album: bool) -> El {
+fn row_place(look: &Look, nth: usize, album: bool, cover: f32) -> El {
     let long = [168., 132., 196., 150., 118.][nth % 5];
     if album {
         return row()
@@ -625,7 +633,7 @@ fn row_place(look: &Look, nth: usize, album: bool) -> El {
         .gap(12.)
         .center_y()
         .a11y_hidden()
-        .child(bar(look, 40., 40.).radius(radius::cover(40.)))
+        .child(bar(look, cover, width::ROW_COVER).radius(radius::cover(width::ROW_COVER)))
         .child(
             col()
                 .grow(1.)
