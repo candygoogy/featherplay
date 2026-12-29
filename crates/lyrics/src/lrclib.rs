@@ -92,6 +92,12 @@ struct Candidate {
     script: Script,
 }
 
+/// Whether `script` brings back the original writing. A sheet that already has most of
+/// its letters in it isn't replaced by a longer one from another cut.
+fn restores(script: Script, best: Script) -> bool {
+    best.native * 4 < best.letters * 3 && script.more_native_than(best)
+}
+
 impl Candidate {
     fn beats(&self, exact: &Candidate, non_latin_query: bool) -> bool {
         (self.known_length || !exact.known_length)
@@ -99,9 +105,9 @@ impl Candidate {
                 (true, false) => true,
                 (true, true) => {
                     (self.known_length && !exact.known_length)
-                        || self.script.more_native_than(exact.script)
+                        || restores(self.script, exact.script)
                 }
-                (false, false) => non_latin_query && self.script.more_native_than(exact.script),
+                (false, false) => non_latin_query && restores(self.script, exact.script),
                 (false, true) => false,
             }
     }
@@ -451,7 +457,7 @@ fn best_reading(records: Vec<Record>, q: &Query) -> Option<(Record, Reading, Scr
                 let script = synced_script(lines, record.lyricsfile.as_deref(), q.duration);
                 if let Some((best_record, (Lyrics::Synced(best), ..), best_script)) = &synced {
                     let same_length_tier = off(&record).is_some() || off(best_record).is_none();
-                    if script.more_native_than(*best_script)
+                    if restores(script, *best_script)
                         && (agree::same_words(lines, best) || (non_latin_query && same_length_tier))
                     {
                         synced = Some((record, reading, script));
@@ -464,8 +470,7 @@ fn best_reading(records: Vec<Record>, q: &Query) -> Option<(Record, Reading, Scr
                 let script = Script::of(text.lines());
                 if let Some((best_record, _, best_script)) = &plain {
                     let same_length_tier = off(&record).is_some() || off(best_record).is_none();
-                    if non_latin_query && same_length_tier && script.more_native_than(*best_script)
-                    {
+                    if non_latin_query && same_length_tier && restores(script, *best_script) {
                         plain = Some((record, reading, script));
                     }
                 } else {
@@ -1323,17 +1328,26 @@ mod tests {
             assert_eq!(picked.id, Some(2), "{label}");
         }
 
-        // Two fully native sheets: a small extra line does not override the closer duration.
-        let slightly_more = format!("{pure_nat}\n[00:25.00]달빛");
-        let picked = best_match(
-            vec![
-                rec(1, "Harbour", "Group", Some(200.0), pure_nat),
-                rec(2, "Harbour", "Group", Some(201.0), &slightly_more),
-            ],
-            &q,
-        )
-        .unwrap();
-        assert_eq!(picked.id, Some(1));
+        // Two fully native sheets: more lines do not override the closer duration.
+        let native_query = Query {
+            title: "항구".into(),
+            ..q
+        };
+        for more in [
+            "[00:25.00]달빛",
+            "[00:25.00]달빛 소포\n[00:29.00]파란 바다 하늘",
+        ] {
+            let longer = format!("{pure_nat}\n{more}");
+            let picked = best_match(
+                vec![
+                    rec(1, "항구", "Group", Some(200.0), pure_nat),
+                    rec(2, "항구", "Group", Some(202.5), &longer),
+                ],
+                &native_query,
+            )
+            .unwrap();
+            assert_eq!(picked.id, Some(1), "{more}");
+        }
     }
 
     proptest! {
