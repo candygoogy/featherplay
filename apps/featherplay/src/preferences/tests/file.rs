@@ -103,3 +103,75 @@ fn settings_file_uses_the_desktop_choosers_and_applies_only_after_review() {
     assert!(rt.find("pref-apply-file").is_none());
     assert_eq!(rt.state.settings, changed);
 }
+
+#[test]
+fn another_computers_file_names_new_sharing_before_apply_and_cannot_import_addresses() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut rt = sized(480., |s| {
+        s.preferences.tab = Tab::General;
+        s.settings.discord = false;
+        s.settings.sponsorblock = false;
+        s.settings.scrobbling = false;
+        s.settings.lastfm_enabled = true;
+        s.settings.keep_listening_stats = false;
+        s.settings.play_history = true;
+        s.settings.lyrics = true;
+        s.settings.lyrics_translation = false;
+    });
+    let before = rt.state.settings.clone();
+    let home = std::env::var_os("FEATHERPLAY_HOME").unwrap();
+    std::fs::create_dir_all(&home).unwrap();
+    let dir = tempfile::TempDir::new_in(home).unwrap();
+    let path = dir.path().join("another.json");
+    let read = |rt: &mut Runtime<State>, fields: &str| {
+        let json = format!(
+            r#"{{"format":"featherplay-settings","version":1,"device_settings_omitted":false,"settings":{{{fields}}}}}"#
+        );
+        std::fs::write(&path, json).unwrap();
+        rt.click("pref-Settings file");
+        rt.resolve_file_dialog(Some(path.clone())).unwrap();
+        wait(rt, |s| !matches!(s.preferences.file, Transfer::Reading));
+    };
+    read(&mut rt, r#""discord":true,"quick_search_key":"Alt+F4""#);
+    assert!(rt.find("pref-apply-file").is_none());
+    assert_eq!(rt.state.settings, before);
+    read(
+        &mut rt,
+        r#""discord":true,"discord_options":{"live_lyrics":true},"sponsorblock":true,
+        "keep_listening_stats":true,"scrobbling":true,"play_history":false,
+        "lyrics_translation":true,"local_api":true,"proxy":"http://example.invalid""#,
+    );
+    let question = |rt: &mut Runtime<State>| {
+        let tree = rt.accessibility_tree();
+        let (_, button) = tree
+            .nodes
+            .iter()
+            .find(|(_, n)| n.author_id() == Some("pref-apply-file"))
+            .unwrap();
+        button.description().unwrap_or_default().to_owned()
+    };
+    let said = question(&mut rt);
+    for service in [
+        "Discord status",
+        "live lyrics on Discord",
+        "SponsorBlock",
+        "Last.fm",
+        "listening stats",
+        "Google Translate",
+    ] {
+        assert!(said.contains(service), "{said}");
+    }
+    assert!(!said.contains("account play history") && !said.contains("ListenBrainz"));
+    assert_eq!(rt.state.settings, before);
+    rt.click("pref-apply-file");
+    wait(&mut rt, |s| s.settings.discord);
+    assert!(rt.state.settings.keep_listening_stats && rt.state.settings.sponsorblock);
+    assert!(!rt.state.settings.local_api && rt.state.settings.proxy.is_empty());
+    for _ in 0..50 {
+        rt.frame(1. / 60.);
+    }
+    rt.click("notice-undo");
+    wait(&mut rt, |s| s.settings == before);
+    read(&mut rt, r#""play_history":false"#);
+    assert_eq!(question(&mut rt), "Apply these settings?");
+}

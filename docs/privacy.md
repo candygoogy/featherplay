@@ -202,16 +202,22 @@ can read your choice. An unfinished play from the previous run waits until then.
 ## Settings you save to a file
 
 **Save to file…** in **Settings > General** writes a readable JSON file where you choose.
-It contains playback, sound and display preferences, including the language, plus a flag
-saying whether device settings were left out. It contains no accounts, names, cookies,
-keys, tokens, proxy addresses or logins, file paths, pins, searches or listening history.
-Keep the file wherever you keep your own backups. Signing out leaves it there.
+It includes service switches, shortcuts and Discord options, including the application ID
+and any text you typed for live lyrics. Check that text before sharing your file. Signing
+out leaves the copy where you saved it.
 
-**Load from file…** reads that file locally. It cannot change your sign-in, recording or
-sharing choices, start a service, change a network address or open a program. You choose
-**Apply** before anything changes. Playback can then request different music, and if
-you already use Discord status or lyric translation, they can refresh for the new speed
-or language. The settings file itself is never sent to them.
+The file contains no accounts, channel names, cookies, passwords, session keys, API tokens,
+proxy settings, network addresses, file paths, pins, searches or listening history.
+It can show whether device settings were left out. It cannot change your sign-in, the
+local API, remote control, room address or name, proxy or DNS settings.
+
+**Load from file…** reads the file locally. Before you choose **Apply**, featherplay names
+newly enabled services and recording choices. This can include sharing plays or lyrics,
+looking up speakers, checking for updates and keeping listening stats. Services that need
+a connection still require your own account. A file cannot sign you in or open a browser.
+If you host a room, the room follows changes to its playback controls and skip setting.
+**Undo** restores your preferences. It cannot recall data already sent or erase plays
+already recorded. featherplay never sends the file to these services.
 
 ## Where it keeps things
 

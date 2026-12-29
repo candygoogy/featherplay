@@ -846,6 +846,22 @@ impl Controller {
         }
     }
 
+    /// Applying a file changes the same two choices as Settings. The lock
+    /// belongs to the current room and must stay as its host left it.
+    pub(super) fn share_room_defaults(&mut self) {
+        if let Some(room) = self.together.room.as_ref().filter(|r| r.view.host) {
+            self.together_send(ClientMsg::Settings(RoomSettings {
+                control: if self.settings.listen_together_everyone {
+                    Control::Everyone
+                } else {
+                    Control::Host
+                },
+                skip_unplayable: self.settings.listen_together_skip_unplayable,
+                locked: room.view.settings.locked,
+            }));
+        }
+    }
+
     fn relay(&self) -> Option<String> {
         let relay = self.settings.listen_together_relay.trim();
         (!relay.is_empty()).then(|| relay.to_string())

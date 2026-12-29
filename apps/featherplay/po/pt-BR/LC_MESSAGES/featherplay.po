@@ -7042,6 +7042,98 @@ msgstr "Padrão (featherplay)"
 msgid "Language"
 msgstr "Idioma"
 
+#: src/art/tests.rs:1027 src/preferences/file.rs:284
+msgid "{} and {}"
+msgstr "{} e {}"
+
+#: src/preferences/file.rs:110
+msgid "Check the shortcuts in Keyboard before saving."
+msgstr "Confira os atalhos em Teclado antes de salvar."
+
+#: src/preferences/file.rs:201 src/preferences/tests/file.rs:154
+msgid "live lyrics on Discord"
+msgstr "letras ao vivo no Discord"
+
+#: src/preferences/file.rs:211
+msgid "Last.fm scrobbling"
+msgstr "envio de scrobbles para o Last.fm"
+
+#: src/preferences/file.rs:216
+msgid "ListenBrainz scrobbling"
+msgstr "envio de scrobbles para o ListenBrainz"
+
+#: src/preferences/file.rs:221
+msgid "scrobbling podcasts and uploads"
+msgstr "envio de scrobbles de podcasts e uploads"
+
+#: src/preferences/file.rs:226 src/preferences/tests/file.rs:162
+msgid "account play history"
+msgstr "histórico de reprodução da conta"
+
+#: src/preferences/file.rs:231
+msgid "listening stats on this PC"
+msgstr "estatísticas de reprodução neste PC"
+
+#: src/preferences/file.rs:236
+msgid "suggestions from what you play"
+msgstr "sugestões com base no que você ouve"
+
+#: src/preferences/file.rs:238
+msgid "lyrics lookups"
+msgstr "busca de letras"
+
+#: src/preferences/file.rs:242
+msgid "LRCLIB"
+msgstr "LRCLIB"
+
+#: src/preferences/file.rs:247
+msgid "Unison word timing"
+msgstr "sincronização por palavra do Unison"
+
+#: src/preferences/file.rs:252
+msgid "lyrics via Google Translate"
+msgstr "tradução de letras pelo Google Tradutor"
+
+#: src/preferences/file.rs:257
+msgid "romanization via Google Translate"
+msgstr "romanização pelo Google Tradutor"
+
+#: src/preferences/file.rs:262 src/preferences/recovery.rs:449
+msgid "update checks"
+msgstr "verificação de atualizações"
+
+#: src/preferences/file.rs:267
+msgid "automatic update downloads"
+msgstr "download automático de atualizações"
+
+#: src/preferences/file.rs:272
+msgid "speaker discovery"
+msgstr "busca de alto-falantes"
+
+#: src/preferences/file.rs:277
+msgid "room controls for everyone"
+msgstr "controles da sala para todos"
+
+#: src/preferences/file.rs:279 src/preferences/tests/file.rs:171
+msgid "Apply these settings?"
+msgstr "Aplicar estas configurações?"
+
+#: src/preferences/file.rs:287
+msgid "This also turns on {}."
+msgstr "Isso também ativa {}."
+
+#: src/preferences/file.rs:291
+msgid "Your status will use a different Discord app."
+msgstr "Seu status usará outro aplicativo do Discord."
+
+#: src/preferences/file.rs:312
+msgid "The settings file contains invalid or conflicting shortcuts."
+msgstr "O arquivo de configurações contém atalhos inválidos ou conflitantes."
+
+#: src/preferences/table.rs:708
+msgid "Includes service choices and shortcuts. Sign-ins and passwords stay here."
+msgstr "Inclui opções de serviços e atalhos. Contas e senhas ficam aqui."
+
 #: src/preferences.rs:159 src/preferences/file.rs:71 src/preferences/rows.rs:41 src/preferences/table.rs:701 src/preferences/tests/each.rs:162
 msgid "Settings file"
 msgstr "Arquivo de configurações"
@@ -7049,10 +7141,6 @@ msgstr "Arquivo de configurações"
 #: src/preferences/file.rs:37
 msgid "Apply"
 msgstr "Aplicar"
-
-#: src/preferences/file.rs:40
-msgid "Apply playback and display settings? Active services may refresh music, Discord status or lyrics."
-msgstr "Aplicar ajustes de reprodução e aparência? Os serviços ativos podem atualizar músicas, o status no Discord ou letras."
 
 #: src/preferences/file.rs:45
 msgid "Reading settings…"
@@ -7141,10 +7229,6 @@ msgstr "As configurações desconhecidas foram ignoradas."
 #: src/preferences/file.rs:207
 msgid "Device settings stayed on this PC."
 msgstr "As configurações do dispositivo ficaram neste PC."
-
-#: src/preferences/table.rs:702
-msgid "Accounts, services and devices stay as they are."
-msgstr "Contas, serviços e dispositivos permanecem como estão."
 
 #: src/preferences/rows.rs:265 src/preferences/table.rs:629
 #: src/preferences/tests/each.rs:61

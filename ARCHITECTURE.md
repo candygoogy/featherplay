@@ -1118,9 +1118,10 @@ that nobody waits for (such as listening stats and session updates) run one afte
 
 **Settings > General > Settings file** reads and writes a separate JSON document.
 `crates/store/src/portable.rs` lists the values that can travel. A test requires a decision
-for every new `Settings` field. Version 1 requires all its fields and checks the whole file
-within 64 KiB. Extra keys are reported and discarded. `preferences/file.rs` asks before
-applying the edit. For Apply and Undo, `SettingsFile::replace` serializes with pending saves
+for every new `Settings` field. Version 1 checks all supplied values within 64 KiB.
+Missing keys keep the receiving computer’s values. Extra keys are reported and discarded.
+`preferences/file.rs` validates the shortcut set and shows which services or recording
+choices the edit would enable. For Apply and Undo, `SettingsFile::replace` serializes with pending saves
 and commits once before the controller or window changes any live setting.
 
 | Where | What | Written by |

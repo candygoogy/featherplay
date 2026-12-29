@@ -353,7 +353,31 @@ impl Controller {
         if s.crossfade != old.crossfade {
             self.audio.set_crossfade(self.crossfades());
         }
+        let room_changed = s.listen_together_everyone != old.listen_together_everyone
+            || s.listen_together_skip_unplayable != old.listen_together_skip_unplayable;
+        // A provider can be turned on together with its parent switch. Start
+        // it once, using only the connection already on this computer.
+        if s.scrobble_other_media != old.scrobble_other_media
+            || s.alternative_titles != old.alternative_titles
+            || s.alternative_artists != old.alternative_artists
+        {
+            self.scrobblers.set_options(s);
+        }
+        let discord_options = s.discord_options != old.discord_options;
+        let both = s.scrobbling != old.scrobbling;
         let changes = [
+            (s.keep_listening_stats != old.keep_listening_stats)
+                .then_some(Change::KeepListeningStats(s.keep_listening_stats)),
+            (s.sponsorblock != old.sponsorblock).then_some(Change::Sponsorblock(s.sponsorblock)),
+            (both || s.lastfm_enabled != old.lastfm_enabled)
+                .then_some(Change::Scrobble(s.lastfm_enabled)),
+            (both || s.listenbrainz_enabled != old.listenbrainz_enabled)
+                .then_some(Change::ListenBrainz(s.listenbrainz_enabled)),
+            // Applying options already starts an enabled presence. Stop an
+            // existing presence first when the file turns Discord off.
+            (s.discord != old.discord && (!s.discord || !discord_options))
+                .then_some(Change::Discord(s.discord)),
+            discord_options.then(|| Change::DiscordOptions(s.discord_options.clone())),
             (s.skip_explicit != old.skip_explicit).then_some(Change::SkipExplicit(s.skip_explicit)),
             (s.pitch_follows_speed != old.pitch_follows_speed)
                 .then_some(Change::PitchFollowsSpeed(s.pitch_follows_speed)),
@@ -371,11 +395,14 @@ impl Controller {
                     s.keep_playing_on_output_device_change,
                 )),
         ];
-        if prefs_changed {
-            self.input(Input::SetPrefs(self.playback_prefs()));
-        }
         for change in changes.into_iter().flatten() {
             self.changed(change);
+        }
+        if room_changed {
+            self.share_room_defaults();
+        }
+        if prefs_changed {
+            self.input(Input::SetPrefs(self.playback_prefs()));
         }
         if speed_changed {
             self.push_now_playing();

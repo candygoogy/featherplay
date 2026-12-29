@@ -18,7 +18,7 @@ use format::plays;
 
 pub(crate) use format::{count, date};
 pub(crate) use page::view;
-pub(crate) use settings::{busy, clear, event, past, toggle, warm};
+pub(crate) use settings::{busy, clear, event, past, recording_changed, toggle, warm};
 pub(crate) use tops::{activate, top_song};
 
 #[derive(Default)]

@@ -729,11 +729,13 @@ All off until you turn them on, except Match song volumes.
   called `featherplay-settings.json`. On the same or another computer, choose
   **Load from file…**, select the copy and choose **Apply**. **Undo** in the message
   restores your previous preferences. You can also press `Ctrl+Z` while the message is up.
-  The file carries playback, equalizer, language, layout, built-in theme and accessibility
-  choices. Keep a separate copy of any [custom theme](themes.md). Accounts, services,
-  device settings and [private data](privacy.md#settings-you-save-to-a-file) stay on each PC.
-  The whole file must pass validation before anything changes. A file larger than 64 KB
-  or from a newer file format is refused. Extra settings in a supported format are skipped.
+  The file carries playback, sound, appearance, shortcuts, service and recording choices.
+  Review what will turn on before applying. Sign in to your accounts separately.
+  Keep a separate copy of any [custom theme](themes.md). Device locations, output,
+  volume, network addresses and [private data](privacy.md#settings-you-save-to-a-file)
+  stay on each PC. Unsupported desktop choices and unknown settings are skipped.
+  A choice missing from an older file keeps its current value. The whole file must pass
+  validation. Files larger than 64 KiB or from a newer format are refused.
 - **Settings > Look** lets you choose Dark, Light or System to follow the desktop.
   Under **Theme**, choose Default, Catppuccin Mocha or Latte, Dracula, Nord, or Gruvbox Dark
   or Light. [Themes](themes.md) also explains custom TOML

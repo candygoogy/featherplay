@@ -1,13 +1,16 @@
 //! The file a listener can take to another computer. Never serialize Settings here:
 //! it contains private data and its forgiving reader would repair a damaged copy.
+use std::collections::BTreeSet;
 use std::io;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Accent, AccentColour, BarVisualizer, CardSize, ColourTheme, Equalizer, Loudness, LyricsSize,
-    ReduceMotion, Settings, SidebarKind, SkipSilence, StreamingQuality, ThemeMode, atomic,
+    Accent, AccentColour, Backdrop, BarVisualizer, CardSize, CloseAction, ColourTheme,
+    DiscordOptions, Equalizer, Hotkeys, Loudness, LyricsSize, MiniCorner, ReduceMotion, Renderer,
+    Settings, SidebarKind, SkipSilence, StreamingQuality, StripSize, TRANSLATION_FOLLOWS_APP,
+    ThemeMode, atomic,
 };
 
 const FORMAT: &str = "featherplay-settings";
@@ -15,17 +18,48 @@ const VERSION: u32 = 1;
 const LIMIT: usize = 64 * 1024;
 
 // Keep the wire types, the two directions and the coverage check on one list.
-// No defaults: every field of this version must be present.
+// Derive a separate wire type for the strip so a screen or place can never travel.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+struct Strip {
+    on: bool,
+    locked: bool,
+    size: StripSize,
+}
+
 macro_rules! portable {
-    ($($key:ident: $ty:ty,)+) => {
+    ($($key:ident: $ty:ty,)+ ; $($group:ident: $kind:ident { $($part:ident,)+ })+) => {
         #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+        #[serde(default)]
         struct Values {
             $($key: $ty,)+
+            $($group: $kind,)+
+        }
+
+        impl Default for Values {
+            fn default() -> Self {
+                Self::from_settings(&Settings::default())
+            }
         }
 
         impl Values {
             fn from_settings(s: &Settings) -> Self {
-                Self { $($key: s.$key.clone(),)+ }
+                Self {
+                    $($key: s.$key.clone(),)+
+                    $($group: $kind { $($part: s.$group.$part.clone(),)+ },)+
+                }
+            }
+
+            // Defaults are just for decoding. A field absent in an older copy
+            // always keeps the value from the receiving installation.
+            fn keep_missing(&mut self, before: &Self, missing: &BTreeSet<String>) {
+                $(if missing.contains(stringify!($key)) {
+                    self.$key = before.$key.clone();
+                })+
+                $($(if missing.contains(stringify!($group)) ||
+                    missing.contains(concat!(stringify!($group), ".", stringify!($part))) {
+                    self.$group.$part = before.$group.$part.clone();
+                })+)+
             }
         }
 
@@ -34,6 +68,10 @@ macro_rules! portable {
                 $(if self.before.$key != self.after.$key && s.$key == self.before.$key {
                     s.$key = self.after.$key.clone();
                 })+
+                $($(if self.before.$group.$part != self.after.$group.$part
+                    && s.$group.$part == self.before.$group.$part {
+                    s.$group.$part = self.after.$group.$part.clone();
+                })+)+
             }
         }
 
@@ -42,26 +80,12 @@ macro_rules! portable {
         fn every_setting_is_either_portable_or_explicitly_local() {
             let Settings {
                 $($key: _,)+
-                // This installation, desktop, hardware and window/session state.
-                schema: _, close_action: _, tray_notice_shown: _, notifications: _,
-                hotkeys: _, quick_search: _, quick_search_key: _, output_device: _,
-                volume: _, queue_open: _, custom_theme: _, sign_in_browser: _,
-                desktop_lyrics: _, mini_lyrics: _, mini_large: _, mini_place: _, mini_corner: _,
-                tray_click_opens_window: _, start_in_tray: _, renderer: _, system_title_bar: _,
-                backdrop: _, main_window: _,
-                // Identity, collection, history, sharing and permission to record.
-                identity: _, play_history: _, pins: _, shortcut_suggestions: _,
-                keep_listening_stats: _, listening_stats_unknown: _,
-                // Services and their options, endpoints, credentials and permissions.
-                find_speakers: _, scrobbling: _, lastfm_enabled: _, listenbrainz_enabled: _,
-                scrobble_other_media: _, alternative_titles: _, alternative_artists: _,
-                sponsorblock: _, discord: _, discord_options: _, lyrics: _, lyrics_lrclib: _,
-                lyrics_word_timed: _, lyrics_translation: _, lyrics_translation_target: _,
-                lyrics_romanization: _, check_for_updates: _, install_updates: _,
+                $($group: _,)+
+                schema: _, tray_notice_shown: _, output_device: _, volume: _,
+                queue_open: _, custom_theme: _, sign_in_browser: _, mini_place: _,
+                main_window: _, identity: _, pins: _, listening_stats_unknown: _,
                 local_api: _, local_api_port: _, amuse: _, listen_together_relay: _,
-                listen_together_name: _, listen_together_everyone: _,
-                listen_together_skip_unplayable: _, dns_over_https: _, proxy: _,
-                use_saved_proxy_auth: _,
+                listen_together_name: _, dns_over_https: _, proxy: _, use_saved_proxy_auth: _,
             } = Settings::default();
         }
     };
@@ -112,6 +136,48 @@ portable! {
     match_volumes: bool,
     mono: bool,
     balance: i8,
+    close_action: CloseAction,
+    tray_click_opens_window: bool,
+    start_in_tray: bool,
+    notifications: bool,
+    hotkeys: Option<Hotkeys>,
+    quick_search: bool,
+    quick_search_key: String,
+    find_speakers: bool,
+    scrobbling: bool,
+    lastfm_enabled: bool,
+    listenbrainz_enabled: bool,
+    scrobble_other_media: bool,
+    alternative_titles: bool,
+    alternative_artists: bool,
+    sponsorblock: bool,
+    discord: bool,
+    lyrics: bool,
+    lyrics_lrclib: bool,
+    lyrics_word_timed: bool,
+    lyrics_translation: bool,
+    lyrics_translation_target: String,
+    lyrics_romanization: bool,
+    mini_lyrics: bool,
+    mini_large: bool,
+    mini_corner: MiniCorner,
+    play_history: bool,
+    keep_listening_stats: bool,
+    shortcut_suggestions: bool,
+    check_for_updates: bool,
+    install_updates: bool,
+    listen_together_everyone: bool,
+    listen_together_skip_unplayable: bool,
+    renderer: Renderer,
+    system_title_bar: bool,
+    backdrop: Backdrop,
+    ;
+    desktop_lyrics: Strip { on, locked, size, }
+    discord_options: DiscordOptions {
+        auto_reconnect, clear_on_pause, clear_after_minutes, time, status_text, links,
+        play_button, live_lyrics, lyric_status, romanize_lyrics, lyric_format,
+        lyric_offset_ms, custom_app_id,
+    }
 }
 
 fn known_language(code: &str) -> bool {
@@ -123,7 +189,22 @@ fn known_language(code: &str) -> bool {
 
 impl Values {
     fn valid(&self) -> bool {
+        let d = &self.discord_options;
+        let target = &self.lyrics_translation_target;
+        let key = |k: &str| k.len() <= 128 && !k.chars().any(char::is_control);
         known_language(&self.language)
+            && (target == TRANSLATION_FOLLOWS_APP
+                || (!matches!(target.as_str(), "system" | "qps-ploc") && known_language(target)))
+            && crate::settings::is_valid_discord_app_id(&d.custom_app_id)
+            && d.custom_app_id == d.custom_app_id.trim()
+            && DiscordOptions::valid_lyric_format(&d.lyric_format)
+            && d.lyric_offset_ms.unsigned_abs() <= DiscordOptions::MAX_LYRIC_OFFSET_MS as u32
+            && d.clear_after_minutes <= DiscordOptions::MAX_MINUTES
+            && key(&self.quick_search_key)
+            && self
+                .hotkeys
+                .as_ref()
+                .is_none_or(|keys| key(&keys.play_pause) && key(&keys.next) && key(&keys.previous))
             && Settings::VOLUME_STEPS.contains(&self.volume_step)
             && Settings::ZOOMS.contains(&self.zoom)
             && Settings::SPEEDS.contains(&self.playback_speed)
@@ -154,10 +235,12 @@ pub enum Error {
     Newer,
 }
 
-/// No paths, user-entered strings or unrecognised values survive decoding.
+/// Only recognised fields survive decoding. Missing names are kept until
+/// the receiving window has its current settings to hand.
 pub struct File {
     document: Document,
     pub unknown: bool,
+    missing: BTreeSet<String>,
 }
 
 impl File {
@@ -167,27 +250,13 @@ impl File {
         if !known_language(&settings.language) {
             settings.language = "system".into();
         }
-        let defaults = Settings::default();
         let device_settings_omitted = s.output_device.is_some()
             || s.main_window.is_some()
             || s.mini_place.is_some()
-            || s.mini_corner != defaults.mini_corner
-            || s.mini_large
-            || s.mini_lyrics
-            || s.desktop_lyrics != defaults.desktop_lyrics
+            || s.desktop_lyrics.place.is_some()
             || s.colour_theme == ColourTheme::Custom
             || s.custom_theme.is_some()
-            || s.hotkeys.is_some()
-            || s.quick_search
-            || s.quick_search_key != defaults.quick_search_key
-            || s.close_action != defaults.close_action
-            || s.notifications
-            || s.tray_click_opens_window
-            || s.start_in_tray
             || s.sign_in_browser.is_some()
-            || s.renderer != defaults.renderer
-            || s.system_title_bar
-            || s.backdrop != defaults.backdrop
             || s.local_api_port != Settings::LOCAL_API_PORT;
         Self {
             document: Document {
@@ -197,6 +266,7 @@ impl File {
                 settings,
             },
             unknown: false,
+            missing: BTreeSet::new(),
         }
     }
 
@@ -210,6 +280,9 @@ impl File {
             return Err(io::ErrorKind::InvalidInput.into());
         }
         let bytes = serde_json::to_vec_pretty(&self.document)?;
+        if bytes.len() > LIMIT {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
         atomic::write(path, &bytes)
     }
 
@@ -244,24 +317,24 @@ impl File {
         if document.version != VERSION || !document.settings.valid() {
             return Err(Error::Broken);
         }
-        // Reject noncanonical types (e.g. an object in place of a unit enum).
-        // The extra keys are only counted, never merged into local settings.
-        let fields = raw["settings"].as_object().ok_or(Error::Broken)?;
+        // Compare supplied values with their canonical wire representation.
+        // This rejects both malformed enum shapes and anything the forgiving
+        // local Discord reader would have silently repaired.
+        let mut missing = BTreeSet::new();
+        let mut unknown = raw.as_object().is_some_and(|o| o.len() > 4);
         let known = serde_json::to_value(&document.settings).map_err(|_| Error::Broken)?;
-        let known = known.as_object().ok_or(Error::Broken)?;
-        if known
-            .iter()
-            .any(|(key, value)| fields.get(key) != Some(value))
-        {
-            return Err(Error::Broken);
-        }
-        let unknown = fields.len() != known.len() || raw.as_object().is_some_and(|o| o.len() > 4);
-        Ok(Self { document, unknown })
+        compare(&known, &raw["settings"], "", &mut missing, &mut unknown)?;
+        Ok(Self {
+            document,
+            unknown,
+            missing,
+        })
     }
 
     pub fn edit(self, current: &Settings) -> Option<Edit> {
         let before = Values::from_settings(current);
         let mut after = self.document.settings;
+        after.keep_missing(&before, &self.missing);
         // A custom palette refers to a local file. Never select one by name,
         // or activate an unrelated custom theme on the receiving computer.
         if after.colour_theme == ColourTheme::Custom {
@@ -272,6 +345,31 @@ impl File {
     }
 }
 
+fn compare(
+    known: &serde_json::Value,
+    supplied: &serde_json::Value,
+    prefix: &str,
+    missing: &mut BTreeSet<String>,
+    unknown: &mut bool,
+) -> Result<(), Error> {
+    let known = known.as_object().ok_or(Error::Broken)?;
+    let fields = supplied.as_object().ok_or(Error::Broken)?;
+    *unknown |= fields.keys().any(|key| !known.contains_key(key));
+    for (name, value) in known {
+        match fields.get(name) {
+            None => {
+                missing.insert(format!("{prefix}{name}"));
+            }
+            Some(actual) if value.is_object() => {
+                compare(value, actual, &format!("{prefix}{name}."), missing, unknown)?;
+            }
+            Some(actual) if value != actual => return Err(Error::Broken),
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
 #[derive(Clone, Debug)]
 pub struct Edit {
     before: Values,
@@ -279,6 +377,31 @@ pub struct Edit {
 }
 
 impl Edit {
+    /// Fixture players share the OS credential store. Accept only the
+    /// playback changes allowed through the offline action filter.
+    pub fn restrict_to_playback(&mut self) {
+        let mut allowed = self.before.clone();
+        let a = &self.after;
+        allowed.autoplay = a.autoplay;
+        allowed.skip_explicit = a.skip_explicit;
+        allowed.skip_disliked = a.skip_disliked;
+        allowed.skip_silence = a.skip_silence;
+        allowed.match_volumes = a.match_volumes;
+        allowed.equalizer = a.equalizer;
+        allowed.equalizer_bands = a.equalizer_bands;
+        allowed.loudness = a.loudness;
+        allowed.mono = a.mono;
+        allowed.balance = a.balance;
+        allowed.crossfade = a.crossfade;
+        allowed.fade_on_skip = a.fade_on_skip;
+        allowed.playback_speed = a.playback_speed;
+        allowed.pitch_follows_speed = a.pitch_follows_speed;
+        allowed.streaming_quality = a.streaming_quality;
+        allowed.sleep_timer = a.sleep_timer;
+        allowed.sleep_fade = a.sleep_fade;
+        self.after = allowed;
+    }
+
     /// Preserve unrelated settings, including edits made while the disk
     /// was busy or while the Undo button was on screen.
     pub fn apply(&self, s: &mut Settings) {
@@ -292,6 +415,13 @@ impl Edit {
             s.colour_theme = self.before.colour_theme;
         }
         self.apply_changes(s);
+    }
+
+    /// Apply only the changes supported by the receiving desktop.
+    pub fn between(before: &Settings, after: &Settings) -> Option<Self> {
+        let before = Values::from_settings(before);
+        let after = Values::from_settings(after);
+        (before != after).then_some(Self { before, after })
     }
 
     pub fn reversed(&self) -> Self {

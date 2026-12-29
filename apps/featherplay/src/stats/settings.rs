@@ -201,8 +201,12 @@ pub(crate) fn toggle(s: &mut State) {
         return;
     }
     s.settings.keep_listening_stats = on;
+    recording_changed(s);
+}
+
+pub(crate) fn recording_changed(s: &mut State) {
     reset(s);
-    if on {
+    if s.settings.keep_listening_stats {
         warm(s);
     } else {
         stop(s);

@@ -4,7 +4,7 @@ use proptest::prelude::*;
 use serde_json::{Value, json};
 
 use super::*;
-use crate::{DiscordOptions, Paths};
+use crate::{DesktopLyrics, DiscordStatusText, DiscordTime, Paths};
 
 fn different() -> Settings {
     Settings {
@@ -52,6 +52,66 @@ fn different() -> Settings {
         match_volumes: false,
         mono: true,
         balance: -10,
+        close_action: CloseAction::Tray,
+        tray_click_opens_window: true,
+        start_in_tray: true,
+        notifications: true,
+        hotkeys: Some(Hotkeys {
+            play_pause: "Ctrl+Alt+Space".into(),
+            next: "Ctrl+Alt+Right".into(),
+            previous: "Ctrl+Alt+Left".into(),
+        }),
+        quick_search: true,
+        quick_search_key: "Alt+Shift+Q".into(),
+        find_speakers: false,
+        scrobbling: false,
+        lastfm_enabled: true,
+        listenbrainz_enabled: true,
+        scrobble_other_media: false,
+        alternative_titles: false,
+        alternative_artists: false,
+        sponsorblock: false,
+        discord: true,
+        discord_options: DiscordOptions {
+            auto_reconnect: false,
+            clear_on_pause: false,
+            clear_after_minutes: 20,
+            time: DiscordTime::Off,
+            status_text: DiscordStatusText::Artist,
+            links: false,
+            play_button: false,
+            live_lyrics: true,
+            lyric_status: true,
+            romanize_lyrics: true,
+            lyric_format: "♫ {lyrics}".into(),
+            lyric_offset_ms: -1234,
+            custom_app_id: "123456789012345678".into(),
+        },
+        lyrics: false,
+        lyrics_lrclib: false,
+        lyrics_word_timed: true,
+        lyrics_translation: true,
+        lyrics_translation_target: "en".into(),
+        lyrics_romanization: true,
+        mini_lyrics: true,
+        mini_large: true,
+        mini_corner: MiniCorner::TopLeft,
+        desktop_lyrics: DesktopLyrics {
+            on: true,
+            locked: true,
+            size: StripSize::Large,
+            ..DesktopLyrics::default()
+        },
+        play_history: false,
+        keep_listening_stats: false,
+        shortcut_suggestions: false,
+        check_for_updates: false,
+        install_updates: false,
+        listen_together_everyone: true,
+        listen_together_skip_unplayable: true,
+        renderer: Renderer::Software,
+        system_title_bar: true,
+        backdrop: Backdrop::Mica,
         ..Settings::default()
     }
 }
@@ -77,15 +137,19 @@ fn fresh_home_gets_only_portable_settings_and_undo_survives_restart() {
         pins: [("private-account".into(), vec!["private-song".into()])].into(),
         local_api: true,
         amuse: true,
-        discord: true,
-        discord_options: DiscordOptions {
-            lyric_format: "private-format".into(),
-            custom_app_id: "123456789012345678".into(),
-            ..Default::default()
+        dns_over_https: true,
+        volume: 0.1,
+        local_api_port: 15151,
+        sign_in_browser: Some("private-browser".into()),
+        desktop_lyrics: DesktopLyrics {
+            hinted: true,
+            place: Some(crate::StripPlace {
+                x: 54321,
+                bottom: 1,
+                screen: [0, 0, 100, 100],
+            }),
+            ..different().desktop_lyrics
         },
-        lyrics_translation: true,
-        lastfm_enabled: true,
-        listenbrainz_enabled: true,
         ..different()
     };
     source.save(&original).unwrap();
@@ -120,14 +184,12 @@ fn fresh_home_gets_only_portable_settings_and_undo_survives_restart() {
         "private-",
         "proxy-user",
         "proxy-password",
-        "123456789012345678",
+        "54321",
         "planted-",
         "proxy",
-        "listenbrainz",
-        "lastfm",
         "local_api",
-        "discord",
-        "history",
+        "listen_together_relay",
+        "dns_over_https",
         "cookies",
     ] {
         assert!(
@@ -135,6 +197,22 @@ fn fresh_home_gets_only_portable_settings_and_undo_survives_restart() {
             "{needle}"
         );
     }
+    let fields = serde_json::from_slice::<Value>(&bytes).unwrap();
+    let default = serde_json::to_value(File::capture(&Settings::default()).document).unwrap();
+    for (name, value) in fields["settings"].as_object().unwrap() {
+        assert_ne!(
+            value, &default["settings"][name],
+            "unchanged fixture {name}"
+        );
+    }
+    assert_eq!(
+        fields["settings"]["discord_options"]["custom_app_id"],
+        "123456789012345678"
+    );
+    assert_eq!(
+        fields["settings"]["discord_options"]["lyric_format"],
+        "♫ {lyrics}"
+    );
     let saved = File::read(&file).unwrap();
     assert!(saved.omitted() && !saved.unknown);
     let mut settings = Settings::load(&fresh);
@@ -160,13 +238,7 @@ fn document() -> Value {
 fn additional_keys_are_reported_but_never_applied_or_written_back() {
     let mut raw = document();
     raw["open"] = json!("https://example.invalid/");
-    for key in [
-        "local_api",
-        "amuse",
-        "discord",
-        "lyrics_translation",
-        "dns_over_https",
-    ] {
+    for key in ["local_api", "amuse", "output_device", "dns_over_https"] {
         raw["settings"][key] = json!(true);
     }
     raw["settings"]["proxy"] = json!("http://example.invalid");
@@ -226,7 +298,7 @@ fn undo_recognises_system_contrast_even_after_a_desktop_change() {
 }
 
 #[test]
-fn malformed_numbers_and_duplicate_or_missing_keys_are_rejected() {
+fn malformed_numbers_types_and_duplicate_keys_are_rejected() {
     for (key, value) in [
         ("zoom", json!(99)),
         ("crossfade", json!(3)),
@@ -238,6 +310,18 @@ fn malformed_numbers_and_duplicate_or_missing_keys_are_rejected() {
         ("theme", json!({"dark": null})),
         ("language", json!("../../elsewhere")),
         ("custom_accent", json!("oops")),
+        (
+            "lyrics_translation_target",
+            json!("https://example.invalid"),
+        ),
+        ("lyrics_translation", json!("on")),
+        ("discord_options", json!({"custom_app_id":"abc"})),
+        ("discord_options", json!({"clear_after_minutes":1441})),
+        ("discord_options", json!({"lyric_format":"invalid"})),
+        ("discord_options", json!({"lyric_offset_ms":10001})),
+        ("discord_options", json!({"time":"tomorrow"})),
+        ("desktop_lyrics", json!({"on":"on"})),
+        ("hotkeys", json!({"next":"Ctrl+K"})),
     ] {
         let mut raw = document();
         raw["settings"][key] = value;
@@ -257,11 +341,47 @@ fn malformed_numbers_and_duplicate_or_missing_keys_are_rejected() {
         File::decode(repeated.as_bytes()),
         Err(Error::Broken)
     ));
-    raw["settings"].as_object_mut().unwrap().remove("theme");
+    raw["settings"] = json!(null);
     assert!(matches!(
         File::decode(&serde_json::to_vec(&raw).unwrap()),
         Err(Error::Broken)
     ));
+}
+
+#[test]
+fn older_files_change_only_present_fields_and_never_accept_a_desktop_location() {
+    let mut raw = document();
+    raw["settings"] = json!({
+        "mono": true,
+        "desktop_lyrics": {"place":{"x":14}, "on":true},
+        "discord_options": {"future":true, "links":true}
+    });
+    let mut here = Settings {
+        mono: false,
+        ..different()
+    };
+    let before = here.clone();
+    let file = File::decode(&serde_json::to_vec(&raw).unwrap()).unwrap();
+    assert!(file.unknown);
+    let edit = file.edit(&here).unwrap();
+    edit.apply(&mut here);
+    let mut expected = before.clone();
+    expected.mono = true;
+    expected.discord_options.links = true;
+    assert_eq!(here, expected);
+    edit.reversed().apply(&mut here);
+    assert_eq!(here, before);
+}
+
+#[test]
+fn the_offline_controller_never_imports_services_or_credentials() {
+    let mut here = Settings::default();
+    let mut edit = File::capture(&different()).edit(&here).unwrap();
+    edit.restrict_to_playback();
+    edit.apply(&mut here);
+    assert!(here.mono);
+    assert!(!here.discord && !here.lastfm_enabled && !here.listenbrainz_enabled);
+    assert_eq!(here.discord_options, DiscordOptions::default());
 }
 
 proptest! {

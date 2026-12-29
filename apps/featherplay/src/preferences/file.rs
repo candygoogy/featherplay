@@ -1,11 +1,13 @@
 //! A settings file travels through the desktop chooser and an off-thread
 //! read. Only Apply reaches the controller, with the values already checked.
 use featherplay_controller::task;
+use featherplay_core::tr;
+use featherplay_store::Settings;
 use featherplay_store::portable::{Edit, Error, File};
 use rune::{FileDialogOptions, FileDialogResult, Tx};
 
 use super::form::{Form, Row};
-use super::table::Entry;
+use super::table::{self, Entry};
 use super::{AccountAction, Action, Open, State, editor};
 use crate::messages::{Message, Topic};
 use crate::ui::parts::{Can, Say, setting};
@@ -19,7 +21,7 @@ pub(super) enum Transfer {
     Idle,
     Saving,
     Reading,
-    Review(Box<Edit>, ResultLine, bool),
+    Review(Box<Edit>, ResultLine, String, bool),
     Applying(Box<Edit>, ResultLine),
 }
 
@@ -31,11 +33,13 @@ pub(super) enum ResultLine {
 
 pub(super) fn row(f: &Form<'_>, _: &Entry) -> Row {
     let s = f.s;
-    if Open::LoadSettings.shows(s) && matches!(s.preferences.file, Transfer::Review(..)) {
+    if Open::LoadSettings.shows(s)
+        && let Transfer::Review(_, _, question, _) = &s.preferences.file
+    {
         let apply = setting::act(f.look, Say::new("pref-apply-file", &f.tr("Apply")), true);
         let apply = f.acts(apply, confirm);
         return Row::new([apply, f.cancel("pref-no", 0.)])
-            .text(f.tr("Apply playback and display settings? Active services may refresh music, Discord status or lyrics."))
+            .text(question.clone())
             .safe("pref-no")
             .turns();
     }
@@ -102,6 +106,9 @@ fn chosen(s: &mut State, result: FileDialogResult, save: bool) {
     s.withdraw_of(Topic::SettingsFile);
     let post = s.post();
     if save {
+        if !valid_shortcuts(&s.settings) {
+            return failed(s, s.tr("Check the shortcuts in Keyboard before saving."));
+        }
         s.preferences.file = Transfer::Saving;
         let file = File::capture(&s.settings);
         task::blocking_detached(&s.transport.runtime, move || {
@@ -127,6 +134,128 @@ fn chosen(s: &mut State, result: FileDialogResult, save: bool) {
     }
 }
 
+fn valid_shortcuts(p: &Settings) -> bool {
+    editor::valid_keys(None, Some(&p.quick_search_key))
+        && editor::valid_keys(
+            p.hotkeys.as_ref(),
+            p.quick_search.then_some(&p.quick_search_key),
+        )
+}
+
+// Use the same availability tests as the rows. A keyboard or display that
+// lacks a feature keeps its own preference, even if the file says otherwise.
+fn on_this_desktop(s: &State, next: &mut Settings) -> bool {
+    let old = &s.settings;
+    let offered = |name| table::find(name).is_some_and(|(_, e)| e.available(s));
+    let mut skipped = false;
+    macro_rules! keep {
+        ($available:expr, $($field:ident),+) => {
+            if !$available {
+                $(if next.$field != old.$field {
+                    next.$field = old.$field.clone();
+                    skipped = true;
+                })+
+            }
+        };
+    }
+    keep!(offered("Title bar"), system_title_bar);
+    keep!(offered("Background"), backdrop);
+    keep!(offered("Draw with"), renderer);
+    keep!(offered("Song notifications"), notifications);
+    keep!(offered(table::AWAKE), keep_awake_on_speaker);
+    keep!(offered(table::CORNER), mini_corner);
+    keep!(
+        crate::desktop::can_hide(s),
+        close_action,
+        tray_click_opens_window
+    );
+    keep!(
+        table::hears_keys(s),
+        hotkeys,
+        quick_search,
+        quick_search_key
+    );
+    keep!(table::floats(s), desktop_lyrics);
+    skipped
+}
+
+// Name effective transitions, including a parent switch re-enabling a
+// provider that was chosen earlier. Nothing in this text comes from the file.
+fn question(s: &State, next: &Settings) -> String {
+    let old = &s.settings;
+    let mut on = Vec::new();
+    let mut starts = |name, enabled: fn(&Settings) -> bool| {
+        if enabled(next) && !enabled(old) {
+            on.push(s.tr(name));
+        }
+    };
+    fn live(p: &Settings) -> bool {
+        p.discord && p.lyrics && p.discord_options.live_lyrics
+    }
+    fn scrobbles(p: &Settings) -> bool {
+        p.scrobbling && (p.lastfm_enabled || p.listenbrainz_enabled)
+    }
+    fn romanize(p: &Settings) -> bool {
+        (p.lyrics && p.lyrics_romanization) || (live(p) && p.discord_options.romanize_lyrics)
+    }
+    starts(/* tr */ "Discord status", |p| p.discord);
+    starts(/* tr */ "live lyrics on Discord", live);
+    starts(/* tr */ "SponsorBlock", |p| p.sponsorblock);
+    starts(
+        /* tr */ "Last.fm scrobbling",
+        |p| p.scrobbling && p.lastfm_enabled,
+    );
+    starts(/* tr */ "ListenBrainz scrobbling", |p| {
+        p.scrobbling && p.listenbrainz_enabled
+    });
+    starts(/* tr */ "scrobbling podcasts and uploads", |p| {
+        scrobbles(p) && p.scrobble_other_media
+    });
+    starts(/* tr */ "account play history", |p| p.play_history);
+    starts(
+        /* tr */ "listening stats on this PC",
+        |p| p.keep_listening_stats,
+    );
+    starts(
+        /* tr */ "suggestions from what you play",
+        |p| p.shortcut_suggestions,
+    );
+    starts(/* tr */ "lyrics lookups", |p| p.lyrics);
+    starts(/* tr */ "LRCLIB", |p| p.lyrics && p.lyrics_lrclib);
+    starts(
+        /* tr */ "Unison word timing",
+        |p| p.lyrics && p.lyrics_word_timed,
+    );
+    starts(/* tr */ "lyrics via Google Translate", |p| {
+        p.lyrics && p.lyrics_translation
+    });
+    starts(/* tr */ "romanization via Google Translate", romanize);
+    starts(/* tr */ "update checks", |p| p.check_for_updates);
+    starts(/* tr */ "automatic update downloads", |p| {
+        p.check_for_updates && p.install_updates
+    });
+    starts(/* tr */ "speaker discovery", |p| p.find_speakers);
+    starts(
+        /* tr */ "room controls for everyone",
+        |p| p.listen_together_everyone,
+    );
+    let mut text = s.tr("Apply these settings?");
+    if let Some(last) = on.pop() {
+        let list = if on.is_empty() {
+            last
+        } else {
+            tr!("{} and {}", on.join(", "), last)
+        };
+        text.push(' ');
+        text.push_str(&tr!("This also turns on {}.", list));
+    }
+    if next.discord && next.discord_options.custom_app_id != old.discord_options.custom_app_id {
+        text.push(' ');
+        text.push_str(&s.tr("Your status will use a different Discord app."));
+    }
+    text
+}
+
 fn read(s: &mut State, result: Result<File, Error>) {
     s.preferences.file = Transfer::Idle;
     if !Open::LoadSettings.shows(s) {
@@ -134,10 +263,23 @@ fn read(s: &mut State, result: Result<File, Error>) {
     }
     match result {
         Ok(file) => {
-            let (unknown, omitted) = (file.unknown, file.omitted());
+            let (unknown, mut omitted) = (file.unknown, file.omitted());
+            let mut next = s.settings.clone();
             if let Some(edit) = file.edit(&s.settings) {
+                edit.apply(&mut next);
+            }
+            if !valid_shortcuts(&next) {
+                editor::end(s);
+                return failed(
+                    s,
+                    s.tr("The settings file contains invalid or conflicting shortcuts."),
+                );
+            }
+            omitted |= on_this_desktop(s, &mut next);
+            if let Some(edit) = Edit::between(&s.settings, &next) {
                 let line = ResultLine::Loaded { unknown, omitted };
-                s.preferences.file = Transfer::Review(Box::new(edit), line, true);
+                let ask = question(s, &next);
+                s.preferences.file = Transfer::Review(Box::new(edit), line, ask, true);
             } else {
                 editor::end(s);
                 s.mention(result_message(
@@ -167,7 +309,7 @@ fn read(s: &mut State, result: Result<File, Error>) {
 // The read finishes between frames. Give the first key to Cancel, and
 // discard the proposal if the listener has left the question.
 pub(super) fn poll(s: &mut State, tx: &mut Tx) {
-    if let Transfer::Review(_, _, first) = &mut s.preferences.file {
+    if let Transfer::Review(_, _, _, first) = &mut s.preferences.file {
         if s.preferences.open != Some(Open::LoadSettings) {
             s.preferences.file = Transfer::Idle;
         } else if std::mem::take(first) {
@@ -181,9 +323,18 @@ fn confirm(s: &mut State, tx: &mut Tx) {
     if !Open::LoadSettings.shows(s) || !matches!(s.preferences.file, Transfer::Review(..)) {
         return;
     }
-    let Transfer::Review(edit, line, _) = std::mem::take(&mut s.preferences.file) else {
+    let Transfer::Review(edit, line, asked, _) = std::mem::take(&mut s.preferences.file) else {
         return;
     };
+    // Another control can change while this question is open. Never
+    // enable a provider on the strength of an earlier, shorter question.
+    let mut next = s.settings.clone();
+    edit.apply(&mut next);
+    let now = question(s, &next);
+    if now != asked {
+        s.preferences.file = Transfer::Review(edit, line, now, true);
+        return;
+    }
     editor::shut(s, tx);
     submit(s, *edit, line);
 }
@@ -211,15 +362,44 @@ pub(super) fn applied(s: &mut State, ok: bool) {
             s.tr("Couldn't save settings on this PC. Nothing changed."),
         );
     }
-    let language = s.settings.language.clone();
+    let old = s.settings.clone();
     edit.apply(&mut s.settings);
     s.update_theme();
     crate::home::listening(s);
-    if language != s.settings.language {
+    if old.language != s.settings.language {
         super::language_changed(s);
+    } else {
+        crate::lyrics::sync(s);
+    }
+    if old.keep_listening_stats != s.settings.keep_listening_stats {
+        crate::stats::recording_changed(s);
+    }
+    if old.hotkeys != s.settings.hotkeys
+        || old.quick_search != s.settings.quick_search
+        || old.quick_search_key != s.settings.quick_search_key
+    {
+        // Release all four first. A valid import may swap two hotkeys.
+        crate::desktop::hush(s, true);
+        crate::desktop::hush(s, false);
+        s.preferences.others = crate::desktop::heard(s).contains(&crate::desktop::Got::Taken);
+    }
+    if old.renderer != s.settings.renderer {
+        crate::renderer::request(s, s.settings.renderer);
+    }
+    #[cfg(all(target_os = "linux", not(feature = "probe")))]
+    if old.system_title_bar != s.settings.system_title_bar {
+        crate::renderer::request_title_bar(s);
     }
     #[cfg(not(feature = "probe"))]
     {
+        if (!old.check_for_updates && s.settings.check_for_updates)
+            || (!old.install_updates && s.settings.install_updates)
+        {
+            super::update::resume(s);
+        }
+        if old.mini_corner != s.settings.mini_corner {
+            crate::mini::settle(s);
+        }
         crate::mini::tick(s);
         crate::quick::tick(s);
     }

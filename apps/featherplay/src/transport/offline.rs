@@ -70,10 +70,14 @@ fn tone(dir: &TempDir) -> Result<Tone, String> {
 
 // A temporary home still shares the OS credential store. Only forward local
 // controls, even if a new window binding starts emitting account actions.
-fn local(action: &Action) -> bool {
+fn local(action: &mut Action) -> bool {
     match action {
-        // The portable type has no account, service or credential fields.
-        Action::Account(AccountAction::ApplySettings(_)) => true,
+        Action::Account(AccountAction::ApplySettings(edit)) => {
+            // The probe can show every preference, but its controller
+            // must never start a service or read the desktop keyring.
+            edit.restrict_to_playback();
+            true
+        }
         Action::Account(AccountAction::Set(change)) => matches!(
             change,
             Change::Autoplay(_)
@@ -181,8 +185,8 @@ pub(super) fn prepare(
         asked: 0,
     });
     link.catalog.runtime().spawn(async move {
-        while let Some(action) = input.recv().await {
-            if local(&action) && forward.send(action).is_err() {
+        while let Some(mut action) = input.recv().await {
+            if local(&mut action) && forward.send(action).is_err() {
                 break;
             }
         }
@@ -195,7 +199,7 @@ pub(super) fn prepare(
 
 #[test]
 fn offline_actions_cannot_touch_shared_credentials_or_enable_services() {
-    for action in [
+    for mut action in [
         Action::Account(AccountAction::SignOut { clear: false }),
         Action::Account(AccountAction::LastfmStatus),
         Action::Account(AccountAction::Set(Change::Proxy(String::new()))),
@@ -203,11 +207,34 @@ fn offline_actions_cannot_touch_shared_credentials_or_enable_services() {
         Action::Reconnect,
         Action::PastListens(true),
     ] {
-        assert!(!local(&action));
+        assert!(!local(&mut action));
     }
-    assert!(local(&Action::Toggle));
-    assert!(local(&Action::Quit));
-    assert!(!local(&Action::DiscordLyric(None)));
+    assert!(local(&mut Action::Toggle));
+    assert!(local(&mut Action::Quit));
+    assert!(!local(&mut Action::DiscordLyric(None)));
+
+    let mut here = Settings::default();
+    let requested = Settings {
+        discord: true,
+        lastfm_enabled: true,
+        listenbrainz_enabled: true,
+        mono: true,
+        ..here.clone()
+    };
+    let edit = featherplay_store::portable::Edit::between(&here, &requested).unwrap();
+    let mut action = Action::Account(AccountAction::ApplySettings(Box::new(edit)));
+    assert!(local(&mut action));
+    let Action::Account(AccountAction::ApplySettings(edit)) = action else {
+        unreachable!()
+    };
+    edit.apply(&mut here);
+    assert_eq!(
+        here,
+        Settings {
+            mono: true,
+            ..Settings::default()
+        }
+    );
 }
 
 #[test]

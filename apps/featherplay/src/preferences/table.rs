@@ -705,7 +705,7 @@ pub(super) static SECTIONS: [Section; COUNT] = [
                             /* tr */ "System uses your display language when available and falls back to English.",
                         ),
                 row("Settings file")
-                    .text("Accounts, services and devices stay as they are.")
+                    .text("Includes service choices and shortcuts. Sign-ins and passwords stay here.")
                     .words("save load export import backup restore transfer copy settings preferences json copiar salvar carregar importar exportar restaurar"),
             ], ..GROUP },
             Group { name: "Start and close", rows: &[
