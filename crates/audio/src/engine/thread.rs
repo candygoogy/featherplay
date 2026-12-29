@@ -410,6 +410,13 @@ impl Engine {
                     None => self.settle(seq),
                 }
             }
+            Msg::PrepareOutput => {
+                // A missing or broken device shouldn't block startup. Play
+                // tries the selected device again and reports any error.
+                if self.sink_gen == 0 {
+                    let _ = self.open_output(self.device.clone());
+                }
+            }
             Msg::SetDevice(name) => match self.open_output(name) {
                 Ok(()) => {}
                 Err(OpenError::NoDevice) => {
@@ -1005,7 +1012,7 @@ impl Engine {
 
     /// Opens the output (see `devices::open_output`), started unless paused, and moves the
     /// current voice onto it.
-    pub(super) fn open_output(&mut self, name: Option<String>) -> Result<(), OpenError> {
+    fn open_output(&mut self, name: Option<String>) -> Result<(), OpenError> {
         self.replace_output(name, &|_| true)?;
         // After giving up, the next Play gets fresh attempts. Automatic retries
         // go straight to replace_output and keep the count.
@@ -1384,6 +1391,22 @@ mod carries_on_tests {
             None,
         )
         .unwrap()
+    }
+
+    #[tokio::test]
+    async fn preparing_output_keeps_the_restored_preload_and_opens_only_once() {
+        let mut engine = test_engine(Arc::new(Controls::new()));
+        engine.handle(Msg::Preload(crate::stream_tests::local("tone-10s.m4a")));
+        let before = engine.preloaded.as_ref().unwrap().shared.id;
+        assert!(engine.sink.is_none());
+        engine.handle(Msg::PrepareOutput);
+        assert!(engine.sink.is_some());
+        let opened = engine.sink_gen;
+        engine.handle(Msg::PrepareOutput);
+        assert_eq!(engine.sink_gen, opened);
+        let preload = engine.preloaded.take().unwrap();
+        preload.shared.stop();
+        assert_eq!(preload.shared.id, before);
     }
 
     /// The mixer has just switched to B. The headphones go away before the

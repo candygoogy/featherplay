@@ -328,6 +328,7 @@ impl Controller {
         if let Some(t) = self.player.queue().current().cloned() {
             self.prepare_restored(&t);
         }
+        self.audio.prepare_output();
         // The volume, even with nothing to play.
         self.push_state();
         if self.settings.local_api {

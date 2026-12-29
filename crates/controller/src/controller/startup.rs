@@ -229,7 +229,7 @@ impl Controller {
             log!("removed {cleared} stale temp file(s)");
         }
         let audio_tx = tx.clone();
-        let audio = AudioEngine::with_runtime_and_sink(
+        let audio = AudioEngine::for_session(
             settings.output_device.as_deref(),
             paths.cache.join("tmp"),
             tokio::runtime::Handle::current(),

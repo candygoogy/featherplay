@@ -82,6 +82,7 @@ pub(crate) enum Msg {
         out: Option<crate::RemoteOut>,
         lost: bool,
     },
+    PrepareOutput,
     /// Sent by `play()`: start the output, reopening it if a device loss left none.
     EnsureOutput,
     /// Sent by `pause()` and `load()`: stop the output stream after `STOP_AFTER`.
@@ -282,12 +283,24 @@ impl AudioEngine {
             None,
             None,
         )
+        .inspect(Self::prepare_output)
     }
 
     /// Like [`AudioEngine::new`], but runs stream I/O on `rt` instead of starting a
     /// private Tokio runtime. The engine thread calls `on_event(seq, event)` directly.
     /// It must not block. Check queued events with [`Self::accepts_event`] on delivery.
     pub fn with_runtime_and_sink(
+        device: Option<&str>,
+        temp_dir: impl Into<PathBuf>,
+        rt: tokio::runtime::Handle,
+        on_event: impl Fn(u64, AudioEvent) + Send + 'static,
+    ) -> Result<AudioEngine, String> {
+        Self::for_session(device, temp_dir, rt, on_event).inspect(Self::prepare_output)
+    }
+
+    /// Like [`Self::with_runtime_and_sink`], but lets the caller queue a restored
+    /// track's preload before opening the device with [`Self::prepare_output`].
+    pub fn for_session(
         device: Option<&str>,
         temp_dir: impl Into<PathBuf>,
         rt: tokio::runtime::Handle,
@@ -329,6 +342,7 @@ impl AudioEngine {
             Some(rt),
             Some(Box::new(on_event)),
         )
+        .inspect(Self::prepare_output)
         .expect("null engine")
     }
 
@@ -347,6 +361,7 @@ impl AudioEngine {
             None,
             None,
         )
+        .inspect(Self::prepare_output)
         .expect("null engine")
     }
 
@@ -365,6 +380,7 @@ impl AudioEngine {
             None,
             None,
         )
+        .inspect(Self::prepare_output)
     }
 
     fn start(
@@ -378,8 +394,7 @@ impl AudioEngine {
         let (tx, rx) = mpsc::channel();
         let controls = Arc::new(Controls::new());
         let status = Arc::new(Mutex::new(Status::default()));
-        // Made here, so a failure is the caller's at once, with no answer to wait for from
-        // the thread; the thread then only opens the device and runs.
+        // Made here so the caller learns of a failure without waiting for the thread.
         let mut engine = Engine::new(
             tx.clone(),
             controls.clone(),
@@ -390,21 +405,10 @@ impl AudioEngine {
             runtime,
             on_event,
         )?;
-        let device = device.map(str::to_owned);
+        engine.device = device.map(str::to_owned);
         let thread = std::thread::Builder::new()
             .name("featherplay-audio".into())
-            .spawn(move || {
-                // The caller goes on while the device opens (~60 ms the first time in a
-                // process, 2026-11-27): what it sends meanwhile waits in the queue.
-                // Nothing to play on yet (the speakers are off), or a device that doesn't
-                // open now (a broken driver, the audio service stopped, a virtual machine's
-                // audio): start with no output, as after a lost device. `play()` opens one
-                // once it can and reports what's wrong until then, so the app still starts.
-                if engine.open_output(device.clone()).is_err() {
-                    engine.device = device;
-                }
-                engine.run(rx);
-            })
+            .spawn(move || engine.run(rx))
             .map_err(|e| format!("audio thread: {e}"))?;
         Ok(AudioEngine {
             tx,
@@ -414,6 +418,12 @@ impl AudioEngine {
             requested_load: AtomicU64::new(0),
             thread: Some(thread),
         })
+    }
+
+    /// Opens the output on the engine thread. An earlier preload can fetch
+    /// and decode on its own thread while the device starts.
+    pub fn prepare_output(&self) {
+        self.send(Msg::PrepareOutput);
     }
 
     /// Next can overtake a queued track event. A seek also supersedes an end

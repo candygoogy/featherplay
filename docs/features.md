@@ -514,6 +514,7 @@ rest** again to continue with that visibility.
   out of radio and Autoplay. **SponsorBlock** skips intros and outros that listeners
   have marked in music videos.
 - featherplay opens paused, with your queue, song and position, and never starts on its own.
+  If the last stream is still available, the song can buffer while your audio device opens.
   If the latest position cannot be matched to the queue, playback resumes from the position saved with the queue.
   If a heart is missing after you reopen featherplay, the player fills it in when
   a list loads with your rating for that song.
