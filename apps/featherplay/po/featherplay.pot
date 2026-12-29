@@ -6143,6 +6143,35 @@ msgstr ""
 msgid "Language"
 msgstr ""
 
+#: src/preferences/file.rs:189
+msgctxt "settings file"
+msgid "Discord status"
+msgstr ""
+
+#: src/preferences/file.rs:232
+msgid "lyrics translation via Google Translate"
+msgstr ""
+
+#: src/preferences/file.rs:242
+msgid "finding speakers on the network"
+msgstr ""
+
+#: src/preferences/file.rs:244
+msgid "Listen together controls for everyone"
+msgstr ""
+
+#: src/preferences/file.rs:263
+msgid "Discord will show different text with your live lyrics."
+msgstr ""
+
+#: src/preferences/file.rs:284
+msgid "This settings file has shortcuts that can't be used or conflict."
+msgstr ""
+
+#: src/preferences/table.rs:521
+msgid "Includes service choices and shortcuts. Sign-ins and passwords stay on this PC."
+msgstr ""
+
 #: src/preferences/rows.rs:305
 msgid "Starts minimised. Open featherplay from your dock or taskbar."
 msgstr ""
@@ -6475,10 +6504,6 @@ msgstr ""
 msgid "Unison word timing"
 msgstr ""
 
-#: src/preferences/file.rs:252
-msgid "lyrics via Google Translate"
-msgstr ""
-
 #: src/preferences/file.rs:257
 msgid "romanization via Google Translate"
 msgstr ""
@@ -6491,14 +6516,6 @@ msgstr ""
 msgid "automatic update downloads"
 msgstr ""
 
-#: src/preferences/file.rs:272
-msgid "speaker discovery"
-msgstr ""
-
-#: src/preferences/file.rs:277
-msgid "room controls for everyone"
-msgstr ""
-
 #: src/preferences/file.rs:279 src/preferences/tests/file.rs:171
 msgid "Apply these settings?"
 msgstr ""
@@ -6509,14 +6526,6 @@ msgstr ""
 
 #: src/preferences/file.rs:291
 msgid "Your status will use a different Discord app."
-msgstr ""
-
-#: src/preferences/file.rs:312
-msgid "The settings file contains invalid or conflicting shortcuts."
-msgstr ""
-
-#: src/preferences/table.rs:708
-msgid "Includes service choices and shortcuts. Sign-ins and passwords stay here."
 msgstr ""
 
 #: src/preferences.rs:159 src/preferences/file.rs:71 src/preferences/rows.rs:41 src/preferences/table.rs:701 src/preferences/tests/each.rs:162

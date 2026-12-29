@@ -144,7 +144,7 @@ fn valid_shortcuts(p: &Settings) -> bool {
 
 // Use the same availability tests as the rows. A keyboard or display that
 // lacks a feature keeps its own preference, even if the file says otherwise.
-fn on_this_desktop(s: &State, next: &mut Settings) -> bool {
+fn on_this_desktop(s: &State, next: &mut Settings, downloads: bool) -> bool {
     let old = &s.settings;
     let offered = |name| table::find(name).is_some_and(|(_, e)| e.available(s));
     let mut skipped = false;
@@ -159,6 +159,7 @@ fn on_this_desktop(s: &State, next: &mut Settings) -> bool {
         };
     }
     keep!(offered("Title bar"), system_title_bar);
+    keep!(downloads, install_updates);
     keep!(offered("Background"), backdrop);
     keep!(offered("Draw with"), renderer);
     keep!(offered("Song notifications"), notifications);
@@ -181,9 +182,12 @@ fn on_this_desktop(s: &State, next: &mut Settings) -> bool {
 
 // Name effective transitions, including a parent switch re-enabling a
 // provider that was chosen earlier. Nothing in this text comes from the file.
-fn question(s: &State, next: &Settings) -> String {
+fn question(s: &State, next: &Settings, downloads: bool) -> String {
     let old = &s.settings;
     let mut on = Vec::new();
+    if next.discord && !old.discord {
+        on.push(tr!("settings file" => "Discord status").to_owned());
+    }
     let mut starts = |name, enabled: fn(&Settings) -> bool| {
         if enabled(next) && !enabled(old) {
             on.push(s.tr(name));
@@ -198,7 +202,6 @@ fn question(s: &State, next: &Settings) -> String {
     fn romanize(p: &Settings) -> bool {
         (p.lyrics && p.lyrics_romanization) || (live(p) && p.discord_options.romanize_lyrics)
     }
-    starts(/* tr */ "Discord status", |p| p.discord);
     starts(/* tr */ "live lyrics on Discord", live);
     starts(/* tr */ "SponsorBlock", |p| p.sponsorblock);
     starts(
@@ -226,19 +229,24 @@ fn question(s: &State, next: &Settings) -> String {
         /* tr */ "Unison word timing",
         |p| p.lyrics && p.lyrics_word_timed,
     );
-    starts(/* tr */ "lyrics via Google Translate", |p| {
-        p.lyrics && p.lyrics_translation
-    });
+    starts(
+        /* tr */ "lyrics translation via Google Translate",
+        |p| p.lyrics && p.lyrics_translation,
+    );
     starts(/* tr */ "romanization via Google Translate", romanize);
     starts(/* tr */ "update checks", |p| p.check_for_updates);
-    starts(/* tr */ "automatic update downloads", |p| {
-        p.check_for_updates && p.install_updates
-    });
-    starts(/* tr */ "speaker discovery", |p| p.find_speakers);
+    if downloads {
+        starts(/* tr */ "automatic update downloads", |p| {
+            p.check_for_updates && p.install_updates
+        });
+    }
     starts(
-        /* tr */ "room controls for everyone",
-        |p| p.listen_together_everyone,
+        /* tr */ "finding speakers on the network",
+        |p| p.find_speakers,
     );
+    starts(/* tr */ "Listen together controls for everyone", |p| {
+        p.listen_together_everyone
+    });
     let mut text = s.tr("Apply these settings?");
     if let Some(last) = on.pop() {
         let list = if on.is_empty() {
@@ -252,6 +260,10 @@ fn question(s: &State, next: &Settings) -> String {
     if next.discord && next.discord_options.custom_app_id != old.discord_options.custom_app_id {
         text.push(' ');
         text.push_str(&s.tr("Your status will use a different Discord app."));
+    }
+    if live(next) && next.discord_options.lyric_format != old.discord_options.lyric_format {
+        text.push(' ');
+        text.push_str(&s.tr("Discord will show different text with your live lyrics."));
     }
     text
 }
@@ -272,13 +284,14 @@ fn read(s: &mut State, result: Result<File, Error>) {
                 editor::end(s);
                 return failed(
                     s,
-                    s.tr("The settings file contains invalid or conflicting shortcuts."),
+                    s.tr("This settings file has shortcuts that can't be used or conflict."),
                 );
             }
-            omitted |= on_this_desktop(s, &mut next);
+            let downloads = table::downloads();
+            omitted |= on_this_desktop(s, &mut next, downloads);
             if let Some(edit) = Edit::between(&s.settings, &next) {
                 let line = ResultLine::Loaded { unknown, omitted };
-                let ask = question(s, &next);
+                let ask = question(s, &next, downloads);
                 s.preferences.file = Transfer::Review(Box::new(edit), line, ask, true);
             } else {
                 editor::end(s);
@@ -330,7 +343,7 @@ fn confirm(s: &mut State, tx: &mut Tx) {
     // enable a provider on the strength of an earlier, shorter question.
     let mut next = s.settings.clone();
     edit.apply(&mut next);
-    let now = question(s, &next);
+    let now = question(s, &next, table::downloads());
     if now != asked {
         s.preferences.file = Transfer::Review(edit, line, now, true);
         return;
@@ -427,4 +440,28 @@ fn result_message(s: &State, title: String, unknown: bool, omitted: bool) -> Mes
         (false, false) => return Message::line(title),
     };
     Message::of(title, note).whole()
+}
+
+#[cfg(all(test, feature = "probe"))]
+#[test]
+fn review_skips_unavailable_downloads_and_flags_a_change_to_visible_lyrics() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let mut s = crate::probe::start("still-settings", true).unwrap();
+    s.settings.discord = true;
+    s.settings.lyrics = true;
+    s.settings.discord_options.live_lyrics = true;
+    s.settings.check_for_updates = true;
+    s.settings.install_updates = false;
+    let mut next = s.settings.clone();
+    next.install_updates = true;
+    next.discord_options.lyric_format = "Sample {lyrics}".into();
+    assert!(question(&s, &next, true).contains("automatic update downloads"));
+    assert!(on_this_desktop(&s, &mut next, false));
+    assert!(!next.install_updates);
+    assert_eq!(
+        question(&s, &next, false),
+        "Apply these settings? Discord will show different text with your live lyrics."
+    );
+    next.lyrics = false;
+    assert_eq!(question(&s, &next, false), "Apply these settings?");
 }

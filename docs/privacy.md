@@ -211,11 +211,15 @@ The file contains no accounts, channel names, cookies, passwords, session keys, 
 proxy settings, network addresses, file paths, pins, searches or listening history.
 It can show whether device settings were left out. It cannot change your sign-in, the
 local API, remote control, room address or name, proxy or DNS settings.
+**Start when you sign in** stays on each PC. The file carries **Start in the tray**,
+which applies only where you've turned on **Start when you sign in**.
 
 **Load from file…** reads the file locally. Before you choose **Apply**, featherplay names
 newly enabled services and recording choices. This can include sharing plays or lyrics,
 looking up speakers, checking for updates and keeping listening stats. Services that need
-a connection still require your own account. A file cannot sign you in or open a browser.
+a connection still require your own account. The review also warns you if your Discord
+status will use a different app or show different text with live lyrics.
+A file cannot sign you in or open a browser.
 If you host a room, the room follows changes to its playback controls and skip setting.
 **Undo** restores your preferences. It cannot recall data already sent or erase plays
 already recorded. featherplay never sends the file to these services.

@@ -7,11 +7,11 @@ use featherplay_store::{ColourTheme, Settings};
 
 use super::State;
 #[cfg(not(feature = "probe"))]
-use super::update::downloads;
+pub(super) use super::update::downloads;
 use crate::ui::parts::Glyph;
 
 #[cfg(feature = "probe")]
-fn downloads() -> bool {
+pub(super) fn downloads() -> bool {
     true
 }
 
@@ -518,7 +518,7 @@ pub(super) static SECTIONS: [Section; COUNT] = [
                 row("Language")
                     .text("System uses your display language when available and falls back to English."),
                 row("Settings file")
-                    .text("Includes service choices and shortcuts. Sign-ins and passwords stay here.")
+                    .text("Includes service choices and shortcuts. Sign-ins and passwords stay on this PC.")
                     .words("save load export import backup restore transfer copy settings preferences json copiar salvar carregar importar exportar restaurar"),
             ], ..GROUP },
             Group { name: "Start and close", rows: &[

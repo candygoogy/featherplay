@@ -7042,6 +7042,35 @@ msgstr "Padrão (featherplay)"
 msgid "Language"
 msgstr "Idioma"
 
+#: src/preferences/file.rs:189
+msgctxt "settings file"
+msgid "Discord status"
+msgstr "status no Discord"
+
+#: src/preferences/file.rs:232
+msgid "lyrics translation via Google Translate"
+msgstr "tradução de letras pelo Google Tradutor"
+
+#: src/preferences/file.rs:242
+msgid "finding speakers on the network"
+msgstr "procura de alto-falantes na rede"
+
+#: src/preferences/file.rs:244
+msgid "Listen together controls for everyone"
+msgstr "controles para todos no Ouvir juntos"
+
+#: src/preferences/file.rs:263
+msgid "Discord will show different text with your live lyrics."
+msgstr "O Discord vai mostrar um texto diferente junto à letra ao vivo."
+
+#: src/preferences/file.rs:284
+msgid "This settings file has shortcuts that can't be used or conflict."
+msgstr "Este arquivo tem atalhos que não podem ser usados ou estão em conflito."
+
+#: src/preferences/table.rs:521
+msgid "Includes service choices and shortcuts. Sign-ins and passwords stay on this PC."
+msgstr "Inclui opções de serviços e atalhos. Contas e senhas ficam neste PC."
+
 #: src/preferences/rows.rs:305
 msgid "Starts minimised. Open featherplay from your dock or taskbar."
 msgstr "Inicia minimizado. Abra o featherplay pelo dock ou pela barra de tarefas."
@@ -7340,15 +7369,15 @@ msgstr "letras ao vivo no Discord"
 
 #: src/preferences/file.rs:211
 msgid "Last.fm scrobbling"
-msgstr "envio de scrobbles para o Last.fm"
+msgstr "scrobble no Last.fm"
 
 #: src/preferences/file.rs:216
 msgid "ListenBrainz scrobbling"
-msgstr "envio de scrobbles para o ListenBrainz"
+msgstr "scrobble no ListenBrainz"
 
 #: src/preferences/file.rs:221
 msgid "scrobbling podcasts and uploads"
-msgstr "envio de scrobbles de podcasts e uploads"
+msgstr "scrobble de podcasts e envios"
 
 #: src/preferences/file.rs:226 src/preferences/tests/file.rs:162
 msgid "account play history"
@@ -7374,10 +7403,6 @@ msgstr "LRCLIB"
 msgid "Unison word timing"
 msgstr "sincronização por palavra do Unison"
 
-#: src/preferences/file.rs:252
-msgid "lyrics via Google Translate"
-msgstr "tradução de letras pelo Google Tradutor"
-
 #: src/preferences/file.rs:257
 msgid "romanization via Google Translate"
 msgstr "romanização pelo Google Tradutor"
@@ -7390,14 +7415,6 @@ msgstr "verificação de atualizações"
 msgid "automatic update downloads"
 msgstr "download automático de atualizações"
 
-#: src/preferences/file.rs:272
-msgid "speaker discovery"
-msgstr "busca de alto-falantes"
-
-#: src/preferences/file.rs:277
-msgid "room controls for everyone"
-msgstr "controles da sala para todos"
-
 #: src/preferences/file.rs:279 src/preferences/tests/file.rs:171
 msgid "Apply these settings?"
 msgstr "Aplicar estas configurações?"
@@ -7409,14 +7426,6 @@ msgstr "Isso também ativa {}."
 #: src/preferences/file.rs:291
 msgid "Your status will use a different Discord app."
 msgstr "Seu status usará outro aplicativo do Discord."
-
-#: src/preferences/file.rs:312
-msgid "The settings file contains invalid or conflicting shortcuts."
-msgstr "O arquivo de configurações contém atalhos inválidos ou conflitantes."
-
-#: src/preferences/table.rs:708
-msgid "Includes service choices and shortcuts. Sign-ins and passwords stay here."
-msgstr "Inclui opções de serviços e atalhos. Contas e senhas ficam aqui."
 
 #: src/preferences.rs:159 src/preferences/file.rs:71 src/preferences/rows.rs:41 src/preferences/table.rs:701 src/preferences/tests/each.rs:162
 msgid "Settings file"
@@ -7436,11 +7445,11 @@ msgstr "Salvando configurações…"
 
 #: src/preferences/file.rs:55
 msgid "Save to file…"
-msgstr "Salvar em arquivo…"
+msgstr "Salvar arquivo…"
 
 #: src/preferences/file.rs:56
 msgid "Load from file…"
-msgstr "Carregar do arquivo…"
+msgstr "Carregar arquivo…"
 
 #: src/preferences/file.rs:67
 msgid "Save settings"
@@ -7504,7 +7513,7 @@ msgstr "Configurações anteriores restauradas"
 
 #: src/preferences/file.rs:205
 msgid "Skipped device and unknown settings."
-msgstr "As opções do dispositivo e as desconhecidas foram ignoradas."
+msgstr "As configurações do dispositivo e as desconhecidas foram ignoradas."
 
 #: src/preferences/file.rs:206
 msgid "Skipped unknown settings."

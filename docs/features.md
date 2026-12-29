@@ -735,7 +735,9 @@ All off until you turn them on, except Match song volumes.
   Review what will turn on before applying. Sign in to your accounts separately.
   Keep a separate copy of any [custom theme](themes.md). Device locations, output,
   volume, network addresses and [private data](privacy.md#settings-you-save-to-a-file)
-  stay on each PC. Unsupported desktop choices and unknown settings are skipped.
+  stay on each PC. Turn on **Start when you sign in** separately on each computer.
+  The file carries **Start in the tray**, which takes effect only at sign-in.
+  Unsupported desktop choices and unknown settings are skipped.
   A choice missing from an older file keeps its current value. The whole file must pass
   validation. Files larger than 64 KiB or from a newer format are refused.
 - **Settings > Look** lets you choose Dark, Light or System to follow the desktop.
