@@ -23,8 +23,12 @@ pub struct LikedPage {
 /// What becomes of a liked video.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Liked {
-    /// It isn't music, or Liked songs doesn't have it. With who made it, where that is linked.
-    Video(Vec<ArtistRef>),
+    /// It isn't music, or Liked songs doesn't have it. With who made it, where that is linked,
+    /// and its kind (`VideoType::Episode` for a podcast episode, else `VideoType::UserVideo`).
+    Video {
+        artists: Vec<ArtistRef>,
+        video_type: VideoType,
+    },
     /// It is a song or a music video, or among the liked songs.
     Song,
     /// It plays as music, and nobody knows whether the liked songs have it.
@@ -178,8 +182,19 @@ pub fn liked_kinds(
         if plays && songs.is_none() {
             return Ok(Liked::Unsure);
         }
+        let video_type = if tracks
+            .iter()
+            .any(|track| track.id == *id && track.video_type == VideoType::Episode)
+        {
+            VideoType::Episode
+        } else {
+            VideoType::UserVideo
+        };
         let makers = tracks.into_iter().flat_map(|track| track.artists);
-        Ok(Liked::Video(makers.filter(|a| a.id.is_some()).collect()))
+        Ok(Liked::Video {
+            artists: makers.filter(|a| a.id.is_some()).collect(),
+            video_type,
+        })
     };
     entries.iter().zip(ids).map(one).collect()
 }
@@ -306,22 +321,36 @@ mod tests {
             entry(&[("alone", "OMV")], Some(artist)),
             entry(&[("cover", "UGC")], Some(channel)),
             entry(&[("lost", "UGC")], Some(channel)),
+            entry(&[("pod", "PODCAST_EPISODE")], Some(channel)),
         ];
-        let ids = ["plain", "clip", "alone", "cover", "lost"].map(|id| TrackId(id.into()));
+        let ids = ["plain", "clip", "alone", "cover", "lost", "pod"].map(|id| TrackId(id.into()));
         let raw = json!({ "queueDatas": entries }).to_string();
         let songs = HashSet::from([TrackId("cover".into())]);
         let kinds = |songs| liked_kinds(&raw, &ids, songs).unwrap();
         let video = |kind: &Liked| match kind {
-            Liked::Video(by) => Some(by.len()),
+            Liked::Video {
+                artists,
+                video_type,
+            } => Some((artists.len(), *video_type)),
             _ => None,
         };
         let judged = kinds(Some(&songs));
         let shown: Vec<_> = judged.iter().map(video).collect();
-        assert_eq!(shown, [Some(0), None, None, None, Some(1)]);
+        assert_eq!(
+            shown,
+            [
+                Some((0, VideoType::UserVideo)),
+                None,
+                None,
+                None,
+                Some((1, VideoType::UserVideo)),
+                Some((1, VideoType::Episode)),
+            ]
+        );
         // Without all of the liked songs, what plays as music can be one of them.
         let judged = kinds(None);
-        assert_eq!(judged[3..], [Liked::Unsure, Liked::Unsure]);
-        assert_eq!(video(&judged[0]), Some(0));
+        assert_eq!(judged[3..], [Liked::Unsure, Liked::Unsure, Liked::Unsure]);
+        assert_eq!(video(&judged[0]), Some((0, VideoType::UserVideo)));
         // An answer about others says nothing of these.
         let mut turned = ids.clone();
         turned.swap(0, 3);

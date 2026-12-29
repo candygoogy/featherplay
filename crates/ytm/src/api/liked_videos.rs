@@ -123,14 +123,7 @@ impl YtMusic {
                 };
                 kinds = convert::liked_kinds(&raw, &ids, songs.as_deref())?;
             }
-            for (mut video, kind) in some.into_iter().zip(kinds) {
-                if let Liked::Video(makers) = kind {
-                    if !makers.is_empty() {
-                        video.artists = makers;
-                    }
-                    kept.push(video);
-                }
-            }
+            kept.extend(keep_liked(some, kinds));
         }
         page.videos = kept;
         let next = page.next.take();
@@ -153,11 +146,132 @@ impl YtMusic {
     }
 }
 
+fn keep_liked(videos: Vec<Track>, kinds: Vec<Liked>) -> Vec<Track> {
+    let mut kept = Vec::new();
+    for (mut video, kind) in videos.into_iter().zip(kinds) {
+        if let Liked::Video {
+            artists,
+            video_type,
+        } = kind
+        {
+            if !artists.is_empty() {
+                video.artists = artists;
+            }
+            video.video_type = video_type;
+            kept.push(video);
+        }
+    }
+    kept
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::{BTreeMap, BTreeSet};
 
+    use featherplay_core::model::VideoType;
+
     use super::*;
+
+    #[test]
+    fn liked_podcast_episode_keeps_episode_kind_while_music_video_is_excluded() {
+        let row = |id: &str, title: &str| {
+            json!({ "lockupViewModel": {
+                "contentId": id,
+                "contentType": "LOCKUP_CONTENT_TYPE_VIDEO",
+                "contentImage": { "thumbnailViewModel": {
+                    "image": { "sources": [
+                        { "url": format!("https://i.ytimg.com/vi/{id}/large.jpg"), "width": 336 },
+                    ] },
+                } },
+                "metadata": { "lockupMetadataViewModel": {
+                    "title": { "content": title },
+                    "metadata": { "contentMetadataViewModel": { "metadataRows": [
+                        { "metadataParts": [{ "text": { "content": "A Show" } }] },
+                    ] } },
+                } },
+            } })
+        };
+        let queue_entry = |id: &str, kind: Option<&str>, by: Option<(&str, &str)>| {
+            let mut maker = json!({ "text": "Linked Maker" });
+            if let Some((browse_id, page)) = by {
+                maker["navigationEndpoint"] = json!({ "browseEndpoint": {
+                    "browseId": browse_id,
+                    "browseEndpointContextSupportedConfigs": {
+                        "browseEndpointContextMusicConfig": { "pageType": page },
+                    },
+                } });
+            }
+            let mut watch = json!({ "videoId": id });
+            if let Some(kind) = kind {
+                watch["watchEndpointMusicSupportedConfigs"] = json!({
+                    "watchEndpointMusicConfig": {
+                        "musicVideoType": format!("MUSIC_VIDEO_TYPE_{kind}"),
+                    },
+                });
+            }
+            json!({ "content": { "playlistPanelVideoRenderer": {
+                "videoId": id,
+                "title": { "runs": [{ "text": "A title" }] },
+                "longBylineText": { "runs": [maker] },
+                "navigationEndpoint": { "watchEndpoint": watch },
+            } } })
+        };
+        let page_raw = json!({
+            "header": { "playlistHeaderRenderer": {} },
+            "contents": [
+                row("ep1", "Episode one"),
+                row("ep2", "Episode two"),
+                row("vid1", "Plain video"),
+                row("other1", "Untyped video"),
+                row("mv1", "Official video"),
+                row("song1", "Album track"),
+            ],
+        })
+        .to_string();
+        let page = convert::liked_page(&page_raw).unwrap();
+        let ids: Vec<_> = page.videos.iter().map(|v| v.id.clone()).collect();
+        let queue_raw = json!({ "queueDatas": [
+            queue_entry("ep1", Some("PODCAST_EPISODE"), Some(("MPSPPLshow1234567890", "MUSIC_PAGE_TYPE_PODCAST_SHOW_DETAIL_PAGE"))),
+            queue_entry("ep2", Some("PODCAST_EPISODE"), Some(("UCsomeone", "MUSIC_PAGE_TYPE_USER_CHANNEL"))),
+            queue_entry("vid1", Some("UGC"), Some(("UCsomeone", "MUSIC_PAGE_TYPE_USER_CHANNEL"))),
+            queue_entry("other1", None, None),
+            queue_entry("mv1", Some("OMV"), Some(("UCsomeone", "MUSIC_PAGE_TYPE_ARTIST"))),
+            queue_entry("song1", Some("ATV"), Some(("UCsomeone", "MUSIC_PAGE_TYPE_ARTIST"))),
+        ] })
+        .to_string();
+        let songs = HashSet::new();
+        let kinds = convert::liked_kinds(&queue_raw, &ids, Some(&songs)).unwrap();
+        let kept = keep_liked(page.videos, kinds);
+        let summary: Vec<_> = kept
+            .iter()
+            .map(|t| (t.id.0.as_str(), t.video_type, t.artists[0].name.as_str()))
+            .collect();
+        assert_eq!(
+            summary,
+            [
+                ("ep1", VideoType::Episode, "A Show"),
+                ("ep2", VideoType::Episode, "Linked Maker"),
+                ("vid1", VideoType::UserVideo, "Linked Maker"),
+                ("other1", VideoType::UserVideo, "A Show"),
+            ]
+        );
+
+        // An old kept copy saved on disk as UserVideo without episode metadata still loads.
+        let legacy = json!({
+            "id": "ep1",
+            "title": "Episode one",
+            "artists": [{ "id": null, "name": "A Show" }],
+            "album": null,
+            "duration": null,
+            "video_type": "UserVideo",
+            "thumbnail": null,
+            "like": "Like"
+        });
+        let loaded: Track = serde_json::from_value(legacy).unwrap();
+        assert_eq!(loaded.id, TrackId("ep1".into()));
+        assert_eq!(loaded.video_type, VideoType::UserVideo);
+        assert!(loaded.episode.is_none());
+    }
 
     fn all<'v>(v: &'v Value, key: &str, found: &mut Vec<&'v Value>) {
         match v {
@@ -426,7 +540,7 @@ mod tests {
                 let kinds = convert::liked_kinds(&raw, some, Some(&songs)).expect("kinds");
                 for (id, kind) in some.iter().zip(kinds) {
                     match kind {
-                        Liked::Video(_) => expected.push(id.clone()),
+                        Liked::Video { .. } => expected.push(id.clone()),
                         _ => music += 1,
                     }
                 }
