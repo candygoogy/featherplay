@@ -566,6 +566,10 @@ impl Fixtures {
                 name: show.title.clone(),
             }];
         }
+        // The last demo episode has a page but no description.
+        if id.0 == "soundings05" {
+            return Ok((t, convert::Notes::default()));
+        }
         let mut notes=convert::Notes{
             text:"For fifty years the lightship marked a shifting sandbank in the North Sea. We join her last crew on deck and listen to the sound that guided ships through the fog.\n\nField recordings by June Hale. Visit the maritime archive for photographs from the voyage.".into(),
             links:vec!["https://example.org/archive".into()],..Default::default()

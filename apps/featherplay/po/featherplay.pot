@@ -9512,3 +9512,7 @@ msgstr ""
 #: src/queue/panel.rs:627
 msgid "Clear earlier items"
 msgstr ""
+
+#: src/browse/listening.rs:204
+msgid "Couldn't load episode notes"
+msgstr ""

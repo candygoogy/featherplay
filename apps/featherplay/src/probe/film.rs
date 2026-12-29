@@ -566,7 +566,12 @@ pub(crate) fn film(file: &Path, script: &str) -> Result<(), String> {
             .cloned()
             .ok_or("Missing next episode")?;
         let mut empty = notes.clone();
-        empty.id.0 = "missing-notes".into();
+        empty.id.0 = if looks.contains(&"failed-notes") {
+            "missing-notes"
+        } else {
+            "soundings05"
+        }
+        .into();
         player.position = std::time::Duration::from_secs(787);
         if looks.contains(&"earlier") {
             for track in [&song, &notes, &song, &episode] {

@@ -6,7 +6,7 @@ use std::time::Duration;
 use featherplay_controller::catalog::Source;
 use featherplay_core::model::TrackId;
 use featherplay_core::text::plain;
-use featherplay_ytm::convert::Notes;
+use featherplay_ytm::{ApiError, convert::Notes};
 use rune::{Color, El, col};
 use tokio::task::JoinHandle;
 
@@ -19,8 +19,15 @@ pub(crate) struct Listening {
     id: Arc<TrackId>,
     source: Arc<Source>,
     task: JoinHandle<()>,
-    pending: bool,
-    notes: Option<Notes>,
+    visible: [bool; 2],
+    answer: Answer,
+}
+
+enum Answer {
+    Pending,
+    Failed,
+    Empty,
+    Ready(Notes),
 }
 
 impl Drop for Listening {
@@ -34,28 +41,48 @@ pub(crate) fn episode(s: &State) -> bool {
 }
 
 pub(crate) fn sync(s: &mut State) {
+    ensure(s, |source, id| async move {
+        source.episode(&id).await.map(|(_, notes)| notes)
+    });
+}
+
+fn ensure<F: Future<Output = Result<Notes, ApiError>> + Send + 'static>(
+    s: &mut State,
+    load: impl FnOnce(Arc<Source>, Arc<TrackId>) -> F,
+) {
     if !episode(s) {
         s.browse.listening = None;
         return;
     }
     let source = s.source();
-    let id = &s.current().unwrap().id;
-    if let Some(read) = &s.browse.listening
-        && read.id.as_ref() == id
-        && Arc::ptr_eq(&read.source, &source)
-    {
-        return;
+    let visible = [
+        !s.hidden && s.page.is_stage(),
+        !s.hidden && s.queue_visible(),
+    ];
+    let same = current(s).is_some_and(|read| Arc::ptr_eq(&read.source, &source));
+    if let Some(read) = s.browse.listening.as_mut().filter(|_| same) {
+        // Player snapshots also come while a pane is open. Retry only on
+        // the edge of a new visit, never on a clock tick or a failed reply.
+        let opened = visible
+            .into_iter()
+            .zip(read.visible)
+            .any(|(now, was)| now && !was);
+        read.visible = visible;
+        if !opened || !matches!(read.answer, Answer::Failed) {
+            return;
+        }
     }
-    let id = Arc::new(id.clone());
+    let id = Arc::new(s.current().unwrap().id.clone());
     s.browse.listening = None;
-    if s.hidden || !(s.page.is_stage() || s.queue_visible()) {
+    if !visible.contains(&true) {
         return;
     }
     let post = s.post();
     let request = id.clone();
     let src = source.clone();
+    let work = load(src.clone(), request.clone());
     let task = featherplay_controller::task::boxed_on(&s.transport.runtime, async move {
-        let reply = src.episode(&request).await;
+        let reply = work.await;
         post.send(move |s: &mut State| {
             if !crate::menus::current(s, &src) || !episode(s) {
                 return;
@@ -68,21 +95,25 @@ pub(crate) fn sync(s: &mut State) {
             else {
                 return;
             };
-            read.pending = false;
-            if let Ok((_, notes)) = reply {
-                s.browse.chapters.remember(&request, &notes);
-                if has_content(&notes) {
-                    read.notes = Some(notes);
+            read.answer = match reply {
+                Ok(notes) => {
+                    s.browse.chapters.remember(&request, &notes);
+                    if has_content(&notes) {
+                        Answer::Ready(notes)
+                    } else {
+                        Answer::Empty
+                    }
                 }
-            }
+                Err(_) => Answer::Failed,
+            };
         });
     });
     s.browse.listening = Some(Box::new(Listening {
         id,
         source,
         task,
-        pending: true,
-        notes: None,
+        visible,
+        answer: Answer::Pending,
     }));
 }
 
@@ -96,10 +127,16 @@ fn current(s: &State) -> Option<&Listening> {
 }
 
 fn notes(s: &State) -> Option<&Notes> {
-    current(s)?.notes.as_ref()
+    match &current(s)?.answer {
+        Answer::Ready(notes) => Some(notes),
+        _ => None,
+    }
 }
 
 pub(crate) fn tab(s: &State) -> Option<&'static str> {
+    if matches!(current(s)?.answer, Answer::Failed) {
+        return Some("Notes");
+    }
     notes(s).map(|n| {
         if n.chapters && !n.times.is_empty() {
             "Chapters"
@@ -110,14 +147,14 @@ pub(crate) fn tab(s: &State) -> Option<&'static str> {
 }
 
 pub(crate) fn pending(s: &State) -> bool {
-    current(s).is_some_and(|read| read.pending)
+    current(s).is_some_and(|read| matches!(read.answer, Answer::Pending))
 }
 
 pub(crate) fn showing(s: &State) -> bool {
     // When one chapter list succeeds another, hold its place throughout
     // the read. Otherwise the cover would cross the window twice.
     s.page.is_stage()
-        && (notes(s).is_some() || pending(s) && s.scene.words().open())
+        && (tab(s).is_some() || pending(s) && s.scene.words().open())
         && !crate::queue::side_notes(s)
 }
 
@@ -135,8 +172,39 @@ fn still_playing(s: &State, id: &Arc<TrackId>) -> bool {
 
 pub(crate) fn view(s: &State, panel: bool, ink: Color, bottom: f32) -> El {
     let Some(read) = current(s) else { return col() };
-    let Some(n) = read.notes.as_ref() else {
-        if read.pending {
+    let Answer::Ready(n) = &read.answer else {
+        if matches!(read.answer, Answer::Failed) {
+            let id = read.id.clone();
+            let label = s.tr("Try again");
+            let again = parts::button::pill(
+                &s.look,
+                parts::Say::new("playing-notes-retry", &label),
+                false,
+                None,
+            )
+            .on_press(move |s: &mut State| {
+                if still_playing(s, &id) {
+                    s.browse.listening = None;
+                    sync(s);
+                }
+            });
+            let error = col()
+                .key("playing-notes-error")
+                .w_full()
+                .grow(1.)
+                .px(10.)
+                .center_y()
+                .items_start()
+                .gap(12.)
+                .child(parts::words(
+                    &s.tr(/* tr */ "Couldn't load episode notes"),
+                    Type::Text,
+                    ink,
+                ))
+                .child(again);
+            return motion::answers(error, s.wheel.reduced.get());
+        }
+        if matches!(read.answer, Answer::Pending) {
             let waiting = col()
                 .key("playing-notes-wait")
                 .grow(1.)
@@ -263,6 +331,46 @@ mod tests {
     use rune::tooling::HeadlessScopeGuard;
 
     #[test]
+    fn failed_episode_notes_stay_open_and_retry_when_the_panel_reopens() {
+        let _scope = HeadlessScopeGuard::enter();
+        let mut s = crate::probe::start("still-listening-now-playing-lyrics", true).unwrap();
+        s.browse.listening = None;
+        ensure(&mut s, |_, _| {
+            std::future::ready(Err(ApiError::Network("offline".into())))
+        });
+        let mut rt = still(s, (1100., 760.));
+        wait_for(&mut rt, "notes retry", |rt| {
+            rt.find("playing-notes-retry").is_some()
+        });
+        assert!(rt.find("notes-pane").is_some());
+        let left = rt.presented("playing-notes-error").unwrap().0[0];
+        let button = rt.presented("playing-notes-retry").unwrap().0[0];
+        assert!(
+            (button - left - 10.).abs() <= 1.,
+            "retry should align with the message"
+        );
+        let failed = current(&rt.state).unwrap().id.clone();
+        rt.update(|s, _| {
+            sync(s);
+            sync(s);
+            s.toggle_queue();
+        });
+        rt.frame(0.);
+        assert!(!rt.state.queue_visible());
+        assert!(
+            still_playing(&rt.state, &failed),
+            "retried without a new visit"
+        );
+        rt.update(|s, _| s.toggle_queue());
+        wait_for(&mut rt, "chapters after retry", |rt| {
+            rt.find("playing-time-1").is_some()
+        });
+        assert!(!still_playing(&rt.state, &failed));
+        assert!(rt.find("notes-pane").is_some());
+        assert_eq!(tab(&rt.state), Some("Chapters"));
+    }
+
+    #[test]
     fn episode_chapter_moves_at_the_boundary_and_jumps_without_replacing_the_queue() {
         let _scope = HeadlessScopeGuard::enter();
         let mut s = crate::probe::start("still-listening-now-playing", true).unwrap();
@@ -314,7 +422,7 @@ mod tests {
             let episode = original.current.clone().unwrap();
             let text = original.upcoming[0].clone();
             let mut none = text.clone();
-            none.id.0 = "missing-notes".into();
+            none.id.0 = "soundings05".into();
             let mut rt = still(s, (width, 800.));
             // Narrow windows always start with their drawer closed.
             if !rt.state.queue_visible() {

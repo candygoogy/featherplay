@@ -1786,6 +1786,10 @@ msgstr "As músicas não carregaram"
 msgid "The music service didn't answer. Your playlist is safe."
 msgstr "O serviço de música não respondeu. Sua playlist está segura."
 
+#: src/browse/listening.rs:204
+msgid "Couldn't load episode notes"
+msgstr "Não foi possível carregar as notas do episódio"
+
 #: src/browse/view.rs:592 src/home/quiet.rs:53
 msgid "This page didn't load"
 msgstr "Esta página não carregou"

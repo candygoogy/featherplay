@@ -175,7 +175,8 @@ If YouTube asks you to wait, **Post** becomes available again when the wait ends
 - **Now playing** shows the current chapter and episode notes when available.
   Choose a chapter to jump to it. In the queue, the second tab shows **Chapters**
   or **Notes**. If neither is available, only the cover and playback controls remain
-  on Now playing. Lyrics return when you switch back to a song.
+  on Now playing. If the notes fail to load, choose **Try again** or reopen
+  the queue or Now playing. Lyrics return when you switch back to a song.
 - Choose **Notes** on a show row or **Episode details** in its menu to read notes and open links.
   A screen reader announces the episode title on both buttons. On Home, in **Up next**
   and on the player page, the menu for an episode is called **Episode menu**.
