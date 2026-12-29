@@ -68,7 +68,8 @@ test("Not for me skips the song, says so in a toast, and Undo brings it back", a
   await expect(title).not.toHaveText(before!);
   const toast = replica(page).locator("[data-toast]");
   await expect(toast).toContainText("Marked as not for me");
-  await toast.getByRole("button", { name: "Undo" }).click();
+  // Undo must be reachable here. A click retry can scroll the pinned window away mid-press.
+  await toast.getByRole("button", { name: "Undo" }).click({ scroll: "none" });
   await expect(title).toHaveText(before!);
   await expect(toast).toBeHidden();
 });
