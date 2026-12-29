@@ -1649,6 +1649,7 @@ impl State {
         }
         dirty |= queue::poll_pointer(self);
         dirty |= browse::poll(self, tx);
+        dirty |= browse::podcasts::poll(self, tx);
         dirty |= crate::playlists::marks::poll(self, tx);
         dirty |= browse::flight::poll(self, tx);
         crate::prepare::poll(self, tx);

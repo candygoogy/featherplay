@@ -701,6 +701,261 @@ fn preload_near_expiry_is_resolved_again() {
     );
 }
 
+fn waiting_for_episode(timer: bool) -> (Player, Input) {
+    let mut p = bookmarked_episode();
+    run(&mut p, episode());
+    run(&mut p, ok("a"));
+    run(&mut p, Input::AudioStarted);
+    run(&mut p, tick(secs(199), t0()));
+    let last = p.queue().current_id().unwrap();
+    let page = |reading| Input::ShowPage { last, reading };
+    run(&mut p, page(true));
+    run(&mut p, Input::PauseAtEnd(timer));
+    run(&mut p, Input::AudioEnded);
+    assert!(p.episode_progress().played(&id("a")));
+    assert_eq!(p.session_position().position_ms, 0, "quit while waiting");
+    let expected = if timer {
+        Status::Paused
+    } else {
+        Status::Loading
+    };
+    assert_eq!(p.status(), &expected);
+    (p, page(false))
+}
+
+#[test]
+fn the_next_show_page_can_arrive_after_the_episode_ends() {
+    for (timer, pause) in [(false, false), (true, false), (false, true)] {
+        let (mut p, done) = waiting_for_episode(timer);
+        if pause {
+            run(&mut p, Input::Toggle);
+        }
+        assert_eq!(p.show_need(), featherplay_core::player::ShowNeed::Continue);
+        let next = run(
+            &mut p,
+            Input::ExtendList {
+                tracks: vec![typed("b", VideoType::Episode)],
+                mix: false,
+            },
+        );
+        assert_eq!(resolves(&next), ["b"], "{:?}", p.status());
+        assert!(run(&mut p, done).is_empty());
+        assert_eq!(current(&p).as_deref(), Some("b"));
+        let loaded = run(&mut p, ok("b"));
+        assert_eq!(loaded.contains(&Effect::Play), !(timer || pause));
+        if timer || pause {
+            assert_eq!(p.status(), &Status::Paused);
+            assert!(run(&mut p, Input::Toggle).contains(&Effect::Play));
+        }
+    }
+}
+
+#[test]
+fn a_refused_last_episode_does_not_strand_the_next_page() {
+    let episode = |name| typed(name, VideoType::Episode);
+    let refused = Input::SetRefused(id("b"), true);
+    for ending in [
+        vec![refused.clone(), Input::AudioEnded],
+        vec![Input::AudioEnded, err("b")],
+        vec![Input::AudioEnded, refused, failed("b", FailKind::Refused)],
+    ] {
+        for success in [true, false] {
+            let mut p = Player::new(prefs(true, true));
+            run(&mut p, play(vec![episode("a"), episode("b")]));
+            run(&mut p, ok("a"));
+            assert_eq!(resolves(&run(&mut p, Input::AudioStarted)), ["b"]);
+            let last = *p.queue().entry_ids().last().unwrap();
+            let page = |reading| Input::ShowPage { last, reading };
+            run(&mut p, page(true));
+            for input in &ending {
+                let effects = run(&mut p, input.clone());
+                assert!(stop_of(&effects).is_none(), "{ending:?}: {effects:?}");
+            }
+            assert_eq!(p.status(), &Status::Loading, "{ending:?}");
+            if success {
+                run(
+                    &mut p,
+                    Input::ExtendList {
+                        tracks: vec![episode("c")],
+                        mix: false,
+                    },
+                );
+            }
+            run(&mut p, page(false));
+            if success {
+                assert!(run(&mut p, ok("c")).contains(&Effect::Play), "{ending:?}");
+            } else {
+                assert_eq!(p.status(), &Status::Idle, "{ending:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_show_read_ends_on_failure_or_when_the_listener_takes_over() {
+    let (mut p, done) = waiting_for_episode(false);
+    assert!(run(&mut p, done).contains(&Effect::Pause));
+    assert_eq!(p.status(), &Status::Idle);
+
+    for edit in [Input::CancelLoad, Input::Empty, Input::PlayNext(track("x"))] {
+        let (mut p, done) = waiting_for_episode(false);
+        run(&mut p, edit.clone());
+        assert!(run(&mut p, done).is_empty(), "{edit:?}");
+        match edit {
+            Input::CancelLoad => assert_eq!(p.status(), &Status::Paused),
+            Input::Empty => assert_eq!(current(&p), None),
+            _ => {
+                assert_eq!(current(&p).as_deref(), Some("x"));
+                assert!(run(&mut p, ok("x")).contains(&Effect::Play));
+            }
+        }
+    }
+}
+
+#[test]
+fn repeat_all_waits_for_a_loading_show_page_before_wrapping() {
+    use featherplay_core::player::ShowNeed;
+
+    let episode = |name| typed(name, VideoType::Episode);
+    // B can be there at Play or arrive on a later page. The wait still
+    // belongs to the entry that was last when the first read started.
+    let page = |last, reading| Input::ShowPage { last, reading };
+    let extend = |track| Input::ExtendList {
+        tracks: vec![track],
+        mix: false,
+    };
+    for repeat in [RepeatMode::Off, RepeatMode::All] {
+        for (appended, reason, ended) in [
+            (false, "refused", false),
+            (false, "refused", true),
+            (false, "late", false),
+            (true, "refused", false),
+            (true, "refused", true),
+            (true, "late", false),
+            (true, "disliked", false),
+            (true, "disliked", true),
+        ] {
+            let mut p = Player::new(prefs(true, true));
+            let tracks = if appended {
+                vec![episode("a")]
+            } else {
+                vec![episode("a"), episode("b")]
+            };
+            run(&mut p, play(tracks));
+            run(&mut p, Input::SetRepeat(repeat));
+            run(&mut p, ok("a"));
+            run(&mut p, Input::AudioStarted);
+            let mut last = *p.queue().entry_ids().last().unwrap();
+            run(&mut p, page(last, true));
+            if !appended {
+                assert_eq!(p.show_need(), ShowNeed::Prefetch);
+            }
+            if reason == "refused" {
+                run(&mut p, Input::SetRefused(id("b"), true));
+            }
+            if ended {
+                run(&mut p, Input::AudioEnded);
+            }
+            if appended {
+                let mut b = episode("b");
+                if reason == "disliked" {
+                    b.like = LikeStatus::Dislike;
+                }
+                run(&mut p, extend(b));
+            }
+            if reason == "late" {
+                assert_eq!(p.show_need(), ShowNeed::Prefetch);
+                run(&mut p, page(last, false));
+                run(&mut p, Input::SetRefused(id("b"), true));
+                last = *p.queue().entry_ids().last().unwrap();
+                run(&mut p, page(last, true));
+            }
+            assert_eq!(
+                p.show_need(),
+                ShowNeed::Continue,
+                "{repeat:?} {reason} ended={ended}"
+            );
+            if !ended {
+                run(&mut p, Input::AudioEnded);
+            }
+            assert_eq!(p.status(), &Status::Loading);
+            assert!(p.wants_play());
+            assert_eq!(current(&p).as_deref(), Some("a"));
+            run(&mut p, extend(episode("c")));
+            run(&mut p, page(last, false));
+            assert_eq!(current(&p).as_deref(), Some("c"));
+            assert!(run(&mut p, ok("c")).contains(&Effect::Play));
+        }
+    }
+
+    for arrives in [true, false] {
+        let mut p = Player::new(prefs(true, true));
+        run(&mut p, play(vec![episode("a"), episode("b")]));
+        run(&mut p, Input::SetRepeat(RepeatMode::All));
+        run(&mut p, ok("a"));
+        run(&mut p, Input::AudioStarted);
+        let last = *p.queue().entry_ids().last().unwrap();
+        let page = |reading| Input::ShowPage { last, reading };
+        run(&mut p, page(true));
+
+        let next = run(&mut p, Input::AudioEnded);
+        assert_eq!(current(&p).as_deref(), Some("b"), "{next:?}");
+        run(&mut p, ok("b"));
+        run(&mut p, Input::AudioStarted);
+
+        let ended = run(&mut p, Input::AudioEnded);
+        assert_eq!(
+            current(&p).as_deref(),
+            Some("b"),
+            "wrapped early: {ended:?}"
+        );
+        assert_eq!(p.status(), &Status::Loading, "{ended:?}");
+        assert!(
+            !ended
+                .iter()
+                .any(|e| matches!(e, Effect::Load { .. } | Effect::Resolve(_))),
+            "wrapped before the show page settled: {ended:?}"
+        );
+
+        if arrives {
+            let more = run(
+                &mut p,
+                Input::ExtendList {
+                    tracks: vec![episode("c")],
+                    mix: false,
+                },
+            );
+            assert_eq!(current(&p).as_deref(), Some("c"));
+            assert_eq!(resolves(&more), ["c"]);
+            assert!(run(&mut p, page(false)).is_empty());
+            assert!(run(&mut p, ok("c")).contains(&Effect::Play));
+        } else {
+            let wrapped = run(&mut p, page(false));
+            assert_eq!(current(&p).as_deref(), Some("a"), "{wrapped:?}");
+            assert!(
+                wrapped
+                    .iter()
+                    .any(|e| matches!(e, Effect::Load { id: tid, .. } if *tid == id("a")))
+                    || resolves(&wrapped) == ["a"],
+                "did not wrap once no page came: {wrapped:?}"
+            );
+        }
+    }
+
+    let (mut p, done) = waiting_for_episode(false);
+    let toggled = run(&mut p, Input::SetRepeat(RepeatMode::All));
+    assert_eq!(p.status(), &Status::Loading, "{toggled:?}");
+    assert!(
+        !toggled
+            .iter()
+            .any(|e| matches!(e, Effect::Load { .. } | Effect::Resolve(_))),
+        "wrapped while still waiting: {toggled:?}"
+    );
+    let wrapped = run(&mut p, done);
+    assert_eq!(current(&p).as_deref(), Some("a"), "{wrapped:?}");
+    assert!(wrapped.contains(&Effect::Play));
+}
+
 #[test]
 fn radio_fetches_continuation() {
     let mut p = Player::new(prefs(true, true));

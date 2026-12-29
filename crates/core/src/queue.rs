@@ -201,6 +201,10 @@ impl Queue {
         self.tracks.get(self.next_index(skip)?)
     }
 
+    pub(crate) fn peek_next_without_wrap(&self, skip: impl Fn(&Track) -> bool) -> Option<&Track> {
+        self.tracks.get(self.next_indices(skip, false).next()?)
+    }
+
     /// Moves to the next track and returns it. Repeat One stays on the current track,
     /// Repeat All (or a music list set to `ListEnd::Restart`) wraps to the first track that no
     /// continuation appended, and otherwise it returns `None` at the end (the last track
@@ -213,7 +217,15 @@ impl Queue {
     /// stays on the current track whatever `skip` says. When only skipped tracks are left
     /// (Repeat All included, so it can't loop), it returns `None` and nothing moves.
     pub fn advance_past(&mut self, skip: impl Fn(&Track) -> bool) -> Option<&Track> {
-        let next = self.next_index(skip)?;
+        self.advance_with(skip, true)
+    }
+
+    pub(crate) fn advance_without_wrap(&mut self, skip: impl Fn(&Track) -> bool) -> Option<&Track> {
+        self.advance_with(skip, false)
+    }
+
+    fn advance_with(&mut self, skip: impl Fn(&Track) -> bool, wrap: bool) -> Option<&Track> {
+        let next = self.next_indices(skip, wrap).next()?;
         if self.repeat != RepeatMode::One {
             self.went_on(next);
         }
@@ -246,16 +258,22 @@ impl Queue {
         n: usize,
         skip: impl Fn(&Track) -> bool,
     ) -> impl Iterator<Item = &Track> {
-        self.next_indices(skip).take(n).map(|i| &self.tracks[i])
+        self.next_indices(skip, true)
+            .take(n)
+            .map(|i| &self.tracks[i])
     }
 
     /// The index of the next track `skip` doesn't pick, at most one lap round the queue.
     fn next_index(&self, skip: impl Fn(&Track) -> bool) -> Option<usize> {
-        self.next_indices(skip).next()
+        self.next_indices(skip, true).next()
     }
 
     /// Two disjoint ranges give at most one lap, even when every entry is skipped.
-    fn next_indices(&self, skip: impl Fn(&Track) -> bool) -> impl Iterator<Item = usize> {
+    fn next_indices(
+        &self,
+        skip: impl Fn(&Track) -> bool,
+        wrap: bool,
+    ) -> impl Iterator<Item = usize> {
         let one = self.repeat == RepeatMode::One;
         let after = (self.index + 1).min(self.tracks.len());
         let first = if one {
@@ -263,7 +281,7 @@ impl Queue {
         } else {
             after..self.tracks.len()
         };
-        let wrap = if self.wraps() { after } else { 0 };
+        let wrap = if wrap && self.wraps() { after } else { 0 };
         first.chain(0..wrap).filter(move |&i| {
             let theirs = i < after && self.continued.contains(&self.keys[i]);
             one || (!theirs && !skip(&self.tracks[i]))

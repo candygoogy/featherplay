@@ -344,6 +344,11 @@ impl Browse {
                 && play.generation == self.generation
             {
                 play.background = Some(task);
+            } else if let Some(q) = &mut self.show_queue
+                && q.page_read == Some(self.generation)
+            {
+                // The queue is still waiting for this show's next page.
+                q.task = Some(task);
             } else {
                 task.abort();
             }
@@ -356,6 +361,13 @@ impl Browse {
     }
 
     fn reorder(&mut self) {
+        if self
+            .show_queue
+            .as_ref()
+            .is_some_and(|q| q.order_changed(self))
+        {
+            self.show_queue = None;
+        }
         self.order.rebuild(&self.content);
         if self.content.podcast
             && self.order.hide_played

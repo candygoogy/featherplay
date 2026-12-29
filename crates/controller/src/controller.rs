@@ -775,6 +775,7 @@ impl Controller {
                 self.push_state();
             }
             Action::Queue(a) => self.queue_action(a),
+            Action::ShowPage { last, reading } => self.input(Input::ShowPage { last, reading }),
             Action::Account(a) => self.account_action(a),
             Action::Reconnect => self.reconnect(),
             Action::Together(a) => self.together_action(a),
@@ -1070,6 +1071,16 @@ impl Controller {
                 self.session_file.restored(&self.player);
             }
             run_effects(effects, &mut inputs, |effect| self.effect(effect));
+            // A refusal or filter can change the show's next read without
+            // changing the queue or producing a StateChanged effect.
+            if rules != self.player.rules()
+                && self
+                    .shown_state
+                    .as_ref()
+                    .is_some_and(|s| s.queue.show_order.is_some())
+            {
+                self.push_state();
+            }
         }
     }
 
@@ -1618,6 +1629,40 @@ mod tests {
             c.queue_action(QueueAction::PlayNext(episode.clone()));
             assert_eq!(c.queue_info().playing_from.label, "My picks");
         }
+    }
+
+    #[cfg(feature = "test-support")]
+    #[tokio::test]
+    async fn a_late_refusal_updates_the_show_before_another_tick() {
+        use featherplay_core::player::ShowNeed;
+
+        let home = crate::test_home("show-refusal");
+        let mut c = offline(Paths::from_home(&home)).await;
+        c.playing_from = PlayingFrom::on_page(
+            "Show",
+            crate::place::Place::Playlist(featherplay_core::model::PlaylistId("MPSPPLshow".into())),
+        );
+        c.feed(Input::PlayTracks {
+            tracks: ["a", "b", "c"]
+                .map(|name| Track {
+                    video_type: VideoType::Episode,
+                    ..track(name)
+                })
+                .into(),
+            start: 0,
+            radio: false,
+        });
+        assert_eq!(
+            c.shown_state.as_ref().unwrap().queue.show_need,
+            ShowNeed::Enough
+        );
+        c.feed(Input::SetLike(id("c"), LikeStatus::Dislike));
+        let before = c.shown_state.clone().unwrap();
+        assert_eq!(before.queue.show_need, ShowNeed::Prefetch);
+        c.feed(Input::SetRefused(id("b"), true));
+        let after = c.shown_state.unwrap();
+        assert_eq!(before.upcoming, after.upcoming);
+        assert_eq!(after.queue.show_need, ShowNeed::Continue);
     }
 
     #[cfg(feature = "test-support")]

@@ -9,7 +9,7 @@ use std::time::Duration;
 use featherplay_core::model::{
     AlbumId, ArtistId, LikeStatus, PlaylistId, Track, TrackId, VideoType,
 };
-use featherplay_core::player::{Input, More};
+use featherplay_core::player::{Input, More, ShowNeed};
 use featherplay_core::queue::{EntryId, Queue};
 use featherplay_core::radio::{RadioPage, Tuning};
 use featherplay_core::tr;
@@ -288,6 +288,7 @@ pub struct QueueInfo {
     /// Only for a playing show. Its shared entry order survives duration,
     /// title and rating changes, even when the last entry has no upcoming rows.
     pub show_order: Option<Arc<Vec<EntryId>>>,
+    pub show_need: ShowNeed,
     pub station: u64,
     pub tuning: Option<Arc<Tuning>>,
     pub tuning_pending: Option<usize>,
@@ -679,7 +680,12 @@ impl Controller {
     }
 
     pub(super) fn queue_info(&self) -> QueueInfo {
+        let queue = queue_info(self.player.queue(), &self.playing_from);
         QueueInfo {
+            show_need: queue
+                .show_order
+                .as_ref()
+                .map_or(ShowNeed::Enough, |_| self.player.show_need()),
             tuning_pending: self.tune.filter(|r| !r.failed).map(|r| r.choice),
             tuning_failed: self.tune.filter(|r| r.failed).map(|r| r.choice),
             playlist: self.playlist_rows.clone(),
@@ -687,7 +693,7 @@ impl Controller {
             undo: self.undo_number(),
             refused: self.refused,
             more: self.player.more(),
-            ..queue_info(self.player.queue(), &self.playing_from)
+            ..queue
         }
     }
 }
@@ -700,6 +706,7 @@ pub fn queue_info(queue: &Queue, from: &PlayingFrom) -> QueueInfo {
     QueueInfo {
         show_order: matches!(&from.page,Some(Place::Playlist(id)) if featherplay_ytm::convert::bare_playlist_id(&id.0).starts_with("MPSP"))
             .then(||queue.entry_ids()),
+        show_need: ShowNeed::Enough,
         station: queue.station(),
         tuning: queue.tuning().cloned(),
         tuning_pending: None,

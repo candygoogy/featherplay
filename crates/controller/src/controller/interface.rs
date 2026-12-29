@@ -142,6 +142,11 @@ pub enum Action {
     Queue(QueueAction),
     /// Reject late catalog selections and edits to an outdated Up next list.
     QueueFrom(QueueAction, Arc<crate::catalog::Source>, Asked),
+    /// A show read belongs to the queue entry it will extend.
+    ShowPage {
+        last: EntryId,
+        reading: bool,
+    },
     /// Sign-in, sign-out and settings.
     Account(AccountAction),
     /// Resolve this track ahead of a click: a row the pointer rests on, Home's featured

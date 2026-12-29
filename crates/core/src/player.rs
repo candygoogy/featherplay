@@ -19,7 +19,7 @@ use crate::failure::{FailKind, Failure, RECENT_RATE_LIMIT, StopCause, stop_cause
 use crate::filters::ListenFilters;
 pub use crate::model::ListEnd;
 use crate::model::{LikeStatus, RepeatMode, Session, SessionPosition, Track, TrackId, VideoType};
-use crate::queue::{BackAction, Queue};
+use crate::queue::{BackAction, EntryId, Queue};
 use crate::scrobble::{ScrobbleTracker, eligible, heard_threshold};
 
 /// Playback stops after this many tracks in a row fail to resolve or play. Songs YouTube
@@ -64,6 +64,15 @@ pub enum More {
     Loading,
     /// They could not be had, or there were none. It is not asked again by itself.
     Failed,
+}
+
+/// How far to read ahead in a show, before Repeat could wrap the queue.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ShowNeed {
+    #[default]
+    Enough,
+    Prefetch,
+    Continue,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -180,6 +189,11 @@ pub enum Input {
     ExtendList {
         tracks: Vec<Track>,
         mix: bool,
+    },
+    /// A page of the ordered show ending at this queue entry is on its way.
+    ShowPage {
+        last: EntryId,
+        reading: bool,
     },
     /// Play the upcoming track at this index now; the ones before it go to history.
     SkipTo(usize),
@@ -444,6 +458,8 @@ pub struct Player {
     /// One fresh stream address per play, independent of expired URL retries.
     server_retried: bool,
     preload: Preload,
+    /// The original wait token and the tail after any ordered extensions.
+    show_page: Option<(EntryId, EntryId)>,
     /// A preloaded stream whose track stopped being next after a queue edit, kept in case
     /// it comes back (Repeat One and off again, an undone move). One entry only.
     parked: Option<(TrackId, StreamInfo)>,
@@ -509,6 +525,7 @@ impl Player {
             expired_retries: 0,
             server_retried: false,
             preload: Preload::Idle,
+            show_page: None,
             parked: None,
             shuffles: 0,
             continuation_pending: false,
@@ -652,13 +669,32 @@ impl Player {
         }
     }
 
+    fn waiting_for_show_page(&self) -> bool {
+        self.phase == Phase::WaitingForContinuation && self.waiting_for_show()
+    }
+
+    /// With one playable episode left, read one page. Only keep reading
+    /// when playback needs the next episode.
+    pub fn show_need(&self) -> ShowNeed {
+        let playable = self
+            .queue
+            .upcoming()
+            .iter()
+            .filter(|t| !self.passes_over(t));
+        match playable.take(2).count() {
+            0 if self.wants_play() || self.waiting_for_show_page() => ShowNeed::Continue,
+            0 | 1 => ShowNeed::Prefetch,
+            _ => ShowNeed::Enough,
+        }
+    }
+
     /// The session without its queue, which is the same while `Queue::revision` is.
     pub fn session_position(&self) -> SessionPosition {
+        // A completed episode can still be current while its show's next page loads.
+        let finished = self.status == Status::Idle || self.waiting_for_show_page();
         SessionPosition {
             index: self.queue.all().1,
-            // The final episode stays in the queue after its natural end.
-            position_ms: if self.status == Status::Idle
-                && self.queue.current().is_some_and(|t| self.episodes.local(t))
+            position_ms: if finished && self.queue.current().is_some_and(|t| self.episodes.local(t))
             {
                 0
             } else {
@@ -873,11 +909,26 @@ impl Player {
                 if !tracks.is_empty() {
                     let empty = self.queue.current().is_none();
                     let seed = mix.then(|| self.shuffle_seed());
+                    let following = !mix && self.waiting_for_show();
                     self.queue.extend_list(tracks, seed);
+                    if following && let Some((_, tail)) = &mut self.show_page {
+                        *tail = *self.queue.entry_ids().last().unwrap();
+                    }
                     self.added(empty, &mut out);
                 }
             }
             Input::SkipTo(index) => self.skip_to(index, &mut out),
+            Input::ShowPage { last, reading } => {
+                if reading {
+                    if self.show_ends_at(last) {
+                        self.show_page = Some((last, last));
+                    }
+                } else if self.show_page.is_some_and(|(token, _)| token == last) {
+                    self.show_page = None;
+                    self.finish_wait(&mut out);
+                    self.replan_preload(&mut out);
+                }
+            }
             Input::PauseAtEnd(on) => self.pause_at_end = on,
             Input::SetLike(id, like) => {
                 // Only a change to which songs are skipped gives a filtered
@@ -1041,6 +1092,7 @@ impl Player {
             | Input::RetryContinuation
             | Input::ContinuationLoaded(..)
             | Input::ExtendList { .. }
+            | Input::ShowPage { .. }
             | Input::SetLike(..)
             | Input::FillDetails { .. }
             | Input::SongVersion { .. }
@@ -1152,9 +1204,10 @@ impl Player {
         if self.phase != Phase::WaitingForContinuation {
             return;
         }
-        if self.advance_to_next() {
+        let waiting = self.waiting_for_show();
+        if self.advance_to_next_with(!waiting) {
             self.enter_track(out);
-        } else if !self.continuation_pending {
+        } else if !self.continuation_pending && !waiting {
             self.phase = Phase::Empty;
             self.play_intent = false;
             out.push(Effect::Pause);
@@ -1299,6 +1352,7 @@ impl Player {
             self.queue.set_shuffle(self.shuffle, seed);
         }
         self.queue.replace(tracks, start, radio);
+        self.show_page = None;
         self.leave_current(LeftBy::Picked, old_speed, out);
         self.told_refused = false;
         self.preload = Preload::Idle;
@@ -1353,10 +1407,14 @@ impl Player {
 
     /// Next leaves a repeated track, even when it must wait for another page.
     fn advance_to_next(&mut self) -> bool {
+        self.advance_to_next_with(true)
+    }
+
+    fn advance_to_next_with(&mut self, wrap: bool) -> bool {
         if self.repeat == RepeatMode::One {
             self.queue.set_repeat(RepeatMode::Off);
         }
-        let moved = self.move_on();
+        let moved = self.move_on_with(wrap);
         self.queue.set_repeat(self.repeat);
         moved
     }
@@ -1696,6 +1754,30 @@ impl Player {
         out.push(Effect::StateChanged);
     }
 
+    fn show_ends_at(&self, last: EntryId) -> bool {
+        !self.queue.is_shuffled() && self.queue.entry_ids().last() == Some(&last)
+    }
+
+    fn waiting_for_show(&self) -> bool {
+        // A refusal can make an earlier episode the last playable one.
+        self.show_page
+            .is_some_and(|(_, tail)| self.show_ends_at(tail))
+    }
+
+    /// A track ended or couldn't play. With no next track or page to wait
+    /// for, the caller can finish quietly or report the failure.
+    fn advance_or_wait(&mut self, out: &mut Vec<Effect>) -> bool {
+        let waiting = self.waiting_for_show();
+        if self.move_on_with(!waiting) {
+            self.enter_track(out);
+        } else if waiting || self.maybe_continue(out) {
+            self.wait_for(Phase::WaitingForContinuation, out);
+        } else {
+            return false;
+        }
+        true
+    }
+
     fn audio_ended(&mut self, out: &mut Vec<Effect>) {
         if !matches!(self.phase, Phase::Loaded { .. }) {
             return;
@@ -1714,28 +1796,20 @@ impl Player {
         self.failures.clear();
         self.expired_retries = 0;
         self.episodes.complete();
-        if std::mem::take(&mut self.pause_at_end) {
+        let pause = std::mem::take(&mut self.pause_at_end);
+        if pause {
             // The sleep timer: the next song waits, paused at its start (or, at the end of
             // the queue, the last one stays). Pause the output (and any speaker) here too.
             self.play_intent = false;
             out.push(Effect::Pause);
-            if self.move_on() {
-                self.enter_track(out);
-            } else if self.maybe_continue(out) {
-                // A radio whose next page is late: its first song is the one that waits.
-                self.wait_for(Phase::WaitingForContinuation, out);
-            } else {
-                self.set_status(Status::Idle, out);
-            }
-        } else if self.move_on() {
-            self.enter_track(out);
-        } else if self.maybe_continue(out) {
-            self.wait_for(Phase::WaitingForContinuation, out);
-        } else {
+        }
+        if !self.advance_or_wait(out) {
             // End of the queue: the last track stays current, and play starts it over.
             // Pause the output so a speaker pauses and stops streaming silence.
             self.play_intent = false;
-            out.push(Effect::Pause);
+            if !pause {
+                out.push(Effect::Pause);
+            }
             self.set_status(Status::Idle, out);
         }
     }
@@ -1964,6 +2038,7 @@ impl Player {
             queue.rest();
         }
         self.queue = queue;
+        self.show_page = None;
         self.shuffle = session.shuffle;
         self.repeat = session.repeat;
         self.position = Duration::from_millis(session.position_ms);
@@ -2042,11 +2117,7 @@ impl Player {
             self.stop(detail, out);
             return;
         }
-        if self.move_on() {
-            self.enter_track(out);
-        } else if self.maybe_continue(out) {
-            self.wait_for(Phase::WaitingForContinuation, out);
-        } else {
+        if !self.advance_or_wait(out) {
             self.stop(failure.detail, out);
         }
     }
@@ -2391,18 +2462,25 @@ impl Player {
     /// Moves on to the next track (the end of one, Next, a failure, a continuation), past
     /// the ones `passed_over` picks. Returns whether it moved.
     fn move_on(&mut self) -> bool {
+        self.move_on_with(true)
+    }
+
+    fn move_on_with(&mut self, wrap: bool) -> bool {
         let (prefs, refused, filters) = (self.prefs, &self.refused, &self.filters);
         let passed = Cell::new(false);
-        let moved = self
-            .queue
-            .advance_past(|t| {
-                let over = passed_over(prefs, refused, filters, t);
-                if over && refused.contains(played_as(prefs, t)) {
-                    passed.set(true);
-                }
-                over
-            })
-            .is_some();
+        let skip = |t: &Track| {
+            let over = passed_over(prefs, refused, filters, t);
+            if over && refused.contains(played_as(prefs, t)) {
+                passed.set(true);
+            }
+            over
+        };
+        let moved = if wrap {
+            self.queue.advance_past(skip)
+        } else {
+            self.queue.advance_without_wrap(skip)
+        }
+        .is_some();
         if moved && passed.get() {
             self.passed_refused = true;
         }
@@ -2431,7 +2509,11 @@ impl Player {
 
     /// The track `move_on` would go to.
     fn next_track(&self) -> Option<&Track> {
-        self.queue.peek_next_past(|t| self.passes_over(t))
+        if self.waiting_for_show() {
+            self.queue.peek_next_without_wrap(|t| self.passes_over(t))
+        } else {
+            self.queue.peek_next_past(|t| self.passes_over(t))
+        }
     }
 
     fn set_status(&mut self, status: Status, out: &mut Vec<Effect>) {

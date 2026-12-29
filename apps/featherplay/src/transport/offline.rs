@@ -124,6 +124,7 @@ fn local(action: &Action) -> bool {
         | Action::SetRepeat(_)
         | Action::Queue(_)
         | Action::QueueFrom(..)
+        | Action::ShowPage { .. }
         | Action::Prefetch { .. }
         | Action::WakeOutput
         | Action::Prepare(_)

@@ -149,8 +149,13 @@ If YouTube asks you to wait, **Post** becomes available again when the wait ends
 - Jump back 15 seconds or forward 30 in the player bar, on Now playing or in the mini player.
   In a narrow window both jumps move to **More**. In the main window, **Shuffle** and **Repeat** stay in
   **More** for episodes at every width.
-- Near the end of a show, the player loads one more page in the order you
-  chose. Editing the queue or changing the show filter stops automatic additions.
+- Near the end of a show, the player loads the next page in the order you
+  chose, even if you leave the show. The player checks up to five pages
+  per episode to find the next one it can play. It skips unavailable
+  episodes and respects **Hide played** and your filters.
+  If the last playable episode ends while the page loads, playback continues
+  when the next one arrives. Pausing or using the sleep timer keeps it
+  paused. Editing the queue or changing the show filter stops automatic additions.
   Playback stops after the last queued episode unless you select Repeat.
   Choose **End of episode** in the sleep timer to stop before the next one.
   Lyrics and Related wait until you ask for them on an episode.
