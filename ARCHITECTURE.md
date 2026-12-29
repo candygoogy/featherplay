@@ -170,7 +170,9 @@ Under `apps/featherplay/src/`, start with these modules.
   answered in one place, `menus::rating`: on its way, confirmed here, as its own copy says, or
   as the copy in the player or the queue says, since radio and search leave ratings out.
   A fresh row requested after confirmation can replace that rating, including an explicit
-  neutral one (`Track::like_known`). The song menu remembers up to 512 confirmed ratings
+  neutral one (`Track::like_known`). Live pages can fill in missing likes and dislikes
+  for the current song and the next songs after a restart. The player snapshot stays
+  intact. The song menu remembers up to 512 ratings, giving local changes priority,
   and 512 complete pairs of library actions. Live reads date those pairs when requested,
   even before a menu opens. A row from the queue can fill a gap but has no read date.
   At capacity, recently opened menus and confirmed changes take priority over pairs

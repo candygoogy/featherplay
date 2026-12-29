@@ -137,6 +137,46 @@ fn playlist_change_does_not_queue_the_refreshed_tail_twice() {
 
 #[cfg(feature = "probe")]
 #[test]
+fn a_fresh_row_fills_in_the_missing_heart_of_the_restored_song() {
+    use featherplay_controller::controller::UiEvent;
+    use featherplay_core::model::LikeStatus::{Indifferent, Like};
+
+    let mut s = crate::probe::start("still-playlist", true).unwrap();
+    let mut list = playlist(&s).unwrap().clone();
+    list.tracks[0].like = Like;
+    let mut restored = list.tracks[0].clone();
+    restored.clear_account_data();
+    list.tracks[1].like = Like;
+    let mut second = list.tracks[1].clone();
+    second.clear_account_data();
+    let mut player = s.player.clone().unwrap();
+    player.current = Some(restored);
+    player.upcoming = vec![second.clone()].into();
+    s.event(UiEvent::Player(player.clone()));
+    assert_eq!(s.current().unwrap().like, Indifferent);
+
+    refresh(&mut s);
+    let source = playlist_source(&s).unwrap();
+    let generation = s.browse.generation;
+    let update = Update::Part(PlaylistPart::First(Box::new(list)));
+    receive(&mut s, generation, source, update);
+    assert_eq!(s.current().unwrap().like, Like);
+    assert_eq!(
+        s.player.as_ref().unwrap().current.as_ref().unwrap().like,
+        Indifferent
+    );
+    s.event(UiEvent::Player(player.clone()));
+    assert_eq!(s.current().unwrap().like, Like, "next progress update");
+    player.current = Some(second);
+    player.upcoming = Vec::new().into();
+    s.event(UiEvent::Player(player));
+    assert_eq!(s.current().unwrap().like, Like, "next song");
+    s.event(UiEvent::Identity(featherplay_ytm::Identity::default()));
+    assert_eq!(s.current().unwrap().like, Indifferent, "another account");
+}
+
+#[cfg(feature = "probe")]
+#[test]
 fn a_refreshed_song_can_replace_a_confirmed_rating_but_not_a_pending_one() {
     use crate::menus;
     use featherplay_core::model::LikeStatus::{Dislike, Indifferent, Like};

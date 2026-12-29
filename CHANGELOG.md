@@ -20,6 +20,7 @@ Notable changes to featherplay, newest first. The format follows
 - The Discord preview names the app on the card, shows the album when sent and lists only your own status.
 - After you move a song with the keyboard in a playlist, `Enter` and the song menu
   still act on that song.
+- After a restart, the player picks up missing hearts when you open a list with those songs.
 - **Library > Podcasts** also finds shows saved on YouTube that YouTube Music leaves out.
 - A podcast keeps playing when the next episode is refused just as one ends, or when you try again after its page took too long.
 - With **Repeat the list** on, a podcast no longer keeps asking for more pages on every round.

@@ -510,6 +510,8 @@ rest** again to continue with that visibility.
   have marked in music videos.
 - featherplay opens paused, with your queue, song and position, and never starts on its own.
   If the latest position cannot be matched to the queue, playback resumes from the position saved with the queue.
+  If a heart is missing after you reopen featherplay, the player fills it in when
+  a list loads with your rating for that song.
   Missing show details do not change the order of your queue or your place in it.
   If it can't read which songs Autoplay added, it keeps them as ordinary queue entries.
 - **Not for me** in the song menu marks a song as disliked on YouTube Music. Choose **Remove

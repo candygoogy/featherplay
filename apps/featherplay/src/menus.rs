@@ -15,7 +15,7 @@ pub(crate) fn comment_action(s: &State, key: &str, label: &str, icon: Icon) -> E
     popup::action(s, key, label, icon)
 }
 use song::song;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -118,6 +118,8 @@ impl Menus {
         // A large page needs at most one cacheful of new entries. Still
         // refresh known rows throughout the page, including the open menu.
         let mut added = 0;
+        let mut missing = None;
+        let mut refresh = false;
         for track in tracks {
             if let Some(pair) = actions(track)
                 && !self.library_writes.contains_key(&track.id)
@@ -147,22 +149,46 @@ impl Menus {
                     }
                 }
             }
-            if (track.like_known || track.like != LikeStatus::Indifferent)
-                && let Some(last) = self.ratings.get_mut(&track.id)
-                && Some(asked) > last.at
-                && !self.pending.contains_key(&track.id)
+            if (!track.like_known && track.like == LikeStatus::Indifferent)
+                || self.pending.contains_key(&track.id)
             {
+                continue;
+            }
+            if let Some(last) = self.ratings.get_mut(&track.id) {
+                if Some(asked) <= last.at {
+                    continue;
+                }
                 last.at = Some(asked);
                 last.value = track.like;
-                if let Some((shown, _)) = &mut self.open.song
-                    && shown.id == track.id
-                {
-                    shown.like = track.like;
+            } else {
+                // A restored queue leaves out account data. Fill its missing
+                // hearts from a live page, including the next songs.
+                if track.like == LikeStatus::Indifferent {
+                    continue;
                 }
-                if current.is_some_and(|t| t.id == track.id) {
-                    self.project_rating(current);
+                let missing = missing.get_or_insert_with(|| {
+                    current
+                        .into_iter()
+                        .chain(self.queued.0.iter())
+                        .take(LIMIT)
+                        .filter(|t| !t.like_known && t.like == LikeStatus::Indifferent)
+                        .map(|t| &t.id)
+                        .collect::<HashSet<_>>()
+                });
+                if !missing.contains(&track.id) {
+                    continue;
                 }
+                remember(&mut self.ratings, &track.id, track.like, Some(asked), None);
             }
+            if let Some((shown, _)) = &mut self.open.song
+                && shown.id == track.id
+            {
+                shown.like = track.like;
+            }
+            refresh |= current.is_some_and(|t| t.id == track.id);
+        }
+        if refresh {
+            self.project_rating(current);
         }
     }
 
@@ -329,7 +355,8 @@ pub(crate) fn rate(s: &mut State, id: &TrackId, latest: LikeStatus, source: Arc<
 }
 
 pub(crate) fn confirm_rating(s: &mut State, id: &TrackId, status: LikeStatus) {
-    remember(&mut s.menus.ratings, id, status, Some(Instant::now()), None);
+    let now = Some(Instant::now());
+    remember(&mut s.menus.ratings, id, status, now, now);
     crate::browse::rated(s);
     if let Some((track, _)) = &mut s.menus.open.song
         && track.id == *id
