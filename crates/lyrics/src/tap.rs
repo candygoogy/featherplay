@@ -71,18 +71,6 @@ impl Timing {
         Duration::from_millis(if ms > 0.0 { ms.round() as u64 } else { 0 })
     }
 
-    /// Where `song` falls in the lyrics' time, in milliseconds (negative before they start).
-    #[inline]
-    pub fn to_lyric_ms(self, song: Duration) -> i64 {
-        if self.speed == 1.0 {
-            return i64::try_from(round_ms(song))
-                .unwrap_or(i64::MAX)
-                .saturating_sub(self.offset_ms);
-        }
-        let ms = (song.as_secs_f64() * 1000.0 - self.offset_ms as f64) / self.speed;
-        ms.round() as i64
-    }
-
     /// Whether the lines play as timed.
     pub fn is_identity(self) -> bool {
         self == Timing::default()
@@ -110,36 +98,32 @@ pub fn fit(taps: &[Tap], speed: f64) -> Option<Timing> {
     let newest = *taps.last()?;
     let lo = taps.iter().map(|t| t.lyric).min()?;
     let hi = taps.iter().map(|t| t.lyric).max()?;
-    if hi - lo < SPAN_FOR_SPEED {
+    let span = hi - lo;
+    let kept: Vec<Tap>;
+    let taps = if span < SPAN_FOR_SPEED {
         // Only moved: the taps that agree with the newest, by their offset at `speed`.
         let offset = |t: &Tap| t.song.as_secs_f64() - speed * t.lyric.as_secs_f64();
         let at = offset(&newest);
-        let agree: Vec<Tap> = (taps.iter())
+        kept = taps
+            .iter()
             .filter(|t| (offset(t) - at).abs() <= AGREE.as_secs_f64())
             .copied()
             .collect();
-        if agree.len() < taps.len() {
-            return fit_all(&agree, speed);
+        if kept.is_empty() {
+            return None;
         }
-    }
-    fit_all(taps, speed)
-}
-
-/// `fit` over every tap in `taps`.
-fn fit_all(taps: &[Tap], speed: f64) -> Option<Timing> {
-    let first = taps.first()?.lyric;
-    let (mut first_lyric, mut last) = (first, first);
+        &kept
+    } else {
+        taps
+    };
     let (mut sum_lyric, mut sum_song) = (0.0, 0.0);
     for t in taps {
         sum_lyric += t.lyric.as_secs_f64();
         sum_song += t.song.as_secs_f64();
-        first_lyric = first_lyric.min(t.lyric);
-        last = last.max(t.lyric);
     }
     let n = taps.len() as f64;
     let mean_lyric = sum_lyric / n;
     let mean_song = sum_song / n;
-    let span = last - first_lyric;
     let speed = if span >= SPAN_FOR_SPEED {
         let (mut cov, mut var) = (0.0, 0.0);
         for t in taps {
@@ -185,6 +169,11 @@ mod tests {
         let t = fit(&[tap(10_000, 12_000)], 1.1).expect("a fit");
         assert!((t.speed - 1.1).abs() < 1e-12);
         assert_eq!(t.to_song(Duration::from_secs(10)), Duration::from_secs(12));
+        // Never before the song starts.
+        assert_eq!(
+            Timing::shifted(-2_000).to_song(Duration::from_secs(1)),
+            Duration::ZERO
+        );
     }
 
     #[test]
@@ -261,23 +250,5 @@ mod tests {
             let off = t.to_song(Duration::from_millis(l)).as_millis() as i64 - truth(l) as i64;
             assert!(off.abs() <= 200, "{off} ms off at {l}");
         }
-    }
-
-    #[test]
-    fn the_song_and_lyric_clocks_are_each_others_inverse() {
-        let t = Timing {
-            speed: 1.0458,
-            offset_ms: 1_590,
-        };
-        for ms in [0_u64, 12_480, 181_050] {
-            let song = t.to_song(Duration::from_millis(ms));
-            assert!((t.to_lyric_ms(song) - ms as i64).abs() <= 1);
-        }
-        // Never before the song starts.
-        assert_eq!(
-            Timing::shifted(-2_000).to_song(Duration::from_secs(1)),
-            Duration::ZERO
-        );
-        assert_eq!(Timing::shifted(-2_000).to_lyric_ms(Duration::ZERO), 2_000);
     }
 }

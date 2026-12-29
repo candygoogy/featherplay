@@ -59,10 +59,6 @@ pub struct Batch {
 pub struct Error(String);
 
 impl Error {
-    fn network(error: impl fmt::Display) -> Error {
-        Error(error.to_string())
-    }
-
     fn response(message: impl Into<String>) -> Error {
         Error(message.into())
     }
@@ -95,22 +91,11 @@ impl std::error::Error for Error {}
 
 /// The Google Translate client. Cheap to clone.
 #[derive(Clone, Debug)]
-pub struct Client {
-    base: String,
-}
+pub struct Client;
 
 impl Client {
     pub fn new() -> Result<Client, Error> {
-        Self::with_base(BASE)
-    }
-
-    /// A client pointed at another endpoint, for tests. `base` stands for the `translate_a`
-    /// directory: requests go to `{base}/t` and `{base}/single`.
-    pub fn with_base(base: &str) -> Result<Client, Error> {
-        reqwest::Url::parse(base).map_err(Error::network)?;
-        Ok(Client {
-            base: base.trim_end_matches('/').to_owned(),
-        })
+        Ok(Client)
     }
 
     /// Translates non-empty `lines` to `target` (`"en"`, for example), in a few batched
@@ -189,7 +174,7 @@ impl Client {
         })
     }
 
-    /// The body of a form POST to `{base}/{path}`, read up to [`MAX_RESPONSE`] bytes.
+    /// The body of a form POST to `{BASE}/{path}`, read up to [`MAX_RESPONSE`] bytes.
     async fn post(
         &self,
         path: &str,
@@ -197,7 +182,7 @@ impl Client {
         form: &[(&str, &str)],
     ) -> Result<String, Error> {
         let response = featherplay_proxy::shared_api_client()
-            .post(format!("{}/{path}", self.base))
+            .post(format!("{BASE}/{path}"))
             .header(reqwest::header::USER_AGENT, USER_AGENT)
             .timeout(TIMEOUT)
             .query(params)
@@ -253,7 +238,7 @@ impl Plan {
     fn spread(&self, answers: &[Option<String>]) -> Vec<Option<String>> {
         self.slots
             .iter()
-            .map(|slot| slot.and_then(|i| answers.get(i).cloned().flatten()))
+            .map(|slot| slot.and_then(|i| answers.get(i)?.clone()))
             .collect()
     }
 }
@@ -400,7 +385,7 @@ pub(crate) fn is_kana(c: char) -> bool {
 }
 
 /// Hangul Syllables, Jamo, and Compatibility Jamo.
-pub(crate) fn is_hangul(c: char) -> bool {
+fn is_hangul(c: char) -> bool {
     matches!(u32::from(c), 0xAC00..=0xD7AF | 0x1100..=0x11FF | 0x3130..=0x318F)
 }
 
