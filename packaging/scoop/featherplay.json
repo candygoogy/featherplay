@@ -1,16 +1,16 @@
 {
-    "version": "0.12.0",
+    "version": "0.13.0",
     "description": "A fast, lightweight desktop player for YouTube Music. Not affiliated with Google or YouTube.",
     "homepage": "https://github.com/candygoogy/featherplay",
     "license": "MIT",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/candygoogy/featherplay/releases/download/v0.12.0/featherplay.exe",
-            "hash": "0be0cf92647d9385d8dae60e7a47f58ffdd4e0a71fffa75d086a5953fb3e4da3"
+            "url": "https://github.com/candygoogy/featherplay/releases/download/v0.13.0/featherplay.exe",
+            "hash": "9810a4bea86e46c13d1c1878f95245c9ccd8924af5cb6a128dfb1ebbf799a113"
         },
         "arm64": {
-            "url": "https://github.com/candygoogy/featherplay/releases/download/v0.12.0/featherplay-arm64.exe#/featherplay.exe",
-            "hash": "91fa9f360a0dc5db114c56e519336cd4325dbc9055fd1f85a892c4568628e287"
+            "url": "https://github.com/candygoogy/featherplay/releases/download/v0.13.0/featherplay-arm64.exe#/featherplay.exe",
+            "hash": "0d54de5a044bd5fefa5bff749d23e9d5ee3ff12717f2c9738bca377ab6287ecc"
         }
     },
     "bin": "featherplay.exe",
