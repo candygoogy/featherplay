@@ -9,7 +9,7 @@ use crate::enrich::{has_non_latin, is_kana, is_latin};
 use crate::lrc::{Line, MAX_LINES};
 
 mod japanese;
-mod reading;
+pub(crate) mod reading;
 
 #[cfg(test)]
 mod tests;

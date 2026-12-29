@@ -167,8 +167,9 @@ pub fn same_words(lines: &[Line], reference: &[Line]) -> bool {
 }
 
 // Some records put the native script in the word file and its romanization
-// in the synced lines. Compare the shared Latin lines, but also require
-// nine in ten informative starts in both directions, one to one.
+// in the synced lines (or return separate records for the same song).
+// Require nine in ten informative starts in both directions, one to one,
+// plus either shared Latin lines or matching Japanese/Korean readings.
 fn matches_romanization(lines: &[Line], reference: &[Line], of: usize) -> bool {
     use crate::enrich::has_non_latin;
     if reference.iter().any(|l| has_non_latin(&l.text)) || !other_script(lines, reference) {
@@ -179,6 +180,7 @@ fn matches_romanization(lines: &[Line], reference: &[Line], of: usize) -> bool {
         .filter(|l| !telling_words(&l.text).is_empty())
         .peekable();
     let (mut count, mut aligned, mut latin, mut matched) = (0, 0, 0, 0);
+    let mut readings = Vec::new();
     for line in lines {
         let words = telling_words(&line.text);
         if words.is_empty() {
@@ -190,9 +192,17 @@ fn matches_romanization(lines: &[Line], reference: &[Line], of: usize) -> bool {
         if !has_non_latin(&line.text) {
             latin += 1;
             matched += usize::from(pair.is_some_and(|l| mostly_in(&words, &letters(&l.text))));
+        } else if let Some(other) = pair {
+            readings.push((line.text.as_str(), other.text.as_str()));
         }
     }
-    aligned * 10 >= 9 * of.max(count) && latin >= MIN_LINES && matched * 10 >= latin * AGREE_TENTHS
+    if aligned * 10 < 9 * of.max(count) {
+        return false;
+    }
+    let shared_latin = latin >= MIN_LINES && matched * 10 >= latin * AGREE_TENTHS;
+    let phonetic = crate::parallel::reading::select(readings.into_iter()).is_some()
+        && (latin < 3 || matched * 10 >= latin * AGREE_TENTHS);
+    shared_latin || phonetic
 }
 
 /// How far apart lines of one clock may start in two sources.

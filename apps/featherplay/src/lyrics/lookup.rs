@@ -130,15 +130,24 @@ impl Sheet {
         let credit = featherplay_core::tr!("Lyrics from LRCLIB").to_string();
         let mut sheet = match text {
             Text::Synced(lines) => {
-                if words
+                let lines_native = lines.iter().any(|l| enrich::has_non_latin(&l.text));
+                if (words || !lines_native)
                     && let Some(mut timed) = file
                         .and_then(featherplay_lyrics::words::parse_lyricsfile)
                         .map(|parts| Self::timed(parts, credit.clone()))
+                    && (words || timed.lines.iter().any(|l| enrich::has_non_latin(&l.text)))
                     && lrclib::plausible_timing(&timed.lines, length)
                     && agree::same_words(&timed.lines, &lines)
                     && !loses_script(lines.iter().map(|l| l.text.as_str()), &timed.lines)
                 {
-                    timed.companion = companion.and_then(|c| c.for_lines(&lines, &timed.lines));
+                    if !words {
+                        timed.words.clear();
+                        timed.companion = companion
+                            .and_then(|c| c.for_lines(&lines, &timed.lines))
+                            .or_else(|| parallel::separate(&mut timed.lines));
+                    } else {
+                        timed.companion = companion.and_then(|c| c.for_lines(&lines, &timed.lines));
+                    }
                     timed
                 } else {
                     Self {
@@ -1961,6 +1970,114 @@ lines:
             text: "Sung line number 19".into(),
         });
         assert!(matches_reference(&wrapped, &bilingual, false));
+    }
+
+    #[test]
+    fn word_by_word_off_still_uses_a_native_word_file_over_romanized_lines() {
+        let lyricsfile = |items: &[(u64, &str)]| {
+            let mut out = String::from("version: 1.0\nlines:\n");
+            for &(ms, text) in items {
+                out.push_str(&format!("- text: \"{text}\"\n  start_ms: {ms}\n  words:\n"));
+                for (j, word) in text.split_whitespace().enumerate() {
+                    let at = ms + j as u64 * 200;
+                    out.push_str(&format!("  - text: \"{word}\"\n    start_ms: {at}\n"));
+                }
+            }
+            out
+        };
+        // Mixed Korean + English (like a K-pop record whose syncedLyrics are romanized
+        // while its lyricsfile is in Hangul + English).
+        let mixed_romanized = [
+            (1000, "Placeholder morning over the harbour"),
+            (5000, "dalbit sopo"),
+            (9000, "Every light along the water"),
+            (13000, "Keep the window open"),
+            (17000, "Paper boats are drifting slowly"),
+            (21000, "paran bada"),
+            (25000, "Nobody counts the hours"),
+            (29000, "Sing it back across the river"),
+        ];
+        let mixed_native = [
+            (1000, "Placeholder morning over the harbour"),
+            (5000, "달빛 소포"),
+            (9000, "Every light along the water"),
+            (13000, "Keep the window open"),
+            (17000, "Paper boats are drifting slowly"),
+            (21000, "파란 바다"),
+            (25000, "Nobody counts the hours"),
+            (29000, "Sing it back across the river"),
+        ];
+        let to_lines = |items: &[(u64, &str)]| -> Vec<Line> {
+            items
+                .iter()
+                .map(|&(ms, text)| Line {
+                    start: Duration::from_millis(ms),
+                    text: text.into(),
+                })
+                .collect()
+        };
+        let mixed_file = lyricsfile(&mixed_native);
+        let sheet = Sheet::library(
+            (Text::Synced(to_lines(&mixed_romanized)), None),
+            Some(2118076),
+            Some(&mixed_file),
+            false,
+            Some(Duration::from_secs(200)),
+        );
+        assert!(sheet.words.is_empty(), "Word by word is off");
+        assert!(
+            sheet.lines.iter().any(|l| enrich::has_non_latin(&l.text)),
+            "should recover native lines from lyricsfile when syncedLyrics are romanized"
+        );
+        assert_eq!(sheet.lines[1].text, "달빛 소포");
+
+        // Pure Korean (no shared English lines): phonetic matching still rescues native lines.
+        let pure_romanized = [
+            (1000, "dalbit sopo"),
+            (5000, "paran bada"),
+            (9000, "haneul gureum"),
+            (13000, "baram norae"),
+            (17000, "maeum sarang"),
+            (21000, "sigan byeolbit"),
+        ];
+        let pure_native = [
+            (1000, "달빛 소포"),
+            (5000, "파란 바다"),
+            (9000, "하늘 구름"),
+            (13000, "바람 노래"),
+            (17000, "마음 사랑"),
+            (21000, "시간 별빛"),
+        ];
+        let pure_file = lyricsfile(&pure_native);
+        let pure_sheet = Sheet::library(
+            (Text::Synced(to_lines(&pure_romanized)), None),
+            Some(42),
+            Some(&pure_file),
+            false,
+            Some(Duration::from_secs(200)),
+        );
+        assert!(pure_sheet.words.is_empty());
+        assert_eq!(pure_sheet.lines[0].text, "달빛 소포");
+
+        // Control: an unrelated non-Latin translation in lyricsfile must NOT replace English lines.
+        let english = [
+            (1000, "Placeholder morning over the harbour"),
+            (5000, "Every light along the water"),
+            (9000, "Keep the window open tonight"),
+            (13000, "Paper boats are drifting slowly"),
+            (17000, "Nobody counts the hours here"),
+            (21000, "Sing it back across the river"),
+        ];
+        let unrelated_file = lyricsfile(&pure_native);
+        let kept = Sheet::library(
+            (Text::Synced(to_lines(&english)), None),
+            Some(99),
+            Some(&unrelated_file),
+            false,
+            Some(Duration::from_secs(200)),
+        );
+        assert!(kept.words.is_empty());
+        assert!(!kept.lines.iter().any(|l| enrich::has_non_latin(&l.text)));
     }
 
     #[tokio::test(start_paused = true)]

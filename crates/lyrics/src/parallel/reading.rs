@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 
 use super::{MIN_PAIRS, is_kana};
 
-pub(super) fn select<'a>(lines: impl Iterator<Item = (&'a str, &'a str)>) -> Option<Vec<bool>> {
+pub(crate) fn select<'a>(lines: impl Iterator<Item = (&'a str, &'a str)>) -> Option<Vec<bool>> {
     let mut candidates = Vec::new();
     let mut kana = super::japanese::Readings::default();
     for (original, other) in lines {

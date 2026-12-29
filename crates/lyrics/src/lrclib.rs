@@ -351,8 +351,27 @@ fn same_recording(q: &Query) -> impl Fn(&Record) -> bool {
     }
 }
 
+fn has_native_text(lines: &[Line], lyricsfile: Option<&str>, length: Option<Duration>) -> bool {
+    if lines.iter().any(|l| crate::enrich::has_non_latin(&l.text)) {
+        return true;
+    }
+    let Some(parts) = lyricsfile.and_then(crate::words::parse_lyricsfile) else {
+        return false;
+    };
+    let timed: Vec<Line> = parts
+        .into_iter()
+        .map(|line| Line {
+            start: line.start,
+            text: line.text,
+        })
+        .collect();
+    timed.iter().any(|l| crate::enrich::has_non_latin(&l.text))
+        && plausible_timing(&timed, length)
+        && agree::same_words(&timed, lines)
+}
+
 // Parse a candidate just once. A nearer but unusable timing must not
-// hide another recording with good lines.
+// hide another recording with good lines, nor a romanized sheet a native one.
 fn best_reading(records: Vec<Record>, q: &Query) -> Option<(Record, Reading)> {
     let off = |r: &Record| r.length_difference(q.duration);
     let same = same_recording(q);
@@ -366,18 +385,49 @@ fn best_reading(records: Vec<Record>, q: &Query) -> Option<(Record, Reading)> {
             .unwrap_or(f64::INFINITY)
             .total_cmp(&off(b).unwrap_or(f64::INFINITY))
     });
-    let mut plain = None;
+    let non_latin_query =
+        crate::enrich::has_non_latin(&q.title) || crate::enrich::has_non_latin(&q.artist);
+    let mut synced: Option<(Record, Reading)> = None;
+    let mut plain: Option<(Record, Reading)> = None;
     for record in candidates {
-        if let Some(reading) = record.read(q.duration) {
-            if matches!(reading.0, Lyrics::Synced(_)) {
-                return Some((record, reading));
+        let Some(reading) = record.read(q.duration) else {
+            continue;
+        };
+        match &reading.0 {
+            Lyrics::Synced(lines) => {
+                let native = has_native_text(lines, record.lyricsfile.as_deref(), q.duration);
+                if let Some((best_record, (Lyrics::Synced(best), ..))) = &synced {
+                    let same_length_tier = off(&record).is_some() || off(best_record).is_none();
+                    if native
+                        && (agree::same_words(lines, best) || (non_latin_query && same_length_tier))
+                    {
+                        return Some((record, reading));
+                    }
+                } else if native {
+                    return Some((record, reading));
+                } else {
+                    synced = Some((record, reading));
+                }
             }
-            if plain.is_none() {
-                plain = Some((record, reading));
+            Lyrics::Plain(text) if synced.is_none() => {
+                let native = crate::enrich::has_non_latin(text);
+                if let Some((best_record, (Lyrics::Plain(best), ..))) = &plain {
+                    let same_length_tier = off(&record).is_some() || off(best_record).is_none();
+                    if non_latin_query
+                        && same_length_tier
+                        && native
+                        && !crate::enrich::has_non_latin(best)
+                    {
+                        plain = Some((record, reading));
+                    }
+                } else {
+                    plain = Some((record, reading));
+                }
             }
+            Lyrics::Plain(_) => {}
         }
     }
-    plain
+    synced.or(plain)
 }
 
 /// Two titles name the same song: equal once `normalise`d, which drops case, accents,
@@ -622,7 +672,10 @@ impl LrcLib {
         retry: impl FnOnce() -> bool,
     ) -> Result<(Lookup, Option<String>), Error> {
         let mut exact = None;
+        let mut exact_synced = false;
         let mut failed = None;
+        let non_latin_query =
+            crate::enrich::has_non_latin(&q.title) || crate::enrich::has_non_latin(&q.artist);
         if let (Some(album), Some(duration)) = (&q.album, q.duration) {
             let seconds = duration.as_secs().to_string();
             let params = [
@@ -640,7 +693,17 @@ impl LrcLib {
                     Some(lyrics @ (Lyrics::Synced(_), ..))
                         if r.length_difference(q.duration).is_some() =>
                     {
-                        return Ok(r.found(lyrics, Via::Exact));
+                        let native = match &lyrics.0 {
+                            Lyrics::Synced(lines) => {
+                                has_native_text(lines, r.lyricsfile.as_deref(), q.duration)
+                            }
+                            Lyrics::Plain(_) => false,
+                        };
+                        if !non_latin_query || native {
+                            return Ok(r.found(lyrics, Via::Exact));
+                        }
+                        exact_synced = true;
+                        exact = Some(r.found(lyrics, Via::Exact));
                     }
                     fallback => exact = fallback.map(|l| r.found(l, Via::Exact)),
                 },
@@ -651,20 +714,32 @@ impl LrcLib {
             }
         }
         let searched = self.search(q).await;
-        match (&searched, exact, failed) {
-            (
-                Ok((
-                    Lookup::Found {
-                        lyrics: Lyrics::Synced(_),
-                        ..
-                    },
-                    _,
-                )),
-                ..,
-            ) => searched,
+        let searched_synced = matches!(
+            &searched,
+            Ok((
+                Lookup::Found {
+                    lyrics: Lyrics::Synced(_),
+                    ..
+                },
+                _,
+            ))
+        );
+        let searched_native = match &searched {
+            Ok((
+                Lookup::Found {
+                    lyrics: Lyrics::Synced(lines),
+                    lyricsfile,
+                    ..
+                },
+                _,
+            )) => has_native_text(lines, lyricsfile.as_deref(), q.duration),
+            _ => false,
+        };
+        match (searched, exact, failed) {
+            (Ok(found), _, _) if searched_synced && (!exact_synced || searched_native) => Ok(found),
             (_, Some(exact), _) => Ok(exact),
             (Ok((Lookup::Missed { .. }, _)), None, Some(e)) => Err(e),
-            _ => searched,
+            (other, _, _) => other,
         }
     }
 
@@ -1011,6 +1086,158 @@ mod tests {
         assert_eq!(record.lyrics(), Some(Lyrics::Plain(words.trim().into())));
         record.plain_lyrics = Some("Plain".into());
         assert_eq!(record.lyrics(), Some(Lyrics::Plain("Plain".into())));
+    }
+
+    #[test]
+    fn best_match_prefers_native_script_over_a_closer_romanized_record() {
+        let rec = |id, title: &str, artist: &str, duration, synced: &str| Record {
+            id: Some(id),
+            track_name: Some(title.into()),
+            artist_name: Some(artist.into()),
+            duration,
+            synced_lyrics: Some(synced.into()),
+            ..Record::default()
+        };
+        let mixed_rom = "\
+[00:01.00]Placeholder morning over the harbour
+[00:05.00]dalbit sopo
+[00:09.00]Every light along the water
+[00:13.00]Keep the window open
+[00:17.00]Paper boats are drifting slowly
+[00:21.00]paran bada
+[00:25.00]Nobody counts the hours
+[00:29.00]Sing it back across the river";
+        let mixed_nat = "\
+[00:01.00]Placeholder morning over the harbour
+[00:05.00]달빛 소포
+[00:09.00]Every light along the water
+[00:13.00]Keep the window open
+[00:17.00]Paper boats are drifting slowly
+[00:21.00]파란 바다
+[00:25.00]Nobody counts the hours
+[00:29.00]Sing it back across the river";
+
+        // Mixed K-pop with Latin title & artist: native synced record beats closer romanized one.
+        let q = Query {
+            title: "Harbour".into(),
+            artist: "Group".into(),
+            album: None,
+            duration: Some(Duration::from_secs(200)),
+        };
+        let picked = best_match(
+            vec![
+                rec(1, "Harbour", "Group", Some(200.0), mixed_rom),
+                rec(2, "Harbour", "Group", Some(201.0), mixed_nat),
+            ],
+            &q,
+        )
+        .unwrap();
+        assert_eq!(picked.id, Some(2));
+
+        // Pure Korean with Latin title & artist: phonetic match prefers native script.
+        let pure_rom = "\
+[00:01.00]dalbit sopo
+[00:05.00]paran bada
+[00:09.00]haneul gureum
+[00:13.00]baram norae
+[00:17.00]maeum sarang
+[00:21.00]sigan byeolbit";
+        let pure_nat = "\
+[00:01.00]달빛 소포
+[00:05.00]파란 바다
+[00:09.00]하늘 구름
+[00:13.00]바람 노래
+[00:17.00]마음 사랑
+[00:21.00]시간 별빛";
+        let picked = best_match(
+            vec![
+                rec(1, "Harbour", "Group", Some(200.0), pure_rom),
+                rec(2, "Harbour", "Group", Some(201.5), pure_nat),
+            ],
+            &q,
+        )
+        .unwrap();
+        assert_eq!(picked.id, Some(2));
+
+        // Closer record with romanized syncedLyrics AND a native lyricsfile keeps its lead.
+        let mut with_word_file = rec(1, "Harbour", "Group", Some(200.0), pure_rom);
+        with_word_file.lyricsfile = Some(
+            "version: 1.0\nlines:\n\
+- text: \"달빛 소포\"\n  start_ms: 1000\n  words:\n  - text: \"달빛\"\n    start_ms: 1000\n  - text: \"소포\"\n    start_ms: 1200\n\
+- text: \"파란 바다\"\n  start_ms: 5000\n\
+- text: \"하늘 구름\"\n  start_ms: 9000\n\
+- text: \"바람 노래\"\n  start_ms: 13000\n\
+- text: \"마음 사랑\"\n  start_ms: 17000\n\
+- text: \"시간 별빛\"\n  start_ms: 21000\n"
+                .into(),
+        );
+        let picked = best_match(
+            vec![
+                with_word_file,
+                rec(2, "Harbour", "Group", Some(201.0), pure_nat),
+            ],
+            &q,
+        )
+        .unwrap();
+        assert_eq!(picked.id, Some(1));
+
+        // Non-Latin title: native record wins within slack even when timestamps differ.
+        let q_jp = Query {
+            title: "青い小包".into(),
+            artist: "Artist".into(),
+            album: None,
+            duration: Some(Duration::from_secs(200)),
+        };
+        let picked = best_match(
+            vec![
+                rec(
+                    1,
+                    "青い小包",
+                    "Artist",
+                    Some(200.0),
+                    "[00:02.00]Aoi kozutsumi",
+                ),
+                rec(2, "青い小包", "Artist", Some(202.0), "[00:04.00]青い小包"),
+            ],
+            &q_jp,
+        )
+        .unwrap();
+        assert_eq!(picked.id, Some(2));
+
+        // Control: an English song must NOT be displaced by an unrelated non-Latin translation.
+        let english = "\
+[00:01.00]Placeholder morning over the harbour
+[00:05.00]Every light along the water
+[00:09.00]Keep the window open tonight
+[00:13.00]Paper boats are drifting slowly
+[00:17.00]Nobody counts the hours here
+[00:21.00]Sing it back across the river";
+        let picked = best_match(
+            vec![
+                rec(1, "Harbour", "Group", Some(200.0), english),
+                rec(2, "Harbour", "Group", Some(201.0), pure_nat),
+            ],
+            &q,
+        )
+        .unwrap();
+        assert_eq!(picked.id, Some(1));
+
+        // Control: an unknown-length native record with unrelated timing does not beat a known-length one.
+        let picked = best_match(
+            vec![
+                rec(
+                    1,
+                    "青い小包",
+                    "Artist",
+                    Some(200.0),
+                    "[00:02.00]Aoi kozutsumi",
+                ),
+                rec(2, "青い小包", "Artist", None, "[00:20.00]青い小包"),
+            ],
+            &q_jp,
+        )
+        .unwrap();
+        assert_eq!(picked.id, Some(1));
     }
 
     proptest! {

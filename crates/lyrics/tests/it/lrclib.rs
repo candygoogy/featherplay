@@ -694,3 +694,76 @@ async fn a_slowed_songs_lines_should_only_be_copied_when_they_run_on_the_origina
         assert_eq!(served.load(Ordering::SeqCst), requests, "case {i}");
     }
 }
+
+#[tokio::test]
+async fn a_romanized_exact_record_for_a_non_latin_title_checks_search_for_native_script() {
+    let q = Query {
+        album: Some("Album".into()),
+        ..query("青い小包", "Artist", Some(200))
+    };
+    let romanized = serde_json::json!({
+        "id": 1, "trackName": "青い小包", "artistName": "Artist",
+        "duration": 200, "syncedLyrics": "[00:02.00]Aoi kozutsumi",
+    });
+    let native = serde_json::json!({
+        "id": 2, "trackName": "青い小包", "artistName": "Artist",
+        "duration": 201, "syncedLyrics": "[00:02.00]青い小包",
+    });
+    // Search has a native-script synced record: it wins over the romanized exact match.
+    let search = serde_json::json!([romanized, native]);
+    let (base, served) = serve((200, romanized.to_string()), (200, search.to_string()), 2);
+    let got = LrcLib::with_base(&base).unwrap().find(&q).await.unwrap();
+    assert!(matches!(
+        got,
+        Lookup::Found {
+            via: Via::Search { .. },
+            id: Some(2),
+            lyrics: Lyrics::Synced(_),
+            ..
+        }
+    ));
+    assert_eq!(served.load(Ordering::SeqCst), 2);
+
+    // Search only has another romanized record: keep the exact match.
+    let other_rom = serde_json::json!({
+        "id": 3, "trackName": "青い小包", "artistName": "Artist",
+        "duration": 201, "syncedLyrics": "[00:02.00]Aoi kozutsumi",
+    });
+    let (base, served) = serve(
+        (200, romanized.to_string()),
+        (200, serde_json::json!([other_rom]).to_string()),
+        2,
+    );
+    let got = LrcLib::with_base(&base).unwrap().find(&q).await.unwrap();
+    assert!(matches!(
+        got,
+        Lookup::Found {
+            via: Via::Exact,
+            id: Some(1),
+            lyrics: Lyrics::Synced(_),
+            ..
+        }
+    ));
+    assert_eq!(served.load(Ordering::SeqCst), 2);
+
+    // Latin title & artist with an all-Latin exact match makes only the one exact request.
+    let q_en = Query {
+        album: Some("Album".into()),
+        ..query("Blue sky", "Artist", Some(200))
+    };
+    let english = serde_json::json!({
+        "id": 10, "trackName": "Blue sky", "artistName": "Artist",
+        "duration": 200, "syncedLyrics": "[00:02.00]Blue sky",
+    });
+    let (base, served) = serve((200, english.to_string()), (500, String::new()), 1);
+    let got = LrcLib::with_base(&base).unwrap().find(&q_en).await.unwrap();
+    assert!(matches!(
+        got,
+        Lookup::Found {
+            via: Via::Exact,
+            id: Some(10),
+            ..
+        }
+    ));
+    assert_eq!(served.load(Ordering::SeqCst), 1);
+}
