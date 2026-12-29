@@ -1126,7 +1126,10 @@ impl<C: Connect> Worker<C> {
                 .as_ref()
                 .zip(self.latest.as_ref())
                 .is_some_and(|(sheet, (np, _))| sheet.quiet(index, np.speed, LONG_PAUSE));
-        let urgent = pauses || (self.line_may_show() && quiet);
+        // The next song's lyrics can arrive in the same moment as the song.
+        let next_song = matches!((&want, &self.shown_song), (Some(want), Some(shown))
+            if (&want.details, &want.state) != (&shown.details, &shown.state));
+        let urgent = pauses || (self.line_may_show() && (quiet || next_song));
         // Play may use the last update, but a line needs one left to take it away.
         let (most, index) =
             if urgent || want.is_none() || (resumes && self.pace.recent(now) >= LYRIC_LIMIT) {
@@ -1790,6 +1793,21 @@ mod tests {
             assert_eq!(r.profile(), "Song a", "{change}");
             assert_eq!((r.sets(), r.fake.seen().attempts), (5, 1));
         }
+    }
+
+    #[test]
+    fn discord_leaves_the_last_song_at_once_even_when_the_next_has_lyrics() {
+        let mut r = rig(true, live());
+        r.paced(Msg::Show(np("a", true)), 0, 1);
+        r.paced(Msg::Lyric(Some(verse("a"))), 1, 16_000);
+        assert_eq!((r.sets(), r.w.shown_lyric), (LYRIC_LIMIT, true));
+        // Both wait while the worker is busy.
+        r.w.handle(Msg::Show(np("b", true)), r.at(16), SystemTime::UNIX_EPOCH);
+        r.paced(Msg::Lyric(Some(verse("b"))), 16_000, 16_001);
+        assert_eq!((r.sets(), r.profile()), (LIMIT, "Song b"));
+        assert!(!r.w.shown_lyric);
+        r.paced(Msg::Unsaid, 60_000, 60_001);
+        check_limit(&r);
     }
 
     #[test]
