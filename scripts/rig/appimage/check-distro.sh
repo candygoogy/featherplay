@@ -64,6 +64,8 @@ else
     # Compare against the untouched baseline image using the exact same artifacts.
     echo "check-distro.sh: $os_pretty failed at stage '$stage'; retrying on untouched baseline ($baseline_image) to tell upstream change apart from our fault"
     base_rig=$(mktemp -d)
+    # The test user reads it through the mount; its uid inside isn't ours outside.
+    chmod 755 "$base_rig"
     trap 'rm -rf "$base_rig"' EXIT
     for item in release test scripts server keys fixtures tone-10s.m4a; do
         [ -e "$rig/$item" ] && cp -a "$rig/$item" "$base_rig/"
