@@ -19,6 +19,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use featherplay_core::failure::Failure;
+use featherplay_core::model::VideoType;
 use featherplay_core::sync::LockExt;
 
 #[cfg(test)]
@@ -53,6 +54,7 @@ pub(crate) type EventSink = Box<dyn Fn(u64, AudioEvent) + Send + 'static>;
 pub(crate) enum Msg {
     Load {
         src: StreamSource,
+        episode: bool,
         start_at: Duration,
         seq: u64,
     },
@@ -61,6 +63,7 @@ pub(crate) enum Msg {
     JoinNext(Option<Arc<str>>),
     Crossfade {
         src: StreamSource,
+        episode: bool,
         fade: Duration,
         seq: u64,
     },
@@ -431,10 +434,20 @@ impl AudioEngine {
     /// Makes `src` the current track at `start_at` and pauses; call `play()` to hear it.
     /// The previous track stops. If `src.url` was preloaded, the buffered data is reused.
     pub fn load(&self, src: StreamSource, start_at: Duration) {
+        self.load_track(src, start_at, VideoType::Song);
+    }
+
+    /// Like `load`, with the queue entry's kind. Episodes always keep their pitch.
+    pub fn load_track(&self, src: StreamSource, start_at: Duration, kind: VideoType) {
         self.controls.paused.store(true, Ordering::SeqCst);
         let seq = self.pending(start_at);
         self.requested_load.store(seq, Ordering::SeqCst);
-        self.send(Msg::Load { src, start_at, seq });
+        self.send(Msg::Load {
+            src,
+            start_at,
+            seq,
+            episode: kind == VideoType::Episode,
+        });
         self.send(Msg::Paused);
     }
 
@@ -501,9 +514,19 @@ impl AudioEngine {
     /// silent. A preloaded `src` sounds at once; another fades in once it has loaded. A
     /// `load`, a `seek` or another device ends the fade, the old track at once.
     pub fn crossfade_to(&self, src: StreamSource, fade: Duration) {
+        self.crossfade_to_track(src, fade, VideoType::Song);
+    }
+
+    /// Like `crossfade_to`, keeping an episode's pitch even if the other voice is music.
+    pub fn crossfade_to_track(&self, src: StreamSource, fade: Duration, kind: VideoType) {
         let seq = self.pending(Duration::ZERO);
         self.requested_load.store(seq, Ordering::SeqCst);
-        self.send(Msg::Crossfade { src, fade, seq });
+        self.send(Msg::Crossfade {
+            src,
+            fade,
+            seq,
+            episode: kind == VideoType::Episode,
+        });
         self.play();
     }
 
@@ -583,7 +606,7 @@ impl AudioEngine {
         self.controls.bus.set_compressor(c);
     }
 
-    /// The playback speed, with the pitch kept: 0.5 to 2.0 (clamped; NaN means 1.0). Heard
+    /// The playback speed: 0.5 to 2.0 (clamped; NaN means 1.0). Heard
     /// within ~30 ms, on every voice, a crossfade's two included. `position()` stays in the
     /// track's time.
     pub fn set_speed(&self, speed: f32) {
@@ -591,6 +614,13 @@ impl AudioEngine {
         if self.controls.speed() != 1.0 {
             self.send(Msg::Stretch);
         }
+    }
+
+    /// Let a song's pitch rise or fall with its speed. Off by default.
+    pub fn set_pitch_follows_speed(&self, on: bool) {
+        self.controls
+            .pitch_follows_speed
+            .store(on, Ordering::Relaxed);
     }
 
     /// Moves playback to the device `name` names (`OutputDevice::id`; `None` or unknown: the

@@ -92,6 +92,7 @@ pub(crate) struct Controls {
     /// The playback speed (`f32` bits), which every source reads once per refill: at 1.0 it
     /// copies from the ring, otherwise it plays the ring through its `Stretch`.
     speed: AtomicU32,
+    pub pitch_follows_speed: AtomicBool,
     /// The volume, the equalizer and the compressor, which the output's bus applies to the
     /// mix (`dsp`).
     pub bus: BusControls,
@@ -113,6 +114,7 @@ impl Controls {
             match_volumes: AtomicBool::new(true),
             keep_playing_on_output_device_change: AtomicBool::new(false),
             speed: AtomicU32::new(1.0_f32.to_bits()),
+            pitch_follows_speed: AtomicBool::new(false),
             bus: BusControls::default(),
             glitches: Arc::default(),
             #[cfg(test)]
@@ -280,8 +282,7 @@ impl VoiceShared {
     }
 
     /// The speed left 1.0: a stretcher for the voice's source, made here because the audio
-    /// thread never allocates (~75 KB at 48 kHz stereo, which every source held from its
-    /// start before 2026-12-04, at 1.0 too). The source takes it at its next refill, and plays
+    /// thread never allocates. The source takes it at its next refill, and plays
     /// at 1.0 until then. Nothing when its source has one, one waits already, or the format
     /// isn't known yet (the source makes its own then, `source`).
     pub fn offer_stretch(&self) {

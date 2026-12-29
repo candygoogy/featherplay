@@ -56,6 +56,8 @@ const KNOWN: usize = 4;
 
 struct Voice {
     shared: Arc<VoiceShared>,
+    /// Set on promotion, even for an already decoded preload.
+    episode: bool,
     /// The decoder has opened the stream and the mixer may start taking audio.
     ready: bool,
     /// Attach to the mixer only after this load seek finished, so no audio from before
@@ -299,7 +301,12 @@ impl Engine {
 
     fn handle(&mut self, m: Msg) {
         match m {
-            Msg::Load { src, start_at, seq } => self.load(src, start_at, seq),
+            Msg::Load {
+                src,
+                start_at,
+                seq,
+                episode,
+            } => self.load(src, start_at, seq, episode),
             Msg::Preload(src) => {
                 if !self.fading.is_empty() {
                     self.deferred_preload = Some(src);
@@ -308,7 +315,12 @@ impl Engine {
                 }
             }
             Msg::JoinNext(url) => self.join = url,
-            Msg::Crossfade { src, fade, seq } => self.crossfade(src, fade, seq),
+            Msg::Crossfade {
+                src,
+                fade,
+                seq,
+                episode,
+            } => self.crossfade(src, fade, seq, episode),
             Msg::FadeOut(fade) => {
                 if let Some(old) = self.take_current() {
                     self.clear_buffering();
@@ -709,7 +721,7 @@ impl Engine {
         devices::is_there(name)
     }
 
-    fn load(&mut self, src: StreamSource, start_at: Duration, seq: u64) {
+    fn load(&mut self, src: StreamSource, start_at: Duration, seq: u64, episode: bool) {
         self.load_seq = seq;
         self.position_seq = seq;
         self.clear_buffering();
@@ -724,6 +736,7 @@ impl Engine {
                 self.spawn_voice(src)
             }
         };
+        voice.episode = episode;
         voice.loaded = Some(Instant::now());
         if start_at.is_zero() {
             // A new or preloaded voice is already at the start.
@@ -757,7 +770,7 @@ impl Engine {
 
     /// `src` becomes current from its start, fading in over `fade`, while the current track
     /// fades out. The preloaded voice is used if it's `src`.
-    fn crossfade(&mut self, src: StreamSource, fade: Duration, seq: u64) {
+    fn crossfade(&mut self, src: StreamSource, fade: Duration, seq: u64, episode: bool) {
         self.load_seq = seq;
         self.position_seq = seq;
         self.clear_buffering();
@@ -780,6 +793,7 @@ impl Engine {
                 self.spawn_voice(src)
             }
         };
+        voice.episode = episode;
         voice.loaded = Some(Instant::now());
         // Not attached yet (a preloaded voice never is), so it starts from silence.
         voice.shared.start_silent();
@@ -955,6 +969,7 @@ impl Engine {
         );
         Voice {
             shared,
+            episode: false,
             ready: false,
             attach_after: None,
             loaded: None,
@@ -1073,7 +1088,8 @@ impl Engine {
         if !v.ready || v.attach_after.is_some() {
             return;
         }
-        if let Some(src) = v.shared.source(self.controls.clone(), self.tx.clone()) {
+        if let Some(mut src) = v.shared.source(self.controls.clone(), self.tx.clone()) {
+            src.episode = v.episode;
             sink.mixer().add(src);
         }
     }
@@ -1380,7 +1396,7 @@ mod carries_on_tests {
         let (tx, rx) = std::sync::mpsc::channel();
         engine.tx = tx;
         engine.open_output(None).unwrap();
-        engine.load(local("sweep-a.m4a"), Duration::from_millis(1500), 1);
+        engine.load(local("sweep-a.m4a"), Duration::from_millis(1500), 1, false);
         let b = local("sweep-b.m4a");
         engine.join = Some(b.url.as_str().into());
         engine.preload(b);

@@ -1,7 +1,7 @@
-//! Playback speed with the pitch kept: a WSOLA time-stretcher (waveform-similarity
-//! overlap-add), written for the audio thread.
+//! Playback speed. By default a WSOLA time-stretcher (waveform-similarity overlap-add)
+//! keeps the pitch. Songs can instead follow the speed through a band-limited resampler.
 //!
-//! The output is built from 40 ms sequences of the input. Each one overlaps the previous by
+//! WSOLA builds the output from 40 ms sequences of the input. Each one overlaps the previous by
 //! 10 ms, under a Hann crossfade. Between sequences the input moves on by `speed` times what
 //! the output does, so 2x skips half of the input and 0.5x plays parts of it twice. Where
 //! exactly the next sequence starts is searched within ±12 ms of its nominal place: the
@@ -21,6 +21,8 @@ pub(crate) const MAX_SPEED: f32 = 2.0;
 const SEQUENCE_SECONDS: f64 = 0.040;
 const OVERLAP_SECONDS: f64 = 0.010;
 const SEEK_SECONDS: f64 = 0.012;
+
+mod resample;
 
 /// Source frames for the first two 50 ms ALSA callbacks, including lookahead
 /// for the final sequence. Only used when stretching is active.
@@ -43,8 +45,8 @@ const ENERGY_FLOOR: f32 = 1e-12;
 /// A time-stretcher for interleaved `f32` audio of a fixed channel count and rate.
 ///
 /// The audio thread `push`es source frames and `pull`s output frames, in blocks of any size.
-/// Output comes in steps of 30 ms, each needing up to 64 ms of input buffered (sequence +
-/// 2 x seek); the buffer holds twice that. At 1.0x no step is needed: `pull` hands out what
+/// WSOLA produces 30 ms per step, needing up to 64 ms of input buffered (sequence +
+/// 2 x seek). Resampling produces 10 ms. At 1.0x no step is needed: `pull` hands out what
 /// was pushed.
 pub(crate) struct Stretch {
     channels: usize,
@@ -55,6 +57,11 @@ pub(crate) struct Stretch {
     /// How far, in frames, the search may move a sequence from its nominal start.
     seek: usize,
     speed: f32,
+    pitch_follows_speed: bool,
+    resampler: resample::Filter,
+    /// The last output was resampled. Its continuation can be made from `pos`
+    /// if we switch back, without running a second path in steady state.
+    resampled: bool,
     /// Interleaved input, `frames` of it held (zero padding included, after `finish`).
     input: Box<[f32]>,
     frames: usize,
@@ -83,7 +90,7 @@ pub(crate) struct Stretch {
 
 impl Stretch {
     /// A stretcher at 1.0x for `channels`-channel audio at `sample_rate`. The only place it
-    /// allocates: about 50 KB for 48 kHz stereo.
+    /// allocates, including the resampler's 33 KiB coefficient bank.
     pub(crate) fn new(channels: u16, sample_rate: u32) -> Self {
         let channels = usize::from(channels.max(1));
         let rate = f64::from(sample_rate.max(8_000));
@@ -109,6 +116,9 @@ impl Stretch {
             overlap,
             seek,
             speed: 1.0,
+            pitch_follows_speed: false,
+            resampler: resample::Filter::new(),
+            resampled: false,
             input: zeros(capacity * channels),
             frames: 0,
             real: 0,
@@ -128,7 +138,7 @@ impl Stretch {
     }
 
     /// Sets the speed, clamped to `MIN_SPEED..=MAX_SPEED` (NaN means 1.0). It takes effect
-    /// at the next 30 ms step, seamlessly: no `reset` is needed. Returning to exactly 1.0
+    /// at the next step (at most 30 ms), seamlessly: no `reset` is needed. Returning to 1.0
     /// crossfades back into the plain input once, then passes it through bit for bit.
     pub(crate) fn set_speed(&mut self, speed: f32) {
         self.speed = if speed.is_nan() {
@@ -142,6 +152,10 @@ impl Stretch {
         self.speed
     }
 
+    pub(crate) fn set_pitch_follows_speed(&mut self, on: bool) {
+        self.pitch_follows_speed = on;
+    }
+
     /// Drops all buffered input and output, for a seek or after the input ran dry. The
     /// next output starts cleanly from the next input pushed. The speed is kept.
     pub(crate) fn reset(&mut self) {
@@ -150,6 +164,7 @@ impl Stretch {
         self.ending = false;
         self.pos = 0.0;
         self.has_tail = false;
+        self.resampled = false;
         self.out_start = 0;
         self.out_end = 0;
     }
@@ -191,7 +206,16 @@ impl Stretch {
             if done == want {
                 return done;
             }
-            let more = if self.speed != 1.0 {
+            let pitched = self.speed != 1.0 && self.pitch_follows_speed;
+            if self.resampled
+                && (!pitched || self.speed != self.resampler.speed)
+                && !self.resampled_tail()
+            {
+                return done;
+            }
+            let more = if pitched {
+                self.resample()
+            } else if self.speed != 1.0 {
                 self.step()
             } else if self.has_tail {
                 self.rejoin()
@@ -207,7 +231,11 @@ impl Stretch {
     /// At 1.0x with nothing buffered: the caller may skip `push` and `pull` and use its
     /// input as it is, with nothing lost or reordered.
     pub(crate) fn is_idle(&self) -> bool {
-        self.speed == 1.0 && !self.has_tail && self.frames == 0 && self.out_start == self.out_end
+        self.speed == 1.0
+            && !self.has_tail
+            && !self.resampled
+            && self.frames == 0
+            && self.out_start == self.out_end
     }
 
     /// How many frames `push` has room for now, unless it is `finish`ed.
@@ -592,12 +620,15 @@ pub(crate) mod tests {
         let mut stretch = Stretch::new(2, RATE);
         let output = run(&mut stretch, &input, 1_000);
         assert!(output == input, "1.0x changed the samples");
+        stretch.reset();
+        stretch.set_pitch_follows_speed(true);
+        assert!(run(&mut stretch, &input, 1_000) == input);
     }
 
     #[test]
     fn a_sine_keeps_its_pitch_and_has_no_hard_splices() {
         let input = sine(440.0, 3 * RATE as usize);
-        for speed in [MIN_SPEED, MAX_SPEED] {
+        for speed in [MIN_SPEED, 0.8, 1.25, MAX_SPEED] {
             let mut stretch = Stretch::new(2, RATE);
             stretch.set_speed(speed);
             let output = left(&run(&mut stretch, &input, 480));
@@ -607,6 +638,82 @@ pub(crate) mod tests {
             assert!((hz - 440.0).abs() <= 4.4, "{speed}x: {hz} Hz");
             assert!(step < 0.06, "{speed}x: a jump of {step}");
         }
+    }
+
+    #[test]
+    fn pitch_follows_speed_without_changing_song_time() {
+        let input = sine(440.0, RATE as usize * 2);
+        for speed in [MIN_SPEED, 0.8, 1.25, MAX_SPEED] {
+            let mut stretch = Stretch::new(2, RATE);
+            stretch.set_speed(speed);
+            stretch.set_pitch_follows_speed(true);
+            let output = left(&run(&mut stretch, &input, 514));
+            let hz = pitch(&output);
+            let expected = 440.0 * f64::from(speed);
+            println!("{speed}x: {hz:.2} Hz, {} frames", output.len());
+            assert!(
+                (hz - expected).abs() <= 0.01 * expected,
+                "{speed}x: {hz} Hz"
+            );
+            let frames = (input.len() as f64 / 2.0 / f64::from(speed)).ceil() as usize;
+            assert_eq!(output.len(), frames);
+        }
+    }
+
+    #[test]
+    fn pitched_playback_filters_out_frequencies_that_would_fold_back() {
+        for speed in [1.25, 1.5, 1.87, MAX_SPEED] {
+            for hz in [24_000.0 / f64::from(speed) + 10., 22_100.] {
+                let input: Vec<_> = (0..12_000)
+                    .map(|i| {
+                        (std::f64::consts::TAU * hz * f64::from(i) / f64::from(RATE)).sin() as f32
+                    })
+                    .collect();
+                let mut stretch = Stretch::new(1, RATE);
+                stretch.set_speed(speed);
+                stretch.set_pitch_follows_speed(true);
+                let output = run(&mut stretch, &input, 373);
+                // Exclude the two transients where the finite tone starts and ends.
+                let middle = &output[200..output.len() - 200];
+                let power = middle.iter().map(|x| x * x).sum::<f32>() / middle.len() as f32;
+                let db = 10.0 * (power / 0.5).log10();
+                println!("{speed}x: {hz:.1} Hz folded back at {db:.1} dB");
+                assert!(db <= -60., "{speed}x: {hz} Hz folded back at {db} dB");
+            }
+        }
+    }
+
+    #[test]
+    fn toggling_pitch_on_a_tone_has_no_step_or_gap() {
+        let input = sine(440., RATE as usize * 2);
+        let mut stretch = Stretch::new(2, RATE);
+        stretch.set_speed(1.25);
+        let mut out = Vec::new();
+        let mut buf = [0.; 1024];
+        let mut read = 0;
+        for (i, block) in input.chunks(1024).enumerate() {
+            stretch.set_pitch_follows_speed((42..104).contains(&i));
+            assert_eq!(stretch.push(block), block.len());
+            read += block.len() / 2;
+            let n = stretch.pull(&mut buf);
+            out.extend_from_slice(&buf[..n]);
+            let played = read - stretch.latency_frames();
+            let expected = 1.25 * (out.len() / 2) as f64;
+            assert!((played as f64 - expected).abs() <= 0.5, "jump at block {i}");
+        }
+        let samples = left(&out);
+        let step = largest_step(&samples);
+        println!("pitch toggle: largest step {step}");
+        assert!(step < 0.04, "a jump of {step}");
+        assert!(
+            samples
+                .as_chunks::<240>()
+                .0
+                .iter()
+                .all(|c| c.iter().any(|x| x.abs() > 0.15))
+        );
+        assert!((pitch(&samples[20_000..36_000]) - 550.).abs() < 5.);
+        assert!((pitch(&samples[48_000..64_000]) - 440.).abs() < 5.);
     }
 
     #[test]
@@ -701,6 +808,14 @@ pub(crate) mod tests {
                     frames.abs_diff(expected) <= sequence,
                     "{label} at {rate} Hz, {speed}x: {frames} frames, expected {expected}"
                 );
+                stretch.reset();
+                stretch.set_pitch_follows_speed(true);
+                let frames = run(&mut stretch, &input, block).len() / ch;
+                let expected = ((input.len() / ch) as f64 / f64::from(speed)).ceil() as usize;
+                assert_eq!(
+                    frames, expected,
+                    "{label} at {rate} Hz, {speed}x with pitch"
+                );
             }
         }
     }
@@ -737,16 +852,20 @@ pub(crate) mod tests {
         let before = allocations();
         assert!(before > base, "the counter missed new's buffers");
         let mut pulled = 0;
-        for (i, block) in input.chunks(1_000).enumerate() {
-            stretch.set_speed([0.5, 1.0, 1.25, 2.0, 0.75][i % 5]);
-            stretch.push(block);
-            pulled += stretch.pull(&mut out);
-            if i % 17 == 16 {
-                stretch.reset();
+        for toggle in [false, true] {
+            for (i, block) in input.chunks(1_000).enumerate() {
+                stretch.set_pitch_follows_speed(toggle && i % 3 != 0);
+                stretch.set_speed([0.5, 1.0, 1.25, 2.0, 0.75][i % 5]);
+                stretch.push(block);
+                pulled += stretch.pull(&mut out);
+                if i % 17 == 16 {
+                    stretch.reset();
+                }
             }
+            stretch.finish();
+            while stretch.pull(&mut out) > 0 {}
+            stretch.reset();
         }
-        stretch.finish();
-        while stretch.pull(&mut out) > 0 {}
         assert_eq!(allocations() - before, 0, "allocated after new");
         assert!(pulled > 0, "nothing came out");
     }

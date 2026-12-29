@@ -50,6 +50,7 @@ impl VoiceShared {
         self.stretching.store(stretch.is_some(), Ordering::Relaxed);
         Some(RingSource {
             voice: self.clone(),
+            episode: false,
             controls,
             tx,
             attach,
@@ -93,6 +94,7 @@ impl VoiceShared {
 /// None of them moves while the source plays silence (paused or starved): a pause holds a fade.
 pub(crate) struct RingSource {
     voice: Arc<VoiceShared>,
+    pub(crate) episode: bool,
     controls: Arc<Controls>,
     tx: Sender<Msg>,
     attach: u64,
@@ -100,7 +102,7 @@ pub(crate) struct RingSource {
     rate: SampleRate,
     local: Vec<Sample>,
     idx: usize,
-    /// Plays the ring at the engine's speed with the pitch kept, from `input`, a chunk of the
+    /// Plays the ring at the engine's speed from `input`, a chunk of the
     /// ring. Bypassed at 1.0 once it holds nothing (`Stretch::is_idle`): then the ring is
     /// copied into `local` directly. None until the speed first leaves 1.0; then kept, as the
     /// audio thread doesn't free.
@@ -176,6 +178,11 @@ impl RingSource {
         }
         let idle = self.stretch.as_deref_mut().is_none_or(|s| {
             s.set_speed(speed);
+            if speed != 1.0 {
+                s.set_pitch_follows_speed(
+                    !self.episode && self.controls.pitch_follows_speed.load(Ordering::Relaxed),
+                );
+            }
             s.is_idle()
         });
         let read = if idle {
@@ -867,6 +874,12 @@ mod tests {
         c
     }
 
+    fn with_pitch(speed: f32, on: bool) -> Arc<Controls> {
+        let c = playing_at(speed);
+        c.pitch_follows_speed.store(on, Ordering::Relaxed);
+        c
+    }
+
     /// Plays `frames` frames from `src`, topping the ring up with a 440 Hz tone (peak 0.4)
     /// as a decoder would; `next` counts the frames written so far.
     fn play_fed(
@@ -888,9 +901,52 @@ mod tests {
                 v.push(slots, &tone);
                 *next += 1024;
             }
-            heard.extend(src.by_ref().take(1024.min(frames * 2 - heard.len())));
+            let before = heard.len();
+            heard.extend(src.by_ref().take(1024.min(frames * 2 - before)));
+            assert!(heard.len() > before, "source ended after {before} samples");
         }
         heard
+    }
+
+    #[test]
+    fn a_song_and_an_episode_can_share_speed_but_not_pitch() {
+        let controls = with_pitch(1.25, true);
+        for (episode, expected) in [(true, 440.), (false, 550.)] {
+            let v = voice();
+            let (tx, _rx) = mpsc::channel();
+            let mut src = v.source(controls.clone(), tx).unwrap();
+            src.episode = episode;
+            let heard = play_fed(&v, &mut src, &mut 0, 44_100);
+            let hz = heard
+                .windows(2)
+                .filter(|pair| pair[0] < 0. && pair[1] >= 0.)
+                .count() as f32;
+            assert!((hz - expected).abs() < 4., "episode={episode}: {hz} Hz");
+            assert!((v.position().as_secs_f32() - 1.25).abs() < 0.03);
+        }
+    }
+
+    #[test]
+    fn resampling_across_a_gapless_join_matches_the_uncut_song() {
+        let tone: Vec<_> = (0..22_050)
+            .flat_map(|i| [(i as f32 * 0.1).sin(), (i as f32 * 0.07).cos()])
+            .collect();
+        let part = |samples: &[f32]| {
+            let v = voice();
+            v.push(v.slots.get().unwrap(), samples);
+            v.mark_end(false);
+            v
+        };
+        let play = |v: Arc<VoiceShared>| {
+            let (tx, _rx) = mpsc::channel();
+            let src = v.source(with_pitch(1.25, true), tx).unwrap();
+            let samples: Vec<_> = src.take(tone.len()).collect();
+            assert_eq!(samples.len(), 17_640 * 2);
+            samples
+        };
+        let a = part(&tone[..17_134]);
+        a.set_next(Some(part(&tone[17_134..])));
+        assert!(play(a) == play(part(&tone)), "a seam at the join");
     }
 
     #[test]
@@ -911,68 +967,74 @@ mod tests {
 
     #[test]
     fn a_seek_while_stretching_lands_on_its_target() {
-        let v = voice();
-        let slots = v.slots.get().unwrap();
-        v.push(slots, &[-0.5; 44_100]);
-        let (tx, _rx) = mpsc::channel();
-        let mut src = v.source(playing_at(1.5), tx).unwrap();
-        // The stretcher holds some of the old place when the seek comes.
-        let _ = src.by_ref().take(4096).count();
-        v.publish_seek(441_000);
-        assert_eq!(v.position(), Duration::from_secs(10));
-        let mut next = 0;
-        let heard = play_fed(&v, &mut src, &mut next, 22_050);
-        // What was already taken before the seek may finish; nothing of it after that.
-        assert!(
-            heard[TAKE..].iter().all(|&s| s > -0.45),
-            "the old place played after the seek"
-        );
-        // Half a second played at 1.5x: 0.75 s of the track, less up to a chunk.
-        let at = v.position().as_secs_f64();
-        assert!((10.68..=10.76).contains(&at), "at {at} s");
+        for pitched in [false, true] {
+            let v = voice();
+            let slots = v.slots.get().unwrap();
+            v.push(slots, &[-0.5; 44_100]);
+            let (tx, _rx) = mpsc::channel();
+            let mut src = v.source(with_pitch(1.5, pitched), tx).unwrap();
+            // The stretcher holds some of the old place when the seek comes.
+            let _ = src.by_ref().take(4096).count();
+            v.publish_seek(441_000);
+            assert_eq!(v.position(), Duration::from_secs(10));
+            let mut next = 0;
+            let heard = play_fed(&v, &mut src, &mut next, 22_050);
+            // What was already taken before the seek may finish; nothing of it after that.
+            assert!(
+                heard[TAKE..].iter().all(|&s| s > -0.45),
+                "the old place played after the seek"
+            );
+            // Half a second played at 1.5x: 0.75 s of the track, less up to a chunk.
+            let at = v.position().as_secs_f64();
+            assert!((10.68..=10.76).contains(&at), "at {at} s");
+        }
     }
 
     #[test]
     fn a_crossfade_at_2x_keeps_its_length_in_output_time() {
-        let controls = playing_at(2.0);
-        let (tx, _rx) = mpsc::channel();
-        let (old, new) = (steady(3.0), steady(3.0));
-        let mut out = old.source(controls.clone(), tx.clone()).unwrap();
-        let _ = gains(&mut out, 4096);
-        let fade = Duration::from_secs(1);
-        old.fade(Fade::Out, fade);
-        new.start_silent();
-        new.fade(Fade::In, fade);
-        let mut inc = new.source(controls, tx).unwrap();
-        let a = gains(&mut out, 46_000);
-        let b = gains(&mut inc, 46_000);
-        // Halfway through the second, not the half second the track's time would take.
-        let (mid, half) = (22_050, std::f32::consts::FRAC_1_SQRT_2);
-        assert!((a[mid] - half).abs() < 0.04, "the old voice at {}", a[mid]);
-        assert!((b[mid] - half).abs() < 0.04, "the new voice at {}", b[mid]);
-        assert!(a[45_999] < 0.01, "the old voice still at {}", a[45_999]);
-        assert!(b[45_999] > 0.99, "the new voice at {}", b[45_999]);
-        // And the track it fades into plays at 2x meanwhile.
-        let at = new.position().as_secs_f64();
-        assert!((1.95..=2.1).contains(&at), "the new track at {at} s");
+        for pitched in [false, true] {
+            let controls = with_pitch(2.0, pitched);
+            let (tx, _rx) = mpsc::channel();
+            let (old, new) = (steady(3.0), steady(3.0));
+            let mut out = old.source(controls.clone(), tx.clone()).unwrap();
+            let _ = gains(&mut out, 4096);
+            let fade = Duration::from_secs(1);
+            old.fade(Fade::Out, fade);
+            new.start_silent();
+            new.fade(Fade::In, fade);
+            let mut inc = new.source(controls, tx).unwrap();
+            let a = gains(&mut out, 46_000);
+            let b = gains(&mut inc, 46_000);
+            // Halfway through the second, not the half second the track's time would take.
+            let (mid, half) = (22_050, std::f32::consts::FRAC_1_SQRT_2);
+            assert!((a[mid] - half).abs() < 0.04, "the old voice at {}", a[mid]);
+            assert!((b[mid] - half).abs() < 0.04, "the new voice at {}", b[mid]);
+            assert!(a[45_999] < 0.01, "the old voice still at {}", a[45_999]);
+            assert!(b[45_999] > 0.99, "the new voice at {}", b[45_999]);
+            // And the track it fades into plays at 2x meanwhile.
+            let at = new.position().as_secs_f64();
+            assert!((1.95..=2.1).contains(&at), "the new track at {at} s");
+        }
     }
 
     #[test]
     fn a_skip_while_stretching_moves_the_position() {
-        let v = voice();
-        let slots = v.slots.get().unwrap();
-        v.push(slots, &[0.5; 6000]);
-        v.mark_skip(44_100);
-        v.push(slots, &[0.5; 6000]);
-        let (tx, rx) = mpsc::channel();
-        let mut src = v.source(playing_at(2.0), tx).unwrap();
-        let _ = src.by_ref().take(4000).count();
-        let at = v.position().as_secs_f64();
-        assert!(at > 1.0, "at {at} s");
-        assert!(
-            rx.try_iter()
-                .any(|m| matches!(m, Msg::Skipped { voice: 1 }))
-        );
+        for pitched in [false, true] {
+            let v = voice();
+            let slots = v.slots.get().unwrap();
+            v.push(slots, &[0.5; 6000]);
+            v.mark_skip(44_100);
+            v.push(slots, &[0.5; 6000]);
+            let (tx, rx) = mpsc::channel();
+            let mut src = v.source(with_pitch(2.0, pitched), tx).unwrap();
+            let _ = src.by_ref().take(4000).count();
+            let at = v.position().as_secs_f64();
+            assert!(at > 1.0, "at {at} s");
+            assert!(
+                rx.try_iter()
+                    .any(|m| matches!(m, Msg::Skipped { voice: 1 }))
+            );
+        }
     }
 
     #[test]
@@ -992,7 +1054,7 @@ mod tests {
         assert!(heard > 40_000, "{heard} frames heard of about 44100");
     }
 
-    /// At 1.0 a source holds no stretcher (75 KB at 48 kHz stereo); one offered when the
+    /// At 1.0 a source holds no stretcher; one offered when the
     /// speed changes is taken at the next refill, which allocates nothing.
     #[test]
     fn a_source_takes_its_stretcher_when_the_speed_changes_without_allocating() {
