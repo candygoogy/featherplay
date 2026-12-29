@@ -1063,19 +1063,37 @@ pub(crate) fn view(
     // Without words the cover has the page, and nothing of them is left on it.
     let gives = f.card().moving() || f.alone().moving();
     let shown = (f.lyrics().open() || f.lyrics().moving()) && (!now.hidden || gives);
-    let words =
-        if !shown {
-            el()
-        } else if crate::browse::listening::episode(s) {
-            let place = now.words;
-            let width = (place.w - place.pads[0] - place.pads[1] + 20.).clamp(0., 560.);
-            let left = place.x + (place.w - width + place.pads[0] - place.pads[1]) * 0.5;
-            col().absolute(left, place.y).size(width, place.h).child(
-                crate::browse::listening::view(s, false, tool_inks(s).ink, 0.),
-            )
+    let words = if !shown {
+        el()
+    } else if crate::browse::listening::episode(s) {
+        let place = now.words;
+        let width = (place.w - place.pads[0] - place.pads[1] + 20.).clamp(0., 560.);
+        let left = place.x + (place.w - width + place.pads[0] - place.pads[1]) * 0.5;
+        // Fade the positioned column. If only its contents fade, they
+        // lose this origin on exit and briefly paint over the next cover.
+        let notes = col()
+            .key("now-episode")
+            .absolute(left, place.y)
+            .size(width, place.h)
+            .child(crate::browse::listening::view(
+                s,
+                false,
+                tool_inks(s).ink,
+                0.,
+            ));
+        let notes = motion::pane(notes, s.wheel.reduced.get());
+        if !now.small && f.lyrics().moving() {
+            let slot = controls::cover_slot(f.size);
+            notes.live_offset(&f.follow(move |at| {
+                let [x, _, side] = flown(&m, slot, at);
+                [(x + side + 16. - left).max(0.), 0.]
+            }))
         } else {
-            lyrics::page_view(s)
-        };
+            notes
+        }
+    } else {
+        lyrics::page_view(s)
+    };
     let words = if shown && now.hidden {
         words.inert()
     } else {

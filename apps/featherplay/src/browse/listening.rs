@@ -193,6 +193,7 @@ pub(crate) fn view(s: &State, panel: bool, ink: Color, bottom: f32) -> El {
                 .w_full()
                 .grow(1.)
                 .px(10.)
+                .pt(16.)
                 .center_y()
                 .items_start()
                 .gap(12.)
@@ -320,7 +321,7 @@ pub(crate) fn view(s: &State, panel: bool, ink: Color, bottom: f32) -> El {
     } else {
         list.child(col().grow(1.)).child(body).child(col().grow(1.))
     };
-    motion::pane(list, s.wheel.reduced.get())
+    motion::answers(list, s.wheel.reduced.get())
 }
 
 #[cfg(all(test, feature = "probe"))]
