@@ -344,6 +344,8 @@ fn renderer_changes_go_through_renderer_request_not_apply_settings() {
 fn confirm_rechecks_shortcuts_and_undo_keeps_manual_edits_without_collisions() {
     let _scope = HeadlessScopeGuard::enter();
     let mut rt = sized(480., |s| {
+        // Shortcuts work on Windows and X11.
+        s.preferences.wayland = Some(false);
         s.preferences.tab = Tab::General;
         s.settings.zoom = 100;
         s.settings.mono = false;
