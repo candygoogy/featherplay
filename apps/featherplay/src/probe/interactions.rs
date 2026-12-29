@@ -512,15 +512,28 @@ fn editing_or_refocusing_a_scrolled_search_brings_the_query_back_into_view() {
     wait(&mut rt, "completion", |rt| {
         rt.find_by_role("option", "josh woodward").is_ok()
     });
-    let [_, top, _, h] = rt.presented("search-answers").unwrap().0;
-    let mark = |rt: &Runtime<State>| rt.presented("search-selection").unwrap().0[1];
+    // The sheet can have a fixed row above the scrolling suggestions.
+    let list = |rt: &Runtime<State>| {
+        rt.find_by_role("listbox", "Search suggestions")
+            .unwrap()
+            .rect
+    };
+    let mark = |rt: &Runtime<State>| rt.presented("search-selection").unwrap().0;
     let mut check = |reset: fn(&mut Runtime<State>)| {
         press(&mut rt, Key::Up);
-        assert!(mark(&rt) > top + h / 2.);
+        let [_, top, _, h] = list(&rt);
+        assert!(mark(&rt)[1] > top + h / 2.);
         reset(&mut rt);
         rt.settle_all();
-        let y = mark(&rt);
-        assert!((top..top + 36.).contains(&y), "mark at {y}");
+        let query = rt.find_by_role("option", "Search for “josh”").unwrap();
+        let switch = rt
+            .find_by_role("switch", "Search all of YouTube for videos")
+            .unwrap();
+        assert_eq!(mark(&rt), query.rect);
+        assert_eq!(query.rect[1], list(&rt)[1]);
+        assert_eq!(query.visible, query.rect);
+        assert_eq!(switch.visible, switch.rect);
+        assert!(switch.rect[1] + switch.rect[3] <= query.rect[1]);
     };
     check(|rt| press(rt, Key::Text(" ".into())));
     check(|rt| shortcut(rt, 'k'));

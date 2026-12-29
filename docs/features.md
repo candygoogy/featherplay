@@ -35,6 +35,14 @@ text or a link, visit the channel, or open the exact comment on YouTube to repor
   Switching back to a filter shows its last complete results for that search, even if
   nothing matched.
   You can also paste a YouTube or YouTube Music link.
+- Turn on **All videos** in the main search field to search all of YouTube and listen
+  to the audio. The **Videos** filter in Music still searches only YouTube Music.
+  Press `Ctrl+K`, then `Tab` and `Space` to switch. In a narrow window, open Search
+  to find the switch below the field. A lit globe means **All videos** is on.
+  Switching searches the same words again.
+  While it's on, suggestions come from recent video searches on this device.
+  Both `Enter` and `Ctrl+Enter` search. The switch starts off each time you open
+  featherplay or change accounts. Quick search stays on Music.
 - Choose **Play** on an artist's page to hear the top songs first, then the rest of the
   artist's songs when YouTube Music lists them. **Radio** starts a station instead.
   Look for live performances, playlists and the newest release on the same page.

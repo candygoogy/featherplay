@@ -82,6 +82,163 @@ fn search_videos_keep_their_type() {
     assert_eq!(videos[6].duration, Some(Duration::from_secs(4158)));
 }
 
+/// Web search for "pottery wheel demonstration", signed out, 2026-12-28.
+/// Three rows with made-up titles, channels and ids. Tracking and tokens removed.
+#[test]
+fn web_video_search_keeps_uploads_in_order_including_long_ones() {
+    let videos = convert::search_all_videos(&fixture("search_all_videos")).unwrap();
+    assert_eq!(
+        videos.iter().map(|t| t.id.0.as_str()).collect::<Vec<_>>(),
+        ["clayWheel01", "clayWheel02", "clayWheel03"]
+    );
+    let first = &videos[0];
+    assert_eq!(first.title, "Throwing a small bowl");
+    assert_eq!(first.artists[0].name, "North Kiln");
+    assert_eq!(first.artists[0].id, None);
+    assert_eq!(first.duration, Some(Duration::from_secs(157)));
+    assert_eq!(
+        first.thumbnail.as_deref(),
+        Some("https://i.ytimg.com/vi/clayWheel01/hq720.jpg")
+    );
+    assert_eq!(videos[2].duration, Some(Duration::from_secs(10833)));
+    assert!(videos.iter().all(|t| t.video_type == VideoType::UserVideo
+        && !t.like_known
+        && t.album.is_none()
+        && t.library.is_none()
+        && t.counterpart.is_none()));
+}
+
+const WEB_ITEMS: &str = "/contents/twoColumnSearchResultsRenderer/primaryContents/sectionListRenderer/contents/0/itemSectionRenderer/contents";
+
+#[test]
+fn web_video_search_distinguishes_no_matches_from_changed_layouts() {
+    let mut page = fixture_json("search_all_videos");
+    let read = |rows: Value| {
+        let mut reply = page.clone();
+        *reply.pointer_mut(WEB_ITEMS).unwrap() = rows;
+        convert::search_all_videos(&reply.to_string())
+    };
+    let empty = json!([{"didYouMeanRenderer":{}}, {"backgroundPromoRenderer":{"icon":{"iconType":"EMPTY_SEARCH"}}}]);
+    assert!(read(empty).unwrap().is_empty());
+    for changed in [
+        json!([{"newRenderer":{}}]),
+        json!([{"backgroundPromoRenderer":{"icon":{"iconType":"ERROR"}}}]),
+        json!([{"channelRenderer":{}}, {"videoRenderer":{"videoId":"clayWheel01"}}]),
+        json!([{"didYouMeanRenderer":{}}, {"adSlotRenderer":{}}]),
+    ] {
+        assert!(matches!(read(changed), Err(ApiError::Parse(_))));
+    }
+    page["contents"] = json!({"newLayout":{}});
+    assert!(matches!(
+        convert::search_all_videos(&page.to_string()),
+        Err(ApiError::Parse(_))
+    ));
+}
+
+#[test]
+fn web_video_search_only_excludes_identified_formats() {
+    let mut page = fixture_json("search_all_videos");
+    let rows = page.pointer_mut(WEB_ITEMS).unwrap();
+    let mut video = rows[0]["videoRenderer"].clone();
+    video["ownerText"] = Value::Null;
+    video["lengthText"]["simpleText"] = json!("0:11");
+    let mut excluded = vec![];
+    for mark in [
+        json!({"badges":[{"metadataBadgeRenderer":{"style":"BADGE_STYLE_TYPE_LIVE_NOW"}}]}),
+        json!({"upcomingEventData":{"startTime":"2000000000"}}),
+        json!({"navigationEndpoint":{"reelWatchEndpoint":{}}}),
+        json!({"navigationEndpoint":{"commandMetadata":{"webCommandMetadata":{"url":"/shorts/abc"}}}}),
+        json!({"thumbnailOverlays":[{"thumbnailOverlayTimeStatusRenderer":{"style":"SHORTS"}}]}),
+        json!({"thumbnailOverlays":[{"thumbnailOverlayTimeStatusRenderer":{"style":"LIVE"}}]}),
+    ] {
+        let mut item = video.clone();
+        item.as_object_mut()
+            .unwrap()
+            .extend(mark.as_object().unwrap().clone());
+        excluded.push(json!({"videoRenderer":item}));
+    }
+    *rows = json!(excluded);
+    assert!(
+        convert::search_all_videos(&page.to_string())
+            .unwrap()
+            .is_empty()
+    );
+    let rows = page.pointer_mut(WEB_ITEMS).unwrap().as_array_mut().unwrap();
+    rows.push(json!({"videoRenderer": video}));
+    for (field, bad) in [
+        ("videoId", json!("bad/video01")),
+        ("videoId", json!("short")),
+        ("lengthText", json!({"simpleText":"0:00"})),
+        ("lengthText", json!({"simpleText":"168:00:01"})),
+    ] {
+        let mut damaged = video.clone();
+        damaged[field] = bad;
+        rows.push(json!({"videoRenderer": damaged}));
+    }
+    let videos = convert::search_all_videos(&page.to_string()).unwrap();
+    assert_eq!(videos.len(), 1);
+    assert_eq!(videos[0].artists[0].name, "North Kiln");
+    assert_eq!(videos[0].duration, Some(Duration::from_secs(11)));
+    for code in [401, 403, 429] {
+        let raw = json!({"error":{"code":code}}).to_string();
+        assert!(matches!(
+            convert::search_all_videos(&raw),
+            Err(ApiError::Network(_))
+        ));
+    }
+}
+
+#[test]
+fn web_video_search_deduplicates_ids_and_caps_results() {
+    let mut page = fixture_json("search_all_videos");
+    let template = {
+        let rows = page.pointer_mut(WEB_ITEMS).unwrap().as_array_mut().unwrap();
+        let template = rows[0].clone();
+        rows.clear();
+        for _ in 0..5 {
+            rows.push(template.clone());
+        }
+        template
+    };
+    let videos = convert::search_all_videos(&page.to_string()).unwrap();
+    assert_eq!(videos.len(), 1);
+
+    {
+        let rows = page.pointer_mut(WEB_ITEMS).unwrap().as_array_mut().unwrap();
+        rows.clear();
+        for i in 0..250 {
+            let mut item = template.clone();
+            item["videoRenderer"]["videoId"] = json!(format!("vid_{i:07}"));
+            rows.push(item);
+        }
+    }
+    let videos = convert::search_all_videos(&page.to_string()).unwrap();
+    assert!(videos.len() <= 200, "got {} rows", videos.len());
+}
+
+proptest::proptest! {
+    #[test]
+    fn web_video_search_ignores_nested_and_excluded_results(
+        inserts in proptest::collection::vec((0usize..4, 0usize..5), 0..15)
+    ) {
+        let mut page = fixture_json("search_all_videos");
+        let rows = page.pointer_mut(WEB_ITEMS).unwrap().as_array_mut().unwrap();
+        let other = [
+            json!({"shelfRenderer":{"contents": rows}}),
+            json!({"reelItemRenderer":rows[0]["videoRenderer"]}),
+            json!({"shortsLockupViewModel": rows[1]}),
+            json!({"playlistRenderer":{"preview":rows[2]}}),
+            json!({"videoRenderer":{"upcomingEventData":{"startTime":"2000000000"}}}),
+        ];
+        for (at, kind) in inserts {
+            rows.insert(at, other[kind].clone());
+        }
+        let videos = convert::search_all_videos(&page.to_string()).unwrap();
+        proptest::prop_assert_eq!(videos.iter().map(|t| t.id.0.as_str()).collect::<Vec<_>>(),
+            ["clayWheel01", "clayWheel02", "clayWheel03"]);
+    }
+}
+
 #[test]
 fn album_tracks_inherit_album_ref() {
     let id = AlbumId("MPREb_dMHztPsrDgN".into());

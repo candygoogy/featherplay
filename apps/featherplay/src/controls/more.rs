@@ -195,8 +195,14 @@ pub(super) fn view(s: &State, p: &Places) -> Vec<El> {
     // What is heard. The person's own speed comes back after the room.
     let speed = off.as_ref().map_or(s.settings.playback_speed, |_| 100);
     let end = panels::speed_label(speed);
-    rows.lead(say, Glyph::Speed, &end, |s, tx| {
-        panels::turn(s, tx, Panel::Speed, Some("more-speed"))
+    let short = s.tr("Speed");
+    let speed = Row {
+        end: &end,
+        short: Some(&short),
+        ..Row::default()
+    };
+    rows.put(say, Glyph::Speed, speed, |base| {
+        base.on_entry(|s, tx| panels::turn(s, tx, Panel::Speed, Some("more-speed")))
     });
     if s.settings.sleep_timer || s.controls.sleep.is_some() {
         let end = match s.controls.sleep {

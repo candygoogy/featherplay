@@ -9,7 +9,7 @@ use rune::{
 
 use super::{current, dismiss, edited, pick, query, submit};
 use crate::State;
-use crate::ui::parts::{keys, say};
+use crate::ui::parts::{self, Glyph, Say, keys, say};
 use crate::ui::tokens::{Type, radius, space};
 use crate::ui::{Icon, Theme, body, face, hit, motion, muted, scroll, target, title};
 
@@ -26,6 +26,8 @@ const PAD: f32 = 8.;
 #[derive(Default)]
 pub(super) struct Surface {
     hints: std::cell::Cell<Option<Hints>>,
+    scope: std::cell::Cell<Option<Scope>>,
+    compact: std::cell::Cell<bool>,
     // At most the last visible height is held while a query is being edited.
     height: std::cell::Cell<f32>,
     fit_at: Option<f64>,
@@ -34,6 +36,10 @@ pub(super) struct Surface {
 }
 
 impl Surface {
+    pub(super) fn in_sheet(&self) -> bool {
+        self.compact.get()
+    }
+
     pub(super) fn reset(&mut self) {
         self.fit_at = None;
     }
@@ -113,6 +119,7 @@ pub(super) fn tell(s: &mut State, tx: &mut Tx) {
     } else if !search.pending && search.shown_for == text {
         search.tell = None;
         let line = match search.count() - 1 {
+            _ if search.videos => tr!("Search all of YouTube for videos").to_owned(),
             _ if search.unavailable => tr!("Suggestions unavailable").to_owned(),
             0 => tr!("No suggestions found").to_owned(),
             n => trn!("{n} suggestion" | "{n} suggestions" % n),
@@ -187,11 +194,13 @@ fn input_key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
 }
 
 /// The header's field, kept apart from the window.
-pub(crate) fn kept_field(s: &State, width: f32) -> El {
+pub(crate) fn kept_field(s: &State, width: f32, sheet_x: f32) -> El {
+    let scope = Scope::measure(s);
+    s.search.surface.compact.set(width < scope.minimum());
     s.search
         .field
         .view("search-kept", move |s: &State, _: &mut Cx<State>| {
-            field(s, width)
+            field(s, width, sheet_x)
         })
         .size(width, 36.)
 }
@@ -207,7 +216,7 @@ pub(crate) fn kept_overlay(s: &State, width: f32, room: f32) -> El {
         .size(width, FIELD + room.max(0.))
 }
 
-fn field(s: &State, width: f32) -> El {
+fn field(s: &State, width: f32, sheet_x: f32) -> El {
     // The focus stays in the field. A screen reader follows the arrows by this.
     // It names a row of the suggestions, so the two are always redrawn together.
     let chosen = s.search.selected.filter(|_| visible(s));
@@ -219,7 +228,12 @@ fn field(s: &State, width: f32) -> El {
         input: "search",
         clear: "search-clear",
         shortcut: tr!("Ctrl K"),
-        hint: tr!("Search songs, albums, artists"),
+        scope: Some(sheet_x),
+        hint: if s.search.videos {
+            tr!("Search all of YouTube")
+        } else {
+            tr!("Search songs, albums, artists")
+        },
         open: visible(s) || s.search.surface.reveal.moving(),
     };
     search_box(s, width, &s.search.edit, field, clear, |input| {
@@ -259,12 +273,12 @@ fn field(s: &State, width: f32) -> El {
                 super::show_history(s);
                 false
             })
-            .on_focus_change(|s: &mut State, focused, _| {
-                if !focused {
-                    dismiss(s);
-                }
-            })
             .on_submit(submit)
+    })
+    .on_focus_within_change(|s: &mut State, within, _| {
+        if !within {
+            dismiss(s);
+        }
     })
     .on_press(|s: &mut State, tx: &mut Tx| {
         super::show_history(s);
@@ -332,6 +346,8 @@ pub(crate) fn field_colors(t: &Theme, look: &crate::ui::look::Look, open: bool) 
 
 /// The two editors in the top row keep their own focus and clear actions.
 pub(crate) struct SearchBox {
+    /// Offset to the wider sheet for the main search. Settings has no switch.
+    pub scope: Option<f32>,
     pub bar: &'static str,
     pub input: &'static str,
     pub clear: &'static str,
@@ -346,6 +362,98 @@ const ICON_GAP: f32 = 8.;
 const TRAILING: f32 = 12.;
 const KEY_GAP: f32 = 6.;
 
+#[derive(Clone, Copy)]
+struct Scope {
+    words: [&'static str; 2],
+    width: f32,
+    short: f32,
+}
+
+impl Scope {
+    fn measure(s: &State) -> Self {
+        let words = [tr!("All videos"), tr!("Music")];
+        let cache = &s.search.surface.scope;
+        if let Some(scope) = cache.get().filter(|v| v.words == words) {
+            return scope;
+        }
+        let measure = |word| crate::controls::measured(word, 14., 500.);
+        let scope = Self {
+            words,
+            width: crate::controls::measured(words[0], 12., 600.).ceil() + 38.,
+            short: measure(words[0]).max(measure(words[1])) + 6.,
+        };
+        cache.set(Some(scope));
+        scope
+    }
+
+    fn minimum(self) -> f32 {
+        LEADING + ICON + ICON_GAP + self.short + self.width + 12.
+    }
+
+    fn button(self, s: &State, sheet: bool) -> El {
+        let label = s.tr("Search all of YouTube for videos");
+        let look = &s.look;
+        let on = s.search.videos;
+        let still = s.wheel.reduced.get();
+        let width = if sheet {
+            (crate::controls::measured(&label, 12., 600.) + 42.)
+                .max(self.width)
+                .min(290.)
+        } else {
+            self.width
+        };
+        let face = |active, ink, fill| {
+            let text = if sheet { &label } else { self.words[0] };
+            let face = row()
+                .size(width, 26.)
+                .absolute(0., 3.)
+                .center()
+                .gap(4.)
+                .radius(8.)
+                .fill(fill)
+                .border(1., Color::TRANSPARENT)
+                .group_border(look.ink3)
+                .child(Glyph::Globe.el(if sheet { 18. } else { 16. }, ink))
+                .child(say(text, Type::Label, ink).min_w(0.))
+                .a11y_hidden()
+                .opacity(f32::from(active));
+            if still {
+                face
+            } else {
+                motion::moves("mark", face).opacity_motion(motion::TURN)
+            }
+        };
+        let mut button = parts::target(look, Say::new("search-scope", &label), true)
+            .size(width, 32.)
+            .radius(9.)
+            .role("switch")
+            .checked(on)
+            .help(s.theme.tooltip(&label))
+            .hover_group_pointer()
+            .keyboard_focus_only()
+            .preserve_focus_on_press(true)
+            .on_focus_change(|s: &mut State, focused, _| s.search.switch_focused = focused)
+            .on_key_preview(|s: &mut State, event, tx| {
+                // Space belongs to the switch here, before the playback shortcut.
+                if !event.mods.is_empty() || !matches!(&event.key, Key::Text(k) if k == " ") {
+                    return false;
+                }
+                if !tx.key_repeat() {
+                    super::toggle(s, tx);
+                }
+                true
+            })
+            .on_press(super::toggle)
+            .child(face(!on, look.ink2, look.tone))
+            .child(face(on, look.on_solid, look.solid));
+        if !still {
+            let hover = motion::fade(motion::HOVER);
+            button = button.hover_motion(hover, hover);
+        }
+        button
+    }
+}
+
 /// Measure the translated hints only when the field or language changes.
 /// Include the space the editor puts before the first letter.
 #[derive(Clone, Copy)]
@@ -357,8 +465,16 @@ struct Hints {
 }
 
 impl SearchBox {
-    fn hints(&self, s: &State, width: f32) -> (&'static str, Option<f32>) {
-        let short = tr!("Search");
+    fn hints(&self, s: &State, width: f32, compact: bool) -> (&'static str, Option<f32>) {
+        let short = if compact && s.search.videos {
+            tr!("Videos")
+        } else if compact || self.scope.is_none() {
+            tr!("Search")
+        } else if s.search.videos {
+            tr!("All videos")
+        } else {
+            tr!("Music")
+        };
         let words = [self.hint, short, self.shortcut];
         let cache = &s.search.surface.hints;
         let sizes = cache.get().filter(|h| h.words == words).unwrap_or_else(|| {
@@ -373,7 +489,15 @@ impl SearchBox {
             sizes
         });
         let room = width - (LEADING + ICON + ICON_GAP + TRAILING);
-        let cap = (room >= sizes.short + KEY_GAP + sizes.caps).then_some(sizes.caps);
+        if compact {
+            return (if room >= sizes.short { short } else { "" }, None);
+        }
+        let needed = if self.scope.is_some() {
+            sizes.long
+        } else {
+            sizes.short
+        };
+        let cap = (room >= needed + KEY_GAP + sizes.caps).then_some(sizes.caps);
         let room = room - cap.map_or(0., |c| c + KEY_GAP);
         let hint = if room >= sizes.long {
             self.hint
@@ -397,7 +521,10 @@ pub(crate) fn search_box(
     let open = keys.open;
     let (colors, fill) = field_colors(&s.theme, &s.look, open);
     let t = &colors;
-    let (hint, cap) = keys.hints(s, width);
+    let scope = keys.scope.map(|_| Scope::measure(s));
+    let compact = scope.is_some_and(|v| width < v.minimum());
+    let reserve = scope.filter(|_| !compact).map_or(0., |v| v.width + 6.);
+    let (hint, cap) = keys.hints(s, width - reserve, compact);
     let input = text_field(t, edit, 500., hint)
         .key(keys.input)
         .max_len(2048);
@@ -430,10 +557,37 @@ pub(crate) fn search_box(
         rim = rim.group_border(hover);
         icon = icon.group_color(t.dim);
     }
+    if compact && s.search.videos {
+        icon = row()
+            .size(ICON, ICON)
+            .center()
+            .radius(6.)
+            .fill(s.look.solid)
+            .child(Glyph::Globe.el(16., s.look.on_solid))
+            .a11y_hidden()
+            .inert();
+    }
     // Keep the hint in place on focus. In a narrow field only the typed
     // text and Clear need the icon's space.
     let small = width < 100.;
     let show_icon = !small || edit.text.is_empty();
+    // Only the resting query fades. Keep the same input mounted for
+    // focusing, selection, and Rune's own horizontal caret scrolling.
+    let mut field = row().grow(1.).min_w(0.).child(configure(input));
+    let trailing = if scope.is_some() && !compact {
+        reserve + 38.
+    } else if small {
+        34.
+    } else {
+        44.
+    };
+    if !edit.focused && !edit.text.is_empty() {
+        let start = LEADING + if show_icon { ICON + ICON_GAP } else { 0. };
+        let room = (width - start - trailing).max(0.);
+        if crate::controls::measured(&edit.text, 14., 500.) > room {
+            field = field.clip_fade(0., 0., 12_f32.min(room * 0.5), 0.);
+        }
+    }
     let mut bar = row()
         .key(keys.bar)
         .size(width, 36.)
@@ -452,10 +606,36 @@ pub(crate) fn search_box(
         .focusable(false)
         .children((!open).then_some(rim))
         .children(show_icon.then_some(icon))
-        .child(configure(input));
+        .child(field);
     if t.high_contrast && !open {
         bar = bar.focus_visible_within_ring(2., 0., s.look.ink);
     }
+    if let Some(scope) = scope
+        && (!compact || visible(s))
+    {
+        let (x, y) = if compact {
+            (keys.scope.unwrap_or_default() + PAD, FIELD + PAD)
+        } else {
+            let after = if !edit.text.is_empty() {
+                40.
+            } else if !edit.focused {
+                cap.map_or(6., |w| w + TRAILING + KEY_GAP)
+            } else {
+                6.
+            };
+            (width - scope.width - after, 2.)
+        };
+        bar = bar.child(scope.button(s, compact).absolute(x, y));
+    }
+    // When the switch moves into this space, a departing shortcut or
+    // Clear button must not be painted over its new label.
+    let end = |item| {
+        if scope.is_some() {
+            motion::still(item)
+        } else {
+            motion::clear(item)
+        }
+    };
     if !edit.text.is_empty() {
         let label = s.tr("Clear search");
         let base = target(t, keys.clear, &label);
@@ -467,7 +647,7 @@ pub(crate) fn search_box(
             .on_press(clear)
             .help(t.tooltip(&label))
             .child(Icon::Close.element(18., t.dim).group_color(t.text));
-        bar = bar.child(motion::clear(button));
+        bar = bar.child(end(button));
     } else if !edit.focused
         && let Some(cap) = cap
     {
@@ -482,11 +662,15 @@ pub(crate) fn search_box(
             .absolute(width - cap - TRAILING, 7.)
             .w(cap)
             .child(caps);
-        return bar.pr(cap + TRAILING + KEY_GAP).child(motion::clear(hint));
+        return bar.pr(reserve + cap + TRAILING + KEY_GAP).child(end(hint));
     }
-    if small {
-        bar.pr(if edit.text.is_empty() { 4. } else { 34. })
-    } else if edit.text.is_empty() && cap.is_none() {
+    if !edit.text.is_empty() {
+        bar.pr(trailing)
+    } else if scope.is_some() && !compact {
+        bar.pr(reserve + 6.)
+    } else if small {
+        bar.pr(4.)
+    } else if cap.is_none() {
         bar.pr(TRAILING)
     } else {
         bar.pr(44.)
@@ -494,7 +678,9 @@ pub(crate) fn search_box(
 }
 
 pub(crate) fn visible(s: &State) -> bool {
-    s.search.count() > 0 && s.search.edit.focused && current(s)
+    let search = &s.search;
+    (search.edit.focused || search.switch_focused)
+        && ((search.count() > 0 && current(s)) || search.sheet_open && search.surface.in_sheet())
 }
 
 fn list_key(s: &State) -> String {
@@ -688,13 +874,14 @@ fn completion(s: &State, i: usize, index: usize) -> El {
 }
 
 fn status(search: &super::Search) -> bool {
-    search.unavailable || search.count() == 1 && search.all().is_some()
+    !search.videos && (search.unavailable || search.count() == 1 && search.all().is_some())
 }
 
 pub(super) fn list_height(search: &super::Search) -> f32 {
     let results = search.shown.results.len() + search.settings.len();
     let headings = usize::from(results > 0) + usize::from(!search.shown.queries.is_empty());
     PAD * 2.
+        + if search.surface.in_sheet() { QUERY } else { 0. }
         + HEADING * headings as f32
         + RESULT * results as f32
         + QUERY * (search.count() - results + usize::from(status(search))) as f32
@@ -743,13 +930,20 @@ fn entries(s: &State, width: f32, panel_height: f32) -> El {
                         .child(say(&s.tr("Clear"), Type::Label, s.look.ink2))
                         .on_press(move |s: &mut State| {
                             if revision == s.search.revision {
-                                s.search.recent.clear();
+                                s.search.recents().clear();
                                 dismiss(s);
                             }
                         }),
                 )
             } else {
-                heading(s, &s.tr("Suggestions"))
+                heading(
+                    s,
+                    &if search.videos {
+                        s.tr("Recent searches")
+                    } else {
+                        s.tr("Suggestions")
+                    },
+                )
             };
             rows.push(group);
             height += HEADING;
@@ -761,7 +955,12 @@ fn entries(s: &State, width: f32, panel_height: f32) -> El {
         };
         let mut item = if i < first {
             let query = plain(search.edit.text.trim());
-            let label = s.tr("Search for “{}”").replace("{}", &query);
+            let label = if search.videos {
+                s.tr("Search for “{}” on YouTube")
+            } else {
+                s.tr("Search for “{}”")
+            }
+            .replace("{}", &query);
             let mut line = body(t, &label)
                 .color(s.look.ink)
                 .grow(1.)
@@ -909,6 +1108,7 @@ fn overlay(s: &State, width: f32, room: f32) -> Option<El> {
                 .w_full()
                 .h_full()
                 .padding(PAD)
+                .children(surface.in_sheet().then(|| el().h(QUERY)))
                 .child(entries(s, width, height)),
         );
     let rows = if reduced {
@@ -1365,6 +1565,115 @@ fn settle(rt: &mut rune::Runtime<State>) {
 
 #[cfg(all(test, feature = "probe"))]
 #[test]
+fn video_search_switch_preserves_selection_and_local_suggestions() {
+    use crate::browse::tests::{still, type_key, wait_for};
+    use crate::probe::{PRIMARY, press};
+    use featherplay_ytm::SearchFilter;
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    // The Linux probe leaves more of the title bar free for the search field.
+    let less_room = !cfg!(target_os = "linux");
+    for (width, zoom, sheet) in [
+        (1280., 100, false),
+        (760., 100, false),
+        (760., 150, less_room),
+        (480., 100, less_room),
+        (480., 150, true),
+    ] {
+        let mut s = crate::probe::start("home", true).unwrap();
+        s.settings.zoom = zoom;
+        let mut rt = still(s, (width, 600.));
+        assert_eq!(
+            rt.presented("search-scope").is_none(),
+            sheet,
+            "{width} at {zoom}%"
+        );
+        let check = |rt: &mut rune::Runtime<State>, on| {
+            let tree = rt.accessibility_tree();
+            let node = tree
+                .nodes
+                .iter()
+                .find(|(_, n)| n.author_id() == Some("search-scope"))
+                .unwrap();
+            assert_eq!(
+                format!("{:?}", node.1.toggled()),
+                if on { "Some(True)" } else { "Some(False)" }
+            );
+            assert!(
+                rt.find_by_role("switch", "Search all of YouTube for videos")
+                    .is_ok()
+            );
+        };
+        type_key(&mut rt, Key::Command('k'), PRIMARY);
+        check(&mut rt, false);
+        let container = if sheet {
+            "search-answers"
+        } else {
+            "search-focus"
+        };
+        let [left, top, w, h] = rt.presented(container).unwrap().0;
+        let [x, y, sw, sh] = rt.presented("search-scope").unwrap().0;
+        assert!(
+            x >= left && x + sw <= left + w && y >= top && y + sh <= top + h,
+            "{width} at {zoom}%: switch at {x},{y} ({sw} by {sh}) outside {container} at {left},{top} ({w} by {h})"
+        );
+        press(&mut rt, Key::Tab);
+        assert_eq!(
+            rt.presented_focus_key(),
+            Some("search-scope"),
+            "width {width}, zoom {zoom}"
+        );
+        press(&mut rt, Key::Text(" ".into()));
+        assert!(rt.state.search.videos);
+        assert!(
+            rt.take_announcements()
+                .iter()
+                .any(|(line, _)| line == "Search all of YouTube for videos")
+        );
+        assert_eq!(rt.state.page, crate::Page::Home);
+        assert_eq!(rt.presented_focus_key(), Some("search"));
+        press(&mut rt, Key::Text("clay".into()));
+        check(&mut rt, true);
+        let search = &rt.state.search;
+        assert_eq!(search.count(), 1);
+        assert!(search.request.is_none() && search.timer.is_none());
+        let before = rt.state.transport.catalog.play_id();
+        type_key(&mut rt, Key::Enter, PRIMARY);
+        wait_for(&mut rt, "videos", |rt| !rt.state.browse.loading());
+        rt.frame(0.);
+        let lines = rt.take_announcements();
+        assert!(
+            lines.iter().any(|(line, _)| line == "3 videos found"),
+            "{width} at {zoom}% announced {lines:?}"
+        );
+        assert_eq!(before, rt.state.transport.catalog.play_id());
+        assert_eq!(
+            crate::browse::search_filter(&rt.state),
+            Some(SearchFilter::AllVideos)
+        );
+        assert!(rt.find("search-songs").is_none());
+        type_key(&mut rt, Key::Command('k'), PRIMARY);
+        press(&mut rt, Key::Text("la".into()));
+        assert_eq!(rt.state.search.shown.queries[0].text, "clay");
+        press(&mut rt, Key::Escape);
+        assert!(!visible(&rt.state));
+        assert_eq!(rt.state.search.edit.text, "la");
+        type_key(&mut rt, Key::Command('k'), PRIMARY);
+        press(&mut rt, Key::Tab);
+        press(&mut rt, Key::Enter);
+        assert_eq!(
+            crate::browse::search_filter(&rt.state),
+            Some(SearchFilter::All)
+        );
+        let edit = &rt.state.search.edit;
+        assert_eq!((edit.anchor, edit.focus), (0, 2));
+        assert_eq!(rt.presented_focus_key(), Some("search"));
+        press(&mut rt, Key::Escape);
+        assert!(rt.state.search.edit.text.is_empty());
+    }
+}
+
+#[cfg(all(test, feature = "probe"))]
+#[test]
 fn both_searches_fit_their_hints_without_moving_the_editor() {
     let _scope = rune::tooling::HeadlessScopeGuard::enter();
     for (page, bar, input, hint) in [
@@ -1400,10 +1709,22 @@ fn both_searches_fit_their_hints_without_moving_the_editor() {
                 "Ctrl F".into()
             };
             let cap = keys::width(&shortcut, Type::Label).max(50.);
-            let short = format!(" {}", rt.state.tr("Search"));
-            let fits = field >= 38. + crate::controls::measured(&short, 14., 500.) + cap + 18.;
+            let main = input == "search";
+            let inline = main && field >= Scope::measure(&rt.state).minimum();
+            let short = format!(" {}", rt.state.tr(if inline { "Music" } else { "Search" }));
+            let long = format!(" {}", rt.state.tr(hint));
+            let scope = rt.presented("search-scope").map(|(r, _)| r);
+            assert_eq!(scope.is_some(), inline, "{page} at {width}");
+            let reserve = scope.map_or(0., |[at, _, w, h]| {
+                assert!(w >= 32. && h >= 32. && at >= left && at + w <= left + field);
+                w + 6.
+            });
+            let needed = if main { &long } else { &short };
+            let fits =
+                field >= 38. + reserve + crate::controls::measured(needed, 14., 500.) + cap + 18.;
             assert_eq!(caps.is_some(), fits, "{page} at {width}, field {field}");
-            assert_eq!(x - left, 38., "{page} at {width}");
+            let inset = 38.;
+            assert_eq!(x - left, inset, "{page} at {width}");
             if let Some([at, _, w, _]) = caps {
                 assert_eq!(left + field - at - w, 12.);
             }
@@ -1414,8 +1735,7 @@ fn both_searches_fit_their_hints_without_moving_the_editor() {
                 let [room, _, w, _] = rt.presented("room").unwrap().0;
                 assert_eq!(left - room - w, caption[0] - left - field);
             }
-            let room = field - 38. - if fits { cap + 18. } else { 12. };
-            let long = format!(" {}", rt.state.tr(hint));
+            let room = field - inset - reserve - if fits { cap + 18. } else { 12. };
             let expected = if crate::controls::measured(&long, 14., 500.) <= room {
                 long
             } else {
@@ -1446,7 +1766,7 @@ fn both_searches_fit_their_hints_without_moving_the_editor() {
         assert_eq!(rt.presented(input).unwrap().0[0], at);
         assert_eq!(rt.presented_focus_key(), Some(input));
 
-        // At 150% zoom the Windows music search just fits “Search”, then only its icon.
+        // Even when the switch moves to the sheet the editor must stay put.
         for width in [690., 480.] {
             let mut s = crate::probe::start(page, true).unwrap();
             s.settings.zoom = 150;

@@ -25,6 +25,10 @@ mod lyrics;
 mod playlists;
 mod radio;
 mod search;
+mod web;
+
+pub(crate) use web::public_search_error;
+pub use web::search_all_videos;
 
 pub(crate) use account::account_check;
 pub use account::{account_info, accounts, whose};

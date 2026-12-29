@@ -553,6 +553,9 @@ impl Fixtures {
         match filter {
             SearchFilter::All => return convert::search_all(&self.raw("search_all")?),
             SearchFilter::Songs => out.songs = convert::search_songs(&self.raw("search_songs")?)?,
+            SearchFilter::AllVideos => {
+                out.songs = convert::search_all_videos(&self.raw("search_all_videos")?)?
+            }
             SearchFilter::Videos => {
                 out.songs = convert::search_videos(&self.raw("search_videos")?)?
             }

@@ -1909,6 +1909,10 @@ msgstr ""
 msgid "Playback speed"
 msgstr ""
 
+#: src/controls/more.rs:247
+msgid "Speed"
+msgstr ""
+
 #: src/controls/more.rs:204 src/controls/panels.rs:210 src/controls/parity.rs:400 src/controls/words.rs:201 src/desktop/live.rs:386
 msgid "Fading out"
 msgstr ""
@@ -9286,4 +9290,42 @@ msgstr ""
 
 #: src/queue/comments/view.rs:438
 msgid "1 reply"
+msgstr ""
+
+#: src/browse/view.rs:58 src/browse/view.rs:638
+msgid "Couldn't load videos"
+msgstr ""
+
+#: src/browse/view.rs:62
+msgid "{n} video found"
+msgid_plural "{n} videos found"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/browse/view.rs:444
+msgid "Try a different search."
+msgstr ""
+
+#: src/browse/view/found.rs:34
+msgid "Videos from all of YouTube"
+msgstr ""
+
+#: src/home/band.rs:1405 src/home/band.rs:1409 src/home/band.rs:1414 src/search/view.rs:376 src/search/view.rs:466 src/search/view.rs:520 src/search/view.rs:1664
+msgid "Music"
+msgstr ""
+
+#: src/search.rs:588 src/search/view.rs:123 src/search/view.rs:396 src/search/view.rs:1091 src/search/view.rs:1575
+msgid "Search all of YouTube for videos"
+msgstr ""
+
+#: src/search/view.rs:235
+msgid "Search all of YouTube"
+msgstr ""
+
+#: src/search/view.rs:376 src/search/view.rs:464
+msgid "All videos"
+msgstr ""
+
+#: src/search/view.rs:934
+msgid "Search for “{}” on YouTube"
 msgstr ""

@@ -5,8 +5,9 @@ use super::{
 };
 use crate::ui::{
     Icon,
-    parts::{Glyph, Say, choice, list},
+    parts::{Glyph, Say, choice, list, slots::Slots, tabs},
     target,
+    tokens::{Type, height},
 };
 use featherplay_ytm::HomeItem;
 use rune::{El, el, row};
@@ -27,27 +28,43 @@ pub(in crate::browse) fn search_side(from: SearchFilter, to: SearchFilter) -> f3
 }
 
 pub(super) fn tabs(s: &State, width: f32, filter: SearchFilter) -> El {
+    if filter == SearchFilter::AllVideos {
+        let label = s.tr("Videos from all of YouTube");
+        return row()
+            .w_full()
+            .h(36.)
+            .gap(8.)
+            .center_y()
+            .role("heading")
+            .label(&label)
+            .child(Glyph::Globe.el(18., s.look.ink2))
+            .child(
+                crate::ui::parts::say(&label, crate::ui::tokens::Type::Label, s.look.ink2)
+                    .grow(1.)
+                    .min_w(0.),
+            );
+    }
     let words = FILTERS.map(|(_, word, _)| s.tr(word));
-    let names = words.each_ref().map(String::as_str);
     let still = s.wheel.reduced.get();
-    let chips = choice::Chips {
-        key: "search-kinds",
-        names: &names,
-        chosen: slot(filter),
-        tab: false,
-        room: width,
-        still,
-    };
-    choice::chips(&s.look, row().label(s.tr("Search results")), &chips, |i| {
+    let group = choice::filters(row().label(s.tr("Search results")));
+    let widths = words
+        .iter()
+        .map(|name| crate::ui::figures::wide(name, Type::RowTitle) + 24.);
+    let items = words.iter().enumerate().map(|(i, name)| {
         let (kind, _, key) = FILTERS[i];
-        crate::ui::parts::target(&s.look, Say::new(key, &words[i]), false)
-            .on_press(move |s: &mut State| super::super::select_filter(s, kind))
-    })
+        let item = crate::ui::parts::target(&s.look, Say::new(key, name), false)
+            .on_press(move |s: &mut State| super::super::select_filter(s, kind));
+        tabs::filter(&s.look, item, name, filter == kind, still)
+    });
+    Slots::new(widths, height::TAB, 4., width).row(group, "search-kinds", None, None, still, items)
 }
 
 // Filtering the groups does not move the pressed tab or change the top
 // result. Only the original unfiltered answer may supply that result.
 pub(super) fn top(b: &crate::browse::Browse) -> Option<&HomeItem> {
+    if matches!(b.search, Some((_, SearchFilter::AllVideos))) {
+        return None;
+    }
     b.content.top.as_ref().or_else(|| {
         b.search_tabs
             .iter()

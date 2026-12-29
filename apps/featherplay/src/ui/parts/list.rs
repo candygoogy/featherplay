@@ -77,6 +77,7 @@ pub(crate) fn song(
 #[derive(Default)]
 pub(crate) struct SongSlots<'a> {
     pub play: Option<El>,
+    pub wide: bool,
     pub columns: Option<El>,
     pub title: Option<El>,
     /// Where in the title and in the line under it stands what was looked for.
@@ -85,6 +86,7 @@ pub(crate) struct SongSlots<'a> {
     pub shelf: bool,
 }
 
+pub(crate) const VIDEO_WIDTH: f32 = 72.;
 /// At the right edge, More takes the place of the time on hover.
 pub(crate) const TIME: f32 = 52.;
 pub(crate) const ACTION: f32 = 32.;
@@ -134,7 +136,8 @@ pub(crate) fn song_with(
         }
     };
     let tool = |el: El| if of.held { el } else { shown(el) };
-    let lead = slots.play.unwrap_or_else(el).size(art, art).center();
+    let width = if slots.wide { VIDEO_WIDTH } else { art };
+    let lead = slots.play.unwrap_or_else(el).size(width, art).center();
     let lead = if slots.shelf {
         lead
     } else {
@@ -168,7 +171,7 @@ pub(crate) fn song_with(
         (None, cover) => {
             let play = el()
                 .absolute(0., 0.)
-                .size(art, art)
+                .size(width, art)
                 .radius(radius::cover(art))
                 .fill(Color::BLACK.alpha(166. / 255.))
                 .group_press()
@@ -185,8 +188,12 @@ pub(crate) fn song_with(
                     lead.child(sign.over(at, look, art, radius::cover(art), false))
                 }
                 Some(sign) => lead
-                    .child(sign.over(at, look, art, radius::cover(art), live))
-                    .child(sign.tool(art, play)),
+                    .child(
+                        sign.over(at, look, art, radius::cover(art), live)
+                            .w(width)
+                            .center(),
+                    )
+                    .child(sign.tool(art, play).w(width)),
                 None => lead.child(play),
             }
         }

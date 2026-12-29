@@ -335,6 +335,13 @@ pub(super) fn start(page: &str, dark: bool) -> Result<State, String> {
         "search" => {
             browse::search(&mut s, "music".into());
         }
+        "video-search" => {
+            browse::search_filtered(
+                &mut s,
+                "pottery".into(),
+                featherplay_ytm::SearchFilter::AllVideos,
+            );
+        }
         "mini-player" => {
             mini::toggle(&mut s);
             s.preview = Some(Preview::Mini);

@@ -420,6 +420,9 @@ impl YtMusic {
                 let query: SearchQuery<ytmapi_rs::query::search::BasicSearch> = q.into();
                 return convert::search_all(&self.raw(&query).await?);
             }
+            SearchFilter::AllVideos => {
+                out.songs = convert::search_all_videos(&self.search_raw(q, f).await?)?;
+            }
             SearchFilter::Songs => {
                 let query: SearchQuery<FilteredSearch<SongsFilter>> = q.into();
                 out.songs = convert::search_songs(&self.raw(&query).await?)?;
@@ -444,10 +447,32 @@ impl YtMusic {
         Ok(out)
     }
 
+    // Unlike playlist membership, search must never inherit the account client's
+    // default headers, sign the request or try to renew a refused session.
+    async fn public_search(&self, query: &str, origin: &str) -> Result<String, ApiError> {
+        let reply = self
+            .public_http()
+            .post(format!("{origin}/youtubei/v1/search?prettyPrint=false"))
+            .header("Origin", holding::ORIGIN)
+            .json(&serde_json::json!({
+                "context": holding::web_context(),
+                "query": query,
+                "params": "EgIQAQ==",
+            }))
+            .send()
+            .await
+            .map_err(|_| ApiError::Network("video search failed".into()))?;
+        if !reply.status().is_success() {
+            return Err(convert::public_search_error(reply.status().as_u16().into()));
+        }
+        http::sized_body(reply).await
+    }
+
     /// The search's raw JSON, as `search` gets it. For recording fixtures: scrub
     /// it before it's stored anywhere. One request, read-only.
     pub async fn search_raw(&self, q: &str, f: SearchFilter) -> Result<String, ApiError> {
         match f {
+            SearchFilter::AllVideos => self.public_search(q, holding::ORIGIN).await,
             SearchFilter::All => {
                 let query: SearchQuery<ytmapi_rs::query::search::BasicSearch> = q.into();
                 self.raw(&query).await

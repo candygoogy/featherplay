@@ -445,6 +445,38 @@ impl Demo {
                 out.playlists = self.library_playlists();
                 out.top = out.artists.first().cloned().map(HomeItem::Artist);
             }
+            SearchFilter::AllVideos => {
+                out.songs = [
+                    ("clayWheel01", "Throwing a small bowl", "North Kiln", 157),
+                    ("clayWheel02", "How to glaze a mug", "Clay & Colour", 305),
+                    (
+                        "clayWheel03",
+                        "Three hours at the wheel",
+                        "North Kiln",
+                        10833,
+                    ),
+                ]
+                .into_iter()
+                .zip(&self.data.tracks)
+                .map(|((id, title, name, secs), cover)| Track {
+                    id: TrackId(id.into()),
+                    title: title.into(),
+                    artists: vec![ArtistRef {
+                        id: None,
+                        name: name.into(),
+                    }],
+                    duration: Some(Duration::from_secs(secs)),
+                    thumbnail: Some(cover_url(&cover.slug)),
+                    album: None,
+                    like: LikeStatus::Indifferent,
+                    like_known: false,
+                    video_type: VideoType::UserVideo,
+                    library: None,
+                    counterpart: None,
+                    explicit: false,
+                })
+                .collect();
+            }
             SearchFilter::Songs | SearchFilter::Videos => out.songs = self.radio(),
             SearchFilter::Albums => out.albums = self.library_albums(),
             SearchFilter::Artists => out.artists = self.library_artists(),

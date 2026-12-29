@@ -13,7 +13,7 @@ use featherplay_controller::place::Place;
 use featherplay_controller::suggest::{INTERVAL, Next, PAUSE, Pick, Suggester, pick_of};
 use featherplay_controller::task;
 use featherplay_core::text::folded;
-use featherplay_ytm::{QuerySuggestion, SearchSuggestions};
+use featherplay_ytm::{QuerySuggestion, SearchFilter, SearchSuggestions};
 use rune::{RetainedRegion, TextEdit, Tx};
 use tokio::task::JoinHandle;
 
@@ -35,6 +35,10 @@ pub(crate) struct Search {
     source: Option<Arc<Source>>,
     // Only submitted queries in this session. Never persist them or record links.
     recent: Vec<String>,
+    recent_videos: Vec<String>,
+    videos: bool,
+    sheet_open: bool,
+    switch_focused: bool,
     suggester: Suggester,
     shown_for: String,
     shown: SearchSuggestions,
@@ -104,8 +108,8 @@ impl Search {
     }
 
     fn forget(&mut self, index: usize) {
-        if self.edit.text.is_empty() && index < self.recent.len() {
-            self.recent.remove(index);
+        if self.edit.text.is_empty() && index < self.recents().len() {
+            self.recents().remove(index);
             self.history();
         }
     }
@@ -155,16 +159,27 @@ impl Search {
         self.pending = true;
     }
 
+    fn recents(&mut self) -> &mut Vec<String> {
+        if self.videos {
+            &mut self.recent_videos
+        } else {
+            &mut self.recent
+        }
+    }
+
     fn remember(&mut self, query: &str) {
-        self.recent.retain(|q| !q.eq_ignore_ascii_case(query));
-        self.recent.insert(0, query.to_owned());
-        self.recent.truncate(5);
+        let recent = self.recents();
+        recent.retain(|q| !q.eq_ignore_ascii_case(query));
+        recent.insert(0, query.to_owned());
+        recent.truncate(5);
     }
 
     fn history(&mut self) {
+        let typed: String = folded(self.edit.text.trim()).collect();
         let queries = self
-            .recent
+            .recents()
             .iter()
+            .filter(|q| typed.is_empty() || folded(q).collect::<String>().contains(&typed))
             .map(|text| QuerySuggestion {
                 text: text.clone(),
                 typed: 0,
@@ -177,7 +192,7 @@ impl Search {
                 results: Vec::new(),
             },
             Vec::new(),
-            false,
+            !typed.is_empty(),
         );
     }
 
@@ -231,6 +246,9 @@ pub(crate) fn poll(s: &mut State, tx: &mut Tx) -> bool {
 // A page change can move focus to the field when its opener disappears.
 // Only an explicit press or shortcut should open the search history.
 fn show_history(s: &mut State) {
+    if s.search.surface.in_sheet() {
+        s.search.sheet_open = true;
+    }
     if s.search.edit.text.is_empty() && current(s) {
         s.search.history();
     }
@@ -260,6 +278,9 @@ pub(crate) fn reset(s: &mut State) {
 /// Back restores the submitted query. A different page releases the draft.
 pub(crate) fn page_changed(s: &mut State) {
     dismiss(s);
+    if let Some(filter) = browse::search_filter(s) {
+        s.search.videos = filter == SearchFilter::AllVideos;
+    }
     s.search.edit = match s.page {
         Page::Search => TextEdit::new(browse::query(s).unwrap_or_default()),
         _ => TextEdit::default(),
@@ -269,7 +290,8 @@ pub(crate) fn page_changed(s: &mut State) {
 pub(crate) fn dismiss(s: &mut State) -> bool {
     let search = &mut s.search;
     search.wants_play = false;
-    let open = search.count() > 0;
+    let open = search.count() > 0 || search.sheet_open;
+    search.sheet_open = false;
     search.cancel();
     search.surface.reset();
     search.suggester.close();
@@ -310,6 +332,10 @@ fn edited(s: &mut State, tx: &mut Tx) {
         return;
     }
     if !bind(s) {
+        return;
+    }
+    if s.search.videos {
+        s.search.history();
         return;
     }
     let revision = s.search.revision;
@@ -374,7 +400,7 @@ fn quietly(s: &mut State, change: impl FnOnce(&mut State)) {
 
 #[cfg(not(feature = "probe"))]
 pub(crate) fn tray_changed(s: &mut State) {
-    if !s.search.shown_for.is_empty() {
+    if !s.search.videos && !s.search.shown_for.is_empty() {
         let settings = preferences::suggestions(s, &s.search.shown_for);
         if settings != s.search.settings {
             let search = &mut s.search;
@@ -451,7 +477,7 @@ fn play_first(s: &mut State, tx: &mut Tx) {
 
 fn request_first(s: &mut State, tx: &mut Tx) {
     let text = s.search.edit.text.trim();
-    if text.is_empty() || classify(text) != Query::Music {
+    if s.search.videos || text.is_empty() || classify(text) != Query::Music {
         submit(s, tx);
         return;
     }
@@ -493,7 +519,7 @@ fn submit(s: &mut State, tx: &mut Tx) {
         let query = s.search.edit.text.trim().to_owned();
         if !query.is_empty() {
             tx.blur();
-            search(s, query);
+            typed(s, query);
         }
     }
 }
@@ -504,7 +530,7 @@ fn pick(s: &mut State, index: usize, tx: &mut Tx) {
     }
     if s.search.all() == Some(index) {
         tx.blur();
-        search(s, s.search.edit.text.trim().to_owned());
+        typed(s, s.search.edit.text.trim().to_owned());
         return;
     }
     let index = index - usize::from(s.search.all().is_some());
@@ -529,7 +555,7 @@ fn pick(s: &mut State, index: usize, tx: &mut Tx) {
     if let Some(pick) = pick_of(rows, slot) {
         tx.blur();
         match pick {
-            Pick::Search(query) => search(s, query),
+            Pick::Search(query) => typed(s, query),
             Pick::Open(place) => {
                 dismiss(s);
                 s.search.edit.clear();
@@ -552,7 +578,48 @@ pub(crate) fn perf_search(s: &mut State, query: String) {
     }
 }
 
+fn toggle(s: &mut State, tx: &mut Tx) {
+    if s.search.edit.is_composing() || !bind(s) {
+        return;
+    }
+    dismiss(s);
+    s.search.videos = !s.search.videos;
+    let hint = if s.search.videos {
+        s.tr("Search all of YouTube for videos")
+    } else {
+        s.tr("Search songs, albums, artists")
+    };
+    tx.announce(hint, rune::LiveRegion::Polite);
+    let query = s.search.edit.text.trim().to_owned();
+    if !query.is_empty() && classify(&query) == Query::Music {
+        let edit = std::mem::take(&mut s.search.edit);
+        let filter = if s.search.videos {
+            SearchFilter::AllVideos
+        } else {
+            browse::music_tab(s)
+        };
+        s.search.remember(&query);
+        browse::search_filtered(s, query, filter);
+        s.search.edit = edit;
+    }
+    tx.focus("search", false);
+}
+
+fn typed(s: &mut State, query: String) {
+    let filter = if s.search.videos {
+        SearchFilter::AllVideos
+    } else {
+        SearchFilter::All
+    };
+    submit_query(s, query, filter);
+}
+
+// Quick search and links from other pages always use Music.
 pub(crate) fn search(s: &mut State, query: String) {
+    submit_query(s, query, SearchFilter::All);
+}
+
+fn submit_query(s: &mut State, query: String, filter: SearchFilter) {
     if query.is_empty() {
         return;
     }
@@ -565,14 +632,11 @@ pub(crate) fn search(s: &mut State, query: String) {
         Query::Elsewhere(service, playlist) => crate::imports::from_link(s, service, playlist),
         Query::Invite => s.navigate(Page::Room),
         Query::Unsupported => s.notice(s.tr("Couldn't open the link.")),
-        kind => {
-            let query = if let Query::Destination(Link::Track(id)) = kind {
-                link::track_link(&id)
-            } else {
-                s.search.remember(&query);
-                query
-            };
-            browse::search(s, query);
+        Query::Destination(Link::Track(id)) => browse::search(s, link::track_link(&id)),
+        Query::Music => {
+            s.search.videos = filter == SearchFilter::AllVideos;
+            s.search.remember(&query);
+            browse::search_filtered(s, query, filter);
         }
     }
 }
@@ -656,6 +720,8 @@ mod tests {
     fn account_switch_forgets_the_edit_cache_history_and_outstanding_work() {
         let mut search = Search::default();
         search.remember("artist");
+        search.videos = true;
+        search.remember("pottery");
         search.history();
         search.edit = TextEdit::new("art");
         let Next::Fetch { ask, query } = search.suggester.edited("art") else {
@@ -667,6 +733,7 @@ mod tests {
         assert_ne!(generation, search.generation);
         assert_ne!(revision, search.revision);
         assert!(search.edit.text.is_empty() && search.recent.is_empty());
+        assert!(!search.videos && search.recent_videos.is_empty());
         assert_eq!(search.count(), 0);
         assert!(matches!(search.suggester.edited("art"), Next::Fetch { .. }));
     }

@@ -676,7 +676,9 @@ pub(super) async fn load(source: &Source, request: Request) -> Result<Content, A
                         ..Content::default()
                     });
                 }
-                SearchFilter::Songs | SearchFilter::Videos => tracks(r.songs),
+                SearchFilter::Songs | SearchFilter::Videos | SearchFilter::AllVideos => {
+                    tracks(r.songs)
+                }
                 SearchFilter::Albums => cards(r.albums, HomeItem::Album),
                 SearchFilter::Artists => cards(r.artists, HomeItem::Artist),
                 SearchFilter::Playlists => cards(r.playlists, HomeItem::Playlist),

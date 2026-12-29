@@ -278,12 +278,14 @@ pub(crate) fn past_bar(
             list = from_edge(list, lead);
         }
         let list = crate::wheel::past_bar(s, list, room);
-        // A little more, for the ring round the last row.
+        // A little more, for the ring round the last row. It comes after the
+        // list got its movement, so it is told to stay still itself.
         let end = rune::el()
             .key("list-end")
             .w_full()
             .h(room + 8. + s.wheel.card_room)
             .a11y_hidden();
+        let end = motion::still(end);
         *el = list.child(end).scroll_margin(room + 24. + more);
         return true;
     }

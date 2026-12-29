@@ -15,9 +15,15 @@ use super::{Boxed, Session, YtMusic, page};
 use crate::ApiError;
 use crate::convert::{self, map_error};
 
-const ORIGIN: &str = "https://www.youtube.com";
-/// youtube.com's web client. A version it takes no more costs the marks.
+pub(super) const ORIGIN: &str = "https://www.youtube.com";
+/// youtube.com's web client.
 const VERSION: &str = "2.20251120.01.00";
+
+pub(super) fn web_context() -> serde_json::Value {
+    serde_json::json!({
+        "client": { "clientName": "WEB", "clientVersion": VERSION, "hl": "en" },
+    })
+}
 
 fn body(id: &TrackId) -> serde_json::Value {
     serde_json::json!({
@@ -58,9 +64,7 @@ impl YtMusic {
         mut body: serde_json::Value,
         what: &str,
     ) -> Result<String, ApiError> {
-        body["context"] = serde_json::json!({
-            "client": { "clientName": "WEB", "clientVersion": VERSION, "hl": "en" },
-        });
+        body["context"] = web_context();
         let (_, http, _) = self.account_snapshot()?;
         let request = self.sign_web(
             http.post(format!("{ORIGIN}/youtubei/v1/{path}?prettyPrint=false"))

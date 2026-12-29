@@ -1910,6 +1910,10 @@ msgstr "[Play on]"
 msgid "Playback speed"
 msgstr "[Playback speed]"
 
+#: src/controls/more.rs:247
+msgid "Speed"
+msgstr "[Speed]"
+
 #: src/controls/more.rs:204 src/controls/panels.rs:210 src/controls/parity.rs:400 src/controls/words.rs:201 src/desktop/live.rs:386
 msgid "Fading out"
 msgstr "[Fading out]"
@@ -9288,3 +9292,41 @@ msgstr "[Time links seek for everyone in the room.]"
 #: src/queue/comments/view.rs:438
 msgid "1 reply"
 msgstr "[1 reply]"
+
+#: src/browse/view.rs:58 src/browse/view.rs:638
+msgid "Couldn't load videos"
+msgstr "[Couldn't load videos]"
+
+#: src/browse/view.rs:62
+msgid "{n} video found"
+msgid_plural "{n} videos found"
+msgstr[0] "[{n} video found]"
+msgstr[1] "[{n} videos found]"
+
+#: src/browse/view.rs:444
+msgid "Try a different search."
+msgstr "[Try a different search.]"
+
+#: src/browse/view/found.rs:34
+msgid "Videos from all of YouTube"
+msgstr "[Videos from all of YouTube]"
+
+#: src/home/band.rs:1405 src/home/band.rs:1409 src/home/band.rs:1414 src/search/view.rs:376 src/search/view.rs:466 src/search/view.rs:520 src/search/view.rs:1664
+msgid "Music"
+msgstr "[Music]"
+
+#: src/search.rs:588 src/search/view.rs:123 src/search/view.rs:396 src/search/view.rs:1091 src/search/view.rs:1575
+msgid "Search all of YouTube for videos"
+msgstr "[Search all of YouTube for videos]"
+
+#: src/search/view.rs:235
+msgid "Search all of YouTube"
+msgstr "[Search all of YouTube]"
+
+#: src/search/view.rs:376 src/search/view.rs:464
+msgid "All videos"
+msgstr "[All videos]"
+
+#: src/search/view.rs:934
+msgid "Search for “{}” on YouTube"
+msgstr "[Search for “{}” on YouTube]"

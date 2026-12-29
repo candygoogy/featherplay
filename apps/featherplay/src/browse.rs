@@ -119,6 +119,9 @@ pub(crate) struct Browse {
     flight: Option<flight::Flight>,
     tab: Tab,
     search: Option<(String, SearchFilter)>,
+    // The Music tab to return to when All videos is turned off.
+    music_tab: Option<SearchFilter>,
+    video_status: Option<(u64, bool)>,
     // Completed tabs of the current search only. Move rows back and forth
     // rather than duplicating tracks or refetching on every chip press.
     search_tabs: Vec<(SearchFilter, Content)>,
@@ -416,6 +419,7 @@ pub(crate) struct Visit {
     pub page: Page,
     visit: u64,
     route: Option<Request>,
+    music_tab: Option<SearchFilter>,
     explore: Option<crate::home::Tab>,
     pub(crate) stats: Option<crate::stats::Position>,
     shelf: Option<Left>,
@@ -437,6 +441,7 @@ impl Visit {
             page: s.page,
             visit: s.browse.visit,
             route: s.browse.request(s.page),
+            music_tab: s.browse.music_tab,
             explore: (s.page == Page::Explore).then(|| s.home.tab.clone()),
             stats: (s.page == Page::Stats).then(|| s.stats.position()),
             shelf: matches!(s.page, Page::Library | Page::List | Page::Search).then(|| Left {
@@ -470,6 +475,7 @@ impl Visit {
             .and_then(|flight| flight.restore(&self, bar_top));
         b.ahead.revisiting = matches!(self.page, Page::List | Page::Search).then_some(self.visit);
         b.came = self.shelf;
+        b.music_tab = self.music_tab;
         match self.route {
             Some(Request::List(detail)) => b.detail = Some(detail),
             Some(Request::Library(tab)) => b.tab = tab,
@@ -759,16 +765,35 @@ pub(crate) fn query(s: &State) -> Option<&str> {
     s.browse.search.as_ref().map(|(query, _)| query.as_str())
 }
 
+pub(crate) fn search_filter(s: &State) -> Option<SearchFilter> {
+    if s.page != Page::Search {
+        return None;
+    }
+    s.browse.search.as_ref().map(|(_, filter)| *filter)
+}
+
+pub(crate) fn music_tab(s: &State) -> SearchFilter {
+    s.browse.music_tab.unwrap_or(SearchFilter::All)
+}
+
 pub(crate) fn search_filtered(s: &mut State, query: String, filter: SearchFilter) {
     let q = query.trim();
     if q.is_empty() {
         return;
     }
     if s.page == Page::Search && self::query(s) == Some(q) {
-        crate::search::page_changed(s);
         select_filter(s, filter);
+        crate::search::page_changed(s);
     } else {
-        s.navigate_with(Page::Search, |b| b.search = Some((q.to_owned(), filter)));
+        let tab = if filter == SearchFilter::AllVideos {
+            s.browse.music_tab
+        } else {
+            Some(filter)
+        };
+        s.navigate_with(Page::Search, |b| {
+            b.search = Some((q.to_owned(), filter));
+            b.music_tab = tab;
+        });
     }
 }
 
@@ -781,8 +806,15 @@ fn select_filter(s: &mut State, filter: SearchFilter) {
         return;
     }
     let previous = std::mem::replace(current, filter);
+    if filter != SearchFilter::AllVideos {
+        b.music_tab = Some(filter);
+    }
     b.ahead.filter = Some(filter);
-    b.shelf.coming.turn(view::search_side(previous, filter));
+    // The outgoing list keeps its live position and opacity until it is gone.
+    b.shelf.coming = Default::default();
+    if previous != SearchFilter::AllVideos && filter != SearchFilter::AllVideos {
+        b.shelf.coming.turn(view::search_side(previous, filter));
+    }
     if let Some(source) = b.writes(&s.transport.catalog) {
         if !b.loading() && b.error.is_none() && !b.content.partial {
             b.search_tabs
@@ -799,7 +831,9 @@ fn select_filter(s: &mut State, filter: SearchFilter) {
     } else {
         b.search_tabs.clear();
     }
-    refresh(s);
+    // Taking the old answer leaves an empty page. A different filter is
+    // still a new visit, just like a switch to an already loaded answer.
+    start(s, Page::Search, false);
 }
 
 impl State {

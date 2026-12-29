@@ -137,6 +137,76 @@ async fn the_mobile_lyrics_request_goes_without_the_session() {
     assert!(head.contains("\r\norigin: https://music.youtube.com\r\n"));
 }
 
+#[tokio::test]
+async fn web_video_search_is_public_even_with_a_resumed_brand_account() {
+    let brand = Identity::new(0, Some("100000000000000000002")).unwrap();
+    let account = YtMusic::resume("SAPISID=abc;", &brand, "1.20261101.01.00").unwrap();
+    for api in [YtMusic::guest().unwrap(), account] {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let served = std::thread::spawn(move || {
+            use std::io::{BufRead, BufReader};
+            let (mut socket, _) = listener.accept().unwrap();
+            let mut reader = BufReader::new(&mut socket);
+            let mut head = String::new();
+            while !head.ends_with("\r\n\r\n") {
+                assert_ne!(reader.read_line(&mut head).unwrap(), 0);
+            }
+            let head = head.to_ascii_lowercase();
+            let len = head
+                .lines()
+                .find_map(|l| l.strip_prefix("content-length: "))
+                .unwrap();
+            let mut body = vec![0; len.parse().unwrap()];
+            reader.read_exact(&mut body).unwrap();
+            socket.write_all(reply("{}").as_bytes()).unwrap();
+            (
+                head,
+                serde_json::from_slice::<serde_json::Value>(&body).unwrap(),
+            )
+        });
+        assert_eq!(api.public_search("Two words", &origin).await.unwrap(), "{}");
+        let (head, body) = served.join().unwrap();
+        assert!(head.starts_with("post /youtubei/v1/search?prettyprint=false "));
+        assert!(head.contains("\r\norigin: https://www.youtube.com\r\n"));
+        for name in [
+            "cookie",
+            "authorization",
+            "x-goog-authuser",
+            "x-goog-pageid",
+            "x-goog-visitor-id",
+        ] {
+            assert!(!head.contains(&format!("\r\n{name}:")));
+        }
+        assert_eq!(
+            body,
+            serde_json::json!({
+                "query":"Two words", "params":"EgIQAQ==", "context":holding::web_context()
+            })
+        );
+    }
+}
+
+#[tokio::test]
+async fn web_video_search_refusals_do_not_ask_for_sign_in() {
+    let api = YtMusic::guest().unwrap();
+    for code in [401, 403, 429] {
+        let (url, served) = serve_once(format!(
+            "HTTP/1.1 {code} refused\r\ncontent-length: 0\r\n\r\n"
+        ));
+        let err = api.public_search("test", &url).await.unwrap_err();
+        assert!(matches!(&err, ApiError::Network(_)));
+        assert_eq!(err.too_many(), code == 429);
+        served.join().unwrap();
+    }
+    let (url, served) = serve_once(reply(&"x".repeat(MAX_ANSWER + 1)));
+    assert!(matches!(
+        api.public_search("test", &url).await,
+        Err(ApiError::Parse(_))
+    ));
+    let _ = served.join();
+}
+
 /// An answer of the largest size there is counts; one byte more is refused, whether it was
 /// read by us or by ytmapi-rs.
 #[tokio::test]

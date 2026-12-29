@@ -484,6 +484,8 @@ pub(crate) fn line(look: &Look) -> El {
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Row<'a> {
     pub glyph: Option<Glyph>,
+    /// Alternate wording for a narrow row. Keep the full accessible name.
+    pub short: Option<&'a str>,
     /// Whose row it is, before the name. A choice with a portrait puts the
     /// check after the name so the portrait keeps the first column.
     pub face: Option<&'a dyn Fn() -> El>,
@@ -539,10 +541,25 @@ pub(crate) fn item(look: &Look, say: Say<'_>, of: Row<'_>) -> El {
     }
     base = base.children(of.face.map(|face| face()));
     let style = if on { Type::RowTitle } else { Type::Text };
+    // The narrow menu has 8 points on each side, then the row
+    // insets, the gap before the keys and an optional icon.
+    let front = if mark.is_some() || of.chosen.is_some() {
+        32.
+    } else {
+        0.
+    };
+    let room = WIDTH - 16. - 22. - 12. - front;
+    let label = of
+        .short
+        .filter(|_| {
+            let end = slots::wide(of.end, Type::SecondLine.style(), 0.).min(118.);
+            slots::wide(say.name, style.style(), 0.) > room - end
+        })
+        .unwrap_or(say.name);
     let mut name = col()
         .grow(1.)
         .min_w(0.)
-        .child(super::say(say.name, style, ink).help_when_truncated(say.name));
+        .child(super::say(label, style, ink).help_when_truncated(say.name));
     if portrait && live && !small.is_empty() {
         base = base.description(small);
         name = name.child(super::say(small, Type::Time, look.ink2).help_when_truncated(small));
@@ -563,15 +580,8 @@ pub(crate) fn item(look: &Look, say: Say<'_>, of: Row<'_>) -> El {
         }
         None if !say.hint.is_empty() => {
             base = base.a11y_value(say.hint);
-            let front = if mark.is_some() || of.chosen.is_some() {
-                32.
-            } else {
-                0.
-            };
             let text = slots::wide(say.name, style.style(), 0.);
-            // The narrow menu has 8 points on each side, then the row
-            // insets, the gap before the keys and an optional icon.
-            let room = (WIDTH - 16. - 22. - 12. - front - text).min(118.);
+            let room = (room - text).min(118.);
             keys::end(look, say.hint, room).map(|el| el.a11y_hidden())
         }
         None => None,

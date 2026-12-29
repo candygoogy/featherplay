@@ -553,13 +553,13 @@ impl Header {
                     .on_press(State::forward),
             )
             .child(rooms::button(s).size(self.button, 36.).radius(18.));
-        let input = search::kept_field(s, self.field_width);
         // A short editor shares the top of the wider sheet with navigation.
         let (x, room) = if self.field_width < 360. {
             (self.lead - 4., (width - self.lead).min(540.))
         } else {
             (self.field, self.field_width)
         };
+        let input = search::kept_field(s, self.field_width, x - self.field);
         let sheet = search::kept_overlay(s, room, below);
         let count = if self.apart { 3. } else { 4. };
         let mut spans = vec![

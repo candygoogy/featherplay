@@ -2396,6 +2396,10 @@ msgstr "Reproduzir em"
 msgid "Playback speed"
 msgstr "Velocidade de reprodução"
 
+#: src/controls/more.rs:247
+msgid "Speed"
+msgstr "Velocidade"
+
 #: src/controls/more.rs:204 src/controls/panels.rs:210
 #: src/controls/parity.rs:400 src/controls/words.rs:201 src/desktop/live.rs:386
 msgid "Fading out"
@@ -12683,3 +12687,32 @@ msgstr "Os links de tempo alteram a posição para todos na sala."
 
 msgid "1 reply"
 msgstr "1 resposta"
+
+msgid "All videos"
+msgstr "Todos os vídeos"
+
+msgid "Couldn't load videos"
+msgstr "Não foi possível carregar os vídeos"
+
+msgid "Music"
+msgstr "Música"
+
+msgid "Search all of YouTube for videos"
+msgstr "Pesquisar vídeos em todo o YouTube"
+
+msgid "Search all of YouTube"
+msgstr "Pesquisar em todo o YouTube"
+
+msgid "Search for “{}” on YouTube"
+msgstr "Pesquisar “{}” no YouTube"
+
+msgid "Try a different search."
+msgstr "Tente outra pesquisa."
+
+msgid "Videos from all of YouTube"
+msgstr "Vídeos de todo o YouTube"
+
+msgid "{n} video found"
+msgid_plural "{n} videos found"
+msgstr[0] "{n} vídeo encontrado"
+msgstr[1] "{n} vídeos encontrados"

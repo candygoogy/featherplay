@@ -619,7 +619,8 @@ fn page_song(s: &State, track: &Track, width: f32, pick: Pick) -> El {
     let song = Song::Browse(pick);
     let list_page = s.library() == Page::List;
     let album = list_page && matches!(b.detail, Some(super::Detail::Album(_)));
-    let videos = super::showing_videos(s);
+    let wide = super::search_filter(s) == Some(super::SearchFilter::AllVideos);
+    let videos = wide || super::showing_videos(s);
     let views = b.content.video_views.get(&track.id).filter(|_| {
         matches!(
             b.content.groups[pick.group].name,
@@ -769,10 +770,17 @@ fn page_song(s: &State, track: &Track, width: f32, pick: Pick) -> El {
         &s.look,
         Say::new(&key, &label),
         of,
-        (!album).then(|| s.cover(track, 40.)),
+        (!album).then(|| {
+            if wide {
+                s.video_cover(track, list::VIDEO_WIDTH, 40.)
+            } else {
+                s.cover(track, 40.)
+            }
+        }),
         [add, like, more],
         list::SongSlots {
             play: Some(play),
+            wide,
             columns,
             title: None,
             found: [&told.title.found, &second.found],
