@@ -51,22 +51,21 @@ impl AudioRuntime {
 
 pub(crate) type EventSink = Box<dyn Fn(u64, AudioEvent) + Send + 'static>;
 
+pub(crate) enum Start {
+    At(Duration),
+    Crossfade(Duration),
+}
+
 pub(crate) enum Msg {
     Load {
         src: StreamSource,
         episode: bool,
-        start_at: Duration,
+        start: Start,
         seq: u64,
     },
     Preload(StreamSource),
     /// The preloaded track at this URL follows the current one with no gap; `None`: none.
     JoinNext(Option<Arc<str>>),
-    Crossfade {
-        src: StreamSource,
-        episode: bool,
-        fade: Duration,
-        seq: u64,
-    },
     FadeOut(Duration),
     Prefetch(String),
     ClearHeadCache,
@@ -454,7 +453,7 @@ impl AudioEngine {
         self.requested_load.store(seq, Ordering::SeqCst);
         self.send(Msg::Load {
             src,
-            start_at,
+            start: Start::At(start_at),
             seq,
             episode: kind == VideoType::Episode,
         });
@@ -531,9 +530,9 @@ impl AudioEngine {
     pub fn crossfade_to_track(&self, src: StreamSource, fade: Duration, kind: VideoType) {
         let seq = self.pending(Duration::ZERO);
         self.requested_load.store(seq, Ordering::SeqCst);
-        self.send(Msg::Crossfade {
+        self.send(Msg::Load {
             src,
-            fade,
+            start: Start::Crossfade(fade),
             seq,
             episode: kind == VideoType::Episode,
         });

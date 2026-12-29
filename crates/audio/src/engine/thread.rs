@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use featherplay_core::failure::{FailKind, Failure};
 use featherplay_core::sync::LockExt;
 
-use super::{AudioRuntime, EventSink, FirstSound, Msg, Status};
+use super::{AudioRuntime, EventSink, FirstSound, Msg, Start, Status};
 use crate::devices::{self, OpenError, Output, is_device_lost, may_be_switched};
 use crate::glitches::Counts;
 use crate::head::{self, HeadCache};
@@ -303,10 +303,10 @@ impl Engine {
         match m {
             Msg::Load {
                 src,
-                start_at,
+                start,
                 seq,
                 episode,
-            } => self.load(src, start_at, seq, episode),
+            } => self.load(src, start, seq, episode),
             Msg::Preload(src) => {
                 if !self.fading.is_empty() {
                     self.deferred_preload = Some(src);
@@ -315,12 +315,6 @@ impl Engine {
                 }
             }
             Msg::JoinNext(url) => self.join = url,
-            Msg::Crossfade {
-                src,
-                fade,
-                seq,
-                episode,
-            } => self.crossfade(src, fade, seq, episode),
             Msg::FadeOut(fade) => {
                 if let Some(old) = self.take_current() {
                     self.clear_buffering();
@@ -728,30 +722,43 @@ impl Engine {
         devices::is_there(name)
     }
 
-    fn load(&mut self, src: StreamSource, start_at: Duration, seq: u64, episode: bool) {
+    fn load(&mut self, src: StreamSource, start: Start, seq: u64, episode: bool) {
         self.load_seq = seq;
         self.position_seq = seq;
         self.clear_buffering();
-        if let Some(old) = self.take_current() {
-            old.shared.stop();
-        }
-        self.end_fades();
-        let mut voice = match self.preloaded.take() {
-            Some(p) if p.shared.url == src.url => p,
-            other => {
-                self.preloaded = other;
-                self.spawn_voice(src)
+        match start {
+            Start::At(_) => {
+                if let Some(old) = self.take_current() {
+                    old.shared.stop();
+                }
+                self.end_fades();
             }
-        };
+            Start::Crossfade(fade) => {
+                if let Some(old) = self.take_current() {
+                    self.fade_away(old, fade);
+                }
+                // A preload waiting for the fade to end may be this very track.
+                self.deferred_preload.take_if(|d| d.url == src.url);
+            }
+        }
+        let mut voice = self
+            .preloaded
+            .take_if(|p| p.shared.url == src.url)
+            .unwrap_or_else(|| self.spawn_voice(src));
         voice.episode = episode;
         voice.loaded = Some(Instant::now());
-        if start_at.is_zero() {
-            // A new or preloaded voice is already at the start.
-            self.settle(seq);
-        } else {
-            voice.shared.ramp_in_first();
-            voice.attach_after = Some(seq);
-            voice.shared.request_seek(start_at, seq);
+        match start {
+            Start::At(at) if !at.is_zero() => {
+                voice.shared.ramp_in_first();
+                voice.attach_after = Some(seq);
+                voice.shared.request_seek(at, seq);
+            }
+            Start::At(_) => self.settle(seq),
+            Start::Crossfade(fade) => {
+                voice.shared.start_silent();
+                voice.shared.fade(Fade::In, fade);
+                self.settle(seq);
+            }
         }
         self.status.lock_or_recover().current = Some(voice.shared.clone());
         self.current = Some(voice);
@@ -773,43 +780,6 @@ impl Engine {
         if !self.heads.limited(&src.url) {
             self.preloaded = Some(self.spawn_voice(src));
         }
-    }
-
-    /// `src` becomes current from its start, fading in over `fade`, while the current track
-    /// fades out. The preloaded voice is used if it's `src`.
-    fn crossfade(&mut self, src: StreamSource, fade: Duration, seq: u64, episode: bool) {
-        self.load_seq = seq;
-        self.position_seq = seq;
-        self.clear_buffering();
-        if let Some(old) = self.take_current() {
-            self.fade_away(old, fade);
-        }
-        // A preload waiting for the fade to end may be this track (Fade on skip): it's
-        // spawned here instead.
-        if self
-            .deferred_preload
-            .as_ref()
-            .is_some_and(|d| d.url == src.url)
-        {
-            self.deferred_preload = None;
-        }
-        let mut voice = match self.preloaded.take() {
-            Some(p) if p.shared.url == src.url => p,
-            other => {
-                self.preloaded = other;
-                self.spawn_voice(src)
-            }
-        };
-        voice.episode = episode;
-        voice.loaded = Some(Instant::now());
-        // Not attached yet (a preloaded voice never is), so it starts from silence.
-        voice.shared.start_silent();
-        voice.shared.fade(Fade::In, fade);
-        self.settle(seq);
-        self.status.lock_or_recover().current = Some(voice.shared.clone());
-        self.current = Some(voice);
-        self.attach_current();
-        self.tell_silences();
     }
 
     /// Takes the current voice, which no longer goes on into another at its end.
@@ -1419,7 +1389,12 @@ mod carries_on_tests {
         let (tx, rx) = std::sync::mpsc::channel();
         engine.tx = tx;
         engine.open_output(None).unwrap();
-        engine.load(local("sweep-a.m4a"), Duration::from_millis(1500), 1, false);
+        engine.load(
+            local("sweep-a.m4a"),
+            Start::At(Duration::from_millis(1500)),
+            1,
+            false,
+        );
         let b = local("sweep-b.m4a");
         engine.join = Some(b.url.as_str().into());
         engine.preload(b);
