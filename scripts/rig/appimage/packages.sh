@@ -163,35 +163,37 @@ if [ "$set_name" = upgrade ]; then
     # shellcheck disable=SC1091
     . /etc/os-release
 
-    awk -F'\t' -v upfile="$out/.upgrade-up" -v addfile="$out/.upgrade-add" \
-        -v remfile="$out/.upgrade-rem" -v sumfile="$out/upgrade-summary.txt" '
-        NR == FNR { before[$1] = $2; bcount++; next }
-        { after[$1] = $2; acount++ }
-        END {
-            up = 0; add = 0; rem = 0
-            for (p in after) {
-                if (!(p in before)) {
-                    print "  " p ": " after[p] > addfile
-                    add++
-                } else if (before[p] != after[p]) {
-                    print "  " p ": " before[p] " -> " after[p] > upfile
-                    up++
-                }
-            }
-            for (p in before) {
-                if (!(p in after)) {
-                    print "  " p ": " before[p] > remfile
-                    rem++
-                }
-            }
-            if (up == 0 && add == 0 && rem == 0) {
-                summary = "already up to date (" acount " packages)"
-            } else {
-                summary = up " upgraded, " add " added, " rem " removed (" bcount " -> " acount " packages)"
-            }
-            print summary > sumfile
-        }
-    ' "$out/upgrade-before.txt" "$out/upgrade-after.txt"
+    # In bash alone: Tumbleweed's image has no awk.
+    declare -A before=() after=()
+    bcount=0 acount=0 up=0 add=0 rem=0
+    while IFS=$'\t' read -r name version; do
+        before[$name]=$version
+        bcount=$((bcount + 1))
+    done <"$out/upgrade-before.txt"
+    while IFS=$'\t' read -r name version; do
+        after[$name]=$version
+        acount=$((acount + 1))
+    done <"$out/upgrade-after.txt"
+    for name in "${!after[@]}"; do
+        if [ -z "${before[$name]+set}" ]; then
+            echo "  $name: ${after[$name]}" >>"$out/.upgrade-add"
+            add=$((add + 1))
+        elif [ "${before[$name]}" != "${after[$name]}" ]; then
+            echo "  $name: ${before[$name]} -> ${after[$name]}" >>"$out/.upgrade-up"
+            up=$((up + 1))
+        fi
+    done
+    for name in "${!before[@]}"; do
+        if [ -z "${after[$name]+set}" ]; then
+            echo "  $name: ${before[$name]}" >>"$out/.upgrade-rem"
+            rem=$((rem + 1))
+        fi
+    done
+    if [ $((up + add + rem)) = 0 ]; then
+        echo "already up to date ($acount packages)"
+    else
+        echo "$up upgraded, $add added, $rem removed ($bcount -> $acount packages)"
+    fi >"$out/upgrade-summary.txt"
     {
         echo "# $PRETTY_NAME ($(uname -m))"
         echo "summary: $(cat "$out/upgrade-summary.txt")"
