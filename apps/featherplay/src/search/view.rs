@@ -1619,13 +1619,13 @@ fn video_search_switch_preserves_selection_and_local_suggestions() {
     use crate::probe::{PRIMARY, press};
     use featherplay_ytm::SearchFilter;
     let _scope = rune::tooling::HeadlessScopeGuard::enter();
-    // Without the window buttons of Windows the title bar leaves more room for the field.
-    let less_room = cfg!(windows);
+    // The room for the field depends on the title bar: the Linux probe leaves the most,
+    // macOS less, Windows the least.
     for (width, zoom, sheet) in [
         (1280., 100, false),
         (760., 100, false),
-        (760., 150, less_room),
-        (480., 100, less_room),
+        (760., 150, cfg!(windows)),
+        (480., 100, !cfg!(target_os = "linux")),
         (480., 150, true),
     ] {
         let mut s = crate::probe::start("home", true).unwrap();
