@@ -2632,7 +2632,7 @@ fn what_was_done_here_counts_over_an_answer_that_cannot_know_it_yet() {
     let marks = &mut rt.state.playlists.marks;
     assert_eq!(marks.of(&new), Some(Holds::All));
     assert_eq!(marks.of(&list), Some(Holds::Some));
-    marks.later(std::time::Duration::from_secs(61));
+    marks.later(marks::LATE * 5);
     assert_eq!(marks.of(&new), None);
     assert_eq!(marks.of(&list), Some(Holds::All));
 }
