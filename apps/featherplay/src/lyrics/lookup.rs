@@ -677,9 +677,7 @@ pub(super) struct Decorations {
     /// What is asked for now, or failed and isn't asked again for these lines.
     /// Each has a number, and only its own answer counts.
     jobs: HashMap<Language, (u64, Option<Job>)>,
-    /// One short notice per song. After a second failure the same button
-    /// must still let the listener turn the setting off.
-    notified: bool,
+    /// After a second failure the same button must still let the listener turn it off.
     retried: HashSet<Language>,
     unchanged: bool,
     /// None until there is an answer. One usable reading keeps the switch
@@ -1107,7 +1105,7 @@ fn answered(
 /// the case where a language change took a useful translation away.
 fn explain_failure(s: &mut State, kind: Language, id: u64) {
     if s.hidden
-        || s.lyrics.extra.notified
+        || s.lyrics.failure_notified
         || !(super::on_page(s) || super::on_side(s))
         || s.tells_of(Topic::Translation)
     {
@@ -1115,7 +1113,7 @@ fn explain_failure(s: &mut State, kind: Language, id: u64) {
     }
     match progress(s, kind) {
         Progress::Unchanged if kind.is_none() => {
-            s.lyrics.extra.notified = true;
+            s.lyrics.failure_notified = true;
             s.mention(
                 Message::new(s.tr("No pronunciation available for these lyrics."))
                     .topic(Topic::Romanization),
@@ -1125,7 +1123,7 @@ fn explain_failure(s: &mut State, kind: Language, id: u64) {
         Progress::Retry(at) if at == id => {}
         _ => return,
     }
-    s.lyrics.extra.notified = true;
+    s.lyrics.failure_notified = true;
     if paused(s) {
         explain_pause(s, kind, id);
         return;

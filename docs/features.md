@@ -478,6 +478,7 @@ rest** again to continue with that visibility.
   with the retry arrow or choose **Try again** on the message. If the retry
   fails too, press the button to turn the setting off. If Google is limiting
   requests, the message explains the pause and lets you turn the setting off.
+  Reopening the lyrics on the same song won't repeat the notice.
   When no pronunciation is available, the button's tip says so. If some
   readings arrived, they stay on screen without a warning. Reopening the
   lyrics can fill gaps the service left unanswered.

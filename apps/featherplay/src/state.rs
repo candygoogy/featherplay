@@ -1292,6 +1292,7 @@ impl State {
                 });
                 if changed {
                     self.browse.episode_related = false;
+                    self.lyrics.failure_notified = false;
                 }
                 self.browse.episode_changed(player.current.as_ref());
                 let from = &mut player.queue.playing_from;

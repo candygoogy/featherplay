@@ -706,6 +706,32 @@ fn language_controls_explain_requests_and_retry_once_without_disabling_the_switc
 }
 
 #[test]
+fn reopening_lyrics_during_a_pause_only_notifies_once_per_song() {
+    use featherplay_controller::controller::UiEvent;
+
+    let mut s = crate::probe::start("still-lyrics", true).unwrap();
+    s.settings.nowplaying_side_open = false;
+    preview_words(&mut s, "reading-paused");
+    assert!(s.said().unwrap().contains("limiting requests"));
+    s.dismiss_notice();
+    // The last lyric surface closed, then reopened on the same song.
+    clear(&mut s);
+    sync(&mut s);
+    preview_words(&mut s, "reading-paused");
+    assert!(s.said().is_none());
+    assert!(matches!(
+        lookup::progress(&s, None),
+        lookup::Progress::Retry(_)
+    ));
+
+    let mut next = s.player.clone().unwrap();
+    next.current.as_mut().unwrap().id = TrackId("another".into());
+    s.event(UiEvent::Player(next));
+    preview_words(&mut s, "reading-paused");
+    assert!(s.said().unwrap().contains("limiting requests"));
+}
+
+#[test]
 fn a_retry_during_a_pause_explains_the_wait_and_can_turn_romanize_off() {
     use lookup::Progress;
     let _scope = HeadlessScopeGuard::enter();

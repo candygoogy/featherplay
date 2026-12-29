@@ -15,7 +15,7 @@ Notable changes to featherplay, newest first. The format follows
 
 - Pronunciation and translation are a little larger on the song page. Up next, the mini player and desktop lyrics keep their line breaks.
 - **Romanize** and **Translate** show when they're waiting and let you retry a failed request from the song page.
-- If Google limits requests, both buttons explain the pause when you try again.
+- If Google limits requests, reopening the same song's lyrics no longer repeats the notice. Both buttons explain the pause when you try again.
 - Show pages put **Hide played** beside the sort order and **Notes** and a played toggle on each episode. The 15 and 30 second jumps are in the player bar.
 - Long episodes show the time left in hours and minutes.
 - Now playing and the queue show chapters and notes for episodes, with lyrics kept for songs.

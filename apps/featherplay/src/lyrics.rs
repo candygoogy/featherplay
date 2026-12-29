@@ -187,6 +187,8 @@ pub(crate) struct Lyrics {
     mount: mount::Mount,
     picker: options::Picker,
     extra: lookup::Decorations,
+    /// One brief failure notice per playing song, even if the view closes.
+    pub(crate) failure_notified: bool,
     strip: strip::Host,
     pub(crate) published: Option<discord::Published>,
     pub(crate) quiet_reply: bool,
@@ -574,6 +576,7 @@ pub(crate) fn reset(s: &mut State) {
     clear(s);
     s.lyrics.cache.clear();
     s.lyrics.extra.forget();
+    s.lyrics.failure_notified = false;
     s.lyrics.local.clear();
     s.lyrics.leave_immersive();
     s.lyrics.karaoke = false;
