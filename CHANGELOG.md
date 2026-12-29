@@ -27,6 +27,7 @@ Notable changes to featherplay, newest first. The format follows
 
 ### Fixed
 
+- Keyboard focus stays on the Search filter you choose. Press `Tab` to move into the results.
 - The Discord preview names the app on the card, shows the album when sent and lists only your own status.
 - The **Now playing** background stays visible when you resize the window with **Up next** open.
 - After you move a song with the keyboard in a playlist, `Enter` and the song menu still act on that song.

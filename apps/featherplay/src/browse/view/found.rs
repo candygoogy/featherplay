@@ -43,8 +43,15 @@ pub(super) fn tabs(s: &State, width: f32, filter: SearchFilter) -> El {
         .map(|name| crate::ui::figures::wide(name, Type::RowTitle) + 24.);
     let items = words.iter().enumerate().map(|(i, name)| {
         let (kind, _, key) = FILTERS[i];
-        let item = crate::ui::parts::target(&s.look, Say::new(key, name), false)
-            .on_press(move |s: &mut State| super::super::select_filter(s, kind));
+        let item = crate::ui::parts::target(&s.look, Say::new(key, name), false).on_press(
+            move |s: &mut State, tx: &mut Tx| {
+                super::super::select_filter(s, kind);
+                // Each filter opens a new scroll view, including the row of filters.
+                if tx.focus_visible() {
+                    tx.focus(key, true);
+                }
+            },
+        );
         tabs::filter(&s.look, item, name, filter == kind, still)
     });
     Slots::new(widths, height::TAB, 4., width).row(group, "search-kinds", None, None, still, items)

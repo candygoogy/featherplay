@@ -41,6 +41,59 @@ pub(crate) fn page_sample(s: &mut State, kind: &str) {
 
 #[cfg(feature = "probe")]
 #[test]
+fn search_arrows_keep_the_outline_across_wrapped_filters() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let s = crate::probe::start("search", true).unwrap();
+    let mut rt = crate::probe::mount(s, (480., 480.));
+    rt.update(|_, tx| tx.focus("search-all", true));
+    rt.frame(0.);
+    rt.settle_all();
+    for key in [
+        "search-songs",
+        "search-albums",
+        "search-artists",
+        "search-videos",
+        "search-playlists",
+        "search-podcasts",
+        "search-episodes",
+    ] {
+        type_key(&mut rt, rune::Key::Right, rune::Mods::NONE);
+        assert_eq!(rt.presented_focus_key(), Some(key), "on selection");
+        wait_for(&mut rt, key, |rt| !rt.state.browse.loading());
+        rt.frame(0.1);
+        rt.settle_all();
+        assert_eq!(rt.presented_focus_key(), Some(key), "after loading");
+        rt.update(|_, tx| assert!(tx.focus_visible()));
+        let [_, y, _, h] = rt.presented(key).unwrap().0;
+        assert!(y + h <= rt.presented("player-bar").unwrap().0[1], "{key}");
+    }
+    assert_eq!(search_filter(&rt.state), Some(SearchFilter::Episodes));
+    type_key(&mut rt, rune::Key::Left, rune::Mods::NONE);
+    assert_eq!(rt.presented_focus_key(), Some("search-podcasts"));
+}
+
+#[cfg(feature = "probe")]
+#[test]
+fn search_enter_and_space_keep_the_tab_until_tab_enters_the_results() {
+    use rune::Key;
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    for press in [Key::Enter, Key::Text(" ".into())] {
+        let s = crate::probe::start("search", true).unwrap();
+        let mut rt = still(s, (1100., 800.));
+        rt.update(|_, tx| tx.focus("search-videos", true));
+        rt.frame(0.);
+        type_key(&mut rt, press, rune::Mods::NONE);
+        assert_eq!(search_filter(&rt.state), Some(SearchFilter::Videos));
+        wait_for(&mut rt, "videos", |rt| !rt.state.browse.loading());
+        rt.frame(0.1);
+        assert_eq!(rt.presented_focus_key(), Some("search-videos"));
+        type_key(&mut rt, Key::Tab, rune::Mods::NONE);
+        assert_eq!(rt.presented_focus_key(), Some("browse-row-0-0"));
+    }
+}
+
+#[cfg(feature = "probe")]
+#[test]
 fn search_keeps_even_an_empty_answer_but_never_an_unfinished_one() {
     let mut s = crate::probe::start("search", true).unwrap();
     preview(&mut s, "empty").unwrap();
