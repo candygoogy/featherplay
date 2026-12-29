@@ -8,8 +8,9 @@ use serde_json::Value;
 use super::playlists::{flex_column, library_album, runs_of};
 use super::radio::{browse_target, byline};
 use super::{
-    MUSIC_VIDEO_TYPE, Page, bare_playlist_id, best_raw, check_error, json, layout, logged_in_of,
-    no_contents, non_empty, parse_count, text, video_type,
+    CARD_THUMBNAILS, MUSIC_VIDEO_TYPE, PLAY_WATCH_ENDPOINT, Page, ROW_THUMBNAILS, bare_playlist_id,
+    best_raw, check_error, json, layout, logged_in_of, no_contents, non_empty, parse_count,
+    run_text, text, video_type,
 };
 use crate::{ApiError, ArtistSummary, HomeFeed, HomeItem, HomeShelf, PlaylistSummary};
 
@@ -180,11 +181,6 @@ pub(super) fn home_section(v: &Value) -> Option<&Value> {
 }
 
 pub(super) fn home_shelf(shelf: &Value) -> Option<HomeShelf> {
-    shelf_of(shelf, home_item)
-}
-
-/// `home_shelf` with each card read by `item`.
-pub(super) fn shelf_of(shelf: &Value, item: fn(&Value) -> Option<HomeItem>) -> Option<HomeShelf> {
     let r = shelf
         .get("musicCarouselShelfRenderer")
         .or_else(|| shelf.get("musicImmersiveCarouselShelfRenderer"))?;
@@ -195,7 +191,7 @@ pub(super) fn shelf_of(shelf: &Value, item: fn(&Value) -> Option<HomeItem>) -> O
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
-        .filter_map(item)
+        .filter_map(home_item)
         .collect();
     if items.is_empty() {
         return None;
@@ -226,8 +222,7 @@ pub(super) fn channel_item(item: &Value) -> Option<HomeItem> {
 /// A card: a video (watch endpoint), or an album, playlist or artist page; with `shows`, a
 /// podcast show's page too, as a playlist.
 fn two_row_item(item: &Value, r: &Value, shows: bool) -> Option<HomeItem> {
-    let thumbnail =
-        best_raw(r.pointer("/thumbnailRenderer/musicThumbnailRenderer/thumbnail/thumbnails"));
+    let thumbnail = best_raw(r.pointer(CARD_THUMBNAILS));
     let title = text(r.get("title")).unwrap_or_default();
     let subtitle = r
         .pointer("/subtitle/runs")
@@ -278,7 +273,7 @@ fn two_row_item(item: &Value, r: &Value, shows: bool) -> Option<HomeItem> {
 /// artist included) are left whole.
 fn without_kind(runs: &[Value]) -> &[Value] {
     let unlinked = |run: &Value| browse_target(run).is_none();
-    let is_dot = |run: &Value| run.get("text").and_then(Value::as_str).map(str::trim) == Some("•");
+    let is_dot = |run: &Value| run_text(run).trim() == "•";
     let rest = match runs {
         [first, dot, rest @ ..] if unlinked(first) && is_dot(dot) => rest,
         _ => return runs,
@@ -307,12 +302,12 @@ fn list_item(r: &Value) -> Option<HomeItem> {
     let w = runs(0)
         .iter()
         .find_map(|run| run.pointer("/navigationEndpoint/watchEndpoint"))
-        .or_else(|| r.pointer("/overlay/musicItemThumbnailOverlayRenderer/content/musicPlayButtonRenderer/playNavigationEndpoint/watchEndpoint"))?;
+        .or_else(|| r.pointer(PLAY_WATCH_ENDPOINT))?;
     let (artists, mut album) = byline(runs(1));
     if album.is_none() {
         album = byline(runs(2)).1;
     }
-    let thumbnail = best_raw(r.pointer("/thumbnail/musicThumbnailRenderer/thumbnail/thumbnails"));
+    let thumbnail = best_raw(r.pointer(ROW_THUMBNAILS));
     let title = text(column(0)).unwrap_or_default();
     watch_track(w, title, artists, album, thumbnail).map(HomeItem::Track)
 }

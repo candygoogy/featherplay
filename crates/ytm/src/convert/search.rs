@@ -23,7 +23,7 @@ use super::radio::{browse_target, byline};
 use super::{
     Extra, PLAY_WATCH_ENDPOINT, ROW_THUMBNAILS, Skipped, album_ref, album_summary,
     bare_playlist_id, best, best_raw, check_error, json, log_left_out, merge_skipped, non_empty,
-    parse_count, parse_duration, process_lenient_value, text,
+    parse_count, parse_duration, process_lenient_value, run_text, text,
 };
 use crate::{
     AlbumSummary, ApiError, ArtistSummary, HomeItem, PlaylistSummary, QuerySuggestion,
@@ -309,10 +309,6 @@ fn query_suggestion(r: &Value, history: bool) -> Option<QuerySuggestion> {
             history,
         }
     })
-}
-
-fn run_text(run: &Value) -> &str {
-    run.get("text").and_then(Value::as_str).unwrap_or_default()
 }
 
 /// A direct result row: a song or video (a watch endpoint), or an album, artist or

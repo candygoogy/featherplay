@@ -2,7 +2,8 @@
 
 use serde_json::Value;
 
-use super::{best_raw, check_error, json, logged_in_of, non_empty, text, walk};
+use super::playlists::find_first;
+use super::{best_raw, check_error, json, logged_in_of, non_empty, strip_xssi, text, walk};
 use crate::{AccountIdentity, AccountInfo, ApiError};
 
 const ACCOUNT_HEADER: &str =
@@ -15,15 +16,9 @@ const SWITCHER_SECTIONS: &str =
 pub fn account_info(raw: &str) -> Result<AccountInfo, ApiError> {
     let v = json(raw)?;
     check_error(&v)?;
-    let header = v.pointer(ACCOUNT_HEADER).or_else(|| {
-        let mut found = None;
-        walk(&v, &mut |key, val| {
-            if found.is_none() && key == "activeAccountHeaderRenderer" {
-                found = Some(val);
-            }
-        });
-        found
-    });
+    let header = v
+        .pointer(ACCOUNT_HEADER)
+        .or_else(|| find_first(&v, "activeAccountHeaderRenderer"));
     let Some(header) = header else {
         return Err(match logged_in_of(&v) {
             Some(false) => ApiError::AuthExpired,
@@ -44,8 +39,7 @@ pub fn account_info(raw: &str) -> Result<AccountInfo, ApiError> {
 /// `Some(false)` for a refusal, a signed-out reply or one that lists no account, `Some(true)`
 /// when it lists one, None for an answer that isn't the endpoint's (a page, another error).
 pub(crate) fn account_check(raw: &str) -> Option<bool> {
-    let body = raw.trim_start();
-    let body = body.strip_prefix(")]}'").unwrap_or(body);
+    let body = strip_xssi(raw);
     let v: Value = serde_json::from_str(body).ok()?;
     if let Some(error) = v.get("error") {
         let code = error.get("code").and_then(Value::as_u64);
@@ -69,12 +63,7 @@ pub(crate) fn account_check(raw: &str) -> Option<bool> {
 /// The reply that both `accounts` and `whose` read. Signed out it is `AuthExpired`.
 fn switcher(raw: &str) -> Result<Value, ApiError> {
     // The endpoint answers with the anti-JSON-hijacking prefix `)]}'` on its own line.
-    let body = raw.trim_start();
-    let body = match body.strip_prefix(")]}'") {
-        Some(rest) => rest,
-        None => body,
-    };
-    let v = json(body)?;
+    let v = json(strip_xssi(raw))?;
     check_error(&v)?;
     let data = v.get("data").unwrap_or(&v);
     let logged_out = data

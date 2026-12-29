@@ -84,8 +84,19 @@ const MUSIC_VIDEO_TYPE: &str =
     "/watchEndpointMusicSupportedConfigs/watchEndpointMusicConfig/musicVideoType";
 const PLAY_WATCH_ENDPOINT: &str = "/overlay/musicItemThumbnailOverlayRenderer/content/musicPlayButtonRenderer/playNavigationEndpoint/watchEndpoint";
 const ROW_THUMBNAILS: &str = "/thumbnail/musicThumbnailRenderer/thumbnail/thumbnails";
+const CARD_THUMBNAILS: &str = "/thumbnailRenderer/musicThumbnailRenderer/thumbnail/thumbnails";
 /// The kind word a single's subtitle starts with (the requests ask in English).
 const SINGLE: &str = "Single";
+
+/// Strips YouTube's leading anti-JSON-hijacking prefix `)]}'`, if present.
+pub(crate) fn strip_xssi(raw: &str) -> &str {
+    let body = raw.trim_start();
+    body.strip_prefix(")]}'").unwrap_or(body)
+}
+
+fn run_text(run: &Value) -> &str {
+    run.get("text").and_then(Value::as_str).unwrap_or_default()
+}
 
 // ---------------------------------------------------------------------------
 // Small conversions
@@ -729,17 +740,11 @@ impl Extra {
                                 || page == "MUSIC_PAGE_TYPE_USER_CHANNEL")
                                 .then(|| ArtistRef {
                                     id: Some(ArtistId(id.to_string())),
-                                    name: run
-                                        .get("text")
-                                        .and_then(Value::as_str)
-                                        .unwrap_or_default()
-                                        .to_string(),
+                                    name: run_text(run).to_string(),
                                 })
                         })
                         .collect();
-                    let thumbnail = best_raw(
-                        val.pointer("/thumbnail/musicThumbnailRenderer/thumbnail/thumbnails"),
-                    );
+                    let thumbnail = best_raw(val.pointer(ROW_THUMBNAILS));
                     let library = library::row_library(val);
                     let explicit = explicit::has_explicit_badge(val, "badges");
                     extra.rows.entry(key.to_string()).or_insert(Row {

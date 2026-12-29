@@ -106,11 +106,7 @@ fn unavailable(video: &Value) -> bool {
 
 fn upload(video: &Value) -> Option<Track> {
     let id = video["videoId"].as_str()?;
-    if id.len() != 11
-        || !id
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
-    {
+    if !crate::comments::video_id(id) {
         return None;
     }
     let duration = parse_duration(video["lengthText"]["simpleText"].as_str()?)?;

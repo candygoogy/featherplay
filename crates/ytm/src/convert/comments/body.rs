@@ -3,7 +3,7 @@ use serde_json::Value;
 
 const MAX_LINKS: usize = 256;
 
-pub(super) fn clean(raw: &str, limit: usize, single: bool) -> String {
+pub(crate) fn clean(raw: &str, limit: usize, single: bool) -> String {
     raw.replace("\r\n", "\n")
         .chars()
         .filter_map(|c| match c {

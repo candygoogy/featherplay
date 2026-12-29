@@ -3,7 +3,7 @@
 mod body;
 pub(crate) mod forms;
 use crate::comments::{Comment, Cursor, Failure, Page, Vote, identifier};
-use body::clean;
+pub(super) use body::clean;
 use serde_json::Value;
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};

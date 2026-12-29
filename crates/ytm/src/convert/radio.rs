@@ -189,7 +189,7 @@ pub(super) fn byline(runs: &[Value]) -> (Vec<ArtistRef>, Option<AlbumRef>) {
     let mut album = None;
     let mut group = 0;
     for (i, run) in runs.iter().enumerate() {
-        let t = run.get("text").and_then(Value::as_str).unwrap_or_default();
+        let t = super::run_text(run);
         if i % 2 == 1 {
             if t.trim() == "•" {
                 group += 1;

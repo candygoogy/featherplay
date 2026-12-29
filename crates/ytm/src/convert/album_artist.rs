@@ -10,7 +10,7 @@ use ytmapi_rs::query::GetArtistQuery;
 
 use super::explicit::{album_bucket, has_explicit_badge, prefer_explicit, same_album_edition};
 use super::explore::base64;
-use super::home::{card_views, channel_item, shelf_of};
+use super::home::{card_views, channel_item};
 use super::library::{header_save, row_library, subscription};
 use super::playlists::{
     episode, first_run_text, flex_column, greyed_out, playlist_row, row_duration, row_like, runs_of,
@@ -19,11 +19,10 @@ use super::radio::{PAGE_TYPE, browse_target};
 use super::{
     Extra, MUSIC_VIDEO_TYPE, PLAY_WATCH_ENDPOINT, ROW_THUMBNAILS, SINGLE, Skipped, album_ref,
     artist_ref, available, bare_playlist_id, best, best_raw, check_error, layout, like,
-    log_left_out, merge_skipped, non_empty, process_lenient_value, video_type,
+    log_left_out, merge_skipped, non_empty, process_lenient_value, text, video_type,
 };
 use crate::{
     Album, AlbumSummary, ApiError, Artist, ArtistSummary, ArtistVideo, BrowseRef, HomeItem,
-    HomeShelf,
 };
 
 const ALBUM_HEADER: &str = "/contents/twoColumnBrowseResultsRenderer/tabs/0/tabRenderer/content/sectionListRenderer/contents/0/musicResponsiveHeaderRenderer";
@@ -34,7 +33,6 @@ const ARTIST_PAGE_ID: &str = "/contents/singleColumnBrowseResultsRenderer/tabs/0
 /// A channel's header that isn't an artist's (a podcast channel's): its banner over its
 /// round picture.
 const CHANNEL_HEADER: &str = "/header/musicVisualHeaderRenderer";
-const CHANNEL_BANNER: &str = "/thumbnail/musicThumbnailRenderer/thumbnail/thumbnails";
 const CHANNEL_PICTURE: &str = "/foregroundThumbnail/musicThumbnailRenderer/thumbnail/thumbnails";
 const CAROUSEL_TITLE_RUN: &str =
     "/musicCarouselShelfRenderer/header/musicCarouselShelfBasicHeaderRenderer/title/runs/0";
@@ -445,7 +443,7 @@ fn channel(v: &Value, h: &Value) -> Result<Artist, ApiError> {
         .map(|id| ArtistId(id.to_string()))
         .or_else(|| subscription.as_ref().map(|s| s.channel.clone()))
         .ok_or_else(|| ApiError::Parse("channel has no id".into()))?;
-    let thumbnail = [CHANNEL_BANNER, CHANNEL_PICTURE]
+    let thumbnail = [ROW_THUMBNAILS, CHANNEL_PICTURE]
         .iter()
         .find_map(|p| best_raw(h.pointer(p)));
     let me = ArtistRef {
@@ -610,29 +608,31 @@ fn artist_shelves(v: &Value) -> Vec<(Kind, Cards, Option<Goes>)> {
         .into_iter()
         .flatten()
         .filter_map(|section| {
-            let shelf = shelf_of(section, channel_item)?;
-            let kind = english_shelf(&shelf.title)
-                .map_or_else(|| shelf_by_shape(section, &shelf), Kind::Is);
-            let cards = section
-                .pointer("/musicCarouselShelfRenderer/contents")
+            let r = section.get("musicCarouselShelfRenderer")?;
+            let header = r.get("header")?.as_object()?.values().next()?;
+            let title = text(header.get("title")).and_then(non_empty)?;
+            let cards: Cards = r
+                .get("contents")
                 .and_then(Value::as_array)
                 .into_iter()
                 .flatten()
                 .filter_map(|card| {
-                    let r = card.get("musicTwoRowItemRenderer");
-                    let runs = r
+                    let two_row = card.get("musicTwoRowItemRenderer");
+                    let runs = two_row
                         .and_then(|r| r.pointer("/subtitle/runs"))
                         .and_then(Value::as_array)
                         .map(Vec::as_slice)
                         .unwrap_or_default();
-                    let explicit = r.is_some_and(|r| has_explicit_badge(r, "subtitleBadges"));
+                    let explicit = two_row.is_some_and(|r| has_explicit_badge(r, "subtitleBadges"));
                     Some((channel_item(card)?, card_views(runs), explicit))
                 })
                 .collect();
-            let more = section
-                .get("musicCarouselShelfRenderer")
-                .and_then(shelf_more)
-                .map(|(to, page)| (to, page.to_string()));
+            if cards.is_empty() {
+                return None;
+            }
+            let kind =
+                english_shelf(&title).map_or_else(|| shelf_by_shape(section, &cards), Kind::Is);
+            let more = shelf_more(r).map(|(to, page)| (to, page.to_string()));
             Some((kind, cards, more))
         })
         .collect()
@@ -658,7 +658,7 @@ fn english_shelf(title: &str) -> Option<Shelf> {
 
 /// A shelf told by its shape, for a page in another language: where its title links (the
 /// discography says which releases it lists), and what its cards are.
-fn shelf_by_shape(section: &Value, shelf: &HomeShelf) -> Kind {
+fn shelf_by_shape(section: &Value, cards: &[(HomeItem, Option<String>, bool)]) -> Kind {
     let header = section.pointer(CAROUSEL_TITLE_RUN);
     let target = header.and_then(browse_target);
     match target {
@@ -677,8 +677,7 @@ fn shelf_by_shape(section: &Value, shelf: &HomeShelf) -> Kind {
         Some((id, _)) if id.starts_with("MPLA") => return Kind::Is(Shelf::Other),
         _ => {}
     }
-    let items = &shelf.items;
-    let all = |f: fn(&HomeItem) -> bool| items.iter().all(f);
+    let all = |f: fn(&HomeItem) -> bool| cards.iter().all(|(i, _, _)| f(i));
     Kind::Is(if all(|i| matches!(i, HomeItem::Artist(_))) {
         Shelf::Related
     } else if all(|i| matches!(i, HomeItem::Album(_))) {
@@ -693,7 +692,7 @@ fn shelf_by_shape(section: &Value, shelf: &HomeShelf) -> Kind {
         if target.is_some() {
             Shelf::Playlists
         } else {
-            let authors = items.iter().filter_map(|i| match i {
+            let authors = cards.iter().filter_map(|(i, _, _)| match i {
                 HomeItem::Playlist(p) => p.author.as_deref().map(|a| bare_name(a).to_string()),
                 _ => None,
             });

@@ -165,7 +165,7 @@ fn error_code(raw: &str) -> Option<u64> {
 /// A refusal of a signed-in read or write: a 401/403 error answer, or a signed-out reply.
 /// ytmapi-rs hands us only the body. A normal signed-in page stays on the fast path.
 pub(super) fn denied(raw: &str) -> bool {
-    let body = raw.trim_start().strip_prefix(")]}'").unwrap_or(raw);
+    let body = crate::convert::strip_xssi(raw);
     if rejected(body) {
         return true;
     }
@@ -178,7 +178,7 @@ pub(super) fn denied(raw: &str) -> bool {
 /// A 401/403 error answer: a refusal with nothing else in it, unlike a signed-out reply,
 /// which still carries the catalogue.
 pub(super) fn rejected(raw: &str) -> bool {
-    let body = raw.trim_start().strip_prefix(")]}'").unwrap_or(raw);
+    let body = crate::convert::strip_xssi(raw);
     body.len() <= MAX_ERROR_BYTES
         && body.contains(r#""error""#)
         && matches!(error_code(body), Some(401 | 403))
@@ -186,7 +186,7 @@ pub(super) fn rejected(raw: &str) -> bool {
 
 /// What a refusal (`denied`) said, for the log and the error: its code, or a signed-out reply.
 pub(super) fn refusal_reason(raw: &str) -> String {
-    let body = raw.trim_start().strip_prefix(")]}'").unwrap_or(raw);
+    let body = crate::convert::strip_xssi(raw);
     match (body.len() <= MAX_ERROR_BYTES)
         .then(|| error_code(body))
         .flatten()

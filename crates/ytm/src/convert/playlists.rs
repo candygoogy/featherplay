@@ -1,12 +1,12 @@
 //! Playlists (including liked songs) and library
 
-use featherplay_core::model::{EpisodeRef, ShowRef};
 use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
 
 use featherplay_core::model::{
-    AlbumId, AlbumRef, ArtistId, ArtistRef, LikeStatus, PlaylistId, Track, TrackId, VideoType,
+    AlbumId, AlbumRef, ArtistId, ArtistRef, EpisodeRef, LikeStatus, PlaylistId, ShowRef, Track,
+    TrackId, VideoType,
 };
 use serde_json::Value;
 use ytmapi_rs::common::{PlaylistID, YoutubeID};
@@ -15,8 +15,9 @@ use ytmapi_rs::query::GetPlaylistDetailsQuery;
 
 use super::radio::{browse_target, byline};
 use super::{
-    Page, bare_playlist_id, best, best_raw, check_error, json, layout, logged_in_of, no_contents,
-    non_empty, parse_count, parse_duration, parse_spoken_duration, process_value, text, video_type,
+    CARD_THUMBNAILS, Page, ROW_THUMBNAILS, bare_playlist_id, best, best_raw, check_error, json,
+    layout, logged_in_of, no_contents, non_empty, parse_count, parse_duration,
+    parse_spoken_duration, process_value, run_text, text, video_type,
 };
 use crate::api::SongIds;
 use crate::{
@@ -1193,7 +1194,7 @@ fn raw_playlist_header(v: &Value, id: PlaylistId) -> Option<PlaylistSummary> {
         count,
         views: None,
         avatar: None,
-        thumbnail: best_raw(h.pointer("/thumbnail/musicThumbnailRenderer/thumbnail/thumbnails")),
+        thumbnail: best_raw(h.pointer(ROW_THUMBNAILS)),
         web_only: false,
         owned,
     })
@@ -1396,9 +1397,7 @@ fn library_playlist(item: &Value, podcasts: bool) -> Option<PlaylistSummary> {
         count,
         views: None,
         avatar: None,
-        thumbnail: best_raw(
-            r.pointer("/thumbnailRenderer/musicThumbnailRenderer/thumbnail/thumbnails"),
-        ),
+        thumbnail: best_raw(r.pointer(CARD_THUMBNAILS)),
         web_only: false,
         owned: !podcasts && !has_library_toggle(r),
     })
@@ -1407,44 +1406,38 @@ fn library_playlist(item: &Value, podcasts: bool) -> Option<PlaylistSummary> {
 /// Subtitles vary: `Author • 12 tracks`, `12 tracks`, `Auto playlist`, ...
 fn playlist_byline(runs: &[Value]) -> (Option<String>, Option<u32>) {
     let values: Vec<&Value> = runs.iter().step_by(2).collect();
-    let run_text = |run: &&Value| run.get("text").and_then(Value::as_str).map(str::to_string);
-    let starts_with_digit = |t: &String| t.chars().next().is_some_and(|c| c.is_ascii_digit());
+    let starts_with_digit = |t: &str| t.chars().next().is_some_and(|c| c.is_ascii_digit());
     let count = values
         .iter()
-        .filter_map(run_text)
-        .find(starts_with_digit)
-        .and_then(|t| parse_count(&t));
+        .map(|run| run_text(run))
+        .find(|t| starts_with_digit(t))
+        .and_then(parse_count);
     let author = values
         .iter()
         .find(|run| browse_target(run).is_some())
         .or_else(|| (values.len() == 2).then(|| values.first()).flatten())
-        .and_then(run_text)
+        .map(|run| run_text(run))
         .filter(|t| !starts_with_digit(t))
-        .and_then(non_empty);
+        .and_then(|t| non_empty(t.to_string()));
     (author, count)
+}
+
+/// Playlist ids targeted by Save/Remove-from-library toggles in a card's menu.
+fn menu_like_playlist_ids(r: &Value) -> impl Iterator<Item = &str> {
+    r.pointer("/menu/menuRenderer/items")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|item| item.get("toggleMenuServiceItemRenderer"))
+        .flat_map(|t| ["defaultServiceEndpoint", "toggledServiceEndpoint"].map(|side| t.get(side)))
+        .filter_map(|side| side?.pointer("/likeEndpoint/target/playlistId")?.as_str())
 }
 
 /// The item's menu saves the playlist to the library or removes it from there ("Remove
 /// playlist from library"): someone else's playlist. The account's own have no such toggle
 /// (their menu deletes them instead).
 fn has_library_toggle(r: &Value) -> bool {
-    let items = r
-        .pointer("/menu/menuRenderer/items")
-        .and_then(Value::as_array)
-        .map(Vec::as_slice)
-        .unwrap_or_default();
-    items.iter().any(|item| {
-        let Some(toggle) = item.get("toggleMenuServiceItemRenderer") else {
-            return false;
-        };
-        ["defaultServiceEndpoint", "toggledServiceEndpoint"]
-            .iter()
-            .any(|ep| {
-                toggle
-                    .pointer(&format!("/{ep}/likeEndpoint/target/playlistId"))
-                    .is_some()
-            })
-    })
+    menu_like_playlist_ids(r).next().is_some()
 }
 
 /// The library's songs from the pages of its list (the recorded fixtures).
@@ -1544,21 +1537,19 @@ pub(super) fn library_album(item: &Value) -> Option<AlbumSummary> {
         .map(Vec::as_slice)
         .unwrap_or_default();
     let values: Vec<&Value> = runs.iter().step_by(2).collect();
-    let run_text = |run: &Value| {
-        run.get("text")
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_string()
-    };
     let is_year = |t: &str| t.len() == 4 && t.chars().all(|c| c.is_ascii_digit());
-    let year = values.iter().map(|r| run_text(r)).find(|t| is_year(t));
+    let year = values
+        .iter()
+        .map(|r| run_text(r))
+        .find(|t| is_year(t))
+        .map(str::to_string);
     let mut artists: Vec<ArtistRef> = values
         .iter()
         .filter_map(|run| {
             let (id, page) = browse_target(run)?;
             (page == "MUSIC_PAGE_TYPE_ARTIST" || id.starts_with("UC")).then(|| ArtistRef {
                 id: Some(ArtistId(id.to_string())),
-                name: run_text(run),
+                name: run_text(run).to_string(),
             })
         })
         .collect();
@@ -1568,7 +1559,10 @@ pub(super) fn library_album(item: &Value) -> Option<AlbumSummary> {
             .skip(1)
             .map(|r| run_text(r))
             .filter(|t| !t.trim().is_empty() && !is_year(t))
-            .map(|name| ArtistRef { id: None, name })
+            .map(|name| ArtistRef {
+                id: None,
+                name: name.to_string(),
+            })
             .collect();
     }
     Some(AlbumSummary {
@@ -1576,9 +1570,7 @@ pub(super) fn library_album(item: &Value) -> Option<AlbumSummary> {
         title: text(r.get("title")).unwrap_or_default(),
         artists,
         year,
-        thumbnail: best_raw(
-            r.pointer("/thumbnailRenderer/musicThumbnailRenderer/thumbnail/thumbnails"),
-        ),
+        thumbnail: best_raw(r.pointer(CARD_THUMBNAILS)),
         single: values.first().is_some_and(|r| run_text(r) == super::SINGLE),
         list: saved_list(r),
     })
@@ -1586,13 +1578,7 @@ pub(super) fn library_album(item: &Value) -> Option<AlbumSummary> {
 
 /// What Save in the menu of an album's card names.
 fn saved_list(card: &Value) -> Option<PlaylistId> {
-    let items = card.pointer("/menu/menuRenderer/items")?.as_array()?;
-    let toggles = items
-        .iter()
-        .filter_map(|item| item.get("toggleMenuServiceItemRenderer"));
-    toggles
-        .flat_map(|t| ["defaultServiceEndpoint", "toggledServiceEndpoint"].map(|side| t.get(side)))
-        .filter_map(|side| side?.pointer("/likeEndpoint/target/playlistId")?.as_str())
+    menu_like_playlist_ids(card)
         .find(|id| id.starts_with("OLAK5uy_"))
         .map(|id| PlaylistId(id.to_string()))
 }

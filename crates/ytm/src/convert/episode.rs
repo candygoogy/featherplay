@@ -4,8 +4,9 @@ use serde_json::Value;
 use std::sync::Arc;
 use std::time::Duration;
 
+use super::comments::clean as clean_body;
 use super::playlists::{episode_byline, episode_date, episode_length, find_first, runs_of};
-use super::{available, best_raw, check_error, non_empty, text};
+use super::{ROW_THUMBNAILS, available, best_raw, check_error, non_empty, text};
 use crate::ApiError;
 
 #[derive(Debug, Default)]
@@ -61,9 +62,8 @@ pub fn episode_page(raw: &str, id: &TrackId) -> Result<(Track, Notes), ApiError>
         album: None,
         duration,
         video_type: VideoType::Episode,
-        thumbnail: super::playlists::square_cover(h.get("thumbnail")).or_else(|| {
-            best_raw(h.pointer("/thumbnail/musicThumbnailRenderer/thumbnail/thumbnails"))
-        }),
+        thumbnail: super::playlists::square_cover(h.get("thumbnail"))
+            .or_else(|| best_raw(h.pointer(ROW_THUMBNAILS))),
         like: LikeStatus::Indifferent,
         like_known: false,
         episode: Some(episode),
@@ -133,25 +133,13 @@ fn paragraphs(text: &str) -> String {
     result
 }
 
-fn clean_notes(raw: &str, single: bool) -> String {
-    raw.replace("\r\n", "\n")
-        .chars()
-        .filter_map(|c| match c {
-            '\n' | '\r' | '\u{2028}' | '\u{2029}' => Some(if single { ' ' } else { '\n' }),
-            '\t' => Some(' '),
-            c if crate::comments::is_bidi(c) || c.is_control() => None,
-            c => Some(c),
-        })
-        .collect()
-}
-
 fn notes(description: Option<&Value>, id: &TrackId, length: Option<Duration>) -> Notes {
     let mut out = Notes::default();
     let mut budget = LIMIT;
     let mut ordered = true;
     let mut cues = Vec::new();
     if let Some(simple) = description.and_then(|d| d.get("simpleText")?.as_str()) {
-        let cleaned = clean_notes(simple, false);
+        let cleaned = clean_body(simple, usize::MAX, false);
         out.text = paragraphs(&cleaned[..cleaned.floor_char_boundary(LIMIT)]);
         return out;
     }
@@ -159,7 +147,7 @@ fn notes(description: Option<&Value>, id: &TrackId, length: Option<Duration>) ->
         let Some(raw_label) = run.get("text").and_then(Value::as_str) else {
             continue;
         };
-        let label = clean_notes(raw_label, false);
+        let label = clean_body(raw_label, usize::MAX, false);
         let size = label.floor_char_boundary(budget);
         out.text.push_str(&label[..size]);
         budget -= size;
