@@ -3,6 +3,7 @@
 // main since November 2026 (the browser opens plainly, you close it, featherplay reads the
 // session afterwards), as Linux has done since 0.4.1.
 import { links, repo } from "./links";
+import { linuxTesting } from "./release";
 
 /** An answer's paragraphs. Two marks, nothing else: `**…**` the run-in that names a paragraph's
  *  case (set bold), `*…*` the name of a thing the visitor will look for (set in the medium
@@ -34,7 +35,7 @@ export const faqGroups: FaqGroup[] = [
         q: "Does it run on Linux or macOS?",
         a: [
           "**Windows is the main platform.** featherplay uses the Windows media overlay, taskbar buttons, notification area and Credential Manager.",
-          "**There’s also an experimental Linux build:** an AppImage, a .deb (Ubuntu, Debian), an .rpm (Fedora) and a .tar.gz, for x86_64 and aarch64, plus a .pisi (Pisi Linux) for x86_64, on glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36 or later). It comes with featherplay’s own title bar (or your desktop’s frame in *Settings > General > Title bar*) and follows your desktop’s light or dark style. Automatic tests run it on Ubuntu, Debian, Fedora, Arch and Pisi Linux, but few people have used it on a real desktop yet, so reports help. macOS can be built from source, with no download yet.",
+          `**There’s also an experimental Linux build:** an AppImage, a .deb (Ubuntu, Debian), an .rpm (Fedora, openSUSE) and a .tar.gz, for x86_64 and aarch64, plus a .pisi (Pisi Linux) for x86_64, on glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36 or later). It comes with featherplay’s own title bar (or your desktop’s frame in *Settings > General > Title bar*) and follows your desktop’s light or dark style. ${linuxTesting} Few people have used it on a real desktop yet, so reports help. macOS can be built from source, with no download yet.`,
         ],
         link: { href: links.linux, text: "Linux: the steps and the known limits" },
       },
@@ -154,7 +155,7 @@ export const faqGroups: FaqGroup[] = [
         a: [
           "**Installed:** uninstall it from *Settings > Apps*. That removes everything featherplay keeps: settings, cache, the helpers, the sign-in window’s data, its entries in Credential Manager and its entry for starting when you sign in.",
           "**Portable:** turn off *Start when you sign in to Windows* in *Settings > General* if it’s on, quit featherplay and run featherplay --unregister in its folder. Then delete the exe and its two folders, %APPDATA%\\featherplay and %LOCALAPPDATA%\\featherplay, and remove the Windows Credentials whose names end in .featherplay in Credential Manager.",
-          "**Linux:** turn off *Show in the app menu* and *Start when you log in* if they’re on, then remove the package (sudo apt remove featherplay, sudo dnf remove featherplay or sudo pisi rm featherplay), delete the AppImage, or remove the unpacked .tar.gz and what you installed from it in ~/.local. Delete ~/.config/featherplay, ~/.cache/featherplay and ~/.local/state/featherplay, then remove the items whose names end in @featherplay from your keyring.",
+          "**Linux:** turn off *Show in the app menu* and *Start when you log in* if they’re on, then remove the package (sudo apt remove featherplay, sudo dnf remove featherplay, sudo zypper remove featherplay or sudo pisi rm featherplay), delete the AppImage, or remove the unpacked .tar.gz and what you installed from it in ~/.local. Delete ~/.config/featherplay, ~/.cache/featherplay and ~/.local/state/featherplay, then remove the items whose names end in @featherplay from your keyring.",
         ],
       },
       {

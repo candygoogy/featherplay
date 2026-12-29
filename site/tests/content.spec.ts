@@ -41,7 +41,8 @@ test("the questions and the sections say what the README says", async ({ page })
     "port 9863",
     "type browse in its filter",
     "right-click the browse request",
-    "a .deb (Ubuntu, Debian), an .rpm (Fedora)",
+    "a .deb (Ubuntu, Debian), an .rpm (Fedora, openSUSE)",
+    "sudo zypper remove featherplay",
     "featherplay's own title bar",
     "The relay shares the song, position, play or pause",
     "checks the invite with the relay before you confirm",
@@ -112,6 +113,7 @@ test("Linux has its own row outside the Windows card: experimental, the AppImage
   await expect(linux.getByRole("link", { name: "release page" })).toHaveAttribute("href", release.linux!.page);
   await expect(linux.getByRole("link", { name: "README" })).toHaveAttribute("href", "https://github.com/candygoogy/featherplay#linux-experimental");
   await expect(linux).toContainText("glibc 2.35");
+  await expect(linux).toContainText("Weekly tests also cover openSUSE Leap 16.0 and Tumbleweed");
   // The packages, once the release has them (release.ts's deb and rpm), link straight to
   // their files; until then the row names none.
   const packages = linuxPackages(release.linux!);

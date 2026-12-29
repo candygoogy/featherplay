@@ -51,7 +51,7 @@ export type LinuxBuild = {
   page: string;
   /** The x86_64 .deb (Ubuntu, Debian), or null while the release has none. */
   deb: ReleaseFile | null;
-  /** The x86_64 .rpm (Fedora), or null while the release has none. */
+  /** The x86_64 .rpm (Fedora, openSUSE), or null while the release has none. */
   rpm: ReleaseFile | null;
   /** The x86_64 .pisi (Pisi Linux), or null while the release has none. */
   pisi: ReleaseFile | null;
@@ -147,12 +147,14 @@ export type HeroPick = {
   also: "Windows" | "Linux" | null;
 };
 
+export const linuxTesting = "Automatic tests cover Ubuntu, Debian, Fedora, Arch and Pisi Linux. Weekly tests also cover openSUSE Leap 16.0 and Tumbleweed.";
+
 /** The Linux row's packages, each with the systems it's for: the .deb, the .rpm, then
  *  the .pisi, those the release has. */
 export function linuxPackages(l: LinuxBuild): { file: ReleaseFile; label: string; systems: string }[] {
   const out: { file: ReleaseFile; label: string; systems: string }[] = [];
   if (l.deb) out.push({ file: l.deb, label: ".deb", systems: "Ubuntu and Debian" });
-  if (l.rpm) out.push({ file: l.rpm, label: ".rpm", systems: "Fedora" });
+  if (l.rpm) out.push({ file: l.rpm, label: ".rpm", systems: "Fedora, openSUSE" });
   if (l.pisi) out.push({ file: l.pisi, label: ".pisi", systems: "Pisi Linux" });
   return out;
 }

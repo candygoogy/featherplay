@@ -381,7 +381,7 @@ describe("the download's options", () => {
     expect(heroPicks({ ...base, installer: null, portable: file, linux: { ...linux, appImageArm: null } }).map((p) => p.os)).toEqual(["windows", "linux"]);
     expect(heroPicks({ ...base, installer: null, portable: file })).toEqual([{ os: "windows", file, also: null }]);
   });
-  it("the Linux row's packages: the .deb for Ubuntu and Debian, the .rpm for Fedora, then the .pisi for Pisi Linux, those the release has", () => {
+  it("the Linux row's packages: the .deb for Ubuntu and Debian, the .rpm for Fedora and openSUSE, then the .pisi for Pisi Linux, those the release has", () => {
     const linux = { appImage: file, appImageArm: null, files: [], page: "https://example.org/", deb: null, rpm: null };
     expect(linuxPackages(linux)).toEqual([]);
     const deb = { ...file, name: "featherplay_1.0.0_amd64.deb" };
@@ -389,7 +389,7 @@ describe("the download's options", () => {
     const pisi = { ...file, name: "featherplay-1.0.0.x86_64.pisi" };
     expect(linuxPackages({ ...linux, deb, rpm, pisi }).map((p) => [p.label, p.systems, p.file.name])).toEqual([
       [".deb", "Ubuntu and Debian", "featherplay_1.0.0_amd64.deb"],
-      [".rpm", "Fedora", "featherplay-1.0.0.x86_64.rpm"],
+      [".rpm", "Fedora, openSUSE", "featherplay-1.0.0.x86_64.rpm"],
       [".pisi", "Pisi Linux", "featherplay-1.0.0.x86_64.pisi"],
     ]);
     expect(linuxPackages({ ...linux, rpm }).map((p) => p.label)).toEqual([".rpm"]);
