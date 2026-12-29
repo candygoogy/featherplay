@@ -229,7 +229,7 @@ fn search(s: &State, width: f32) -> El {
         bar: "preferences-field",
         input: SEARCH,
         clear: CLEAR,
-        shortcut: "Ctrl F",
+        shortcut: Some("Ctrl F"),
         hint: label,
         open: false,
     };

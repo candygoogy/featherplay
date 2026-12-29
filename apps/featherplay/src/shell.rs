@@ -441,10 +441,14 @@ impl Header {
             (lead, 36., 4., field)
         };
         let limit = if side.short { 440. } else { search::MAX_WIDTH };
-        let field_width = (end - field).clamp(72., limit);
+        // In a narrow window let Search borrow some of the drag space
+        // before the caption, so a short query still fits beside Clear.
+        let room = edge.min(width - right) - field;
+        let minimum = (room - 24.).clamp(72., 144.);
+        let field_width = (end - field).clamp(minimum, limit);
         // Share the caption's spare inset with the navigation buttons. As the
         // window widens, return to the start of the Settings column.
-        let spare = edge.min(width - right) - field - field_width;
+        let spare = room - field_width;
         let shift = ((spare - 8.) * 0.5).clamp(0., (1200. - width).max(0.));
         Self {
             left,

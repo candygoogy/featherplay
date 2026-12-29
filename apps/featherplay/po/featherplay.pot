@@ -8828,8 +8828,8 @@ msgstr ""
 msgid "Sitting this one out"
 msgstr ""
 
-#: src/search.rs:669 src/search/view.rs:235 src/search/view.rs:1737
-msgid "Search songs, albums, artists"
+#: src/search/view.rs:222
+msgid "Search songs, videos, albums, artists"
 msgstr ""
 
 #: src/search/view.rs:123 src/search/view.rs:1040
@@ -8845,10 +8845,6 @@ msgid "{n} suggestion"
 msgid_plural "{n} suggestions"
 msgstr[0] ""
 msgstr[1] ""
-
-#: src/search/view.rs:230 src/search/view.rs:1760 src/search/view.rs:1837 src/ui/parts/keys.rs:136
-msgid "Ctrl K"
-msgstr ""
 
 #: src/search/view.rs:858
 msgid "Remove {} from searches"

@@ -9928,12 +9928,8 @@ msgstr[0] "{n} sugestão"
 msgstr[1] "{n} sugestões"
 
 #: src/search/view.rs:200
-msgid "Search songs, albums, artists"
-msgstr "Pesquisar músicas, álbuns, artistas"
-
-#: src/search/view.rs:206 src/search/view.rs:1065
-msgid "Ctrl K"
-msgstr "Ctrl K"
+msgid "Search songs, videos, albums, artists"
+msgstr "Pesquisar músicas, vídeos, álbuns, artistas"
 
 #: src/search/view.rs:582
 msgid "Remove {} from searches"

@@ -218,8 +218,8 @@ fn field(s: &State, width: f32) -> El {
         bar: "search-focus",
         input: "search",
         clear: "search-clear",
-        shortcut: tr!("Ctrl K"),
-        hint: tr!("Search songs, albums, artists"),
+        shortcut: None,
+        hint: tr!("Search songs, videos, albums, artists"),
         open: visible(s) || s.search.surface.reveal.moving(),
     };
     search_box(s, width, &s.search.edit, field, clear, |input| {
@@ -335,7 +335,7 @@ pub(crate) struct SearchBox {
     pub bar: &'static str,
     pub input: &'static str,
     pub clear: &'static str,
-    pub shortcut: &'static str,
+    pub shortcut: Option<&'static str>,
     pub hint: &'static str,
     pub open: bool,
 }
@@ -350,16 +350,16 @@ const KEY_GAP: f32 = 6.;
 /// Include the space the editor puts before the first letter.
 #[derive(Clone, Copy)]
 struct Hints {
-    words: [&'static str; 3],
+    words: (&'static str, &'static str, Option<&'static str>),
     long: f32,
     short: f32,
-    caps: f32,
+    caps: Option<f32>,
 }
 
 impl SearchBox {
     fn hints(&self, s: &State, width: f32) -> (&'static str, Option<f32>) {
         let short = tr!("Search");
-        let words = [self.hint, short, self.shortcut];
+        let words = (self.hint, short, self.shortcut);
         let cache = &s.search.surface.hints;
         let sizes = cache.get().filter(|h| h.words == words).unwrap_or_else(|| {
             let measure = |text| crate::controls::measured(&format!(" {text}"), 14., 500.);
@@ -367,13 +367,15 @@ impl SearchBox {
                 words,
                 long: measure(self.hint),
                 short: measure(short),
-                caps: keys::width(self.shortcut, Type::Label).max(50.),
+                caps: self
+                    .shortcut
+                    .map(|key| keys::width(key, Type::Label).max(50.)),
             };
             cache.set(Some(sizes));
             sizes
         });
         let room = width - (LEADING + ICON + ICON_GAP + TRAILING);
-        let cap = (room >= sizes.short + KEY_GAP + sizes.caps).then_some(sizes.caps);
+        let cap = sizes.caps.filter(|w| room >= sizes.short + KEY_GAP + w);
         let room = room - cap.map_or(0., |c| c + KEY_GAP);
         let hint = if room >= sizes.long {
             self.hint
@@ -414,11 +416,12 @@ pub(crate) fn search_box(
     let response = motion::fade(motion::HOVER);
     let corners = if open { [14., 14., 0., 0.] } else { [11.; 4] };
     let mut rim = el()
+        .key("search-rim")
         .absolute(0., 0.)
         .size(width, 36.)
         .corners(corners)
         .border(1., edge);
-    let mut icon = Icon::Search.element(ICON, quiet(t));
+    let mut icon = Icon::Search.element(ICON, quiet(t)).key("search-icon");
     if edit.focused {
         if t.high_contrast {
             rim = rim.border(1.5, t.accent);
@@ -480,11 +483,11 @@ pub(crate) fn search_box(
             .child(Icon::Close.element(18., t.dim).group_color(t.text));
         bar = bar.child(motion::clear(button));
     } else if !edit.focused
-        && let Some(cap) = cap
+        && let Some((shortcut, cap)) = keys.shortcut.zip(cap)
     {
-        let version = (keys.shortcut, t.dim, s.look.tone, s.look.hair, s.look.edge);
+        let version = (shortcut, t.dim, s.look.tone, s.look.hair, s.look.edge);
         let caps = rune::memo("search-caps", version, || {
-            keys::caps(&s.look, keys.shortcut, Type::Label, t.dim)
+            keys::caps(&s.look, shortcut, Type::Label, t.dim)
                 .a11y_hidden()
                 .w(cap)
         });
@@ -1434,7 +1437,7 @@ fn both_searches_fit_their_hints_without_moving_the_editor() {
             "still-home",
             "search-focus",
             "search",
-            "Search songs, albums, artists",
+            "Search songs, videos, albums, artists",
         ),
         (
             "still-settings",
@@ -1456,14 +1459,10 @@ fn both_searches_fit_their_hints_without_moving_the_editor() {
             }
             previous = Some(x);
             let caps = rt.presented("search-shortcut").map(|(r, _)| r);
-            let shortcut = if input == "search" {
-                rt.state.tr("Ctrl K")
-            } else {
-                "Ctrl F".into()
-            };
-            let cap = keys::width(&shortcut, Type::Label).max(50.);
+            let cap = keys::width("Ctrl F", Type::Label).max(50.);
             let short = format!(" {}", rt.state.tr("Search"));
-            let fits = field >= 38. + crate::controls::measured(&short, 14., 500.) + cap + 18.;
+            let fits = input == "preferences-search"
+                && field >= 38. + crate::controls::measured(&short, 14., 500.) + cap + 18.;
             assert_eq!(caps.is_some(), fits, "{page} at {width}, field {field}");
             assert_eq!(x - left, 38., "{page} at {width}");
             if let Some([at, _, w, _]) = caps {
@@ -1519,22 +1518,41 @@ fn both_searches_fit_their_hints_without_moving_the_editor() {
 
 #[cfg(all(test, feature = "probe"))]
 #[test]
-fn the_idle_search_shows_the_whole_translated_shortcut() {
+fn search_fits_the_translated_examples_before_and_after_focus() {
     let _scope = rune::tooling::HeadlessScopeGuard::enter();
-    let s = crate::probe::start("still-home", true).unwrap();
-    featherplay_core::i18n::select("qps-ploc");
-    let shortcut = s.tr("Ctrl K");
-    // Release builds omit the pseudolocale and exercise the English fallback.
-    #[cfg(debug_assertions)]
-    assert_eq!(shortcut, "[Ctrl K]");
-    let rt = crate::browse::tests::still(s, (1100., 600.));
-    let [left, _, field, _] = rt.presented("search-focus").unwrap().0;
-    let [x, _, width, _] = rt.presented("search-shortcut").unwrap().0;
-    assert!(
-        width >= 14. + crate::controls::measured(&shortcut, 12., 600.),
-        "{width}"
-    );
-    assert_eq!(x + width, left + field - 12.);
+    for language in ["pt-BR", "qps-ploc"] {
+        for width in [1100., 480.] {
+            let s = crate::probe::start("still-home", true).unwrap();
+            featherplay_core::i18n::select(language);
+            let mut rt = crate::browse::tests::still(s, (width, 600.));
+            let hint = if width == 480. {
+                rt.state.tr("Search")
+            } else {
+                rt.state.tr("Search songs, videos, albums, artists")
+            };
+            for focused in [false, true] {
+                if focused {
+                    rt.click("search");
+                    rt.frame(0.);
+                }
+                let tree = rt.accessibility_tree();
+                let (_, input) = tree
+                    .nodes
+                    .iter()
+                    .find(|(_, n)| n.author_id() == Some("search"))
+                    .unwrap();
+                assert_eq!(input.placeholder(), Some(format!(" {hint}").as_str()));
+                let room = rt.presented("search").unwrap().0[2];
+                assert!(crate::controls::measured(&format!(" {hint}"), 14., 500.) <= room);
+            }
+            crate::probe::press(&mut rt, Key::Text("pottery".into()));
+            let room = rt.presented("search").unwrap().0[2];
+            assert!(
+                crate::controls::measured("pottery", 14., 500.) <= room,
+                "{room}"
+            );
+        }
+    }
 }
 
 /// While the suggestions stay open, a key redraws the field and the
