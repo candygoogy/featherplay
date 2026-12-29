@@ -6,30 +6,39 @@ Notable changes to featherplay, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-30
+
+### Highlights
+
+- Lower a song's pitch as you slow it down, or raise it as you speed it up.
+- Take your settings to another computer without copying your accounts.
+- Search YouTube Music and YouTube together in **Videos**.
+- Follow podcast chapters and read episode notes in **Now playing** or the queue.
+- Install the Linux `.rpm` on openSUSE Leap and Tumbleweed as well as Fedora.
+
 ### Added
 
-- Save and load your settings in **Settings > General**, review what a file will turn on and undo the change in one click. Undo keeps individual shortcuts you edited after loading.
-- Turn on **Pitch follows speed** in **Playback speed** to hear songs lower when slowed down and higher when sped up.
+- In **Settings > General**, save your preferences to a file and review what will turn on before you apply it. **Undo** keeps any media shortcuts you changed afterwards.
+- Turn on **Pitch follows speed** in **Playback speed**. Songs keep their pitch by default. Podcasts always do.
 
 ### Changed
 
 - Pronunciation and translation are a little larger on the song page. Up next, the mini player and desktop lyrics keep their line breaks.
 - **Romanize** and **Translate** show when they're waiting and let you retry a failed request from the song page.
-- If Google limits requests, reopening the same song's lyrics no longer repeats the notice. Both buttons explain the pause when you try again.
-- Show pages put **Hide played** beside the sort order and **Notes** and a played toggle on each episode. The 15 and 30 second jumps are in the player bar.
+- If Google limits requests, both buttons explain the wait. Reopening the same song no longer repeats the notice.
+- On a show page, **Hide played** sits beside the sort order. Each episode has **Notes** and a button to mark it played or unplayed. Jump back 15 seconds or forward 30 in the player bar.
 - Long episodes show the time left in hours and minutes.
-- Now playing and the queue show chapters and notes for episodes, with lyrics kept for songs.
-- **Earlier** counts both songs and episodes.
+- In the queue, **Earlier** counts both songs and episodes.
 - After you reopen the app, **Play** can start the last song sooner.
 - With **SponsorBlock** on, the player wakes less often between marked sections.
-- Open **Videos** in Search to see YouTube Music's results first, followed by **More from YouTube**. Each video appears once. This replaces **All videos**.
+- **Videos** replaces the **All videos** switch. YouTube Music results come first, followed by **More from YouTube**. Each video appears once.
 - Search has one list of recent searches. The field shows what you can search for and its tooltip shows `Ctrl+K`.
 - Settings puts short explanations in each row. **More** and **What's sent** open longer notes. **Needs** takes you to the required setting.
 - **Live lyrics** on Discord show just the line being sung, without a symbol or the album. A **Lyric format** of your own stays as it is.
 - **Live lyrics** on Discord change up to every 5 seconds instead of every 7, so fewer lines are skipped.
 - Discord no longer repeats the title of a single as its album.
 - **Comments** comes after **Lyrics** and before **Related** in Up next.
-- Open **More** to edit or delete your comment. The question to delete it or discard a draft opens beside it, and the discussion stays in place.
+- Open **More** to edit or delete your comment. Confirm a deletion or discard a draft without losing your place in the discussion.
 - Like counts sit inside **Like**. The first like leaves **Dislike** and **Reply** in place.
 
 ### Fixed
@@ -37,38 +46,37 @@ Notable changes to featherplay, newest first. The format follows
 - A podcast removed from your library offers **Save to library** again when you open it from History.
 - Shows you save appear in **Library > Podcasts** even if you reopen the app offline.
 - **Playlists** and **Podcasts** keep the results from YouTube when YouTube Music fails to load.
-- **Translate** keeps useful translations from a mixed-language opening and skips lines that only repeat the original with different spacing, capitalization or punctuation.
+- **Translate** keeps translations when a song opens in several languages. It skips lines that differ from the original only in spacing, capitalisation or punctuation.
 - Lyrics and the seek bar follow a speed change even during the first half of a crossfade.
-- Changing playback speed no longer counts buffered sound at the new speed, which could briefly move the seek bar backwards.
+- Changing playback speed no longer makes the seek bar jump backwards.
 - Album covers are less likely to flash blank when you restore a minimised window.
 - If your session expires while you write a comment, the message says that the unsent comment was cleared.
-- When you jump to a setting from the search in Settings, it no longer stops under the top bar.
+- When you search Settings and choose a result, the top bar no longer hides it.
 - After you click a Search filter, the arrow keys move between filters. Press `Tab` to move into the results.
-- The Discord preview names the app on the card, shows the album when sent and lists only your own status.
+- The Discord preview shows the app name and any album you share. It shows only your own status.
 - The **Now playing** background stays visible when you resize the window with **Up next** open.
 - After you move a song with the keyboard in a playlist, `Enter` and the song menu still act on that song.
-- After a restart, the player picks up missing hearts when you open a list with those songs.
+- After a restart, opening a list restores missing hearts on songs you liked.
 - You can pause and resume a playlist from its page even when **Find in playlist** has no matches.
 - Screen readers announce **Back 15 seconds** and **Forward 30 seconds** as buttons without an on or off state.
-- If you lose a room or it ends, the message says your music continues only when you can still hear it.
+- If a listening room disconnects or ends, the message says your music continues only if it's still playing.
 - The connection warning clears when the interrupted song starts playing again.
 - If you open the top search result from its cover, going back puts the keyboard focus there again.
-- `Space` presses the button outlined by the keyboard in the player and mini player. After a click it still plays or pauses.
-- Reopen the mini player right away and `Space` still plays or pauses until you move the focus.
+- In the player and mini player, `Space` presses the button you focused with the keyboard. After a mouse click or a quick return to the mini player, it plays or pauses.
 - You can type in Quick search as soon as you reopen it, even while the old window is fading out.
 - In **Library > Songs > In your library**, pause and resume the current song from the top of the list.
 - Searching a show finds played episodes even when **Hide played** is on.
-- **Playlists** includes saved YouTube playlists that YouTube Music leaves out.
+- **Library** includes saved YouTube playlists and podcasts that YouTube Music leaves out.
 - A playlist you just saved stays in your Library after a restart while YouTube catches up.
-- **Library > Podcasts** also finds shows saved on YouTube that YouTube Music leaves out.
-- A podcast keeps playing when the next page loads just as an episode ends. If a page took too long, trying again adds the next page to the queue.
+- Podcast playback continues if the next page loads just as an episode ends. If it takes too long, retrying adds the next page to the queue.
 - With **Repeat the list** on, a podcast no longer keeps asking for more pages on every round.
-- **Romanize** fills gaps in included readings and keeps the lines it can match when part of an answer is missing.
-- Partly romanized lyrics no longer replace lyrics in their original script, and LRCLIB prefers the original script with **Word by word** off.
+- **Romanize** fills gaps in the pronunciations that come with lyrics and keeps matching lines even if the answer is incomplete.
+- Partly romanized lyrics no longer replace the original script. With **Word by word** off, the player prefers results in the original script from LRCLIB.
 - **Live lyrics** on Discord change as a line starts instead of up to a few seconds later, and wait while the song buffers instead of running ahead.
-- When Discord can't load a song's cover, it now gets the video's picture, if there is one, instead of showing the featherplay logo.
-- Liked podcast episodes keep their episode controls, notes and resume position in **Liked songs > Videos** and are no longer checked for SponsorBlock segments, and pasted links to **New Episodes** and **Episodes for later** open those lists.
-- The Linux `.rpm` package now installs on openSUSE Leap and Tumbleweed as well as Fedora. When there's no installer for an update, featherplay shows the `zypper` command on systems without `dnf`.
+- If Discord can't load the cover, featherplay sends the video's picture when available.
+- In **Liked songs > Videos**, podcast episodes keep their controls, notes and saved position. The player no longer checks them for SponsorBlock segments.
+- Pasted links to **New Episodes** and **Episodes for later** open those lists.
+- When there's no desktop installer for an RPM update, featherplay shows the `zypper` command on systems with `zypper` but no `dnf`.
 - On Windows, the mini player and Quick search no longer flash white when opening or closing.
 
 ## [0.13.0] - 2026-12-29
@@ -2435,7 +2443,8 @@ as a per-user installer or a portable exe.
 - A Language setting. featherplay ships in English and is ready for translations
   (CONTRIBUTING.md says how to add one).
 
-[Unreleased]: https://github.com/candygoogy/featherplay/compare/v0.13.0...HEAD
+[Unreleased]: https://github.com/candygoogy/featherplay/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/candygoogy/featherplay/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/candygoogy/featherplay/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/candygoogy/featherplay/compare/v0.11.1...v0.12.0
 [0.11.1]: https://github.com/candygoogy/featherplay/compare/v0.11.0...v0.11.1
