@@ -243,6 +243,8 @@ impl Controller {
 
         if let Some(seed) = opts.play {
             let api = api.as_ref().ok_or("--play needs a signed-in session")?;
+            // No session preload on this path. Open the device while the radio loads.
+            audio.prepare_output();
             let page = api
                 .radio_page(&seed)
                 .await
