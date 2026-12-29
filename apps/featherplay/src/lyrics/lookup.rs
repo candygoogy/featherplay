@@ -917,7 +917,9 @@ pub(super) fn wanted(s: &State) -> Option<(Language, bool)> {
     let sheet = l.sheet.as_ref()?;
     // Keep an existing reading during a fresh lookup. Wait for the
     // decision before sending any text.
-    if l.loading.is_some() && l.request.as_ref().is_some_and(|k| k.words) {
+    if l.loading.is_some() && l.request.as_ref().is_some_and(|k| k.words)
+        || crate::preferences::applying_file(s)
+    {
         return None;
     }
     let visible = super::added_visible(s);
@@ -1686,6 +1688,33 @@ mod tests {
         assert_eq!(progress(&s, None), Progress::Unchanged);
         assert!(s.lyrics.extra.jobs.is_empty());
         assert!(!s.tells_of(Topic::Romanization));
+    }
+
+    #[cfg(feature = "probe")]
+    #[test]
+    fn a_settings_file_sends_no_lines_before_it_is_saved() {
+        use featherplay_controller::controller::UiEvent;
+
+        let mut s = crate::probe::start("still-lyrics", true).unwrap();
+        s.settings.nowplaying_side_open = false;
+        crate::lyrics::preview_words(&mut s, "reading-wait");
+        let _actions = s.transport.capture_actions();
+        s.lyrics.extra.clear();
+        s.settings.lyrics_translation = false;
+        s.settings.lyrics_romanization = false;
+        let sheet = s.lyrics.sheet.clone().unwrap();
+        let mut next = s.settings.clone();
+        next.lyrics_romanization = true;
+        for (saved, then) in [(false, None), (true, Some((None, true)))] {
+            assert_eq!(wanted(&s), None);
+            crate::preferences::try_file(&mut s, &next);
+            // An answer that was on its way lays its lines without waiting for the file.
+            crate::lyrics::install(&mut s, sheet.clone(), true);
+            assert!(s.settings.lyrics_romanization);
+            assert_eq!(wanted(&s), None);
+            s.event(UiEvent::SettingsApplied(saved));
+            assert_eq!(wanted(&s), then);
+        }
     }
 
     #[cfg(feature = "probe")]

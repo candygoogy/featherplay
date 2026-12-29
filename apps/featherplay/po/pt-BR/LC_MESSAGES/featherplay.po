@@ -13164,3 +13164,7 @@ msgstr "O comentário que você não enviou foi apagado."
 #: src/preferences/file.rs
 msgid "romanization for Discord via Google Translate"
 msgstr "romanização para o Discord pelo Google Tradutor"
+
+msgctxt "settings file"
+msgid "reconnecting to Discord automatically"
+msgstr "a reconexão automática ao Discord"

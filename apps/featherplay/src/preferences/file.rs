@@ -219,6 +219,13 @@ fn question(s: &State, next: &Settings, downloads: bool) -> String {
     if next.discord && !old.discord {
         on.push(tr!("settings file" => "Discord status").to_owned());
     }
+    if next.discord
+        && old.discord
+        && next.discord_options.auto_reconnect
+        && !old.discord_options.auto_reconnect
+    {
+        on.push(tr!("settings file" => "reconnecting to Discord automatically").to_owned());
+    }
     let mut starts = |name, enabled: fn(&Settings) -> bool| {
         if enabled(next) && !enabled(old) {
             on.push(s.tr(name));
@@ -529,6 +536,17 @@ fn submit(s: &mut State, plan: Plan, line: ResultLine) {
     }));
 }
 
+#[cfg(all(test, feature = "probe"))]
+pub(crate) fn try_file(s: &mut State, next: &Settings) {
+    let edit = Edit::between(&s.settings, next);
+    let renderer = None;
+    let line = ResultLine::Loaded {
+        unknown: false,
+        omitted: false,
+    };
+    submit(s, Plan { edit, renderer }, line);
+}
+
 fn sync_window(s: &mut State, old: &Settings) {
     #[cfg(not(feature = "probe"))]
     crate::lyrics::flush_place(s);
@@ -713,6 +731,13 @@ fn review_skips_unavailable_downloads_and_flags_a_change_to_visible_lyrics() {
         "Apply these settings? This also turns on romanization for Discord via Google Translate."
     );
 
+    s.settings.discord_options.auto_reconnect = false;
+    let mut next = s.settings.clone();
+    next.discord_options.auto_reconnect = true;
+    assert_eq!(
+        question(&s, &next, false),
+        "Apply these settings? This also turns on reconnecting to Discord automatically."
+    );
     s.settings.discord_options.links = false;
     s.settings.discord_options.play_button = false;
     for (links, button) in [(true, false), (false, true), (true, true)] {
@@ -824,18 +849,7 @@ fn a_rejected_file_cannot_save_its_settings_through_the_live_windows() {
     let before = s.settings.clone();
     let mut next = before.clone();
     next.desktop_lyrics.on = true;
-    let plan = Plan {
-        edit: Edit::between(&before, &next),
-        renderer: None,
-    };
-    submit(
-        &mut s,
-        plan,
-        ResultLine::Loaded {
-            unknown: false,
-            omitted: false,
-        },
-    );
+    try_file(&mut s, &next);
     assert!(matches!(
         actions.try_recv(),
         Ok(Action::Account(AccountAction::ApplySettings(_)))

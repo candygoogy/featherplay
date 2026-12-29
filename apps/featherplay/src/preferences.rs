@@ -211,6 +211,9 @@ struct Fold {
     ink: Followers<f32>,
 }
 
+#[cfg(all(test, feature = "probe"))]
+pub(crate) use file::try_file;
+
 /// A separate window must not save a hint or placement derived from a
 /// tentative edit. The reply refreshes those windows even after a rollback.
 pub(crate) fn applying_file(s: &State) -> bool {
