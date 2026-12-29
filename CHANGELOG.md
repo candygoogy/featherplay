@@ -26,6 +26,7 @@ Notable changes to featherplay, newest first. The format follows
 ### Fixed
 
 - The Discord preview names the app on the card, shows the album when sent and lists only your own status.
+- The **Now playing** background stays visible when you resize the window with **Up next** open.
 - After you move a song with the keyboard in a playlist, `Enter` and the song menu still act on that song.
 - After a restart, the player picks up missing hearts when you open a list with those songs.
 - You can pause and resume a playlist from its page even when **Find in playlist** has no matches.

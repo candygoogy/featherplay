@@ -414,6 +414,7 @@ fn come(at: &At, taken: bool) -> f32 {
 
 /// Move the light and the words. Whether the view changed.
 pub(crate) fn poll(s: &mut State, tx: &mut Tx) -> bool {
+    s.song.resized.set(false);
     let window = s.song.window.get();
     let there = s.scene.song_there() && !s.hidden;
     if !there || window[0] == 0. {
@@ -1151,7 +1152,9 @@ pub(crate) fn sees(s: &State, cx: &mut Cx<State>) -> Option<El> {
     let known = s.song.graphics.replace(card) == card;
     let resized = s.song.window.replace([w, h]) != [w, h];
     let full = lyrics::immersive(s);
-    let resized = s.song.full.replace(full) != full || resized;
+    // A virtual list can ask for the view again before mount. Keep the
+    // resize through every pass until poll fills the new picture.
+    let resized = s.song.full.replace(full) != full || resized || s.song.resized.get();
     s.song.resized.set(resized);
     if resized && known && s.song.there && s.scene.song_there() && !s.hidden {
         s.song.light.resize([w, h]);

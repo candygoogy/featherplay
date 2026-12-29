@@ -88,6 +88,37 @@ fn commit_only_where_they_start_turn_and_rest(movements: &[Movement]) {
 }
 
 #[test]
+fn resizing_with_a_long_queue_paints_the_song_on_the_first_frame() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut state = super::long_queue();
+    state.settings.queue_open = false;
+    state.settings.nowplaying_side_open = true;
+    state.navigate(crate::Page::NowPlaying);
+    let mut rt = counting_window(state, (1280., 800.), true, 1.5);
+    let light = |rt: &Runtime<State>| {
+        rt.core()
+            .tree
+            .nodes
+            .iter()
+            .find(|node| node.key.as_deref() == Some("now-light"))
+            .and_then(|node| node.vis.pixels.as_ref())
+            .expect("song background")
+            .size()
+    };
+    let before = light(&rt);
+    rt.set_viewport((1920., 1080.), 1.5);
+    rt.frame(STEP);
+    let first = light(&rt);
+    super::settle(&mut rt);
+    assert_ne!(before, light(&rt));
+    assert_eq!(
+        first,
+        light(&rt),
+        "background on the first frame after resize"
+    );
+}
+
+#[test]
 fn opening_more_by_pointer_builds_home_once() {
     let _scope = HeadlessScopeGuard::enter();
     let mut state = super::super::start("still-home", true).unwrap();
