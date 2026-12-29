@@ -12,6 +12,8 @@
 
 mod common;
 mod feature;
+#[cfg(any(windows, target_os = "macos"))]
+mod tray_menu;
 
 pub use crate::feature::{Feature, Unsupported, supports};
 

@@ -1,11 +1,5 @@
-//! The menu bar icon's menu: AppKit's own, built with muda (tray-icon shows it on a click).
-//! The same entries as Windows' tray menu: a grey first line names the song, then Pause or
-//! Play, Previous, Next, Shuffle (checked while it is on) and Repeat's submenu; Like (checked
-//! when liked) and Not for me; while its setting is on,
-//! the sleep timer's submenu; while lyrics are on, Desktop lyrics (checked while the strip
-//! shows) and, while it shows, Lock or Unlock desktop lyrics; in a Listen together room, End
-//! the room or Leave the room; Show featherplay and Quit. The labels follow the player
-//! (`TrayMenu::show`); the system draws the menu in its own appearance.
+//! The native tray menu shared by Windows and macOS. `TrayMenu::show` updates the entries
+//! that changed. The system draws the menu in its own style.
 
 use std::cell::RefCell;
 
@@ -132,7 +126,7 @@ impl TrayMenu {
         self.menu.clone()
     }
 
-    /// Sets the labels for the player's state `s`; only what changed is sent to AppKit.
+    /// Sends only the labels and states that changed.
     pub fn show(&self, s: &MenuState) {
         if *self.language.borrow() != s.language {
             self.show_language(s);
@@ -312,5 +306,102 @@ impl TrayMenu {
                 };
             }
         }
+    }
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+    use featherplay_core::model::RepeatMode;
+
+    use crate::common::tray::SleepMenu;
+
+    /// In a room, End the room (or Leave the room) comes just before Show featherplay, after
+    /// the sleep timer and desktop lyrics' groups, and goes with the room.
+    #[test]
+    fn the_rooms_entry_comes_before_show_featherplay_while_in_a_room() {
+        let menu = TrayMenu::new().expect("a menu");
+        let ids = |m: &TrayMenu| -> Vec<String> {
+            m.menu.items().iter().map(|i| i.id().0.clone()).collect()
+        };
+        let mut s = MenuState {
+            has_track: true,
+            desktop_lyrics: DesktopLyricsMenu {
+                offered: true,
+                on: true,
+                locked: false,
+            },
+            sleep: Some(SleepMenu::default()),
+            room: Some(RoomMenu { host: true }),
+            ..MenuState::default()
+        };
+        menu.show(&s);
+        let shown = ids(&menu);
+        let at = shown
+            .iter()
+            .position(|id| id == TrayChoice::LeaveRoom.id())
+            .expect("the room's entry");
+        assert_eq!(&shown[at + 2..], ["show", "quit"]);
+        assert!(
+            at > shown
+                .iter()
+                .position(|id| id == "lock-desktop-lyrics")
+                .unwrap()
+        );
+        assert_eq!(menu.room.text(), "End the room");
+
+        s.room = Some(RoomMenu { host: false });
+        menu.show(&s);
+        assert_eq!(menu.room.text(), "Leave the room");
+        assert_eq!(ids(&menu).len(), shown.len());
+
+        s.room = None;
+        menu.show(&s);
+        let left = ids(&menu);
+        assert_eq!(left.len(), shown.len() - 2);
+        assert!(!left.iter().any(|id| id == TrayChoice::LeaveRoom.id()));
+    }
+
+    /// The ticks say what the player does, whatever the click on one did to it, and the groups
+    /// that come and go stay under the rating.
+    #[test]
+    fn shuffle_and_repeat_are_ticked_as_the_player_has_them() {
+        let menu = TrayMenu::new().expect("a menu");
+        let mut s = MenuState {
+            has_track: true,
+            shuffle: true,
+            repeat: RepeatMode::All,
+            desktop_lyrics: DesktopLyricsMenu {
+                offered: true,
+                ..Default::default()
+            },
+            sleep: Some(SleepMenu::default()),
+            ..MenuState::default()
+        };
+        menu.show(&s);
+        let ids: Vec<_> = (menu.menu.items().iter())
+            .map(|i| i.id().0.clone())
+            .filter(|id| id.parse::<u32>().is_err())
+            .collect();
+        let after = ["shuffle", "repeat", "like", "not-for-me", "sleep"];
+        let at = ids.iter().position(|id| id == "shuffle").unwrap();
+        assert_eq!(ids[at..at + 5], after);
+        assert_eq!(ids[at + 5], TrayChoice::DesktopLyrics.id());
+        let ticks = |menu: &TrayMenu| {
+            let [off, all, one] = &menu.repeats;
+            [&menu.shuffle, off, all, one].map(CheckMenuItem::is_checked)
+        };
+        assert_eq!(ticks(&menu), [true, false, true, false]);
+        // A click unticks what was ticked, and the player went on as it was.
+        menu.shuffle.set_checked(false);
+        menu.repeats[1].set_checked(false);
+        menu.show(&s);
+        assert_eq!(ticks(&menu), [true, false, true, false]);
+        (s.shuffle, s.repeat, s.fixed) = (false, RepeatMode::One, true);
+        menu.show(&s);
+        assert_eq!(ticks(&menu), [false, false, false, true]);
+        assert_eq!(menu.repeat.text(), "Repeat · This song");
+        assert!(!menu.repeat.is_enabled() && !menu.shuffle.is_enabled());
+        assert!(menu.next.is_enabled());
     }
 }

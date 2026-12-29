@@ -1,7 +1,7 @@
 //! The menu bar icon (an `NSStatusItem`, through tray-icon). The icon is the colour Tri-vane
 //! with the crimson ring round the play, which reads on a light menu bar and a dark one
 //! alike. A click sends a `TrayEvent::Click` with the point under the icon's middle.
-//! A right click (or a Control-click) opens the menu (`menu`), whose choices come back as
+//! A right click (or a Control-click) opens the menu (`TrayMenu`), whose choices come back as
 //! `TrayEvent::Chose` through `Tray::menu_events`, which the app hands to the process's one
 //! muda handler. Resting on the icon shows the hover text (`set_tooltip`).
 
@@ -14,9 +14,7 @@ use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, 
 pub use crate::common::tray::*;
 
 use crate::common::tray::drawings;
-use menu::TrayMenu;
-
-mod menu;
+use crate::tray_menu::TrayMenu;
 
 /// Whether the hover text may say where the song is: no, AppKit shows it whenever it likes,
 /// without telling the app first.

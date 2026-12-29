@@ -2,7 +2,7 @@
 //! taskbar's theme (the light one has a crimson ring round the play), at the small-icon size
 //! for the primary display's scale; `refresh_icon` follows a change of either. A left click
 //! sends a `TrayEvent::Click`. A right click opens
-//! Windows' own menu (`menu`), whose choices come back as `TrayEvent::Chose` through
+//! Windows' own menu (`TrayMenu`), whose choices come back as `TrayEvent::Chose` through
 //! `Tray::menu_events`; a double click is a `TrayEvent::DoubleClick` (the app brings back a
 //! window hidden to the tray).
 //!
@@ -30,11 +30,10 @@ pub use crate::common::tray::*;
 use super::icons;
 use super::media_controls::{MediaControls, MediaEvent};
 use super::taskbar::light_taskbar;
+use crate::tray_menu::TrayMenu;
 use crate::window;
-use menu::TrayMenu;
 use theme::in_taskbar_mode;
 
-mod menu;
 mod theme;
 
 /// Whether the hover text may say where the song is: yes, it's brought up to date as the

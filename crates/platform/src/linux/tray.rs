@@ -149,8 +149,7 @@ impl ksni::Tray for Item {
     /// The menu: the song (greyed), Pause or Play, Previous, Next, Shuffle (checked while it is
     /// on) and Repeat's submenu; Like (checked when liked)
     /// and Not for me; the sleep timer's submenu while its setting is on; while offered,
-    /// Desktop lyrics and its Lock or Unlock; Show featherplay and Quit, as on Windows
-    /// (`windows::tray::menu`).
+    /// Desktop lyrics and its Lock or Unlock; Show featherplay and Quit, as on Windows and macOS.
     fn menu(&self) -> Vec<MenuItem<Self>> {
         let l = labels(&self.state);
         let item = |c: TrayChoice, text: &str, enabled: bool| -> MenuItem<Self> {
