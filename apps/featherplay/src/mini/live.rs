@@ -682,6 +682,20 @@ pub(crate) fn tick(s: &mut State) {
     if !is_open(s) {
         return;
     }
+    let opening = s.mini.host.shown.is_none();
+    // A show can beat the close posted by after_hidden. Only reverse a
+    // fade on a live surface. After release start with a fresh overlay,
+    // so the old material can't show before the new panel is drawn.
+    #[cfg(windows)]
+    if opening
+        && let Some(old) = s
+            .mini
+            .host
+            .handle
+            .take_if(|handle| handle.surface_description().is_none())
+    {
+        old.close();
+    }
     if s.mini.host.handle.is_none() {
         let Some(app) = s.mini.host.app.clone() else {
             return;
@@ -696,7 +710,6 @@ pub(crate) fn tick(s: &mut State) {
         crate::ui::small::material(handle, backdrop);
         s.mini.host.backdrop = backdrop;
     }
-    let opening = s.mini.host.shown.is_none();
     let zoom = zoom(s);
     let kept = s.settings.mini_place.clone();
     s.mini.host.corner = s.settings.mini_corner;
@@ -795,9 +808,32 @@ mod tests {
 
     #[cfg(windows)]
     #[test]
+    fn reopening_only_reuses_a_window_that_is_still_fading() {
+        let mut s = State::new(Transport::stalled(), state::bridge().1);
+        let app = rune::AppSpec::without_init("test", COMPACT, |_: &State, _: &mut _| el());
+        let app = rune::App::new(app);
+        s.mini.host.app = Some(app.handle());
+        let (window, handle) = OverlayHandle::pending();
+        s.mini.host.handle = Some(handle);
+        *window.core.surface.lock().unwrap() = Some("DX12".into());
+        s.mini.open = true;
+        tick(&mut s);
+        hide(&mut s);
+        tick(&mut s);
+        assert!(!window.core.is_closed());
+        hide(&mut s);
+        *window.core.surface.lock().unwrap() = None;
+        tick(&mut s);
+        assert!(window.core.is_closed());
+        assert!(s.mini.host.handle.is_some() && s.mini.host.shown.is_some());
+    }
+
+    #[cfg(windows)]
+    #[test]
     fn the_native_fade_keeps_the_tint_and_contents_together() {
         let mut s = State::new(Transport::stalled(), state::bridge().1);
         let (window, handle) = OverlayHandle::pending();
+        *window.core.surface.lock().unwrap() = Some("DX12".into());
         s.mini.host.handle = Some(handle);
         (s.mini.open, s.mini.pinned) = (true, true);
         let mut rt = runtime(&s);
@@ -848,6 +884,7 @@ mod tests {
             (s.settings.lyrics, s.settings.mini_lyrics) = (true, false);
             (s.mini.open, s.mini.pinned) = (true, true);
             let (window, handle) = OverlayHandle::pending();
+            *window.core.surface.lock().unwrap() = Some("DX12".into());
             let host = &mut s.mini.host;
             host.handle = Some(handle);
             host.hang = Some(Hang::new(ScreenEdge::Bottom));
