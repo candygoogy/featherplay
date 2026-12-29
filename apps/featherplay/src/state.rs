@@ -1434,6 +1434,9 @@ impl State {
         self.art.begin_poll();
         let news = self.drain();
         let mut dirty = news;
+        if news {
+            playlists::restored_focus(self, tx);
+        }
         if dirty && self.page == Page::Room {
             rooms::restore_focus(self, tx);
         }

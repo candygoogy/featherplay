@@ -248,6 +248,7 @@ If YouTube asks you to wait, **Post** becomes available again when the wait ends
   own playlists it has **Remove** too, with **Undo**. **Playlist menu** has the same actions
   and **Add to queue**. In **Custom order**, use **Move up** or **Move down**, or press
   `Alt+↑` or `Alt+↓`. `Alt+Home` and `Alt+End` move the selection to the top or bottom.
+  Keyboard focus follows the song you move, including its play, add, like and menu buttons.
 - Drag songs, albums or artists onto a playlist in the sidebar to add the songs, or
   onto **New playlist** to start a playlist with them. If only some songs were added,
   the message tells you how many. Choose **Undo** to take them out again.

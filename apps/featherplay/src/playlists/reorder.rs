@@ -15,6 +15,8 @@ pub(super) struct Reorder {
     writes: VecDeque<Write>,
     drag: Option<Row>,
     target: Option<usize>,
+    /// The order put back by a failed write, until the window can move the focus.
+    restored: Option<((u64, u64), Vec<usize>)>,
 }
 
 impl Reorder {
@@ -73,14 +75,53 @@ pub(super) fn by_key(
             picked.first()
         } else {
             picked.last()
-        };
-        if let Some(i) = edge {
-            let (generation, _) = s.browse.prepare_version();
-            s.wheel.stop();
-            tx.scroll_into_view(format!("{generation}-0-{i}"));
         }
+        .copied();
+        // The picked entries stay in their relative order, including repeats.
+        let focus = row_control(tx).and_then(|(part, row)| {
+            let n = places.binary_search(&row).ok()?;
+            Some((part, *picked.iter().nth(n)?))
+        });
+        reveal(s, tx, focus, edge);
     }
     true
+}
+
+// The playlist is group zero. Its rows and their buttons are keyed by place.
+fn row_control(tx: &Tx) -> Option<(&'static str, usize)> {
+    let (part, row) = tx.focused()?.rsplit_once('-')?;
+    let part = [
+        "playlist-pick",
+        "browse-track-0",
+        "browse-add-0",
+        "browse-like-0",
+        "browse-menu-0",
+    ]
+    .into_iter()
+    .find(|&name| name == part)?;
+    Some((part, row.parse().ok()?))
+}
+
+fn reveal(s: &mut State, tx: &mut Tx, focus: Option<(&str, usize)>, edge: Option<usize>) {
+    if let Some(i) = focus.map(|(_, i)| i).or(edge) {
+        let (generation, _) = s.browse.prepare_version();
+        s.wheel.stop();
+        tx.scroll_into_view(format!("{generation}-0-{i}"));
+    }
+    if let Some((part, i)) = focus {
+        tx.focus_when_shown(format!("{part}-{i}"), true);
+    }
+}
+
+pub(crate) fn restored_focus(s: &mut State, tx: &mut Tx) {
+    if let Some((version, order)) = s.playlists.reorder.restored.take()
+        && version == s.browse.prepare_version()
+        && let Some((part, old)) = row_control(tx)
+        && let Some(to) = order.iter().position(|&was| was == old)
+        && old != to
+    {
+        reveal(s, tx, Some((part, to)), None);
+    }
 }
 
 // Use the controller's permutation in both directions. A rollback must
@@ -186,18 +227,22 @@ pub(super) fn finished(s: &mut State, serial: u64, result: Result<(), ApiError>)
         if s.browse.visit == write.visit && browse::Visit::shows_playlist(s, &write.playlist) {
             // Only reverse permutations over the exact same rows. A new
             // read filters pending removals by entry, including repeats.
-            let back = loaded(s, &write.source).is_some()
-                && apply(s, |order, entries| {
+            let back = if loaded(s, &write.source).is_some() {
+                apply(s, |order, entries| {
                     undo.iter()
                         .rev()
                         .all(|m| m.put_back(order, entries))
-                        .then_some(())
+                        .then(|| order.clone())
                 })
-                .is_some();
-            if !back {
-                browse::refresh(s);
-            } else if !browse::custom_order(s) {
-                retain_visible(s);
+            } else {
+                None
+            };
+            match back {
+                Some(order) if browse::custom_order(s) => {
+                    s.playlists.reorder.restored = Some((s.browse.prepare_version(), order));
+                }
+                Some(_) => retain_visible(s),
+                None => browse::refresh(s),
             }
         }
         s.tell(edit_failure(
@@ -312,6 +357,34 @@ pub(crate) fn movable(
         },
         menu,
     )
+}
+
+#[cfg(all(test, feature = "probe"))]
+#[test]
+fn a_song_button_keeps_its_entry_when_a_move_is_refused() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let s = crate::probe::start("playlist", true).unwrap();
+    let mut rt = browse::tests::still(s, (1100., 760.));
+    rt.click("playlist-pick-1");
+    rt.update(|_, tx| tx.focus("browse-menu-0-1", true));
+    rt.frame(0.);
+    assert_eq!(rt.presented_focus_key(), Some("browse-menu-0-1"));
+    rt.update(|s, tx| {
+        let event = KeyEvent {
+            key: Key::Down,
+            mods: Mods::ALT,
+        };
+        drop(s.capture_replies(|s| assert!(move_key(s, &event, tx))));
+    });
+    rt.frame(0.);
+    assert_eq!(rt.presented_focus_key(), Some("browse-menu-0-2"));
+    let serial = rt.state.playlists.revision;
+    rt.state.post().send(move |s| {
+        finished(s, serial, Err(ApiError::Network("offline".into())));
+    });
+    rt.frame(0.);
+    assert!(selected(&rt.state, 1));
+    assert_eq!(rt.presented_focus_key(), Some("browse-menu-0-1"));
 }
 
 #[cfg(all(test, feature = "probe"))]

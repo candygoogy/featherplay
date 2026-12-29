@@ -11,6 +11,11 @@ Notable changes to featherplay, newest first. The format follows
 - Save your settings to a file in **Settings > General**, load them on another PC and undo the change in one click.
 - Turn on **Pitch follows speed** in **Playback speed** to hear songs lower when slowed down and higher when sped up.
 
+### Fixed
+
+- After you move a song with the keyboard in a playlist, `Enter` and the song menu
+  still act on that song.
+
 ## [0.13.0] - 2026-12-29
 
 ### Highlights

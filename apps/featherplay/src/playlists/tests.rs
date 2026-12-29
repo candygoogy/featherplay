@@ -1616,6 +1616,10 @@ fn alt_moves_keep_duplicate_entries_and_dates_together_and_reveal_the_destinatio
     pick(&mut s, 0, 0, Mods::NONE);
     pick(&mut s, 2, 0, Mods::CTRL);
     let mut rt = crate::browse::tests::window(s, (1280., 900.));
+    // Enter and the song menu should still act on the second copy.
+    rt.update(|_, tx| tx.focus("playlist-pick-2", true));
+    rt.frame(0.);
+    assert_eq!(rt.presented_focus_key(), Some("playlist-pick-2"));
     for (key, first) in [
         (Key::Down, 2),
         (Key::Up, 1),
@@ -1635,6 +1639,8 @@ fn alt_moves_keep_duplicate_entries_and_dates_together_and_reveal_the_destinatio
         );
         assert_eq!(&p.added[first..first + 2], &[Some(0), Some(2)]);
         assert!(rt.find(&format!("playlist-pick-{first}")).is_some());
+        let second = format!("playlist-pick-{}", first + 1);
+        assert_eq!(rt.presented_focus_key(), Some(second.as_str()));
     }
 }
 

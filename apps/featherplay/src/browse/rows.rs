@@ -1535,7 +1535,7 @@ mod tests {
         rt.click("playlist-pick-2");
         rt.frame(0.);
         assert!(crate::playlists::selected(&rt.state, 2));
-        // The focus stays on the row that was pressed, out of sight.
+        // The shortcuts work even when the previous slot is far out of sight.
         for (key, to) in [
             (Key::End, last),
             (Key::Up, last - 1),

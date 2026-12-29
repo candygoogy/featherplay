@@ -33,7 +33,7 @@ pub(crate) use dialog::{
     create_from_row, panel, sidebar_edit, sidebar_remove, tick, toggle_library,
 };
 pub(crate) use marks::put;
-pub(crate) use reorder::{lifted, movable, move_key, moves};
+pub(crate) use reorder::{lifted, movable, move_key, moves, restored_focus};
 
 #[derive(Default)]
 pub(crate) struct Playlists {
