@@ -806,7 +806,7 @@ pub(crate) fn loading_rows(s: &State, width: f32) -> El {
         row()
             .gap(gap)
             .a11y_hidden()
-            .children((0..fit.min(3)).map(|_| card_place(&s.look, size, frame, false)))
+            .children((0..fit.min(3)).map(|_| card_place(&s.look, size, frame)))
     } else {
         // A shelf, a grid of genres or listening figures can all start here.
         row()

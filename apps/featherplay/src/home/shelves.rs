@@ -169,12 +169,10 @@ fn song_row(
     };
     let slots = list::SongSlots {
         title,
-        shelf: true,
         ..Default::default()
     };
     let cover = Some(s.cover(track, width::ROW_COVER));
-    let tile = list::song_with(look, say, of, cover, [el(), el(), more], slots)
-        .press_fill(s.theme.pressed());
+    let tile = list::song_with(look, say, of, cover, more, slots).press_fill(s.theme.pressed());
     if s.theme.hover_held {
         tile.hover_passes_below().hover_fill(Color::TRANSPARENT)
     } else {

@@ -711,7 +711,7 @@ fn page_song(s: &State, track: &Track, width: f32, pick: Pick) -> El {
     let sought = Sought::of(s);
     let told = sought.song(track, albums && song.added(s).is_none());
     let name = told.title.text;
-    let credit = told.by.text.clone();
+    let credit = &told.by.text;
     let mut label = format!("{name} · {credit}");
     let playing = song.playing(s, track);
     let liked = crate::menus::rating(s, track) == LikeStatus::Like;
@@ -857,14 +857,14 @@ fn page_song(s: &State, track: &Track, width: f32, pick: Pick) -> El {
                 s.cover(track, 40.)
             }
         }),
-        [add, like, more],
+        more,
         list::SongSlots {
             play: Some(play),
             wide,
             columns,
             title: None,
             found: [&told.title.found, &second.found],
-            shelf: false,
+            actions: Some([add, like]),
         },
     )
     .role("listitem")
@@ -873,17 +873,15 @@ fn page_song(s: &State, track: &Track, width: f32, pick: Pick) -> El {
         pick.activate(s, Action::Menu)
     }))
     .on_double_press(move |s: &mut State| pick.activate(s, Action::Play));
+    // Dragging sets the first press action. Selection comes after it.
+    tile = song.lifts(s, tile);
     if selectable {
         let act = move |s: &mut State, tx: &mut Tx| {
             if s.browse.current(pick) {
                 crate::playlists::pick(s, pick.index, pick.revision, tx.mods());
             }
         };
-        // The drag sets what a press does first, so this comes after it.
-        tile = song.lifts(s, tile);
         tile = tile.on_aimed_press(move |s| song.at(s), act);
-    } else {
-        tile = song.lifts(s, tile);
     }
     if s.theme.hover_held {
         tile = tile

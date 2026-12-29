@@ -266,32 +266,30 @@ fn picture(g: &Gallery, i: usize) -> Option<&rune::Pixels> {
     Some(&g.sleeves[i % g.sleeves.len()].picture)
 }
 
-fn row_ends(s: &State, key: &str, liked: bool) -> [El; 3] {
+fn song(s: &State, g: &Gallery, key: &str, (of, can): (Song<'_>, Can<'static>)) -> El {
     let inks = Inks::plain(&s.look);
     let end = |part: &str, name: &str, glyph, on| {
         let key = format!("{key}/{part}");
         round(s, &key, inks, Spot::Row, Say::new("", name), glyph, on)
     };
-    [
-        end("add", "Add to playlist", Glyph::Plus, On::Never),
-        if liked {
-            end("like", "Remove like", Glyph::Liked, On::Icon)
-        } else {
-            end("like", "Like", Glyph::Heart, On::Off)
-        },
-        end("more", "More", Glyph::More, On::Never),
-    ]
-}
-
-fn song(s: &State, g: &Gallery, key: &str, (of, can): (Song<'_>, Can<'static>)) -> El {
+    let add = end("add", "Add to playlist", Glyph::Plus, On::Never);
+    let like = if of.liked {
+        end("like", "Remove like", Glyph::Liked, On::Icon)
+    } else {
+        end("like", "Like", Glyph::Heart, On::Off)
+    };
     let name = format!("{}, {}", of.title, of.by);
     let art = cover::cover(&s.look, 40., picture(g, of.title.len()));
-    let row = list::song(
+    let row = list::song_with(
         &s.look,
         Say::new(key, &name).can(can),
         of,
         of.number.is_none().then_some(art),
-        row_ends(s, key, of.liked),
+        end("more", "More", Glyph::More, On::Never),
+        list::SongSlots {
+            actions: Some([add, like]),
+            ..Default::default()
+        },
     );
     el().w(440.).child(row.on_press(count))
 }
@@ -1059,7 +1057,7 @@ pub(super) const ENTRIES: &[Entry] = &[
             shown("cards", REST, "place:1".into(), |_| {
                 row()
                     .gap(16.)
-                    .children((0..3).map(|_| list::card_place(&s.look, 136., Frame::Square, false)))
+                    .children((0..3).map(|_| list::card_place(&s.look, 136., Frame::Square)))
             }),
         ]
     }),

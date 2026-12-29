@@ -58,20 +58,6 @@ pub(crate) fn lit(look: &Look, text: El, found: &[Range<usize>]) -> El {
     text.spans(found.iter().map(span).collect::<Vec<_>>())
 }
 
-/// `ends` are the buttons at the right in this order: add, Like, More. They
-/// come with the pointer or the keyboard. A liked song keeps its heart, and
-/// More takes the place of the time.
-#[cfg(feature = "probe")]
-pub(crate) fn song(
-    look: &Look,
-    say: Say<'_>,
-    of: Song<'_>,
-    cover: Option<El>,
-    ends: [El; 3],
-) -> El {
-    song_with(look, say, of, cover, ends, SongSlots::default())
-}
-
 /// The page owns the action on the cover or number and any extra columns.
 /// The time and hover buttons keep their places when a column disappears.
 #[derive(Default)]
@@ -82,8 +68,8 @@ pub(crate) struct SongSlots<'a> {
     pub title: Option<El>,
     /// Where in the title and in the line under it stands what was looked for.
     pub found: [&'a [Range<usize>]; 2],
-    /// On a shelf a press anywhere plays it, and only More stands at its end.
-    pub shelf: bool,
+    /// Add and Like. A shelf plays on press and only shows More.
+    pub actions: Option<[El; 2]>,
 }
 
 pub(crate) const VIDEO_WIDTH: f32 = 72.;
@@ -96,7 +82,7 @@ pub(crate) fn song_with(
     say: Say<'_>,
     of: Song<'_>,
     cover: Option<El>,
-    ends: [El; 3],
+    more: El,
     slots: SongSlots<'_>,
 ) -> El {
     let live = !matches!(say.can, Can::No(_));
@@ -138,7 +124,8 @@ pub(crate) fn song_with(
     let tool = |el: El| if of.held { el } else { shown(el) };
     let width = if slots.wide { VIDEO_WIDTH } else { art };
     let lead = slots.play.unwrap_or_else(el).size(width, art).center();
-    let lead = if slots.shelf {
+    let shelf = slots.actions.is_none();
+    let lead = if shelf {
         lead
     } else {
         lead.hover_group()
@@ -146,7 +133,7 @@ pub(crate) fn song_with(
             .hover_motion(response, response)
     };
     let now = crate::playing::state(of.playing);
-    let mark = if !slots.shelf && matches!(now, Now::Starting | Now::Playing) {
+    let mark = if !shelf && matches!(now, Now::Starting | Now::Playing) {
         Glyph::Pause
     } else {
         Glyph::Play
@@ -184,7 +171,7 @@ pub(crate) fn song_with(
             match of.playing {
                 // A press here only starts the song again. Play under the pointer, which is
                 // still there after the first press, would say that nothing plays.
-                Some(sign) if slots.shelf && matches!(now, Now::Starting | Now::Playing) => {
+                Some(sign) if shelf && matches!(now, Now::Starting | Now::Playing) => {
                     lead.child(sign.over(at, look, art, radius::cover(art), false))
                 }
                 Some(sign) => lead
@@ -225,7 +212,21 @@ pub(crate) fn song_with(
             None => by,
         });
     }
-    let [add, like, more] = ends;
+    let base = base
+        .px(space::ROW_REACH)
+        .gap(12.)
+        .justify_start()
+        .child(lead)
+        .child(told)
+        .children(slots.columns);
+    let Some([add, like]) = slots.actions else {
+        // The words may go on to the button's own edge.
+        return base.child(
+            el().size(ACTION, ACTION)
+                .ml(-12.)
+                .child(tool(el().child(more))),
+        );
+    };
     let time = text(of.time)
         .font(crate::ui::figures::style(Type::SecondLine.style()))
         .color(ink2)
@@ -249,25 +250,18 @@ pub(crate) fn song_with(
     } else {
         tool(el().child(like))
     };
-    let end = if slots.shelf {
-        // The words may go on to the button's own edge.
-        el().size(32., 32.).ml(-12.).child(tool(el().child(more)))
-    } else {
-        row().h(32.).child(tool(el().child(add))).child(like).child(
+    let end = row()
+        .h(ACTION)
+        .child(tool(el().child(add)))
+        .child(like)
+        .child(
             el().size(TIME, ACTION).child(time).child(tool(
                 el().key("song-more")
                     .absolute(TIME - ACTION, 0.)
                     .child(more),
             )),
-        )
-    };
-    base.px(space::ROW_REACH)
-        .gap(12.)
-        .justify_start()
-        .child(lead)
-        .child(told)
-        .children(slots.columns)
-        .child(end)
+        );
+    base.child(end)
 }
 
 /// What a cover stands for shows in its corners.
@@ -571,7 +565,7 @@ pub(crate) fn bar(look: &Look, w: f32, h: f32) -> El {
 /// lengths, so a list does not look like a table.
 #[cfg(feature = "probe")]
 pub(crate) fn song_place(look: &Look, nth: usize) -> El {
-    row_place(look, nth, false, width::ROW_COVER)
+    row_place(look, nth, Some(width::ROW_COVER))
 }
 
 pub(crate) fn collection_places(look: &Look, album: bool) -> El {
@@ -591,30 +585,39 @@ pub(crate) fn collection_places(look: &Look, album: bool) -> El {
 
 /// The rows of it alone, under tools that are there.
 pub(crate) fn song_places(look: &Look, album: bool) -> El {
-    row_places(look, album, width::ROW_COVER)
+    row_places(look, (!album).then_some(width::ROW_COVER))
 }
 
 pub(crate) fn video_places(look: &Look) -> El {
-    row_places(look, false, VIDEO_WIDTH)
+    row_places(look, Some(VIDEO_WIDTH))
 }
 
-fn row_places(look: &Look, album: bool, cover: f32) -> El {
-    let mut places = col().w_full().a11y_hidden().inert();
-    for i in 0..3 {
-        places = places.child(row_place(look, i, album, cover).mx(-space::ROW_REACH));
-    }
-    places
+fn row_places(look: &Look, cover: Option<f32>) -> El {
+    col()
+        .w_full()
+        .a11y_hidden()
+        .inert()
+        .children((0..3).map(|i| row_place(look, i, cover).mx(-space::ROW_REACH)))
 }
 
-fn row_place(look: &Look, nth: usize, album: bool, cover: f32) -> El {
+fn row_place(look: &Look, nth: usize, cover: Option<f32>) -> El {
     let long = [168., 132., 196., 150., 118.][nth % 5];
-    if album {
-        return row()
-            .w_full()
-            .h(height::ALBUM_SONG)
-            .px(space::ROW_REACH)
-            .gap(12.)
-            .center_y()
+    let base = row().w_full().px(space::ROW_REACH).gap(12.).center_y();
+    let base = if let Some(cover) = cover {
+        let short = [96., 118., 84., 104., 72.][nth % 5];
+        base.h(height::SONG)
+            .a11y_hidden()
+            .child(bar(look, cover, width::ROW_COVER).radius(radius::cover(width::ROW_COVER)))
+            .child(
+                col()
+                    .grow(1.)
+                    .gap(8.)
+                    .child(bar(look, long, 11.))
+                    .child(bar(look, short, 9.)),
+            )
+    } else {
+        // Album rows start with a track number.
+        base.h(height::ALBUM_SONG)
             .child(
                 row()
                     .w(width::ROW_COVER)
@@ -623,41 +626,20 @@ fn row_place(look: &Look, nth: usize, album: bool, cover: f32) -> El {
             )
             .child(bar(look, long, 11.).shrink())
             .child(el().grow(1.))
-            .child(bar(look, 32., 10.));
-    }
-    let short = [96., 118., 84., 104., 72.][nth % 5];
-    row()
-        .w_full()
-        .h(height::SONG)
-        .px(space::ROW_REACH)
-        .gap(12.)
-        .center_y()
-        .a11y_hidden()
-        .child(bar(look, cover, width::ROW_COVER).radius(radius::cover(width::ROW_COVER)))
-        .child(
-            col()
-                .grow(1.)
-                .gap(8.)
-                .child(bar(look, long, 11.))
-                .child(bar(look, short, 9.)),
-        )
-        .child(bar(look, 32., 10.))
+    };
+    base.child(bar(look, 32., 10.))
 }
 
 /// The same for a card.
-pub(crate) fn card_place(look: &Look, side: f32, frame: Frame, short: bool) -> El {
-    let round = frame == Frame::Round;
+pub(crate) fn card_place(look: &Look, side: f32, frame: Frame) -> El {
     let name = bar(look, side * 0.72, 11.);
     let mut base = col()
-        .size(side, side + card_text(short))
+        .size(side, side + card_text(false))
         .a11y_hidden()
         .child(bar(look, side, side).radius(frame.corner(side)))
         .child(col().pt(15.).child(name));
-    if round {
+    if frame == Frame::Round {
         base = base.items_center();
-    }
-    if short {
-        return base;
     }
     base.child(col().pt(11.).child(bar(look, side * 0.5, 9.)))
 }

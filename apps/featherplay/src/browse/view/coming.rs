@@ -157,11 +157,7 @@ impl Coming {
     }
 
     pub(super) fn replacing(&self) -> bool {
-        self.replacing_group(0)
-    }
-
-    pub(super) fn replacing_group(&self, group: usize) -> bool {
-        let list = &self.lists[group.min(3)];
+        let list = &self.lists[0];
         list.place.value() > 0. && list.ink.value() < 1.
     }
 
