@@ -1322,7 +1322,8 @@ fn nothing(s: &State) -> El {
         Tab::Podcasts => (
             Glyph::Microphone,
             /* tr */ "No podcasts yet",
-            /* tr */ "Podcasts you save on YouTube or YouTube Music appear here.",
+            /* tr */
+            "If the creator didn’t mark a YouTube show as a podcast, check Playlists.",
         ),
     };
     let tab = s.browse.tab;

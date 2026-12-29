@@ -264,6 +264,7 @@ fn two_row_item(item: &Value, r: &Value, shows: bool) -> Option<HomeItem> {
                 r.pointer("/thumbnailCornerOverlay/musicThumbnailRenderer/thumbnail/thumbnails"),
             ),
             thumbnail,
+            web_only: false,
             owned: false,
         })),
         "MUSIC_PAGE_TYPE_ARTIST" => Some(HomeItem::Artist(ArtistSummary {

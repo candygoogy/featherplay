@@ -89,6 +89,11 @@ names the addresses outside Google's own ranges that YouTube's servers resolve t
   featherplay quits. Check that GNOME Keyring, KWallet or another Secret Service is
   running, then sign in again.
 
+## A show saved on YouTube is missing
+
+Check **Library > Playlists**. If the creator hasn’t marked the show as a
+podcast on YouTube, it stays with your other saved playlists.
+
 ## A cover is missing
 
 If a saved cover is damaged, featherplay fetches it again. If the new picture

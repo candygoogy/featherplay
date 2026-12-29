@@ -125,6 +125,9 @@ If YouTube asks you to wait, **Post** becomes available again when the wait ends
   [#33](https://github.com/candygoogy/featherplay/pull/33)).
 - If Google asks for consent partway through a list, you can still use the rows that
   loaded. Choose **Open in browser** to review your choices, then refresh the list.
+- **Library > Playlists** includes saved YouTube playlists missing from YouTube
+  Music. A show its creator hasn’t marked as a podcast goes here too. Open
+  a playlist to check whether you can remove it. **Undo** puts it back.
 - **Library > Podcasts** brings together the shows you saved on YouTube Music
   and YouTube with the same channel. A saved video alone doesn't add its show.
   Choose **Remove from library** to take a show out of both lists. **Undo** puts it back.

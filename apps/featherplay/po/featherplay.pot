@@ -1817,10 +1817,6 @@ msgstr ""
 msgid "No podcasts yet"
 msgstr ""
 
-#: src/browse/view/library.rs:1325
-msgid "Podcasts you save on YouTube or YouTube Music appear here."
-msgstr ""
-
 #: src/browse/view/library.rs:1330 src/home/shortcuts/drops.rs:383 src/home/shortcuts/sidebar.rs:466 src/home/shortcuts/sidebar.rs:579 src/playlists/sheet.rs:370 src/probe/gallery/parts.rs:1044 src/shell/sidebar.rs:1079
 msgid "New playlist"
 msgstr ""
@@ -9511,4 +9507,8 @@ msgstr ""
 
 #: src/ui/theme/custom.rs:345
 msgid "{} on {}: {}:1"
+msgstr ""
+
+#: src/browse/view/library.rs:1325
+msgid "If the creator didn’t mark a YouTube show as a podcast, check Playlists."
 msgstr ""

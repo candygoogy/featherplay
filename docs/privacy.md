@@ -35,11 +35,13 @@ can differ from the one you use in featherplay.
   Tuning makes no changes to your account.
   When you're signed in, featherplay also uses your session on www.youtube.com to check
   which playlists already contain a song and to find liked videos missing from YouTube Music.
-  Opening **Podcasts** or **All** in the Library also reads that channel's own and saved
-  playlists on www.youtube.com to find podcasts missing from YouTube Music. The same check
-  can confirm a podcast change after a lost reply, or find a show missing from Music when you
-  open it before the saved list loads. featherplay ignores other playlists there. The merged
-  list is cached on disk with your other library pages until you sign out.
+  Opening **Podcasts**, **Playlists** or **All** in the Library, or showing
+  playlists in the sidebar, also reads that channel’s own and saved playlists
+  on www.youtube.com to find shows and playlists missing from YouTube Music.
+  The same check can confirm a change after a lost reply or find a show
+  missing from Music when you open it before the saved list loads.
+  The player caches the combined lists with your other library pages until
+  you sign out.
   If a signed-in request is refused, featherplay can ask for your account menu or
   channel list to check whether the session has expired.
   By default featherplay looks up streams without your account. It uses your account

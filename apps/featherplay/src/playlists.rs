@@ -280,7 +280,8 @@ fn destinations_read(
     if page.complete || !items.is_empty() {
         s.browse
             .saves
-            .mend_kind(LibraryList::Playlists, &mut items, asked, page.complete);
+            .mend_kind(LibraryList::Playlists, &mut items, asked, false);
+        items.retain(|item| !s.browse.saved_shows.contains(browse::card_id(item)));
         s.home.playlist_cards(&items, page.complete);
     }
     // Keep every slot for this opening. A missing row stays disabled, and can

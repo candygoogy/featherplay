@@ -307,7 +307,7 @@ impl Saves {
                 return true;
             }
             let first = rows.iter().find(|row| save.is(row.id()));
-            !matches!(first, Some(HomeItem::Playlist(p)) if !p.owned)
+            !matches!(first, Some(HomeItem::Playlist(p)) if !p.owned && !p.web_only)
         });
     }
 

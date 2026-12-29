@@ -254,6 +254,7 @@ impl Demo {
             views: None,
             avatar: None,
             thumbnail: Some(cover_url(&p.cover)),
+            web_only: false,
             owned: p.owned,
         }
     }
@@ -340,6 +341,7 @@ impl Demo {
                     views: None,
                     avatar: None,
                     thumbnail: None,
+                    web_only: false,
                     owned: false,
                 },
                 tracks,

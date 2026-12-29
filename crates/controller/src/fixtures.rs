@@ -372,6 +372,7 @@ impl Fixtures {
                 views: None,
                 avatar: None,
                 thumbnail: None,
+                web_only: false,
                 owned: false,
             },
             tracks,

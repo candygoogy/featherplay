@@ -1,5 +1,5 @@
-//! Only shows from the signed-in playlist grid. A nested recommendation, menu
-//! or single saved video is not a show in the library.
+//! Only cards in the signed playlist grid, never nested recommendations,
+//! menu targets or single saved videos.
 use featherplay_core::model::PlaylistId;
 use serde_json::Value;
 
@@ -7,7 +7,13 @@ use super::playlists::find_first;
 use super::{best_raw, check_error, json, logged_in_of};
 use crate::{ApiError, PlaylistSummary};
 
-pub(crate) fn web_podcasts(raw: &str) -> Result<(Vec<PlaylistSummary>, Option<String>), ApiError> {
+pub(crate) struct WebPage {
+    pub rows: Vec<PlaylistSummary>,
+    pub next: Option<String>,
+    pub complete: bool,
+}
+
+pub(crate) fn web_lists(raw: &str) -> Result<WebPage, ApiError> {
     let v = json(raw)?;
     check_error(&v)?;
     if logged_in_of(&v) == Some(false) {
@@ -36,7 +42,11 @@ pub(crate) fn web_podcasts(raw: &str) -> Result<(Vec<PlaylistSummary>, Option<St
                 | "you don't have any playlists yet"
         )
     {
-        return Ok((Vec::new(), None));
+        return Ok(WebPage {
+            rows: Vec::new(),
+            next: None,
+            complete: true,
+        });
     }
     let items = grid
         .or_else(|| find_first(&v, "appendContinuationItemsAction")?.get("continuationItems"))
@@ -57,11 +67,16 @@ pub(crate) fn web_podcasts(raw: &str) -> Result<(Vec<PlaylistSummary>, Option<St
         let content = item.pointer("/richItemRenderer/content").unwrap_or(item);
         let row = &content["lockupViewModel"];
         match row["contentType"].as_str() {
-            Some("LOCKUP_CONTENT_TYPE_PODCAST") => match show(row) {
-                Some(card) => rows.push(card),
-                None => unknown += 1,
-            },
-            Some("LOCKUP_CONTENT_TYPE_PLAYLIST" | "LOCKUP_CONTENT_TYPE_VIDEO") => {}
+            Some(kind @ ("LOCKUP_CONTENT_TYPE_PODCAST" | "LOCKUP_CONTENT_TYPE_PLAYLIST")) => {
+                if matches!(row["contentId"].as_str(), Some("WL" | "LL" | "LM")) {
+                    continue;
+                }
+                match list(row, kind == "LOCKUP_CONTENT_TYPE_PODCAST") {
+                    Some(card) => rows.push(card),
+                    None => unknown += 1,
+                }
+            }
+            Some("LOCKUP_CONTENT_TYPE_VIDEO") => {}
             _ => unknown += 1,
         }
     }
@@ -71,11 +86,16 @@ pub(crate) fn web_podcasts(raw: &str) -> Result<(Vec<PlaylistSummary>, Option<St
             return Err(ApiError::Parse("unrecognised saved playlist grid".into()));
         }
     }
-    Ok((rows, next))
+    Ok(WebPage {
+        rows,
+        next,
+        complete: unknown == 0,
+    })
 }
 
-fn show(row: &Value) -> Option<PlaylistSummary> {
-    let id = format!("MPSP{}", row["contentId"].as_str()?);
+fn list(row: &Value, show: bool) -> Option<PlaylistSummary> {
+    let bare = row["contentId"].as_str()?;
+    let id = format!("MPSP{bare}");
     if !super::search::public_show(&id) {
         return None;
     }
@@ -85,13 +105,14 @@ fn show(row: &Value) -> Option<PlaylistSummary> {
         (!value.is_empty()).then(|| value.to_owned())
     };
     Some(PlaylistSummary {
-        id: PlaylistId(id),
+        id: PlaylistId(if show { id } else { bare.to_owned() }),
         title: text("/title/content")?,
         author: text("/metadata/contentMetadataViewModel/metadataRows/0/metadataParts/0/text/content"),
         thumbnail: best_raw(row.pointer("/contentImage/collectionThumbnailViewModel/primaryThumbnail/thumbnailViewModel/image/sources")),
         count: None,
         views: None,
         avatar: None,
+        web_only: !show,
         owned: false,
     })
 }
@@ -108,10 +129,11 @@ mod tests {
             json!({"contents":{"messageRenderer":{"text":{"simpleText":"Empty"}}}}),
             json!({"contents":{"richGridRenderer":{"contents":[]}}}),
         ] {
-            assert_eq!(web_podcasts(&page.to_string()).unwrap(), (vec![], None));
+            let empty = web_lists(&page.to_string()).unwrap();
+            assert!(empty.rows.is_empty() && empty.next.is_none() && empty.complete);
         }
         let unknown = json!({"contents":{"messageRenderer":{"text":{"simpleText":"Try again"}}}});
-        assert!(web_podcasts(&unknown.to_string()).is_err());
+        assert!(web_lists(&unknown.to_string()).is_err());
         let model = json!({
             "contentType":"LOCKUP_CONTENT_TYPE_PODCAST", "contentId":"PLSoundings123",
             "metadata":{"lockupMetadataViewModel":{
@@ -131,7 +153,12 @@ mod tests {
             {"otherRenderer":{"lockupViewModel":model}},
             {"lockupViewModel":{"contentType":"LOCKUP_CONTENT_TYPE_VIDEO"}}
         ]}}});
-        let (rows, next) = web_podcasts(&page.to_string()).unwrap();
+        let WebPage {
+            rows,
+            next,
+            complete,
+        } = web_lists(&page.to_string()).unwrap();
+        assert!(!complete, "unknown entries cannot confirm a removal");
         assert_eq!(next, None);
         let [one] = rows.as_slice() else {
             panic!("expected exactly one show")
@@ -143,9 +170,30 @@ mod tests {
         assert!(!one.owned);
     }
 
+    #[test]
+    fn ordinary_web_playlists_survive_alongside_marked_shows() {
+        let item = |id: &str, kind: &str| {
+            json!({"richItemRenderer":{"content":{"lockupViewModel":{
+                "contentId":id, "contentType":format!("LOCKUP_CONTENT_TYPE_{kind}"),
+                "metadata":{"lockupMetadataViewModel":{"title":{"content":"An afternoon of talks"}}}
+            }}}})
+        };
+        let page = json!({"contents":{"richGridRenderer":{"contents":[
+            item("WL","PLAYLIST"),item("LL","PLAYLIST"),
+            item("PLAfternoon123","PLAYLIST"),item("PLSoundings123","PODCAST"),
+            item("PLAfternoon123","VIDEO"),
+        ]}}});
+        let rows = web_lists(&page.to_string()).unwrap().rows;
+        assert_eq!(
+            rows.iter().map(|p| p.id.0.as_str()).collect::<Vec<_>>(),
+            ["PLAfternoon123", "MPSPPLSoundings123"]
+        );
+        assert!(rows.iter().all(|p| !p.owned));
+    }
+
     proptest! {
         #[test]
-        fn only_bare_playlist_ids_and_explicit_podcasts_enter_the_library(
+        fn only_bare_playlist_ids_enter_the_two_distinct_lists(
             suffix in "[a-zA-Z0-9_-]{11,62}", title in "[A-Za-z][A-Za-z ]{0,30}",
             other in ".{0,16}",
         ) {
@@ -159,10 +207,12 @@ mod tests {
                 card(&format!("{bare}/{other}"),"PODCAST"),card(&bare,"PODCAST"),
                 card(&bare,"VIDEO")
             ]}}});
-            let (rows, _) = web_podcasts(&page.to_string()).unwrap();
-            prop_assert_eq!(rows.len(), 1);
-            prop_assert_eq!(super::super::saved_playlist_id(&rows[0].id.0), bare);
-            prop_assert_eq!(&rows[0].title, title.trim());
+            let rows = web_lists(&page.to_string()).unwrap().rows;
+            prop_assert_eq!(rows.len(), 2);
+            prop_assert_eq!(&rows[0].id.0, &bare);
+            prop_assert!(rows[0].web_only && !rows[1].web_only);
+            prop_assert_eq!(&rows[1].id.0, &format!("MPSP{bare}"));
+            prop_assert_eq!(&rows[1].title, title.trim());
         }
     }
 }

@@ -2129,8 +2129,8 @@ msgid "No podcasts yet"
 msgstr "Nenhum podcast ainda"
 
 #: src/browse/view/library.rs:1197
-msgid "Podcasts you save on YouTube or YouTube Music appear here."
-msgstr "Os podcasts que você salvar no YouTube ou no YouTube Music aparecem aqui."
+msgid "If the creator didn’t mark a YouTube show as a podcast, check Playlists."
+msgstr "Os programas do YouTube que o criador não marcou como podcast ficam em Playlists."
 
 msgid "This podcast isn't available"
 msgstr "Este podcast não está disponível"

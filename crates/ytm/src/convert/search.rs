@@ -212,6 +212,7 @@ pub fn search_playlists(raw: &str) -> Result<Vec<PlaylistSummary>, ApiError> {
                 views: None,
                 avatar: None,
                 thumbnail: best(&f.thumbnails),
+                web_only: false,
                 owned: false,
             }),
             SearchResultPlaylist::Community(c) => Some(PlaylistSummary {
@@ -222,6 +223,7 @@ pub fn search_playlists(raw: &str) -> Result<Vec<PlaylistSummary>, ApiError> {
                 views: None,
                 avatar: None,
                 thumbnail: best(&c.thumbnails),
+                web_only: false,
                 owned: false,
             }),
             _ => None,
@@ -440,6 +442,7 @@ fn browse_result(
             views: None,
             avatar: None,
             thumbnail,
+            web_only: false,
             owned: false,
         }),
         "MUSIC_PAGE_TYPE_PLAYLIST" => HomeItem::Playlist(PlaylistSummary {
@@ -450,6 +453,7 @@ fn browse_result(
             views: None,
             avatar: None,
             thumbnail,
+            web_only: false,
             owned: false,
         }),
         _ => return None,

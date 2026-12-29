@@ -622,6 +622,7 @@ mod tests {
                 views: None,
                 avatar: None,
                 thumbnail: None,
+                web_only: false,
                 owned: id != "x",
             })
         });
@@ -1169,6 +1170,7 @@ mod tests {
                 views: None,
                 avatar: None,
                 thumbnail: None,
+                web_only: false,
                 owned: true,
             });
             pin_before(s, &[&own], Some("album:b"));

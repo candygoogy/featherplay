@@ -509,6 +509,48 @@ fn older_lists_have_it_too() {
     shelf.has(&all.iter().collect::<Vec<_>>());
 }
 
+#[test]
+fn ordinary_web_playlist_needs_its_header_then_removal_has_undo() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut shelf = Shelf::open("library-playlists");
+    let id = "PLAfternoon123";
+    let mut card = crate::browse::tests::saved_card(id);
+    card.web_only = true;
+    let item = HomeItem::Playlist(card.clone());
+    let mut page = crate::browse::playlist(&crate::probe::start("still-playlist", true).unwrap())
+        .unwrap()
+        .clone();
+    page.summary = card;
+    page.summary.web_only = false;
+    page.editable = false;
+    let row = item.clone();
+    shelf.rt.update(move |s, _| {
+        let Rows::Cards(items) = &mut s.browse.content.groups[0].rows else {
+            unreachable!()
+        };
+        items.push(row);
+        s.home.playlist_cards(items, true);
+        s.browse.reorder();
+    });
+    assert!(shelf.cards().iter().any(|key| key == id));
+    assert!(!removable(&shelf.rt.state, &item));
+    assert!(shelf.rt.state.home.sidebar_playlist(id).is_none());
+    for (owned, saved) in [(true, None), (false, Some(false)), (false, Some(true))] {
+        page.summary.owned = owned;
+        page.saved = saved;
+        let reply = page.clone();
+        shelf.rt.update(move |s, _| s.home.playlist_page(&reply));
+        assert_eq!(removable(&shelf.rt.state, &item), saved == Some(true));
+    }
+    shelf.rt.update(move |s, tx| remove(s, vec![item], tx));
+    shelf.ends();
+    assert!(!shelf.cards().iter().any(|key| key == id));
+    shelf.rt.click("notice-act");
+    shelf.ends();
+    assert!(shelf.cards().iter().any(|key| key == id));
+    assert_eq!(shelf.calls(), [(1, "off", id.into()), (2, "on", id.into())]);
+}
+
 /// One's own playlists stay, and are not offered to go.
 #[test]
 fn own_playlists_stay() {
@@ -516,7 +558,7 @@ fn own_playlists_stay() {
     let mut shelf = Shelf::open("library-playlists");
     let own = library::cards(&shelf.rt.state)
         .into_iter()
-        .filter(|(_, item)| !removable(item))
+        .filter(|(_, item)| !removable(&shelf.rt.state, item))
         .map(|(_, item)| card_id(item).to_owned());
     let own: Vec<_> = own.collect();
     assert!(!own.is_empty() && own.len() < shelf.all.len());

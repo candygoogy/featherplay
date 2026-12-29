@@ -1,5 +1,5 @@
 //! YouTube Music has the automatic feeds and the authoritative show order.
-//! youtube.com can list a saved show that Music does not offer.
+//! YouTube can also list shows and ordinary playlists missing from Music.
 use std::collections::HashSet;
 
 use featherplay_core::model::PlaylistId;
@@ -9,14 +9,46 @@ use super::{ApiError, LibraryRead, PlaylistSummary, convert};
 
 type Shows = LibraryRead<Vec<PlaylistSummary>>;
 
-impl Shows {
-    pub fn with_web_shows(mut self, web: Self) -> Self {
-        self.complete &= web.complete;
-        self.rows.extend(web.rows);
+/// One grid serves both lists. A local page limit is not a service error,
+/// but cannot confirm the removal of an item on a later page.
+#[derive(Default)]
+pub struct WebLists {
+    pub shows: Vec<PlaylistSummary>,
+    pub playlists: Vec<PlaylistSummary>,
+    pub complete: bool,
+    pub capped: bool,
+}
+
+impl WebLists {
+    fn append(&mut self, rows: Vec<PlaylistSummary>) {
+        for row in rows {
+            if row.web_only {
+                self.playlists.push(row);
+            } else {
+                self.shows.push(row);
+            }
+        }
+    }
+
+    pub fn merge(&self, mut music: Shows, podcasts: bool) -> Shows {
+        music.complete &= self.complete;
         let mut ids = HashSet::new();
-        self.rows
+        let other = if podcasts {
+            &self.shows
+        } else {
+            // A show wins even when its ordinary playlist was on an earlier page.
+            ids.extend(
+                self.shows
+                    .iter()
+                    .map(|p| convert::saved_playlist_id(&p.id.0).to_owned()),
+            );
+            &self.playlists
+        };
+        music.rows.extend(other.iter().cloned());
+        music
+            .rows
             .retain(|p| ids.insert(convert::saved_playlist_id(&p.id.0).to_owned()));
-        self
+        music
     }
 }
 
@@ -25,32 +57,35 @@ impl Shows {
 pub(super) async fn web<F: Future<Output = Result<String, ApiError>>>(
     budget: std::time::Duration,
     mut ask: impl FnMut(Value) -> F,
-) -> Shows {
+) -> WebLists {
     let deadline = tokio::time::Instant::now() + budget;
-    let mut result = LibraryRead::partial(Vec::new());
+    let mut result = WebLists::default();
     let mut tokens = HashSet::new();
+    let mut recognised = true;
     let mut body = json!({"browseId":"FEplaylist_aggregation"});
     for _ in 0..12 {
         let page = tokio::time::timeout_at(deadline, ask(body)).await;
         let Ok(Ok(raw)) = page else {
-            log::warn!("ytm: could not read a page of saved web podcasts");
+            log::warn!("ytm: could not read a page of saved YouTube lists");
             return result;
         };
-        let Ok((rows, next)) = convert::web_podcasts(&raw) else {
+        let Ok(grid) = convert::web_lists(&raw) else {
             log::warn!("ytm: unrecognised web playlist page");
             return result;
         };
-        result.rows.extend(rows);
-        let Some(token) = next else {
-            result.complete = true;
+        recognised &= grid.complete;
+        result.append(grid.rows);
+        let Some(token) = grid.next else {
+            result.complete = recognised;
             return result;
         };
         if !tokens.insert(token.clone()) {
-            break;
+            log::warn!("ytm: repeated saved playlist continuation");
+            return result;
         }
         body = json!({"continuation":token});
     }
-    log::warn!("ytm: stopped paging saved web podcasts at a repeated token or page limit");
+    result.capped = recognised;
     result
 }
 
@@ -59,7 +94,7 @@ pub(super) async fn web<F: Future<Output = Result<String, ApiError>>>(
 pub(super) async fn open<F: Future<Output = Result<String, ApiError>>>(
     id: &PlaylistId,
     card: Option<&PlaylistSummary>,
-    lookup: impl Future<Output = Shows>,
+    lookup: impl Future<Output = WebLists>,
     mut read: impl FnMut(PlaylistId) -> F,
 ) -> Result<(crate::Playlist, Option<crate::PlaylistRest>), ApiError> {
     let answer = read(id.clone())
@@ -76,7 +111,7 @@ pub(super) async fn open<F: Future<Output = Result<String, ApiError>>>(
     } else {
         saved = lookup.await;
         saved
-            .rows
+            .shows
             .iter()
             .find(|card| card.id == *id)
             .ok_or(ApiError::NotFound)?
@@ -94,7 +129,9 @@ mod tests {
         music: Shows,
         ask: impl FnMut(Value) -> F,
     ) -> Shows {
-        music.with_web_shows(web(std::time::Duration::from_secs(1), ask).await)
+        web(std::time::Duration::from_secs(1), ask)
+            .await
+            .merge(music, true)
     }
 
     fn music(ids: &[&str]) -> LibraryRead<Vec<PlaylistSummary>> {
@@ -108,6 +145,7 @@ mod tests {
                     views: None,
                     avatar: None,
                     thumbnail: None,
+                    web_only: false,
                     owned: false,
                 })
                 .collect(),
@@ -128,7 +166,7 @@ mod tests {
             })
             .await;
             assert!(!web.complete);
-            read.with_web_shows(web)
+            web.merge(read, true)
         };
         let music = tokio::time::timeout(std::time::Duration::from_secs(2), work)
             .await
@@ -143,7 +181,10 @@ mod tests {
             let mut asked = vec![];
             let lookup = async {
                 assert!(header.is_none(), "looked up a show we already have");
-                music(&["MPSPPLSoundings123"])
+                WebLists {
+                    shows: music(&["MPSPPLSoundings123"]).rows,
+                    ..WebLists::default()
+                }
             };
             let (page, _) = open(&card.id, header, lookup, |id| {
                 asked.push(id.0);
@@ -203,6 +244,39 @@ mod tests {
                 ]
             );
         }
+    }
+
+    #[tokio::test]
+    async fn ordinary_web_playlists_follow_music_once_and_a_cap_cannot_confirm_removal() {
+        let mut count = 0;
+        let grid = web(std::time::Duration::from_secs(2), |_| {
+            count += 1;
+            let mut list = card("PLAfternoon123");
+            list["lockupViewModel"]["contentType"] = json!("LOCKUP_CONTENT_TYPE_PLAYLIST");
+            let mut another = list.clone();
+            another["lockupViewModel"]["contentId"] = json!("PLAnotherList1");
+            ready(Ok(json!({"contents":{"richGridRenderer":{"contents":[
+                list,another,card("PLSoundings123"),
+                {"continuationItemRenderer":{"continuationEndpoint":{"continuationCommand":{"token":count.to_string()}}}}
+            ]}}}).to_string()))
+        }).await;
+        assert_eq!(count, 12);
+        assert!(grid.capped && !grid.complete);
+        let rows = grid.merge(
+            music(&["PLOtherFirst12", "PLSoundings123", "VLPLAfternoon123"]),
+            false,
+        );
+        assert!(!rows.complete);
+        assert_eq!(
+            rows.rows
+                .iter()
+                .map(|p| p.id.0.as_str())
+                .collect::<Vec<_>>(),
+            ["PLOtherFirst12", "VLPLAfternoon123", "PLAnotherList1"]
+        );
+        assert_eq!(rows.rows[1].title, "Music");
+        assert!(rows.rows[2].web_only && !rows.rows[2].owned);
+        assert_eq!(grid.merge(music(&[]), true).rows.len(), 1);
     }
 
     #[tokio::test]

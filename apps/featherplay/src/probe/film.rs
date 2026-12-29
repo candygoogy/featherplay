@@ -271,6 +271,7 @@ impl Film {
                             views: None,
                             avatar: None,
                             thumbnail: covers.get(i).and_then(|song| song.thumbnail.clone()),
+                            web_only: false,
                             owned: true,
                         })
                     });

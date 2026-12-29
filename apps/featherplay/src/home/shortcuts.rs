@@ -52,6 +52,8 @@ pub(super) struct Entry {
     count: Option<u32>,
     #[serde(default)]
     single: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    web_only: bool,
     #[serde(default)]
     thumbnail: Option<String>,
 }
@@ -65,6 +67,7 @@ impl Entry {
             subtitle: String::new(),
             count: None,
             single: false,
+            web_only: false,
             thumbnail: None,
         }
     }
@@ -80,6 +83,7 @@ impl Entry {
                 views: None,
                 avatar: None,
                 thumbnail,
+                web_only: self.web_only,
                 owned: false,
             }),
             Kind::Album => HomeItem::Album(AlbumSummary {
@@ -149,6 +153,7 @@ impl Entry {
         entry.thumbnail.clone_from(thumbnail);
         if let HomeItem::Playlist(p) = item {
             entry.count = p.count;
+            entry.web_only = p.web_only;
         }
         Some(entry)
     }
@@ -234,6 +239,9 @@ pub(super) struct Shortcuts {
     // Current login only. Pins, plays and disk caches cannot prove ownership.
     playlists: HashMap<String, (String, bool)>,
     sidebar_fetching: [bool; 3],
+    /// Only a complete answer can supersede an older disk list that arrives late.
+    web_checked: bool,
+    web_complete: bool,
     drops: drops::Drops,
     /// By kind, then the short list.
     sidebar_rows: [Vec<SidebarRow>; 4],
@@ -658,7 +666,36 @@ impl Home {
     }
 
     pub(crate) fn playlist_cards(&mut self, items: &[HomeItem], complete: bool) {
-        update_library(self, items, LibraryList::Playlists, complete);
+        // The destination picker and the sidebar's first answer know only Music.
+        let slot = Kind::Playlist as usize;
+        let older = &self.shortcuts.stored.library[slot];
+        if complete && older.iter().any(|e| e.web_only) {
+            let ids: HashSet<_> = items
+                .iter()
+                .map(|item| bare_playlist_id(browse::card_id(item)))
+                .collect();
+            let mut rows = items.to_vec();
+            rows.extend(
+                older
+                    .iter()
+                    .filter(|e| e.web_only && !ids.contains(e.id.as_str()))
+                    .map(Entry::item),
+            );
+            update_library(self, &rows, LibraryList::Playlists, true);
+        } else {
+            update_library(self, items, LibraryList::Playlists, complete);
+        }
+    }
+
+    pub(crate) fn web_playlist(&self, id: &str) -> bool {
+        self.shortcuts.stored.library[Kind::Playlist as usize]
+            .iter()
+            .any(|entry| entry.web_only && entry.id == bare_playlist_id(id))
+    }
+
+    pub(crate) fn web_received(&mut self, complete: bool) {
+        self.shortcuts.web_checked = true;
+        self.shortcuts.web_complete = complete;
     }
 
     /// Every live list reports the name and owner together. The first occurrence
@@ -669,14 +706,16 @@ impl Home {
         complete: bool,
     ) {
         let sc = &mut self.shortcuts;
-        if complete {
-            sc.playlists.clear();
-        }
+        let previous = complete.then(|| std::mem::take(&mut sc.playlists));
         let mut seen = HashSet::new();
         for p in rows {
             let id = bare_playlist_id(&p.id.0);
             if !account_playlist(id) && !podcast_playlist(id) && seen.insert(id) {
-                sc.playlists.insert(id.into(), (p.title.clone(), p.owned));
+                if !p.web_only {
+                    sc.playlists.insert(id.into(), (p.title.clone(), p.owned));
+                } else if let Some(known) = previous.as_ref().and_then(|lists| lists.get(id)) {
+                    sc.playlists.insert(id.into(), known.clone());
+                }
             }
         }
         sc.sidebar_order += 1;
@@ -686,12 +725,17 @@ impl Home {
         let id = bare_playlist_id(&p.summary.id.0);
         // Collaborators can edit songs too. An editable header alone cannot grant ownership.
         let sc = &mut self.shortcuts;
-        if let Some((title, owned)) = sc.playlists.get_mut(id) {
+        let web = sc.stored.library[Kind::Playlist as usize]
+            .iter()
+            .any(|e| e.web_only && e.id == id);
+        if web && !p.summary.owned && (p.editable || p.saved != Some(true)) {
+            sc.playlists.remove(id);
+        } else if let Some((title, owned)) = sc.playlists.get_mut(id) {
             title.clone_from(&p.summary.title);
             *owned = p.summary.owned || p.editable && *owned;
-        } else if p.summary.owned {
+        } else if p.summary.owned || web {
             sc.playlists
-                .insert(id.into(), (p.summary.title.clone(), true));
+                .insert(id.into(), (p.summary.title.clone(), p.summary.owned));
         }
         sc.sidebar_order += 1;
     }
@@ -942,7 +986,14 @@ pub(super) fn visit(s: &mut State) {
                     let shortcuts = &mut s.home.shortcuts;
                     for (i, fresh) in shortcuts.refreshed.iter().enumerate() {
                         if *fresh {
-                            stored.library[i] = std::mem::take(&mut shortcuts.stored.library[i]);
+                            let fresh = std::mem::take(&mut shortcuts.stored.library[i]);
+                            if i == Kind::Playlist as usize && !shortcuts.web_complete {
+                                stored.library[i].retain(|row| row.web_only);
+                                stored.library[i] =
+                                    merge_rows(fresh, std::mem::take(&mut stored.library[i]));
+                            } else {
+                                stored.library[i] = fresh;
+                            }
                         } else if !shortcuts.stored.library[i].is_empty() {
                             let known = std::mem::take(&mut shortcuts.stored.library[i]);
                             stored.library[i] =

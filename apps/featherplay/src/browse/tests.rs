@@ -3414,6 +3414,7 @@ pub(super) fn saved_card(id: &str) -> featherplay_ytm::PlaylistSummary {
         avatar: None,
         views: None,
         count: None,
+        web_only: false,
         owned: false,
     }
 }
@@ -3457,6 +3458,24 @@ fn a_saved_podcast_is_never_also_a_playlist_whichever_shelf_arrives_first() {
     }
 }
 
+#[test]
+fn ordinary_web_playlist_survives_an_incomplete_refresh_after_new_music() {
+    let mut b = Browse::default();
+    let mut web = saved_card("PLAfternoon123");
+    web.web_only = true;
+    b.content = Content::single(data::playlists(vec![web]));
+    let mut reply = Content::single(data::playlists(vec![saved_card("PLMusicFirst12")]));
+    reply.partial = true;
+    assert!(b.accept_rows(&mut reply, Some(Tab::Playlists)));
+    let Rows::Cards(items) = &reply.groups[0].rows else {
+        unreachable!()
+    };
+    assert_eq!(
+        items.iter().map(card_id).collect::<Vec<_>>(),
+        ["PLMusicFirst12", "PLAfternoon123"]
+    );
+}
+
 #[tokio::test]
 async fn podcast_tab_keeps_automatic_feeds_and_show_on_short_refresh() {
     let source = recordings();
@@ -3473,7 +3492,7 @@ async fn podcast_tab_keeps_automatic_feeds_and_show_on_short_refresh() {
                     first = Some(data);
                 }
             },
-            send,
+            (Tab::Podcasts, send),
         ),
     )
     .await

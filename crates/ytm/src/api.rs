@@ -30,6 +30,7 @@ pub use liked_videos::{SongIds, song_ids};
 mod page;
 pub(crate) mod plays;
 mod podcasts;
+pub use podcasts::WebLists;
 mod query;
 #[cfg(test)]
 mod tests;
@@ -584,7 +585,7 @@ impl YtMusic {
     /// Saved podcast shows and any automatic episode lists the account offers.
     pub async fn library_podcasts(&self) -> Result<LibraryRead<Vec<PlaylistSummary>>, ApiError> {
         let music = self.music_podcasts().await?;
-        Ok(music.with_web_shows(self.web_podcasts().await))
+        Ok(self.web_lists().await.merge(music, true))
     }
 
     /// The primary list can be shown even before the web request finishes.
@@ -598,9 +599,9 @@ impl YtMusic {
         .await
     }
 
-    pub async fn web_podcasts(&self) -> LibraryRead<Vec<PlaylistSummary>> {
+    pub async fn web_lists(&self) -> WebLists {
         podcasts::web(std::time::Duration::from_secs(8), |body| {
-            self.ask_web("browse", body, "saved podcasts")
+            self.ask_web("browse", body, "saved playlists")
         })
         .await
     }
@@ -759,7 +760,7 @@ impl YtMusic {
     ) -> Result<(Playlist, Option<PlaylistRest>), ApiError> {
         if id.0.starts_with("MPSPPL") && self.signed_in() {
             let read = |key: PlaylistId| async move { self.raw(&playlist_query(&key)).await };
-            return podcasts::open(id, card, self.web_podcasts(), read).await;
+            return podcasts::open(id, card, self.web_lists(), read).await;
         }
         if convert::bare_playlist_id(&id.0) == convert::LIKED_VIDEOS {
             return self.liked_videos(None).await;

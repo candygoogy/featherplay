@@ -299,6 +299,7 @@ pub(crate) fn own_list(name: &str) -> featherplay_ytm::PlaylistSummary {
         views: None,
         avatar: None,
         thumbnail: None,
+        web_only: false,
         owned: true,
     }
 }

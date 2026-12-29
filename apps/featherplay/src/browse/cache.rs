@@ -109,49 +109,116 @@ impl Cache {
     }
 }
 
-type Shows = LibraryRead<Vec<featherplay_ytm::PlaylistSummary>>;
-pub(super) type Music = tokio::sync::oneshot::Sender<(Shows, Option<Cache>)>;
+type Lists = LibraryRead<Vec<featherplay_ytm::PlaylistSummary>>;
+pub(super) type Music = (Tab, tokio::sync::oneshot::Sender<(Lists, Option<Cache>)>);
+type Grid = tokio::sync::OnceCell<featherplay_ytm::api::WebLists>;
+
+#[derive(Default)]
+pub(super) struct Web {
+    /// Share a read in flight across both shelves and the sidebar. The last
+    /// consumer drops the answer, so a later visit asks for a fresh one.
+    grid: std::sync::Weak<Grid>,
+    tasks: Vec<(Tab, tokio::task::JoinHandle<()>)>,
+}
+
+impl Web {
+    pub(super) fn pending(&self, tab: Tab) -> bool {
+        self.tasks.iter().any(|(t, _)| *t == tab)
+    }
+
+    pub(super) fn finish(&mut self, tab: Tab) -> bool {
+        let Some(i) = self.tasks.iter().position(|(t, _)| *t == tab) else {
+            return false;
+        };
+        self.tasks.swap_remove(i).1.abort();
+        true
+    }
+
+    pub(super) fn cancel(&mut self, content: &mut Content) {
+        for (tab, task) in self.tasks.drain(..) {
+            task.abort();
+            if content.all
+                && let Some((_, group)) = Tab::SHELVES
+                    .into_iter()
+                    .zip(&mut content.groups)
+                    .find(|(t, _)| *t == tab)
+            {
+                group.fill = group.fill.refresh();
+            }
+        }
+    }
+
+    fn share(&mut self) -> Arc<Grid> {
+        if let Some(read) = self.grid.upgrade() {
+            return read;
+        }
+        let read = Arc::new(Grid::new());
+        self.grid = Arc::downgrade(&read);
+        read
+    }
+}
+
+pub(crate) fn playlist_grid(s: &mut State) -> Arc<Grid> {
+    s.browse.web.share()
+}
+
+type CardRows = fn(Vec<featherplay_ytm::PlaylistSummary>) -> Rows;
+
+fn kind(tab: Tab) -> (LibraryList, CardRows) {
+    match tab {
+        Tab::Podcasts => (LibraryList::Podcasts, data::podcasts),
+        Tab::Playlists => (LibraryList::Playlists, data::playlists),
+        _ => unreachable!("only playlists and shows share the YouTube grid"),
+    }
+}
 
 /// Only the primary list belongs to the visit's loading state. The signed
 /// web read races it and may deliver a second, fuller list after End.
 pub(super) fn start_web(s: &mut State, source: &Arc<Source>, tab: Tab) -> Option<Music> {
-    if tab != Tab::Podcasts || !matches!(&**source, Source::Live(_)) {
+    if !matches!(tab, Tab::Podcasts | Tab::Playlists) || !matches!(&**source, Source::Live(_)) {
         return None;
     }
-    let (send, receive) = tokio::sync::oneshot::channel::<(Shows, Option<Cache>)>();
+    let grid = playlist_grid(s);
+    let (send, receive) = tokio::sync::oneshot::channel::<(Lists, Option<Cache>)>();
     let (source, post, generation) = (source.clone(), s.post(), s.browse.generation);
-    s.browse.web = Some(task::boxed_on(&s.transport.runtime, async move {
+    let task = task::boxed_on(&s.transport.runtime, async move {
         let Source::Live(api) = &*source else { return };
-        let (Ok((music, cache)), web) = tokio::join!(receive, api.web_podcasts()) else {
+        let (Ok((music, cache)), web) = tokio::join!(receive, grid.get_or_init(|| api.web_lists()))
+        else {
             return;
         };
-        let result = music.with_web_shows(web);
-        let full = cards(cache, LibraryList::Podcasts, result, data::podcasts);
-        post.send(move |s| super::receive(s, generation, source, Update::Web(full)));
-    }));
-    Some(send)
+        let capped = music.complete && web.capped;
+        let result = web.merge(music, tab == Tab::Podcasts);
+        let (name, rows) = kind(tab);
+        let full = cards(cache, name, result, rows);
+        post.send(move |s| super::receive(s, generation, source, Update::Web(tab, full, capped)));
+    });
+    s.browse.web.tasks.push((tab, task));
+    Some((tab, send))
 }
 
 pub(super) async fn music(
     source: &Source,
     cache: Option<Cache>,
     emit: Emit<'_>,
-    send: Music,
+    (tab, send): Music,
 ) -> Result<(), ApiError> {
     let mut visit = cache.map(|cache| (cache, &mut *emit as Emit<'_>));
-    let read = read_with_cache(
-        &mut visit,
-        LibraryList::Podcasts,
-        source.music_podcasts(),
-        data::podcasts,
-    )
-    .await?;
+    let (name, rows) = kind(tab);
+    let fresh = async {
+        if tab == Tab::Podcasts {
+            source.music_podcasts().await
+        } else {
+            source.library_playlists().await
+        }
+    };
+    let read = read_with_cache(&mut visit, name, fresh, rows).await?;
     let cache = visit.map(|(cache, _)| cache);
     // Don't overwrite a complete disk list before both sources have answered.
     emit(Update::Loaded(Content {
         partial: !read.complete,
         consent_required: matches!(read.error, Some(ApiError::ConsentRequired)),
-        ..Content::single(data::podcasts(read.rows.clone()))
+        ..Content::single(rows(read.rows.clone()))
     }));
     let _ = send.send((read, cache));
     Ok(())
@@ -169,7 +236,14 @@ pub(super) async fn fetch(
             list(
                 visit,
                 List::Playlists,
-                source.library_playlists(),
+                async {
+                    let music = source.library_playlists().await?;
+                    // A change with a lost reply needs both lists for confirmation.
+                    Ok(match source {
+                        Source::Live(api) => api.web_lists().await.merge(music, false),
+                        _ => music,
+                    })
+                },
                 data::playlists,
             )
             .await
@@ -290,7 +364,7 @@ async fn read_with_cache<T: DeserializeOwned + Send + 'static>(
                 // A fast offline failure still needs its saved list. Deliver it
                 // before a partial result so replace can keep the longer one.
                 let fallback = match &result {
-                    Ok(read) => !read.complete || name == LibraryList::Podcasts,
+                    Ok(read) => !read.complete || matches!(name, LibraryList::Podcasts | LibraryList::Playlists),
                     Err(e) => !matches!(e, ApiError::AuthExpired | ApiError::SignInRequired),
                 };
                 if fallback {

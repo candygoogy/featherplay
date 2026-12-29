@@ -634,6 +634,12 @@ fn save(s: &State, saved: bool) -> El {
             }
             if s.browse.content.podcast {
                 crate::browse::podcasts::save(s, saved, tx);
+            } else if saved
+                && let Some(p) = playlist(s).filter(|p| s.home.web_playlist(&p.summary.id.0))
+            {
+                let mut card = p.summary.clone();
+                card.web_only = true;
+                crate::browse::remove(s, vec![featherplay_ytm::HomeItem::Playlist(card)], tx);
             } else if playlist(s).is_some()
                 && let Some(source) = s.browse.source.clone()
             {

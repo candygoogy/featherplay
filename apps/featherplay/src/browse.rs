@@ -2,6 +2,7 @@
 //! order, except for pages appended to a playlist. Sorting changes only the view.
 mod ahead;
 mod cache;
+pub(crate) use cache::playlist_grid;
 mod data;
 pub(crate) mod flight;
 mod liked;
@@ -150,7 +151,7 @@ pub(crate) struct Browse {
     generation: u64,
     /// Only First from this request makes the displayed songs its prefix.
     received_first: bool,
-    web: Option<JoinHandle<()>>,
+    web: cache::Web,
     task: Option<JoinHandle<()>>,
     source: Option<Arc<Source>>,
     /// When what is on its way was asked for.
@@ -289,8 +290,7 @@ impl Order {
 impl Browse {
     /// Keep a continuation's advice even when we already have a longer list.
     fn accept_rows(&mut self, data: &mut Content, tab: Option<Tab>) -> bool {
-        let fresh =
-            !data.partial && !data.preview && !(tab == Some(Tab::Podcasts) && self.web.is_some());
+        let fresh = !data.partial && !data.preview && !tab.is_some_and(|tab| self.web.pending(tab));
         if !data.accept_cache(self.saved_shows.clone(), |data| {
             tab.map_or_else(Vec::new, |tab| self.mend(tab, data, fresh))
         }) {
@@ -345,14 +345,7 @@ impl Browse {
     }
 
     fn finish_request(&mut self) {
-        if let Some(web) = self.web.take() {
-            web.abort();
-            if self.content.all
-                && let Some(group) = self.content.groups.last_mut()
-            {
-                group.fill = group.fill.refresh();
-            }
-        }
+        self.web.cancel(&mut self.content);
         self.received_first = false;
         self.removals.clear();
         self.order.gap = None;
@@ -1283,8 +1276,8 @@ fn start(s: &mut State, page: Page, keep_library: bool) {
     }
     let shown = !s.browse.content.groups.is_empty();
     let cache = cache::reserve(s, &source, &request, shown);
-    let web = if matches!(request, Request::Library(Tab::Podcasts)) {
-        cache::start_web(s, &source, Tab::Podcasts)
+    let web = if let Request::Library(tab) = &request {
+        cache::start_web(s, &source, *tab)
     } else {
         None
     };
@@ -1381,7 +1374,7 @@ fn start_shelves(s: &mut State, generation: u64, source: Arc<Source>) {
 
 enum Update {
     Loaded(Content),
-    Web(Content),
+    Web(Tab, Content, bool),
     /// One of the lists of All.
     Shelf(usize, Content),
     ShelfFailed(usize),
@@ -1465,13 +1458,19 @@ async fn until_listed<T, F: Future<Output = Result<T, ApiError>>>(
 
 fn receive(s: &mut State, generation: u64, origin: Arc<Source>, update: Update) {
     let library = s.library();
-    let web = matches!(update, Update::Web(_));
-    let update = if let Update::Web(data) = update {
-        if generation != s.browse.generation || s.browse.web.take().is_none() {
+    let web = matches!(update, Update::Web(..));
+    let capped = matches!(update, Update::Web(_, _, true));
+    let playlists = match &update {
+        Update::Web(Tab::Playlists, data, _) => Some(!data.partial),
+        _ => None,
+    };
+    let update = if let Update::Web(tab, data, _) = update {
+        if generation != s.browse.generation || !s.browse.web.finish(tab) {
             return;
         }
         if s.browse.content.all {
-            Update::Shelf(Tab::SHELVES.len() - 1, data)
+            let i = Tab::SHELVES.iter().position(|t| *t == tab).unwrap();
+            Update::Shelf(i, data)
         } else {
             Update::Loaded(data)
         }
@@ -1517,6 +1516,9 @@ fn receive(s: &mut State, generation: u64, origin: Arc<Source>, update: Update) 
         }
         return;
     }
+    if let Some(complete) = playlists {
+        s.home.web_received(complete);
+    }
     let playing = s.player.as_ref().and_then(|p| p.current.as_ref());
     match update {
         Update::ShowRest(rest) if active && b.content.podcast => {
@@ -1524,7 +1526,7 @@ fn receive(s: &mut State, generation: u64, origin: Arc<Source>, update: Update) 
         }
         Update::Loaded(mut data) if active => {
             let cached = data.preview;
-            let complete = !data.partial;
+            let complete = !data.partial && !b.web.pending(b.tab);
             let tab = (library == Page::Library).then_some(b.tab);
             if !b.accept_rows(&mut data, tab) {
                 return;
@@ -1561,6 +1563,11 @@ fn receive(s: &mut State, generation: u64, origin: Arc<Source>, update: Update) 
             {
                 b.chapters.remember(id, notes);
             }
+            // The local page cap cannot confirm removals, but retrying
+            // the same bounded read would only reach the same limit.
+            if capped {
+                data.partial = false;
+            }
             b.content.replace(data);
             b.reorder();
             if library == Page::List {
@@ -1568,6 +1575,7 @@ fn receive(s: &mut State, generation: u64, origin: Arc<Source>, update: Update) 
             }
         }
         Update::ShelfFailed(i) if active && b.content.all => {
+            b.web.finish(Tab::SHELVES[i]);
             b.content.groups[i].fill.fail();
         }
         Update::Shelf(i, mut data) if active && b.content.all => {
@@ -1588,7 +1596,12 @@ fn receive(s: &mut State, generation: u64, origin: Arc<Source>, update: Update) 
                 b.shelf.coming.here(i, (web || b.tried.is_some()) && !still);
             }
             if fresh && let Rows::Cards(items) = &next.rows {
-                tell_home(&mut s.home, Tab::SHELVES[i], items, complete);
+                tell_home(
+                    &mut s.home,
+                    Tab::SHELVES[i],
+                    items,
+                    complete && !b.web.pending(Tab::SHELVES[i]),
+                );
             }
             if complete || next.rows.len() > group.rows.len() {
                 group.rows = next.rows;
@@ -1596,7 +1609,11 @@ fn receive(s: &mut State, generation: u64, origin: Arc<Source>, update: Update) 
             if cached {
                 group.fill = Fill::Refreshing;
             } else {
-                group.fill = if complete { Fill::Ready } else { Fill::Partial };
+                group.fill = if complete || capped {
+                    Fill::Ready
+                } else {
+                    Fill::Partial
+                };
             }
             if web {
                 b.content.partial = b.content.groups.iter().any(|g| g.fill.broken());
@@ -1696,11 +1713,8 @@ fn receive(s: &mut State, generation: u64, origin: Arc<Source>, update: Update) 
             }
             if active {
                 b.task = None;
-                if result.is_err()
-                    && !b.content.all
-                    && let Some(web) = b.web.take()
-                {
-                    web.abort();
+                if result.is_err() && !b.content.all {
+                    b.web.finish(b.tab);
                 }
                 b.tried = None;
                 // A failed shelf must not hide another list's browser action.

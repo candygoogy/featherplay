@@ -121,17 +121,21 @@ pub(super) fn takes(s: &State, id: &str) -> bool {
 }
 
 /// A song has its own entry for this, and one's own playlist would be deleted.
-pub(super) fn removable(item: &HomeItem) -> bool {
+pub(super) fn removable(s: &State, item: &HomeItem) -> bool {
     match item {
         HomeItem::Track(_) => false,
-        HomeItem::Playlist(p) => !p.owned && !account_playlist(&p.id.0),
+        HomeItem::Playlist(p) => {
+            !p.owned
+                && !account_playlist(&p.id.0)
+                && (!p.web_only || matches!(s.home.sidebar_playlist(&p.id.0), Some((_, false))))
+        }
         _ => true,
     }
 }
 
 /// Whether the menu of this card has Remove.
 pub(crate) fn offered(s: &State, item: &HomeItem) -> bool {
-    let here = s.library() == Page::Library && s.signed_in && removable(item);
+    let here = s.library() == Page::Library && s.signed_in && removable(s, item);
     here && s
         .browse
         .cards_here()
@@ -151,7 +155,10 @@ pub(crate) fn remove(s: &mut State, items: Vec<HomeItem>, tx: &mut Tx) {
         return;
     }
     let all: Vec<_> = items.iter().map(|x| card_id(x).to_owned()).collect();
-    let cards: Vec<_> = items.into_iter().filter(removable).collect();
+    let cards: Vec<_> = items
+        .into_iter()
+        .filter(|item| removable(s, item))
+        .collect();
     let (n, own) = (cards.len(), cards.len() < all.len());
     if n == 0 {
         s.mention(s.tr("Your own playlists stay"));

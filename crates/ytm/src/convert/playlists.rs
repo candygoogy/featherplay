@@ -1080,6 +1080,7 @@ fn summary_or(
         views: None,
         avatar: None,
         thumbnail: best(&d.thumbnails),
+        web_only: false,
         owned: false,
     })
 }
@@ -1120,6 +1121,7 @@ fn episode_list_header(
         views: None,
         avatar: None,
         thumbnail,
+        web_only: false,
         owned: false,
     })
 }
@@ -1199,6 +1201,7 @@ fn raw_playlist_header(v: &Value, id: PlaylistId) -> Option<PlaylistSummary> {
         views: None,
         avatar: None,
         thumbnail: best_raw(h.pointer("/thumbnail/musicThumbnailRenderer/thumbnail/thumbnails")),
+        web_only: false,
         owned,
     })
 }
@@ -1246,6 +1249,7 @@ fn album_playlist_header(
         views: None,
         avatar: None,
         thumbnail: first.thumbnail.clone(),
+        web_only: false,
         owned: false,
     })
 }
@@ -1407,6 +1411,7 @@ fn library_playlist(item: &Value, podcasts: bool) -> Option<PlaylistSummary> {
         thumbnail: best_raw(
             r.pointer("/thumbnailRenderer/musicThumbnailRenderer/thumbnail/thumbnails"),
         ),
+        web_only: false,
         owned: !podcasts && !has_library_toggle(r),
     })
 }
@@ -1758,6 +1763,7 @@ mod tests {
             count: None,
             avatar: None,
             views: None,
+            web_only: false,
             owned: false,
         };
         let row = |id| {

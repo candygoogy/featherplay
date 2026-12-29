@@ -1126,6 +1126,7 @@ pub(super) fn named(id: &str, title: &str) -> PlaylistSummary {
         views: None,
         avatar: None,
         thumbnail: None,
+        web_only: false,
         owned: false,
     }
 }

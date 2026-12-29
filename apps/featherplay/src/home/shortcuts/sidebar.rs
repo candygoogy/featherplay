@@ -252,12 +252,21 @@ fn received(
         return;
     }
     let saves = &mut s.browse.saves;
-    saves.mend_kind(list, &mut read.rows, asked, read.complete);
+    saves.mend_kind(
+        list,
+        &mut read.rows,
+        asked,
+        read.complete && list != LibraryList::Playlists,
+    );
     if list == LibraryList::Playlists {
         read.rows
             .retain(|item| !s.browse.saved_shows.contains(crate::browse::card_id(item)));
     }
-    update_library(&mut s.home, &read.rows, list, read.complete);
+    if list == LibraryList::Playlists {
+        s.home.playlist_cards(&read.rows, read.complete);
+    } else {
+        update_library(&mut s.home, &read.rows, list, read.complete);
+    }
     refresh(s);
 }
 
@@ -508,6 +517,52 @@ fn tabs(s: &State) -> El {
     Slots::line(&sizes, 32., 2., 172.).row(base, "sidebar-kind", None, None, still, items)
 }
 
+fn supplement(s: &mut State, _: &mut Tx) {
+    let source = s.source();
+    if s.home.shortcuts.web_checked || !same_login(s, &source) {
+        return;
+    }
+    s.home.shortcuts.web_checked = true;
+    let grid = browse::playlist_grid(s);
+    let asked = std::time::Instant::now();
+    menus::request(
+        s,
+        source.clone(),
+        move |src| async move {
+            let Source::Live(api) = &*src else {
+                return Err(featherplay_ytm::ApiError::SignInRequired);
+            };
+            grid.get_or_init(|| api.web_lists()).await;
+            Ok(grid)
+        },
+        move |s, result| {
+            let Ok(grid) = result else { return };
+            let Some(web) = grid.get() else { return };
+            if !same_login(s, &source) || !s.home.shortcuts.refreshed[Kind::Playlist as usize] {
+                return;
+            }
+            s.home.web_received(web.complete);
+            let sc = &s.home.shortcuts;
+            let music = sc.stored.library[Kind::Playlist as usize]
+                .iter()
+                .filter(|e| !e.web_only)
+                .filter_map(|entry| match sc.card_of(entry) {
+                    HomeItem::Playlist(p) => Some(p),
+                    _ => None,
+                })
+                .collect();
+            let read = web.merge(featherplay_ytm::api::LibraryRead::complete(music), false);
+            let mut items: Vec<_> = read.rows.into_iter().map(HomeItem::Playlist).collect();
+            s.browse
+                .saves
+                .mend_kind(LibraryList::Playlists, &mut items, asked, read.complete);
+            items.retain(|p| !s.browse.saved_shows.contains(browse::card_id(p)));
+            update_library(&mut s.home, &items, LibraryList::Playlists, read.complete);
+            refresh(s);
+        },
+    );
+}
+
 /// `room` is what its own list may take, or None where the page links scroll
 /// together with it.
 pub(crate) fn sidebar(s: &State, drawn: SidebarRows, room: Option<f32>) -> El {
@@ -523,6 +578,19 @@ pub(crate) fn sidebar(s: &State, drawn: SidebarRows, room: Option<f32>) -> El {
     }
     let sc = &s.home.shortcuts;
     let slot = sidebar_list(s);
+    // Only the visible list asks for the supplement, after Music has painted.
+    if slot == Kind::Playlist as usize
+        && sc.refreshed[slot]
+        && !sc.web_checked
+        && !s.hidden
+        && matches!(&*source, Source::Live(_))
+    {
+        group = group.child(
+            el().key("sidebar-web-lists")
+                .size(0., 0.)
+                .on_mount(supplement),
+        );
+    }
     if slot == SHORT {
         group = drops::on_pins(group);
     }
@@ -960,6 +1028,12 @@ fn context_menu(s: &State) -> Option<El> {
                         CopyAll => copy_all(s, tx, source.clone(), &entry),
                         Radio | Next | Enqueue | Copy => playlist_action(s, tx, &entry, pick),
                         Rename | Delete => playlists::sidebar_edit(s, &entry.id, pick == Delete),
+                        Remove if s.home.web_playlist(&entry.id) => {
+                            if matches!(s.home.sidebar_playlist(&entry.id), Some((_, false))) {
+                                let item = s.home.shortcuts.card_of(&entry);
+                                browse::remove(s, vec![item], tx);
+                            }
+                        }
                         Remove => playlists::sidebar_remove(s, &entry.id),
                         Add => {
                             let card = s.home.shortcuts.card_of(&entry);

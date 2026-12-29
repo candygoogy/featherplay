@@ -1919,6 +1919,7 @@ fn summary(id: &str, owned: bool) -> PlaylistSummary {
         views: None,
         avatar: None,
         thumbnail: None,
+        web_only: false,
         owned,
     }
 }

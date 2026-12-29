@@ -412,7 +412,7 @@ fn goes(s: &State) -> bool {
         _ => None,
     });
     let on = |item: &HomeItem| b.shelf.picks.ids.contains(card_id(item));
-    s.signed_in && cards.flatten().any(|x| on(x) && removal::removable(x))
+    s.signed_in && cards.flatten().any(|x| on(x) && removal::removable(s, x))
 }
 
 /// What can be done with the picked cards, in the place of the tools.

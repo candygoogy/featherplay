@@ -131,6 +131,7 @@ pub(crate) fn liked_videos(page: LikedPage) -> Playlist {
             views: None,
             avatar: None,
             thumbnail: None,
+            web_only: false,
             owned: false,
         },
         tracks: page.videos,

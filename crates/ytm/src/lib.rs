@@ -118,6 +118,9 @@ pub struct PlaylistSummary {
     /// Elsewhere, including for a playlist we only collaborate on, this is false.
     #[serde(default)]
     pub owned: bool,
+    /// Only in the signed YouTube grid. Check the page before offering changes.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub web_only: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

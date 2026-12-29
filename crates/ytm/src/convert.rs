@@ -26,7 +26,7 @@ mod liked_videos;
 mod lyrics;
 mod playlists;
 mod podcasts;
-pub(crate) use podcasts::web_podcasts;
+pub(crate) use podcasts::web_lists;
 mod radio;
 mod search;
 mod web;

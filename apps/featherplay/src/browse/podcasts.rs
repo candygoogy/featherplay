@@ -77,26 +77,34 @@ impl Browse {
         let Some(Rows::Cards(items)) = data.groups.first_mut().map(|g| &mut g.rows) else {
             return;
         };
-        if podcasts {
-            // A failed web read must not let a longer disk preview hide a new
-            // Music save. Keep missing older cards after the live results.
-            if data.partial || self.web.is_some() && !data.preview {
-                let previous = if self.content.all {
-                    self.content.groups.last()
-                } else {
-                    self.content.groups.first()
-                };
-                if let Some(Rows::Cards(previous)) = previous.map(|group| &group.rows) {
-                    let ids: HashSet<_> =
-                        items.iter().map(|item| card_id(item).to_owned()).collect();
-                    items.extend(
-                        previous
-                            .iter()
-                            .filter(|item| !ids.contains(card_id(item)))
-                            .cloned(),
-                    );
-                }
+        let tab = if podcasts {
+            Tab::Podcasts
+        } else {
+            Tab::Playlists
+        };
+        // A missing second answer cannot remove a saved item from either list.
+        if data.partial || self.web.pending(tab) && !data.preview {
+            let previous = if self.content.all {
+                Tab::SHELVES
+                    .into_iter()
+                    .zip(&self.content.groups)
+                    .find(|(t, _)| *t == tab)
+                    .map(|(_, g)| g)
+            } else {
+                self.content.groups.first()
+            };
+            if let Some(Rows::Cards(previous)) = previous.map(|group| &group.rows) {
+                let key = |item: &HomeItem| bare_playlist_id(card_id(item)).to_owned();
+                let mut ids: HashSet<_> = items.iter().map(key).collect();
+                items.extend(
+                    previous
+                        .iter()
+                        .filter(|item| ids.insert(key(item)))
+                        .cloned(),
+                );
             }
+        }
+        if podcasts {
             for item in &*items {
                 if let HomeItem::Playlist(card) = item {
                     self.saved_shows.learn(card);
