@@ -573,6 +573,37 @@ fn discord_previews_the_sent_album_and_only_the_member_follows_the_status_choice
 }
 
 #[test]
+fn a_long_member_status_stays_inside_the_discord_card() {
+    let _scope = HeadlessScopeGuard::enter();
+    for width in [2560., 1100., 480.] {
+        let rt = sized(width, |s| {
+            s.preferences.tab = Tab::Discord;
+            s.settings.discord_options.status_text = featherplay_store::DiscordStatusText::Title;
+            let song = s.player.as_mut().unwrap().current.as_mut().unwrap();
+            song.title = "An afternoon on the road ".repeat(6);
+        });
+        let [left, _, wide, _] = rt.presented("pref-discord-preview").unwrap().0;
+        let [x, _, w, _] = rt.presented("discord-member-status").unwrap().0;
+        assert!(
+            w > 0. && x >= left && x + w <= left + wide,
+            "{width}: {} past {}",
+            x + w,
+            left + wide
+        );
+        let line = rt
+            .elements()
+            .into_iter()
+            .find(|e| e.key.as_deref() == Some("discord-member-status"))
+            .unwrap();
+        assert!(
+            line.text_cut && line.help.is_some(),
+            "no hover text at {width}"
+        );
+        assert_eq!(line.help, line.text);
+    }
+}
+
+#[test]
 fn the_same_line_opens_each_long_explanation_by_keyboard_and_pointer() {
     let _scope = HeadlessScopeGuard::enter();
     let mut rt = sized(1100., open_all);

@@ -93,7 +93,7 @@ fn members(look: &Look, status: El) -> El {
             .flex_basis(0.)
             .min_w(0.)
             .child(parts::say(tr!("You"), Type::Button, look.ink))
-            .child(lit(look, STATUS, 4., row().items_start()).child(status)),
+            .child(lit(look, STATUS, 4., col().items_start()).child(status)),
     );
     col()
         .w_full()
