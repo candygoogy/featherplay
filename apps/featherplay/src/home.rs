@@ -22,7 +22,8 @@ pub(crate) use shelves::{artwork, captions, cover_url};
 pub(crate) use shortcuts::{
     album_pin, artist_page, artist_pictured, can_forget, card_pinned, changed, filled, forget,
     library, liked_art, liked_menu, opened, opened_by_drag, opens_sidebar, pin_card, played,
-    playlist_changed, poll_sidebar_rows, queue_started, reading, sidebar, sidebar_head, storage,
+    playlist_changed, poll_sidebar_rows, queue_started, reading,
+    settings_changed as shortcuts_changed, sidebar, sidebar_head, storage,
 };
 #[cfg(all(test, feature = "probe"))]
 pub(crate) use shortcuts::{show_everything, sidebar_key};

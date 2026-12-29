@@ -521,6 +521,13 @@ fn submit(s: &mut State, plan: Plan, line: ResultLine) {
 fn sync_window(s: &mut State, old: &Settings) {
     s.update_theme();
     crate::home::listening(s);
+    if old.sidebar_kind != s.settings.sidebar_kind
+        || old.sidebar_short != s.settings.sidebar_short
+        || old.shortcuts != s.settings.shortcuts
+        || old.shortcut_suggestions != s.settings.shortcut_suggestions
+    {
+        crate::home::shortcuts_changed(s);
+    }
     if old.language != s.settings.language {
         super::language_changed(s);
     } else {

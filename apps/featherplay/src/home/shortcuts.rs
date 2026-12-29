@@ -851,6 +851,10 @@ impl Home {
         let rows = (0..sc.sidebar_rows[slot].len()).filter_map(|i| sc.sidebar_entry(slot, i));
         rows.map(|(entry, _)| entry.id.clone()).collect()
     }
+
+    pub(crate) fn shortcut_tile_count(&self) -> usize {
+        self.shortcuts.tiles.len()
+    }
 }
 
 #[cfg(all(test, feature = "probe"))]
@@ -946,6 +950,18 @@ fn refresh(s: &mut State) {
     sc.order_short();
     sc.move_rows(list);
     sc.sidebar_order += 1;
+}
+
+/// Applies sidebar and shortcut-suggestion changes from a settings file or Undo.
+pub(crate) fn settings_changed(s: &mut State) {
+    let sc = &mut s.home.shortcuts;
+    sc.peek = None;
+    sc.shown.clone_from(&sc.learned.played);
+    sc.follow_recent();
+    refresh(s);
+    if sidebar_list(s) != SHORT {
+        sidebar::ensure(s, sidebar_kind(s));
+    }
 }
 
 pub(super) fn visit(s: &mut State) {

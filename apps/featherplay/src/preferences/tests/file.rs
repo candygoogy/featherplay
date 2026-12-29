@@ -438,3 +438,66 @@ fn confirm_rechecks_shortcuts_and_undo_keeps_manual_edits_without_collisions() {
     assert_eq!(hotkeys.previous, "Ctrl+Alt+B");
     assert_eq!(rt.state.settings.quick_search_key, "Ctrl+Alt+P");
 }
+
+#[test]
+fn applying_sidebar_and_shortcut_settings_refreshes_sidebar_and_home() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut rt = window(|s| {
+        s.preferences.tab = Tab::General;
+        s.settings.sidebar_kind = featherplay_store::SidebarKind::Playlists;
+        s.settings.sidebar_short = false;
+        s.settings.shortcuts = true;
+        s.settings.shortcut_suggestions = true;
+    });
+    // First visit warms Playlists and sets sidebar_started, matching a running session.
+    rt.update(|s, _| s.navigate(crate::Page::Explore));
+    wait(&mut rt, |s| s.home.shortcut_tile_count() > 0);
+    rt.update(|s, _| {
+        s.navigate(crate::Page::Settings);
+        s.preferences.tab = Tab::General;
+    });
+    settle(&mut rt);
+    assert!(rt.state.home.sidebar_albums().is_empty());
+
+    let home = std::env::var_os("FEATHERPLAY_HOME").unwrap();
+    std::fs::create_dir_all(&home).unwrap();
+    let dir = tempfile::TempDir::new_in(home).unwrap();
+    let path = dir.path().join("sidebar.json");
+    std::fs::write(
+        &path,
+        r#"{"format":"featherplay-settings","version":1,"device_settings_omitted":false,"settings":{"sidebar_kind":"albums","shortcut_suggestions":false}}"#,
+    )
+    .unwrap();
+    rt.click("pref-Settings file");
+    rt.resolve_file_dialog(Some(path)).unwrap();
+    wait(&mut rt, |s| {
+        matches!(s.preferences.file, Transfer::Review(..))
+    });
+    rt.click("pref-apply-file");
+    wait(&mut rt, |s| {
+        matches!(s.preferences.file, Transfer::Idle) && !s.home.sidebar_albums().is_empty()
+    });
+    assert_eq!(
+        rt.state.settings.sidebar_kind,
+        featherplay_store::SidebarKind::Albums
+    );
+    assert!(!rt.state.settings.shortcut_suggestions);
+    assert_eq!(rt.state.home.shortcut_tile_count(), 0);
+    // Navigate to Explore (not Home) so the music sidebar renders without calling shortcuts::visit.
+    rt.update(|s, _| s.navigate(crate::Page::Explore));
+    settle(&mut rt);
+    let first_album = crate::home::sidebar_key(&rt.state, 1, 0);
+    assert!(!first_album.is_empty());
+    assert!(rt.find(&first_album).is_some());
+
+    for _ in 0..50 {
+        rt.frame(1. / 60.);
+    }
+    rt.click("notice-undo");
+    wait(&mut rt, |s| {
+        matches!(s.preferences.file, Transfer::Idle)
+            && s.settings.sidebar_kind == featherplay_store::SidebarKind::Playlists
+    });
+    assert!(rt.state.settings.shortcut_suggestions);
+    assert!(rt.state.home.shortcut_tile_count() > 0);
+}
