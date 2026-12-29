@@ -528,7 +528,7 @@ pub(crate) fn preview_words(s: &mut State, kind: &str) {
     let mut sheet = Sheet::default();
     match kind {
         "scripts" | "reading" | "meaning" | "alone" | "original" | "duplicate" | "reading-wait"
-        | "reading-failed" | "translation-failed" | "translation-same" => {
+        | "reading-failed" | "reading-paused" | "translation-failed" | "translation-same" => {
             return sample::show(s, kind);
         }
         "timed" => return time_words(s),

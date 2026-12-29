@@ -4606,6 +4606,22 @@ msgstr "[Getting pronunciation…]"
 msgid "Couldn't get the pronunciation."
 msgstr "[Couldn't get the pronunciation.]"
 
+#: src/lyrics/menu.rs:146
+msgid "No pronunciation available for these lyrics."
+msgstr "[No pronunciation available for these lyrics.]"
+
+#: src/lyrics/lookup.rs:1116
+msgid "Turn off Translate"
+msgstr "[Turn off Translate]"
+
+#: src/lyrics/lookup.rs:1116
+msgid "Turn off Romanize"
+msgstr "[Turn off Romanize]"
+
+#: src/lyrics/lookup.rs:1116
+msgid "Google Translate is limiting requests. Try again later."
+msgstr "[Google Translate is limiting requests. Try again later.]"
+
 #: src/lyrics/menu.rs:139
 msgid "No different translation to show."
 msgstr "[No different translation to show.]"

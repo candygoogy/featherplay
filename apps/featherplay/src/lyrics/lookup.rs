@@ -646,6 +646,9 @@ pub(super) struct Decorations {
     notified: bool,
     retried: HashSet<Language>,
     unchanged: bool,
+    no_reading: bool,
+    #[cfg(feature = "probe")]
+    pub(super) preview_pause: bool,
     count: u64,
     /// The last one that was asked for before the lines changed.
     turned: u64,
@@ -669,6 +672,7 @@ impl Decorations {
     pub fn turn(&mut self) {
         self.retried.clear();
         self.unchanged = false;
+        self.no_reading = false;
         self.revision = self.revision.wrapping_add(1);
         (self.laid, self.translated, self.romanized) = Default::default();
         self.turned = self.count;
@@ -748,9 +752,20 @@ impl Decorations {
         i: usize,
         line: &str,
     ) -> Option<&'a str> {
+        Self::matched(self.known(song, None), sheet, i, line).flatten()
+    }
+
+    /// An empty answer is different from a line no one has looked up yet.
+    fn matched<'a>(
+        readings: Option<&'a Known>,
+        sheet: &'a Sheet,
+        i: usize,
+        line: &str,
+    ) -> Option<Option<&'a str>> {
         sheet
             .local_reading(i)
-            .or_else(|| self.known(song, None)?.get(&same_text(line))?.as_deref())
+            .map(Some)
+            .or_else(|| Some(readings?.get(&same_text(line))?.as_deref()))
     }
 
     /// The versions of one song share a store. This drops the lines of others
@@ -794,20 +809,27 @@ impl Decorations {
         let (said, (translated, unchanged)) = target
             .and_then(|_| found(target).map(|rows| (target, rows)).or_else(kept))
             .unwrap_or_default();
-        let romanized =
-            if romanize && (sheet.companion.is_some() || self.known(song, None).is_some()) {
-                lines
-                    .iter()
-                    .enumerate()
-                    .map(|(i, line)| self.reading(song, sheet, i, line).map(str::to_owned))
-                    .collect()
-            } else {
-                Rows::default()
-            };
+        let readings = self.known(song, None);
+        let (mut blank, mut read) = (false, false);
+        let romanized = if romanize && (sheet.companion.is_some() || readings.is_some()) {
+            lines
+                .iter()
+                .enumerate()
+                .map(|(i, line)| {
+                    let row = Self::matched(readings, sheet, i, line)?;
+                    blank |= row.is_none();
+                    read |= row.is_some();
+                    row.map(str::to_owned)
+                })
+                .collect()
+        } else {
+            Rows::default()
+        };
         if (&translated, &romanized) != (&self.translated, &self.romanized) {
             self.revision = self.revision.wrapping_add(1);
         }
         self.unchanged = unchanged && said == target;
+        self.no_reading = blank && !read;
         (self.said, self.translated, self.romanized) = (said, translated, romanized);
     }
 }
@@ -893,6 +915,7 @@ pub(super) fn progress(s: &State, kind: Language) -> Progress {
         Some((_, None)) if extra.retried.contains(&kind) => Progress::Unavailable,
         Some((id, None)) => Progress::Retry(*id),
         None if kind.is_some() && extra.unchanged => Progress::Unchanged,
+        None if kind.is_none() && extra.no_reading => Progress::Unchanged,
         None => Progress::Idle,
     }
 }
@@ -973,7 +996,6 @@ pub(super) fn decorate(s: &mut State) {
                     super::discord::received(s);
                 }
                 answered(s, id, kind, &asked, answer.ok());
-                explain_failure(s, kind, id);
             });
         }));
         l.extra.jobs.insert(kind, (id, Some(job)));
@@ -1026,7 +1048,7 @@ fn answered(
         extra.laid = None;
         // Its lines vanish. A song that had none would say so at every song
         // for as long as the service is down.
-        if fell_back {
+        if fell_back && !paused(s) {
             let failed = Message::new(s.tr("Couldn't translate the lyrics."))
                 .failed()
                 .topic(Topic::Translation)
@@ -1035,6 +1057,7 @@ fn answered(
         }
     }
     decorate(s);
+    explain_failure(s, kind, id);
 }
 
 /// A first failure is brief. Reserve the existing persistent retry card for
@@ -1042,13 +1065,28 @@ fn answered(
 fn explain_failure(s: &mut State, kind: Language, id: u64) {
     if s.hidden
         || s.lyrics.extra.notified
-        || progress(s, kind) != Progress::Retry(id)
         || !(super::on_page(s) || super::on_side(s))
         || s.tells_of(Topic::Translation)
     {
         return;
     }
+    match progress(s, kind) {
+        Progress::Unchanged if kind.is_none() => {
+            s.lyrics.extra.notified = true;
+            s.mention(
+                Message::new(s.tr("No pronunciation available for these lyrics."))
+                    .topic(Topic::Romanization),
+            );
+            return;
+        }
+        Progress::Retry(at) if at == id => {}
+        _ => return,
+    }
     s.lyrics.extra.notified = true;
+    if paused(s) {
+        explain_pause(s, kind, id);
+        return;
+    }
     let (why, topic) = if kind.is_some() {
         (s.tr("Couldn't translate the lyrics."), Topic::Translation)
     } else {
@@ -1061,8 +1099,44 @@ fn explain_failure(s: &mut State, kind: Language, id: u64) {
     );
 }
 
+fn paused(_s: &State) -> bool {
+    #[cfg(feature = "probe")]
+    if _s.lyrics.extra.preview_pause {
+        return true;
+    }
+    enrich::rate_limited()
+}
+
+/// Keep the same retry for when the pause ends. The notice offers a way
+/// to switch off immediately without making another request.
+fn explain_pause(s: &mut State, kind: Language, id: u64) {
+    let (topic, off) = if kind.is_some() {
+        (Topic::Translation, s.tr("Turn off Translate"))
+    } else {
+        (Topic::Romanization, s.tr("Turn off Romanize"))
+    };
+    s.withdraw_of(topic);
+    s.mention(
+        Message::new(s.tr("Google Translate is limiting requests. Try again later."))
+            .topic(topic)
+            .act(off, move |s| {
+                if progress(s, kind) == Progress::Retry(id) {
+                    if kind.is_some() {
+                        super::menu::translate(s);
+                    } else {
+                        super::menu::romanize(s);
+                    }
+                }
+            }),
+    );
+}
+
 pub(super) fn retry_translation(s: &mut State, kind: Language, id: u64) {
     if progress(s, kind) == Progress::Retry(id) {
+        if paused(s) {
+            explain_pause(s, kind, id);
+            return;
+        }
         let extra = &mut s.lyrics.extra;
         extra.retried.insert(kind);
         extra.jobs.remove(&kind);
@@ -1076,7 +1150,6 @@ pub(super) fn preview_request(s: &mut State, kind: Language, failed: bool) {
     let id = asks(s, kind);
     if failed {
         answered(s, id, kind, &[], None);
-        explain_failure(s, kind, id);
     }
 }
 
@@ -1534,6 +1607,37 @@ mod tests {
 
     #[cfg(feature = "probe")]
     #[test]
+    fn a_confirmed_empty_reading_is_explained_without_a_retry() {
+        let mut s = crate::probe::start("still-lyrics", true).unwrap();
+        s.settings.nowplaying_side_open = false;
+        crate::lyrics::preview_words(&mut s, "reading-wait");
+        let id = s.lyrics.extra.jobs[&None].0;
+        let lines: Vec<_> = s
+            .lyrics
+            .lines()
+            .iter()
+            .map(|line| line.text.clone())
+            .collect();
+        let answer = enrich::Batch {
+            lines: vec![None; lines.len()],
+            detected_language: None,
+            unresolved: Vec::new(),
+        };
+        answered(&mut s, id, None, &lines, Some(answer));
+        assert_eq!(progress(&s, None), Progress::Unchanged);
+        assert!(s.tells_of(Topic::Romanization));
+        assert!(s.lyrics.extra.jobs.is_empty());
+        assert!(s.lyrics.extra.translated.iter().any(Option::is_some));
+        // A replay uses the cached result without repeating the notice.
+        s.lyrics.extra.clear();
+        decorate(&mut s);
+        assert_eq!(progress(&s, None), Progress::Unchanged);
+        assert!(s.lyrics.extra.jobs.is_empty());
+        assert!(!s.tells_of(Topic::Romanization));
+    }
+
+    #[cfg(feature = "probe")]
+    #[test]
     fn a_late_or_background_failure_does_not_interrupt_playback() {
         let mut s = crate::probe::start("still-lyrics", true).unwrap();
         s.settings.nowplaying_side_open = false;
@@ -1541,7 +1645,6 @@ mod tests {
         let first = s.lyrics.extra.jobs[&None].0;
         let second = asks(&mut s, None);
         answered(&mut s, first, None, &[], None);
-        explain_failure(&mut s, None, first);
         assert_eq!(progress(&s, None), Progress::Waiting);
         assert!(s.said().is_none());
         s.settings.discord = true;
@@ -1550,7 +1653,6 @@ mod tests {
         s.hidden = true;
         assert_eq!(wanted(&s), Some((None, true)));
         answered(&mut s, second, None, &[], None);
-        explain_failure(&mut s, None, second);
         assert!(s.said().is_none());
         s.hidden = false;
         retry_translation(&mut s, None, first);

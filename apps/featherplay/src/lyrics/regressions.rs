@@ -706,6 +706,40 @@ fn language_controls_explain_requests_and_retry_once_without_disabling_the_switc
 }
 
 #[test]
+fn a_retry_during_a_pause_explains_the_wait_and_can_turn_romanize_off() {
+    use lookup::Progress;
+    let _scope = HeadlessScopeGuard::enter();
+    let mut s = crate::probe::start("still-lyrics", true).unwrap();
+    s.settings.nowplaying_side_open = false;
+    let mut rt = crate::probe::mount(s, (480., 720.));
+    // Let the notice enter and leave through its real frames. Reading
+    // state.said() alone also finds a queued message before it is clickable.
+    let settle = |rt: &mut Runtime<State>| {
+        for _ in 0..45 {
+            rt.frame(1. / 60.);
+        }
+    };
+    rt.update(|s, _| preview_words(s, "reading-paused"));
+    settle(&mut rt);
+    let first = lookup::progress(&rt.state, None);
+    assert!(matches!(first, Progress::Retry(_)));
+    assert!(rt.state.said().unwrap().contains("limiting requests"));
+    rt.click("dismiss-notice");
+    settle(&mut rt);
+    assert!(rt.state.said().is_none());
+    rt.click("lyrics-romanization-toggle");
+    settle(&mut rt);
+    assert!(rt.state.said().unwrap().contains("limiting requests"));
+    assert_eq!(lookup::progress(&rt.state, None), first);
+    assert!(rt.presented("notice-act").is_some());
+    rt.click("notice-act");
+    settle(&mut rt);
+    assert!(!rt.state.settings.lyrics_romanization);
+    assert!(rt.state.settings.lyrics_translation);
+    assert_eq!(lookup::progress(&rt.state, None), Progress::Idle);
+}
+
+#[test]
 fn a_pending_reading_can_be_cancelled_and_an_echo_is_not_an_error() {
     use lookup::Progress;
     let _scope = HeadlessScopeGuard::enter();

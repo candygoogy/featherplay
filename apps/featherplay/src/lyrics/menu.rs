@@ -142,7 +142,8 @@ fn language_control(s: &State, translation: bool, inks: Option<Inks>) -> El {
         (Progress::Retry(_), false) => "Couldn't get the pronunciation.",
         (Progress::Unavailable, true) => "Translation unavailable. Press to turn off Translate.",
         (Progress::Unavailable, false) => "Pronunciation unavailable. Press to turn off Romanize.",
-        (Progress::Unchanged, _) => "No different translation to show.",
+        (Progress::Unchanged, true) => "No different translation to show.",
+        (Progress::Unchanged, false) => "No pronunciation available for these lyrics.",
         (_, true) => "Send the lyrics to Google Translate and show the translation under each line.",
         (_, false) => "Show pronunciation in Latin letters. Google Translate may receive lines in other scripts.",
     });
@@ -206,7 +207,7 @@ fn language_control(s: &State, translation: bool, inks: Option<Inks>) -> El {
     }
 }
 
-fn romanize(s: &mut State) {
+pub(super) fn romanize(s: &mut State) {
     let on = s.settings.lyrics_romanization;
     change(s, Change::LyricsRomanization(!on));
 }

@@ -105,9 +105,10 @@ pub(super) fn show(s: &mut State, kind: &str) {
     s.settings.lyrics_effects = true;
     s.lyrics.karaoke = kind == "alone";
     install(s, sheet.into(), true);
+    s.lyrics.extra.preview_pause = kind == "reading-paused";
     if kind.starts_with("reading-") {
         lookup::answer(s, Some("en"), |i| SAMPLE.get(i).map(|row| row.2.into()));
-        lookup::preview_request(s, None, kind == "reading-failed");
+        lookup::preview_request(s, None, kind != "reading-wait");
     } else {
         lookup::answer(s, None, |i| SAMPLE.get(i).map(|row| row.1.into()));
         match kind {

@@ -130,7 +130,8 @@ can differ from the one you use in featherplay.
   with the original lines. It can send lines in other scripts that still need
   readings, including in plain lyrics. If an answer can't be matched to every
   line, it can send the missing lines in smaller groups, with a limit of eight
-  requests per lookup. A retry can send unanswered lines again.
+  requests per lookup. A retry can send unanswered lines again. If Google
+  limits requests, both features pause new requests for 5 to 60 minutes.
   Answers for up to 64 songs stay in memory for the session and are never
   written to disk. A line may be sent again after a song leaves that cache,
   after many different versions or for a different translation language;

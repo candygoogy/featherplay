@@ -4964,6 +4964,22 @@ msgstr "Buscando a pronúncia…"
 msgid "Couldn't get the pronunciation."
 msgstr "Não foi possível obter a pronúncia."
 
+#: src/lyrics/menu.rs:146
+msgid "No pronunciation available for these lyrics."
+msgstr "Não há pronúncia disponível para esta letra."
+
+#: src/lyrics/lookup.rs:1116
+msgid "Turn off Translate"
+msgstr "Desativar Traduzir"
+
+#: src/lyrics/lookup.rs:1116
+msgid "Turn off Romanize"
+msgstr "Desativar Romanizar"
+
+#: src/lyrics/lookup.rs:1116
+msgid "Google Translate is limiting requests. Try again later."
+msgstr "O Google Tradutor está limitando as solicitações. Tente de novo mais tarde."
+
 #: src/lyrics/menu.rs:139
 msgid "No different translation to show."
 msgstr "Não há uma tradução diferente para mostrar."
