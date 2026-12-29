@@ -28,6 +28,22 @@ test("early Safari keeps both themes, the glass and the controls' transitions", 
   await expect(page.locator("[data-lo-glow] .knob")).toHaveCSS("transition-property", /--k-left/);
 });
 
+test("the phone's Lyrics button stays put as the new song's lines come into view", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/#app");
+  await page.locator(".dock-bar [data-do=next]").click();
+  await expect(page.locator(".dock-bar [data-bind=title]")).toHaveText(songs[1].title);
+  const opener = page.locator("[data-detail=lyrics]");
+  const top = await opener.evaluate((button) => {
+    button.scrollIntoView({ block: "center", behavior: "instant" });
+    return button.getBoundingClientRect().top;
+  });
+  await expect(page.locator("#lyrics .lyric-card").first()).toHaveAttribute("data-song", songs[1].id);
+  // The card places the new lines on the next frame.
+  await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+  expect(Math.abs((await opener.boundingBox())!.y - top)).toBeLessThan(2);
+});
+
 test("without checkVisibility the song, selected step and detail sheet still work", async ({ page }) => {
   // Safari before 17.4. One missing method must not interrupt the player's subscribers.
   await page.setViewportSize({ width: 390, height: 844 });

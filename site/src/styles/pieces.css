@@ -408,6 +408,8 @@
   mask-image: linear-gradient(transparent, #000 var(--s6), #000 calc(100% - var(--s7)), transparent);
 }
 .lc-lines {
+  /* The lines follow the song. Anchoring the page to them moves the controls under the pointer. */
+  overflow-anchor: none;
   /* The lines' size, by the card's width: Medium; the lyrics menu's Small and Large are a
      step either side (the app's 20, 24 and 30 px in its full view). */
   --lc-size: clamp(1.375rem, 4.4cqi, 2.5rem);
