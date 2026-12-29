@@ -78,6 +78,7 @@ Notable changes to featherplay, newest first. The format follows
 - Pasted links to **New Episodes** and **Episodes for later** open those lists.
 - When there's no desktop installer for an RPM update, featherplay shows the `zypper` command on systems with `zypper` but no `dnf`.
 - On Windows, the mini player and Quick search no longer flash white when opening or closing.
+- On Linux, updating the D-Bus library stops another program's invalid message from cutting featherplay off from the desktop ([RUSTSEC-2026-0740](https://rustsec.org/advisories/RUSTSEC-2026-0740.html)).
 
 ## [0.13.0] - 2026-12-29
 

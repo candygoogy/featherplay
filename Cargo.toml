@@ -103,7 +103,7 @@ yeslogic-fontconfig-sys = "=6.0.1"
 # The system clipboard on Linux and macOS.
 arboard = { version = "=3.7.0", default-features = false }
 # Linux session bus access for MPRIS, notifications and the tray test's StatusNotifierWatcher.
-zbus = "=6.9.0"
+zbus = "=6.10.0"
 # The window handle `featherplay-platform` takes, and that the app reads from its window.
 raw-window-handle = "=0.6.2"
 serde = { version = "=1.0.230", features = ["derive", "rc"] }

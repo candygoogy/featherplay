@@ -1385,10 +1385,10 @@ Builds says which builds compile the crate in: all four, Windows (x64 and ARM64)
 | yoke | 0.8.4 | Unicode-3.0 | all |
 | yoke-derive | 0.8.4 | Unicode-3.0 | all |
 | ytmapi-rs | 0.3.3 | MIT | all |
-| zbus | 6.9.0 | MIT | Linux |
+| zbus | 6.10.0 | MIT | Linux |
 | zbus-secret-service-keyring-store | 2.0.0 | MIT OR Apache-2.0 | Linux |
-| zbus_macros | 6.9.0 | MIT | Linux |
-| zbus_utils | 6.2.0 | MIT | Linux |
+| zbus_macros | 6.10.0 | MIT | Linux |
+| zbus_utils | 6.2.1 | MIT | Linux |
 | zcheapstr | 1.4.0 | MIT | Linux |
 | zerofrom | 0.1.8 | Unicode-3.0 | all |
 | zerofrom-derive | 0.1.8 | Unicode-3.0 | all |
@@ -1399,7 +1399,9 @@ Builds says which builds compile the crate in: all four, Windows (x64 and ARM64)
 | zip | 9.1.0 | MIT | all |
 | zmij | 1.0.23 | MIT | all |
 | zocket | 0.2.2 | MIT | Linux |
+| zocket | 0.3.0 | MIT | Linux |
 | zruntime | 0.2.5 | MIT | Linux |
+| zruntime | 0.3.1 | MIT | Linux |
 | zune-core | 0.5.3 | MIT OR Apache-2.0 OR Zlib | all |
 | zune-jpeg | 0.5.15 | MIT OR Apache-2.0 OR Zlib | all |
 
@@ -7011,7 +7013,7 @@ DEALINGS IN THE SOFTWARE.
 
 ### MIT License
 
-Used by: zbus 6.9.0, zbus_macros 6.9.0, zbus_utils 6.2.0
+Used by: zbus 6.10.0, zbus_macros 6.10.0, zbus_utils 6.2.1
 
 ```
 Copyright (c) 2024 Zeeshan Ali Khan & zbus contributors
@@ -7143,7 +7145,7 @@ DEALINGS IN THE SOFTWARE.
 
 ### MIT License
 
-Used by: zocket 0.2.2
+Used by: zocket 0.2.2, zocket 0.3.0
 
 ```
 Copyright (c) 2026 Zeeshan Ali Khan & zocket contributors
@@ -7208,6 +7210,46 @@ DEALINGS IN THE SOFTWARE.
 The broadcast channel (`src/broadcast.rs`), its tests (`src/tests/broadcast.rs`) and its
 benchmark (`benches/broadcast.rs`) come from the async-broadcast crate
 (https://github.com/smol-rs/async-broadcast), under the license above and this notice:
+
+Copyright (c) 2020 Yoshua Wuyts, Stjepan Glavina & Zeeshan Ali Khan
+
+```
+
+### MIT License
+
+Used by: zruntime 0.3.1
+
+```
+Copyright (c) 2026 Zeeshan Ali Khan & zruntime contributors
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+The broadcast channel (`src/broadcast/` and `src/sync/broadcast.rs`), its tests
+(`src/tests/broadcast.rs`) and its benchmark (`benches/broadcast.rs`) come from the
+async-broadcast crate (https://github.com/smol-rs/async-broadcast), under the license above and
+this notice:
 
 Copyright (c) 2020 Yoshua Wuyts, Stjepan Glavina & Zeeshan Ali Khan
 
