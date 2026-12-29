@@ -27,6 +27,7 @@ Notable changes to featherplay, newest first. The format follows
 
 ### Fixed
 
+- Album covers are less likely to flash blank when you restore a minimised window.
 - Keyboard focus stays on the Search filter you choose. Press `Tab` to move into the results.
 - The Discord preview names the app on the card, shows the album when sent and lists only your own status.
 - The **Now playing** background stays visible when you resize the window with **Up next** open.

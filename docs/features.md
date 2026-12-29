@@ -685,7 +685,8 @@ All off until you turn them on, except Match song volumes.
   The main window gives back most of its graphics memory after 30 seconds
   minimised or in the tray. On Windows, **Processor** releases its drawing
   buffers then too. A mini player or desktop lyrics still on screen keep what
-  they need.
+  they need. When you restore a minimised window, the player can reload its
+  covers while it sets up the graphics card.
   When the card drops out for a moment, as during a driver update, the windows return to it
   by themselves. While it is gone, the processor draws them.
   On Linux this choice is for the main window. The mini player, desktop lyrics and quick

@@ -56,9 +56,9 @@ impl Desktop {
         self.loss
             .check(events, &mut self.windows, &self.handle, switching);
         if !events.exiting() && self.tray.restored(&mut self.windows) {
-            // The app sees that it is back and asks for its covers, which are
-            // read while the device is made.
-            self.handle.update(|_, _| {});
+            // A shown window can wait until its first frame to poll. Ask for
+            // covers here, once restored, while the device is being made.
+            self.handle.update(|s, _| crate::art::wake(s));
             self.windows.user_event(events, WakeEvent::App(0));
         }
         if !events.exiting() && !tray::before(&mut self.windows, asked) {
