@@ -792,7 +792,7 @@ track; every step takes the original's (`AdaptiveFormat::track_rank` natively,
 ### 4. The download
 
 The player answers with `Effect::Load` and then `Effect::Play`. The controller calls
-`AudioEngine::load` (`crates/audio/src/engine.rs`), which sends a message to the engine
+`AudioEngine::load_track` (`crates/audio/src/engine.rs`), which sends a message to the engine
 thread.
 
 The engine makes a voice for the track (`crates/audio/src/voice.rs`). Its decoder thread
@@ -1446,7 +1446,7 @@ open` (`xdg-open` without gio), as arguments, never through a shell and never wi
 pkexec. featherplay keeps running; the installer replaces it, and the next start (no longer
 older than the release) deletes the package as it deletes a used setup. With no installer, or
 one that fails, a question over whatever page is open shows `install::install_command`
-(`sudo apt install`, `sudo dnf install` or `sudo pisi install` and the path, quoted for a shell) with Copy
+(`sudo apt install`, `sudo dnf install`, `sudo zypper install` or `sudo pisi install` and the path, quoted for a shell) with Copy
 (`apps/featherplay/src/preferences/package.rs`). After a successful handoff About keeps the
 command visible in case the desktop opened a viewer. The cached filename must match this
 installation's format, architecture and release before launch. With automatic installs off, "Get it" downloads the package in the browser (`Release::get_url`).
@@ -1454,8 +1454,8 @@ installation's format, architecture and release before launch. With automatic in
 `<prefix>/share/featherplay/package` saying `deb`, `rpm` or `pisi` (`install::package_at`).
 `packaging/linux/build-linux.sh` stages the files and calls `build-packages.sh` for the
 Debian and Fedora packages. A separate job runs `build-pisi.sh` on the x86_64 archive.
-The pinned Pisi Linux image builds the package offline. The runner checks each file
-against the archive and the marker before uploading it. The AppImage also
+`pisi/pack.py` makes the package offline with Python alone, no container. `check.py` checks each file
+against the archive and the marker before it's uploaded. The AppImage also
 carries, in `usr/lib/`, the libraries the window loads that the AppImage excludelist doesn't
 expect every system to have (libxkbcommon, libxkbcommon-x11, libxcb-xkb, libXcursor, libXi,
 libXrender, libXfixes, libXext), copied from the build image. `patchelf` gives the AppImage's

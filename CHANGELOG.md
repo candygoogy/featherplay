@@ -13,12 +13,12 @@ Notable changes to featherplay, newest first. The format follows
 
 ### Changed
 
-- Show pages put **Hide played** beside the sort order and **Notes** and a played toggle on each episode.
+- Show pages put **Hide played** beside the sort order and **Notes** and a played toggle on each episode. The 15 and 30 second jumps are in the player bar.
 - Long episodes show the time left in hours and minutes.
 - Now playing and the queue show chapters and notes for episodes, with lyrics kept for songs.
 - **Earlier** counts both songs and episodes.
 - After you reopen the app, **Play** can start the last song sooner.
-- Open **Videos** in Search to see YouTube Music's results first, followed by **More from YouTube**. Each video appears once.
+- Open **Videos** in Search to see YouTube Music's results first, followed by **More from YouTube**. Each video appears once. This replaces **All videos**.
 - Search has one list of recent searches. The field shows what you can search for and its tooltip shows `Ctrl+K`.
 - Settings puts short explanations in each row. **More** and **What's sent** open longer notes. **Needs** takes you to the required setting.
 - **Comments** comes after **Lyrics** and before **Related** in Up next.
@@ -28,6 +28,8 @@ Notable changes to featherplay, newest first. The format follows
 ### Fixed
 
 - Album covers are less likely to flash blank when you restore a minimised window.
+- If your session expires while you write a comment, the message says that the unsent comment was cleared.
+- When you jump to a setting from the search in Settings, it no longer stops under the top bar.
 - Keyboard focus stays on the Search filter you choose. Press `Tab` to move into the results.
 - The Discord preview names the app on the card, shows the album when sent and lists only your own status.
 - The **Now playing** background stays visible when you resize the window with **Up next** open.
@@ -49,8 +51,8 @@ Notable changes to featherplay, newest first. The format follows
 - With **Repeat the list** on, a podcast no longer keeps asking for more pages on every round.
 - Partly romanized lyrics no longer replace lyrics in their original script, and LRCLIB prefers the original script with **Word by word** off.
 - Discord no longer shows the featherplay logo when it can't load a song's cover: the video's picture takes its place.
-- Liked podcast episodes keep their episode controls, notes and resume position in **Liked songs > Videos**, and pasted links to **New Episodes** and **Episodes for later** open those lists.
-- The Linux `.rpm` package now installs on openSUSE Leap and Tumbleweed as well as Fedora.
+- Liked podcast episodes keep their episode controls, notes and resume position in **Liked songs > Videos** and are no longer checked for SponsorBlock segments, and pasted links to **New Episodes** and **Episodes for later** open those lists.
+- The Linux `.rpm` package now installs on openSUSE Leap and Tumbleweed as well as Fedora. When there's no installer for an update, featherplay shows the `zypper` command there.
 - On Windows, the mini player and Quick search no longer flash white when opening or closing.
 
 ## [0.13.0] - 2026-12-29

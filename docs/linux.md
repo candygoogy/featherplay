@@ -61,7 +61,7 @@ release's signed checksums, like the AppImage), then offers **Install update**: 
 desktop's installer (GNOME Software, Discover and the like) opens it, asks for your password
 and puts it in place, while featherplay keeps playing. The next start is the new version, and
 the downloaded package is deleted. If nothing on your desktop installs packages, a sheet shows
-the `apt`, `dnf` or `pisi` command to copy, including the path to the downloaded file.
+the `apt`, `dnf`, `zypper` or `pisi` command to copy, including the path to the downloaded file.
 With **Download updates automatically** off (Settings > About), **Get it** downloads
 the newer package in your browser.
 

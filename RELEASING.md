@@ -102,7 +102,7 @@ three Linux rigs in `.github/workflows/` as well.
   network, D-Bus or a keyring. A window must appear within 30 seconds. Check
   `bundled` in `packaging/linux/build-linux.sh` for missing libraries. The unified `distros`
   job brings every container fully up to date (`apt-get full-upgrade`, `dnf upgrade`,
-  `pacman -Syu`, or `pisi up -dvys --ignore-safety` from the pinned base image) before
+  `zypper update` or `dist-upgrade`, `pacman -Syu`, or `pisi up -dvys --ignore-safety` from the pinned base image) before
   checking first frame timing, SIGTERM, session saving and package install/removal for
   `.deb`, `.rpm` and `.pisi`. Pushes test the oldest and newest of each promised system;
   the weekly schedule adds middle releases and full aarch64 coverage and prints a combined
@@ -219,7 +219,7 @@ package: `sudo apt install ./featherplay_X.Y.Z_amd64.deb`, `featherplay --versio
 from the app list (a `featherplay://` link opens it: `xdg-mime query default
 x-scheme-handler/featherplay` names `dev.candygoogy.featherplay.desktop`), and `sudo apt
 purge featherplay` leaves nothing in `/usr`. The `.rpm` gets no hand check: the workflow's
-Fedora rig installs it (`rpm -qlp` and `rpm -qpR` show its files and dependencies). The
+`distros` job installs it on Fedora, and weekly on openSUSE too (`rpm -qlp` and `rpm -qpR` show its files and dependencies). The
 Pisi Linux rig runs `pisi install`, checks the window and updater marker, then runs
 `pisi rm featherplay`. The aarch64 files are tested by the workflow
 only (the release notes say so); there's no hand check for them.
