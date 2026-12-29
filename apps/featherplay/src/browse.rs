@@ -1007,6 +1007,7 @@ pub(crate) fn preview_shows(s: &mut State) -> Result<(), String> {
     feeds.push(show.summary);
     let b = &mut s.browse;
     b.finish_request();
+    b.source = Some(source);
     b.tab = Tab::Podcasts;
     b.content = Content::single(data::podcasts(feeds));
     b.reorder();
