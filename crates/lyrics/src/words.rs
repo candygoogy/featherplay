@@ -68,13 +68,6 @@ impl Item {
             Item::Untimed { spaced, .. } => *spaced,
         }
     }
-
-    fn text(&self) -> &str {
-        match self {
-            Item::Timed(r) => &r.text,
-            Item::Untimed { text, .. } => text,
-        }
-    }
 }
 
 /// The pieces of one line as they are read, timed or not, in document order, and the spaces
@@ -99,7 +92,7 @@ impl Pieces {
     fn text(&mut self, raw: &str) -> Option<(String, bool)> {
         let lead = raw.starts_with(char::is_whitespace);
         let trail = raw.ends_with(char::is_whitespace);
-        let text = collapse(std::iter::once(raw));
+        let text = collapse(raw);
         if text.is_empty() {
             if lead || trail {
                 self.space();
@@ -143,14 +136,10 @@ impl Pieces {
 
     /// Joins all collected items as plain text (for a `<p>` with no timed spans).
     fn joined_plain(&self) -> String {
-        let mut text = String::new();
-        for item in &self.items {
-            if item.spaced() {
-                text.push(' ');
-            }
-            text.push_str(item.text());
-        }
-        text
+        join_pieces(self.items.iter().map(|item| match item {
+            Item::Timed(r) => (r.spaced, r.text.as_str()),
+            Item::Untimed { text, spaced, .. } => (*spaced, text.as_str()),
+        }))
     }
 
     /// The timing of the untimed item at `i`, from its neighbouring timed pieces (or the
@@ -282,9 +271,9 @@ impl Neighbours {
 }
 
 /// Words separated by single spaces.
-pub(crate) fn collapse<'a>(texts: impl Iterator<Item = &'a str>) -> String {
+pub(crate) fn collapse(text: &str) -> String {
     let mut out = String::new();
-    for word in texts.flat_map(str::split_whitespace) {
+    for word in text.split_whitespace() {
         if !out.is_empty() {
             out.push(' ');
         }
@@ -319,16 +308,20 @@ fn finish(raw: Vec<Raw>, line_end: Option<Duration>) -> Vec<Part> {
     parts
 }
 
-/// The pieces joined as sung.
-fn joined(parts: &[Part]) -> String {
+fn join_pieces<'a>(pieces: impl IntoIterator<Item = (bool, &'a str)>) -> String {
     let mut text = String::new();
-    for p in parts {
-        if p.spaced {
+    for (spaced, piece) in pieces {
+        if spaced {
             text.push(' ');
         }
-        text.push_str(&p.text);
+        text.push_str(piece);
     }
     text
+}
+
+/// The pieces joined as sung.
+fn joined(parts: &[Part]) -> String {
+    join_pieces(parts.iter().map(|p| (p.spaced, p.text.as_str())))
 }
 
 /// The longest time read, in seconds: far past any song, and well inside `Duration`.
@@ -494,7 +487,7 @@ pub fn has_words(lines: &[WordLine]) -> bool {
 /// `parse_ttml`, for any timed lines: those with word timing have their `parts`, the rest are
 /// lines as `lrc::parse` gives them. `None` if the document isn't XML, has no timed line or is
 /// longer than any song's (`MAX_XML`).
-pub(crate) fn parse_ttml_lines(xml: &str) -> Option<Vec<WordLine>> {
+fn parse_ttml_lines(xml: &str) -> Option<Vec<WordLine>> {
     if xml.len() > MAX_XML {
         return None;
     }
@@ -564,7 +557,7 @@ pub(crate) fn parse_enhanced_lrc_lines(text: &str) -> Option<Vec<WordLine>> {
         let first = first.ms;
         let pieces = scan_stamped(rest, first);
         let plain = if pieces.is_empty() {
-            collapse(std::iter::once(rest))
+            collapse(rest)
         } else {
             String::new()
         };

@@ -296,7 +296,7 @@ fn found(lines: &[Line], reference: &[Line]) -> (usize, usize) {
 }
 
 /// A line's words run together, backing vocals included, without a String per word.
-fn letters(text: &str) -> String {
+pub(crate) fn letters(text: &str) -> String {
     text.chars()
         .filter(|c| c.is_alphanumeric())
         .flat_map(char::to_lowercase)

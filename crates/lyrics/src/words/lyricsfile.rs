@@ -69,14 +69,14 @@ pub fn parse_lyricsfile(file: &str) -> Option<Vec<WordLine>> {
             return None;
         }
         let (text, start, end) = timed(&mut rows)?;
-        let text = collapse(std::iter::once(text.as_ref()));
+        let text = collapse(text.as_ref());
         let mut pieces = Vec::new();
         if rows.next_if(|r| r.trim() == "words:").is_some() {
             let mut rest = text.as_str();
             let mut prev = start;
             while rows.peek().is_some_and(|r| indent(r) > line_indent) {
                 let (word, at, until) = timed(&mut rows)?;
-                let word = collapse(std::iter::once(word.as_ref()));
+                let word = collapse(word.as_ref());
                 if word.is_empty() || at < prev || end.is_some_and(|e| until.unwrap_or(at) > e) {
                     return None;
                 }

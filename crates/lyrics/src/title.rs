@@ -41,28 +41,23 @@ fn outer_brackets(title: &str) -> Vec<Range<usize>> {
 
 /// The title without the brackets crediting a guest ("(feat. X)", "[ft. X]"), spaces
 /// collapsed. A title that would be left empty is kept, its spaces collapsed.
-pub fn without_guests(title: &str) -> String {
+pub(crate) fn without_guests(title: &str) -> String {
     let mut kept = String::with_capacity(title.len());
     let mut from = 0;
     for b in outer_brackets(title) {
-        let inner = title[b.start + 1..b.end - 1].trim_start().to_lowercase();
-        if GUEST.iter().any(|g| inner.starts_with(g)) {
+        if guest(&title[b.clone()]) {
             kept.push_str(&title[from..b.start]);
             kept.push(' ');
             from = b.end;
         }
     }
     kept.push_str(&title[from..]);
-    let kept = collapse(&kept);
+    let kept = crate::words::collapse(&kept);
     if kept.is_empty() {
-        collapse(title)
+        crate::words::collapse(title)
     } else {
         kept
     }
-}
-
-fn collapse(s: &str) -> String {
-    crate::words::collapse(std::iter::once(s))
 }
 
 /// Words naming another arrangement or tempo of a song, which moves its lines in time: in a
@@ -100,7 +95,7 @@ const BARE_AFTER: [&str; 4] = ["mix", "reverb", "edit", "version"];
 /// bare one at the end (`BARE_WORDS`). "Aurora Vip" and "Aurora Vip (feat. X)" give
 /// "Aurora", "Song (Extended Mix)" "Song"; "Song (Original Mix)", "Song - Remastered 2011"
 /// and "Song (Radio Edit)" none. Always the start of the title, trimmed, never empty.
-pub fn version_of(title: &str) -> Option<&str> {
+pub(crate) fn version_of(title: &str) -> Option<&str> {
     let bracket = outer_brackets(title)
         .into_iter()
         .find(|b| !guest(&title[b.clone()]) && names_version(&title[b.clone()]))

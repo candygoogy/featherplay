@@ -146,11 +146,11 @@ impl Record {
             // The plain field can include a second edition. Keep the
             // separated lines and their indices when dropping the timing.
             if lines.iter().any(|line| !line.text.is_empty()) {
-                let text = if doubled || companion.is_some() {
-                    line_text(&lines)
-                } else {
-                    untimed(self.plain_lyrics.as_deref(), &lines)?
-                };
+                let text = untimed_lines(
+                    self.plain_lyrics.as_deref(),
+                    &lines,
+                    doubled || companion.is_some(),
+                )?;
                 return Some((Lyrics::Plain(text), companion, doubled));
             }
         }
@@ -211,7 +211,13 @@ impl Record {
         }
     }
 
-    fn candidate(self, reading: Reading, via: Via, length: Option<Duration>, script: Script) -> Candidate {
+    fn candidate(
+        self,
+        reading: Reading,
+        via: Via,
+        length: Option<Duration>,
+        script: Script,
+    ) -> Candidate {
         let known_length = self.length_difference(length).is_some();
         let synced = matches!(reading.0, Lyrics::Synced(_));
         let (found, plain) = self.found(reading, via);
@@ -290,8 +296,12 @@ pub fn plausible_timing(lines: &[Line], length: Option<Duration>) -> bool {
     !crowded
 }
 
-/// Prefer a record's plain text, falling back to the lines already parsed for comparison.
-fn untimed(plain: Option<&str>, lines: &[Line]) -> Option<String> {
+/// Prefer a record's plain text unless line indices must stay aligned with
+/// `lines`, falling back to the already parsed lines.
+fn untimed_lines(plain: Option<&str>, lines: &[Line], keep_indices: bool) -> Option<String> {
+    if keep_indices {
+        return Some(line_text(lines));
+    }
     if let Some(text) = plain.map(str::trim).filter(|t| !t.is_empty()) {
         return Some(text.to_string());
     }
@@ -306,25 +316,19 @@ fn untimed(plain: Option<&str>, lines: &[Line]) -> Option<String> {
 /// another cut of the song (a VIP at 96 % of the tempo) was 2 s off at its first line and
 /// 10 s by its last.
 pub fn same_timing(a: &[Line], b: &[Line]) -> bool {
-    let key = |text: &str| -> String {
-        text.chars()
-            .filter(|c| c.is_alphanumeric())
-            .flat_map(char::to_lowercase)
-            .collect()
-    };
     // Their starts by line text: each of `a`'s lines looks up only its own text's, so a
     // record of many lines compares in linear time.
     let mut theirs: std::collections::HashMap<String, Vec<Duration>> =
         std::collections::HashMap::new();
     for l in b {
-        let k = key(&l.text);
+        let k = agree::letters(&l.text);
         if !k.is_empty() {
             theirs.entry(k).or_default().push(l.start);
         }
     }
     let (mut of, mut found) = (0usize, 0usize);
     for line in a {
-        let k = key(&line.text);
+        let k = agree::letters(&line.text);
         if k.is_empty() {
             continue;
         }
@@ -346,6 +350,12 @@ pub struct Query {
     pub artist: String,
     pub album: Option<String>,
     pub duration: Option<Duration>,
+}
+
+impl Query {
+    fn has_non_latin(&self) -> bool {
+        enrich::has_non_latin(&self.title) || enrich::has_non_latin(&self.artist)
+    }
 }
 
 crate::http::server_error!("LRCLIB");
@@ -373,10 +383,10 @@ pub fn best_match(records: Vec<Record>, q: &Query) -> Option<Record> {
     Some(record)
 }
 
-fn same_recording(q: &Query) -> impl Fn(&Record) -> bool {
+fn same_recording(title: &str, artist: &str) -> impl Fn(&Record) -> bool {
     // The track's side of `same_title` and `same_artist`, once for all the records.
-    let title = normalise(&q.title);
-    let artists = artist_names(&q.artist);
+    let title = normalise(title);
+    let artists = artist_names(artist);
     move |r: &Record| {
         !title.is_empty()
             && r.track_name
@@ -390,7 +400,7 @@ fn same_recording(q: &Query) -> impl Fn(&Record) -> bool {
 
 fn synced_script(lines: &[Line], lyricsfile: Option<&str>, length: Option<Duration>) -> Script {
     let main = Script::of(lines.iter().map(|l| l.text.as_str()));
-    let Some(raw) = lyricsfile.filter(|f| Script::of([*f]).more_native_than(main)) else {
+    let Some(raw) = lyricsfile.filter(|f| enrich::has_non_latin(f)) else {
         return main;
     };
     let Some(parts) = crate::words::parse_lyricsfile(raw) else {
@@ -418,7 +428,7 @@ fn synced_script(lines: &[Line], lyricsfile: Option<&str>, length: Option<Durati
 // hide another recording with good lines, nor a weaker sheet a more native one.
 fn best_reading(records: Vec<Record>, q: &Query) -> Option<(Record, Reading, Script)> {
     let off = |r: &Record| r.length_difference(q.duration);
-    let same = same_recording(q);
+    let same = same_recording(&q.title, &q.artist);
     let mut candidates: Vec<_> = records
         .into_iter()
         .filter(|r| same(r) && off(r).is_none_or(|d| d <= LENGTH_SLACK_S))
@@ -429,7 +439,7 @@ fn best_reading(records: Vec<Record>, q: &Query) -> Option<(Record, Reading, Scr
             .unwrap_or(f64::INFINITY)
             .total_cmp(&off(b).unwrap_or(f64::INFINITY))
     });
-    let non_latin_query = enrich::has_non_latin(&q.title) || enrich::has_non_latin(&q.artist);
+    let non_latin_query = q.has_non_latin();
     let mut synced: Option<(Record, Reading, Script)> = None;
     let mut plain: Option<(Record, Reading, Script)> = None;
     for record in candidates {
@@ -442,8 +452,7 @@ fn best_reading(records: Vec<Record>, q: &Query) -> Option<(Record, Reading, Scr
                 if let Some((best_record, (Lyrics::Synced(best), ..), best_script)) = &synced {
                     let same_length_tier = off(&record).is_some() || off(best_record).is_none();
                     if script.more_native_than(*best_script)
-                        && (agree::same_words(lines, best)
-                            || (non_latin_query && same_length_tier))
+                        && (agree::same_words(lines, best) || (non_latin_query && same_length_tier))
                     {
                         synced = Some((record, reading, script));
                     }
@@ -455,9 +464,7 @@ fn best_reading(records: Vec<Record>, q: &Query) -> Option<(Record, Reading, Scr
                 let script = Script::of(text.lines());
                 if let Some((best_record, _, best_script)) = &plain {
                     let same_length_tier = off(&record).is_some() || off(best_record).is_none();
-                    if non_latin_query
-                        && same_length_tier
-                        && script.more_native_than(*best_script)
+                    if non_latin_query && same_length_tier && script.more_native_than(*best_script)
                     {
                         plain = Some((record, reading, script));
                     }
@@ -714,7 +721,7 @@ impl LrcLib {
     ) -> Result<(Lookup, Option<String>), Error> {
         let mut exact = None;
         let mut failed = None;
-        let non_latin_query = enrich::has_non_latin(&q.title) || enrich::has_non_latin(&q.artist);
+        let non_latin_query = q.has_non_latin();
         if let (Some(album), Some(duration)) = (&q.album, q.duration) {
             let seconds = duration.as_secs().to_string();
             let params = [
@@ -728,7 +735,7 @@ impl LrcLib {
                 Err(e) => Err(e),
             };
             match record {
-                Ok(Some(r)) if same_recording(q)(&r) => {
+                Ok(Some(r)) if same_recording(&q.title, &q.artist)(&r) => {
                     if let Some(reading) = r.read(q.duration) {
                         let script = match &reading.0 {
                             Lyrics::Synced(lines) => {
@@ -805,18 +812,11 @@ impl LrcLib {
             return keep(mine);
         };
         let results = records.len();
+        let is_original = same_recording(&base, &q.artist);
         let originals: Vec<Vec<Line>> = records
             .iter()
-            .filter(|r| {
-                // The version's own record never counts as its original, whatever it's titled.
-                r.id != id
-                    && r.track_name
-                        .as_deref()
-                        .is_some_and(|t| same_title(&base, t))
-                    && r.artist_name
-                        .as_deref()
-                        .is_some_and(|a| same_artist(&q.artist, a))
-            })
+            // The version's own record never counts as its original, whatever it's titled.
+            .filter(|r| r.id != id && is_original(r))
             .filter_map(Record::lines)
             .collect();
         let copied = |lines: &[Line]| originals.iter().any(|o| same_timing(o, lines));
@@ -831,12 +831,7 @@ impl LrcLib {
             return r.found(lyrics, Via::Search { results }).0;
         }
         // Keep the companion's exact line indices even without timing.
-        let text = if companion.is_some() {
-            Some(line_text(&mine))
-        } else {
-            untimed(plain.as_deref(), &mine)
-        };
-        match text {
+        match untimed_lines(plain.as_deref(), &mine, companion.is_some()) {
             Some(text) => Lookup::Found {
                 lyrics: Lyrics::Plain(text),
                 companion,
@@ -923,10 +918,7 @@ impl LrcLib {
         let params = [("track_name", title), ("artist_name", artist)];
         let body = self.fetch("search", &params).await.ok().flatten();
         let mut records = body.and_then(|b| parse_search(&b).ok()).unwrap_or_default();
-        records.retain(|r| {
-            (r.track_name.as_deref()).is_some_and(|t| same_title(title, t))
-                && (r.artist_name.as_deref()).is_some_and(|a| same_artist(artist, a))
-        });
+        records.retain(same_recording(title, artist));
         records
     }
 
@@ -941,8 +933,9 @@ impl LrcLib {
         };
         let records = parse_search(&body)?;
         let results = records.len();
-        let best = best_reading(records, q)
-            .map(|(r, lyrics, script)| r.candidate(lyrics, Via::Search { results }, q.duration, script));
+        let best = best_reading(records, q).map(|(r, lyrics, script)| {
+            r.candidate(lyrics, Via::Search { results }, q.duration, script)
+        });
         Ok((best, results))
     }
 
