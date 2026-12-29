@@ -76,7 +76,7 @@ pub(super) async fn web<F: Future<Output = Result<String, ApiError>>>(
     let deadline = tokio::time::Instant::now() + budget;
     let mut result = WebLists::default();
     let mut tokens = HashSet::new();
-    let mut recognised = true;
+    let (mut whole, mut known) = (true, false);
     let mut body = json!({"browseId":"FEplaylist_aggregation"});
     for _ in 0..12 {
         let page = tokio::time::timeout_at(deadline, ask(body)).await;
@@ -88,10 +88,11 @@ pub(super) async fn web<F: Future<Output = Result<String, ApiError>>>(
             log::warn!("ytm: unrecognised web playlist page");
             return result;
         };
-        recognised &= grid.complete;
+        whole &= grid.complete;
+        known |= grid.known;
         result.append(grid.rows);
         let Some(token) = grid.next else {
-            result.complete = recognised;
+            result.complete = whole && known;
             result.exhausted = true;
             return result;
         };
@@ -297,16 +298,30 @@ mod tests {
 
     #[tokio::test]
     async fn an_unknown_entry_cannot_confirm_a_removal_but_leaves_nothing_to_ask_again() {
-        let page = json!({"contents":{"richGridRenderer":{"contents":[
-            card("PLSoundings123"),
-            {"lockupViewModel":{"contentType":"LOCKUP_CONTENT_TYPE_COURSE","contentId":"PLLessons12345"}},
-        ]}}});
-        let grid = web(std::time::Duration::from_secs(1), |_| {
-            ready(Ok(page.to_string()))
-        })
-        .await;
-        assert_eq!(grid.shows.len(), 1);
-        assert!(grid.exhausted && !grid.complete);
+        let next = json!({"continuationItemRenderer":{"continuationEndpoint":{
+            "continuationCommand":{"token":"next"}}}});
+        // The stranger beside a show, alone on the last page, and all there is.
+        for (id, complete) in [("PLLessons12345", false), ("ECLessons12345", true)] {
+            let stranger = json!({"lockupViewModel":{
+                "contentType":"LOCKUP_CONTENT_TYPE_COURSE","contentId":id}});
+            let show = card("PLSoundings123");
+            for (first, last, whole) in [
+                (json!([show, stranger]), None, complete),
+                (json!([show, next]), Some(json!([stranger])), complete),
+                (json!([stranger]), None, false),
+            ] {
+                let first = json!({"contents":{"richGridRenderer":{"contents":first}}});
+                let last = json!({"onResponseReceivedActions":[
+                    {"appendContinuationItemsAction":{"continuationItems":last}}]});
+                let mut pages = [first, last].into_iter();
+                let grid = web(std::time::Duration::from_secs(1), |_| {
+                    ready(Ok(pages.next().unwrap().to_string()))
+                })
+                .await;
+                assert!(grid.exhausted, "{id}");
+                assert_eq!(grid.complete, whole, "{id}");
+            }
+        }
     }
 
     #[tokio::test]

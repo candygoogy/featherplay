@@ -10,7 +10,10 @@ use crate::{ApiError, PlaylistSummary};
 pub(crate) struct WebPage {
     pub rows: Vec<PlaylistSummary>,
     pub next: Option<String>,
+    /// No list was left out that we couldn't read.
     pub complete: bool,
+    /// Something here was recognised, or there was nothing to recognise.
+    pub known: bool,
 }
 
 pub(crate) fn web_lists(raw: &str) -> Result<WebPage, ApiError> {
@@ -46,6 +49,7 @@ pub(crate) fn web_lists(raw: &str) -> Result<WebPage, ApiError> {
             rows: Vec::new(),
             next: None,
             complete: true,
+            known: true,
         });
     }
     let items = grid
@@ -79,11 +83,11 @@ pub(crate) fn web_lists(raw: &str) -> Result<WebPage, ApiError> {
                 }
                 match list(row, kind == "LOCKUP_CONTENT_TYPE_PODCAST") {
                     Some(card) => rows.push(card),
-                    None => unknown.push(entry_kind(item, row)),
+                    None => unknown.push((entry_kind(item, row), names_list(item))),
                 }
             }
             Some("LOCKUP_CONTENT_TYPE_VIDEO") => {}
-            _ => unknown.push(entry_kind(item, row)),
+            _ => unknown.push((entry_kind(item, row), names_list(item))),
         }
     }
     if !unknown.is_empty() {
@@ -93,19 +97,31 @@ pub(crate) fn web_lists(raw: &str) -> Result<WebPage, ApiError> {
             unknown
                 .iter()
                 .take(3)
-                .cloned()
+                .map(|(kind, list)| format!("{kind}{}", if *list { " list" } else { "" }))
                 .collect::<Vec<_>>()
                 .join(", ")
         );
-        if unknown.len() == items.len() {
-            return Err(ApiError::Parse("unrecognised saved playlist grid".into()));
-        }
     }
     Ok(WebPage {
         rows,
         next,
-        complete: unknown.is_empty(),
+        // A stranger without a list's ID can't be a saved list we failed to read.
+        complete: !unknown.iter().any(|(_, list)| *list),
+        known: items.is_empty() || unknown.len() < items.len(),
     })
+}
+
+/// Whether an entry carries the ID of a list, as every saved list and show does.
+fn names_list(v: &Value) -> bool {
+    match v {
+        Value::String(s) => {
+            let id = s.strip_prefix("VL").unwrap_or(s);
+            id.starts_with("PL") && super::shaped_playlist(id)
+        }
+        Value::Array(all) => all.iter().any(names_list),
+        Value::Object(all) => all.values().any(names_list),
+        _ => false,
+    }
 }
 
 /// What an unknown entry is, without its title or whole ID, for the log.
@@ -195,6 +211,7 @@ mod tests {
             rows,
             next,
             complete,
+            ..
         } = web_lists(&page.to_string()).unwrap();
         assert!(!complete, "unknown entries cannot confirm a removal");
         assert_eq!(next, None);
@@ -254,9 +271,20 @@ mod tests {
         }
         let empty = grid(&other).unwrap();
         assert!(empty.complete && empty.rows.is_empty());
-        for malformed in ["", "PL", "RDmix/1234567", "VLSE", "ZZunknown1234"] {
-            assert!(!grid(&["PLAfternoon123", malformed]).unwrap().complete);
-            assert!(grid(&[malformed]).is_err());
+        // A stranger can't be a list we failed to read, but a page of nothing
+        // else may be a new answer we don't understand.
+        for stranger in ["", "PL", "RDmix/1234567", "VLSE", "ZZunknown1234"] {
+            let mixed = grid(&["PLAfternoon123", stranger]).unwrap();
+            assert!(mixed.complete && mixed.known, "{stranger}");
+            assert!(!grid(&[stranger]).unwrap().known, "{stranger}");
+        }
+        let mut untitled = item("PLEvening12345");
+        untitled["lockupViewModel"]["metadata"] = json!({});
+        for entry in [untitled, json!({"newRenderer":{"open":"VLPLEvening12345"}})] {
+            let page =
+                json!({"contents":{"gridRenderer":{"items":[item("PLAfternoon123"),entry]}}});
+            let page = web_lists(&page.to_string()).unwrap();
+            assert!(!page.complete && page.known, "a list we couldn't read");
         }
     }
 
