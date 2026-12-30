@@ -2199,4 +2199,31 @@ mod tests {
         assert!(claim(&mut queue, &o, Service::Lastfm));
         assert!(queue.is_empty());
     }
+
+    proptest::proptest! {
+        #[test]
+        fn owner_roundtrips_rejects_mismatched_secrets_and_never_panics(
+            secret in proptest::option::of("[^\\s].{0,32}"),
+            other_secret in proptest::option::of("[^\\s].{0,32}"),
+            user in proptest::option::of(".{1,40}"),
+            since in proptest::option::of(proptest::num::i64::ANY),
+            raw_secret in proptest::option::of(proptest::arbitrary::any::<String>()),
+            raw_kept in proptest::option::of(proptest::arbitrary::any::<String>()),
+            raw_refused in proptest::collection::vec(proptest::num::u8::ANY, 0..256),
+        ) {
+            let owner = Owner { user, since };
+            let kept = owner.kept(secret.as_deref());
+            proptest::prop_assert_eq!(Owner::of(secret.as_deref(), Some(kept.clone())), Some(owner));
+
+            let same_fp = other_secret.as_deref().map(fingerprint)
+                == secret.as_deref().map(fingerprint);
+            if !same_fp {
+                let want = other_secret.as_ref().map(|_| Owner::default());
+                proptest::prop_assert_eq!(Owner::of(other_secret.as_deref(), Some(kept)), want);
+            }
+
+            let _ = Owner::of(raw_secret.as_deref(), raw_kept);
+            let _ = serde_json::from_slice::<Refused>(&raw_refused);
+        }
+    }
 }

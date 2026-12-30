@@ -1,4 +1,5 @@
 use featherplay_lastfm::{OfflineQueue, PendingScrobble};
+use proptest::prelude::*;
 
 const DAY: i64 = 86_400;
 
@@ -110,4 +111,88 @@ fn listenbrainz_batches_keep_old_listens_and_the_queue_is_capped() {
         pending(5, now),
         "the oldest went"
     );
+}
+
+fn arb_scrobble() -> impl Strategy<Value = PendingScrobble> {
+    (
+        any::<String>(),
+        any::<String>(),
+        prop::option::of(any::<String>()),
+        any::<i64>(),
+        prop::option::of(any::<u32>()),
+        prop::option::of(any::<String>()),
+        prop::option::of(any::<String>()),
+    )
+        .prop_map(
+            |(artist, track, album, timestamp, duration_s, video_id, account)| PendingScrobble {
+                artist,
+                track,
+                album,
+                timestamp,
+                duration_s,
+                video_id,
+                account,
+            },
+        )
+}
+
+fn arb_bad_entry() -> impl Strategy<Value = serde_json::Value> {
+    prop_oneof![
+        Just(serde_json::Value::Null),
+        any::<bool>().prop_map(serde_json::Value::Bool),
+        any::<i64>().prop_map(|n| serde_json::json!(n)),
+        any::<String>().prop_map(serde_json::Value::String),
+        Just(serde_json::json!({})),
+        Just(serde_json::json!({"artist": 5, "track": "x", "timestamp": 1})),
+        Just(serde_json::json!({"artist": "a", "track": "b", "timestamp": 1, "duration_s": -1})),
+        Just(serde_json::json!([1, 2, 3])),
+    ]
+}
+
+proptest! {
+    #[test]
+    fn scrobble_queue_json_roundtrips_keeps_valid_entries_around_damage_and_never_panics(
+        entries in prop::collection::vec(
+            prop_oneof![
+                arb_scrobble().prop_map(Ok),
+                arb_bad_entry().prop_map(Err),
+            ],
+            0..25,
+        ),
+        raw in prop::collection::vec(any::<u8>(), 0..256),
+    ) {
+        let mut clean = OfflineQueue::default();
+        let mut expected = Vec::new();
+        let mut mixed = Vec::with_capacity(entries.len());
+        let mut bad_count = 0usize;
+        for entry in entries {
+            match entry {
+                Ok(s) => {
+                    mixed.push(serde_json::to_value(&s).unwrap());
+                    clean.push(s.clone());
+                    expected.push(s);
+                }
+                Err(bad) => {
+                    mixed.push(bad);
+                    bad_count += 1;
+                }
+            }
+        }
+
+        let clean_bytes = serde_json::to_vec(&clean).unwrap();
+        let (mut roundtripped, skipped) = OfflineQueue::from_json(&clean_bytes).unwrap();
+        prop_assert_eq!(skipped, 0);
+        prop_assert_eq!(roundtripped.take_batch_any_age(), expected.clone());
+        prop_assert!(roundtripped.is_empty());
+
+        let mixed_bytes = serde_json::to_vec(&mixed).unwrap();
+        let (mut recovered, skipped) = OfflineQueue::from_json(&mixed_bytes).unwrap();
+        prop_assert_eq!(skipped, bad_count);
+        prop_assert_eq!(recovered.take_batch_any_age(), expected);
+        prop_assert!(recovered.is_empty());
+
+        if let Ok((queue, _)) = OfflineQueue::from_json(&raw) {
+            prop_assert!(queue.len() <= featherplay_lastfm::MAX_QUEUED);
+        }
+    }
 }

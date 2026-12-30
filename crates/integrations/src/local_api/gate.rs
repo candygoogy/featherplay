@@ -71,7 +71,10 @@ pub(super) fn host_ok(host: &str, port: u16) -> bool {
     let Some((name, p)) = host.rsplit_once(':') else {
         return false;
     };
-    p.parse::<u16>() == Ok(port)
+    p.as_bytes()
+        .first()
+        .is_some_and(|&b| b.is_ascii_digit() && (b != b'0' || p.len() == 1))
+        && p.parse::<u16>() == Ok(port)
         && (name == "127.0.0.1" || name == "[::1]" || name.eq_ignore_ascii_case("localhost"))
 }
 
@@ -151,6 +154,12 @@ mod tests {
             "127.0.0.1",
             "localhost",
             "127.0.0.1:80",
+            "127.0.0.1:+26538",
+            "127.0.0.1:026538",
+            "localhost:+26538",
+            "localhost:026538",
+            "[::1]:+26538",
+            "[::1]:026538",
             "evil.example:26538",
             "127.0.0.1.evil.example:26538",
             "localhost.:26538",
@@ -158,6 +167,32 @@ mod tests {
             "",
         ] {
             assert!(!host_ok(host, PORT), "{host}");
+        }
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn only_plain_port_digits_pass_for_every_loopback_name(
+            port in proptest::num::u16::ANY,
+            raw_port in proptest::arbitrary::any::<String>(),
+            zeros in 1usize..=4,
+        ) {
+            let plain = port.to_string();
+            let variants = [
+                format!("+{plain}"),
+                format!("{}{plain}", "0".repeat(zeros)),
+                format!("+{}{plain}", "0".repeat(zeros)),
+            ];
+            for name in ["127.0.0.1", "localhost", "[::1]"] {
+                let good = format!("{name}:{plain}");
+                proptest::prop_assert!(host_ok(&good, port));
+                for bad in &variants {
+                    let bad_host = format!("{name}:{bad}");
+                    proptest::prop_assert!(!host_ok(&bad_host, port));
+                }
+                let raw_host = format!("{name}:{raw_port}");
+                proptest::prop_assert_eq!(host_ok(&raw_host, port), raw_port == plain);
+            }
         }
     }
 

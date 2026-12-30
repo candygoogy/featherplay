@@ -227,8 +227,8 @@ mod tests {
         let cases = [
             (
                 "cookie values",
-                "cookies: SAPISID=abc/def123; __Secure-3PSID=g.a000xyz; PREF=f6=4",
-                "cookies: SAPISID=***; __Secure-3PSID=***; PREF=f6=4",
+                "cookies: SAPISID=abc/def123; __Secure-3PSID=g.a000xyz; __Host-GAPS=1:q7; PREF=f6=4",
+                "cookies: SAPISID=***; __Secure-3PSID=***; __Host-GAPS=***; PREF=f6=4",
             ),
             (
                 "a cookie header, to the end of its line",
