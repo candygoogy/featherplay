@@ -424,7 +424,7 @@ impl SessionSaves {
     /// Only a tagged restore can reuse the queue on disk for position-only saves.
     pub fn restored(&mut self, player: &Player) {
         if let Some(tag) = self.restoring.take() {
-            self.saved = Some((player.queue().revision(), tag));
+            self.saved = Some((player.queue().save_revision(), tag));
         }
     }
 
@@ -464,7 +464,7 @@ impl SessionSaves {
     fn copy(&mut self, player: &Player) -> SessionCopy {
         match self.saved {
             Some((revision, tag))
-                if revision == player.queue().revision() && !self.file.failed() =>
+                if revision == player.queue().save_revision() && !self.file.failed() =>
             {
                 SessionCopy::Position(player.session_position(), tag)
             }
@@ -475,7 +475,7 @@ impl SessionSaves {
     fn whole(&mut self, player: &Player) -> SessionCopy {
         // Random, so no other queue's position (another run's) carries it.
         let tag = RandomState::new().hash_one(SystemTime::now());
-        self.saved = Some((player.queue().revision(), tag));
+        self.saved = Some((player.queue().save_revision(), tag));
         let owner = self.owner.as_ref().map(|o| o.marker(tag));
         let mut session = player.session();
         if !self.persistent {
@@ -1074,6 +1074,61 @@ mod tests {
         assert_eq!(fs::read(&whole).unwrap(), on_disk);
         assert_eq!(saved_at(&paths), Some(30_000));
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// Learning a track's stream duration updates the queue in memory (and `revision`)
+    /// without rewriting `session.json` whole during playback; quit still writes it.
+    #[test]
+    fn learning_stream_duration_keeps_position_only_saves_until_edit_or_quit() {
+        use featherplay_core::player::StreamInfo;
+        use std::time::SystemTime;
+
+        let (_home, paths) = home("learn-duration");
+        let mut player = player();
+        player.handle(Input::PlayTracks {
+            tracks: vec![track("a"), track("b")],
+            start: 0,
+            radio: false,
+        });
+        let mut saves = SessionSaves::new(paths.clone());
+        save(&mut saves, &player);
+        let whole = paths.config.join("session.json");
+        let before_disk = fs::read(&whole).unwrap();
+        let before_tag = load_session(&paths).unwrap().queue_tag;
+        let before_rev = player.queue().revision();
+
+        player.handle(Input::Resolved {
+            id: TrackId("a".into()),
+            result: Ok(StreamInfo {
+                expires_at: SystemTime::now() + Duration::from_secs(3600),
+                duration: Some(Duration::from_secs(213)),
+            }),
+        });
+        assert_eq!(
+            player.queue().current().unwrap().duration,
+            Some(Duration::from_secs(213))
+        );
+        assert_ne!(player.queue().revision(), before_rev);
+
+        player.handle(Input::SeekTo(Duration::from_secs(45)));
+        save(&mut saves, &player);
+        assert_eq!(fs::read(&whole).unwrap(), before_disk);
+        assert_eq!(load_session(&paths).unwrap().queue_tag, before_tag);
+        assert_eq!(saved_at(&paths), Some(45_000));
+
+        // Quit still writes the learned duration.
+        saves.save_now(&player);
+        let quit = load_session(&paths).unwrap();
+        assert_ne!(quit.queue_tag, before_tag);
+        assert_eq!(
+            quit.session.queue[0].duration,
+            Some(Duration::from_secs(213))
+        );
+
+        // The next real edit writes it whole again.
+        player.handle(Input::SetLike(TrackId("a".into()), LikeStatus::Like));
+        save(&mut saves, &player);
+        assert_ne!(load_session(&paths).unwrap().queue_tag, quit.queue_tag);
     }
 
     /// Quit writes `session.json` whole, with the position 0.7.0 reads from it, and the

@@ -188,8 +188,8 @@ pub(super) struct Streams {
     /// The `ip=` of the last stream resolved this session: once known, a restored one
     /// answers only for the same address.
     address: Option<String>,
-    /// A stream came or went since `take_changed`.
-    changed: bool,
+    /// When the oldest unsaved change must be flushed to `SAVED_STREAMS`; `None` while clean.
+    save_due: Option<tokio::time::Instant>,
     /// The writes of `SAVED_STREAMS`, and the number of the last one asked for.
     file: SavedFile,
     writes: u64,
@@ -428,7 +428,7 @@ impl Streams {
         });
         if !gone.is_empty() {
             // The saved file loses them too.
-            self.changed = true;
+            self.mark_changed();
             self.restored.retain(|id| !gone.contains(id));
             self.unsaved.retain(|id| !gone.contains(id));
         }
@@ -506,7 +506,7 @@ impl Streams {
                 // Started before the sign-out: it plays, but isn't saved.
                 self.unsaved.retain(|u| u != id);
                 if kept {
-                    self.changed = true;
+                    self.mark_changed();
                 } else {
                     self.unsaved.push(id.clone());
                 }
@@ -549,7 +549,7 @@ impl Streams {
         if self.refused.len() > REFUSED_KEPT {
             self.refused.pop_front();
         }
-        self.changed = true;
+        self.mark_changed();
         new
     }
 
@@ -558,7 +558,9 @@ impl Streams {
         let before = self.refused.len();
         self.refused.retain(|(r, ..)| r != id);
         let had = self.refused.len() != before;
-        self.changed |= had;
+        if had {
+            self.mark_changed();
+        }
         had
     }
 
@@ -587,7 +589,7 @@ impl Streams {
         self.failed.clear();
         self.page_failed.clear();
         self.refused_preloads.clear();
-        self.changed = true;
+        self.mark_changed();
         self.refused.drain(..).map(|(id, ..)| id).collect()
     }
 
@@ -668,7 +670,7 @@ impl Streams {
     /// Drops the stream whose URL is `url` (refused while preloaded); returns its id.
     pub fn forget_url(&mut self, url: &str) -> Option<TrackId> {
         let i = self.cache.iter().position(|(_, s)| s.url == url)?;
-        self.changed = true;
+        self.mark_changed();
         self.cache.remove(i).map(|(id, _)| id)
     }
 

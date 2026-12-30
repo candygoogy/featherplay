@@ -198,7 +198,7 @@ impl Controller {
             Effect::PersistSession => {
                 self.persist();
                 self.keep_listen();
-                self.save_streams(false);
+                self.save_streams_periodic();
             }
             Effect::StateChanged => {
                 self.recovery_state_changed();

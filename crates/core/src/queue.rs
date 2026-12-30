@@ -36,12 +36,28 @@ struct Tracks {
     // The small position save must not walk a long queue every few seconds.
     stations: OnceLock<Vec<usize>>,
     revision: u64,
+    /// Bumps on every change that warrants rewriting `session.json` whole.
+    /// Metadata-only stream duration updates (`set_duration`) bump `revision`
+    /// without forcing a whole-file session rewrite during steady playback.
+    save_revision: u64,
 }
 
 impl Tracks {
     fn bump(&mut self) {
         self.stations.take();
+        let rev = REVISIONS.fetch_add(1, Ordering::Relaxed) + 1;
+        self.revision = rev;
+        self.save_revision = rev;
+    }
+
+    fn bump_metadata(&mut self) {
+        self.stations.take();
         self.revision = REVISIONS.fetch_add(1, Ordering::Relaxed) + 1;
+    }
+
+    fn mut_metadata(&mut self) -> &mut Vec<Track> {
+        self.bump_metadata();
+        Arc::make_mut(&mut self.list)
     }
 
     /// `list` in place of the entries, without copying the old ones first.
@@ -776,6 +792,13 @@ impl Queue {
         self.tracks.revision
     }
 
+    /// Like `revision`, but skips metadata-only stream duration fills (`set_duration`) so
+    /// steady playback keeps writing only `session-position.json` instead of rewriting
+    /// `session.json` whole.
+    pub fn save_revision(&self) -> u64 {
+        self.tracks.save_revision
+    }
+
     /// The tracks after the current one, in play order.
     pub fn upcoming(&self) -> &[Track] {
         self.tracks.get(self.index + 1..).unwrap_or(&[])
@@ -828,8 +851,18 @@ impl Queue {
         matches: &dyn Fn(&Track) -> bool,
         change: &dyn Fn(&mut Track),
     ) -> bool {
+        self.change_with(from, true, matches, change)
+    }
+
+    fn change_with(
+        &mut self,
+        from: usize,
+        persist_whole: bool,
+        matches: &dyn Fn(&Track) -> bool,
+        change: &dyn Fn(&mut Track),
+    ) -> bool {
         self.also(|without| {
-            without.change(from, matches, change);
+            without.change_with(from, persist_whole, matches, change);
         });
         let mut rests = false;
         for resting in self.resting.iter_mut().filter(|r| matches(&r.track)) {
@@ -839,19 +872,27 @@ impl Queue {
         // Looked at first: a mutable access copies entries the window shares.
         if !self.tracks[from..].iter().any(matches) {
             if rests {
-                self.tracks.bump();
+                if persist_whole {
+                    self.tracks.bump();
+                } else {
+                    self.tracks.bump_metadata();
+                }
             }
             return rests;
         }
-        let tracks = self.tracks[from..].iter_mut();
-        tracks.filter(|t| matches(t)).for_each(change);
+        let tracks = if persist_whole {
+            &mut self.tracks[from..]
+        } else {
+            &mut self.tracks.mut_metadata()[from..]
+        };
+        tracks.iter_mut().filter(|t| matches(t)).for_each(change);
         true
     }
 
     /// Sets `duration` on every entry `matches` picks. Returns whether any entry changed.
     pub fn set_duration(&mut self, matches: impl Fn(&Track) -> bool, duration: Duration) -> bool {
         let matches = |t: &Track| t.duration != Some(duration) && matches(t);
-        self.change(0, &matches, &|t| t.duration = Some(duration))
+        self.change_with(0, false, &matches, &|t| t.duration = Some(duration))
     }
 
     /// Sets `like` on every entry of the track `id`. Returns whether any entry changed.

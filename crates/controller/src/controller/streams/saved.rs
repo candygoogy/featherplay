@@ -21,6 +21,8 @@ use super::{Controller, FRESH_FOR, KEEP, REFUSED_KEPT, REFUSED_KEPT_FOR, Streams
 
 /// The streams kept for the next session, in the cache dir (`Streams::saved`).
 pub(crate) const SAVED_STREAMS: &str = "streams.json";
+/// Minimum delay before a periodic write: a crash can lose at most 5 min of cached stream addresses.
+const SAVE_EVERY: Duration = Duration::from_secs(5 * 60);
 
 /// Writes `SAVED_STREAMS` one at a time (in the background, and at quit on the controller's
 /// thread); an older write that comes after a newer one does nothing. Holds the number of
@@ -112,9 +114,34 @@ struct LoadedRefusal {
 }
 
 impl Streams {
+    /// Starts the five-minute save deadline on the first unsaved change.
+    pub(super) fn mark_changed(&mut self) {
+        self.save_due
+            .get_or_insert_with(|| tokio::time::Instant::now() + SAVE_EVERY);
+    }
+
+    /// When unsaved changes must be written to `SAVED_STREAMS`; `None` while clean.
+    pub(crate) fn save_due(&self) -> Option<tokio::time::Instant> {
+        self.save_due
+    }
+
     /// Whether a stream came or went since the last call.
+    #[cfg(test)]
     pub fn take_changed(&mut self) -> bool {
-        std::mem::take(&mut self.changed)
+        self.save_due.take().is_some()
+    }
+
+    /// Whether a stream came or went and a write is due at `now` (`immediate` skips the
+    /// periodic delay, as for `sweep_streams` and quit).
+    pub(crate) fn take_due(&mut self, now: tokio::time::Instant, immediate: bool) -> bool {
+        let Some(due) = self.save_due else {
+            return false;
+        };
+        if !immediate && now < due {
+            return false;
+        }
+        self.save_due = None;
+        true
     }
 
     /// The writer of `SAVED_STREAMS` and the number of a new write, for the streams as
@@ -130,7 +157,7 @@ impl Streams {
         self.cache.clear();
         self.restored.clear();
         self.unsaved.clear();
-        self.changed = false;
+        self.save_due = None;
         self.next_write()
     }
 
@@ -312,12 +339,24 @@ impl Controller {
         self.start_hints();
     }
 
-    /// Writes the streams kept for the next session (`Streams::saved`): when the session is
-    /// saved and they changed, in the background; at quit (`at_quit`), at once.
+    /// Writes the streams kept for the next session (`Streams::saved`), coalesced during
+    /// steady playback; quit, sign-out and `sweep_streams` write at once.
+    pub(crate) fn save_streams_periodic(&mut self) {
+        if self.streams.take_due(tokio::time::Instant::now(), false) {
+            self.write_saved_streams(false);
+        }
+    }
+
+    /// Writes the streams kept for the next session (`Streams::saved`) at once: in the
+    /// background for `sweep_streams`, synchronously at quit (`at_quit`).
     pub(crate) fn save_streams(&mut self, at_quit: bool) {
-        if !self.streams.take_changed() && !at_quit {
+        if !self.streams.take_due(tokio::time::Instant::now(), true) && !at_quit {
             return;
         }
+        self.write_saved_streams(at_quit);
+    }
+
+    fn write_saved_streams(&mut self, at_quit: bool) {
         // None kept (signed out, say): no file.
         let text = self
             .streams
@@ -440,6 +479,56 @@ mod tests {
         assert!(!s.take_changed(), "a failed resolve keeps nothing");
         s.forget_url(&stream(HOURS).url);
         assert!(s.take_changed());
+    }
+
+    /// Periodic writes coalesce changes for `SAVE_EVERY`, then fire; a pending change is
+    /// still flushed immediately at quit (or on an immediate write such as `sweep_streams`).
+    #[test]
+    fn periodic_writes_wait_until_due_and_quit_flushes_what_is_pending() {
+        let dir = crate::test_home("saved-streams-periodic");
+        let path = dir.join(SAVED_STREAMS);
+        let wall = SystemTime::now();
+        let mut s = Streams::default();
+
+        assert!(s.save_due().is_none(), "clean cache has no deadline");
+        s.done(&id("a"), Some(&from("1.2.3.4", HOURS)), &[]);
+        let due = s.save_due().expect("first change sets deadline");
+        assert!(
+            !s.take_due(due - Duration::from_secs(1), false),
+            "still inside window"
+        );
+        assert!(s.take_due(due, false), "periodic write fires once due");
+        assert!(s.save_due().is_none(), "deadline cleared once taken");
+        let (file, n) = s.next_write();
+        file.write(&path, n, Some(&s.saved(wall))).unwrap();
+        assert!(
+            !s.take_due(due + Duration::from_secs(10), false),
+            "nothing new changed"
+        );
+
+        let mut restored = Streams::default();
+        restored.restore(&std::fs::read_to_string(&path).unwrap(), wall);
+        assert!(restored.get(&id("a")).is_some());
+
+        // A later resolve sits pending until quit flushes it immediately.
+        s.done(&id("b"), Some(&from("1.2.3.4", HOURS)), &[]);
+        let due2 = s.save_due().expect("second change sets deadline");
+        assert!(
+            !s.take_due(due2 - Duration::from_secs(1), false),
+            "deferred during steady playback"
+        );
+        assert!(
+            s.take_due(due2 - Duration::from_secs(1), true),
+            "quit flushes pending stream immediately"
+        );
+        let (file, n) = s.next_write();
+        file.write(&path, n, Some(&s.saved(wall))).unwrap();
+
+        let mut after_quit = Streams::default();
+        after_quit.restore(&std::fs::read_to_string(&path).unwrap(), wall);
+        assert!(after_quit.get(&id("a")).is_some());
+        assert!(after_quit.get(&id("b")).is_some());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     /// Signing out drops the file and the streams with it; a write that was on its way
@@ -619,5 +708,116 @@ mod tests {
         next.restore(&s.saved(now), now);
         assert!(next.get(&id("a")).is_none(), "not saved again");
         assert!(next.get(&id("b")).is_some());
+    }
+
+    #[cfg(feature = "test-support")]
+    #[tokio::test(start_paused = true)]
+    async fn resolved_addresses_reach_saved_cache_within_five_minutes_while_idle() {
+        use crate::controller::{Action, Msg, ResolveFuture, TestResolver, UiLink};
+        use featherplay_store::Settings;
+        use tokio::sync::mpsc;
+
+        struct Offline;
+        impl TestResolver for Offline {
+            fn resolve(&self, _: &TrackId) -> ResolveFuture<'_> {
+                Box::pin(std::future::pending())
+            }
+            fn refused(&self, _: &TrackId, _: &str, _: u64) {}
+            fn usable(&self, _: &str) -> bool {
+                true
+            }
+            fn health_epoch(&self) -> u64 {
+                0
+            }
+        }
+
+        let home = crate::test_home("saved-streams-idle-wake");
+        let paths = featherplay_store::Paths::from_home(&home);
+        let saved_path = paths.cache.join(SAVED_STREAMS);
+        let (cmd_tx, commands) = mpsc::unbounded_channel();
+        let (act_tx, actions) = mpsc::unbounded_channel();
+        let ui = UiLink {
+            commands,
+            controls: cmd_tx.downgrade(),
+            actions,
+            events: Box::new(|_| {}),
+            catalog: crate::catalog::Catalog::new(tokio::runtime::Handle::current()).unwrap(),
+        };
+        let settings = Settings {
+            scrobbling: false,
+            autoplay: false,
+            ..Settings::default()
+        };
+        let c = Controller::start_with_test_resolver(paths, ui, settings, Arc::new(Offline))
+            .await
+            .unwrap();
+        let msg_tx = c.tx.clone();
+
+        let local = tokio::task::LocalSet::new();
+        local
+            .run_until(async move {
+                let task = tokio::task::spawn_local(async move { c.run().await });
+                for _ in 0..8 {
+                    tokio::task::yield_now().await;
+                }
+                assert!(!saved_path.exists(), "clean idle controller writes nothing");
+
+                // Deliver a real resolved address while nothing plays.
+                msg_tx
+                    .send(Msg::Resolved(id("idle-a"), 0, Ok(from("1.2.3.4", HOURS))))
+                    .unwrap();
+                for _ in 0..8 {
+                    tokio::task::yield_now().await;
+                }
+                assert!(
+                    !saved_path.exists(),
+                    "coalesced before the five-minute deadline"
+                );
+
+                // Just before five minutes, still coalesced.
+                tokio::time::advance(SAVE_EVERY - Duration::from_secs(1)).await;
+                for _ in 0..8 {
+                    tokio::task::yield_now().await;
+                }
+                assert!(!saved_path.exists(), "must not flush early");
+
+                // Crossing the five-minute deadline wakes the controller once and writes the file.
+                tokio::time::advance(Duration::from_secs(1)).await;
+                let mut written = false;
+                for _ in 0..200 {
+                    if saved_path.exists() {
+                        written = true;
+                        break;
+                    }
+                    tokio::task::yield_now().await;
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                assert!(
+                    written,
+                    "idle controller must save newly resolved addresses within 5 minutes"
+                );
+                let text = std::fs::read_to_string(&saved_path).unwrap();
+                let mut restored = Streams::default();
+                restored.restore(&text, SystemTime::now());
+                assert!(restored.get(&id("idle-a")).is_some());
+
+                // Clean again: removing the file and advancing 10 more minutes must not rewrite it.
+                std::fs::remove_file(&saved_path).unwrap();
+                tokio::time::advance(SAVE_EVERY * 2).await;
+                for _ in 0..16 {
+                    tokio::task::yield_now().await;
+                }
+                assert!(
+                    !saved_path.exists(),
+                    "no regular timer should wake or rewrite while clean"
+                );
+
+                tokio::time::resume();
+                let _ = act_tx.send(Action::Quit);
+                task.await.unwrap();
+            })
+            .await;
+        drop(cmd_tx);
+        let _ = std::fs::remove_dir_all(&home);
     }
 }

@@ -434,6 +434,10 @@ impl Controller {
             // otherwise.
             let words_due = self.room_songs.due(wanted);
             let words_at = words_due.map_or_else(tokio::time::Instant::now, Into::into);
+            // Unsaved stream addresses or refusals; one wake at the five-minute mark,
+            // no timer while clean.
+            let streams_due = self.streams.save_due();
+            let streams_at = streams_due.unwrap_or_else(tokio::time::Instant::now);
             tokio::select! {
                 pressed = &mut ctrl_c, if ctrl_c_live => {
                     ctrl_c_live = false;
@@ -479,6 +483,9 @@ impl Controller {
                 }
                 _ = tokio::time::sleep_until(words_at), if words_due.is_some() => {
                     self.together_fill();
+                }
+                _ = tokio::time::sleep_until(streams_at), if streams_due.is_some() => {
+                    self.save_streams(false);
                 }
                 Some(msg) = self.rx.recv() => self.message(msg),
                 cmd = self.ui.commands.recv() => {
