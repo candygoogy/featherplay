@@ -39,7 +39,7 @@ export const sections: Section[] = [
     label: "Lyrics",
     tip: "Lyrics, up close",
     about: "Synced lines you can click",
-    parts: [{ d: icons.lyrics, part: "quotes" }],
+    parts: [{ d: icons.lyrics, part: "bubble" }],
   },
   {
     id: "kept",
