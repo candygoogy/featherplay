@@ -2122,12 +2122,6 @@
     align-items: center;
     gap: 8px;
   }
-  .transport .like {
-    margin-right: 12px;
-  }
-  .transport .lyr {
-    margin-left: 12px;
-  }
   .bar .fp-play {
     width: 44px;
     height: 44px;
