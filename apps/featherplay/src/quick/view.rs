@@ -293,7 +293,7 @@ pub(super) struct Shown<'a> {
     pub tone: &'a Tone,
     pub foot: Color,
     pub playing: Option<&'a Playing>,
-    /// Someone else chooses the songs, so Enter opens.
+    /// Someone else chooses the songs, so Enter only opens items with a page.
     pub guest: Option<&'a str>,
     pub width: f32,
     /// How high the box may be.
@@ -510,7 +510,7 @@ fn actions<T: Target>(
     look: &Look,
     revision: u64,
     i: usize,
-    verb: &str,
+    verb: Option<&str>,
     next: bool,
     open: bool,
 ) -> El {
@@ -532,26 +532,32 @@ fn actions<T: Target>(
         ));
     }
     if open {
-        line = line
-            .child(small(
-                "quick-open",
-                tr!("Open in featherplay"),
-                "Ctrl+Enter",
-                Glyph::Open,
-                How::Open,
-            ))
-            .child(el().w(10.))
-            .child(el().size(1., 20.).fill(look.hair))
-            .child(el().w(10.));
+        line = line.child(small(
+            "quick-open",
+            tr!("Open in featherplay"),
+            "Ctrl+Enter",
+            Glyph::Open,
+            How::Open,
+        ));
+        if verb.is_some() {
+            line = line
+                .child(el().w(10.))
+                .child(el().size(1., 20.).fill(look.hair))
+                .child(el().w(10.));
+        }
     }
-    line.child(
-        text(verb)
-            .font(Type::Button.style())
-            .color(look.ink)
-            .a11y_hidden(),
-    )
-    .child(el().w(9.))
-    .child(enter(look, true))
+    if let Some(verb) = verb {
+        line = line
+            .child(
+                text(verb)
+                    .font(Type::Button.style())
+                    .color(look.ink)
+                    .a11y_hidden(),
+            )
+            .child(el().w(9.))
+            .child(enter(look, true));
+    }
+    line
 }
 
 fn name(item: &HomeItem) -> Cow<'_, str> {
@@ -684,10 +690,17 @@ fn foot(input: &Input, look: &Look, shown: &Shown, sleeve: Option<El>, seen: &Li
             hints = hints.child(hint("", tr!("Open in featherplay")));
         }
     } else {
+        let opens = shown.guest.is_some()
+            && input
+                .rows
+                .music
+                .results
+                .get(i)
+                .is_some_and(|r| super::has_page(&r.item));
         if width >= 392. && shown.guest.is_none() {
             hints = hints.child(hint("Shift", tr!("Play next")));
         }
-        if width >= 458. {
+        if width >= 458. && !opens {
             hints = hints.child(hint("Ctrl", tr!("Open")));
         }
     }
@@ -808,13 +821,19 @@ pub(super) fn render<T: Target>(
             font(15., 600.).lh(20.)
         };
         let title = matched(&name, typed, style, look.ink);
-        let does = if shown.guest.is_some() {
-            tr!("Open")
+        let opens = shown.guest.is_some() && super::has_page(&result.item);
+        let does = if shown.guest.is_none() {
+            Some(plays(&result.item))
+        } else if opens {
+            Some(tr!("Open"))
         } else {
-            plays(&result.item)
+            None
         };
         let tag = input.tags[i].map(|tag| i18n::text("", tag));
-        let mut says = format!("{name}, {subtitle}, {does}");
+        let mut says = match does {
+            Some(does) => format!("{name}, {subtitle}, {does}"),
+            None => format!("{name}, {subtitle}"),
+        };
         if let Some(tag) = tag {
             says = format!("{says}, {tag}");
         }
@@ -840,9 +859,18 @@ pub(super) fn render<T: Target>(
         }
         if selected {
             let (wide, guest) = (width >= 392., shown.guest.is_some());
-            let verb = if guest { tr!("Open") } else { tr!("Play") };
+            let verb = if !guest {
+                Some(tr!("Play"))
+            } else if opens {
+                Some(tr!("Open"))
+            } else {
+                None
+            };
             let next = wide && !guest;
-            item = item.child(actions::<T>(look, input.revision, i, verb, next, wide));
+            let open = wide && !opens;
+            if verb.is_some() || next || open {
+                item = item.child(actions::<T>(look, input.revision, i, verb, next, open));
+            }
         }
         list = list.child(item.w(wide).absolute(INSET, y));
     }
@@ -869,7 +897,7 @@ pub(super) fn render<T: Target>(
             } else {
                 tr!("Search")
             };
-            let does = actions::<T>(look, input.revision, i, verb, false, false);
+            let does = actions::<T>(look, input.revision, i, Some(verb), false, false);
             item = item.child(does);
         }
         list = list.child(item.w(wide).absolute(INSET, y));

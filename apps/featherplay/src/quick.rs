@@ -574,6 +574,14 @@ fn answered(s: &mut State, ask: u64, query: &str, music: Option<SearchSuggestion
     }
 }
 
+/// Items with a page of their own can still be opened by a guest with Enter.
+pub(super) fn has_page(item: &HomeItem) -> bool {
+    matches!(
+        item,
+        HomeItem::Album(_) | HomeItem::Artist(_) | HomeItem::Playlist(_)
+    )
+}
+
 fn pick(s: &mut State, rows: Arc<Rows>, index: usize, how: How) {
     let music = &rows.music;
     let Some(result) = music.results.get(index) else {
@@ -582,6 +590,11 @@ fn pick(s: &mut State, rows: Arc<Rows>, index: usize, how: How) {
             search::search(s, query.text.clone());
         }
         return;
+    };
+    let how = if s.following() && how == How::Play && has_page(&result.item) {
+        How::Open
+    } else {
+        how
     };
     if how != How::Open && s.following() {
         show_main(s);
@@ -1054,6 +1067,109 @@ mod tests {
             assert!(rt.state.quick.recent.picks().is_empty() && actions.is_empty());
             rt.update(|s, _| s.dismiss_notice());
         }
+    }
+
+    #[test]
+    fn guest_quick_search_opens_items_with_a_page_and_hides_open_on_songs() {
+        use featherplay_controller::controller::{TogetherPhase, UiEvent};
+        let _scope = HeadlessScopeGuard::enter();
+        let mut s = crate::probe::start("still-quick-search", true).unwrap();
+        let Source::Fixtures(f) = s.source().as_ref().clone() else {
+            panic!()
+        };
+        let actions = s.transport.capture_actions();
+        s.event(UiEvent::Together(Some(crate::rooms::tests::room(
+            false,
+            TogetherPhase::Open,
+        ))));
+        let mut rt = crate::shell::app(s).headless_runtime((1100., 700.), Env::new(true, 1.));
+        let load = |rt: &mut Runtime<State>| {
+            rt.update(|s, _| {
+                if s.quick.session.is_none() {
+                    s.preview = Some(crate::probe::Preview::QuickSearch);
+                    start_preview(s);
+                }
+                s.quick.input.edit.paste("josh");
+                s.quick.session.as_mut().unwrap().query = "josh".into();
+                publish(
+                    s,
+                    Rows::answer(f.search_suggestions("josh").unwrap(), "josh"),
+                );
+            });
+            rt.frame(0.);
+            rt.frame(1. / 60.);
+        };
+
+        // Row 0 is an artist (has a page of its own): labelled Open, Shift+Enter refused, Enter opens.
+        load(&mut rt);
+        assert!(matches!(
+            rt.state.quick.input.rows.music.results[0].item,
+            HomeItem::Artist(_)
+        ));
+        let rev = rt.state.quick.input.revision;
+        let artist_row = format!("quick-{rev}-0");
+        let song_row = format!("quick-{rev}-1");
+        let tree = rt.accessibility_tree();
+        let artist_label = tree
+            .nodes
+            .iter()
+            .find(|(_, n)| n.author_id() == Some(artist_row.as_str()))
+            .and_then(|(_, n)| n.label())
+            .unwrap();
+        assert!(
+            artist_label.contains("Open"),
+            "artist row should announce Open for a guest: {artist_label}"
+        );
+        let song_label = tree
+            .nodes
+            .iter()
+            .find(|(_, n)| n.author_id() == Some(song_row.as_str()))
+            .and_then(|(_, n)| n.label())
+            .unwrap();
+        assert!(
+            !song_label.contains("Open") && !song_label.contains("Play"),
+            "song row must not announce Open or Play for a guest: {song_label}"
+        );
+
+        // Selecting the song row must not show an "Open" Enter badge.
+        press(&mut rt, Key::Down, Mods::NONE);
+        assert!(
+            !rt.elements()
+                .iter()
+                .any(|e| e.path.contains("quick-does") && e.text.as_deref() == Some("Open")),
+            "song row must not show an Open action word for a guest"
+        );
+
+        // Shift+Enter on an artist stays refused.
+        press(&mut rt, Key::Up, Mods::NONE);
+        press(&mut rt, Key::Enter, Mods::SHIFT);
+        while rt.state.preview.is_some() {
+            rt.frame(1.);
+        }
+        rt.frame(1. / 60.);
+        assert!(rt.find("room-details").is_some());
+        assert!(actions.is_empty());
+        rt.update(|s, _| s.dismiss_notice());
+
+        // Plain Enter on an artist opens its page without playing.
+        load(&mut rt);
+        press(&mut rt, Key::Enter, Mods::NONE);
+        assert!(rt.state.quick.session.is_none());
+        assert_eq!(
+            rt.state.page,
+            Page::List,
+            "Enter on a row with a page should open it for a guest"
+        );
+        assert!(actions.is_empty());
+
+        // Clicking an artist row also opens its page without playing.
+        rt.update(|s, _| s.navigate(Page::Home));
+        load(&mut rt);
+        let rev = rt.state.quick.input.revision;
+        rt.click(&format!("quick-{rev}-0"));
+        assert!(rt.state.quick.session.is_none());
+        assert_eq!(rt.state.page, Page::List);
+        assert!(actions.is_empty());
     }
 
     #[test]
