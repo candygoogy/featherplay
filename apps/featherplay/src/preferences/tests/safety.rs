@@ -143,6 +143,39 @@ fn clearing_stats_waits_for_the_controller() {
 }
 
 #[test]
+fn only_the_switch_being_explained_works_through_an_open_card() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut rt = window(open_all);
+    let info = "info-Autoplay similar songs when a list ends";
+    let switch = middle(&rt, "pref-Autoplay similar songs when a list ends");
+    let other = middle(&rt, "pref-Prefer song versions");
+    let before = rt.state.settings.clone();
+    rt.click(info);
+    settle(&mut rt);
+    tap(&mut rt, other);
+    assert!(rt.state.info.is_none());
+    assert_eq!(rt.state.settings, before);
+
+    rt.click(info);
+    settle(&mut rt);
+    tap(&mut rt, switch);
+    assert!(rt.state.info.is_none());
+    assert_ne!(rt.state.settings.autoplay, before.autoplay);
+
+    // Dismissal must never press a nearby action.
+    to_row(&mut rt, "Access token");
+    let regenerate = middle(&rt, "pref-Regenerate access token");
+    rt.click("info-Access token");
+    settle(&mut rt);
+    assert!(rt.state.info.is_some());
+    tap(&mut rt, regenerate);
+    assert!(rt.state.info.is_none());
+    assert!(!is_there(&rt, "pref-yes"));
+    tap(&mut rt, regenerate);
+    assert!(is_there(&rt, "pref-yes"));
+}
+
+#[test]
 fn a_second_press_at_the_same_place_never_confirms() {
     let _scope = HeadlessScopeGuard::enter();
     for width in [720., 1280., 1568.] {

@@ -51,6 +51,7 @@ pub(super) struct Soft {
     /// What it comes out of.
     from: Option<[f32; 4]>,
     ink: Live<f32>,
+    words: Option<Live<f32>>,
     offset: Live<[f32; 2]>,
     /// As much of it as has a ground, seen from the surface.
     ground: Live<[f32; 4]>,
@@ -73,6 +74,7 @@ impl Soft {
             rect: None,
             from: None,
             ink: Live::new(Arrival::LEAST),
+            words: (glides == Glides::Info).then(|| Live::new(0.)),
             offset: Live::new([0.; 2]),
             ground: Live::new([0.; 4]),
             rows: Rows::default(),
@@ -139,7 +141,15 @@ impl Soft {
         } else {
             k
         };
-        self.ink.set(ink);
+        // On the same spring in both directions, including a reversal,
+        // keep the card solid for as long as its words are visible.
+        if let Some(words) = &self.words {
+            const SOLID: f32 = 0.25;
+            words.set(((ink - SOLID) / (1. - SOLID)).max(0.));
+            self.ink.set((ink / SOLID).min(1.));
+        } else {
+            self.ink.set(ink);
+        }
     }
 
     fn draw_step(&self, clock: f64, travel: bool) {
@@ -184,11 +194,16 @@ impl Soft {
         } else {
             return;
         };
-        let el = std::mem::replace(slot, rune::el());
+        let mut el = std::mem::replace(slot, rune::el());
         *slot = match self.glides {
             Glides::Opens => self.grow(el),
             _ if self.at_rest() => el,
             Glides::Rises | Glides::Dialog | Glides::Info => {
+                if let Some(words) = &self.words {
+                    for child in &mut el.children {
+                        *child = std::mem::replace(child, rune::el()).live_opacity(words);
+                    }
+                }
                 el.live_opacity(&self.ink).live_offset(&self.offset)
             }
         };

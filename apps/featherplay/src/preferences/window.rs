@@ -325,13 +325,19 @@ pub(super) fn theme(f: &Form<'_>, e: &Entry) -> Row {
             .under([tiles(f, e, themes, &now)]);
     }
     if let Some((wrong, said, why)) = told(p, &files) {
+        let mut info = (!why.is_empty()).then(|| parts::info::Info::new(why));
         if !f.reads {
             let note = if wrong { f.wrong(&said) } else { f.note(&said) };
-            row = row.under([note.key("pref-theme-note").pt(4.)]);
+            let mut note = note.key("pref-theme-note");
+            if !wrong && let Some(mut help) = info.take() {
+                help.fallback = Some("preferences-search");
+                note = help.title(f.s, f.cx, e.name, &said, note, |line| {
+                    col().w_full().child(line)
+                });
+            }
+            row = row.under([note.pt(4.)]);
         }
-        if !why.is_empty() {
-            row.info = Some(Box::new(crate::ui::parts::info::Info::new(why)));
-        }
+        row.info = info.map(Box::new);
     }
     row.answers = answers;
     if !own_colours(p) {
@@ -339,15 +345,9 @@ pub(super) fn theme(f: &Form<'_>, e: &Entry) -> Row {
     }
     let name = theme_name(f.s);
     row.text(if f.s.theme.dark {
-        tr!(
-            "{} is a dark theme. Appearance applies to the Default theme.",
-            name
-        )
+        tr!("{} is a dark theme.", name)
     } else {
-        tr!(
-            "{} is a light theme. Appearance applies to the Default theme.",
-            name
-        )
+        tr!("{} is a light theme.", name)
     })
 }
 

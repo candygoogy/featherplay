@@ -8750,12 +8750,12 @@ msgid "{}.toml is hard to read in places."
 msgstr "Algumas partes do tema em {}.toml têm pouco contraste."
 
 #: src/preferences/window.rs:350
-msgid "{} is a dark theme. Appearance applies to the Default theme."
-msgstr "{} é um tema escuro. A opção Aparência se aplica ao tema Padrão."
+msgid "{} is a dark theme."
+msgstr "{} é um tema escuro."
 
 #: src/preferences/window.rs:355
-msgid "{} is a light theme. Appearance applies to the Default theme."
-msgstr "{} é um tema claro. A opção Aparência se aplica ao tema Padrão."
+msgid "{} is a light theme."
+msgstr "{} é um tema claro."
 
 #: src/preferences/window.rs:372
 msgid "Couldn't open the themes folder."

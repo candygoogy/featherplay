@@ -810,6 +810,9 @@ fn own_themes_go_by_their_names_and_say_what_is_wrong_with_their_files() {
     rt.update(|s, _| s.update_theme());
     settle(&mut rt);
     assert!(shows(&rt, "a.toml is hard to read in places."));
+    let [_, y, _, h] = rt.presented("pref-theme-note").unwrap().0;
+    let [_, top, _, size] = rt.presented("info-Theme").unwrap().0;
+    assert!((y..=y + h).contains(&(top + size * 0.5)));
     rt.click("info-Theme");
     settle(&mut rt);
     assert!(shows(&rt, "text2 on ground: "));

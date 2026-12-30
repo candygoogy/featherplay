@@ -111,5 +111,6 @@ Aim for at least 4.5:1 between:
 - `on-solid` and `solid`, and `error` and `toast`.
 
 You can still use a theme that misses one of these. Settings then says that it is hard to
-read in places. Choose ⓘ beside **Theme** to see where and by how much. featherplay makes such colours a
-little lighter or darker where it can. It doesn't use a surface on which no text could be read.
+read in places. Choose ⓘ beside the warning under the theme tiles to see where and by
+how much. featherplay makes such colours a little lighter or darker where it can.
+It doesn't use a surface on which no text could be read.

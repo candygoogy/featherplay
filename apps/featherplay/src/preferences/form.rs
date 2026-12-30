@@ -244,7 +244,14 @@ impl<'a> Form<'a> {
         let key = format!("pref-{}", e.name);
         let say = Say::new(&key, &label).can(self.can());
         let switch = choice::switch(self.look, say, Turn::of(self.s, &key, on));
-        Row::new([self.does(switch, act)]).safe(key)
+        // The switch it explains is the only control outside the card
+        // that can take the same press. Never replay a dismissal on the page.
+        let switch = switch.modal_exempt(self.s.info == Some(e.name) && self.needs.is_none());
+        Row::new([self.does(switch, move |s| {
+            s.info = None;
+            act(s);
+        })])
+        .safe(key)
     }
 
     pub(super) fn toggle(

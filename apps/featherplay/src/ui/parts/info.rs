@@ -113,6 +113,7 @@ impl Info {
             .scroll(ScrollSpec {
                 stick_bottom: false,
             })
+            .scroll_fade(rune::ScrollFade::strength(12.))
             .role("group")
             .label(spoken)
             .focusable(true)

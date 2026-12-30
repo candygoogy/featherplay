@@ -8011,11 +8011,11 @@ msgid "{}.toml is hard to read in places."
 msgstr ""
 
 #: src/preferences/window.rs:350
-msgid "{} is a dark theme. Appearance applies to the Default theme."
+msgid "{} is a dark theme."
 msgstr ""
 
 #: src/preferences/window.rs:355
-msgid "{} is a light theme. Appearance applies to the Default theme."
+msgid "{} is a light theme."
 msgstr ""
 
 #: src/preferences/window.rs:372

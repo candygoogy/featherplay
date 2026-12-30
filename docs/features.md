@@ -872,7 +872,9 @@ All off until you turn them on, except Match song volumes.
   settings unless you turn off **Show settings in search suggestions** in Settings > General.
   Choose a suggested setting to open its section with the row highlighted.
 - Choose ⓘ beside a setting, or beside **Sitting this one out** in a room, to read more,
-  including what a service receives. Press Escape or click outside the card to close it.
+  including what a service receives. A soft edge means there's more to read in that direction.
+  Click the setting's switch to change it and close the card. Press Escape or click
+  anywhere else outside the card to close it without changing a setting.
   On Wayland, the card for **Quick search from anywhere** includes the command to copy
   into your desktop shortcut. A **Needs** link takes you to the required setting and
   focuses its control. You decide whether to switch it on.
