@@ -576,6 +576,17 @@ pub(crate) fn selection(mut el: El, reduced: bool) -> El {
     shown("selection", el, rise, enter, FAST).enter_in_instant()
 }
 
+/// A quick pass over a field should not flash its keys. Taking focus
+/// ends the hover and uses the same fade as leaving the field.
+pub(crate) fn shortcut(el: El, reduced: bool) -> El {
+    let keys = el.group_opacity(0., 1.);
+    if reduced {
+        keys.group_motion(Anim::INSTANT, Anim::INSTANT)
+    } else {
+        keys.group_motion(TURN.delay(INKS), Spring::from_omega_zeta(speed::TOUCH, 1.))
+    }
+}
+
 /// The button that empties a search field.
 pub(crate) fn clear(el: El) -> El {
     let grow = Transition::scale(0.88).allow_small_scale();

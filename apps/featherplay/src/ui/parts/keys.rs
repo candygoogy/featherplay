@@ -22,7 +22,7 @@ fn ranges(keys: &str) -> impl Iterator<Item = Range<usize>> {
                     || key.is_empty()
                     || !matches!(
                         modifier.trim_start_matches('['),
-                        "Ctrl" | "Alt" | "Shift" | "Super" | "Meta" | "Win" | "Command"
+                        "Ctrl" | "Alt" | "Shift" | "Super" | "Meta" | "Win" | "Command" | "⌘"
                     )
                 {
                     break;
@@ -134,6 +134,7 @@ fn a_key_can_be_plus_or_slash_and_a_long_hint_gives_way() {
     assert_eq!(parts("Alt+1 – 0 / -"), ["Alt", "1", "0", "-"]);
     assert_eq!(parts("Ctrl+/"), ["Ctrl", "/"]);
     assert_eq!(parts("Ctrl K"), ["Ctrl", "K"]);
+    assert_eq!(parts("⌘ F"), ["⌘", "F"]);
     assert_eq!(parts("Barra de espaço"), ["Barra de espaço"]);
     let look = &window.state.look;
     assert!(end(look, "Ctrl M", 118.).is_some());

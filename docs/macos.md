@@ -60,8 +60,8 @@ Run from a terminal, macOS treats the binary as part of the terminal for its pro
 - **No update in place.** featherplay tells you when there's a newer version and links to
   its page, but doesn't install it.
 - **No desktop lyrics.**
-- **The shortcut hints say Ctrl** (Ctrl+K, Ctrl+B and so on). On a Mac you press ⌘ instead:
-  ⌘K focuses the search, ⌘B folds the sidebar.
+- **Search shows ⌘K** and the search in **Settings** shows ⌘F. Where other shortcut hints still
+  say Ctrl, press ⌘ instead. For example, ⌘B folds the sidebar.
 - **Helpers outlive a crash.** If featherplay crashes or is force-quit while yt-dlp or Deno
   is running, the helper keeps going until its work ends (on Linux the kernel ends it).
   When featherplay quits normally, it ends them.

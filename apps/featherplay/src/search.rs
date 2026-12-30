@@ -658,7 +658,12 @@ fn submit_query(s: &mut State, query: String, filter: SearchFilter) {
         Query::Unsupported => s.notice(s.tr("Couldn't open the link.")),
         Query::Destination(Link::Track(id)) => browse::search(s, link::track_link(&id)),
         Query::Music => {
-            s.search.remember(&query);
+            if s.search.source.is_some() && !current(s) {
+                reset(s);
+            }
+            if bind(s) {
+                s.search.remember(&query);
+            }
             browse::search_filtered(s, query, filter);
         }
     }
@@ -862,5 +867,28 @@ mod tests {
             s.search.shown_for, "daft p",
             "a late older reply must not replace newer suggestion rows"
         );
+    }
+
+    #[cfg(feature = "probe")]
+    #[test]
+    fn searches_from_outside_the_header_field_appear_in_recent_history() {
+        let mut s = crate::probe::start("home", true).unwrap();
+        assert!(s.search.source.is_none());
+        search(&mut s, "Harbour radio".into());
+        s.navigate(Page::Home);
+        focus(&mut s, &mut Tx::default());
+        assert_eq!(
+            s.search.shown.queries.len(),
+            1,
+            "recent search from Quick search or Settings should show when focusing the search box"
+        );
+        assert_eq!(s.search.shown.queries[0].text, "Harbour radio");
+        // Clearing the search box after arriving via external search also shows history.
+        let mut s = crate::probe::start("home", true).unwrap();
+        search(&mut s, "Paper planes".into());
+        s.search.edit.clear();
+        edited(&mut s, &mut Tx::default());
+        assert_eq!(s.search.shown.queries.len(), 1);
+        assert_eq!(s.search.shown.queries[0].text, "Paper planes");
     }
 }

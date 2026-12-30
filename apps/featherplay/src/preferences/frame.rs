@@ -229,7 +229,11 @@ fn search(s: &State, width: f32) -> El {
         bar: "preferences-field",
         input: SEARCH,
         clear: CLEAR,
-        shortcut: Some("Ctrl F"),
+        shortcut: Some(if cfg!(target_os = "macos") {
+            "⌘ F"
+        } else {
+            "Ctrl+F"
+        }),
         hint: label,
         open: false,
     };
