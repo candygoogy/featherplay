@@ -12,7 +12,7 @@ use windows::Win32::System::Registry::{
 };
 use windows::core::HSTRING;
 
-use super::UNINSTALL_KEY;
+use super::{STAGE, UNINSTALL_KEY};
 use crate::identity::{read_hkcu_string, write_hkcu_strings};
 
 /// Return false if a different installed player owns the shell registration.
@@ -56,7 +56,7 @@ fn another_copy(exe: &Path, installed: &Path) -> bool {
 }
 
 fn remove_stage(dir: &Path) {
-    let path = dir.join(super::STAGE);
+    let path = dir.join(STAGE);
     if fs::symlink_metadata(&path)
         .is_ok_and(|m| m.is_file() && m.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT.0 == 0)
     {
@@ -176,7 +176,7 @@ mod tests {
             protocol(&player)[3].2,
             format!(r#""{}" "%1""#, player.display())
         );
-        fs::write(dir.join(super::STAGE), "stage").unwrap();
+        fs::write(dir.join(STAGE), "stage").unwrap();
         let neighbours = [
             "featherplay.new",
             "msvcp140.dll",
@@ -190,7 +190,7 @@ mod tests {
         }
         remove_stage(&dir);
         assert!(player.exists());
-        assert!(!dir.join(super::STAGE).exists());
+        assert!(!dir.join(STAGE).exists());
         for name in neighbours {
             assert_eq!(fs::read(dir.join(name)).unwrap(), b"fixture");
         }

@@ -1,0 +1,225 @@
+name: Windows installer
+
+# These tests install published and keyless builds, exercise the real updater's setup
+# switches and remove the current user's data. Never use a self-hosted runner.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Inno Setup
+        # Same portable compiler and checksum as the release job.
+        env:
+          INNO_VERSION: "6.7.4"
+          INNO_SHA256: "a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c"
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = 'is-' + ($env:INNO_VERSION -replace '\.', '_')
+          $url = "https://github.com/jrsoftware/issrc/releases/download/$tag/innosetup-$env:INNO_VERSION.exe"
+          $setup = Join-Path $env:RUNNER_TEMP "innosetup-$env:INNO_VERSION.exe"
+          Invoke-WebRequest -Uri $url -OutFile $setup
+          $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $setup).Hash.ToLowerInvariant()
+          if ($hash -ne $env:INNO_SHA256) {
+            Write-Output "::error::innosetup-$env:INNO_VERSION.exe has SHA256 $hash, expected $env:INNO_SHA256"
+            exit 1
+          }
+          # Portable mode for the current user: no admin, no uninstaller, no registry entries.
+          $dir = Join-Path $env:RUNNER_TEMP 'inno-setup'
+          $p = Start-Process -FilePath $setup -Wait -PassThru -ArgumentList @(
+            '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-',
+            '/CURRENTUSER', '/PORTABLE=1', '/NOICONS', "/DIR=`"$dir`"")
+          if ($p.ExitCode -ne 0) {
+            Write-Output "::error::the Inno Setup installer exited with $($p.ExitCode)"
+            exit 1
+          }
+          $iscc = Join-Path $dir 'ISCC.exe'
+          if (-not (Test-Path -LiteralPath $iscc)) {
+            Write-Output "::error::no ISCC.exe in $dir"
+            exit 1
+          }
+          "ISCC=$($iscc -replace '\\', '/')" >> $env:GITHUB_ENV
+
+      - name: Native Rust toolchain
+        shell: bash
+        run: |
+          if [[ $RUNNER_ARCH == ARM64 ]]; then rustup set default-host aarch64-pc-windows-msvc; fi
+          rustup toolchain install
+          rustup show active-toolchain
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: installer-${{ matrix.os }}
+          cache-bin: "false"
+
+      - name: Build the selected revision without release keys
+        shell: bash
+        env:
+          ALLOW_NO_KEYS: "1"
+        run: |
+          arch=x64
+          player=target/release/featherplay.exe
+          if [[ $RUNNER_ARCH == ARM64 ]]; then
+            arch=arm64
+            player=target/aarch64-pc-windows-msvc/release/featherplay.exe
+          fi
+          packaging/windows/build-installer.sh --arch "$arch"
+          # The published and test builds may share a version. Verify the
+          # actual installed player, even when both report the same version.
+          stat -c %s "$player" > target/installer/player.bytes
+          sha256sum "$player" | cut -d' ' -f1 > target/installer/player.sha256
+          sha256sum target/installer/*.exe | cut -d' ' -f1 > target/installer/setup.sha256
+
+          # Only the races and the slow save use instrumented binaries.
+          # Keep the ordinary setup and its inputs separate from both.
+          pwsh -NoProfile -File packaging/windows/prepare-installer-tests.ps1
+          mkdir target/installer/gate
+          mv target/installer/*.exe target/original-setup.exe
+          packaging/windows/build-installer.sh --arch "$arch" --skip-build
+          setup=$(echo target/installer/*.exe)
+          sha256sum "$setup" | cut -d' ' -f1 > target/installer/gate/setup.sha256
+          mv "$setup" target/installer/gate/setup.exe
+          mv target/original-setup.exe "$setup"
+          args=()
+          if [[ $arch == arm64 ]]; then args=(--target aarch64-pc-windows-msvc); fi
+          cargo build --release --locked -p featherplay -p featherplay-store "${args[@]}"
+          cp "$player" target/installer/gate/slow.exe
+          sha256sum "$player" | cut -d' ' -f1 > target/installer/gate/slow.sha256
+          cp "$(dirname "$player")/featherplay-cleanup.exe" target/installer/gate/helper.exe
+          sha256sum target/installer/gate/helper.exe | cut -d' ' -f1 > target/installer/gate/helper.sha256
+          MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' "$ISCC" /Qp packaging/windows/other-program.iss
+          sha256sum target/installer/gate/other.exe | cut -d' ' -f1 > target/installer/gate/other.sha256
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: keyless-${{ matrix.os }}
+          path: target/installer/
+          if-no-files-found: error
+          retention-days: 1
+
+  installer:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-11-arm]
+        # Reuse a machine only after a fully checked uninstall. Give every
+        # deliberately interrupted or refused operation its own machine.
+        suite:
+          - foreign-log
+          - surviving-helper
+          - path-225
+          - shared-start
+          - shared-update
+          - shared-stage
+          - stats-first
+          - stats-link
+          - stats-existing
+          - held-history
+          - race-setup
+          - race-uninstall
+          - collision-player
+          - collision-helper
+          - collision-license
+          - collision-notices
+          - slow-save
+          - relaunch-first
+          - relaunch-move
+          - loose-current
+          - loose-old
+          - loose-unregister
+          - profile
+          - 0.11.1-running+0.11.1-tray+0.11.1-stopped+legacy-missing
+          - 0.12.0-running+0.12.0-tray+0.12.0-stopped
+          - 0.13.0-running+0.13.0-tray+0.13.0-stopped
+          - 0.14.0-running+0.14.0-tray+0.14.0-stopped+reinstall
+          - fresh+silent-italian+desktop-lyrics
+          - long-unicode-shortcut+two-copies
+          - blocked-stdin-update+blocked-stdin-uninstall
+          - busy+missing+damaged+deno+readonly-settings
+          - unlisted-closed
+          - unlisted-open
+          - unlisted-custom
+          - nested
+          - profile-root
+          - junction-root
+          - junction-child
+          - owner-desktop
+          - downgrade
+          - repair
+          - lock-stage
+          - lock-before
+          - lock-switch
+          - lock-after
+          - lock-log
+          - retry-log
+          - lock-uninstaller
+          - retry-uninstaller
+          - log-missing
+          - log-damaged
+          - kill-before
+          - kill-after
+          - kill-after-retry
+          - disk-before
+          - disk-after
+          - failed-first
+          - held-player
+          - held-settings
+          - held-cache
+          - missing-helper
+          - late-player
+          - start-retry
+          - desktop-retry
+          - uninstaller-tail
+        include:
+          - os: windows-2025
+            suite: standard
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            packaging/windows
+            crates/streams/src/sidecars.rs
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: keyless-${{ matrix.os }}
+          path: packaging/windows/candidate
+
+      - name: Test the installer
+        shell: pwsh
+        env:
+          SUITES: ${{ matrix.suite }}
+        run: |
+          foreach ($case in $env:SUITES.Split('+')) {
+            Write-Host "Testing $case"
+            pwsh -NoProfile -File ./packaging/windows/run-on-runner.ps1 -Suite $case
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
+      - name: Keep the setup and uninstall logs
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installer-${{ matrix.os }}-${{ matrix.suite }}
+          path: ${{ runner.temp }}/installer-logs-*/*.log
+          if-no-files-found: warn
+          retention-days: 7

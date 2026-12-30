@@ -195,8 +195,11 @@ sha256sum -c SHA256SUMS.txt
 
 ### Install and uninstall
 
-Do this on a clean VM if you have one: featherplay's data on your own PC makes the last check
-fail.
+Before tagging, run `gh workflow run windows-installer.yml --ref <release-branch>`.
+Check that **Windows installer** passed on x64 and ARM64 for the commit you plan to tag.
+It builds without release keys and tests silent installs and updates with dummy data.
+
+Check the published setup and its wizard separately on a disposable Windows VM.
 
 1. Run `featherplay-setup-X.Y.Z.exe`. featherplay should start from the Start menu, sign in
    and play. Win+R `featherplay://join/ABCD-2345` should bring its window up (the link

@@ -129,6 +129,11 @@ unless you set `ALLOW_NO_KEYS=1`; its header lists the other settings.
 For `--skip-build`, build both with
 `cargo build --release --locked -p featherplay -p featherplay-store`.
 
+After changing Windows setup, startup or uninstall, run
+`gh workflow run windows-installer.yml --ref <branch>`. Each job gets a fresh GitHub
+Windows machine. Cases in the same job run only after the previous uninstall passed
+all checks. Never run the test script on your PC. It removes the app and its data.
+
 ### Linux
 
 The Linux build is experimental, for x86_64 and aarch64. On Debian or Ubuntu, install the
