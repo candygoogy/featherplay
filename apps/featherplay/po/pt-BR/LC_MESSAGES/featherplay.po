@@ -12343,8 +12343,26 @@ msgstr "Verificar de novo"
 msgid "Discard a draft to start another."
 msgstr "Descarte um rascunho para começar outro."
 
-msgid "Draft"
-msgstr "Rascunho"
+msgid "{} drafts"
+msgstr "{} rascunhos"
+
+msgid "Show {} drafts"
+msgstr "Mostrar {} rascunhos"
+
+msgid "Hide {} drafts"
+msgstr "Ocultar {} rascunhos"
+
+msgid "Draft reply to {}"
+msgstr "Rascunho para {}"
+
+msgid "Draft edit"
+msgstr "Rascunho de edição"
+
+msgid "Draft comment"
+msgstr "Rascunho de comentário"
+
+msgid "Reopen draft"
+msgstr "Reabrir rascunho"
 
 msgid "Play {} again to send this draft."
 msgstr "Toque {} de novo para enviar este rascunho."

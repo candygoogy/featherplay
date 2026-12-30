@@ -30,6 +30,24 @@ pub(super) fn action(s: &State, say: Say<'_>) -> El {
         .focus_ring(2., 2., light.ink)
         .child(parts::say(say.name, Type::Button, light.ink2).group_color(light.ink))
 }
+
+pub(super) fn disclosure(s: &State, say: Say<'_>, expanded: bool) -> El {
+    action(s, say)
+        .pr(button::ARROW_END)
+        .fill(if expanded {
+            s.look.tone
+        } else {
+            rune::Color::TRANSPARENT
+        })
+        .child(motion::Arrow::new(16.).turn(
+            s.look.light.ink2,
+            expanded,
+            s.wheel.reduced.get(),
+            motion::TURN,
+        ))
+        .expanded(expanded)
+}
+
 pub(super) fn icon(s: &State, say: Say<'_>, glyph: Glyph, on: On) -> El {
     button::marked(
         &s.look,
@@ -185,7 +203,8 @@ pub(in crate::queue) fn view(s: &State, room: Room) -> El {
 const FACE: f32 = 32.;
 const GAP: f32 = 10.;
 const INSET: f32 = 8.;
-const BODY: f32 = INSET + FACE + GAP;
+pub(super) const TEXT_EDGE: f32 = FACE + GAP;
+const BODY: f32 = INSET + TEXT_EDGE;
 
 fn entry(reply: bool) -> El {
     row()
@@ -507,7 +526,7 @@ fn head(s: &State, t: &Thread, page: Option<&Page>, width: f32) -> El {
             light.ink2,
         ))
     }
-    head.child(super::compose::composer(s, t, page))
+    head.child(super::compose::composer(s, t, page, narrow))
 }
 
 #[derive(Clone, Copy)]
@@ -868,27 +887,15 @@ fn comment(s: &State, t: &Thread, page: &Page, n: usize, row_id: u64, generation
             let room =
                 wide(&show).max(wide(&hide)) + space::ROW_REACH + 4. + 16. + button::ARROW_END;
             let label = if expanded { hide } else { show };
-            let toggle = action(s, Say::new(&format!("comment-replies-{n}"), &label))
+            let key = format!("comment-replies-{n}");
+            let toggle = disclosure(s, Say::new(&key, &label), expanded)
                 .label(format!("{label} · {}", r.author))
-                .pr(button::ARROW_END)
-                .fill(if expanded {
-                    s.look.tone
-                } else {
-                    rune::Color::TRANSPARENT
-                })
-                .child(motion::Arrow::new(16.).turn(
-                    light.ink2,
-                    expanded,
-                    s.wheel.reduced.get(),
-                    motion::TURN,
-                ))
-                .expanded(expanded)
                 .busy(pending)
                 .on_press(move |s: &mut State, tx: &mut Tx| {
                     if !current(s, generation) {
                         return;
                     }
-                    tx.keep_on_screen(format!("comment-replies-{n}"));
+                    tx.keep_on_screen(key.clone());
                     let Some(t) = s.queue.comments.thread.as_mut() else {
                         return;
                     };

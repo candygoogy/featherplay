@@ -8629,10 +8629,6 @@ msgstr ""
 msgid "Discard a draft to start another."
 msgstr ""
 
-#: src/queue/comments/compose.rs:838
-msgid "Draft"
-msgstr ""
-
 #: src/queue/comments/compose.rs:936 src/queue/comments/compose.rs:1053
 msgid "Add a comment"
 msgstr ""
@@ -8703,6 +8699,34 @@ msgstr ""
 
 #: src/queue/comments/compose.rs:2163 src/queue/comments/view.rs:148
 msgid "No comments yet."
+msgstr ""
+
+#: src/queue/comments/compose/drafts.rs:32
+msgid "{} drafts"
+msgstr ""
+
+#: src/queue/comments/compose/drafts.rs:34
+msgid "Hide {} drafts"
+msgstr ""
+
+#: src/queue/comments/compose/drafts.rs:36
+msgid "Show {} drafts"
+msgstr ""
+
+#: src/queue/comments/compose/drafts.rs:78
+msgid "Draft reply to {}"
+msgstr ""
+
+#: src/queue/comments/compose/drafts.rs:80
+msgid "Draft edit"
+msgstr ""
+
+#: src/queue/comments/compose/drafts.rs:81
+msgid "Draft comment"
+msgstr ""
+
+#: src/queue/comments/compose/drafts.rs:87
+msgid "Reopen draft"
 msgstr ""
 
 #: src/queue/comments/compose/question.rs:138

@@ -44,8 +44,10 @@ After you close the editor, focus returns to **Reply**, **More** or **Add a comm
 Closing the tab keeps your draft for that recording in memory. You can keep up to eight
 drafts across channels. A draft stays hidden on other channels. Switch back to keep
 typing or discard it, even if featherplay originally selected that channel for you.
-Each saved reply names its recipient. Choose **Draft** to resume typing beside the comment
-in the current discussion. If the comment was deleted, you can still copy your text.
+Choose a draft near the top of **Comments** to keep writing. If you have several
+drafts, open the draft count first. Each row shows the start of your text and names
+the person you’re replying to. Hover over the row for the full song title.
+If the comment was deleted, you can still copy your text.
 If the song changes, choose **See current discussion**
 to put the draft aside. Play the original recording again and open its draft to send it.
 If leaving the tab cancels a send, reopen **Comments** to see your draft and what happened.
