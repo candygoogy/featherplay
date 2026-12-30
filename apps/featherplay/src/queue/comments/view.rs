@@ -8,7 +8,7 @@ use crate::ui::{
         list, say, tabs, words,
     },
     scroll,
-    tokens::Type,
+    tokens::{Type, height, space},
 };
 use featherplay_core::model::VideoType;
 use featherplay_ytm::comments::{Comment, Destination};
@@ -21,6 +21,14 @@ pub(super) fn word(s: &State, key: &str, name: &str) -> El {
 }
 pub(super) fn word_button(s: &State, say: Say<'_>) -> El {
     button::words(Inks::lit(&s.look), &s.look, say, false).focus_ring(2., 4., s.look.light.ink)
+}
+
+pub(super) fn action(s: &State, say: Say<'_>) -> El {
+    let light = s.look.light;
+    button::quiet(&s.look, say)
+        .h(height::TAB)
+        .focus_ring(2., 2., light.ink)
+        .child(parts::say(say.name, Type::Button, light.ink2).group_color(light.ink))
 }
 pub(super) fn icon(s: &State, say: Say<'_>, glyph: Glyph, on: On) -> El {
     button::marked(
@@ -143,8 +151,8 @@ pub(in crate::queue) fn view(s: &State, room: Room) -> El {
         }
         if page.more.is_some() {
             list = list.child(
-                row().w_full().center().py(12.).child(
-                    word(s, "comments-more", &s.tr("Load more"))
+                row().w_full().center().py(8.).child(
+                    action(s, Say::new("comments-more", &s.tr("Load more")))
                         .on_press(|s: &mut State| request(s, Read::Next)),
                 ),
             );
@@ -177,13 +185,14 @@ pub(in crate::queue) fn view(s: &State, room: Room) -> El {
 const FACE: f32 = 32.;
 const GAP: f32 = 10.;
 const INSET: f32 = 8.;
+const BODY: f32 = INSET + FACE + GAP;
 
 fn entry(reply: bool) -> El {
     row()
         .w_full()
         .gap(GAP)
         .padding(INSET)
-        .pl(if reply { INSET + FACE + GAP } else { INSET })
+        .pl(if reply { BODY } else { INSET })
 }
 
 fn loading(s: &State, t: &Thread, width: f32) -> El {
@@ -591,18 +600,13 @@ fn rows(s: &State, t: &Thread, page: &Page) -> El {
                     ),
                     Slot::More(n, _) => {
                         let id = page.rows[n].id.clone();
-                        row().w_full().pl(52.).child(
-                            word(
-                                s,
-                                &format!("more-replies-{n}"),
-                                &s.tr(/* tr */ "More replies"),
-                            )
-                            .label(format!(
-                                "{} · {}",
-                                s.tr("More replies"),
-                                page.rows[n].author
-                            ))
-                            .on_press(move |s: &mut State| request(s, Read::Replies(id.clone()))),
+                        let label = s.tr(/* tr */ "More replies");
+                        row().w_full().pl(BODY - space::ROW_REACH).child(
+                            action(s, Say::new(&format!("more-replies-{n}"), &label))
+                                .label(format!("{label} · {}", page.rows[n].author))
+                                .on_press(move |s: &mut State| {
+                                    request(s, Read::Replies(id.clone()))
+                                }),
                         )
                     }
                 }
@@ -825,7 +829,8 @@ fn comment(s: &State, t: &Thread, page: &Page, n: usize, row_id: u64, generation
             };
             content = content.child(
                 row().w_full().child(
-                    word(s, &format!("comment-long-{n}"), &s.tr(label))
+                    action(s, Say::new(&format!("comment-long-{n}"), &s.tr(label)))
+                        .ml(-space::ROW_REACH)
                         .label(format!("{} · {}", s.tr(label), r.author))
                         .expanded(expanded)
                         .on_press(move |s: &mut State| {
@@ -859,57 +864,49 @@ fn comment(s: &State, t: &Thread, page: &Page, n: usize, row_id: u64, generation
                 s.tr(/* tr */ "{} replies").replace("{}", &replies)
             };
             // Wrap on the longer label so a second press lands in the same place.
-            let wide = |name| parts::slots::wide(name, Type::Button.style(), 4.);
-            let room = wide(&show).max(wide(&hide)) + 4. + 16.;
+            let wide = |name| parts::slots::wide(name, Type::Button.style(), 0.);
+            let room =
+                wide(&show).max(wide(&hide)) + space::ROW_REACH + 4. + 16. + button::ARROW_END;
             let label = if expanded { hide } else { show };
-            let toggle = parts::felt(
-                parts::target(
-                    &s.look,
-                    Say::new(
-                        &format!("comment-replies-{n}"),
-                        &format!("{label} · {}", r.author),
-                    ),
-                    false,
-                ),
-                0.97,
-            )
-            .h(32.)
-            .radius(16.)
-            .gap(4.)
-            .px(4.)
-            .hover_fill(s.look.hover)
-            .child(say(&label, Type::Button, light.ink2).group_color(light.ink))
-            .child(motion::Arrow::new(16.).turn(
-                light.ink2,
-                expanded,
-                s.wheel.reduced.get(),
-                motion::TURN,
-            ))
-            .expanded(expanded)
-            .busy(pending)
-            .on_press(move |s: &mut State, tx: &mut Tx| {
-                if !current(s, generation) {
-                    return;
-                }
-                tx.keep_on_screen(format!("comment-replies-{n}"));
-                let Some(t) = s.queue.comments.thread.as_mut() else {
-                    return;
-                };
-                if t.expanded.remove(&id) {
-                    if matches!(&t.reading, Some(Read::Replies(to)) if *to == id) {
-                        s.queue.comments.cancel_read();
-                    }
-                    return;
-                }
-                if t.page
-                    .as_ref()
-                    .is_some_and(|p| p.rows.iter().any(|c| c.parent.as_ref() == Some(&id)))
-                {
-                    t.expanded.insert(id.clone());
+            let toggle = action(s, Say::new(&format!("comment-replies-{n}"), &label))
+                .label(format!("{label} · {}", r.author))
+                .pr(button::ARROW_END)
+                .fill(if expanded {
+                    s.look.tone
                 } else {
-                    request(s, Read::Replies(id.clone()))
-                }
-            });
+                    rune::Color::TRANSPARENT
+                })
+                .child(motion::Arrow::new(16.).turn(
+                    light.ink2,
+                    expanded,
+                    s.wheel.reduced.get(),
+                    motion::TURN,
+                ))
+                .expanded(expanded)
+                .busy(pending)
+                .on_press(move |s: &mut State, tx: &mut Tx| {
+                    if !current(s, generation) {
+                        return;
+                    }
+                    tx.keep_on_screen(format!("comment-replies-{n}"));
+                    let Some(t) = s.queue.comments.thread.as_mut() else {
+                        return;
+                    };
+                    if t.expanded.remove(&id) {
+                        if matches!(&t.reading, Some(Read::Replies(to)) if *to == id) {
+                            s.queue.comments.cancel_read();
+                        }
+                        return;
+                    }
+                    if t.page
+                        .as_ref()
+                        .is_some_and(|p| p.rows.iter().any(|c| c.parent.as_ref() == Some(&id)))
+                    {
+                        t.expanded.insert(id.clone());
+                    } else {
+                        request(s, Read::Replies(id.clone()))
+                    }
+                });
             actions = actions.child(row().min_w(room).child(toggle));
         }
         content = content.child(motion::answers(

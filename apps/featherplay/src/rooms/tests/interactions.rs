@@ -416,8 +416,10 @@ fn an_invitation_answer_keeps_the_next_control_in_view() {
         .send(|s| s.event(UiEvent::TogetherNotice(Notice::NoRoom)));
     rt.step_headless(0.4);
     assert_eq!(rt.presented_focus_key(), Some("room-privacy"));
-    let [_, y, _, h] = rt.presented("room-privacy").unwrap().0;
-    assert!(y >= rt.presented("room-page").unwrap().0[1]);
+    let [x, y, _, h] = rt.presented("room-privacy").unwrap().0;
+    let [left, top, ..] = rt.presented("room-page").unwrap().0;
+    assert!(x - 4. >= left, "the scroll view clips the outer focus ring");
+    assert!(y >= top);
     assert!(y + h <= rt.state.wheel.bar_top.get());
 }
 

@@ -367,6 +367,24 @@ pub(crate) fn name(s: &State, target: El, text: El, ink: Color) -> El {
         .child(word)
 }
 
+/// A trailing 16 point arrow has three points of clear space of its own.
+pub(crate) const ARROW_END: f32 = tokens::space::ROW_REACH - 3.;
+
+/// A small action in a line of text. On a shared edge, hang the button
+/// out by ROW_REACH.
+pub(crate) fn quiet(look: &Look, say: Say<'_>) -> El {
+    let base = target(look, say, false)
+        .min_h(28.)
+        .px(tokens::space::ROW_REACH)
+        .radius(tokens::radius::ROW)
+        .gap(4.);
+    match say.can {
+        Can::Yes => felt(base, 0.97).hover_fill(look.hover),
+        Can::No(why) => base.help(why),
+        Can::Busy => base,
+    }
+}
+
 /// A word that does something. The line under it comes with the pointer, and
 /// stays when it stands among other text.
 pub(crate) fn words(inks: Inks, look: &Look, say: Say<'_>, lined: bool) -> El {

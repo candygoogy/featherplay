@@ -503,11 +503,9 @@ fn heading(s: &State, index: usize, shelf: &HomeShelf, width: f32, shape: Shape)
     if shape == Shape::Songs && !s.following() {
         let generation = s.home.generation;
         let label = s.tr("Play all");
-        let all = hit(t, &format!("home-all-{index}"), &label)
-            .h(32.)
-            .px(8.)
-            .radius(16.)
-            .hover_fill(t.hover)
+        let all = buttons::quiet(&s.look, Say::new(&format!("home-all-{index}"), &label))
+            .h(height::TAB)
+            .press_fill(t.pressed())
             .child(crate::ui::line(&label, 14., 600., t.dim))
             .on_aimed_press(
                 move |_| generation,
@@ -541,7 +539,11 @@ fn heading(s: &State, index: usize, shelf: &HomeShelf, width: f32, shape: Shape)
                     }
                 },
             );
-        line = line.child(all);
+        line = line.child(if t.hover_held {
+            all.hover_passes_below().hover_fill(Color::TRANSPARENT)
+        } else {
+            all
+        });
     }
     col().h(48.).child(line)
 }

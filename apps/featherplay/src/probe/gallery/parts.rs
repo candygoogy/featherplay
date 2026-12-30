@@ -468,6 +468,18 @@ pub(super) const ENTRIES: &[Entry] = &[
             button::pill(&s.look, Say::new(key, name).can(can), solid, glyph).on_press(count)
         })
     }),
+    entry!("quiet-button", Page, |s, _| {
+        let states = hands("Show more", &[]);
+        each("quiet-button", &states, |key, name| {
+            button::quiet(&s.look, Say::new(key, name))
+                .child(crate::ui::parts::say(
+                    name,
+                    crate::ui::tokens::Type::Button,
+                    s.look.ink,
+                ))
+                .on_press(count)
+        })
+    }),
     entry!("text-button", Page, |s, _| {
         let states = hands(
             ("Show all", false, Can::Yes),

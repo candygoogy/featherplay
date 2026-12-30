@@ -85,11 +85,13 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>, width: f32) -> El {
             ),
         ),
     };
+    // Let the How it works ring clear the left edge of the scroll view.
+    let reach = space::ROW_REACH + 4.;
     ui::scroll("room-page")
         .mount_whole()
-        .w(width + 2. * space::TAB_REACH)
-        .mx(-space::TAB_REACH)
-        .px(space::TAB_REACH)
+        .w(width + 2. * reach)
+        .mx(-reach)
+        .px(reach)
         .pb(32.)
         .on_key(room_key)
         .child(
@@ -220,7 +222,7 @@ fn fine(s: &State) -> El {
         .gap(6.)
         .children(relay(s))
         .child(words(&disclosure, Type::SecondLine, look.ink2))
-        .child(row().ml(-8.).child(how))
+        .child(row().ml(-space::ROW_REACH).child(how))
 }
 
 /// Whose relay it is, if it is not the usual one.
@@ -238,12 +240,7 @@ fn relay(s: &State) -> Option<El> {
 /// A word that does something, in line with the text.
 fn text_button(s: &State, key: &str, label: &str) -> El {
     let look = &s.look;
-    target(look, Say::new(key, label), false)
-        .h(28.)
-        .px(8.)
-        .radius(14.)
-        .hover_fill(look.hover)
-        .child(say(label, Type::Button, look.ink))
+    pills::quiet(look, Say::new(key, label)).child(say(label, Type::Button, look.ink))
 }
 
 /// An action of the room that is shown now, and of no later one.
@@ -1090,7 +1087,7 @@ fn code_field(s: &State) -> El {
     });
     let stop = looking.then(|| {
         let stop = text_button(s, "room-cancel", &s.tr("Cancel")).on_press(dismiss);
-        let stop = row().pt(8.).ml(-8.).child(stop);
+        let stop = row().pt(8.).ml(-space::ROW_REACH).child(stop);
         motion::answers(stop.key("room-looking"), s.wheel.reduced.get())
     });
     let told = wrong.or(stop);

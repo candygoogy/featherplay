@@ -7,7 +7,7 @@ use crate::ui::parts::pop::Entry as _;
 use crate::ui::{
     motion,
     parts::{self, Can, Glyph, Say, button, button::On, words},
-    tokens::Type,
+    tokens::{Type, space},
 };
 use featherplay_ytm::comments::{Action, Actor, Comment, Outcome, Vote, valid_text};
 pub(crate) use question::Question;
@@ -677,7 +677,7 @@ pub(super) fn marked(s: &State, t: &Thread, id: &str) -> bool {
     })
 }
 
-use super::view::{icon, word, word_button};
+use super::view::{action, icon, word, word_button};
 
 fn write_word(s: &State, key: &str, label: &str) -> El {
     let why = comment_hold(s).map(|id| s.tr(id));
@@ -1181,7 +1181,6 @@ pub(super) fn editor(s: &State, t: &Thread, page: &Page, at: Option<usize>) -> E
             false,
             None,
         )
-        .px(6.)
         .fill(if discarding(s) {
             s.look.tone
         } else {
@@ -1282,7 +1281,8 @@ pub(super) fn actions(s: &State, page: &Page, r: &Comment, n: usize, generation:
         .filter(|p| p.generation == generation && p.key.id.as_ref() == Some(&r.id))
         .and_then(|p| p.key.action.vote())
         .unwrap_or(r.vote);
-    let mut votes = row().center_y().ml(-7.);
+    // Wrapped actions start at the text edge too.
+    let mut votes = row().center_y().ml(space::ROW_REACH - 7.);
     let choice = |up, vote| match (up, vote) {
         (true, Vote::Like) => (
             Action::Unlike,
@@ -1309,6 +1309,8 @@ pub(super) fn actions(s: &State, page: &Page, r: &Comment, n: usize, generation:
             On::Off,
         ),
     };
+    let why = comment_hold(s).map(|id| s.tr(id));
+    let can = why.as_deref().map_or(Can::Yes, Can::No);
     for up in [true, false] {
         // Keep the same button through Sending and the change to Remove.
         // Only the picture and name anticipate the server's answer.
@@ -1327,8 +1329,6 @@ pub(super) fn actions(s: &State, page: &Page, r: &Comment, n: usize, generation:
             let name = format!("{} · {}", s.tr(label), r.author);
             let side = if up { "Like" } else { "Dislike" };
             let key = format!("comment-{side}-{n}");
-            let why = comment_hold(s).map(|id| s.tr(id));
-            let can = why.as_deref().map_or(Can::Yes, Can::No);
             let button = if up {
                 like(s, Some(Say::new(&key, &name).can(can)), on, count)
             } else {
@@ -1358,12 +1358,20 @@ pub(super) fn actions(s: &State, page: &Page, r: &Comment, n: usize, generation:
         };
         votes = votes.child(thumb);
     }
-    let mut line = row().center_y().min_h(32.).flex_wrap().gap(6.).child(votes);
+    let mut line = row()
+        .ml(-space::ROW_REACH)
+        .center_y()
+        .min_h(32.)
+        .flex_wrap()
+        .gap(6.)
+        .child(votes);
     if !page.paused && actor(page).is_some_and(|a| r.allows(a, Action::Reply)) {
         let id = r.id.clone();
+        let label = s.tr(/* tr */ "Reply");
+        let reply = action(s, Say::new(&format!("comment-reply-{n}"), &label).can(can));
         line = line.child(
-            write_word(s, &format!("comment-reply-{n}"), &s.tr(/* tr */ "Reply"))
-                .label(format!("{} · {}", s.tr("Reply"), r.author))
+            motion::rests(reply, why.is_some(), 0., s.wheel.reduced.get())
+                .label(format!("{label} · {}", r.author))
                 .on_press(move |s: &mut State, tx: &mut Tx| {
                     start(s, tx, generation, Action::Reply, Some(id.clone()))
                 }),
@@ -1382,15 +1390,25 @@ pub(super) fn wash(s: &State, on: bool) -> El {
     motion::lit(wash, on, s.wheel.reduced.get())
 }
 
-// One digit fits even before the first vote. The thumb stays on the text edge.
+// Reserve the first digit in the hit area. At zero the ground and its ring
+// still match the round Dislike button, centred on the thumb.
 fn like(s: &State, say: Option<Say<'_>>, on: On, count: &str) -> El {
     let lit = on == On::Icon;
+    let counted = !matches!(count, "" | "0");
     let live = say.is_some_and(|say| say.live());
     let mut base = if let Some(say) = say {
         let base = parts::target(&s.look, say, true)
             .checked(lit)
             .help(say.name);
         match say.can {
+            Can::Yes if !counted => parts::felt(base, 0.96).no_focus_ring().child(
+                rune::el()
+                    .absolute(0., 0.)
+                    .size(32., 32.)
+                    .radius(16.)
+                    .group_fill(s.look.hover)
+                    .focus_ring_for(say.key, 2., -2., s.look.ink),
+            ),
             Can::Yes => parts::felt(base, 0.96).hover_fill(s.look.hover),
             Can::No(why) => base.help_row(why).opacity(0.42),
             Can::Busy => base,
@@ -1407,17 +1425,16 @@ fn like(s: &State, say: Option<Say<'_>>, on: On, count: &str) -> El {
     if live {
         thumb = thumb.group_color(light.ink);
     }
-    let compact = count.len() <= 1;
     base = base
-        .center()
+        .justify_start()
         .h(32.)
-        .min_w(32.)
-        .pl(if compact { 1. } else { 7. })
-        .pr(if compact { 1. } else { 5. })
-        .gap(if compact { 2. } else { 3. })
+        .min_w(43.)
+        .pl(7.)
+        .pr(8.)
+        .gap(3.)
         .radius(16.)
-        .child(motion::mark(thumb, s.wheel.reduced.get()));
-    if !count.is_empty() && count != "0" {
+        .child(thumb);
+    if counted {
         if say.is_none_or(|say| say.live()) {
             base = base.description(count);
         }
@@ -2032,7 +2049,21 @@ mod tests {
                 .map(|key| rt.presented(key).unwrap().0)
         };
         let before = targets(&rt);
-        assert_eq!(before[0][2], 32.);
+        let thumb = |rt: &rune::Runtime<State>| {
+            rt.elements()
+                .into_iter()
+                .find(|e| e.path.contains("comment-Like-0") && e.rect[2] == 18.)
+                .unwrap()
+                .rect[0]
+        };
+        assert_eq!(before[0][2], 43.);
+        assert_eq!(thumb(&rt), before[0][0] + 7.);
+        assert!(
+            rt.elements()
+                .iter()
+                .any(|e| e.path.contains("comment-Like-0")
+                    && e.rect == [before[0][0], before[0][1], 32., 32.])
+        );
         assert_eq!(before[0][0] + before[0][2], before[1][0]);
         assert!(
             !rt.elements()
@@ -2042,6 +2073,7 @@ mod tests {
         rt.click("comment-Like-0");
         rt.frame(0.);
         assert_eq!(targets(&rt), before);
+        assert_eq!(thumb(&rt), before[0][0] + 7.);
         assert!(
             rt.elements()
                 .iter()

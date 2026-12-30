@@ -140,6 +140,41 @@ fn more_uses_the_popup_and_returns_to_the_named_author() {
 }
 
 #[test]
+fn comment_actions_share_the_text_edge_and_leave_room_for_their_rings() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let s = crate::probe::start("still-comments", true).unwrap();
+    let rt = crate::probe::reduced(s, (480., 940.));
+    let edge = rt.presented("comment-add").unwrap().0[0];
+    let elements = rt.elements();
+    for key in ["comment-Like-3", "comment-Like-0"] {
+        let thumb = elements
+            .iter()
+            .find(|e| e.path.contains(key) && e.rect[2] == 18.)
+            .unwrap();
+        assert_eq!(thumb.rect[0], edge, "{key}");
+        let [x, _, w, _] = rt.presented(key).unwrap().0;
+        let count = elements
+            .iter()
+            .find(|e| e.path.contains(key) && e.text.is_some())
+            .unwrap()
+            .rect;
+        assert!(x + w - count[0] - count[2] >= 7.);
+    }
+    let [x, y, w, h] = rt.presented("comment-reply-0").unwrap().0;
+    let toggle = rt.presented("comment-replies-0").unwrap().0;
+    assert_eq!([y, h], [toggle[1], toggle[3]]);
+    assert!(toggle[0] - x - w >= 6.);
+    let label = elements
+        .iter()
+        .find(|e| e.text.as_deref() == Some("1 reply"))
+        .unwrap();
+    assert_eq!(
+        label.rect[0] - toggle[0],
+        crate::ui::tokens::space::ROW_REACH
+    );
+}
+
+#[test]
 fn expanding_replies_keeps_focus_in_the_discussion() {
     use rune::Key;
     let _scope = rune::tooling::HeadlessScopeGuard::enter();
