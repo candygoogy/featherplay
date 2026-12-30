@@ -427,7 +427,14 @@ pub(super) fn list(s: &State, group: usize, n: usize, tracks: bool, width: f32) 
 
 /// Only the short groups in All and on an artist run sideways. Show all
 /// and the filtered results still use the full grid.
-pub(super) fn shelf(s: &State, group: usize, n: usize, width: f32, mut heading: El) -> El {
+pub(super) fn shelf(
+    s: &State,
+    group: usize,
+    n: usize,
+    width: f32,
+    edges: &list::ShelfEdges,
+    mut heading: El,
+) -> El {
     use crate::ui::size::Class;
     let (side, gap) = match s.class() {
         Class::Narrow => (148., 16.),
@@ -490,10 +497,14 @@ pub(super) fn shelf(s: &State, group: usize, n: usize, width: f32, mut heading: 
         .min(n.saturating_sub(columns)) as f32
         * stride;
     let restore = key.clone();
+    let right = edges.right + edges.extra + width - span;
     let strip = row()
         .key(key.clone())
-        .size(span, height)
+        .ml(-edges.left)
+        .size(edges.span(width), height)
         .scroll_x()
+        .scroll_margin(edges.left)
+        .scroll_padding_sides([0., right, 0., edges.left])
         .scroll_snap_type(rune::ScrollSnapType::x_mandatory())
         .on_mount(move |_: &mut State, tx| {
             if saved > 0. {
@@ -509,12 +520,14 @@ pub(super) fn shelf(s: &State, group: usize, n: usize, width: f32, mut heading: 
             }
             tx.live_only();
         })
+        .child(el().w(edges.left).shrink_by(0.))
         .child(tiles)
+        .child(el().w(right).shrink_by(0.))
         .child(crate::ui::parts::reveal_on_width(key.clone(), span, None));
     // On remount the saved card may be beyond the mounted snap targets.
     let strip = if saved > 0. {
         strip.child(
-            el().absolute(saved, 0.)
+            el().absolute(edges.left + saved, 0.)
                 .size(side, height)
                 .inert()
                 .scroll_snap_align(rune::ScrollSnapAlign::Start),
@@ -549,7 +562,11 @@ pub(super) fn shelf(s: &State, group: usize, n: usize, width: f32, mut heading: 
             heading = heading.child(button);
         }
     }
-    col().w(span).gap(9.).child(heading).child(strip)
+    col()
+        .w(width)
+        .gap(9.)
+        .child(heading)
+        .child(edges.window(strip, 0., n > columns))
 }
 
 fn card(s: &State, item: &HomeItem, size: f32, pick: Pick, shelf: bool) -> El {
@@ -650,8 +667,7 @@ fn card(s: &State, item: &HomeItem, size: f32, pick: Pick, shelf: bool) -> El {
     if !shelf {
         return cell;
     }
-    // A shelf clips at the exact card edge. Draw inside the cover
-    // above the artwork so the ring stays clear of the title too.
+    // Draw above the artwork, clear of the title and the shelf's fade.
     cell.child(
         el().absolute(0., 0.)
             .size(size, size)

@@ -1398,7 +1398,8 @@ pub(super) fn row_view(s: &State, width: f32, beside: bool) -> Option<El> {
     let gap = if beside { 16. } else { 12. };
     let len = sc.tiles.len() + 1;
     let fit = if beside {
-        2
+        // Grow by columns rather than stretching each pin across a wide page.
+        ((width + gap) / 400.).ceil().max(2.) as usize
     } else if width >= 756. {
         4
     } else if width >= 540. {
@@ -1416,11 +1417,7 @@ pub(super) fn row_view(s: &State, width: f32, beside: bool) -> Option<El> {
         2
     };
     let cell = (width + gap) / fit as f32 - gap;
-    let cell = if s.fit_shelves() {
-        cell
-    } else {
-        cell.floor().min(if beside { 560. } else { width })
-    };
+    let cell = if s.fit_shelves() { cell } else { cell.floor() };
     let places = fit * rows;
     let grid = if len > places {
         paged(s, width, [cell, gap], [fit, rows], beside)
@@ -1517,21 +1514,27 @@ fn paged(
     let dots = dots(s, rail.columns, now.min(rail.columns - 1));
     let head = head(s, under, Some(dots));
     let high = rows as f32 * (size + between) - between;
-    rail.view(s, width, high, head, |page, whole| {
-        let first = page * places;
-        let lines = (0..rows).map(|line| {
-            let first = first + line * cols;
-            let tiles = (first..first + cols).filter(|i| *i < len);
-            row()
-                .gap(gap)
-                .children(tiles.map(|i| tile(s, i, cell, size, whole)))
-        });
-        list(s)
-            .key(format!("shortcuts-{page}"))
-            .w(width)
-            .gap(between)
-            .children(lines)
-    })
+    rail.view(
+        s,
+        (width, high, gap),
+        &Default::default(),
+        head,
+        |page, whole, _| {
+            let first = page * places;
+            let lines = (0..rows).map(|line| {
+                let first = first + line * cols;
+                let tiles = (first..first + cols).filter(|i| *i < len);
+                row()
+                    .gap(gap)
+                    .children(tiles.map(|i| tile(s, i, cell, size, whole)))
+            });
+            list(s)
+                .key(format!("shortcuts-{page}"))
+                .w(width)
+                .gap(between)
+                .children(lines)
+        },
+    )
 }
 
 /// How many pages there are, and which one this is.

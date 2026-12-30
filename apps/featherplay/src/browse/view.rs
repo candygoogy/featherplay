@@ -89,6 +89,12 @@ pub(crate) fn view(
     let choice = liked::choice(s);
     let artist = s.library() == Page::List && matches!(b.detail, Some(Detail::Artist(_)));
     let mut layout = collection::Layout::new(width, cx.window_size().1);
+    // Measure the cover first. Even with a shorter cover the songs and
+    // their tools get the same reading width as History and artist pages.
+    if collection_open(s) && !layout.stacked {
+        let head = layout.side + layout.gap;
+        layout.list = column.fit(head + size::SONG_COLUMN) - head;
+    }
     // Keep the first shelf next to the same artwork as the panel opens.
     // If the cover has to move above the list, the page itself reflows.
     if artist || search {
@@ -167,6 +173,17 @@ pub(crate) fn view(
             }
         }
     });
+    let mut shelf_edges = |width, left| {
+        if artist || search {
+            column.shelves(s, width, left, gutter)
+        } else {
+            parts::list::ShelfEdges {
+                left,
+                right: gutter,
+                ..Default::default()
+            }
+        }
+    };
     let content = match head {
         Some(head) if !layout.stacked => {
             let ends = std::rc::Rc::new(std::cell::Cell::new((0., 0.)));
@@ -185,10 +202,17 @@ pub(crate) fn view(
                 })
                 .child(head);
             let list = layout.list;
-            let songs = results(s, list, gutter, None, cx.window_size().1);
-            layout.beside(s, aside, songs, (list, gutter))
+            let edges = shelf_edges(list, layout.gap * 0.5);
+            let songs = results(s, list, &edges, None, cx.window_size().1);
+            layout.beside(s, aside, songs, (list + edges.extra, gutter))
         }
-        head => results(s, width, gutter, head, cx.window_size().1),
+        head => results(
+            s,
+            width,
+            &shelf_edges(width, gutter),
+            head,
+            cx.window_size().1,
+        ),
     };
     page = page.child(if search || choice.is_some() {
         content
@@ -215,11 +239,18 @@ pub(crate) fn collection_open(s: &State) -> bool {
         )
 }
 
-fn results(s: &State, width: f32, gutter: f32, head: Option<El>, height: f32) -> El {
+fn results(
+    s: &State,
+    width: f32,
+    edges: &parts::list::ShelfEdges,
+    head: Option<El>,
+    height: f32,
+) -> El {
     let b = &s.browse;
     // Only the stacked layout puts the header in this scroll view.
     let stacked = head.is_some();
-    let groups = |page| groups(s, page, width, stacked);
+    let groups = |page| groups(s, page, width, stacked, edges);
+    let gutter = edges.right;
     let data = &b.content;
     let t = &s.theme;
     let collection = collection_open(s);
@@ -233,9 +264,11 @@ fn results(s: &State, width: f32, gutter: f32, head: Option<El>, height: f32) ->
             0.
         };
     let mut page = scroll(&format!("browse-{}", b.visit))
-        .w(width + 2. * gutter)
-        .mx(-gutter)
-        .px(gutter)
+        .w(width + 2. * gutter + edges.extra)
+        .ml(-gutter)
+        .mr(-gutter - edges.extra)
+        .pl(gutter)
+        .pr(gutter + edges.extra)
         .pb(14. + underlap)
         .gap(if collection { 16. } else { space::PAGE_GAP });
     if s.library() == Page::Search {
@@ -285,7 +318,7 @@ fn results(s: &State, width: f32, gutter: f32, head: Option<El>, height: f32) ->
             if sortable {
                 page = b.shelf.follow(page);
             }
-            let mut section = col().w_full();
+            let mut section = col().w(width);
             // Rune clips a section below its first child when that child
             // sticks. Keep the cover outside and fading rows after the tools.
             if let Some(choice) = &choice {
@@ -396,6 +429,7 @@ fn results(s: &State, width: f32, gutter: f32, head: Option<El>, height: f32) ->
             if waiting || b.shelf.coming.replacing() {
                 let rows = col()
                     .w_full()
+                    .max_w(size::SONG_COLUMN)
                     .gap(space::PAGE_GAP)
                     .child(
                         row()
@@ -417,7 +451,13 @@ fn results(s: &State, width: f32, gutter: f32, head: Option<El>, height: f32) ->
     groups(page)
 }
 
-fn groups(s: &State, mut page: El, width: f32, stacked: bool) -> El {
+fn groups(
+    s: &State,
+    mut page: El,
+    width: f32,
+    stacked: bool,
+    edges: &parts::list::ShelfEdges,
+) -> El {
     let b = &s.browse;
     let data = &b.content;
     let t = &s.theme;
@@ -428,13 +468,13 @@ fn groups(s: &State, mut page: El, width: f32, stacked: bool) -> El {
         && !matches!(videos.music, data::VideoPart::Loading)
         && (!empty_groups(s) || !videos.complete())
     {
-        return found::videos(s, page, width, videos);
+        return found::videos(s, page, width.min(size::SONG_COLUMN), videos);
     }
     if empty_groups(s) && data.top.is_none() && (broken || b.tried.is_some()) {
-        return page.child(failed(s, width));
+        return page.child(failed(s, width.min(size::SONG_COLUMN)));
     }
     if b.loading() && empty_groups(s) && data.top.is_none() {
-        return page.child(loading_rows(s, width));
+        return page.child(loading_rows(s, width.min(size::SONG_COLUMN)));
     }
     if broken && empty_groups(s) {
         page = page.child(failure(s));
@@ -543,13 +583,18 @@ fn groups(s: &State, mut page: El, width: f32, stacked: bool) -> El {
             .as_ref()
             .map_or_else(|| g.rows.len(), Vec::len);
         let tracks = g.rows.tracks().is_some();
+        let width = if tracks {
+            width.min(size::SONG_COLUMN)
+        } else {
+            width
+        };
         let show_play = tracks && n != 0 && s.library() == Page::List && !collection && i != 0;
         if (!g.name.is_empty() && !(i == 0 && g.name == "Songs" && s.library() == Page::Search))
             || show_play
             || g.more.is_some()
         {
             let heading = i > 0;
-            let mut bar = row().w_full().h(36.).center_y().gap(8.);
+            let mut bar = row().w(width).h(36.).center_y().gap(8.);
             if !g.name.is_empty() {
                 bar = bar.child(section(t, &s.tr(g.name)).shrink().min_w(0.));
             }
@@ -588,7 +633,7 @@ fn groups(s: &State, mut page: El, width: f32, stacked: bool) -> El {
                 && (matches!(b.search, Some((_, SearchFilter::All))) && s.library() == Page::Search
                     || s.library() == Page::List && matches!(b.detail, Some(Detail::Artist(_))))
             {
-                let shelf = rows::shelf(s, i, n, width, bar);
+                let shelf = rows::shelf(s, i, n, width, edges, bar);
                 page = page.child(if s.library() == Page::Search {
                     b.shelf.coming.body(shelf)
                 } else {

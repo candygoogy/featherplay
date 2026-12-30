@@ -40,7 +40,9 @@ pub(super) fn top(s: &State, width: f32, under: f32) -> Option<El> {
     let beside = width >= 1056. && shortcuts::visible(s);
     let queue = s.current().is_some() && !s.queue_visible();
     let card = if beside {
-        (width * 0.62).round().clamp(708., width - GAP - 324.)
+        (width * 0.62)
+            .round()
+            .clamp(708., (width - GAP - 324.).min(1100.))
     } else {
         width.min(1388.)
     };

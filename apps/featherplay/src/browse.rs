@@ -16,9 +16,6 @@ mod saves;
 pub(crate) mod tests;
 mod view;
 
-/// A full-size cover, the gutter and a song list short enough to scan across.
-pub(crate) const PAGE_WIDTH: f32 = 440. + 40. + 1120.;
-
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::ops::ControlFlow;

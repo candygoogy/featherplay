@@ -234,14 +234,24 @@ impl Measure {
         let reserved = window - room.rail - room.right - 2. * class.inset();
         // Reserve Last added while albums load so a late reply never moves
         // the grid. If it cannot fit beside Up next, use the whole page.
-        let beside = matches!(tab, Tab::All | Tab::Albums) && room.width - reserved - gut >= 160.;
-        let grid = if narrow || no_albums || fit && !beside {
-            room.width
+        let albums = matches!(tab, Tab::All | Tab::Albums) && !no_albums && !narrow;
+        let page = if size.is_none() || tab.songs() {
+            room.width.min(crate::ui::size::SONG_COLUMN)
         } else {
-            reserved.min(room.width)
+            room.width
+        }
+        .floor()
+        .max(1.);
+        let grid = if albums && room.width - reserved - gut >= 160. {
+            reserved.floor().clamp(1., page)
+        } else {
+            page
         };
-        let grid = grid.floor().max(1.);
-        let aside = if narrow { 0. } else { room.width - grid - gut };
+        let aside = if albums {
+            (room.width - grid - gut).min(440.)
+        } else {
+            0.
+        };
         let gap = if class < Class::Wide { 16. } else { 20. };
         let want = match size {
             Some(CardSize::Compact) if class == Class::Medium => 84.,
@@ -257,7 +267,7 @@ impl Measure {
         let list = size.is_none();
         Self {
             class,
-            page: room.width.floor().max(1.),
+            page,
             grid,
             gut,
             aside: if aside < 160. { 0. } else { aside.floor() },
@@ -2530,6 +2540,17 @@ mod tests {
                 };
                 let alone = at(window - closed - 2. * class.inset());
                 assert_eq!(alone.cols, cols, "{window} {size:?}");
+                let room = Room {
+                    window: (window, tall),
+                    width: window - closed - 2. * class.inset(),
+                    rail,
+                    right,
+                };
+                let artists = Measure::new(room, class, Tab::Artists, Some(size), true, false);
+                assert_eq!(artists.grid, room.width);
+                assert_eq!(artists.aside, 0.);
+                let songs = Measure::new(room, class, Tab::Songs, None, true, false);
+                assert_eq!(songs.grid, room.width.min(crate::ui::size::SONG_COLUMN));
                 if class != Class::Narrow {
                     let beside = at(window - rail - right - 2. * class.inset());
                     assert_eq!(

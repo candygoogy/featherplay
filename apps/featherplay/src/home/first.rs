@@ -12,7 +12,7 @@ use crate::ui::tokens::{Type, height, radius, space};
 use featherplay_controller::catalog::Source;
 
 pub(super) const SIDE: f32 = 200.;
-const GAP: f32 = 40.;
+pub(super) const GAP: f32 = 40.;
 /// Its place under the title and the line, beside the first shelf.
 pub(super) const TOP: f32 = height::PAGE_TITLE + space::PAGE_GAP + 24. + 32.;
 

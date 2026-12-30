@@ -9,6 +9,35 @@ use super::*;
 use crate::playing::Seen;
 use crate::ui::tokens::{height, radius, space, width};
 
+/// The room outside the first and last whole cards of a shelf. A page
+/// still turns by whole cards. Only the window onto them is wider.
+#[derive(Default)]
+pub(crate) struct ShelfEdges {
+    pub left: f32,
+    pub right: f32,
+    pub extra: f32,
+    pub share: Option<rune::Live<f32>>,
+}
+
+impl ShelfEdges {
+    pub fn span(&self, width: f32) -> f32 {
+        self.left + width + self.right + self.extra
+    }
+
+    /// Fade what's beyond the page, including its captions, into whatever
+    /// is behind it. At either end there's only empty padding under the mask.
+    pub fn window(&self, el: El, reach: f32, continues: bool) -> El {
+        let el = match &self.share {
+            // While a panel moves, even a shelf that will fit can be cut.
+            Some(share) => el.origin(0., 0.5).live_w_frac(share),
+            None if !continues => return el.clip_soft(0.),
+            None => el,
+        };
+        let fade = |room: f32| (room - reach - 4.).max(0.);
+        el.clip_fade(fade(self.left), 0., fade(self.right), 0.)
+    }
+}
+
 /// How it is with a song, or with what was started from a page (`crate::playing`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Now {

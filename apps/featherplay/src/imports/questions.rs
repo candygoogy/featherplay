@@ -29,6 +29,7 @@ pub(super) fn view(s: &State, column: &mut crate::stage::Column) -> El {
         }
     };
     let line = text(&line, Type::Text, s.look.ink2)
+        .max_w(wide)
         .wrap_anywhere()
         .max_lines(3)
         .pt(crate::ui::tokens::space::PAGE_GAP);

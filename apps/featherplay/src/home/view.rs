@@ -11,7 +11,7 @@ use rune::{El, GrowthSpec, col, row};
 use super::quiet::{self, Trouble};
 use super::{Tab, band, first, origin, request, retry, select, shelves};
 use crate::browse::{Action, rows};
-use crate::ui::parts::{Glyph, Say, choice, pop::Aimed as _, say};
+use crate::ui::parts::{self, Glyph, Say, choice, pop::Aimed as _, say};
 use crate::ui::tokens::{Type, space};
 use crate::ui::{button, motion, muted, page_title, scroll, section, target, title};
 use crate::{Page, State};
@@ -23,21 +23,17 @@ pub(super) fn page(s: &State, column: &mut crate::stage::Column, under: f32, she
     let tab = &home.tab;
     // The ground of a row goes past the page's text on both sides.
     let reach = space::ROW_REACH;
-    let mut page = scroll(super::list_key(home)).gap(space::PAGE_GAP).pl(reach);
+    let edge = s.class().inset();
+    let mut page = scroll(super::list_key(home)).gap(space::PAGE_GAP);
     let width = if *tab == Tab::Feed {
-        page = page.ml(-reach).w(width + 2. * reach).pb(24.).gap(32.);
+        page = page.pb(24.).gap(32.);
         width
     } else if *tab == Tab::History {
         // Keep a song and its controls in one column, even on a wide screen.
         let span = column.fit(crate::ui::size::SONG_COLUMN);
-        page = page.ml(-reach).w(span + 2. * reach);
+        page = page.ml(-reach).pl(reach).w(span + 2. * reach);
         span
     } else {
-        // The ground of the first tab reaches out of the page's line.
-        page = page
-            .ml(-space::TAB_REACH)
-            .pl(space::TAB_REACH)
-            .w(space::TAB_REACH + width + reach);
         width
     };
     if *tab == Tab::History {
@@ -60,6 +56,26 @@ pub(super) fn page(s: &State, column: &mut crate::stage::Column, under: f32, she
     let whole = width;
     let beside = first::beside(s, width).filter(|_| *tab == Tab::Feed && broken.is_none());
     let width = beside.unwrap_or(width);
+    let edges = if beside.is_some() {
+        parts::list::ShelfEdges {
+            left: edge,
+            right: first::GAP * 0.5,
+            ..Default::default()
+        }
+    } else if matches!(tab, Tab::History | Tab::Moods) {
+        Default::default()
+    } else {
+        column.shelves(s, width, edge, edge)
+    };
+    if *tab != Tab::History {
+        let right = edge + edges.extra;
+        page = page
+            .ml(-edge)
+            .mr(-right)
+            .pl(edge)
+            .pr(right)
+            .w(whole + edge + right);
+    }
     if *tab == Tab::Feed {
         if broken.is_some() {
             let name = s.tr("Home");
@@ -72,7 +88,7 @@ pub(super) fn page(s: &State, column: &mut crate::stage::Column, under: f32, she
             page = page.child(first::head(s, beside.is_none()).w(width));
             if beside.is_some() {
                 let below = s.class().title_lead() + first::TOP;
-                let offer = first::offer(s).absolute(whole - first::SIDE, below);
+                let offer = first::offer(s).absolute(edge + whole - first::SIDE, below);
                 page = page.child(motion::pane(offer, s.wheel.reduced.get()));
             }
         } else if let Some(top) = band::top(s, width, under) {
@@ -87,11 +103,15 @@ pub(super) fn page(s: &State, column: &mut crate::stage::Column, under: f32, she
     if let Some(error) = broken {
         page = page.child(failure(s, error, width));
     } else if !has_content && !home.appending && !band::holds_place(s) {
-        page = page.child(if home.waiting() {
-            crate::browse::loading_rows(s, width)
-        } else {
-            nothing(s, width)
-        });
+        page = page.child(
+            if home.waiting() && !matches!(tab, Tab::History | Tab::Moods) {
+                shelves::loading(s, width, &edges)
+            } else if home.waiting() {
+                crate::browse::loading_rows(s, width)
+            } else {
+                nothing(s, width)
+            },
+        );
     }
 
     match tab {
@@ -100,11 +120,11 @@ pub(super) fn page(s: &State, column: &mut crate::stage::Column, under: f32, she
             .child(moods(s, width))
             .children(error.map(|e| more_failed(s, e, width))),
         _ if has_content => {
-            let full = (whole + under).min(crate::browse::PAGE_WIDTH);
+            let full = whole + under;
             let full = first::beside(s, full)
                 .filter(|_| *tab == Tab::Feed)
                 .unwrap_or(full);
-            let list = shelves::list(s, width, full, sheet);
+            let list = shelves::list(s, width, full, sheet, edges);
             page.child(motion::answers(list, still))
         }
         _ if has_more(s) => page.child(more(s, width)),
@@ -590,5 +610,5 @@ fn history_keeps_controls_with_the_song_on_a_wide_screen() {
     let [x, _, w, _] = rt.presented(key).unwrap().0;
     assert_eq!(w, width, "the song and its buttons moved apart");
     assert_eq!(left + space::ROW_REACH, 272.);
-    assert_eq!(x + space::ROW_REACH, 596., "the list left the page edge");
+    assert_eq!(x, left, "the list left the page edge");
 }

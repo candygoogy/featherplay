@@ -279,7 +279,72 @@ pub(super) struct Layout {
     title_end: f32,
 }
 
+/// The panel and the sidebar can both change the width of the sheet.
+/// Lay out the widest strip once. Only its right clip moves between views.
+pub(crate) enum ShelfMotion {
+    Still,
+    Panel { end: f32, travel: f32 },
+    Sidebar { end: f32 },
+}
+
+impl ShelfMotion {
+    pub fn edges(
+        &self,
+        s: &State,
+        width: f32,
+        left: f32,
+        right: f32,
+    ) -> crate::ui::parts::list::ShelfEdges {
+        let mut edges = crate::ui::parts::list::ShelfEdges {
+            left,
+            right,
+            ..Default::default()
+        };
+        let span = edges.span(width);
+        match *self {
+            Self::Still => (),
+            Self::Panel { end, travel } => {
+                edges.extra = end * travel;
+                let full = span + edges.extra;
+                edges.share = Some(
+                    s.queue
+                        .page
+                        .live(&s.scene.page_slide(), move |at| 1. - at * travel / full),
+                );
+            }
+            Self::Sidebar { end } => {
+                edges.extra = (1. - end) * TRAVEL;
+                let full = span + edges.extra;
+                edges.share = Some(s.sidebar.inline.live(&s.sidebar.at(s), move |at| {
+                    1. - (1. - at.fold) * TRAVEL / full
+                }));
+            }
+        }
+        edges
+    }
+}
+
 impl Layout {
+    pub(super) fn shelf_motion(&self, s: &State, scene: &crate::scene::Frame) -> ShelfMotion {
+        if scene.layout.class == Class::Medium && scene.next().moving() {
+            let width = scene.size.0;
+            ShelfMotion::Panel {
+                end: scene.end().next[0],
+                travel: width - crate::stage::next_at(width) - self.retreat,
+            }
+        } else if scene.side().moving() && scene.clear() == scene.push() {
+            let fold = if s.sidebar.coupled.get() { TRAVEL } else { 0. };
+            ShelfMotion::Panel {
+                end: scene.end().side,
+                travel: crate::scene::PANEL - fold,
+            }
+        } else if self.moves && !self.overlay && self.rail > 0. {
+            ShelfMotion::Sidebar { end: self.fold }
+        } else {
+            ShelfMotion::Still
+        }
+    }
+
     /// `buttons` is what the window's own take from its top, left and right.
     pub(super) fn new(
         s: &State,
@@ -1335,6 +1400,11 @@ fn a_fold_keeps_its_labels_rows_and_place() {
                     rt.frame(1. / 60.);
                     check(&rt);
                     let now = edge(&rt);
+                    if page == "still-home" {
+                        let [x, _, w, _] = rt.presented("shelf-window").unwrap().0;
+                        assert!((x - now).abs() < 0.1);
+                        assert!((x + w - width).abs() < 0.1, "shelf ends at {}", x + w);
+                    }
                     assert!((now - last).abs() < 60., "{key} jumps from {last} to {now}");
                     last = now;
                 }

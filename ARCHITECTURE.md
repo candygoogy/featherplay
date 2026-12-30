@@ -62,9 +62,11 @@ Under `apps/featherplay/src/`, start with these modules.
   The pictures in the lyrics menu form a horizontal group inside a vertical one.
   `lyrics/menu.rs` returns the focus to the selected picture from either end of the list.
   Only form answers share a sliding ground in `ui/parts/slots.rs`.
-  `stage::Column` centres the music pages on the same left edge, up to
-  `browse::PAGE_WIDTH`. Shorter lists keep that edge. Settings uses the full width
-  for its sections and form.
+  `stage::Column` starts each music page one `Class::inset` from the sidebar.
+  Covers can use the full width. Song lists, History and Stats limit their rows
+  to `ui::size::SONG_COLUMN`. Collections measure the cover separately.
+  The space to the right still scrolls the list.
+  Settings uses its own frame for the section list and form.
   The sidebar and the top row are one frame. `shell/sheet.rs` draws the page's ground on
   it, `Class::lead` says how far below its edge every page begins, and `ui::from_edge`
   puts that on the page's own list and on a cover column beside it, whose content fades
@@ -89,10 +91,13 @@ Under `apps/featherplay/src/`, start with these modules.
   the player bar. Where the cover, the words and Up next do not fit side by side, Up next lies
   over the words or has their place. `song::words` says which, and the Lyrics button then puts Up
   next away. `stage.rs` and `shell.rs` only draw what its `Frame` hands them.
-  `stage::next` draws Up next as one surface, whatever its shape. Home and Explore fit
-  their shelves to the visible column. The shell also passes the width the page regains
-  when the panel closes, so `home::shelves` can keep songs on their rows. No screen
-  puts the song beside the library yet.
+  `stage::next` draws Up next as one surface, whatever its shape. The shell passes the
+  width the page regains when the panel closes, so `home::shelves` can keep songs on
+  their rows. `home::rail` and `browse::rows` count whole columns for a page turn.
+  `ui::parts::list::ShelfEdges` lets the next and previous columns show through the
+  page padding. A single clip fades the strip into the surface beneath it. The padding
+  falls outside the first and last cards, so the fade leaves both ends clear.
+  No screen puts the song beside the library yet.
 - `state.rs` owns the current `Page`, navigation history, settings, playback snapshot and
   each feature's state. `State::enter` starts the work for a page. An account change
   replaces the catalogue source and clears the old account's page state and pending work.

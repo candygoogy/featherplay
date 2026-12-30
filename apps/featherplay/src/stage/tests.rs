@@ -369,7 +369,7 @@ fn explore_and_history_share_the_page_edge_on_both_sides_of_a_fold() {
         (
             "still-explore",
             "home-releases",
-            crate::ui::tokens::space::TAB_REACH,
+            crate::ui::size::Class::Wide.inset(),
         ),
         (
             "still-history",
@@ -384,8 +384,8 @@ fn explore_and_history_share_the_page_edge_on_both_sides_of_a_fold() {
         for (width, shut, open) in [
             (1100., 272., 112.),
             (1568., 272., 272.),
-            (2560., 596., 396.),
-            (3840., 1236., 1036.),
+            (2560., 272., 272.),
+            (3840., 272., 272.),
         ] {
             rt.set_viewport((width, 960.), 1.);
             rt.frame(0.);
@@ -395,6 +395,15 @@ fn explore_and_history_share_the_page_edge_on_both_sides_of_a_fold() {
                     rt.frame(FRAME);
                     let left = rt.presented(key).unwrap().0[0] + reach;
                     let expected = shut + (open - shut) * rt.state.scene.beside();
+                    if page == "still-explore" {
+                        let [x, _, w, _] = rt.presented("shelf-window").unwrap().0;
+                        let right = width - super::PANEL * rt.state.scene.beside();
+                        assert!(
+                            (x + w - right).abs() <= 1.,
+                            "shelf at {width}: {} vs {right}",
+                            x + w
+                        );
+                    }
                     assert!(
                         (left - expected).abs() <= 1.,
                         "{page} {width}: {left} vs {expected}"
@@ -407,7 +416,7 @@ fn explore_and_history_share_the_page_edge_on_both_sides_of_a_fold() {
 }
 
 #[test]
-fn centred_pages_follow_the_panel_even_when_it_turns_around() {
+fn pages_follow_only_a_retreating_sidebar_even_when_the_panel_turns_around() {
     let _scope = HeadlessScopeGuard::enter();
     for (page, key) in [
         ("album", "browse-head"),
@@ -433,18 +442,17 @@ fn centred_pages_follow_the_panel_even_when_it_turns_around() {
             rt.update(|s, tx| crate::imports::preview(s, what, tx).unwrap());
         }
         // Every page in the widest window. The folds below it are the same column.
-        let half = super::PANEL * 0.5;
         let widths: &[_] = match page {
             "settings" => &[(2560., 0.), (1100., 368.), (985., 224.), (800., 224.)],
             "history" => &[
-                (2560., half),
-                (2120., 104.),
+                (2560., 0.),
+                (2120., 0.),
                 (1800., 0.),
                 (985., 0.),
                 (800., 72.),
             ],
-            "explore" | "still-home" => &[(2560., half), (800., 72.)],
-            _ => &[(2560., half)],
+            "explore" | "still-home" => &[(2560., 0.), (800., 72.)],
+            _ => &[(2560., 0.)],
         };
         for &(width, travel) in widths {
             rt.set_viewport((width, 850.), 1.);

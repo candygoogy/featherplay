@@ -67,7 +67,9 @@ If YouTube asks you to wait, **Post** becomes available again when the wait ends
   radio and read lyrics. Sign in for your Library, likes and History across devices.
 - On Home, resume the song you left off on or click its cover to open Now playing. Browse
   your shelves, or open **Explore** in the sidebar for **New releases**, **Charts** and
-  **Moods & genres**. Middle-click a list and move the pointer to scroll. Over a shelf,
+  **Moods & genres**. A cover fading at the edge of a shelf means there’s more in
+  that direction. Click any visible part of the cover to open it, or use the arrows
+  to turn a page. Middle-click a list and move the pointer to scroll. Over a shelf,
   move sideways. Click again or press `Esc` to stop.
 - When you're signed in, Home's **Shortcuts** start with Liked songs and any existing pins.
   Settings > Look lets you hide the row or turn off **Suggest from what you play**,

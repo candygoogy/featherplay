@@ -6,8 +6,8 @@ mod sidebar;
 pub(crate) use leaving::{Leaving, poll as poll_leaving};
 pub(crate) use rise::{Rise, poll as poll_rise};
 pub(crate) use sidebar::{
-    Fold, ROW, Sidebar, SidebarRows, TRAVEL, close as close_sidebar, leave as leave_sidebar,
-    open as open_sidebar, poll as poll_sidebar, under,
+    Fold, ROW, ShelfMotion, Sidebar, SidebarRows, TRAVEL, close as close_sidebar,
+    leave as leave_sidebar, open as open_sidebar, poll as poll_sidebar, under,
 };
 
 use crate::ui::parts::{self, Say, dialog, pop::Entry, words};
@@ -808,7 +808,8 @@ fn library(
     let shelf = s.library() == Page::Library;
     let gutter = class.inset();
     let room = (available - 2. * gutter).max(1.);
-    let mut column = crate::stage::Column::new(room, scene, settings.is_some(), side.retreat);
+    let mut column =
+        crate::stage::Column::new(room, scene, side.retreat, side.shelf_motion(s, scene));
     // Measure tiles once, before Up next and the sidebar divide the window.
     let closed = match class {
         Class::Narrow => 0.,
@@ -843,10 +844,7 @@ fn library(
                 Class::Medium | Class::Wide => sidebar::RAIL,
                 Class::ExtraWide => sidebar::FULL,
             },
-            // Keep the grid stable and leave room for Last added on a wide page.
-            right: class
-                .song(width)
-                .max(width - sidebar::FULL - 2. * gutter - ui::size::SONG_COLUMN),
+            right: class.song(width),
         });
     }
     // What a search finds is counted by the page and told by the sections.
@@ -896,9 +894,13 @@ fn library(
         .w(available)
         .h(tall)
         .shrink_by(0.)
-        .px(gutter + column.inset)
+        .px(gutter)
         .child(inside);
-    let mut page = col().key("page-end").w(available).child(page);
+    let mut page = col()
+        .key("page-end")
+        .w(available + column.extra)
+        .mr(-column.extra)
+        .child(page);
     let mut ends = Vec::new();
     if header.is_none() {
         page = page.h(tall);
@@ -925,7 +927,7 @@ fn library(
             ends = controls::page_end(scene.size, (left, top), ground, rides);
         }
     }
-    let page = crate::stage::centred(s, scene, column, page);
+    let page = crate::stage::beside(s, scene, column, page);
     let page = side.beside_inline(s, crate::scene::watch(page, 0));
     let shown = crate::stage::page_ends(s, scene, top, body.child(page));
     let mut over = col().key("page-over").w_full().grow(1.).min_h(0.);

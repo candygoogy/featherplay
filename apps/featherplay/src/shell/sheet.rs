@@ -143,7 +143,12 @@ fn page_examples(mut measure: impl FnMut(&str, &mut rune::Runtime<crate::State>)
                 let start = if page == "import" { "home" } else { page };
                 let mut s = probe::start(&format!("still-{start}"), true).unwrap();
                 match page {
-                    "home" | "explore" | "history" => home::page_sample(&mut s, kind, state),
+                    "home" | "explore" | "history" => {
+                        home::page_sample(&mut s, kind, state);
+                        if page == "home" && state.is_empty() {
+                            home::lengthen(&mut s);
+                        }
+                    }
                     "library" | "album" | "playlist" | "recorded-playlist" | "artist"
                     | "search" => {
                         if !kind.is_empty() {
@@ -180,7 +185,7 @@ fn every_page_begins_as_far_below_the_edge() {
     // At 800 the same detail page stacks its cover above the list.
     page_examples(|name, rt| {
         let detail = matches!(rt.state.library(), crate::Page::List | crate::Page::Search);
-        for (width, left, top) in [(2560., 396., 80.), (800., 24., 72.)] {
+        for (width, left, top) in [(2560., 272., 80.), (3840., 272., 80.), (800., 24., 72.)] {
             if width == 800. && !detail {
                 continue;
             }
@@ -196,6 +201,51 @@ fn every_page_begins_as_far_below_the_edge() {
             let page = elements
                 .iter()
                 .filter(|e| !e.exiting && e.path.contains("/page-content/"));
+            // Every shelf with page arrows reaches the sheet, apart from
+            // Shortcuts (a pager) and the offer beside a signed-out feed.
+            let right = rt.presented("page-content").unwrap().0;
+            let right = right[0] + right[2];
+            if width >= 2560. && matches!(name, "album::" | "playlist::") {
+                let list = crate::scene::list(&rt.state);
+                let span = rt.presented(&list).unwrap().0[2];
+                assert_eq!(
+                    span - 2. * rt.state.class().inset(),
+                    crate::ui::size::SONG_COLUMN,
+                    "{name} at {width}"
+                );
+            }
+            let next = rt.state.tr("Scroll right");
+            let arrows = page.clone().filter(|e| e.label.as_ref() == Some(&next));
+            if name == "home::" && width == 2560. {
+                assert!(arrows.clone().any(|e| !e.path.contains("/home-shortcuts/")));
+            }
+            for arrow in arrows {
+                let key = arrow.key.as_deref().unwrap();
+                if arrow.path.contains("/home-shortcuts/") {
+                    continue;
+                }
+                let right = if name == "home:guest:" {
+                    let [x, _, w, _] = rt.presented("home-offer").unwrap().0;
+                    assert_eq!(x + w, right - rt.state.class().inset());
+                    x - 20.
+                } else {
+                    right
+                };
+                let window = if key.starts_with("shelf-next-") {
+                    let (at, _) = arrow.path.split_once("/shelf-arrows/").unwrap();
+                    page.clone().find(|e| {
+                        e.path.starts_with(at) && e.key.as_deref() == Some("shelf-window")
+                    })
+                } else {
+                    let id = key.strip_suffix("-1").unwrap();
+                    page.clone().find(|e| e.key.as_deref() == Some(id))
+                }
+                .unwrap_or_else(|| panic!("no shelf window for {key} on {name}"));
+                assert!(
+                    (window.rect[0] + window.rect[2] - right).abs() < 0.1,
+                    "{name} {key} at {width}"
+                );
+            }
             // An empty square reserves the cover while its information loads.
             let first = page
                 .clone()

@@ -3046,6 +3046,21 @@ fn the_first_whole_library_card_stays_put_across_column_changes() {
     }
 }
 
+/// Where a shelf's first whole card stands, below the start of its heading.
+/// The scroll window itself starts earlier, to fade what goes on.
+#[cfg(feature = "probe")]
+fn first_cover(rt: &rune::Runtime<State>, shelf: &str) -> f32 {
+    let all = rt.elements();
+    let window = all
+        .iter()
+        .position(|e| e.key.as_deref() == Some(shelf))
+        .unwrap();
+    let heading = all[..window]
+        .iter()
+        .rfind(|e| e.rect[3] == 36. && e.rect[2] > 200.);
+    heading.unwrap().rect[0]
+}
+
 #[cfg(feature = "probe")]
 #[test]
 fn an_artist_arrow_just_after_resizing_turns_a_whole_page() {
@@ -3070,7 +3085,7 @@ fn an_artist_arrow_just_after_resizing_turns_a_whole_page() {
     }
     rt.set_viewport((640., 1440.), 1.);
     rt.frame(1. / 60.);
-    let left = rt.presented(&shelf).unwrap().0[0];
+    let left = first_cover(&rt, &shelf);
     assert_eq!(turn(&mut rt, 1), 16);
     assert!((rt.presented(&next).unwrap().0[0] - left).abs() < 0.1);
     assert_eq!(turn(&mut rt, -1), 12);
@@ -3104,7 +3119,7 @@ fn artist_albums(size: (f32, f32), resize: Option<f32>) {
         rt.frame(0.25);
     };
     let first = |rt: &rune::Runtime<State>, i| {
-        let left = rt.presented(&shelf).unwrap().0[0];
+        let left = first_cover(rt, &shelf);
         let x = rt.presented(&card(i)).unwrap().0[0];
         assert!((x - left).abs() < 0.1, "card {i} at {x} vs {left}");
         assert_eq!(rt.state.browse.order.shelves[&1], i);
@@ -3239,7 +3254,23 @@ fn small_artist_and_library_shelves_reach_the_page_edge() {
         };
         let [left, _, room, _] = rt.presented("page-content").unwrap().0;
         let [x, _, w, _] = rt.presented(&key).unwrap().0;
-        assert_eq!(x + w, left + room - rt.state.class().inset(), "{page}");
+        let padding = rt.state.class().inset();
+        if page == "library" {
+            assert_eq!(x + w, left + room - padding);
+        } else {
+            // The scroll window reaches the sheet. Its first cover keeps the inset.
+            assert_eq!(x + w, left + room, "{page}");
+            let first = rt
+                .elements()
+                .into_iter()
+                .find(|e| {
+                    e.path.contains(&format!("/{key}/")) && e.key.as_deref() == Some("card-cover")
+                })
+                .unwrap();
+            let list = format!("browse-{}", rt.state.browse.visit);
+            let column = rt.presented(&list).unwrap().0[0] + padding;
+            assert!((first.rect[0] - column).abs() < 0.1, "{page}");
+        }
         if page == "artist" {
             rt.click(&format!("{key}-1"));
             rt.frame(0.25);
@@ -3255,6 +3286,21 @@ fn small_artist_and_library_shelves_reach_the_page_edge() {
                 (after - before * 516. / 456.).abs() < 0.1,
                 "{before} to {after}"
             );
+            for _ in 0..2 {
+                rt.click(&format!("{key}-1"));
+                rt.frame(0.5);
+            }
+            let last = rt
+                .elements()
+                .into_iter()
+                .find(|e| {
+                    e.key
+                        .as_deref()
+                        .is_some_and(|k| k.starts_with("browse-card-1-11-"))
+                })
+                .expect("last album");
+            assert!((last.rect[0] + last.rect[2] - 520.).abs() < 0.1);
+            assert_eq!(last.visible[2], last.rect[2]);
         }
     }
 }
@@ -3284,8 +3330,9 @@ fn history_artist_releases_keep_the_selected_kind() {
     let left = rt.scroll_offset_f64(&albums(&rt.state)).unwrap().0;
     assert!(left > 0.);
     // At this width a whole 164 point cover and its gap advance together.
+    // The mask reaches the edge, while the actual snap points remain one stride apart.
     let strip = rt.presented(&albums(&rt.state)).unwrap().0;
-    assert_eq!((strip[2] + 20.) % 184., 0.);
+    assert_eq!(strip[0] + strip[2], 1280.);
     assert!((left % 184.).abs() < 0.1, "album strip stopped at {left}");
     rt.click("browse-more-1");
     wait_for(&mut rt, "albums", |rt| perf_ready(&rt.state).unwrap());

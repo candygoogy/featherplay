@@ -89,34 +89,45 @@ pub(crate) fn next_at(w: f32) -> f32 {
     }
 }
 
-/// One margin for every music page. A shorter row can leave space to its
-/// right, but it does not centre itself a second time.
+/// Music pages fill the sheet from its normal inset. Shorter lists leave
+/// their spare room on the right, where the wheel still turns the list.
 pub(crate) struct Column {
     pub width: f32,
     /// What a detail page can count on beside an open panel.
     pub beside: f32,
-    pub inset: f32,
-    travel: f32,
+    motion: crate::shell::ShelfMotion,
+    pub extra: f32,
+    retreat: f32,
     margins: bool,
 }
 
 impl Column {
-    pub(crate) fn new(room: f32, frame: &Frame, settings: bool, retreat: f32) -> Self {
-        // Settings has its own section list, with the form under its search.
-        let limit = if settings {
-            f32::INFINITY
-        } else {
-            crate::browse::PAGE_WIDTH
-        };
-        let width = room.min(limit);
-        let travel = (room + frame.push() - limit).clamp(0., PANEL) * 0.5;
+    pub(crate) fn new(
+        room: f32,
+        frame: &Frame,
+        retreat: f32,
+        motion: crate::shell::ShelfMotion,
+    ) -> Self {
         Self {
-            width,
-            beside: (room + frame.push() - PANEL).min(limit),
-            inset: (room - width) * 0.5,
-            travel: travel + retreat,
-            margins: travel > 0.,
+            width: room,
+            beside: room + frame.push() - PANEL,
+            motion,
+            extra: 0.,
+            retreat,
+            margins: false,
         }
+    }
+
+    pub(crate) fn shelves(
+        &mut self,
+        s: &State,
+        width: f32,
+        left: f32,
+        right: f32,
+    ) -> crate::ui::parts::list::ShelfEdges {
+        let edges = self.motion.edges(s, width, left, right);
+        self.extra = edges.extra;
+        edges
     }
 
     /// The space beside a shorter column should still scroll its list.
@@ -126,8 +137,8 @@ impl Column {
     }
 }
 
-/// The panel takes only the outer margin, unless an entire rail goes away.
-pub(crate) fn centred(s: &State, f: &Frame, column: Column, page: El) -> El {
+/// The panel moves the page only when the sidebar has to retreat.
+pub(crate) fn beside(s: &State, f: &Frame, column: Column, page: El) -> El {
     // Let the blank margins turn the same list as the column. The handler
     // glides wheel notches, while Rune routes continuous trackpad movement.
     let page = if column.margins {
@@ -136,7 +147,7 @@ pub(crate) fn centred(s: &State, f: &Frame, column: Column, page: El) -> El {
     } else {
         page
     };
-    slide(s, f, column.travel, page)
+    slide(s, f, column.retreat, page)
 }
 
 pub(crate) fn slide(s: &State, f: &Frame, distance: f32, page: El) -> El {

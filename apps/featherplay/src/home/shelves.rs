@@ -187,7 +187,7 @@ pub(super) fn signed(s: &State, at: &str, track: &Track) -> El {
     el().size(40., 40.).child(cover).children(sign)
 }
 
-pub(super) fn list(s: &State, width: f32, full: f32, sheet: bool) -> El {
+pub(super) fn list(s: &State, width: f32, full: f32, sheet: bool, edges: list::ShelfEdges) -> El {
     // Nothing may follow a growing list in its scroll viewport. Give the
     // continuation its own row so it travels with the last shelf.
     let count = s.home.shelf_count();
@@ -217,7 +217,7 @@ pub(super) fn list(s: &State, width: f32, full: f32, sheet: bool) -> El {
                 if i == count {
                     col().pt(32.).child(super::view::more(s, width))
                 } else {
-                    let block = shelf(s, i, width, full, sheet);
+                    let block = shelf(s, i, width, full, sheet, &edges);
                     if s.home.tab != Tab::Feed
                         || i < s.home.after_listen_again
                         || s.browse.episodes.recent.is_empty()
@@ -361,7 +361,42 @@ struct Layout {
     per_page: usize,
 }
 
-fn shelf(s: &State, row: usize, width: f32, full: f32, sheet: bool) -> El {
+/// A pending feed starts with the same strip as a row of albums. The
+/// loading label covers the whole row, including the cut card at its end.
+pub(super) fn loading(s: &State, width: f32, edges: &list::ShelfEdges) -> El {
+    let feed = s.home.tab == Tab::Feed;
+    let layout = if s.fit_shelves() {
+        Shape::Cards.fitted(width, feed)
+    } else {
+        Shape::Cards.layout(width, feed, false)
+    };
+    let side = layout.cell;
+    let count = ((width + edges.right + edges.extra) / (side + GAP)).ceil() as usize;
+    let cards = row()
+        .w(edges.span(width))
+        .ml(-edges.left)
+        .pl(edges.left)
+        .gap(GAP)
+        .children(
+            (0..count).map(|_| list::card_place(&s.look, side, list::Frame::Square).shrink_by(0.)),
+        );
+    col()
+        .key("loading-note")
+        .w(width)
+        .role("status")
+        .label(s.tr("Loading"))
+        .child(row().h(48.).pt(9.).child(list::bar(&s.look, 144., 14.)))
+        .child(edges.window(cards, 0., count > layout.per_page))
+}
+
+fn shelf(
+    s: &State,
+    row: usize,
+    width: f32,
+    full: f32,
+    sheet: bool,
+    edges: &list::ShelfEdges,
+) -> El {
     let i = s.home.shelf_index(row);
     let Some(shelf) = s.home.shelf(i) else {
         return col();
@@ -419,21 +454,32 @@ fn shelf(s: &State, row: usize, width: f32, full: f32, sheet: bool) -> El {
             0.
         },
     };
-    let span = if fit {
-        width
-    } else {
-        layout.per_page as f32 * rail.step - layout.gap
-    };
+    let moving = s.home.shelf_moving(i);
     let block = rail.view(
         s,
-        span,
-        layout.height,
-        heading(s, i, shelf, span, layout.shape),
-        |index, whole| {
+        (width, layout.height, layout.gap),
+        edges,
+        heading(s, i, shelf, width, layout.shape),
+        |index, whole, reveal| {
             let start = index * rows;
             let mut stack = col().key(format!("column-{index}")).w(layout.cell);
             for (row, item) in shelf.items[start..].iter().take(rows).enumerate() {
-                let tile = card(s, item, i, start + row, layout, whole);
+                let mut tile = card(s, item, i, start + row, layout, whole);
+                if moving {
+                    // A cover coming in under keyboard focus must keep it.
+                    // Skip the passing cards in the tab order until they land.
+                    tile = tile.focusable(true).tab_index(-1);
+                } else if let Some(to) = reveal {
+                    tile = tile
+                        .focusable(true)
+                        .on_focus_change(move |s: &mut State, on, tx| {
+                            if on && tx.focus_visible() {
+                                rail.show(s, to, tx);
+                            } else {
+                                tx.live_only();
+                            }
+                        });
+                }
                 stack = stack.child(if i == LISTENING && !s.wheel.reduced.get() {
                     // The current episode can change while this shelf stays.
                     let id = crate::browse::card_id(item);
@@ -891,7 +937,7 @@ mod tests {
 
     #[cfg(feature = "probe")]
     #[test]
-    fn explore_stops_at_whole_covers_and_pages_to_the_last_one() {
+    fn explore_pages_past_partial_covers_to_the_last_whole_one() {
         let _scope = rune::tooling::HeadlessScopeGuard::enter();
         let mut s = crate::probe::start("still-explore", true).unwrap();
         crate::probe::wait(&mut s, crate::home::perf_ready).unwrap();
@@ -920,11 +966,20 @@ mod tests {
                     && e.visible[2] > 0.
             });
             let mut last = false;
+            let mut partial = false;
             for card in cards {
-                assert_eq!(card.visible[2], card.rect[2], "{}", card.path);
-                assert!(card.rect[0] + card.rect[2] <= 1568. - 400. - 40.);
-                last |= card.key.as_deref() == Some("home-card-0-16");
+                // Only the part over the page edge can be clipped.
+                let end = card.visible[0] + card.visible[2];
+                assert!(end <= 1568. - 400.);
+                if card.visible[2] < card.rect[2] {
+                    assert!(card.visible[0] == 232. || end == 1568. - 400.);
+                    partial = true;
+                }
+                last |= card.key.as_deref() == Some("home-card-0-16")
+                    && card.visible[2] == card.rect[2]
+                    && end <= 1568. - 400. - 40.;
             }
+            assert!(partial);
             if last {
                 return;
             }

@@ -400,19 +400,20 @@ impl Rail {
         parts::felt(button.child(face.group_fill(t.selected())), 0.96)
     }
 
-    /// Only whole columns enter the keyboard order. Mount the path to the destination on input.
+    /// Mount the path to the destination on input. A partial column at
+    /// rest can take keyboard focus and ask to come fully into view.
     pub(super) fn view(
         self,
         s: &State,
-        width: f32,
-        height: f32,
+        (width, height, gap): (f32, f32, f32),
+        edges: &parts::list::ShelfEdges,
         heading: El,
-        column: impl Fn(usize, bool) -> El,
+        column: impl Fn(usize, bool, Option<usize>) -> El,
     ) -> El {
         let last = self.last();
         // The cards of a page go to its ends, and have a ring round them.
         let ring = if self.pages { RING } else { 0. };
-        let left = self.reach.max(ring);
+        let left = edges.left + ring;
         let mut strip = row().h(height).w(self.step * self.columns as f32);
         let mut at = 0.;
         let mut goal = 0.;
@@ -437,8 +438,13 @@ impl Rail {
         // On reversal the shelf coasts past its current position before
         // heading to the goal. Include partial columns at both extremes.
         let edge = turn.unwrap_or(at);
-        let start = edge.min(goal).floor() as usize;
-        let end = (edge.max(goal).ceil() as usize + self.per_page).min(self.columns);
+        let first = edge.min(goal).floor() as usize;
+        // The previous card can end exactly at the clip on a narrow page.
+        let before = (edges.left + self.reach - gap).max(0.);
+        let start = first.saturating_sub((before / self.step).ceil() as usize);
+        let across =
+            ((width + edges.right + edges.extra + self.reach) / self.step - EPS).ceil() as usize;
+        let end = (edge.max(goal).ceil() as usize + across).min(self.columns);
         for i in start..end {
             let whole = if self.pages {
                 i as f32 == goal
@@ -446,21 +452,51 @@ impl Rail {
                 !moving && i as f32 >= at - EPS && (i + 1) as f32 <= at + self.per_page as f32 + EPS
             };
             let x = left + i as f32 * self.step;
-            strip = strip.child(column(i, whole).absolute(x, 0.));
+            let start = (i as f32 - at) * self.step;
+            let reveal = if !self.pages
+                && !whole
+                && !moving
+                && at.fract() == 0.
+                && start < width + edges.right
+                && start + self.step - gap > -edges.left
+            {
+                Some(if i < first {
+                    i
+                } else {
+                    (i + 1).saturating_sub(self.per_page)
+                })
+            } else {
+                None
+            };
+            strip = strip.child(column(i, whole, reveal).absolute(x, 0.));
         }
         let window = row()
-            .size(width + 2. * left, height + 2. * ring)
+            .size(edges.span(width) + 2. * ring, height + 2. * ring)
             .pt(ring)
             .ml(-left)
             .my(-ring)
-            .clip_soft(0.);
+            .child(strip);
+        let window = if self.pages {
+            window.clip_soft(0.)
+        } else {
+            edges.window(
+                window.key("shelf-window"),
+                self.reach,
+                end - start > self.per_page,
+            )
+        };
         let mut block = rune::col()
             .key(format!("home-rail-{}", self.index))
-            .w(width)
+            .w(edges.span(width))
+            .ml(-edges.left)
+            .pl(edges.left)
+            .pr(edges.right + edges.extra)
             .child(heading)
-            .child(window.child(strip));
+            .child(window);
         if last > 0. {
-            let arrows = row().key("shelf-arrows").absolute(width - 76., -4.);
+            let arrows = row()
+                .key("shelf-arrows")
+                .absolute(edges.left + width - 76., -4.);
             let arrows = arrows
                 .child(self.arrow(s, false, goal > EPS))
                 .child(self.arrow(s, true, goal < last - EPS));
@@ -533,13 +569,21 @@ mod tests {
                 .any(|e| e.key.as_deref() == Some(key) && e.focusable)
         };
         assert!(focusable(&rt, "home-card-0-0"));
-        assert!(!focusable(&rt, "home-card-0-4"));
+        // The next cover peeks through the padding. Only the card itself
+        // enters the tab order until its own controls are in full view.
+        assert!(focusable(&rt, "home-card-0-4"));
         assert!(!focusable(&rt, "home-play-0-4"));
         assert!(!focusable(&rt, "shelf-prev-0"));
         assert!(focusable(&rt, "shelf-next-0"));
-        // The next page should start off screen, including the first caption.
         let keys = rt.elements().into_iter().filter_map(|e| e.key);
-        assert_eq!(keys.filter(|k| k.starts_with("home-card-0-")).count(), 4);
+        assert_eq!(keys.filter(|k| k.starts_with("home-card-0-")).count(), 5);
+        rt.update(|_, tx| tx.focus("home-card-0-4", true));
+        rt.frame(0.);
+        rt.frame(0.5);
+        assert_eq!(rt.find("home-card-0-1").unwrap().0, x);
+        assert_eq!(rt.presented_focus_key(), Some("home-card-0-4"));
+        rt.click("shelf-prev-0");
+        rt.frame(0.5);
         rt.pointer_move(x, y);
         rt.wheel_event(
             WheelEvent::new(-60., 0.)
@@ -683,6 +727,24 @@ mod tests {
         rt.frame(0.);
         assert_eq!(rt.state.page, crate::Page::List);
         assert!(rt.panic_report().is_none());
+
+        // The small part of the preceding cover still belongs to it.
+        let mut rt = playlist_shelves(crate::probe::start("still-home", true).unwrap());
+        rt.click("shelf-next-0");
+        rt.frame(0.5);
+        let previous = rt
+            .elements()
+            .into_iter()
+            .find(|e| e.key.as_deref() == Some("home-card-0-3"))
+            .unwrap();
+        let [left, top, shown, _] = previous.visible;
+        assert!(shown > 0. && shown < previous.rect[2]);
+        let at = left + shown * 0.75;
+        rt.pointer_down(at, top + 32.);
+        rt.pointer_up(at, top + 32.);
+        rt.frame(0.);
+        assert_eq!(rt.state.page, crate::Page::List);
+        assert!(rt.panic_report().is_none());
     }
 
     #[cfg(feature = "probe")]
@@ -773,12 +835,13 @@ mod tests {
             gap <= 20. || rt.presented("home-card-0-6").is_some(),
             "reversed at {before}, now {after}, gap {gap} including the 20pt gutter"
         );
-        assert_eq!(mounted(&rt), 7);
+        // One neighbour beyond the old window, even while turning.
+        assert_eq!(mounted(&rt), 8);
 
         // Turn again before landing, then mirror the reversal from column four.
         click(&mut rt, "shelf-next-0");
         rt.frame(0.3);
-        assert_eq!(mounted(&rt), 4);
+        assert_eq!(mounted(&rt), 6);
         click(&mut rt, "shelf-prev-0");
         for _ in 0..33 {
             rt.frame(1. / 240.);
@@ -788,7 +851,7 @@ mod tests {
             rt.frame(1. / 240.);
         }
         assert!(edge(&rt, "home-card-0-1") > left);
-        assert_eq!(mounted(&rt), 7);
+        assert_eq!(mounted(&rt), 9);
 
         // The window can change how many cards fit while the shelf is moving.
         rt.set_viewport((1568., 1080.), 1.);

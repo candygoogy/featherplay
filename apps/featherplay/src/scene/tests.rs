@@ -627,7 +627,7 @@ fn a_page_that_is_scrolled_again_stays_there() {
 }
 
 #[test]
-fn wheel_beside_a_centred_column_scrolls_its_page() {
+fn wheel_beside_a_shorter_column_scrolls_its_page() {
     let _scope = HeadlessScopeGuard::enter();
     let mut missed = Vec::new();
     for page in ["stats", "history", "home", "long-playlist"] {

@@ -30,7 +30,11 @@ pub(crate) fn line(s: &State) -> Option<El> {
     if lines.is_empty() {
         return None;
     }
-    let list = col().key("library-imports").w_full().h(high(s));
+    let list = col()
+        .key("library-imports")
+        .w_full()
+        .max_w(crate::ui::size::SONG_COLUMN)
+        .h(high(s));
     Some(list.gap(APART).children(lines))
 }
 

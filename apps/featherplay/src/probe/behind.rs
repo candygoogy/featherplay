@@ -36,7 +36,17 @@ fn ends(rt: &Runtime<State>) -> [Vec<(f32, String)>; 2] {
             HANDS.contains(&e.role)
         };
         if page && counts && !e.exiting {
-            out[usize::from(home)].push((e.rect[0] + e.rect[2], e.path));
+            // Only the visible part of a moving card belongs to the page.
+            // Its window and all fixed controls must still fit in full.
+            let rect = if e.path.contains("/shelf-window/") {
+                if e.visible[2] == 0. {
+                    continue;
+                }
+                e.visible
+            } else {
+                e.rect
+            };
+            out[usize::from(home)].push((rect[0] + rect[2], e.path));
         }
     }
     out

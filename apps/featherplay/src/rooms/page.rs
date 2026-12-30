@@ -134,7 +134,8 @@ fn body(s: &State, v: Option<&TogetherView>, width: f32) -> El {
     let large = width >= BESIDE;
     let beside = v.is_some() && large && !solo;
     let width = if v.is_some() {
-        width
+        // Keep the seats and the queue close even on a wide sheet.
+        width.min(1600.)
     } else {
         width.min(2. * ui::tokens::width::DIALOG + 20.)
     };
