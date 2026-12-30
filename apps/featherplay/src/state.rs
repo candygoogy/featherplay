@@ -1478,7 +1478,7 @@ impl State {
         self.clock = tx.clock();
         self.art.unseen = self.hidden || !tx.window_visible();
         self.art.begin_poll();
-        let news = self.drain();
+        let news = self.drain() | art::after_drop(self, tx);
         let mut dirty = news;
         if news {
             playlists::restored_focus(self, tx);
@@ -1676,6 +1676,7 @@ impl State {
         );
         lyrics::poll_panel(self);
         let moved = crate::scene::poll(self, tx);
+        dirty |= art::detail(self, tx);
         controls::poll_colours(self, tx);
         dirty |= crate::song::poll(self, tx);
         dirty |= crate::shell::poll_sidebar(self, tx);
@@ -1719,11 +1720,7 @@ impl State {
             tx.request_cold_trim();
         }
         self.scene.polled(tx, dirty);
-        let redraw = self.press.redraw(dirty || moved, tx);
-        if redraw {
-            crate::art::after_drop(self);
-        }
-        redraw && !hidden
+        self.press.redraw(dirty || moved, tx) && !hidden
     }
 }
 

@@ -365,7 +365,7 @@ fn clear(s: &mut State, tx: &mut Tx) -> bool {
 
 /// The playing song's cover, with one edge over all the moving sleeves.
 pub(crate) fn view(s: &State, track: Option<&Track>, side: f32, corner: f32) -> El {
-    let tile = s.playing_cover(track, side).radius(corner);
+    let tile = s.playing_cover(track, side, corner);
     let tile = if s.controls.cover.home_only {
         tile
     } else {

@@ -62,7 +62,7 @@ pub(crate) struct Song {
     /// The tones of the place in it that the cover has left.
     place: Option<[Color; 2]>,
     /// The window as the last view had it, and whether a graphics card draws it.
-    window: Cell<[f32; 2]>,
+    pub(crate) window: Cell<[f32; 2]>,
     full: Cell<bool>,
     resized: Cell<bool>,
     graphics: Cell<bool>,
@@ -495,6 +495,13 @@ fn pose(m: &[[Measures; 2]; 2], at: &At) -> ([f32; 3], [f32; 2]) {
         ],
         [over(|m| m.title[0]), over(|m| m.title[1])],
     )
+}
+
+/// How wide the moving sleeve is on screen when its larger picture arrives.
+pub(crate) fn cover_side(s: &State) -> f32 {
+    let window = s.song.window.get();
+    let slot = controls::cover_slot(window.into());
+    flown(&measures(s, window), slot, &s.scene.at())[2]
 }
 
 /// The cover's place on its way out of the bar: up first, then across, so

@@ -105,6 +105,11 @@ pub(crate) struct Press {
 }
 
 impl Press {
+    /// The queued drop owns its payload even after the pointer went up.
+    pub(crate) fn drop_waiting(&self, tx: &Tx) -> bool {
+        !self.after_input && tx.input_waiting() && Arc::strong_count(&self.payload) > 1
+    }
+
     /// Rune tests drops against the last paint using the current tree's
     /// indices. A cover landing can move a row to another index. Apply the
     /// news now, but rebuild after input in the same frame.
@@ -112,7 +117,7 @@ impl Press {
         if std::mem::take(&mut self.after_input) {
             return true;
         }
-        if changed && tx.input_waiting() && Arc::strong_count(&self.payload) > 1 {
+        if changed && self.drop_waiting(tx) {
             self.after_input = true;
             tx.request_poll();
             return false;

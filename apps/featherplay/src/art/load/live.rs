@@ -30,6 +30,46 @@ pub(crate) struct Disk {
 }
 
 #[cfg(not(any(test, feature = "probe")))]
+pub(crate) async fn warm(disk: &Arc<Disk>, raw: &str, edge: u32) {
+    let Some(url) = super::url::request_url(raw, edge, Crop::Square) else {
+        return;
+    };
+    // A fixed address already supplies the bar's file.
+    if super::url::request_url(raw, edge_for(0), Crop::Square).as_ref() == Some(&url) {
+        return;
+    }
+    let path = Paths::resolve().cache.join("covers").join(file_name(&url));
+    warm_with(&DOWNLOADS, disk.clone(), path, url, download).await;
+}
+
+async fn warm_with<F, Fut>(
+    downloads: &Semaphore,
+    disk: Arc<Disk>,
+    path: PathBuf,
+    url: String,
+    transfer: F,
+) where
+    F: FnOnce(String) -> Fut + Send + 'static,
+    Fut: Future<Output = Option<Vec<u8>>> + Send + 'static,
+{
+    let flight = disk.downloads.join(url);
+    let Ok(Some((disk, path))) =
+        blocking(move || disk.cache.missing(&path).then_some((disk, path))).await
+    else {
+        return;
+    };
+    let Ok(_permit) = downloads.acquire().await else {
+        return;
+    };
+    if let Some(bytes) = flight.receive(transfer).await {
+        let _ = blocking(move || {
+            flight.saved.get_or_init(|| disk.cache.write(&path, &bytes));
+        })
+        .await;
+    }
+}
+
+#[cfg(not(any(test, feature = "probe")))]
 pub(super) async fn fetch(
     disk: Arc<Disk>,
     url: &str,
@@ -224,6 +264,57 @@ mod tests {
             .write_to(&mut out, image::ImageFormat::Png)
             .unwrap();
         out.into_inner()
+    }
+
+    #[tokio::test]
+    async fn the_tile_joins_the_preload_and_the_next_song_finds_the_file() {
+        static WORK: Semaphore = Semaphore::const_new(1);
+        static NET: Semaphore = Semaphore::const_new(2);
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(cache::file_name("album"));
+        let disk = Arc::new(Disk::default());
+        let (start, started) = oneshot::channel();
+        let (land, reply) = oneshot::channel();
+        let warm = tokio::spawn(warm_with(
+            &NET,
+            disk.clone(),
+            path.clone(),
+            "album".into(),
+            move |_| async {
+                start.send(()).unwrap();
+                reply.await.ok()
+            },
+        ));
+        timeout(Duration::from_secs(5), started)
+            .await
+            .unwrap()
+            .unwrap();
+        let no_second = |_| async { panic!("fetched the same sleeve twice") };
+        let tile = fetch_with(
+            &WORK,
+            &NET,
+            disk.clone(),
+            path.clone(),
+            "album".into(),
+            (544, Crop::Square, true),
+            no_second,
+        );
+        let send = async {
+            while NET.available_permits() != 0 {
+                tokio::task::yield_now().await;
+            }
+            land.send(png()).unwrap();
+        };
+        let (image, ()) = timeout(Duration::from_secs(5), async { tokio::join!(tile, send) })
+            .await
+            .unwrap();
+        assert!(image.is_ok());
+        warm.await.unwrap();
+        assert_eq!(
+            featherplay_store::read_sealed(&path, super::super::MAX_BYTES).unwrap(),
+            png()
+        );
+        warm_with(&NET, disk, path, "album".into(), no_second).await;
     }
 
     #[tokio::test]

@@ -1008,7 +1008,12 @@ The queue and browse views use Rune's virtual rows and grids
 (`apps/featherplay/src/queue/panel.rs`, `apps/featherplay/src/browse/rows.rs`). They
 mount visible items and some nearby ones. Mounting a cover subscribes to its URL in
 `apps/featherplay/src/art.rs`. Requests for the same URL can share a load. Unmounting
-the last subscriber cancels a pending request. The in-memory cache tracks decoded bytes
+the last subscriber cancels a pending request. After a second of audible playback in
+a visible window, `art/ahead.rs` can also request the song's cover and then the next
+one at the size the song would open at. Only signed-in playback outside a room does
+this. These requests share the same transfers and disk budget, without decoding.
+The song page keeps the thumbnail while it is open. A late upgrade fades over it
+unless motion is reduced. The in-memory cache tracks decoded bytes
 and entry count separately from the disk cache. A worker makes every size of a cover. The
 full size of one that a row draws smaller stays in its small file until something draws it
 (`Cover::whole`), when the file goes; it counts towards the limit either way. Covers that

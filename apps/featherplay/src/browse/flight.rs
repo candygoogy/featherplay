@@ -166,6 +166,24 @@ fn receive(tile: &mut El, f: &Flight) {
     }
 }
 
+pub(crate) fn album_cover(s: &State, url: &str) -> bool {
+    s.page == Page::List
+        && matches!(s.browse.detail, Some(Detail::Album(_)))
+        && s.browse.content.cover.as_deref() == Some(url)
+}
+
+/// The travelling square is still laid out at the size of the card. Show
+/// the header's pixels as soon as they're there, even before it lands.
+pub(crate) fn enlarging(s: &State, url: &str, side: f32) -> bool {
+    s.browse.flight.as_ref().is_some_and(|f| {
+        f.active
+            && !f.back
+            && f.side == side
+            && matches!(f.detail, Detail::Album(_))
+            && f.url.as_deref() == Some(url)
+    })
+}
+
 /// The picture that travels: the card's own, or the four of its songs.
 fn picture(s: &State, f: &Flight, side: f32) -> El {
     let (corner, four) = match &f.detail {

@@ -255,7 +255,7 @@ fn hero(s: &State, width: f32, narrowest: f32, queue: bool) -> Option<El> {
     let mut pick = None;
     let (image, name, by, field) = if let Some(track) = current {
         (
-            s.playing_cover(Some(track), size).radius(0.),
+            s.playing_cover(Some(track), size, 0.),
             plain(&track.display_title()).into_owned(),
             shelves::artists(&track.artists),
             art::current_field(s),

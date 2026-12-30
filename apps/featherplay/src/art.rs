@@ -1,6 +1,10 @@
 //! Start at mount so virtual lists can prefetch their overscan. Unmounting
 //! the last tile for a pending URL cancels its request.
 
+#[cfg(not(any(test, feature = "probe")))]
+mod ahead;
+mod detail;
+pub(crate) use detail::detail;
 mod field;
 #[cfg(feature = "probe")]
 pub(crate) use field::cells;
@@ -85,6 +89,10 @@ pub(crate) struct Artwork {
     entries: Entries,
     videos: Entries,
     turn: Option<turn::Turn>,
+    soft: Option<detail::Soft>,
+    enlarged: bool,
+    #[cfg(not(any(test, feature = "probe")))]
+    ahead: Option<ahead::Ahead>,
     sample: RefCell<field::Sample>,
     #[cfg(not(feature = "probe"))]
     mini: Overlay,
@@ -133,6 +141,8 @@ struct Entry {
     /// one arrives, this tile may switch to a newly available smaller level.
     whole_in_use: Cell<bool>,
     ready: Option<Cover>,
+    /// What the library and the player bar had before the song opened.
+    before: Option<Box<Cover>>,
     loading: Option<Loading>,
     /// Tiles whose request for it is still mounted. One that it filled in place
     /// does not ask again, so it stays until a view has drawn them as they are.
@@ -450,24 +460,22 @@ impl Artwork {
         }
     }
 
-    /// Whether this result is the cover now kept for `url`.
+    /// On success, the cover this one replaced.
     fn finish(
         &mut self,
         url: &str,
         crop: Crop,
         ticket: u64,
         result: Result<load::Decoded, load::Failure>,
-    ) -> bool {
-        let Some(entry) = self.for_crop_mut(crop).get_mut(url) else {
-            return false;
-        };
+    ) -> Result<Option<Cover>, ()> {
+        let entry = self.for_crop_mut(crop).get_mut(url).ok_or(())?;
         // Reset or eviction can be followed by a request for the very same URL.
         if entry
             .loading
             .as_ref()
             .is_none_or(|job| job.ticket != ticket)
         {
-            return false;
+            return Err(());
         }
         entry.loading = None;
         let mut cover = match result {
@@ -480,21 +488,24 @@ impl Artwork {
                     load::Failure::Refused => 0,
                 };
                 self.coloured.get_mut().remove(url);
-                return false;
+                return Err(());
             }
         };
         // The same picture larger: its colours would come out a shade away, and
         // everything that shows them would change once more.
-        if let Some(last) = entry.ready.take()
-            && last.shows_what(&cover)
-        {
+        let mut previous = entry.ready.take().filter(|last| last.shows_what(&cover));
+        if let Some(last) = &mut previous {
             (cover.accent, cover.dominant) = (last.accent, last.dominant);
             if last.fields.is_some() {
                 if cover.fields.is_none() {
                     cover.bytes += field::BYTES;
                 }
-                cover.fields = last.fields;
+                cover.fields = last.fields.take();
+                last.bytes -= field::BYTES;
             }
+        }
+        if let Some(before) = &entry.before {
+            cover.bytes += before.bytes;
         }
         entry.ready = Some(cover);
         if std::mem::take(&mut entry.failures) > 0 {
@@ -508,7 +519,7 @@ impl Artwork {
             }
         }
         self.prune();
-        true
+        Ok(previous)
     }
 
     /// Whether the last task put its change on screen without a new view.
@@ -545,13 +556,17 @@ fn land(
     show(s, key, crop, ticket, result);
 }
 
-pub(crate) fn after_drop(s: &mut State) {
-    if !s.art.after_drop.is_empty() {
-        for a in std::mem::take(&mut s.art.after_drop) {
-            show(s, &a.key, a.crop, a.ticket, a.result);
-        }
-        s.art.quiet = false;
+/// Once input is through, these are news for the accent and other windows
+/// too. A paused player may get no other reply.
+pub(crate) fn after_drop(s: &mut State, tx: &rune::Tx) -> bool {
+    if s.art.after_drop.is_empty() || s.press.drop_waiting(tx) {
+        return false;
     }
+    for a in std::mem::take(&mut s.art.after_drop) {
+        show(s, &a.key, a.crop, a.ticket, a.result);
+    }
+    s.art.quiet = false;
+    true
 }
 
 fn show(
@@ -569,11 +584,14 @@ fn show(
             && entry.ready.is_none()
             && job.is_some_and(|job| job.ticket == ticket && ticket > s.art.view.get())
     });
-    let landed = s.art.finish(key, crop, ticket, result);
+    let result = s.art.finish(key, crop, ticket, result);
     // The last cover to land builds the view once, which draws every filled
     // tile as a plain cover again.
     let more = s.art.iter().any(|(_, _, entry)| entry.loading.is_some());
-    s.art.quiet = if landed {
+    s.art.quiet = if let Ok(previous) = result {
+        if crop == Crop::Square {
+            detail::upgrade(s, key, previous);
+        }
         fill_in(s, key, crop) && more && s.art.full.is_none()
     } else {
         s.art.waiting[crop as usize].get_mut().remove(key);
@@ -593,6 +611,8 @@ fn show(
 /// them and at most one each `GAP`, while a window that shows them can be
 /// seen. Whether that view is due.
 pub(crate) fn poll(s: &mut State, tx: &mut rune::Tx) -> bool {
+    #[cfg(not(any(test, feature = "probe")))]
+    ahead::poll(s, tx);
     const WAKE: rune::WakeKey = rune::WakeKey::new(u64::from_be_bytes(*b"art-fail"));
     let main = !s.hidden && tx.window_visible();
     // The small window asks by itself, but only when something wakes it.
@@ -645,6 +665,7 @@ fn fill_in(s: &mut State, url: &str, crop: Crop) -> bool {
     };
     let shown = |key: Option<&str>| key == Some(url);
     if asked
+        || crate::browse::flight::album_cover(s, url)
         || shown(s.current().and_then(track_url).as_deref())
         || shown(crate::controls::pending_cover(s))
     {
@@ -730,6 +751,12 @@ pub(crate) fn perf_ready(s: &State) -> bool {
 
 pub(crate) fn reset(s: &mut State) {
     s.art.turn = None;
+    s.art.soft = None;
+    s.art.enlarged = false;
+    #[cfg(not(any(test, feature = "probe")))]
+    {
+        s.art.ahead = None;
+    }
     *s.art.sample.get_mut() = field::Sample::default();
     #[cfg(not(feature = "probe"))]
     {
@@ -1279,11 +1306,11 @@ impl State {
         self.cropped_image(Some(url), round, Crop::Square, None, Some(letters))
     }
 
-    pub(crate) fn playing_cover(&self, track: Option<&Track>, size: f32) -> El {
+    pub(crate) fn playing_cover(&self, track: Option<&Track>, size: f32, corner: f32) -> El {
         let url = track.and_then(track_url);
         self.cropped_image(
             url.as_deref(),
-            [size, size, radius(size)],
+            [size, size, corner],
             Crop::Square,
             crate::controls::pending_cover(self),
             None,
@@ -1334,8 +1361,18 @@ impl State {
             }
             if let Some(image) = &entry.ready {
                 displayed = image.edge;
-                let pixels = image.for_pixels(physical);
+                let sample = if crate::browse::flight::enlarging(self, url, width) {
+                    u32::MAX
+                } else {
+                    physical
+                };
+                let pixels = image.for_pixels(sample);
                 tile = tile.pixels(pixels);
+                if crop == Crop::Square
+                    && let Some(soft) = &self.art.soft
+                {
+                    tile = tile.children(soft.over(url, sample, width, corner));
+                }
                 if needs {
                     self.art.waiting[crop as usize]
                         .borrow_mut()

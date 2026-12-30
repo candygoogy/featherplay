@@ -52,6 +52,16 @@ pub(super) enum Read {
 }
 
 impl Cache {
+    /// Leave existing files and all repairs to the tile that will decode them.
+    pub(super) fn missing(&self, path: &Path) -> bool {
+        if !matches!(path.try_exists(), Ok(false)) {
+            return false;
+        }
+        let index = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        path.file_name()
+            .is_some_and(|name| !index.repairs.contains_key(name))
+    }
+
     pub(super) fn read(&self, path: &Path, edge: u32, crop: Crop) -> Read {
         match read_sealed(path, MAX_BYTES) {
             Ok(bytes) => {

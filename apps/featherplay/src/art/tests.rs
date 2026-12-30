@@ -185,11 +185,17 @@ async fn last_unmount_cancels_and_a_late_result_cannot_replace_the_next_load() {
     art.unmount(url, Crop::Square);
     assert!(first.await.unwrap_err().is_cancelled());
     let (new, _second) = start(&mut art);
-    art.finish(url, Crop::Square, old, Err(load::Failure::Retry));
+    assert!(
+        art.finish(url, Crop::Square, old, Err(load::Failure::Retry))
+            .is_err()
+    );
     assert_eq!(art.entries[url].loading.as_ref().unwrap().ticket, new);
     assert!(art.entries[url].retry_at.is_none());
     let before = Instant::now();
-    art.finish(url, Crop::Square, new, Err(load::Failure::Retry));
+    assert!(
+        art.finish(url, Crop::Square, new, Err(load::Failure::Retry))
+            .is_err()
+    );
     assert!(!art.entries[url].needs(226));
     let retry = art.entries[url].retry_at.unwrap();
     let delay = Duration::from_secs(3);
@@ -199,7 +205,10 @@ async fn last_unmount_cancels_and_a_late_result_cannot_replace_the_next_load() {
     assert!(!art.join(url, Crop::Square, 226));
 
     let (repair, _third) = start(&mut art);
-    art.finish(url, Crop::Square, repair, Err(load::Failure::Refused));
+    assert!(
+        art.finish(url, Crop::Square, repair, Err(load::Failure::Refused))
+            .is_err()
+    );
     let entry = art.entries.get_mut(url).unwrap();
     entry.retry_at = Some(Instant::now());
     assert!(entry.failed().is_none(), "no wake for an exhausted repair");
@@ -1121,6 +1130,101 @@ fn a_song_after_one_without_a_cover_brings_its_colours_on_their_way() {
         rt.frame(1. / 60.);
     }
     assert!(rt.state.controls.flow.way().is_some());
+}
+
+#[cfg(feature = "probe")]
+#[test]
+fn the_opening_sleeve_fades_only_once_the_thumbnail_looks_stretched() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    for (width, fade) in [(125, false), (180, true)] {
+        let mut s = crate::probe::start("still-settings", true).unwrap();
+        s.settings.reduce_motion = featherplay_store::ReduceMotion::Off;
+        s.settings.queue_open = false;
+        s.settings.lyrics = false;
+        s.player.as_mut().unwrap().playing = false;
+        let mut rt =
+            crate::shell::app(s).headless_runtime((2560., 1440.), rune::Env::new(true, 1.5));
+        rest(&mut rt);
+        assert!(playing_thumbnail_only(&rt.state));
+        let held = Held::new();
+        rt.update(|s, _| s.navigate(crate::Page::NowPlaying));
+        let side = (0..30)
+            .find_map(|_| {
+                rt.frame(1. / 120.);
+                let ([_, _, side, _], _) = rt.presented("now-cover")?;
+                let px = physical_width(side, 1.5);
+                (px >= width).then_some(px)
+            })
+            .expect("the sleeve never left the bar");
+        assert!(rt.state.scene.rise().moving());
+        held.land_at(&rt.state, 780);
+        rt.frame(1. / 120.);
+        assert!(!playing_thumbnail_only(&rt.state));
+        assert_eq!(rt.presented("cover-soft").is_some(), fade, "at {side} px");
+    }
+}
+
+#[cfg(feature = "probe")]
+#[test]
+fn a_late_sleeve_fades_over_the_thumbnail_and_leaves_with_the_song_page() {
+    use featherplay_store::ReduceMotion;
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    for reduced in [false, true] {
+        let mut s = crate::probe::start("still-settings", true).unwrap();
+        s.settings.reduce_motion = if reduced {
+            ReduceMotion::On
+        } else {
+            ReduceMotion::Off
+        };
+        s.player.as_mut().unwrap().playing = false;
+        s.settings.queue_open = false;
+        let mut rt = crate::probe::mount(s, (1100., 760.));
+        rest(&mut rt);
+        assert!(playing_thumbnail_only(&rt.state));
+        let held = Held::new();
+        rt.update(|s, _| s.navigate(crate::Page::NowPlaying));
+        for _ in 0..45 {
+            rt.frame(1. / 60.);
+        }
+        assert!(playing_thumbnail_only(&rt.state));
+        held.land(&rt.state);
+        rt.frame(1. / 60.);
+        assert!(!playing_thumbnail_only(&rt.state));
+        if !reduced {
+            let first = rt.presented("cover-soft").expect("no fade").1;
+            rt.frame(1. / 60.);
+            let second = rt.presented("cover-soft").unwrap().1;
+            assert!(0. < second && second < first && first <= 1.);
+        } else {
+            assert!(rt.presented("cover-soft").is_none());
+        }
+        rest(&mut rt);
+        assert!(rt.presented("cover-soft").is_none());
+        rt.update(|s, _| s.back());
+        rest(&mut rt);
+        assert!(playing_thumbnail_only(&rt.state));
+    }
+}
+
+#[cfg(feature = "probe")]
+#[test]
+fn a_song_first_seen_on_the_open_page_leaves_only_row_pixels() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let mut s = crate::probe::start("still-settings", true).unwrap();
+    s.player.as_mut().unwrap().playing = false;
+    s.settings.queue_open = false;
+    let mut rt = crate::probe::mount(s, (1100., 760.));
+    rest(&mut rt);
+    rt.update(|s, _| {
+        reset(s);
+        s.navigate(crate::Page::NowPlaying);
+    });
+    rest(&mut rt);
+    assert!(playing_pixels(&rt.state).unwrap().size().0 > 120);
+    rt.update(|s, _| s.back());
+    rest(&mut rt);
+    assert!(playing_thumbnail_only(&rt.state));
+    assert!(playing_pixels(&rt.state).unwrap().size().0 <= 120);
 }
 
 #[cfg(feature = "probe")]

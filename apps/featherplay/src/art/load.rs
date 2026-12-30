@@ -18,7 +18,7 @@ mod flight;
 #[cfg(any(all(test, feature = "probe"), not(any(test, feature = "probe"))))]
 mod live;
 #[cfg(not(any(test, feature = "probe")))]
-pub(super) use live::Disk;
+pub(super) use live::{Disk, warm};
 #[cfg(any(test, not(feature = "probe")))]
 mod url;
 
@@ -141,7 +141,7 @@ fn cover(image: RgbaImage, file: &[u8], physical: u32, crop: Crop) -> super::Cov
             fields: None,
         };
     }
-    let thumb = imageops::resize(&image, 48, 48, imageops::FilterType::Triangle);
+    let thumb = super::field::triangle(&image, 48);
     let fields = (image.width() > 120).then(|| super::field::fields(&thumb));
     let mut bytes = image.len()
         + if fields.is_some() {
@@ -164,7 +164,7 @@ fn cover(image: RgbaImage, file: &[u8], physical: u32, crop: Crop) -> super::Cov
             let scaled = if source.width().is_multiple_of(side) {
                 imageops::thumbnail(source, side, side)
             } else {
-                imageops::resize(source, side, side, imageops::FilterType::Triangle)
+                super::field::triangle(source, side)
             };
             bytes += scaled.len();
             (side, Pixels::from_rgba(side, side, scaled.into_raw()))
@@ -552,6 +552,52 @@ mod tests {
             rt.frame(1.);
             assert!(crate::art::perf_ready(&rt.state));
         }
+    }
+
+    #[cfg(feature = "probe")]
+    #[test]
+    fn a_cover_that_lands_during_a_drag_colours_the_paused_player() {
+        use crate::State;
+        use crate::art::{self, Loading};
+        let _scope = rune::tooling::HeadlessScopeGuard::enter();
+        let show = |drag: bool| {
+            let mut s = crate::probe::start("still-now-playing", true).unwrap();
+            s.player.as_mut().unwrap().playing = false;
+            s.settings.accent = featherplay_store::Accent::Cover;
+            let key: Arc<str> = art::track_url(s.current().unwrap()).unwrap().into();
+            let mut app = crate::shell::app(s);
+            app.spec.view = |_, _| rune::el();
+            let mut rt = app.headless_runtime((1280., 800.), rune::Env::new(true, 1.));
+            rt.frame(0.);
+            rt.frame(1.);
+            let s = &mut rt.state;
+            let ticket = s.art.tick();
+            let task = s.transport.runtime.spawn(std::future::pending::<()>());
+            s.art.entries.entry(key.clone()).or_default().loading = Some(Loading {
+                ticket,
+                tiles: 1,
+                handoff: false,
+                task: task.abort_handle(),
+            });
+            let held = drag.then(|| s.press.payload.clone());
+            let image = RgbaImage::from_pixel(226, 226, Rgba([255, 0, 0, 255]));
+            let result = Decoded::new(
+                image,
+                &[],
+                226,
+                Crop::Square,
+                WORKERS.try_acquire().unwrap(),
+            );
+            s.post()
+                .send(move |s: &mut State| art::land(s, &key, Crop::Square, ticket, Ok(result)));
+            rt.frame(1. / 60.);
+            drop(held);
+            rt.frame(1. / 60.);
+            rt.frame(2.);
+            assert_eq!(art::accent(&rt.state), Some(0xff0000));
+            rt.state.theme.accent
+        };
+        assert_eq!(show(false), show(true));
     }
 
     #[cfg(feature = "probe")]
