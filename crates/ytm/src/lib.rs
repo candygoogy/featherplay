@@ -592,7 +592,7 @@ pub struct AccountIdentity {
     pub has_channel: bool,
     pub photo: Option<String>,
     pub account: Option<String>,
-    /// The requested identity when listed, otherwise the switcher's suggestion.
+    /// The identity requests act as (the requested one when listed, else the session's own).
     pub active: bool,
     pub identity: Identity,
 }

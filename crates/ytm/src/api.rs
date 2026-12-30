@@ -1188,8 +1188,8 @@ impl YtMusic {
     }
 
     /// Every identity the account switcher lists (the Google accounts signed in to the
-    /// cookie jar and their brand accounts), with the explicit identity or the switcher's
-    /// suggestion marked `active`. The request YouTube Music's own "Switch account" sends.
+    /// cookie jar and their brand accounts), with the identity requests act as marked
+    /// `active`. The request YouTube Music's own "Switch account" sends.
     /// Read-only. Boxed (`raw_post`).
     #[inline(never)]
     pub fn accounts(&self) -> Boxed<'_, Vec<AccountIdentity>> {

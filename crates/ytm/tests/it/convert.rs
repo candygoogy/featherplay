@@ -1080,6 +1080,51 @@ fn accounts_marks_the_identity_sent_as_active() {
 }
 
 #[test]
+fn accounts_without_saved_identity_marks_the_google_account_the_session_acts_as() {
+    use featherplay_ytm::Identity;
+    let active_keys = |v: &Value, current: &Identity| -> Vec<String> {
+        convert::accounts(&v.to_string(), current)
+            .expect("parse")
+            .into_iter()
+            .filter(|a| a.active)
+            .map(|a| a.identity.key())
+            .collect()
+    };
+    let mut v = fixture_json("account_switcher");
+    // Server's switcher marks the brand account (0/100000000000000000002) as isSelected,
+    // while requests with Identity::default() send no X-Goog-PageId and act as Google account 0.
+    v.pointer_mut("/data/actions/0/getMultiPageMenuAction/menu/multiPageMenuRenderer/sections/0/accountSectionListRenderer/contents/0/accountItemSectionRenderer/contents/0/accountItem")
+        .unwrap()["isSelected"] = json!(false);
+    v.pointer_mut("/data/actions/0/getMultiPageMenuAction/menu/multiPageMenuRenderer/sections/1/accountSectionListRenderer/contents/0/accountItemSectionRenderer/contents/1/accountItem")
+        .unwrap()["isSelected"] = json!(true);
+
+    // 1. Response datasyncId names Google account 0 ("100000000000000000001||").
+    v["data"]["responseContext"]["mainAppWebResponseContext"]["datasyncId"] =
+        json!("100000000000000000001||");
+    assert_eq!(active_keys(&v, &Identity::default()), ["0"]);
+    assert_eq!(
+        convert::whose(&v.to_string(), &Identity::default()).unwrap(),
+        "100000000000000000001"
+    );
+
+    // 2. Even if datasyncId carries "brand||user", default requests have no page_id and act as user.
+    v["data"]["responseContext"]["mainAppWebResponseContext"]["datasyncId"] =
+        json!("100000000000000000002||100000000000000000001");
+    assert_eq!(active_keys(&v, &Identity::default()), ["0"]);
+
+    // 3. Without datasyncId at all, fall back from the selected brand account to its Google account.
+    v["data"]["responseContext"]["mainAppWebResponseContext"]
+        .as_object_mut()
+        .unwrap()
+        .remove("datasyncId");
+    assert_eq!(active_keys(&v, &Identity::default()), ["0"]);
+
+    // 4. An explicit brand identity still marks the brand account.
+    let brand = Identity::new(0, Some("100000000000000000002")).unwrap();
+    assert_eq!(active_keys(&v, &brand), ["0/100000000000000000002"]);
+}
+
+#[test]
 fn accounts_skips_disabled_items_and_reads_signed_out() {
     use featherplay_ytm::{ApiError, Identity};
     let mut v = fixture_json("account_switcher");

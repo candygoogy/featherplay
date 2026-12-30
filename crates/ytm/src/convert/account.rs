@@ -75,6 +75,15 @@ fn switcher(raw: &str) -> Result<Value, ApiError> {
     Ok(v)
 }
 
+/// The Google account id carried by a `datasyncId` ("user||", or "brand||user").
+fn datasync_user(id: &str) -> Option<&str> {
+    let user = match id.split_once("||") {
+        Some((user, "")) | Some((_, user)) => user,
+        None => id,
+    };
+    (!user.is_empty()).then_some(user)
+}
+
 /// The account that `current` is, by the id that the service has for it, and by the brand
 /// account's: the same whatever its place among the signed-in ones is, and after every
 /// sign-in.
@@ -82,15 +91,9 @@ pub fn whose(raw: &str, current: &crate::Identity) -> Result<String, ApiError> {
     let v = switcher(raw)?;
     let data = v.get("data").unwrap_or(&v);
     let id = data.pointer("/responseContext/mainAppWebResponseContext/datasyncId");
-    let id = id.and_then(Value::as_str).unwrap_or_default();
-    // "user||", or "brand||user".
-    let user = match id.split_once("||") {
-        Some((user, "")) | Some((_, user)) => user,
-        None => id,
-    };
-    if user.is_empty() {
+    let Some(user) = id.and_then(Value::as_str).and_then(datasync_user) else {
         return Err(ApiError::Parse("no id of the account".into()));
-    }
+    };
     Ok(match current.page_id() {
         Some(brand) => format!("{user}/{brand}"),
         None => user.to_owned(),
@@ -100,7 +103,9 @@ pub fn whose(raw: &str, current: &crate::Identity) -> Result<String, ApiError> {
 /// The account switcher (`getAccountSwitcherEndpoint`): every identity it lists, in its
 /// order, once each. The Google account index comes from each item's sign-in URL
 /// (`authuser`), the brand account from its `pageIdToken`. `current` is the identity the
-/// request was sent as: it is the active one when listed, else the server's selection.
+/// request was sent as: it is the active one when listed; without a saved identity, the
+/// Google account the session actually acts as (never a brand account suggested by the
+/// switcher, since default requests carry no `X-Goog-PageId`), else the server's selection.
 /// Disabled items are left out. A signed-out response is `AuthExpired`.
 pub fn accounts(raw: &str, current: &crate::Identity) -> Result<Vec<AccountIdentity>, ApiError> {
     let v = switcher(raw)?;
@@ -118,6 +123,7 @@ pub fn accounts(raw: &str, current: &crate::Identity) -> Result<Vec<AccountIdent
         }),
     }
     let mut out: Vec<AccountIdentity> = Vec::new();
+    let mut datasyncs: Vec<Option<String>> = Vec::new();
     let mut selected = Vec::new();
     for section in sections {
         let section_email =
@@ -143,18 +149,22 @@ pub fn accounts(raw: &str, current: &crate::Identity) -> Result<Vec<AccountIdent
                     continue;
                 };
                 let is_selected = flag("isSelected");
-                let Some(identity) = switcher_identity(item, is_selected) else {
+                let (Some(identity), datasync) = switcher_identity(item, is_selected) else {
                     continue;
                 };
                 if let Some(seen) = out.iter().position(|a| a.identity == identity) {
                     if is_selected {
                         selected.push(seen);
                     }
+                    if datasyncs[seen].is_none() {
+                        datasyncs[seen] = datasync;
+                    }
                     continue;
                 }
                 if is_selected {
                     selected.push(out.len());
                 }
+                datasyncs.push(datasync);
                 out.push(AccountIdentity {
                     name,
                     handle: text(item.get("channelHandle")).and_then(non_empty),
@@ -174,26 +184,67 @@ pub fn accounts(raw: &str, current: &crate::Identity) -> Result<Vec<AccountIdent
     let explicit = (!current.is_default())
         .then(|| out.iter().position(|a| &a.identity == current))
         .flatten();
-    match explicit {
-        Some(i) => out[i].active = true,
-        None => {
-            for i in selected {
-                out[i].active = true;
+    if let Some(i) = explicit {
+        out[i].active = true;
+    } else if current.is_default() {
+        // Without a saved identity, requests send no X-Goog-PageId and act as the Google
+        // account itself (`page_id == None`), even when the switcher selects a brand account.
+        let response_user = data
+            .pointer("/responseContext/mainAppWebResponseContext/datasyncId")
+            .and_then(Value::as_str)
+            .and_then(datasync_user);
+        let matches_response = |i: usize| match (
+            response_user,
+            datasyncs[i].as_deref().and_then(datasync_user),
+        ) {
+            (Some(want), Some(got)) => got == want,
+            _ => true,
+        };
+        let acting = response_user
+            .and_then(|user| {
+                out.iter().zip(&datasyncs).position(|(a, token)| {
+                    a.identity.page_id().is_none()
+                        && token.as_deref().and_then(datasync_user) == Some(user)
+                })
+            })
+            .or_else(|| {
+                let first = *selected.first()?;
+                let auth_user = out[first].identity.auth_user()?;
+                out[first].identity.page_id()?;
+                out.iter()
+                    .position(|a| {
+                        a.identity.auth_user() == Some(auth_user) && a.identity.page_id().is_none()
+                    })
+                    .filter(|&i| matches_response(i))
+            });
+        match acting {
+            Some(i) => out[i].active = true,
+            None => {
+                for i in selected {
+                    if matches_response(i) {
+                        out[i].active = true;
+                    }
+                }
             }
+        }
+    } else {
+        for i in selected {
+            out[i].active = true;
         }
     }
     Ok(out)
 }
 
-/// An item's identity: `authuser` from its sign-in URL, the page id from its
-/// `pageIdToken` (or the URL's `pageid`). Without an index, only the server's own
+/// An item's identity and `datasyncIdToken`: `authuser` from its sign-in URL, the page id
+/// from its `pageIdToken` (or the URL's `pageid`). Without an index, only the server's own
 /// selection is usable (as the default identity).
-fn switcher_identity(item: &Value, selected: bool) -> Option<crate::Identity> {
+fn switcher_identity(item: &Value, selected: bool) -> (Option<crate::Identity>, Option<String>) {
     let tokens = item
         .pointer("/serviceEndpoint/selectActiveIdentityEndpoint/supportedTokens")
         .and_then(Value::as_array);
     let mut page_id = None;
     let mut signin = None;
+    let mut datasync = None;
     for t in tokens.into_iter().flatten() {
         if let Some(p) = t.pointer("/pageIdToken/pageId").and_then(Value::as_str) {
             page_id = Some(p.to_string());
@@ -204,16 +255,23 @@ fn switcher_identity(item: &Value, selected: bool) -> Option<crate::Identity> {
         {
             signin = Some(u);
         }
+        if let Some(d) = t
+            .pointer("/datasyncIdToken/datasyncIdToken")
+            .and_then(Value::as_str)
+        {
+            datasync = Some(d.to_string());
+        }
     }
     let page_id = page_id.or_else(|| signin.and_then(|u| query_param(u, "pageid")));
-    match signin
+    let identity = match signin
         .and_then(|u| query_param(u, "authuser"))
         .and_then(|u| u.parse::<u32>().ok())
     {
         Some(user) => crate::Identity::new(user, page_id.as_deref()),
         None if selected && page_id.is_none() => Some(crate::Identity::default()),
         None => None,
-    }
+    };
+    (identity, datasync)
 }
 
 /// The first `name=value` in a URL's query string, undecoded.
@@ -225,4 +283,225 @@ fn query_param(url: &str, name: &str) -> Option<String> {
         .filter_map(|kv| kv.split_once('='))
         .find(|(k, _)| *k == name)
         .map(|(_, v)| v.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Identity;
+    use proptest::prelude::*;
+    use serde_json::json;
+
+    fn item_json(
+        name: &str,
+        auth_user: u32,
+        page_id: Option<&str>,
+        datasync_token: Option<&str>,
+        selected: bool,
+        disabled: bool,
+    ) -> Value {
+        let mut tokens = vec![json!({
+            "accountSigninToken": {
+                "signinUrl": match page_id {
+                    Some(p) => format!("/signin?authuser={auth_user}&pageid={p}"),
+                    None => format!("/signin?authuser={auth_user}"),
+                }
+            }
+        })];
+        if let Some(p) = page_id {
+            tokens.push(json!({ "pageIdToken": { "pageId": p } }));
+        }
+        if let Some(t) = datasync_token {
+            tokens.push(json!({ "datasyncIdToken": { "datasyncIdToken": t } }));
+        }
+        json!({
+            "accountItem": {
+                "accountName": { "simpleText": name },
+                "isSelected": selected,
+                "isDisabled": disabled,
+                "hasChannel": true,
+                "serviceEndpoint": {
+                    "selectActiveIdentityEndpoint": { "supportedTokens": tokens }
+                }
+            }
+        })
+    }
+
+    proptest! {
+        #[test]
+        fn accounts_and_whose_never_panic_and_never_attribute_to_another_account(
+            junk in any::<String>(),
+            logged_out in any::<bool>(),
+            xssi in any::<bool>(),
+            // (auth_user, has_brand, disabled, brand_disabled, has_token, selected_mask)
+            specs in prop::collection::vec(
+                (0u32..10, any::<bool>(), any::<bool>(), any::<bool>(), any::<bool>(), 0u8..4),
+                1..5,
+            ),
+            // 0 = missing, 1 = user|| for slot, 2 = brand||user for slot, 3 = unlisted user||, 4 = "||"
+            response_kind in 0u8..5,
+            response_slot in 0usize..5,
+            explicit_brand in prop::option::of("[0-9]{4,12}"),
+        ) {
+            let current = match &explicit_brand {
+                Some(b) => Identity::new(0, Some(b)).unwrap(),
+                None => Identity::default(),
+            };
+            if let Ok(list) = accounts(&junk, &current) {
+                prop_assert!(!list.is_empty());
+                let unique: std::collections::HashSet<_> = list.iter().map(|a| &a.identity).collect();
+                prop_assert_eq!(unique.len(), list.len());
+            }
+            if let Ok(owner) = whose(&junk, &current) {
+                prop_assert!(!owner.is_empty());
+                if let Some(b) = current.page_id() {
+                    let suffix = format!("/{b}");
+                    prop_assert!(owner.ends_with(&suffix));
+                }
+            }
+
+            // Build a structured switcher with distinct Google users per slot.
+            let mut items = Vec::new();
+            let mut expected_owner: std::collections::HashMap<Identity, Option<String>> =
+                std::collections::HashMap::new();
+            let mut used_auth = std::collections::HashSet::new();
+            let mut users = Vec::new();
+            for (idx, (auth, has_brand, disabled, brand_disabled, has_token, sel)) in
+                specs.into_iter().enumerate()
+            {
+                if !used_auth.insert(auth) {
+                    continue;
+                }
+                let user = format!("10000000000000000000{}", idx + 1);
+                let brand = format!("20000000000000000000{}", idx + 1);
+                users.push((auth, user.clone(), brand.clone(), disabled, has_token));
+
+                let google_tok = has_token.then(|| format!("{user}||"));
+                items.push(item_json(
+                    &format!("User {idx}"),
+                    auth,
+                    None,
+                    google_tok.as_deref(),
+                    sel & 1 != 0,
+                    disabled,
+                ));
+                if !disabled {
+                    expected_owner.insert(
+                        Identity::new(auth, None).unwrap(),
+                        has_token.then(|| user.clone()),
+                    );
+                }
+                if has_brand {
+                    let brand_tok = has_token.then(|| format!("{brand}||{user}"));
+                    items.push(item_json(
+                        &format!("Brand {idx}"),
+                        auth,
+                        Some(&brand),
+                        brand_tok.as_deref(),
+                        sel & 2 != 0,
+                        brand_disabled,
+                    ));
+                    if !brand_disabled {
+                        expected_owner.insert(
+                            Identity::new(auth, Some(&brand)).unwrap(),
+                            has_token.then(|| user.clone()),
+                        );
+                    }
+                }
+            }
+            prop_assume!(!users.is_empty());
+
+            let chosen = &users[response_slot % users.len()];
+            let (datasync_val, named_user): (Option<String>, Option<String>) = match response_kind {
+                0 => (None, None),
+                1 => (Some(format!("{}||", chosen.1)), Some(chosen.1.clone())),
+                2 => (
+                    Some(format!("{}||{}", chosen.2, chosen.1)),
+                    Some(chosen.1.clone()),
+                ),
+                3 => (
+                    Some("999999999999999999999||".into()),
+                    Some("999999999999999999999".into()),
+                ),
+                _ => (Some("||".into()), None),
+            };
+
+            let mut ctx = serde_json::Map::new();
+            ctx.insert("loggedOut".into(), json!(logged_out));
+            if let Some(ds) = &datasync_val {
+                ctx.insert("datasyncId".into(), json!(ds));
+            }
+            let doc = json!({
+                "code": "SUCCESS",
+                "data": {
+                    "responseContext": { "mainAppWebResponseContext": Value::Object(ctx) },
+                    "actions": [{
+                        "getMultiPageMenuAction": {
+                            "menu": {
+                                "multiPageMenuRenderer": {
+                                    "sections": [{
+                                        "accountSectionListRenderer": {
+                                            "contents": [{
+                                                "accountItemSectionRenderer": {
+                                                    "contents": items
+                                                }
+                                            }]
+                                        }
+                                    }]
+                                }
+                            }
+                        }
+                    }]
+                }
+            });
+            let raw = if xssi {
+                format!(")]}}'\n{doc}")
+            } else {
+                doc.to_string()
+            };
+
+            let got_whose = whose(&raw, &current);
+            let got_accounts = accounts(&raw, &Identity::default());
+
+            if logged_out {
+                prop_assert_eq!(got_whose, Err(ApiError::AuthExpired));
+                prop_assert_eq!(got_accounts, Err(ApiError::AuthExpired));
+                return Ok(());
+            }
+
+            match &named_user {
+                Some(u) => {
+                    let want = match current.page_id() {
+                        Some(b) => format!("{u}/{b}"),
+                        None => u.clone(),
+                    };
+                    prop_assert_eq!(got_whose, Ok(want));
+                }
+                None => prop_assert!(matches!(got_whose, Err(ApiError::Parse(_)))),
+            }
+
+            if expected_owner.is_empty() {
+                prop_assert!(matches!(got_accounts, Err(ApiError::Parse(_))));
+                return Ok(());
+            }
+            let list = got_accounts.expect("enabled accounts must parse");
+            prop_assert_eq!(list.len(), expected_owner.len());
+            if let Some(want_user) = &named_user {
+                let want_google = users.iter().find(|(_, u, _, disabled, has_tok)| {
+                    u == want_user && !disabled && *has_tok
+                });
+                if let Some((auth, ..)) = want_google {
+                    let active: Vec<_> = list.iter().filter(|a| a.active).collect();
+                    prop_assert_eq!(active.len(), 1);
+                    prop_assert_eq!(&active[0].identity, &Identity::new(*auth, None).unwrap());
+                }
+                // An answer must never be attributed to another account than the one named in datasyncId.
+                for acc in list.iter().filter(|a| a.active) {
+                    if let Some(Some(owner)) = expected_owner.get(&acc.identity) {
+                        prop_assert_eq!(owner, want_user);
+                    }
+                }
+            }
+        }
+    }
 }
