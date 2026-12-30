@@ -475,6 +475,9 @@ pub(super) fn picture(now: &Look) -> Vec<String> {
 fn unnumbered(path: &str) -> String {
     let parts = path.split('/').map(|part| {
         let visit = |rest: &str| rest.parse::<u64>().is_ok();
+        if part.strip_prefix("browse-cover-").is_some_and(visit) {
+            return "browse-cover-n".to_owned();
+        }
         match part.split_once('-') {
             Some(("browse", rest)) if visit(rest) => "browse-n".to_owned(),
             Some((first, rest)) if visit(first) => format!("n-{rest}"),

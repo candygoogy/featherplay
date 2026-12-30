@@ -338,9 +338,10 @@ impl Scene {
         self.song_there() && !(alone.open() && !alone.moving())
     }
 
-    /// In a narrow window Up next goes at once with the page it lay on.
+    /// Only the narrow sheet goes at once with the page it lay on. In a
+    /// medium window the sidebar follows it, even through a second Back.
     pub(crate) fn close_sheet(&self) {
-        if self.layout.get().is_some_and(|layout| layout.compact) {
+        if self.class() == Class::Narrow {
             let mut slides = self.slides.get();
             slides.next.jump(false);
             self.slides.set(slides);

@@ -221,6 +221,19 @@ fn up_next_opens_and_closes_beside_a_page() {
         (Click("queue"), 40),
     ];
     play("still-library", &steps).unwrap();
+    // The first Escape closes Up next, the next goes back while the rail
+    // is still returning. Pick the controls by name on every platform.
+    let steps = [
+        (Click("explore"), 24),
+        (Width(800), 0),
+        (Click("queue"), 40),
+    ];
+    play("still-library", &steps).unwrap();
+}
+
+#[test]
+fn returning_to_a_playlist_keeps_its_cover_and_controls_in_place() {
+    play("still-playlist", &[(Click("bar-current"), 2)]).unwrap();
 }
 
 #[test]
