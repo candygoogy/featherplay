@@ -84,7 +84,11 @@ pub(super) const ENTRIES: &[Entry] = &[
             stage(Some(motion::lit(ring, g.open, still)), "move-lit")
         },
     },
-    appears!("move-ink", |el, _| motion::ink(el)),
+    appears!("move-ink", |el, still| if still {
+        el
+    } else {
+        motion::ink(el)
+    }),
     appears!("move-rise", motion::rise),
     appears!("move-dialog", motion::dialog),
     Entry {
