@@ -204,6 +204,69 @@ for (const [label, viewport] of [
   });
 }
 
+test("a scrolled reload shows the page while the font is stalled and keeps its place when it arrives", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  let release!: () => void;
+  const held = new Promise<void>((done) => (release = done));
+  let reload = false;
+  await page.route("**/fonts/manrope-*.woff2", async (route) => {
+    if (reload) await held;
+    const response = await route.fetch();
+    await route.fulfill({ response, headers: { ...response.headers(), "cache-control": "no-store" } });
+  });
+  await page.goto("/");
+  const before = await page.evaluate(async () => {
+    await document.fonts.ready;
+    document.querySelectorAll("main > section, body > footer").forEach((el) => el.setAttribute("data-released", ""));
+    document.getElementById("questions")!.scrollIntoView({ behavior: "instant" });
+    await new Promise(requestAnimationFrame);
+    return scrollY;
+  });
+  expect(before).toBeGreaterThan(500);
+
+  reload = true;
+  try {
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(page.locator("body")).toBeVisible({ timeout: 2000 });
+    await expect.poll(() => page.evaluate(() => document.fonts.status)).toBe("loading");
+    await expect.poll(async () => Math.abs((await page.evaluate(() => scrollY)) - before)).toBeLessThanOrEqual(4);
+  } finally {
+    release();
+  }
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise(requestAnimationFrame);
+    await new Promise(requestAnimationFrame);
+  });
+  expect(Math.abs((await page.evaluate(() => scrollY)) - before)).toBeLessThanOrEqual(4);
+});
+
+test("a stalled page font cannot hide a section link or move the reader back later", async ({ page }) => {
+  let release!: () => void;
+  const held = new Promise<void>((done) => (release = done));
+  await page.route("**/fonts/manrope-*.woff2", async (route) => {
+    await held;
+    await route.continue();
+  });
+  try {
+    await page.goto("/#lyrics", { waitUntil: "domcontentloaded" });
+    await expect(page.locator("body")).toBeVisible({ timeout: 2000 });
+    await expect.poll(() => page.evaluate(() => document.fonts.status)).toBe("loading");
+    expect(await page.evaluate(() => scrollY)).toBeGreaterThan(5000);
+    // Take the page's link back up. WebKit follows the current fragment again on load.
+    await page.evaluate(() => (location.hash = "top"));
+    await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+  } finally {
+    release();
+  }
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise(requestAnimationFrame);
+    await new Promise(requestAnimationFrame);
+  });
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+});
+
 for (const again of ["reload", "back"] as const) {
   test(`at the top with a section in the address, ${again} stays at the top`, async ({ browser, baseURL, browserName }) => {
     test.skip(browserName === "webkit", "WebKit itself goes back to the section in the address");
