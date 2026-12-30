@@ -428,6 +428,8 @@ rest** again to continue with that visibility.
   **Cover and words**. With the focus on a picture, `Left` and `Right` switch views. `Up` and `Down` return
   to the other menu items.
   Synced lyrics from LRCLIB or YouTube Music follow the song. Click a line to jump to it.
+  When matching LRCLIB versions differ only in how some Japanese or Korean lines
+  are written, featherplay prefers the original script even with **Word by word** off.
   If the lines race by in a few seconds or run past the end of the song, featherplay
   looks for better timing. If it finds none, you can still read the words.
   When the singing stops, the last line goes dim and the lyrics stay at the end.
@@ -445,6 +447,8 @@ rest** again to continue with that visibility.
   answers first, LRCLIB checks the recording. If LRCLIB has no timing,
   YouTube Music gets up to five seconds to check. With words ready, the longest
   wait is 35 seconds if all three LRCLIB requests take nearly ten seconds each.
+  For matching lines, featherplay checks when the first word is sung, so it
+  can catch words that run a few seconds ahead of the song or behind it.
   When there are too few words to compare or the scripts differ, featherplay
   checks when the lines start. If the timings disagree, it keeps the lines
   from LRCLIB or YouTube Music.

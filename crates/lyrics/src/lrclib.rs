@@ -412,17 +412,22 @@ fn synced_script(lines: &[Line], lyricsfile: Option<&str>, length: Option<Durati
     let Some(parts) = crate::words::parse_lyricsfile(raw) else {
         return main;
     };
-    let timed: Vec<Line> = parts
+    let (timed, words): (Vec<_>, Vec<_>) = parts
         .into_iter()
-        .map(|line| Line {
-            start: line.start,
-            text: line.text,
+        .map(|line| {
+            (
+                Line {
+                    start: line.start,
+                    text: line.text,
+                },
+                line.parts,
+            )
         })
-        .collect();
+        .unzip();
     let file = Script::of(timed.iter().map(|l| l.text.as_str()));
     if file.more_native_than(main)
         && plausible_timing(&timed, length)
-        && agree::same_words(&timed, lines)
+        && agree::same_words_with_timing(&timed, &words, lines)
     {
         file
     } else {
@@ -1296,6 +1301,13 @@ mod tests {
 [00:13.00]baram norae
 [00:17.00]maeum sarang
 [00:21.00]sigan byeolbit";
+        let half_rom = "\
+[00:01.00]달빛 소포
+[00:05.00]파란 바다
+[00:09.00]하늘 구름
+[00:13.00]baram norae
+[00:17.00]maeum sarang
+[00:21.00]sigan byeolbit";
         let pure_nat = "\
 [00:01.00]달빛 소포
 [00:05.00]파란 바다
@@ -1316,7 +1328,11 @@ mod tests {
         assert_eq!(picked.id, Some(1));
 
         // A fully native sheet beats a closer romanized one with a stray letter or partial native text.
-        for (label, weaker) in [("stray", stray_rom), ("partly", partly_rom)] {
+        for (label, weaker) in [
+            ("stray", stray_rom),
+            ("partly", partly_rom),
+            ("half", half_rom),
+        ] {
             let picked = best_match(
                 vec![
                     rec(1, "Harbour", "Group", Some(200.0), weaker),
@@ -1327,6 +1343,18 @@ mod tests {
             .unwrap();
             assert_eq!(picked.id, Some(2), "{label}");
         }
+
+        // Matching starts and a few intact lines cannot vouch for a different verse.
+        let unrelated = half_rom.replace("baram norae", "another story");
+        let picked = best_match(
+            vec![
+                rec(1, "Harbour", "Group", Some(200.0), &unrelated),
+                rec(2, "Harbour", "Group", Some(201.0), pure_nat),
+            ],
+            &q,
+        )
+        .unwrap();
+        assert_eq!(picked.id, Some(1));
 
         // Two fully native sheets: more lines do not override the closer duration.
         let native_query = Query {

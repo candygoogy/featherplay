@@ -5,7 +5,12 @@ use std::collections::{HashMap, HashSet};
 
 use super::{MIN_PAIRS, is_kana};
 
-pub(crate) fn select<'a>(lines: impl Iterator<Item = (&'a str, &'a str)>) -> Option<Vec<bool>> {
+/// When comparing two sheets, unchanged originals can corroborate a smaller
+/// set of readings only if every one of those readings matches.
+pub(crate) fn select<'a>(
+    lines: impl Iterator<Item = (&'a str, &'a str)>,
+    unchanged: HashSet<&'a str>,
+) -> Option<Vec<bool>> {
     let mut candidates = Vec::new();
     let mut kana = super::japanese::Readings::default();
     for (original, other) in lines {
@@ -20,7 +25,7 @@ pub(crate) fn select<'a>(lines: impl Iterator<Item = (&'a str, &'a str)>) -> Opt
             };
         candidates.push(reading.then_some((original, lower)));
     }
-    if candidates.len() < MIN_PAIRS {
+    if candidates.is_empty() || candidates.len() + unchanged.len() < MIN_PAIRS {
         return None;
     }
     // A common answer to different calls could be a second voice. Keep
@@ -39,12 +44,15 @@ pub(crate) fn select<'a>(lines: impl Iterator<Item = (&'a str, &'a str)>) -> Opt
             if let Some((original, reading)) = candidate
                 && meanings[reading].is_some()
             {
-                originals.insert(original);
+                originals.insert(*original);
                 return true;
             }
             false
         })
         .collect();
+    if !unchanged.is_empty() && matched.iter().all(|&m| m) {
+        originals.extend(unchanged);
+    }
     (originals.len() >= MIN_PAIRS).then_some(matched)
 }
 

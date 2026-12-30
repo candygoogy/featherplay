@@ -151,7 +151,7 @@ impl Sheet {
                         || enrich::Script::of(timed.lines.iter().map(|l| l.text.as_str()))
                             .more_native_than(lines_script))
                     && lrclib::plausible_timing(&timed.lines, length)
-                    && agree::same_words(&timed.lines, &lines)
+                    && agree::same_words_with_timing(&timed.lines, &timed.words, &lines)
                     && !loses_script(lines.iter().map(|l| l.text.as_str()), &timed.lines)
                 {
                     if !words {
@@ -398,7 +398,7 @@ fn matches_reference(words: &Sheet, reference: &Sheet, another_speed: bool) -> b
     let plain = reference.plain.iter().map(String::as_str);
     !loses_script(timed, &words.lines)
         && !loses_script(plain, &words.lines)
-        && agree::agrees(&words.lines, &reference.lines)
+        && agree::agrees_with_words(&words.lines, &words.words, &reference.lines)
 }
 
 /// The song's own timed lines from YouTube Music, or their words when the times are those of

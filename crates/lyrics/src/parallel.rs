@@ -148,7 +148,7 @@ fn companion(rows: &[Row], pairs: &mut Vec<Pair>) -> Option<Companion> {
     let samples = pairs
         .iter()
         .filter_map(|&(i, j)| Some((rows[i].1, rows[j?].1)));
-    let mut matched = reading::select(samples)?.into_iter();
+    let mut matched = reading::select(samples, Default::default())?.into_iter();
     let mut replies = Vec::new();
     for (_, other) in pairs.iter_mut() {
         let Some(j) = *other else { continue };

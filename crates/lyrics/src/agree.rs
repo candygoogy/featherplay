@@ -24,7 +24,7 @@ use std::collections::HashMap;
 use std::iter::Peekable;
 use std::time::Duration;
 
-use crate::lrc::Line;
+use crate::{Line, Part};
 
 /// How far apart in the song two sources may put the same words.
 const DRIFT: Duration = Duration::from_secs(2);
@@ -41,10 +41,15 @@ const MAX_STEPS: usize = 1_000_000;
 /// Check the reference's words at their times. Even a short or romanized
 /// song may have a few lines that identify where we are in the recording.
 pub fn agrees(lines: &[Line], reference: &[Line]) -> bool {
+    agrees_with_words(lines, &[], reference)
+}
+
+/// Compare the first sung word where the line's own stamp can be early.
+pub fn agrees_with_words(lines: &[Line], parts: &[Vec<Part>], reference: &[Line]) -> bool {
     if !other_script(lines, reference) {
         let (found, of) = found(lines, reference);
         if of >= MIN_LINES {
-            return found * 10 >= of * AGREE_TENTHS;
+            return found * 10 >= of * AGREE_TENTHS && !shifted(lines, parts, reference);
         }
     }
     let mine: Vec<_> = sung_starts(lines).collect();
@@ -78,6 +83,52 @@ pub fn agrees(lines: &[Line], reference: &[Line]) -> bool {
     // On a regular beat the wrong lines can pair just as well. Without
     // words to tell them apart, only an unambiguous alignment wins.
     !ties_after_shift(&mine, &theirs, aligned) && !ties_after_shift(&theirs, &mine, aligned)
+}
+
+/// Nearby text can still match when a whole verse is seconds late. A line
+/// stamp tells us when its first word is due. Pair repeated phrases in order
+/// only when both sheets have the same number of them, so an extra chorus
+/// can't move the rest by one. Ignore lines that break differently.
+fn shifted(lines: &[Line], parts: &[Vec<Part>], reference: &[Line]) -> bool {
+    if lines.len().min(reference.len()) < MIN_LINES {
+        return false;
+    }
+    fn starts(lines: &[Line], parts: &[Vec<Part>]) -> HashMap<String, Vec<Duration>> {
+        let mut starts = HashMap::<_, Vec<_>>::with_capacity(lines.len());
+        for (i, line) in lines.iter().enumerate() {
+            let text = letters(&line.text);
+            if text.is_empty() {
+                continue;
+            }
+            let first = parts.get(i).and_then(|pieces| {
+                pieces
+                    .iter()
+                    .find(|part| part.text.chars().any(char::is_alphanumeric))
+            });
+            starts
+                .entry(text)
+                .or_default()
+                .push(first.map_or(line.start, |p| p.start));
+        }
+        starts
+    }
+
+    // LRC often leads the voice by nearly a second. Only a consistent
+    // shift in the same direction is evidence against the recording.
+    const SLACK: Duration = Duration::from_millis(1500);
+    let mine = starts(lines, parts);
+    let (mut early, mut late, mut pairs) = (0, 0, 0);
+    for (text, theirs) in starts(reference, &[]) {
+        let Some(ours) = mine.get(&text).filter(|v| v.len() == theirs.len()) else {
+            continue;
+        };
+        for (&a, b) in ours.iter().zip(theirs) {
+            pairs += 1;
+            early += usize::from(b.saturating_sub(a) > SLACK);
+            late += usize::from(a.saturating_sub(b) > SLACK);
+        }
+    }
+    pairs >= MIN_LINES && early.max(late) * 10 >= pairs * AGREE_TENTHS
 }
 
 /// A repeated chorus can't tell us which occurrence the other sheet means.
@@ -158,12 +209,18 @@ fn pair_start<'a>(
 /// Two fields of the same record should supply the same words, even
 /// when there are too few lines to compare independent providers.
 pub fn same_words(lines: &[Line], reference: &[Line]) -> bool {
+    same_words_with_timing(lines, &[], reference)
+}
+
+/// The word file's starts must also fit its record's synced lyrics.
+pub fn same_words_with_timing(lines: &[Line], parts: &[Vec<Part>], reference: &[Line]) -> bool {
     let (found, of) = found(lines, reference);
     if of == 0 {
         let joined = |lines: &[Line]| lines.iter().map(|l| letters(&l.text)).collect::<String>();
         return joined(lines) == joined(reference);
     }
-    found * 10 >= of * AGREE_TENTHS || matches_romanization(lines, reference, of)
+    (found * 10 >= of * AGREE_TENTHS || matches_romanization(lines, reference, of))
+        && !shifted(lines, parts, reference)
 }
 
 // Some records put the native script in the word file and its romanization
@@ -183,6 +240,7 @@ fn matches_romanization(lines: &[Line], reference: &[Line], of: usize) -> bool {
         .peekable();
     let (mut count, mut aligned, mut latin, mut matched) = (0, 0, 0, 0);
     let mut readings = Vec::new();
+    let mut shared = std::collections::HashSet::new();
     for line in lines {
         let words = telling_words(&line.text);
         if words.is_empty() {
@@ -196,6 +254,10 @@ fn matches_romanization(lines: &[Line], reference: &[Line], of: usize) -> bool {
             matched += usize::from(pair.is_some_and(|l| mostly_in(&words, &letters(&l.text))));
         } else if let Some(other) = pair {
             if has_non_latin(&other.text) {
+                if line.text == other.text {
+                    shared.insert(line.text.as_str());
+                    continue;
+                }
                 if mostly_in(&words, &letters(&other.text)) {
                     continue;
                 }
@@ -210,7 +272,12 @@ fn matches_romanization(lines: &[Line], reference: &[Line], of: usize) -> bool {
         return false;
     }
     let shared_latin = latin >= MIN_LINES && matched * 10 >= latin * AGREE_TENTHS;
-    let phonetic = crate::parallel::reading::select(readings.into_iter()).is_some()
+    // On a partly romanized sheet there can be fewer than four readings.
+    // Count unchanged originals too, only on an otherwise complete match.
+    if aligned != count || count != of || matched != latin {
+        shared.clear();
+    }
+    let phonetic = crate::parallel::reading::select(readings.into_iter(), shared).is_some()
         && (latin < 3 || matched * 10 >= latin * AGREE_TENTHS);
     shared_latin || phonetic
 }
@@ -461,6 +528,15 @@ mod tests {
     }
 
     #[test]
+    fn a_small_shift_cannot_hide_inside_the_nearby_lines() {
+        let reference = song(5000);
+        for start in [2000, 3000, 7000, 8000] {
+            assert!(!agrees(&song(start), &reference), "{start}");
+        }
+        assert!(agrees(&song(5900), &reference));
+    }
+
+    #[test]
     fn lyrics_timed_for_another_cut_or_with_lines_made_up_should_not_agree() {
         let reference = song(500);
         // Ten seconds later throughout: a music video's intro.
@@ -644,6 +720,27 @@ mod tests {
     }
 
     proptest! {
+        /// A steady chorus shifts as a whole even when each late word is
+        /// closer to the next line and the line stamps themselves are right.
+        #[test]
+        fn repeated_words_keep_their_own_place(
+            late in 2000u64..4000,
+            lead in 0u64..=900,
+            count in MIN_LINES..25,
+        ) {
+            let lines: Vec<_> = (0..count)
+                .map(|i| line(4000 * i as u64, "Lantern"))
+                .collect();
+            for (ms, expected) in [(late, false), (lead, true)] {
+                let parts: Vec<_> = lines.iter().map(|l| {
+                    let start = l.start + Duration::from_millis(ms);
+                    vec![Part { start, end: start + Duration::from_millis(100), text: l.text.clone(), spaced: false }]
+                }).collect();
+                prop_assert_eq!(agrees_with_words(&lines, &parts, &lines), expected);
+                prop_assert_eq!(same_words_with_timing(&lines, &parts, &lines), expected);
+            }
+        }
+
         /// On a quarter-second grid every possible pairing has a grid
         /// offset. Check the jumps against trying them all.
         #[test]
