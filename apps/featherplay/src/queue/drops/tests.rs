@@ -134,6 +134,30 @@ impl Desk {
     }
 }
 
+#[test]
+fn a_sideways_move_keeps_the_gap_when_the_song_ends() {
+    use featherplay_controller::controller::{SharedTracks, UiEvent};
+    let mut d = Desk::new("playlist", true);
+    let (x, y) = d.middle("upcoming-2");
+    d.drag(d.song(), (x, y));
+    let shown = d.rt.state.queue.over.as_ref().unwrap().gap.unwrap();
+    let mut sent = d.rt.state.transport.capture_actions();
+    let mut p = d.rt.state.player.clone().unwrap();
+    let ids = p.upcoming.ids().to_vec();
+    p.current = Some(p.upcoming[0].clone());
+    p.queue.current = Some(ids[0]);
+    p.upcoming = SharedTracks::numbered(p.upcoming[1..].to_vec(), ids[1..].to_vec());
+    p.position = std::time::Duration::ZERO;
+    d.rt.state.post().send(move |s| s.event(UiEvent::Player(p)));
+    d.rt.pointer_move(x + 1., y);
+    d.let_go((x + 1., y));
+    let gap = std::iter::from_fn(|| sent.try_recv().ok()).find_map(|a| match a {
+        Action::QueueFrom(QueueAction::Insert { gap, .. }, ..) => gap,
+        _ => None,
+    });
+    assert_eq!(gap, Some(shown));
+}
+
 /// The rows make room where the song is over them. It goes there and nowhere
 /// else, and Undo takes it out again.
 #[test]

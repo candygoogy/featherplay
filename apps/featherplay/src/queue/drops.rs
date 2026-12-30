@@ -25,8 +25,8 @@ use crate::messages;
 /// hand that rests never chooses another one, whatever lies there then.
 #[derive(Clone, Copy)]
 pub(crate) struct Over {
-    /// Where the hand is in the window.
-    at: (f32, f32),
+    /// Only vertical movement can choose another row.
+    y: f32,
     /// The song that plays stands over the list, and is not scrolled with it.
     pinned: bool,
     /// None only when nothing plays or is to come.
@@ -58,16 +58,16 @@ pub(super) fn on_list(list: El, pinned: bool) -> El {
                 room::open(s, None);
                 return;
             };
-            let at = (point.window_x, point.window_y);
+            let y = point.window_y;
             let last = s.queue.over.as_ref();
-            // It rests. If the list was scrolled, `scrolled` has the place.
-            if last.is_some_and(|last| last.at == at) {
+            // If the list was scrolled, `scrolled` has the place.
+            if last.is_some_and(|last| last.y == y) {
                 tx.live_only();
                 return;
             }
-            let gap = place(s, at.1, pinned);
+            let gap = place(s, y, pinned);
             let same = last.is_some_and(|last| last.gap == gap);
-            s.queue.over = Some(Over { at, pinned, gap });
+            s.queue.over = Some(Over { y, pinned, gap });
             if same {
                 tx.live_only();
             } else {
@@ -76,10 +76,9 @@ pub(super) fn on_list(list: El, pinned: bool) -> El {
         })
         .on_payload_drop_as(move |s: &mut State, held: &Carry, point, _| {
             let last = s.queue.over.take().or_else(|| held.left.get().copied());
-            let at = (point.window_x, point.window_y);
-            let gap = match last.filter(|last| last.at == at) {
+            let gap = match last.filter(|last| last.y == point.window_y) {
                 Some(last) => last.gap,
-                None => place(s, at.1, pinned),
+                None => place(s, point.window_y, pinned),
             };
             let row = gap.and_then(|gap| row(s, gap));
             room::open(s, row);
@@ -94,7 +93,7 @@ pub(super) fn scrolled(s: &mut State) -> bool {
     let Some(over) = &s.queue.over else {
         return false;
     };
-    let gap = place(s, over.at.1, over.pinned);
+    let gap = place(s, over.y, over.pinned);
     let other = over.gap != gap;
     if let Some(over) = &mut s.queue.over {
         over.gap = gap;
