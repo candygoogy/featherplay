@@ -81,15 +81,14 @@ pub(crate) struct Language;
 impl Language {
     pub fn new(settings: &Settings) -> Self {
         let forced = std::env::var("FEATHERPLAY_LANGUAGE").ok();
-        Self::choose(
+        Self::choose(resolve(
             &settings.language,
             forced.as_deref(),
-            &featherplay_platform::system::languages(),
-        )
+            featherplay_platform::system::languages,
+        ))
     }
 
-    fn choose(setting: &str, forced: Option<&str>, preferred: &[String]) -> Self {
-        let code = resolve(setting, forced, preferred);
+    fn choose(code: &'static str) -> Self {
         i18n::install(&CATALOG);
         i18n::select(code);
         rune::labels::set_locale(code);
@@ -106,7 +105,11 @@ impl Language {
 
 /// Only an explicit choice can select the debug pseudolocale. An invalid override
 /// is ignored and an old or unknown setting follows the system.
-fn resolve(setting: &str, forced: Option<&str>, preferred: &[String]) -> &'static str {
+fn resolve(
+    setting: &str,
+    forced: Option<&str>,
+    preferred: impl FnOnce() -> Vec<String>,
+) -> &'static str {
     let explicit = |code: &str| {
         if code == "en" {
             return Some("en");
@@ -133,7 +136,7 @@ fn resolve(setting: &str, forced: Option<&str>, preferred: &[String]) -> &'stati
                 .filter(|c| *c != PSEUDO),
         )
         .collect();
-    i18n::best_match(preferred, &available).unwrap_or("en")
+    i18n::best_match(&preferred(), &available).unwrap_or("en")
 }
 
 #[cfg(test)]
@@ -142,19 +145,20 @@ mod tests {
 
     #[test]
     fn explicit_choices_override_system_preferences() {
-        let preferred = [PSEUDO.into(), "pt_BR".into()];
+        let preferred = || vec![PSEUDO.into(), "pt_BR".into()];
         for setting in ["system", "", "no-longer-bundled"] {
-            assert_eq!(resolve(setting, None, &preferred), "pt-BR");
+            assert_eq!(resolve(setting, None, preferred), "pt-BR");
         }
         assert_eq!(
-            resolve("system", None, &["en-US".into(), "pt".into()]),
+            resolve("system", None, || vec!["en-US".into(), "pt".into()]),
             "en"
         );
-        assert_eq!(resolve("en", Some("missing"), &preferred), "en");
-        assert_eq!(resolve("en", Some(" pt-BR "), &[]), "pt-BR");
-        assert_eq!(resolve("pt-BR", Some("en"), &preferred), "en");
+        let unused = || panic!("an explicit choice needs no system language list");
+        assert_eq!(resolve("en", Some("missing"), unused), "en");
+        assert_eq!(resolve("en", Some(" pt-BR "), unused), "pt-BR");
+        assert_eq!(resolve("pt-BR", Some("en"), unused), "en");
         assert_eq!(
-            resolve("en", Some(PSEUDO), &[]),
+            resolve("en", Some(PSEUDO), unused),
             if cfg!(debug_assertions) { PSEUDO } else { "en" }
         );
     }
@@ -162,7 +166,7 @@ mod tests {
     #[test]
     fn switching_changes_both_window_and_controller_messages() {
         use rune::{Label, labels::label};
-        let ui = Language::choose("pt-BR", None, &[]);
+        let ui = Language::choose("pt-BR");
         assert_eq!(
             [Label::Cut, Label::Copy, Label::Paste, Label::SelectAll].map(label),
             ["Cortar", "Copiar", "Colar", "Selecionar tudo"]
@@ -186,11 +190,11 @@ mod tests {
         let missing = "Missing catalogue entry";
         assert_eq!(ui.tr(missing), missing);
         if cfg!(debug_assertions) {
-            Language::choose(PSEUDO, None, &[]);
+            Language::choose(PSEUDO);
             assert_eq!(ui.tr("Settings"), "[Settings]");
             assert_eq!(label(Label::Cut), "[Cut]");
         }
-        Language::choose("en", None, &[]);
+        Language::choose("en");
         assert_eq!(label(Label::SelectAll), "Select All");
         assert_eq!(rune::labels::locale().as_deref(), Some("en"));
         assert_eq!(ui.tr("Settings"), "Settings");

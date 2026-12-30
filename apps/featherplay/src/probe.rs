@@ -177,11 +177,11 @@ pub(super) fn start(page: &str, dark: bool) -> Result<State, String> {
         Some(page) => (page, FixtureSet::Recorded),
         None => (page, FixtureSet::Demo),
     };
-    let transport = Transport::offline(wake, set)?;
-    let Source::Fixtures(fixtures) = transport.catalog.source() else {
+    let window = Transport::offline(wake, set)?;
+    let Source::Fixtures(fixtures) = window.transport.catalog.source() else {
         return Err("No offline catalog".into());
     };
-    let mut s = State::new(transport, slot);
+    let mut s = State::new(window, slot);
     s.settings.theme = if dark {
         ThemeMode::Dark
     } else {

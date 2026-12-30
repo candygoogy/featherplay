@@ -21,14 +21,19 @@ mod offline;
 /// The longest a quit waits for the controller's last saves and goodbyes.
 pub(crate) const QUIT: Duration = Duration::from_secs(12);
 
+/// Move the window's initial settings into State as soon as the worker is launched.
+pub(crate) struct WindowStart {
+    pub transport: Transport,
+    pub settings: Settings,
+    pub language: crate::i18n::Language,
+}
+
 pub(crate) struct Transport {
     pub actions: UnboundedSender<Action>,
     #[cfg(all(test, feature = "probe"))]
     controller_actions: UnboundedSender<Action>,
     pub commands: UnboundedSender<UiCommand>,
     pub events: mpsc::Receiver<UiEvent>,
-    // The window already holds its own working copy inline.
-    pub settings: Box<Settings>,
     pub catalog: Catalog,
     pub runtime: Handle,
     pub startup: Startup,
@@ -77,12 +82,24 @@ pub(crate) fn last() {
 pub(crate) struct Startup(Arc<OnceLock<Outcome>>);
 
 enum Outcome {
-    Ready(Box<Settings>),
+    Ready {
+        proxy: String,
+        use_saved_proxy_auth: bool,
+    },
     Failed(String),
     Cancelled,
 }
 
 impl Startup {
+    fn ready(&self, settings: &Settings) -> bool {
+        self.0
+            .set(Outcome::Ready {
+                proxy: settings.proxy.clone(),
+                use_saved_proxy_auth: settings.use_saved_proxy_auth,
+            })
+            .is_ok()
+    }
+
     fn fail(&self, message: String, wake: &Wake) {
         if self.0.set(Outcome::Failed(message)).is_ok() {
             wake();
@@ -100,14 +117,13 @@ impl Startup {
 
 impl Transport {
     #[cfg(not(feature = "probe"))]
-    pub fn start(options: Options, wake: Wake) -> Result<Self, String> {
+    pub fn start(options: Options, wake: Wake) -> Result<WindowStart, String> {
         // Only local preferences are needed to create and place the window.
         let paths = Paths::resolve();
         let mut settings = Settings::load(&paths);
         if cfg!(target_os = "linux") && !Settings::saved(&paths) {
             settings.theme = featherplay_store::ThemeMode::System;
         }
-        crate::i18n::Language::new(&settings);
         // A legacy proxy may still contain credentials. Only the worker
         // needs it until the migration has run.
         let proxy = std::mem::take(&mut settings.proxy);
@@ -125,29 +141,29 @@ impl Transport {
     pub fn offline(
         wake: Wake,
         set: featherplay_controller::fixtures::FixtureSet,
-    ) -> Result<Self, String> {
+    ) -> Result<WindowStart, String> {
         // Headless callers need the local catalog and the test controller's
         // settings immediately. Keep startup signals separate from event wakes.
         let (ready, wait) = mpsc::channel();
         let notify = Arc::new(move || {
             let _ = ready.send(());
         });
-        let mut transport = Self::launch(Settings::default(), wake, notify, move |link| {
-            offline::prepare(link, set)
+        let settings = offline::settings();
+        let window = Self::launch(settings.clone(), wake, notify, move |link| {
+            offline::prepare(link, set, settings)
         })?;
         wait.recv_timeout(Duration::from_secs(45))
             .map_err(|e| format!("Could not start offline controller: {e}"))?;
-        match transport.startup.0.get() {
-            Some(Outcome::Ready(settings)) => transport.settings.clone_from(settings),
-            Some(Outcome::Failed(error)) => return Err(error.clone()),
-            _ => return Err("Offline startup cancelled".into()),
+        match window.transport.startup.0.get() {
+            Some(Outcome::Ready { .. }) => Ok(window),
+            Some(Outcome::Failed(error)) => Err(error.clone()),
+            _ => Err("Offline startup cancelled".into()),
         }
-        Ok(transport)
     }
 
     /// One whose controller never starts, for the windows' own tests.
     #[cfg(all(test, not(feature = "probe")))]
-    pub fn stalled() -> Self {
+    pub fn stalled() -> WindowStart {
         let quiet: Wake = Arc::new(|| {});
         let never = |link| Ok((std::future::pending(), link));
         Self::launch(Settings::default(), quiet.clone(), quiet, never).unwrap()
@@ -155,7 +171,7 @@ impl Transport {
 
     pub fn startup(&self) -> Option<Result<(), &str>> {
         match self.startup.0.get()? {
-            Outcome::Ready(_) => Some(Ok(())),
+            Outcome::Ready { .. } => Some(Ok(())),
             Outcome::Failed(error) => Some(Err(error)),
             Outcome::Cancelled => None,
         }
@@ -164,9 +180,13 @@ impl Transport {
     /// The worker may have migrated legacy credentials to the OS keyring.
     /// Preserve any UI-only changes (including the probe's theme override).
     pub fn sync_proxy(&self, settings: &mut Settings) {
-        if let Some(Outcome::Ready(effective)) = self.startup.0.get() {
-            settings.proxy.clone_from(&effective.proxy);
-            settings.use_saved_proxy_auth = effective.use_saved_proxy_auth;
+        if let Some(Outcome::Ready {
+            proxy,
+            use_saved_proxy_auth,
+        }) = self.startup.0.get()
+        {
+            settings.proxy.clone_from(proxy);
+            settings.use_saved_proxy_auth = *use_saved_proxy_auth;
         }
     }
 
@@ -175,10 +195,12 @@ impl Transport {
         wake: Wake,
         notify: Wake,
         prepare: impl FnOnce(UiLink) -> Result<(F, G), String> + Send + 'static,
-    ) -> Result<Self, String>
+    ) -> Result<WindowStart, String>
     where
         F: Future<Output = Result<Controller, String>>,
     {
+        // The worker can send translated messages before the window opens.
+        let language = crate::i18n::Language::new(&settings);
         let workers = thread::available_parallelism().map_or(4, |n| n.get().min(4));
         let rt = Builder::new_multi_thread()
             .worker_threads(workers)
@@ -238,8 +260,7 @@ impl Transport {
                         } => result?,
                     };
                     watchdog.abort();
-                    let ready = Outcome::Ready(Box::new(controller.settings().clone()));
-                    if status.0.set(ready).is_ok() {
+                    if status.ready(controller.settings()) {
                         notify();
                         controller.run().await;
                     }
@@ -261,17 +282,21 @@ impl Transport {
             actions: actions.clone(),
             running: Mutex::new(Some((cancel, done))),
         });
-        Ok(Self {
+        let transport = Self {
             #[cfg(all(test, feature = "probe"))]
             controller_actions: actions.clone(),
             actions,
             commands,
             events,
-            settings: Box::new(settings),
             catalog,
             runtime,
             startup,
             shutdown,
+        };
+        Ok(WindowStart {
+            transport,
+            settings,
+            language,
         })
     }
 
@@ -311,7 +336,7 @@ impl Shutdown {
         };
         let _ = self.startup.0.set(Outcome::Cancelled);
         let _ = cancel.send(());
-        let timeout = if matches!(self.startup.0.get(), Some(Outcome::Ready(_))) {
+        let timeout = if matches!(self.startup.0.get(), Some(Outcome::Ready { .. })) {
             // Keep the command channel open so Quit follows pending settings on actions.
             let _ = self.actions.send(Action::Quit);
             QUIT
@@ -356,6 +381,27 @@ mod tests {
     use super::*;
 
     #[test]
+    #[cfg(not(feature = "probe"))]
+    fn startup_syncs_only_the_effective_proxy() {
+        let WindowStart {
+            transport,
+            mut settings,
+            ..
+        } = Transport::stalled();
+        settings.start_in_tray = true;
+        let worker = Settings {
+            proxy: "http://127.0.0.1:8080".into(),
+            use_saved_proxy_auth: false,
+            ..Settings::default()
+        };
+        assert!(transport.startup.ready(&worker));
+        transport.sync_proxy(&mut settings);
+        assert_eq!(settings.proxy, worker.proxy);
+        assert!(!settings.use_saved_proxy_auth);
+        assert!(settings.start_in_tray);
+    }
+
+    #[test]
     fn window_gets_settings_before_startup_and_is_woken_on_failure() {
         let (release, stalled) = oneshot::channel();
         let (send, notified) = mpsc::channel();
@@ -363,7 +409,7 @@ mod tests {
             start_in_tray: true,
             ..Default::default()
         };
-        let transport = Transport::launch(
+        let window = Transport::launch(
             settings,
             Arc::new(|| {}),
             Arc::new(move || send.send(()).unwrap()),
@@ -379,7 +425,8 @@ mod tests {
             },
         )
         .unwrap();
-        assert!(transport.settings.start_in_tray);
+        assert!(window.settings.start_in_tray);
+        let transport = window.transport;
         assert_eq!(transport.startup(), None);
         release.send(()).unwrap();
         notified.recv_timeout(Duration::from_secs(5)).unwrap();
@@ -406,7 +453,8 @@ mod tests {
                 ))
             },
         )
-        .unwrap();
+        .unwrap()
+        .transport;
         entered.recv_timeout(Duration::from_secs(5)).unwrap();
         transport.stop().unwrap();
         transport.stop().unwrap();

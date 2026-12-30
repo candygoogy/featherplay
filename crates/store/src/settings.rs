@@ -1381,32 +1381,37 @@ impl Settings {
         })
     }
 
-    /// The settings in `file`, or `None` as `atomic::parse_or_set_aside` has it.
-    fn read(file: &Path) -> Option<Settings> {
-        let parse = |bytes: &[u8]| {
-            let text = std::str::from_utf8(bytes)
-                .map_err(|e| format!("not UTF-8 after byte {}", e.valid_up_to()))?;
-            if text.trim_start_matches('\u{feff}').trim().is_empty() {
-                return Err("empty".into());
-            }
-            toml::from_str::<toml::Table>(text).map_err(|e| {
+    fn parse(bytes: &[u8]) -> Result<Settings, String> {
+        let text = std::str::from_utf8(bytes)
+            .map_err(|e| format!("not UTF-8 after byte {}", e.valid_up_to()))?;
+        if text.trim_start_matches('\u{feff}').trim().is_empty() {
+            return Err("empty".into());
+        }
+        let migrated = || -> Result<toml::Table, String> {
+            let mut table = toml::from_str::<toml::Table>(text).map_err(|e| {
                 // Where, not what: the message quotes the line, values and all.
                 let at = e.span().map_or(0, |s| s.start);
                 let line = text[..at.min(text.len())].matches('\n').count() + 1;
                 format!("not valid TOML at line {line}")
-            })
+            })?;
+            let from = schema_of(&table);
+            migrate(from, &mut table);
+            table.insert("schema".into(), i64::from(from.max(SCHEMA)).into());
+            Ok(table)
         };
-        let read = || fs::read(file);
-        let mut table = atomic::parse_or_set_aside(file, PATIENCE, |_| true, read, parse)?;
-        let from = schema_of(&table);
-        migrate(from, &mut table);
-        table.insert("schema".into(), i64::from(from.max(SCHEMA)).into());
+        let table = migrated()?;
         let unknown = table
             .get("keep_listening_stats")
             .is_some_and(|v| v.as_bool().is_none());
-        let mut settings = from_table(table.clone()).unwrap_or_else(|_| salvage(table));
+        // Consume a good table once. Only a bad field needs a second pass over the same bytes.
+        let mut settings = from_table(table).or_else(|_| migrated().map(salvage))?;
         settings.listening_stats_unknown = unknown;
-        Some(settings)
+        Ok(settings)
+    }
+
+    /// The settings in `file`, or `None` as `atomic::parse_or_set_aside` has it.
+    fn read(file: &Path) -> Option<Settings> {
+        atomic::parse_or_set_aside(file, PATIENCE, |_| true, || fs::read(file), Self::parse)
     }
 
     /// Whether the settings are there but couldn't be read when they were loaded, so this run
@@ -1517,6 +1522,25 @@ mod tests {
         let dbg = format!("{o:?}");
         assert!(!dbg.contains("123456789012345678"), "{dbg}");
         assert!(dbg.contains("<custom>"), "{dbg}");
+    }
+
+    #[test]
+    fn recovery_applies_the_same_migrations_and_preserves_privacy() {
+        let bytes = b"schema = 2
+volume = 'loud'
+keep_listening_stats = 'maybe'
+play_history = false
+[discord_options]
+clear_after_minutes = 10";
+        let s = Settings::parse(bytes).unwrap();
+        assert_eq!(s.volume, Settings::VOLUME);
+        assert!(!s.play_history);
+        assert!(s.listening_stats_unknown);
+        assert_eq!(
+            s.discord_options.clear_after_minutes,
+            DiscordOptions::DEFAULT_MINUTES
+        );
+        assert_eq!(s.schema, SCHEMA);
     }
 
     #[test]

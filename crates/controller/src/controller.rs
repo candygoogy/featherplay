@@ -366,10 +366,7 @@ impl Controller {
         for input in std::mem::take(&mut self.initial) {
             self.input(input);
         }
-        // The restored track, so Play starts it at once.
-        if let Some(t) = self.player.queue().current().cloned() {
-            self.prepare_restored(&t);
-        }
+        self.prepare_restored();
         self.audio.prepare_output();
         // The volume, even with nothing to play.
         self.push_state();

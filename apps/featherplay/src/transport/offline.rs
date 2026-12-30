@@ -145,18 +145,8 @@ fn local(action: &mut Action) -> bool {
     }
 }
 
-pub(super) fn prepare(
-    mut link: UiLink,
-    set: FixtureSet,
-) -> Result<(impl Future<Output = Result<Controller, String>>, TempDir), String> {
-    let dir = scratch()?;
-    let paths = Paths {
-        config: dir.path().join("config"),
-        cache: dir.path().join("cache"),
-        state: dir.path().join("state"),
-    };
-    let resolver = Arc::new(tone(&dir)?);
-    let settings = Settings {
+pub(super) fn settings() -> Settings {
+    Settings {
         autoplay: false,
         scrobbling: false,
         notifications: false,
@@ -172,7 +162,21 @@ pub(super) fn prepare(
         install_updates: false,
         find_speakers: false,
         ..Settings::default()
+    }
+}
+
+pub(super) fn prepare(
+    mut link: UiLink,
+    set: FixtureSet,
+    settings: Settings,
+) -> Result<(impl Future<Output = Result<Controller, String>>, TempDir), String> {
+    let dir = scratch()?;
+    let paths = Paths {
+        config: dir.path().join("config"),
+        cache: dir.path().join("cache"),
+        state: dir.path().join("state"),
     };
+    let resolver = Arc::new(tone(&dir)?);
     let fixtures = Fixtures::load_set(set)?;
     link.catalog.set(Source::Fixtures(Arc::new(fixtures)));
     (link.events)(UiEvent::Account { signed_in: true });
@@ -251,7 +255,8 @@ fn demo_playback_and_desktop_commands_wake_the_window() {
         }),
         FixtureSet::Demo,
     )
-    .unwrap();
+    .unwrap()
+    .transport;
     let Source::Fixtures(fixtures) = transport.catalog.source() else {
         panic!("probe must start on demo fixtures");
     };
@@ -300,7 +305,9 @@ fn demo_playback_and_desktop_commands_wake_the_window() {
 fn a_quit_from_elsewhere_asks_the_window_first() {
     use super::{Transport, UiCommand};
 
-    let transport = Transport::offline(Arc::new(|| {}), FixtureSet::Demo).unwrap();
+    let transport = Transport::offline(Arc::new(|| {}), FixtureSet::Demo)
+        .unwrap()
+        .transport;
     let next = || {
         let wait = Duration::from_secs(10);
         transport.events.recv_timeout(wait).unwrap()

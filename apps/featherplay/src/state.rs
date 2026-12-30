@@ -6,7 +6,9 @@ use std::time::{Duration, Instant};
 
 use crate::{
     account, art, browse, controls, desktop, folders, home, i18n, lyrics, menus, mini, playlists,
-    preferences, queue, rooms, search, stats, transport::Transport, ui,
+    preferences, queue, rooms, search, stats,
+    transport::{Transport, WindowStart},
+    ui,
 };
 use featherplay_controller::catalog::Source;
 use featherplay_controller::controller::{
@@ -217,9 +219,12 @@ pub(crate) struct State {
 const _: () = assert!(std::mem::size_of::<State>() <= 12 * 1024);
 
 impl State {
-    pub fn new(transport: Transport, waker: Arc<OnceLock<Wake>>) -> Self {
-        let settings = transport.settings.as_ref().clone();
-        let language = i18n::Language::new(&settings);
+    pub fn new(window: WindowStart, waker: Arc<OnceLock<Wake>>) -> Self {
+        let WindowStart {
+            transport,
+            settings,
+            language,
+        } = window;
         #[cfg(not(feature = "probe"))]
         if let Some(themes) = ui::read_themes(&featherplay_store::Paths::resolve().themes(), false)
         {

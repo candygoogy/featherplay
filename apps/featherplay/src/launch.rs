@@ -150,11 +150,11 @@ fn player(launch: Launch) -> Result<(), String> {
     registration::startup();
 
     let quiet = launch.autostart && launch.ask == Ask::Show && launch.options.play.is_none();
-    let transport = Transport::start(launch.options, wake)?;
-    transport.end_last();
+    let window = Transport::start(launch.options, wake)?;
+    window.transport.end_last();
     rune::fast_exit(crate::transport::last);
-    let startup = transport.startup.clone();
-    let mut state = State::new(transport, waker);
+    let startup = window.transport.startup.clone();
+    let mut state = State::new(window, waker);
     state.desktop = desktop;
     #[cfg(feature = "perf-harness")]
     let perf_error = {

@@ -329,7 +329,7 @@ impl Controller {
     /// A row the pointer rests on: resolved ahead, or, with its stream here (resolved while
     /// on screen, or kept from earlier), its stream's start fetched, as for a stream the
     /// hint resolves.
-    fn hint_play_id(&mut self, id: &TrackId) {
+    pub(super) fn hint_play_id(&mut self, id: &TrackId) {
         let now = SystemTime::now();
         if self.player.rate_limit(id, now).is_some() {
             return;

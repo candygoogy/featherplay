@@ -11,7 +11,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use featherplay_core::model::{Track, TrackId, known_length};
+use featherplay_core::model::{TrackId, known_length};
 use featherplay_core::player::Status;
 use featherplay_core::sync::LockExt;
 use featherplay_streams::{ResolvedStream, Via};
@@ -289,14 +289,17 @@ impl Controller {
     /// session's stream when that's here (no resolve, nor its ads' wait), else resolved
     /// ahead and buffered then (`Msg::Resolved`). A saved URL refused anyway is resolved
     /// again (`preload_refused`).
-    pub(crate) fn prepare_restored(&mut self, track: &Track) {
+    pub(crate) fn prepare_restored(&mut self) {
+        let Some(track) = self.player.queue().current() else {
+            return;
+        };
         // The performance harness's fixtures play nothing, so nothing is asked of YouTube.
         if track.is_live() || self.fixture_stream.is_some() {
             return;
         }
-        let mut t = track.clone();
-        self.song_versions.fill(&mut t);
-        let id = self.player.play_id(&t);
+        // No song-version reply has run yet. Any known counterpart came with
+        // the session or the initial radio and is already on the queue entry.
+        let id = self.player.play_id(track);
         if *self.player.status() == Status::Paused
             && let Some(s) = self.streams.fresh(&id, SystemTime::now())
         {
@@ -305,7 +308,8 @@ impl Controller {
                 .preload_track(super::super::source(s), track.video_type);
             return;
         }
-        self.hint(std::slice::from_ref(track));
+        self.hint_play_id(&id);
+        self.start_hints();
     }
 
     /// Writes the streams kept for the next session (`Streams::saved`): when the session is
@@ -350,6 +354,26 @@ mod tests {
     use super::super::Want;
     use super::super::tests::{HOURS, id, stream};
     use super::*;
+
+    #[cfg(feature = "test-support")]
+    #[tokio::test]
+    async fn a_restored_video_prepares_only_its_preferred_song() {
+        use crate::controller::tests::{offline, track};
+        use featherplay_core::model::VideoType;
+        use featherplay_core::player::Input;
+
+        let home = crate::test_home("restore-song-version");
+        let mut c = offline(featherplay_store::Paths::from_home(&home)).await;
+        let mut video = track("video");
+        video.video_type = VideoType::MusicVideo;
+        video.counterpart = Some(Box::new(track("song")));
+        let mut saved = c.player.session();
+        saved.queue = vec![video].into();
+        c.player.handle(Input::Restore(saved));
+        c.prepare_restored();
+        assert!(c.streams.resolve_of(&id("song")).is_some());
+        assert!(c.streams.resolve_of(&id("video")).is_none());
+    }
 
     fn from(ip: &str, expires_in: Duration) -> ResolvedStream {
         ResolvedStream {
