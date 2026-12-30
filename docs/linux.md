@@ -32,7 +32,9 @@ parts that changed.
 
 To give it a place in your desktop's app list, with its icon, turn on **Show in the app menu**
 (Settings > General). That's also what makes `featherplay://` links (an invite to a room) open
-it. The entry points at the AppImage where it is, and follows it the next time you start it
+it. On Wayland desktops that only read window icons from desktop entries (such as GNOME, or KDE
+Plasma 6.2 and earlier), turning this on also gives the running window its taskbar or dock icon.
+The entry points at the AppImage where it is, and follows it the next time you start it
 from somewhere else; turning the switch off takes the entry and the icons away. If
 AppImageLauncher or Gear Lever already added featherplay, the switch says so and leaves their
 entry alone.

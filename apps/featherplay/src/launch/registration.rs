@@ -46,6 +46,16 @@ fn registration() -> Result<Registration, String> {
     Registration::for_current_user(exe, &Paths::resolve().cache)
 }
 
+#[cfg(target_os = "linux")]
+const LINUX_ICON: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/hicolor/256.png"));
+
+#[cfg(target_os = "linux")]
+pub(super) fn app_icon() {
+    if let Err(e) = rune::set_app_icon(LINUX_ICON) {
+        log!("window icon: {e}");
+    }
+}
+
 #[cfg(windows)]
 const ICON: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/featherplay.ico"));
 
@@ -112,4 +122,24 @@ pub(super) fn unregister() -> Result<(), String> {
         .map_err(|e| format!("featherplay: --unregister: {e}"))?;
     log!("featherplay: removed the Start menu shortcut and the app registration");
     Ok(())
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::*;
+
+    /// `rune::set_app_icon` accepts the build-time 256 px PNG (proving Rune's
+    /// `png` feature is active) and attaches it to new Linux window attributes.
+    #[test]
+    fn linux_app_icon_attaches_to_window_attributes() {
+        rune::set_app_icon(LINUX_ICON).expect("Linux app icon should decode");
+        let attrs = rune_host::platform::app_icon::with_icon(
+            rune_window::window::WindowAttributes::default(),
+        );
+        let icon = attrs.window_icon.expect("window attributes carry the icon");
+        assert_eq!((icon.width(), icon.height()), (256, 256));
+        let (pixels, _) = icon.rgba().as_chunks::<4>();
+        assert!(pixels.iter().any(|px| px[3] > 200));
+        rune::set_app_icon_choice(rune::AppIcon::Bundle).expect("reset app icon");
+    }
 }

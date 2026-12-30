@@ -59,6 +59,9 @@ rune = { git = "https://github.com/anomalyco/rune", rev = "cf16c6a1109477a8efe84
 
 [target.'cfg(target_os = "linux")'.dependencies]
 libc.workspace = true
+# `png` decodes the embedded app icon for `rune::set_app_icon` (Wayland
+# `xdg-toplevel-icon-v1` and X11 `_NET_WM_ICON`).
+rune = { git = "https://github.com/anomalyco/rune", rev = "cf16c6a1109477a8efe848cc8884134ba3d01334", default-features = false, features = ["png"] }
 
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
 tray-icon.workspace = true

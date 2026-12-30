@@ -1216,7 +1216,8 @@ AppImage into `$XDG_DATA_HOME/icons/hicolor`, then runs `update-desktop-database
 is allowed. Another app's entry whose `Exec` or `TryExec` names the AppImage
 (AppImageLauncher, Gear Lever) makes the switch
 fixed, and `identity::desktop_entry` gives its name to MPRIS and notifications. The windows
-carry `APP_ID` through `rune::set_app_id` in `apps/featherplay/src/launch.rs`.
+carry `APP_ID` through `rune::set_app_id` and the 256 px icon through `rune::set_app_icon` in
+`apps/featherplay/src/launch.rs` (Wayland `xdg-toplevel-icon-v1` and X11 `_NET_WM_ICON`).
 
 Edits to local lists run through `LibraryCache::update` on the ordered writer.
 A missing or damaged file starts empty. If a read fails for another reason,

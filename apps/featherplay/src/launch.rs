@@ -142,6 +142,7 @@ fn player(launch: Launch) -> Result<(), String> {
     {
         crate::linux_startup::check()?;
         rune::set_app_id(featherplay_platform::APP_ID);
+        registration::app_icon();
         // Report missing scripts and the desktop's matching font packages.
         featherplay_platform::fonts::fallback_families();
     }
