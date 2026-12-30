@@ -10,7 +10,7 @@
 use std::time::{Duration, Instant};
 
 use featherplay_core::player::Input;
-use featherplay_store::{LibraryCache, Paths, load_client_version, save_client_version};
+use featherplay_store::{Paths, load_client_version, save_client_version};
 use featherplay_ytm::{ApiError, Identity, YtMusic};
 
 use super::{Controller, Msg, UiEvent, account};
@@ -250,7 +250,7 @@ impl Controller {
                 let header = header.as_ref().map(|h| h.0.as_str());
                 self.ui
                     .catalog
-                    .restore_library(header.map(|_| LibraryCache::new(&self.paths)));
+                    .restore_library(header.map(|h| crate::catalog::login_cache(&self.paths, h)));
                 let changed = state
                     .previous_session
                     .is_some_and(|previous| previous != api.session_number());

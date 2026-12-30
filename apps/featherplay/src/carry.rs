@@ -62,6 +62,7 @@ impl Carry {
 pub(crate) enum Lifted {
     /// The shelf, which it may leave before it is let go.
     Shelf,
+    Folder(featherplay_store::folders::FolderId),
     /// The songs of this playlist, which has them already.
     Playlist(PlaylistId),
     Elsewhere,

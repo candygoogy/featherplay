@@ -122,14 +122,25 @@ pub(crate) fn plus_menu(s: &State) -> Option<El> {
         return None;
     }
     let (make, import) = (s.tr("New playlist…"), s.tr("Import playlists…"));
-    let entries = vec![
+    let mut entries = vec![
         page::entry(s, "library-create-new", &make, Glyph::Plus).on_entry(|s, tx| {
             close_menu(s);
             crate::playlists::create_from_menu(s, "library-create", tx);
         }),
         page::entry(s, "library-create-import", &import, Glyph::Into).on_entry(|s, _| open(s)),
     ];
-    let name = s.tr("New playlist or import");
+    if crate::folders::ready(s) {
+        entries.insert(
+            1,
+            page::entry(s, "library-new-folder", &s.tr("New folder"), Glyph::Folder).on_entry(
+                |s, tx| {
+                    close_menu(s);
+                    crate::folders::begin(s, tx, crate::folders::Place::Library, None, None);
+                },
+            ),
+        );
+    }
+    let name = s.tr("Create or import");
     let of = ("library-create", rune::Align::End);
     Some(page::beside(s, of, "library-create-menu", &name, entries))
 }

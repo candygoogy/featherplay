@@ -74,6 +74,7 @@ icons! {
     Person => outline!("M12 4.5 a3.5 3.5 0 1 0 0.01 0 Z M5.5 19.5 C6.3 16.2 8.9 14.2 12 14.2 C15.1 14.2 17.7 16.2 18.5 19.5"),
     Album => outline!("M12 4 a8 8 0 1 0 0.01 0 Z M12 10.2 a1.8 1.8 0 1 0 0.01 0 Z"),
     Note => r#"<path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M11.5 17 V4.5 C13 6.5 17 6.5 17.5 10.5 M11.5 17 a2.5 2.5 0 1 1 -5 0 a2.5 2.5 0 1 1 5 0 Z"/>"#,
+    Folder => outline!("M3 6a2 2 0 0 1 2-2h5l2.5 2.5H19a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"),
     Rename => outline!("M4.5 19.5 L5.4 15.6 L15.3 5.7 a1.9 1.9 0 0 1 2.7 0 L18.3 6 a1.9 1.9 0 0 1 0 2.7 L8.4 18.6 Z M13.5 7.5 L16.5 10.5"),
     Delete => outline!("M4.5 7 H19.5 M9.5 7 V5 H14.5 V7 M6.5 7 L7.5 19.5 H16.5 L17.5 7 M10.5 10.5 V16 M13.5 10.5 V16"),
     Remove => outline!("M4 6.5 H16 M4 11.5 H16 M4 16.5 H11 M14 16.5 H21"),

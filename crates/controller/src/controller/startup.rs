@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use featherplay_audio::AudioEngine;
 use featherplay_core::player::{Input, Player};
-use featherplay_store::{LibraryCache, Paths, SecretKey, Settings, get_secret, set_secret};
+use featherplay_store::{Paths, SecretKey, Settings, get_secret, set_secret};
 use featherplay_streams::{Downloads, ResolveError, Sidecars, YtDlpResolver};
 use tokio::sync::mpsc;
 
@@ -524,8 +524,8 @@ impl account::AccountState {
         fixtures: bool,
     ) -> Option<(String, bool)> {
         let session = account::read_login(paths, self.outside, fixtures);
-        if matches!(session, Some((_, true))) {
-            catalog.restore_library(Some(LibraryCache::new(paths)));
+        if let Some((header, true)) = &session {
+            catalog.restore_library(Some(crate::catalog::login_cache(paths, header)));
         }
         session
     }

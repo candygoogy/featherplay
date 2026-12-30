@@ -535,6 +535,11 @@ impl Messages {
     pub(crate) fn last(&self) -> u64 {
         self.number
     }
+
+    pub(crate) fn undo_number(&self) -> Option<u64> {
+        let told = self.kept.as_ref().or(self.short.as_ref())?;
+        (told.message.edit.is_some() || told.message.has("notice-undo")).then_some(told.id)
+    }
 }
 
 impl State {
@@ -678,9 +683,7 @@ pub(crate) fn outdated(s: &mut State, undo: Option<u64>) -> bool {
 
 /// Undo the edit or action that the current card offers.
 pub(crate) fn undo(s: &mut State, tx: &Tx) -> bool {
-    let card = s.messages.kept.as_ref().or(s.messages.short.as_ref());
-    let does =
-        card.is_some_and(|told| told.message.edit.is_some() || told.message.has("notice-undo"));
+    let does = s.messages.undo_number().is_some();
     if does
         && !tx.key_repeat()
         && let Some(told) = s.messages.kept.take().or_else(|| s.messages.short.take())

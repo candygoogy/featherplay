@@ -1,16 +1,18 @@
 //! A settings file travels through the desktop chooser and an off-thread
 //! read. Only Apply reaches the controller, with the values already checked.
-use featherplay_controller::task;
-use featherplay_core::tr;
+use featherplay_controller::{catalog::Source, task};
+use featherplay_core::{tr, trn};
 use featherplay_store::portable::{Edit, Error, File};
 use featherplay_store::{Hotkeys, Renderer, Settings};
 use rune::{FileDialogOptions, FileDialogResult, Tx};
+use std::sync::Arc;
 
 use super::form::{Form, Row};
 use super::table::{self, Entry};
 use super::{AccountAction, Action, Open, State, editor};
+use crate::folders::{self, Incoming};
 use crate::messages::{Message, Topic};
-use crate::ui::parts::{Can, Say, setting};
+use crate::ui::parts::{Can, Say, choice, setting};
 
 const LOAD: &str = "pref-Settings file";
 const SAVE: &str = "pref-Settings file-save";
@@ -54,10 +56,59 @@ pub(super) enum Transfer {
     Switching(Option<Box<Edit>>, RendererChange, ResultLine),
 }
 
-#[derive(Clone, Copy)]
 pub(super) enum ResultLine {
-    Loaded { unknown: bool, omitted: bool },
-    Undo,
+    Loaded {
+        unknown: bool,
+        omitted: bool,
+        folders: Option<Box<Incoming>>,
+    },
+    Undo(Option<u64>),
+}
+
+impl ResultLine {
+    fn refresh_folders(
+        &mut self,
+        s: &mut State,
+    ) -> Result<bool, featherplay_store::folders::Error> {
+        let Self::Loaded { folders, .. } = self else {
+            return Ok(false);
+        };
+        let Some(item) = folders else {
+            return Ok(false);
+        };
+        if !item.current(s) {
+            return Err(featherplay_store::folders::Error::SignedOut);
+        }
+        if item.unchanged(s) {
+            return Ok(false);
+        }
+        *folders = folders::plan_import(s, item.plan.imported())?.map(Box::new);
+        Ok(true)
+    }
+
+    fn incoming(&self) -> Option<&Incoming> {
+        match self {
+            Self::Loaded { folders, .. } => folders.as_deref(),
+            Self::Undo(_) => None,
+        }
+    }
+
+    fn review(&self, s: &State, next: &Settings, downloads: bool) -> String {
+        let mut text = question(s, next, downloads);
+        if let Some(incoming) = self.incoming() {
+            let n = incoming.plan.added_folders;
+            let folders = trn!("{n} folder" | "{n} folders" % n);
+            let n = incoming.plan.added_playlists;
+            let playlists = trn!("{n} playlist" | "{n} playlists" % n);
+            text.push(' ');
+            text.push_str(&tr!(
+                "Add {} and {} without replacing anything.",
+                folders,
+                playlists
+            ));
+        }
+        text
+    }
 }
 
 pub(super) fn row(f: &Form<'_>, _: &Entry) -> Row {
@@ -89,6 +140,23 @@ pub(super) fn row(f: &Form<'_>, _: &Entry) -> Row {
         button(LOAD, f.tr("Load from file…"), false),
     ])
     .turns();
+    if busy.is_none() && folders::ready(s) {
+        let key = "pref-file-folders";
+        let label = f.tr("Include folder names and playlist IDs");
+        let turn = choice::Turn::of(s, key, s.folders.include_in_file);
+        let toggle = choice::switch(f.look, Say::new(key, &label).can(f.can()), turn);
+        let toggle = f.does(toggle, |s| {
+            if folders::ready(s) {
+                s.folders.include_in_file = !s.folders.include_in_file;
+            }
+        });
+        row = row.under([rune::row()
+            .w_full()
+            .center_y()
+            .gap(12.)
+            .child(f.note(&label).grow(1.).min_w(0.).a11y_hidden())
+            .child(toggle)]);
+    }
     row.text = busy;
     row
 }
@@ -108,10 +176,16 @@ fn choose(s: &mut State, tx: &mut Tx, save: bool) {
     }
     .filter(s.tr("Settings file"), &["json"])
     .add_to_recent(false);
+    let source = s.source();
+    let choose = move |s: &mut State, result: FileDialogResult, _: &mut Tx| {
+        if Arc::ptr_eq(&source, &s.source()) {
+            chosen(s, result, save);
+        }
+    };
     if save {
-        tx.save_file(options, |s: &mut State, result, _| chosen(s, result, true));
+        tx.save_file(options, choose);
     } else {
-        tx.open_file(options, |s: &mut State, result, _| chosen(s, result, false));
+        tx.open_file(options, choose);
     }
 }
 
@@ -141,14 +215,24 @@ fn chosen(s: &mut State, result: FileDialogResult, save: bool) {
             return failed(s, s.tr("Check the shortcuts in Keyboard before saving."));
         }
         s.preferences.file = Transfer::Saving;
-        let file = File::capture(&s.settings);
+        let file = folders::capture(s);
         task::blocking_detached(&s.transport.runtime, move || {
-            let saved = file.write(&path).is_ok();
+            let saved = file.write(&path).map_err(|e| e.kind());
             post.send(move |s| {
                 s.preferences.file = Transfer::Idle;
-                if saved {
-                    s.mention(
-                        result_message(s, s.tr("Settings saved"), false, file.omitted()).done(),
+                if saved.is_ok() {
+                    let title = if file.folders().is_empty() {
+                        s.tr("Settings saved")
+                    } else {
+                        s.tr("Settings saved with playlist folders")
+                    };
+                    s.mention(result_message(s, title, false, file.omitted()).done());
+                } else if saved == Err(std::io::ErrorKind::FileTooLarge)
+                    && !file.folders().is_empty()
+                {
+                    failed(
+                        s,
+                        s.tr("The file would exceed 64 KB. Leave folders out to save it."),
                     );
                 } else {
                     failed(s, s.tr("Couldn't save the file. Try another folder."));
@@ -158,9 +242,10 @@ fn chosen(s: &mut State, result: FileDialogResult, save: bool) {
     } else {
         editor::turn(s, Open::LoadSettings);
         s.preferences.file = Transfer::Reading;
+        let owner = s.source();
         task::blocking_detached(&s.transport.runtime, move || {
             let file = File::read(&path);
-            post.send(move |s| read(s, file));
+            post.send(move |s| read(s, file, owner));
         });
     }
 }
@@ -313,7 +398,7 @@ fn question(s: &State, next: &Settings, downloads: bool) -> String {
     text
 }
 
-fn read(s: &mut State, result: Result<File, Error>) {
+fn read(s: &mut State, result: Result<File, Error>, owner: Arc<Source>) {
     s.preferences.file = Transfer::Idle;
     if !Open::LoadSettings.shows(s) {
         return;
@@ -321,6 +406,20 @@ fn read(s: &mut State, result: Result<File, Error>) {
     match result {
         Ok(file) => {
             let (unknown, mut omitted) = (file.unknown, file.omitted());
+            let has_folders = !file.folders().is_empty();
+            let folders = if !has_folders {
+                None
+            } else if Arc::ptr_eq(&owner, &s.source())
+                && let Ok(plan) = folders::plan_import(s, file.folders())
+            {
+                plan.map(Box::new)
+            } else {
+                editor::end(s);
+                return failed(
+                    s,
+                    s.tr("Couldn't load playlist folders for this account. Nothing changed."),
+                );
+            };
             let current_renderer = effective_renderer(s);
             let mut next = s.settings.clone();
             next.renderer = current_renderer;
@@ -342,16 +441,24 @@ fn read(s: &mut State, result: Result<File, Error>) {
             });
             next.renderer = s.settings.renderer;
             let edit = Edit::between(&s.settings, &next);
-            if edit.is_some() || renderer.is_some() {
-                let line = ResultLine::Loaded { unknown, omitted };
-                let ask = question(s, &next, downloads);
+            if edit.is_some() || renderer.is_some() || folders.is_some() {
+                let line = ResultLine::Loaded {
+                    unknown,
+                    omitted,
+                    folders,
+                };
+                let ask = line.review(s, &next, downloads);
                 s.preferences.file =
                     Transfer::Review(Box::new(Plan { edit, renderer }), line, ask, true);
             } else {
                 editor::end(s);
                 s.mention(result_message(
                     s,
-                    s.tr("Settings already match"),
+                    if !has_folders {
+                        s.tr("Settings already match")
+                    } else {
+                        s.tr("No new folders or playlists.")
+                    },
                     unknown,
                     omitted,
                 ));
@@ -378,12 +485,20 @@ fn read(s: &mut State, result: Result<File, Error>) {
 pub(super) fn poll(s: &mut State, tx: &mut Tx) {
     // The host wakes the window on completion. A different pending choice
     // means the listener has already replaced this request.
-    if let Transfer::Switching(rollback, change, line) = &mut s.preferences.file
+    if let Transfer::Switching(_, change, _) = &s.preferences.file
         && s.renderer.pending() != Some(change.to)
+        && let Transfer::Switching(rollback, change, line) = std::mem::take(&mut s.preferences.file)
     {
-        let (rollback, change, line) = (rollback.take().map(|edit| *edit), *change, *line);
+        finish(s, rollback.map(|edit| *edit), Some(change), line);
+    }
+    if let Transfer::Review(_, line, ..) = &s.preferences.file
+        && line.incoming().is_some_and(|item| !item.current(s))
+    {
         s.preferences.file = Transfer::Idle;
-        finish(s, rollback, Some(change), line);
+        if Open::LoadSettings.shows(s) {
+            editor::shut(s, tx);
+        }
+        return;
     }
     if let Transfer::Review(_, _, _, first) = &mut s.preferences.file {
         if s.preferences.open != Some(Open::LoadSettings) {
@@ -399,7 +514,7 @@ fn confirm(s: &mut State, tx: &mut Tx) {
     if !Open::LoadSettings.shows(s) || !matches!(s.preferences.file, Transfer::Review(..)) {
         return;
     }
-    let Transfer::Review(plan, line, asked, _) = std::mem::take(&mut s.preferences.file) else {
+    let Transfer::Review(plan, mut line, asked, _) = std::mem::take(&mut s.preferences.file) else {
         return;
     };
     // Another control can change while this question is open. Never
@@ -416,8 +531,16 @@ fn confirm(s: &mut State, tx: &mut Tx) {
             s.tr("This settings file has shortcuts that can't be used or conflict."),
         );
     }
-    let now = question(s, &next, table::downloads());
-    if now != asked {
+    let Ok(replanned) = line.refresh_folders(s) else {
+        editor::shut(s, tx);
+        return failed(
+            s,
+            s.tr("Couldn't load playlist folders for this account. Nothing changed."),
+        );
+    };
+    let now = line.review(s, &next, table::downloads());
+    // Two merges can have the same counts but create different folders.
+    if replanned || now != asked {
         s.preferences.file = Transfer::Review(plan, line, now, true);
         return;
     }
@@ -430,8 +553,11 @@ fn confirm(s: &mut State, tx: &mut Tx) {
         })
     });
     editor::shut(s, tx);
-    if edit.is_none() && renderer.is_none() {
-        if let ResultLine::Loaded { unknown, omitted } = line {
+    if edit.is_none() && renderer.is_none() && line.incoming().is_none() {
+        if let ResultLine::Loaded {
+            unknown, omitted, ..
+        } = line
+        {
             s.mention(result_message(
                 s,
                 s.tr("Settings already match"),
@@ -564,6 +690,7 @@ pub(crate) fn try_file(s: &mut State, next: &Settings) {
     let line = ResultLine::Loaded {
         unknown: false,
         omitted: false,
+        folders: None,
     };
     submit(s, Plan { edit, renderer }, line);
 }
@@ -674,12 +801,39 @@ fn finish(
             || s.renderer.pending().is_some()
             || s.settings.renderer != r.to
     });
-    if skipped && rollback.is_none() {
+    if skipped && rollback.is_none() && line.incoming().is_none() {
         return failed(s, s.tr("The drawing choice wasn't saved."));
     }
     match line {
-        ResultLine::Loaded { unknown, omitted } => {
-            let message = if skipped {
+        ResultLine::Loaded {
+            unknown,
+            omitted,
+            folders,
+        } => {
+            // Commit the local merge only after the settings write succeeds.
+            // A folder-only load keeps the ordinary folder notice and Undo.
+            let applied = folders.map_or(Ok(false), |incoming| {
+                // An edit during the settings write would cause the store to
+                // silently merge a different plan after confirmation.
+                if !incoming.unchanged(s) {
+                    return Err(featherplay_store::folders::Error::NotReady);
+                }
+                folders::apply_import(s, *incoming)
+            });
+            let merged = match applied {
+                Ok(true) if rollback.is_none() && requested.is_none() => return,
+                Ok(true) => Some(folders::join_undo(s)),
+                _ => None,
+            };
+            let message = if applied.is_err() {
+                result_message(
+                    s,
+                    s.tr("Playlist folders couldn't be added."),
+                    unknown,
+                    omitted,
+                )
+                .whole()
+            } else if skipped {
                 let title = s.tr("Other settings loaded. The drawing choice wasn't saved.");
                 result_message(s, title, unknown, omitted).whole()
             } else {
@@ -699,15 +853,25 @@ fn finish(
                                 to: r.from,
                             })
                             .filter(|r| r.applies(s));
-                        submit(s, Plan { edit, renderer }, ResultLine::Undo);
+                        submit(s, Plan { edit, renderer }, ResultLine::Undo(merged));
                     }),
             );
         }
-        ResultLine::Undo if skipped => failed(
-            s,
-            s.tr("Other settings restored. The drawing choice wasn't saved."),
-        ),
-        ResultLine::Undo => s.tell(Message::line(s.tr("Previous settings restored")).done()),
+        ResultLine::Undo(merged) => {
+            if merged.is_some_and(|id| !folders::undo_import(s, id)) {
+                failed(
+                    s,
+                    s.tr("Settings restored. More recent folder edits were kept."),
+                );
+            } else if skipped {
+                failed(
+                    s,
+                    s.tr("Other settings restored. The drawing choice wasn't saved."),
+                );
+            } else {
+                s.tell(Message::line(s.tr("Previous settings restored")).done());
+            }
+        }
     }
 }
 
@@ -774,6 +938,49 @@ fn review_skips_unavailable_downloads_and_flags_a_change_to_visible_lyrics() {
 
 #[cfg(all(test, feature = "probe"))]
 #[test]
+fn a_folder_edit_during_the_settings_write_cannot_expand_the_approved_merge() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let mut s = crate::probe::start("still-settings", true).unwrap();
+    folders::preview(&mut s);
+    s.folders.include_in_file = true;
+    let file = folders::capture(&mut s);
+    let drives = folders::list(&s)[0].id.clone();
+    let sunday = folders::list(&s)[2].id.clone();
+    folders::delete(&mut s, &drives).unwrap();
+    let incoming = folders::plan_import(&mut s, file.folders())
+        .unwrap()
+        .unwrap();
+    assert_eq!(incoming.plan.added_folders, 1);
+    let line = ResultLine::Loaded {
+        unknown: false,
+        omitted: false,
+        folders: Some(Box::new(incoming)),
+    };
+    let _actions = s.transport.capture_actions();
+    let mut next = s.settings.clone();
+    next.mono = !next.mono;
+    let edit = Edit::between(&s.settings, &next);
+    submit(
+        &mut s,
+        Plan {
+            edit,
+            renderer: None,
+        },
+        line,
+    );
+    folders::rename(&mut s, &sunday, "Old").unwrap();
+    applied(&mut s, true);
+    assert_eq!(s.settings.mono, next.mono);
+    assert_eq!(folders::list(&s).len(), 2);
+    assert!(
+        s.said()
+            .unwrap()
+            .contains("Playlist folders couldn't be added.")
+    );
+}
+
+#[cfg(all(test, feature = "probe"))]
+#[test]
 fn the_file_notice_and_undo_wait_for_the_renderer() {
     use crate::{messages, renderer};
     use Renderer::{Gpu, Software};
@@ -786,11 +993,12 @@ fn the_file_notice_and_undo_wait_for_the_renderer() {
     s.settings.mono = false;
     s.renderer.hold = true;
     let mut rt = crate::browse::tests::window(s, (1100., 800.));
-    let line = ResultLine::Loaded {
-        unknown: false,
-        omitted: false,
-    };
     let load = |s: &mut State, to, edit| {
+        let line = ResultLine::Loaded {
+            unknown: false,
+            omitted: false,
+            folders: None,
+        };
         let renderer = Some(RendererChange {
             from: s.settings.renderer,
             to,

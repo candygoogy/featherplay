@@ -88,6 +88,7 @@ enum Pick {
     Enqueue,
     Artist(ArtistId),
     Pin(bool),
+    Folder,
     /// To a new playlist.
     CopyAll,
     Copy,
@@ -179,6 +180,18 @@ pub(super) fn panel(s: &State, width: f32, card: &Arc<Card>) -> Option<popup::Pa
             let name = /* tr */ "Copy to a new playlist…";
             items.push(action(COPY, name, Icon::Copy, Pick::CopyAll));
         }
+        if let HomeItem::Playlist(p) = item
+            && s.library() == crate::Page::Library
+            && crate::folders::offered(s, &p.id.0)
+            && s.browse.can_file(&p.id.0)
+        {
+            items.push(action(
+                "card-folder",
+                crate::folders::move_label(s, &p.id.0),
+                Icon::Folder,
+                Pick::Folder,
+            ));
+        }
         if let Some(pinned) = home::card_pinned(s, item) {
             let name = if pinned { "Unpin" } else { "Pin" };
             items.push(action("card-pin", name, Icon::Pin, Pick::Pin(!pinned)));
@@ -259,6 +272,23 @@ fn apply(s: &mut State, tx: &mut Tx, card: &Card, pick: &Pick) {
         }
         Pick::Artist(id) => browse::open_place(s, Place::Artist(id.clone())),
         Pick::Pin(on) => home::pin_card(s, &card.item, *on),
+        Pick::Folder => {
+            if let HomeItem::Playlist(p) = &card.item
+                && s.browse.can_file(&p.id.0)
+            {
+                let at = match &s.menus.last.anchor {
+                    Some(super::Anchor::Point(at)) => Some(*at),
+                    _ => None,
+                };
+                crate::folders::move_menu(
+                    s,
+                    crate::folders::Place::Library,
+                    &p.id.0,
+                    format!("card-{}", p.id.0),
+                    at,
+                );
+            }
+        }
         Pick::Copy => {
             let link = match &card.item {
                 HomeItem::Album(a) => Link::Album(a.id.clone()),

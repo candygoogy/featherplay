@@ -4,6 +4,7 @@
 use super::sidebar::{peek, row_key};
 use super::*;
 use crate::carry::{self, Carry, Lifted};
+use crate::folders::{self, DropAt, Place as Surface, Subject};
 use crate::ui::look::Look;
 use crate::{album_actions, menus, playlists};
 use featherplay_core::model::VideoType;
@@ -32,6 +33,7 @@ enum On {
     Between(Option<String>),
     /// Puts its songs into this playlist, by id.
     Into(String),
+    File(DropAt),
     Opens(Opens),
 }
 
@@ -50,6 +52,7 @@ pub(super) struct Drops {
     /// That drag is over. What was let go arrives after the poll that sees
     /// this, and needs the drawer still.
     over: bool,
+    pub(super) outside: bool,
 }
 
 impl Drops {
@@ -99,7 +102,7 @@ fn takes(
     el: El,
     owner: String,
     accepts: impl Fn(&State, &Carry) -> bool + 'static,
-    on: impl Fn(&State, &Carry, f32) -> Option<On> + 'static,
+    on: impl Fn(&State, &Carry, &PointerEvent) -> Option<On> + 'static,
     drop: impl Fn(&mut State, &Carry, On) + 'static,
     rests: impl Fn(&mut State, PointerPress, &mut Tx) + 'static,
 ) -> El {
@@ -111,7 +114,7 @@ fn takes(
     let over = move |s: &mut State, held: &Carry, at: &PayloadHover, tx: &mut Tx| {
         // The one it leaves hears of it before the one it comes to.
         let point = at.point().filter(|_| !at.left());
-        let now = point.and_then(|point| hovers(s, held, point.y));
+        let now = point.and_then(|point| hovers(s, held, &point));
         let drops = &mut s.home.shortcuts.drops;
         let mine = drops.on.as_ref().filter(|(key, _)| *key == owner);
         let same = mine.map(|(_, on)| on) == now.as_ref();
@@ -141,7 +144,7 @@ fn takes(
         drops.on = now.map(|on| (owner.clone(), on));
     };
     let drop = move |s: &mut State, held: &Carry, at: &PointerEvent| {
-        let now = on(s, held, at.y);
+        let now = on(s, held, at);
         let drops = &mut s.home.shortcuts.drops;
         let last = drops.last.take();
         let shown = drops.on.take().or(last).filter(|(key, _)| *key == took);
@@ -210,7 +213,33 @@ fn over_row(s: &State, held: &Carry, list: usize, place: &Place, y: f32) -> Opti
     if held.is_of(&row_key(list, entry)) {
         return None;
     }
-    let into = || own(s, entry, held).then(|| On::Into(entry.id.clone()));
+    if matches!(held.from, Lifted::Folder(_)) {
+        return None;
+    }
+    if list == Kind::Playlist as usize
+        && i >= sc.sidebar_pins[list]
+        && folders::folder_of(s, &entry.id).is_some()
+        && held
+            .items
+            .iter()
+            .any(|i| matches!(i, HomeItem::Playlist(_)))
+    {
+        // A playlist dropped on a member changes local order only. It must
+        // never fall through to adding songs to a service playlist.
+        return folders::destination(
+            s,
+            held,
+            Surface::Sidebar,
+            &Subject::Playlist(entry.id.clone()),
+            y > sidebar::ROW / 2.,
+        )
+        .map(On::File);
+    }
+    // Going past a folder boundary must not copy all of the member's songs
+    // into the next owned playlist. Pin edges still work as before.
+    let into = || {
+        (own(s, entry, held) && !folders::show_outside(s, held)).then(|| On::Into(entry.id.clone()))
+    };
     if !pinnable_in(s, held, list) {
         return into();
     }
@@ -245,7 +274,7 @@ pub(super) fn on_row(
     let owner = row_key(list, entry);
     let [place, over, near, held] = std::array::from_fn(|_| entry.place());
     let into = On::Into(entry.id.clone());
-    let item = lit(s, item, &owner, &into);
+    let item = marked(s, lit(s, item, &owner, &into), &owner, None);
     let what = move |s: &State| {
         let sc = &s.home.shortcuts;
         let card = sc.card_of(sidebar_row(s, &held)?.1);
@@ -260,7 +289,7 @@ pub(super) fn on_row(
             let mut spots = [0., sidebar::ROW / 2.].into_iter();
             list == SHORT || spots.any(|y| over_row(s, held, list, &near, y).is_some())
         },
-        move |s, held, y| over_row(s, held, list, &over, y),
+        move |s, held, at| over_row(s, held, list, &over, at.y),
         move |s, held, on| match on {
             On::Between(before) => pin_before(s, &still(s, held), before.as_deref()),
             On::Into(id) => {
@@ -269,7 +298,69 @@ pub(super) fn on_row(
                     put(s, held, (PlaylistId(id), title));
                 }
             }
+            On::File(at) => folders::release(s, held, at),
             On::Opens(_) => {}
+        },
+        menu,
+    )
+}
+
+fn marked(s: &State, item: El, key: &str, card: Option<f32>) -> El {
+    let Some((owner, On::File(at))) = &s.home.shortcuts.drops.on else {
+        return item;
+    };
+    if owner != key {
+        return item;
+    }
+    let (DropAt::BesideMember(_, _, after) | DropAt::BesideFolder(_, after)) = at else {
+        return item.border(2., s.look.ink).fill(s.look.tone);
+    };
+    let bar = el().fill(s.look.ink).radius(1.).inert();
+    let line = match card {
+        Some(side) => bar
+            .absolute(if *after { side + 6. } else { -8. }, 0.)
+            .size(2., side),
+        None => bar
+            .pin(
+                Some(4.),
+                (!after).then_some(0.),
+                Some(4.),
+                after.then_some(0.),
+            )
+            .h(2.),
+    };
+    item.child(line)
+}
+
+/// One hover/drop guard for the shelf and the sidebar. A line marks an
+/// insertion. An outline means the target itself, including a closed folder.
+pub(crate) fn folder_target(
+    s: &State,
+    item: El,
+    owner: &str,
+    place: Surface,
+    target: Subject,
+    card: Option<f32>,
+    menu: impl Fn(&mut State, PointerPress, &mut Tx) + 'static,
+) -> El {
+    let item = marked(s, item, owner, card);
+    let accepts = target.clone();
+    takes(
+        item,
+        owner.into(),
+        move |s, held| folders::destination(s, held, place, &accepts, false).is_some(),
+        move |s, held, at| {
+            let after = match card {
+                Some(side) => at.x > side * 0.5,
+                None if place == Surface::Sidebar => at.y > sidebar::ROW * 0.5,
+                None => at.y > crate::ui::tokens::height::SONG * 0.5,
+            };
+            folders::destination(s, held, place, &target, after).map(On::File)
+        },
+        |s, held, on| {
+            if let On::File(at) = on {
+                folders::release(s, held, at)
+            }
         },
         menu,
     )
@@ -424,11 +515,17 @@ pub(crate) fn opened_by_drag(s: &State) -> bool {
 /// Opens what a drag rests on, and tidies up after a drag. Says whether to
 /// build again.
 pub(super) fn poll(s: &mut State, tx: &mut Tx) -> bool {
+    let drag = tx.active_app_drag();
+    let outside = drag
+        .as_ref()
+        .and_then(|d| d.payload().downcast_ref::<Carry>())
+        .is_some_and(|held| folders::show_outside(s, held));
     let drops = &mut s.home.shortcuts.drops;
-    let Some(held) = tx.active_app_drag() else {
+    let changed = std::mem::replace(&mut drops.outside, outside) != outside;
+    let Some(held) = drag else {
         // What it would do stays for the drop, which comes after this. The
         // element hears that the drag has left it.
-        let was = drops.rest.take().is_some();
+        let was = drops.rest.take().is_some() || changed;
         drops.at = None;
         let peeks = s.home.shortcuts.peek.is_some();
         if !drops.opened && !peeks {
@@ -453,11 +550,11 @@ pub(super) fn poll(s: &mut State, tx: &mut Tx) -> bool {
         drops.at = None;
     }
     let Some((what, at)) = drops.rest else {
-        return false;
+        return changed;
     };
     if tx.clock() < at {
         tx.wake_at_key(OPENS, at);
-        return false;
+        return changed;
     }
     (drops.on, drops.rest) = (None, None);
     let kind = match what {

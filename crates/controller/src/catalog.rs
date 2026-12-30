@@ -274,25 +274,28 @@ impl Source {
     }
 
     /// The account that is written to, the same after every sign-in to it, and nothing that
-    /// can be read in it. If the service doesn't name it, it's another one after a sign-in.
+    /// can be read in it. Fails if the service doesn't name it: a file kept by account must
+    /// be found again later.
+    pub async fn account(&self) -> Result<String, ApiError> {
+        account_hash(self.account_id().await, None)
+    }
+
+    /// As `account`, but if the service doesn't name it, it's another one after a sign-in.
     pub async fn whose(&self) -> Result<String, ApiError> {
-        let whose = match self {
-            Source::Unreachable => return Err(unreachable()),
-            Source::SignedOut(_) => return Err(ApiError::SignInRequired),
-            Source::Live(api) => match api.whose().await {
-                Err(ApiError::Parse(why)) => {
-                    log!("the account has no id: {why}");
-                    format!("{}/{}", api.session_number(), api.identity().key())
-                }
-                whose => whose?,
-            },
-            Source::Fixtures(_) => "fixtures".to_owned(),
+        let session = match self {
+            Source::Live(api) => Some(format!("{}/{}", api.session_number(), api.identity().key())),
+            _ => None,
         };
-        let mut hash = Sha256::new();
-        hash.update(b"featherplay/import-owner/v1");
-        hash.update(whose.as_bytes());
-        let hash: [u8; 32] = hash.finalize().into();
-        Ok(hash[..16].iter().map(|b| format!("{b:02x}")).collect())
+        account_hash(self.account_id().await, session)
+    }
+
+    async fn account_id(&self) -> Result<String, ApiError> {
+        match self {
+            Source::Unreachable => Err(unreachable()),
+            Source::SignedOut(_) => Err(ApiError::SignInRequired),
+            Source::Live(api) => api.whose().await,
+            Source::Fixtures(_) => Ok("fixtures".to_owned()),
+        }
     }
 
     /// `playlist`'s first page, and where the list goes on, if it does
@@ -713,6 +716,15 @@ fn unreachable() -> ApiError {
 /// A playlist removal's id, its playlist's bare id and the entries it takes out.
 type Removal = (u64, String, Vec<EntryId>);
 
+/// Bind the offline folder lookup to exactly the credential restored or saved.
+/// A renewed credential will verify the owner again on the next connection.
+pub(crate) fn login_cache(paths: &featherplay_store::Paths, header: &str) -> LibraryCache {
+    let mut hash = Sha256::new();
+    hash.update(b"featherplay/folder-login/v1\0");
+    hash.update(header.as_bytes());
+    LibraryCache::for_login(paths, hash.finalize().into())
+}
+
 #[derive(Default)]
 struct Session {
     /// None means signed out. The visitor client is built on demand.
@@ -923,6 +935,14 @@ impl Catalog {
         )
     }
 
+    /// Exercise a login change offline, including withdrawal of the previous cache.
+    #[cfg(feature = "test-support")]
+    pub fn fixture_login(&self, cache: &LibraryCache, kept: bool) {
+        self.replace_session(Some(cache.clone()));
+        let source = Source::Live(YtMusic::guest().unwrap());
+        assert!(self.publish_login(source, cache, kept));
+    }
+
     pub fn set(&self, source: Source) {
         self.session.write_or_recover().source = Some(source);
     }
@@ -983,15 +1003,69 @@ impl Catalog {
     }
 }
 
+/// `id` as a hash. An account the service didn't name goes by its `session`, if given.
+fn account_hash(id: Result<String, ApiError>, session: Option<String>) -> Result<String, ApiError> {
+    let id = match (id, session) {
+        (Err(ApiError::Parse(why)), Some(session)) => {
+            log!("the account has no id: {why}");
+            session
+        }
+        (id, _) => id?,
+    };
+    let mut hash = Sha256::new();
+    hash.update(b"featherplay/import-owner/v1");
+    hash.update(id.as_bytes());
+    let hash: [u8; 32] = hash.finalize().into();
+    Ok(hash[..16].iter().map(|b| format!("{b:02x}")).collect())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What is kept by account would be lost under the name of one session.
+    #[test]
+    fn only_a_fallback_goes_by_the_session() {
+        let unnamed = || Err(ApiError::Parse("no id".into()));
+        let named =
+            |session: Option<&str>| account_hash(Ok("7".into()), session.map(Into::into)).unwrap();
+        assert_eq!(named(None), named(Some("1/0")));
+        assert!(matches!(
+            account_hash(unnamed(), None),
+            Err(ApiError::Parse(_))
+        ));
+        let first = account_hash(unnamed(), Some("1/0".into())).unwrap();
+        let second = account_hash(unnamed(), Some("2/0".into())).unwrap();
+        assert!(first != second && first != named(None));
+        assert!(account_hash(Err(unreachable()), Some("1/0".into())).is_err());
+    }
 
     fn block_on<F: std::future::Future>(f: F) -> F::Output {
         tokio::runtime::Builder::new_current_thread()
             .build()
             .expect("runtime")
             .block_on(f)
+    }
+
+    #[test]
+    fn folder_owner_follows_the_saved_login_and_home() {
+        let home = crate::test_home("folder-owner");
+        let paths = featherplay_store::Paths::from_home(&home);
+        let cache = login_cache(&paths, "first");
+        cache.remember_folder_owner("0", "alice").unwrap();
+        assert_eq!(
+            login_cache(&paths, "first").folder_owner("0").as_deref(),
+            Some("alice")
+        );
+        assert!(login_cache(&paths, "first").folder_owner("1").is_none());
+        assert!(login_cache(&paths, "renewed").folder_owner("0").is_none());
+        assert!(
+            login_cache(&paths, "replacement")
+                .folder_owner("0")
+                .is_none()
+        );
+        let fresh = featherplay_store::Paths::from_home(&home.join("second"));
+        assert!(login_cache(&fresh, "first").folder_owner("0").is_none());
     }
 
     #[test]

@@ -94,7 +94,7 @@ impl Controller {
         log!("signing in ({} byte cookie header)", cookies.0.len());
         let tx = self.tx.clone();
         let catalog = self.ui.catalog.clone();
-        let cache = LibraryCache::new(&self.paths);
+        let paths = self.paths.clone();
         let outside = self.account.outside;
         let login = self.account.login.clone();
         // While old replies are held, only sign-out can change the login number.
@@ -106,6 +106,7 @@ impl Controller {
                 .await
                 .map_err(|_| ApiError::Network("session check timed out".into()))??;
             let header = api.cookie_header().unwrap_or(cookies.0);
+            let cache = crate::catalog::login_cache(&paths, &header);
             let pending = cache.clone();
             let saved = crate::task::blocking(move || {
                 with_store(|| {
@@ -547,7 +548,9 @@ mod tests {
         let mut folders = featherplay_store::folders::AccountFolders::default();
         let fid = folders.create("Keep", None).unwrap();
         folders.put_playlist(&fid, "PLkeep", None).unwrap();
-        featherplay_store::folders::save(&paths, "owner_a", &folders).unwrap();
+        let (file, _) =
+            featherplay_store::folders::FolderFile::open(paths.clone(), "owner_a".into()).unwrap();
+        file.save(&folders).unwrap();
         let aside = featherplay_store::folders::dir_path(&paths)
             .join("owner_b.json.broken-20261229-000000");
         std::fs::write(&aside, b"{broken").unwrap();
@@ -640,7 +643,9 @@ mod tests {
         let mut folders = featherplay_store::folders::AccountFolders::default();
         let fid = folders.create("Jazz", None).unwrap();
         folders.put_playlist(&fid, "PLjazz", None).unwrap();
-        featherplay_store::folders::save(&paths, "owner_a", &folders).unwrap();
+        let (file, _) =
+            featherplay_store::folders::FolderFile::open(paths.clone(), "owner_a".into()).unwrap();
+        file.save(&folders).unwrap();
 
         c.sign_out();
 

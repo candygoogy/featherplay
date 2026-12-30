@@ -2037,9 +2037,9 @@ msgstr "Buscar nesta lista"
 msgid "Card size"
 msgstr "Tamanho dos cartões"
 
-#: src/browse/view/library.rs:882 src/imports/library.rs:132
-msgid "New playlist or import"
-msgstr "Nova playlist ou importação"
+#: src/browse/view/library.rs:1079 src/imports/library.rs:143
+msgid "Create or import"
+msgstr "Criar ou importar"
 
 #: src/browse/view/library.rs:907 src/browse/view/library.rs:2255
 msgid "Find in your library"
@@ -12874,3 +12874,123 @@ msgstr "Rádio indisponível"
 #: src/radio.rs
 msgid "Live radio has no lyrics"
 msgstr "Não há letras para rádios ao vivo"
+
+#: src/folders.rs:75
+msgid "This sign-in wasn’t saved. Folders last until featherplay closes."
+msgstr "O login não foi salvo. As pastas só ficam disponíveis até você fechar o featherplay."
+
+#: src/folders.rs:131
+msgid "A newer version saved your playlist folders. They’re read-only here."
+msgstr "Uma versão mais recente salvou suas pastas de playlists. Aqui, elas são somente leitura."
+
+#: src/browse/view/library/folders.rs:279 src/folders/interface.rs:379 src/folders/interface.rs:428
+msgid "Add playlists"
+msgstr "Adicionar playlists"
+
+#: src/folders/interface.rs:311
+msgid "Add to folder"
+msgstr "Adicionar à pasta"
+
+#: src/folders/interface.rs:439
+msgid "Delete folder"
+msgstr "Excluir pasta"
+
+#: src/browse/view/library/folders.rs:282
+msgid "Drag a playlist here or choose one from Library."
+msgstr "Arraste uma playlist para cá ou escolha uma na Biblioteca."
+
+#: src/home/shortcuts/sidebar.rs:859
+msgid "Drop a playlist here"
+msgstr "Solte uma playlist aqui"
+
+#: src/browse/view/library/folders.rs:286 src/browse/view/library/folders.rs:340
+msgid "Empty folder"
+msgstr "Pasta vazia"
+
+#: src/folders/interface.rs:67
+msgid "Enter a folder name."
+msgstr "Digite um nome para a pasta."
+
+#: src/folders/interface.rs:178
+msgid "Folder name"
+msgstr "Nome da pasta"
+
+#: src/browse/view/library.rs:1067 src/browse/view/library/folders.rs:354 src/home/shortcuts/sidebar.rs:991
+msgid "Folder options"
+msgstr "Opções da pasta"
+
+#: src/folders/interface.rs:308 src/folders/interface.rs:380
+msgid "Move to folder"
+msgstr "Mover para a pasta"
+
+#: src/folders/interface.rs:400 src/home/shortcuts/sidebar.rs:670 src/imports/library.rs:135
+msgid "New folder"
+msgstr "Nova pasta"
+
+#: src/folders/interface.rs:377 src/home/shortcuts/sidebar.rs:313 src/home/shortcuts/sidebar.rs:313 src/home/shortcuts/sidebar.rs:314 src/home/shortcuts/sidebar.rs:314 src/home/shortcuts/sidebar.rs:662 src/home/shortcuts/sidebar.rs:663 src/menus/aside/tests.rs:385
+msgid "New"
+msgstr "Novo"
+
+#: src/folders/interface.rs:420
+msgid "Rename folder"
+msgstr "Renomear pasta"
+
+#: src/folders/interface.rs:465 src/home/shortcuts/sidebar.rs:776
+msgid "Take out of folder"
+msgstr "Retirar da pasta"
+
+#: src/folders/interface.rs:69
+msgid "There isn’t room for more playlist folders."
+msgstr "Não há espaço para mais pastas de playlists."
+
+#: src/folders/interface.rs:440
+msgid "Your playlists stay in Library."
+msgstr "Suas playlists continuam na Biblioteca."
+
+#: src/browse/view/library/folders.rs:342
+msgid "{n} playlist"
+msgid_plural "{n} playlists"
+msgstr[0] "{n} playlist"
+msgstr[1] "{n} playlists"
+
+#: src/preferences/file.rs:99
+msgid "{n} folder"
+msgid_plural "{n} folders"
+msgstr[0] "{n} pasta"
+msgstr[1] "{n} pastas"
+
+#: src/preferences/file.rs:103
+msgid "Add {} and {} without replacing anything."
+msgstr "Adicionar {} e {} sem substituir nada."
+
+#: src/preferences/file.rs:144
+msgid "Include folder names and playlist IDs"
+msgstr "Incluir nomes de pastas e IDs de playlists"
+
+#: src/preferences/file.rs:226
+msgid "Settings saved with playlist folders"
+msgstr "Configurações salvas com pastas de playlists"
+
+#: src/preferences/file.rs:234
+msgid "The file would exceed 64 KB. Leave folders out to save it."
+msgstr "O arquivo passaria de 64 KB. Salve sem incluir as pastas."
+
+#: src/preferences/file.rs:439 src/preferences/file.rs:527
+msgid "Couldn't load playlist folders for this account. Nothing changed."
+msgstr "Não foi possível carregar as pastas de playlists desta conta. Nada mudou."
+
+#: src/preferences/file.rs:458
+msgid "No new folders or playlists."
+msgstr "Não há pastas ou playlists novas."
+
+#: src/preferences/file.rs:812
+msgid "Playlist folders couldn't be added."
+msgstr "Não foi possível adicionar as pastas de playlists."
+
+#: src/preferences/file.rs:845
+msgid "Settings restored. More recent folder edits were kept."
+msgstr "Configurações restauradas. As alterações mais recentes nas pastas foram mantidas."
+
+#: src/preferences/table.rs:518
+msgid "**Playlist folders** stay on this PC, separate for each account. A playlist can be in one folder. Deleting the folder keeps its playlists.\n**When saving,** you can include folder names and playlist IDs. Anyone with the file can read them.\n**Loading a file** adds folders without moving your playlists or changing YouTube Music."
+msgstr "**As pastas de playlists** ficam neste computador, separadas por conta. Cada playlist pode ficar em uma pasta. Excluir a pasta mantém as playlists.\n**Ao salvar,** você pode incluir os nomes das pastas e os IDs das playlists. Qualquer pessoa com o arquivo poderá ler esses dados.\n**Carregar o arquivo** adiciona pastas sem mover suas playlists nem alterar o YouTube Music."

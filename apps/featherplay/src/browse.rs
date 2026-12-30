@@ -52,8 +52,11 @@ pub(crate) use liked::{liked_is_open, open_videos, rated, showing_videos};
 pub(crate) use saves::{Saves, changed, confirmed};
 #[cfg(feature = "probe")]
 pub(crate) use view::Book;
+#[cfg(feature = "probe")]
+pub(crate) use view::preview_folders;
 pub(crate) use view::{
-    Layout, Room, can_find, carried, close_sort, loading_rows, of_songs, pick_key, sleeve, view,
+    Layout, Room, can_find, carried, close_sort, folders_changed, loading_rows, of_songs, pick_key,
+    prepare_folder, sleeve, view,
 };
 pub(crate) use view::{offers_removal, remove, removes, wait, waits};
 
@@ -218,6 +221,7 @@ impl Drop for Browse {
 /// How the Library was left.
 #[derive(Clone)]
 struct Left {
+    folder: Option<featherplay_store::folders::FolderId>,
     first_seen: [u8; 4],
     shelves: HashMap<usize, usize>,
     hide_played: bool,
@@ -405,6 +409,7 @@ impl Browse {
             self.show_queue = None;
         }
         self.order.rebuild(&self.content);
+        self.arrange_folders();
         if self.content.podcast
             && self.order.hides_played()
             && let Some(tracks) = self.content.groups.first().and_then(|g| g.rows.tracks())
@@ -536,6 +541,7 @@ impl Visit {
             explore: (s.page == Page::Explore).then(|| s.home.tab.clone()),
             stats: (s.page == Page::Stats).then(|| s.stats.position()),
             shelf: matches!(s.page, Page::Library | Page::List | Page::Search).then(|| Left {
+                folder: s.browse.shelf.folder.clone(),
                 first_seen: s.browse.order.first_seen.get(),
                 shelves: s.browse.order.shelves.clone(),
                 hide_played: s.browse.order.hide_played,
@@ -598,11 +604,13 @@ pub(crate) fn enter(s: &mut State, page: Page) {
     b.leave_search(&s.transport.catalog);
     b.kept.clear();
     b.order = Order::default();
+    b.shelf.folder = None;
     if let Some(left) = b
         .came
         .take()
         .filter(|_| matches!(page, Page::Library | Page::List | Page::Search))
     {
+        b.shelf.folder = left.folder;
         b.order.first_seen.set(left.first_seen);
         b.order.shelves = left.shelves;
         b.order.hide_played = left.hide_played;
@@ -645,6 +653,7 @@ fn select_library(s: &mut State, tab: Tab) {
     b.order.first_seen.set([0; 4]);
     b.shelf.reset_place();
     b.tab = tab;
+    b.shelf.folder = None;
     b.order.find = Default::default();
     b.order.finding = false;
     if !view::sorts(tab, b.order.sort) {
@@ -670,6 +679,9 @@ fn select_library(s: &mut State, tab: Tab) {
 pub(crate) fn open_find(s: &mut State) {
     if matches!(s.library(), Page::Library | Page::List) {
         s.browse.order.finding = true;
+        if s.browse.has_folders() {
+            s.browse.reorder();
+        }
         s.browse.shelf.seeks();
     }
 }
@@ -1299,6 +1311,7 @@ fn start(s: &mut State, page: Page, keep_library: bool) {
         && !matches!(&*origin, Source::Unreachable)
         && s.transport.catalog.accepts_write(&origin);
     let b = &mut s.browse;
+    b.shelf.playlists = page == Page::Library;
     let keep = keep_library && b.writes(&s.transport.catalog).is_some();
     let retry_list = keep
         && page == Page::List

@@ -2,6 +2,7 @@
 //! one kind, or only the pins and what is recent. Which one is remembered.
 use super::drops::{self, Opens};
 use super::*;
+use crate::folders::{self, Place as Surface, Subject};
 use crate::shell::{Fold, ROW as WIDE, SidebarRows};
 use crate::ui::parts::list::{Now, dot};
 use crate::ui::parts::menu;
@@ -353,6 +354,7 @@ fn turn(s: &mut State, change: impl FnOnce(&mut State)) {
 /// The list that the person wants from now on: the short one, or all of this
 /// kind.
 pub(super) fn choose(s: &mut State, short: bool, kind: Kind) {
+    folders::dismiss(s);
     turn(s, |s| {
         s.home.shortcuts.peek = None;
         let kind = match kind {
@@ -654,7 +656,38 @@ pub(crate) fn sidebar(s: &State, drawn: SidebarRows, room: Option<f32>) -> El {
             let plus = row().size(28., 28.).radius(3.).center().child(plus);
             let plus = plus.fill(look.tone);
             let new = drawn.line(s, Say::new(NEW, &name), plus, false);
-            let new = drops::on_new(s, new).on_press(create(&source));
+            let new = if !folders::ready(s) {
+                new.on_press(create(&source))
+            } else if drawn.fade.is_none() {
+                new.label(s.tr("New"))
+                    .help(s.tr("New"))
+                    .on_press(folders::new_menu)
+            } else {
+                // Keep the playlist shortcut and its animation origin in place.
+                let folder = button(
+                    s,
+                    "sidebar-new-folder",
+                    &s.tr("New folder"),
+                    Glyph::Folder.el(18., look.ink2).group_color(look.ink),
+                )
+                .absolute(WIDE - 34., 4.)
+                .tab_index(-1)
+                .on_press(|s: &mut State, tx: &mut Tx| {
+                    folders::begin(s, tx, Surface::Sidebar, None, None)
+                });
+                new.on_press(create(&source)).child(folder).on_key_preview(
+                    |s: &mut State, event: &KeyEvent, tx: &mut Tx| {
+                        if !menu::menu_key(event) {
+                            return false;
+                        }
+                        if !tx.key_repeat() {
+                            folders::new_menu(s);
+                        }
+                        true
+                    },
+                )
+            };
+            let new = drops::on_new(s, new);
             list = list.child(sc.glide.on(NEW, new));
         }
         if count > 0 {
@@ -695,9 +728,16 @@ pub(crate) fn sidebar(s: &State, drawn: SidebarRows, room: Option<f32>) -> El {
                 .virtual_row_heights_version(order)
                 .virtual_row_set_pos(move |row| nth(row).map(|i| (i + 1, Some(count))))
                 .virtual_row_labels(move |s: &State, row| {
-                    nth(row)
-                        .and_then(|i| s.home.shortcuts.sidebar_entry(slot, i))
-                        .map_or_else(Default::default, |(entry, _)| plain(&entry.title))
+                    let sc = &s.home.shortcuts;
+                    let Some(i) = nth(row) else {
+                        return Default::default();
+                    };
+                    match sc.sidebar_rows[slot].get(i).copied() {
+                        Some(SidebarRow::Folder(j)) => plain(&sc.folders.folders()[j].name),
+                        _ => sc
+                            .sidebar_entry(slot, i)
+                            .map_or_else(Default::default, |(entry, _)| plain(&entry.title)),
+                    }
                 })
                 .virtual_overscan(AHEAD, EDGE);
             list = list.child(with_line(rows));
@@ -739,7 +779,36 @@ pub(crate) fn sidebar(s: &State, drawn: SidebarRows, room: Option<f32>) -> El {
     if room.is_some() {
         list = menu::guarded(list);
     }
-    group.child(list)
+    if let Some(menu) = folders::popup(s, Surface::Sidebar) {
+        group = group.portal("home-popup", menu);
+    }
+    let mut group = group.child(list);
+    if sc.drops.outside && slot == Kind::Playlist as usize {
+        let name = s.tr("Take out of folder");
+        let tile = row()
+            .size(wide, ROW)
+            .center()
+            .gap(6.)
+            .radius(10.)
+            .border(1., look.ink3)
+            .child(Glyph::Return.el(18., look.ink2));
+        let tile = if wide >= WIDE {
+            tile.child(say(&name, Type::Label, look.ink).shrink())
+        } else {
+            tile.help(&name)
+        };
+        let out = drops::folder_target(
+            s,
+            tile.key("sidebar-out"),
+            "sidebar-out",
+            Surface::Sidebar,
+            Subject::Outside,
+            None,
+            |_, _, _| (),
+        );
+        group = group.child(motion::answers(out, s.wheel.reduced.get()));
+    }
+    group
 }
 
 /// A row is what stands in it. A press that began on one that has gone is not
@@ -749,8 +818,11 @@ pub(super) fn row_key(list: usize, entry: &Entry) -> String {
 }
 
 pub(crate) fn sidebar_key(s: &State, list: usize, index: usize) -> String {
-    let entry = s.home.shortcuts.sidebar_entry(list, index);
-    entry.map_or_else(String::new, |(entry, _)| row_key(list, entry))
+    let sc = &s.home.shortcuts;
+    match sc.sidebar_entry(list, index) {
+        Some((entry, _)) => row_key(list, entry),
+        None => sc.row_id(list, index).unwrap_or_default(),
+    }
 }
 
 // Liked songs is a fixed navigation link, outside the virtual list.
@@ -790,11 +862,169 @@ fn gliding_item(
     scope: &str,
 ) -> El {
     let sc = &s.home.shortcuts;
-    let item = sidebar_item(s, list, i, drawn, key, scope);
-    let Some((entry, _)) = sc.sidebar_entry(list, i) else {
-        return item;
+    // A reply may shorten the list while Rune still asks for the old range.
+    let Some(&row_kind) = sc.sidebar_rows[list].get(i) else {
+        return el();
     };
-    sc.glide.on(&entry.id, item)
+    let item = match row_kind {
+        SidebarRow::Draft => folders::editor(s, drawn.wide),
+        SidebarRow::Folder(j) => folder_row(s, drawn, &sc.folders.folders()[j], key),
+        SidebarRow::Empty(j) => {
+            let id = &sc.folders.folders()[j].id;
+            let name = s.tr("Drop a playlist here");
+            let mut item = row().size(drawn.wide, ROW).center_y().child(guide(s));
+            if let Some(fade) = &drawn.fade {
+                item =
+                    item.child(fade.on(say(&name, Type::SecondLine, s.look.ink3).ml(28.).shrink()));
+            }
+            drops::folder_target(
+                s,
+                item,
+                &sidebar_key(s, list, i),
+                Surface::Sidebar,
+                Subject::Folder(id.clone()),
+                None,
+                |_, _, _| (),
+            )
+        }
+        _ => sidebar_item(s, list, i, drawn, key, scope),
+    };
+    let item = sc.glide.on(&sc.row_id(list, i).unwrap_or_default(), item);
+    // The glide already moves the rows. A disappearing child only loses ink.
+    if list == Kind::Playlist as usize && !sc.folders.is_empty() {
+        motion::seat(item, true, s.wheel.reduced.get())
+    } else {
+        item
+    }
+}
+
+pub(super) fn folder_key(id: &FolderId) -> String {
+    Surface::Sidebar.key(id)
+}
+
+fn guide(s: &State) -> El {
+    el().size(1., ROW)
+        .absolute(15., 0.)
+        .fill(s.look.hair)
+        .inert()
+}
+
+fn more(s: &State, key: &str, name: &str) -> El {
+    ui::parts::list::over(
+        Say::new(&format!("more-{key}"), name),
+        32.,
+        Color::TRANSPARENT,
+        s.look.ink,
+        Glyph::More,
+    )
+    .absolute(WIDE - 34., 4.)
+    .group_opacity(0., 1.)
+    .hover_fill(s.look.hover)
+}
+
+fn folder_row(
+    s: &State,
+    drawn: &SidebarRows,
+    folder: &featherplay_store::folders::Folder,
+    key: &str,
+) -> El {
+    let place = Surface::Sidebar;
+    let id = &folder.id;
+    if folders::editing(s, place, Some(id)) {
+        return folders::editor(s, drawn.wide);
+    }
+    let look = &s.look;
+    let name = plain(&folder.name);
+    let full = folder_key(id);
+    let open = folder.open;
+    let [press, keys, menu, button] = std::array::from_fn(|_| id.clone());
+    let source = s.source();
+    let popup = move |s: &mut State, at: rune::PointerPress, _: &mut Tx| {
+        folders::options(s, place, &menu, Some(at))
+    };
+    let mut item = drawn
+        .row(s, Say::new(key, &name), false, false)
+        .expanded(open)
+        .on_press(move |s: &mut State, tx: &mut Tx| {
+            if tx.key_repeat() || !same_login(s, &source) {
+                return;
+            }
+            if s.sidebar.expandable(s) {
+                crate::shell::open_sidebar(s);
+                tx.focus_when_shown(folder_key(&press), tx.focus_visible());
+                if open {
+                    return;
+                }
+            }
+            folders::apply(s, |s| folders::set_open(s, &press, !open));
+        })
+        .on_secondary_press(popup.clone())
+        .on_key_preview(move |s: &mut State, event: &KeyEvent, tx: &mut Tx| {
+            if folders::key(s, place, &keys, event, tx) {
+                return true;
+            }
+            if !event.mods.is_empty() || !matches!(event.key, Key::Left | Key::Right) {
+                return false;
+            }
+            let right = event.key == Key::Right;
+            if right && s.sidebar.expandable(s) {
+                crate::shell::open_sidebar(s);
+            }
+            if right != open {
+                folders::apply(s, |s| folders::set_open(s, &keys, right));
+            } else if right
+                && let Some(f) = folders::get(s, &keys)
+                && let Some(id) = f.playlists.iter().find(|p| s.home.folder_row(p))
+            {
+                let key = format!("sidebar-row-0-{}:{id}", Entry::tag(Kind::Playlist));
+                tx.scroll_into_view(key.clone());
+                tx.focus_when_shown(key, true);
+            }
+            true
+        });
+    if let Some(fade) = &drawn.fade {
+        let arrow = Glyph::Right
+            .el(14., look.ink3)
+            .key("folder-arrow")
+            .absolute(4., 13.)
+            .rotate(if open {
+                std::f32::consts::FRAC_PI_2
+            } else {
+                0.
+            });
+        let arrow = if s.wheel.reduced.get() {
+            arrow
+        } else {
+            motion::moves(
+                "mark",
+                arrow.rotate_motion(rune::Spring::from_omega_zeta(motion::speed::MARK, 1.)),
+            )
+        };
+        let title = nav::level(s, nav::title(look, &name, false))
+            .w(WIDE - NAME - 36.)
+            .absolute(NAME, 10.);
+        let dots = more(s, &full, &s.tr("Folder options"))
+            .on_press(move |s: &mut State| folders::options(s, place, &button, None));
+        item = item
+            .child(fade.on(arrow))
+            .child(Glyph::Folder.el(20., look.ink).absolute(22., 10.))
+            .child(fade.on(title))
+            .child(fade.on(dots));
+    } else {
+        item = item
+            .help(name.as_ref())
+            .child(Glyph::Folder.el(20., look.ink).absolute(14., 10.));
+    }
+    let item = folders::lift(item, &full, id);
+    drops::folder_target(
+        s,
+        item,
+        &full,
+        place,
+        Subject::Folder(id.clone()),
+        None,
+        popup,
+    )
 }
 
 fn sidebar_item(
@@ -850,9 +1080,35 @@ fn sidebar_item(
             }
         }
     };
+    let inside =
+        !pin && list == Kind::Playlist as usize && folders::folder_of(s, &entry.id).is_some();
+    let indent = if inside && drawn.fade.is_some() {
+        18.
+    } else {
+        0.
+    };
+    if indent > 0. {
+        item = item.child(guide(s));
+    }
+    let dots = if list == Kind::Playlist as usize
+        && drawn.fade.is_some()
+        && folders::offered(s, &entry.id)
+    {
+        let menu = menu.clone();
+        let key = row_key(list, entry);
+        Some(
+            more(s, &key, &s.tr("Playlist menu")).on_press(move |s: &mut State, tx: &mut Tx| {
+                if let Some(at) = tx.press_point() {
+                    menu(s, at.window(), tx);
+                }
+            }),
+        )
+    } else {
+        None
+    };
     item = item
-        .child(dot(&on_ground, now(s, &place)).absolute(1., 17.))
-        .child(art.absolute(10., 6.))
+        .child(dot(&on_ground, now(s, &place)).absolute(1. + indent, 17.))
+        .child(art.absolute(10. + indent, 6.))
         .on_secondary_press(menu.clone())
         .on_press({
             let source = source.clone();
@@ -876,6 +1132,26 @@ fn sidebar_item(
                 menu::focused(tx, &scope, None, move |s, tx, at| menu(s, at, tx));
             }
             return true;
+        }
+        if inside && let Place::Playlist(id) = &place {
+            if event.key == Key::Left
+                && event.mods.is_empty()
+                && let Some(folder) = folders::folder_of(s, &id.0)
+            {
+                let key = folder_key(folder);
+                tx.scroll_into_view(key.clone());
+                tx.focus_when_shown(key, true);
+                return true;
+            }
+            if folders::arrow(
+                s,
+                Surface::Sidebar,
+                &Subject::Playlist(id.0.clone()),
+                event,
+                tx,
+            ) {
+                return true;
+            }
         }
         let Some((i, entry, true)) = sidebar_row(s, &place) else {
             return false;
@@ -910,10 +1186,19 @@ fn sidebar_item(
         };
         return item.help(tip);
     };
-    let wide = WIDE - NAME - if pin { 28. } else { 8. };
+    let wide = WIDE
+        - NAME
+        - indent
+        - if dots.is_some() {
+            36.
+        } else if pin {
+            28.
+        } else {
+            8.
+        };
     let words = nav::level(s, nav::title(look, &name, active))
         .w(wide)
-        .absolute(NAME, (ROW - 20.) / 2.);
+        .absolute(NAME + indent, (ROW - 20.) / 2.);
     item = item.child(fade.on(words));
     if pin {
         let ink = if active && look.edge.is_some() {
@@ -922,9 +1207,14 @@ fn sidebar_item(
             look.ink3
         };
         let pin = Icon::Pin.element(14., ink).absolute(WIDE - 22., 13.);
+        let pin = if dots.is_some() {
+            pin.group_opacity(1., 0.)
+        } else {
+            pin
+        };
         item = item.child(fade.on(pin));
     }
-    item
+    item.children(dots.map(|dots| fade.on(dots)))
 }
 
 fn menu_entry(s: &State, place: &Place, link: bool) -> Option<(Entry, bool)> {
@@ -947,6 +1237,7 @@ pub(super) enum Pick {
     CopyAll,
     Copy,
     Pin,
+    Folder,
     Unpin,
     Rename,
     Delete,
@@ -1027,6 +1318,13 @@ fn context_menu(s: &State) -> Option<El> {
                     match pick {
                         Play | Shuffle => play(s, place.clone(), pick == Shuffle),
                         Open => browse::open_place(s, place.clone()),
+                        Folder => folders::move_menu(
+                            s,
+                            Surface::Sidebar,
+                            &entry.id,
+                            row_key(sidebar_list(s), &entry),
+                            Some(at),
+                        ),
                         Pin if !pinned => change(s, entry, Command::Pin),
                         Unpin if pinned => change(s, entry, Command::Unpin),
                         CopyAll => copy_all(s, tx, source.clone(), &entry),
@@ -1108,6 +1406,14 @@ fn context_menu(s: &State) -> Option<El> {
         menu = menu.child(action(Add, "sidebar-add", name, Icon::Plus));
     }
     menu = menu.children(copy_all);
+    if entry.kind == Kind::Playlist && folders::offered(s, &entry.id) {
+        menu = menu.child(action(
+            Folder,
+            "sidebar-folder",
+            s.tr(folders::move_label(s, &entry.id)),
+            Icon::Folder,
+        ));
+    }
     menu = menu.child(if pin {
         action(Unpin, "sidebar-unpin", s.tr("Unpin"), Icon::Pin)
     } else {

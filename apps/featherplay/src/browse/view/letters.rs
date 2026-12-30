@@ -335,8 +335,12 @@ fn place(s: &State, top: f32) -> String {
         || b.content.groups.first().map_or(0, |g| g.rows.len()),
         Vec::len,
     );
+    let len = len + library::prefix(b, 0);
     let into = (top + m.tall * 0.4 - m.body()).max(0.);
     let nth = ((into / m.down) as usize * m.cols).min(len.saturating_sub(1));
+    if nth < library::prefix(b, 0) {
+        return (nth + 1).to_string();
+    }
     let Some((_, item)) = library::item_at(b, 0, nth) else {
         return String::new();
     };

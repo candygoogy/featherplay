@@ -520,7 +520,8 @@ pub(super) static SECTIONS: [Section; COUNT] = [
                     .text("System uses your display language when available and falls back to English."),
                 row("Settings file")
                     .text("Includes service choices and shortcuts. Sign-ins and passwords stay on this PC.")
-                    .words("save load export import backup restore transfer copy settings preferences json copiar salvar carregar importar exportar restaurar"),
+                    .more("**Playlist folders** stay on this PC, separate for each account. A playlist can be in one folder. Deleting the folder keeps its playlists.\n**When saving,** you can include folder names and playlist IDs. Anyone with the file can read them.\n**Loading a file** adds folders without moving your playlists or changing YouTube Music.")
+                    .words("folders pastas save load export import backup restore transfer copy settings preferences json copiar salvar carregar importar exportar restaurar"),
             ], ..GROUP },
             Group { name: "Start and close", rows: &[
                 row(LOGIN)

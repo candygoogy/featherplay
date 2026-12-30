@@ -503,3 +503,147 @@ fn applying_sidebar_and_shortcut_settings_refreshes_sidebar_and_home() {
     assert!(rt.state.settings.shortcut_suggestions);
     assert!(rt.state.home.shortcut_tile_count() > 0);
 }
+
+#[test]
+fn folder_import_asks_again_after_undo_changes_the_merge() {
+    use crate::folders;
+    let _scope = HeadlessScopeGuard::enter();
+    // The second undo changes which folder is new, even though both counts match.
+    for (old_name, added) in [("Old", 2), ("Long drives", 1)] {
+        let mut rt = sized(480., folders::preview);
+        look_for(&mut rt, "backup");
+        rt.click("pref-show-Settings file");
+        settle(&mut rt);
+        let home = std::env::var_os("FEATHERPLAY_HOME").unwrap();
+        std::fs::create_dir_all(&home).unwrap();
+        let dir = tempfile::TempDir::new_in(home).unwrap();
+        let path = dir.path().join("settings.json");
+        rt.update(|s, _| {
+            s.folders.include_in_file = true;
+            folders::capture(s).write(&path).unwrap();
+            let drives = folders::list(s)[0].id.clone();
+            let sunday = folders::list(s)[2].id.clone();
+            folders::delete(s, &drives).unwrap();
+            folders::rename(s, &sunday, old_name).unwrap();
+            folders::rename(s, &sunday, "Sunday").unwrap();
+        });
+        settle(&mut rt);
+        rt.click("pref-Settings file");
+        rt.resolve_file_dialog(Some(path)).unwrap();
+        wait(&mut rt, |s| {
+            matches!(s.preferences.file, Transfer::Review(..))
+        });
+        let check = |s: &State, count: &str| {
+            let Transfer::Review(_, _, question, _) = &s.preferences.file else {
+                panic!("expected another review before changing folders");
+            };
+            assert!(question.contains(count), "{question}");
+            assert_eq!(folders::list(s).len(), 2);
+        };
+        check(&rt.state, "Create 1 folder");
+        crate::browse::tests::type_key(&mut rt, Key::Command('z'), Mods::CMD);
+        assert_eq!(folders::list(&rt.state)[1].name, old_name);
+        rt.click("pref-apply-file");
+        settle(&mut rt);
+        check(
+            &rt.state,
+            if added == 2 {
+                "Create 2 folders"
+            } else {
+                "Create 1 folder"
+            },
+        );
+        assert_eq!(rt.presented_focus_key(), Some("pref-no"));
+        rt.click("pref-apply-file");
+        wait(&mut rt, |s| matches!(s.preferences.file, Transfer::Idle));
+        assert_eq!(folders::list(&rt.state).len(), 2 + added);
+        assert_eq!(folders::list(&rt.state).last().unwrap().name, "Sunday");
+    }
+}
+
+#[test]
+fn folders_are_opt_in_for_one_save_and_share_the_review_and_undo() {
+    use crate::folders;
+    use featherplay_store::portable::File;
+
+    let _scope = HeadlessScopeGuard::enter();
+    let mut rt = sized(480., folders::preview);
+    look_for(&mut rt, "backup");
+    rt.click("pref-show-Settings file");
+    settle(&mut rt);
+    let home = std::env::var_os("FEATHERPLAY_HOME").unwrap();
+    std::fs::create_dir_all(&home).unwrap();
+    let dir = tempfile::TempDir::new_in(home).unwrap();
+    let path = dir.path().join("settings.json");
+
+    for include in [false, true] {
+        if include {
+            rt.click("pref-file-folders");
+            settle(&mut rt);
+        }
+        rt.click("pref-Settings file-save");
+        rt.resolve_file_dialog(Some(path.clone())).unwrap();
+        wait(&mut rt, |s| matches!(s.preferences.file, Transfer::Idle));
+        let file = File::read(&path).unwrap();
+        assert_eq!(file.folders().len(), if include { 3 } else { 0 });
+        assert!(!rt.state.folders.include_in_file);
+    }
+    let id = folders::list(&rt.state)[0].id.clone();
+    rt.update(|s, _| {
+        folders::delete(s, &id).unwrap();
+    });
+
+    for combined in [false, true] {
+        if combined {
+            rt.update(|s, _| assert!(save(s, Change::Mono(true))));
+        }
+        settle(&mut rt);
+        let before = rt.state.settings.clone();
+        rt.click("pref-Settings file");
+        rt.resolve_file_dialog(Some(path.clone())).unwrap();
+        wait(&mut rt, |s| {
+            matches!(s.preferences.file, Transfer::Review(..))
+        });
+        assert_eq!(rt.presented_focus_key(), Some("pref-no"));
+        assert_eq!(folders::list(&rt.state).len(), 2);
+        let Transfer::Review(_, _, question, _) = &rt.state.preferences.file else {
+            unreachable!()
+        };
+        assert!(
+            question.contains("1 folder") && question.contains("3 playlists"),
+            "{question}"
+        );
+        rt.click("pref-apply-file");
+        wait(&mut rt, |s| matches!(s.preferences.file, Transfer::Idle));
+        assert_eq!(folders::list(&rt.state).len(), 3);
+        assert!(folders::folder_of(&rt.state, "PLfolder0").is_some());
+        assert_eq!(before != rt.state.settings, combined);
+        // Let the previous notice finish leaving before aiming at the new one.
+        for _ in 0..50 {
+            rt.frame(1. / 60.);
+        }
+        assert!(rt.find("notice-undo").is_some(), "{:?}", rt.state.said());
+        rt.click("notice-undo");
+        wait(&mut rt, |s| matches!(s.preferences.file, Transfer::Idle));
+        assert_eq!(
+            folders::list(&rt.state).len(),
+            2,
+            "combined {combined}, {:?}",
+            rt.state.said()
+        );
+        assert_eq!(rt.state.settings, before);
+    }
+
+    rt.click("pref-Settings file");
+    rt.resolve_file_dialog(Some(path)).unwrap();
+    wait(&mut rt, |s| {
+        matches!(s.preferences.file, Transfer::Review(..))
+    });
+    rt.update(|s, _| {
+        s.event(featherplay_controller::controller::UiEvent::Account { signed_in: false });
+    });
+    settle(&mut rt);
+    assert!(matches!(rt.state.preferences.file, Transfer::Idle));
+    assert!(rt.find("pref-apply-file").is_none());
+    assert!(folders::list(&rt.state).is_empty());
+}

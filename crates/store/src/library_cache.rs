@@ -56,8 +56,8 @@ pub enum LibraryList {
     ArtistPages,
     /// What was picked in Quick search last. Kept on this device only.
     Picked,
-    /// Opaque hash identifying which account owns this login's local playlist folders,
-    /// so offline restarts still know which account to read. Dropped on sign-in and sign-out.
+    /// Account key and login fingerprint, so an offline restart can open the right folders.
+    /// Older players may change the saved login without clearing this entry.
     FolderOwner,
     /// Home's feed as last fetched, so Home shows at once at the next start.
     Home,
@@ -128,40 +128,77 @@ impl LibraryList {
 }
 
 /// The cache's directory and a permit shared by all its writers.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct LibraryCache {
     dir: PathBuf,
+    permit: Arc<Permit>,
+}
+
+impl std::fmt::Debug for LibraryCache {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LibraryCache")
+            .field("dir", &self.dir)
+            .finish_non_exhaustive()
+    }
+}
+
+struct Permit {
+    login: Option<[u8; 32]>,
     /// All tasks for one login share the same permit. A replacement waits for
     /// the final rename, while queued and still-encoding writes are revoked.
-    active: Arc<RwLock<bool>>,
+    active: RwLock<bool>,
 }
 
 impl LibraryCache {
     pub fn new(paths: &Paths) -> LibraryCache {
-        LibraryCache {
-            dir: paths.cache.join("library"),
-            active: Arc::new(RwLock::new(true)),
-        }
+        Self::at(paths.cache.join("library"), None)
+    }
+
+    /// The controller supplies only a fingerprint of a persisted login.
+    pub fn for_login(paths: &Paths, login: [u8; 32]) -> Self {
+        Self::at(paths.cache.join("library"), Some(login))
     }
 
     /// The lists of someone without an account.
     pub fn guest(paths: &Paths) -> LibraryCache {
-        LibraryCache {
-            dir: paths.cache.join("guest"),
-            active: Arc::new(RwLock::new(true)),
+        Self::at(paths.cache.join("guest"), None)
+    }
+
+    fn at(dir: PathBuf, login: Option<[u8; 32]>) -> Self {
+        Self {
+            dir,
+            permit: Arc::new(Permit {
+                login,
+                active: RwLock::new(true),
+            }),
         }
     }
 
+    /// A slot such as "0" can belong to a different account after a login change.
+    /// An old unbound owner or a changed login requires a fresh lookup.
+    pub fn folder_owner(&self, identity: &str) -> Option<String> {
+        let login = self.permit.login?;
+        let (saved, owner): ([u8; 32], String) = self.load(identity, LibraryList::FolderOwner)?;
+        (login == saved).then_some(owner)
+    }
+
+    pub fn remember_folder_owner(&self, identity: &str, owner: &str) -> io::Result<()> {
+        let Some(login) = self.permit.login else {
+            return Ok(());
+        };
+        self.save(identity, LibraryList::FolderOwner, &(login, owner))
+    }
+
     pub fn revoke(&self) {
-        *self.active.write_or_recover() = false;
+        *self.permit.active.write_or_recover() = false;
     }
 
     pub fn active(&self) -> bool {
-        *self.active.read_or_recover()
+        *self.permit.active.read_or_recover()
     }
 
     pub fn same_login(&self, other: &Self) -> bool {
-        Arc::ptr_eq(&self.active, &other.active)
+        Arc::ptr_eq(&self.permit, &other.permit)
     }
 
     /// The list last saved for `identity`, else what an older version kept in its place
@@ -175,7 +212,7 @@ impl LibraryCache {
         identity: &str,
         list: LibraryList,
     ) -> io::Result<Option<T>> {
-        let active = self.active.read_or_recover();
+        let active = self.permit.active.read_or_recover();
         if !*active {
             return Ok(None);
         }
@@ -229,7 +266,7 @@ impl LibraryCache {
         }
         let path = self.file(identity, list);
         let staged = atomic::stage_json(&path, list.only_here(), value, Some(list.max_bytes()));
-        let active = self.active.read_or_recover();
+        let active = self.permit.active.read_or_recover();
         if !*active {
             return Ok(());
         }
@@ -238,7 +275,7 @@ impl LibraryCache {
 
     /// Forgets every identity's lists.
     pub fn clear(&self) -> io::Result<()> {
-        let active = self.active.read_or_recover();
+        let active = self.permit.active.read_or_recover();
         if !*active {
             return Ok(());
         }
@@ -260,7 +297,7 @@ impl LibraryCache {
     }
 
     fn forget_lists(&self, lists: &[LibraryList]) -> io::Result<()> {
-        let active = self.active.read_or_recover();
+        let active = self.permit.active.read_or_recover();
         if !*active {
             return Ok(());
         }

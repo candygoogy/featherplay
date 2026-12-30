@@ -350,7 +350,7 @@ pub(super) fn start(page: &str, dark: bool) -> Result<State, String> {
                 browse::repeat_fixture(&mut s)?;
             }
         }
-        "library" => s.navigate(Page::Library),
+        "library" | "folders" => s.navigate(Page::Library),
         "settings-discord-lyrics" => {
             crate::preferences::preview_discord(&mut s);
             s.settings.lyrics = true;
@@ -457,6 +457,9 @@ pub(super) fn start(page: &str, dark: bool) -> Result<State, String> {
     }
     if matches!(s.page, Page::Library | Page::List | Page::Search) {
         wait(&mut s, browse::perf_ready)?;
+    }
+    if page == "folders" {
+        browse::preview_folders(&mut s)?;
     }
     wait(&mut s, |s| Ok(lyrics::ready(s)))?;
     if let Some(panel) = panel {

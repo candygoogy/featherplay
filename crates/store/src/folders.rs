@@ -4,7 +4,10 @@
 //! files are set aside (`.broken-*`) and start empty; newer versions stay untouched and read-only.
 //! Exceeding [`MAX_BYTES`] on edit or save is refused, never truncated.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::Mutex;
+
+use featherplay_core::sync::LockExt;
 use std::path::PathBuf;
 use std::{fs, io};
 
@@ -88,6 +91,18 @@ pub struct ImportPlan {
     imported: Vec<PortableFolder>,
 }
 
+impl ImportPlan {
+    /// Does this proposal still describe the collection it was reviewed against?
+    pub fn based_on(&self, current: &AccountFolders) -> bool {
+        &self.base == current
+    }
+
+    /// Original file entries, for a fresh review after a local change.
+    pub fn imported(&self) -> &[PortableFolder] {
+        &self.imported
+    }
+}
+
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct FileDoc {
@@ -115,6 +130,11 @@ fn check_name(raw: &str, canonical: bool) -> Result<String, Error> {
     } else {
         Ok(trimmed.to_owned())
     }
+}
+
+/// Whether a playlist can have a local folder (excludes automatic lists).
+pub fn accepts_playlist(id: &str) -> bool {
+    check_playlist_id(id, false).is_ok()
 }
 
 fn check_playlist_id(raw: &str, canonical: bool) -> Result<&str, Error> {
@@ -254,7 +274,8 @@ impl AccountFolders {
     fn alloc_id(&mut self) -> FolderId {
         loop {
             let n = self.next_id;
-            self.next_id = self.next_id.saturating_add(1).max(1);
+            // Even a damaged counter visits distinct IDs. At most len + 1 tries.
+            self.next_id = self.next_id.wrapping_add(1).max(1);
             let candidate = format!("f{n}");
             if !self.folders.iter().any(|f| f.id.0 == candidate) {
                 return FolderId(candidate);
@@ -414,6 +435,12 @@ impl AccountFolders {
             .iter()
             .flat_map(|f| f.playlists.iter().cloned())
             .collect();
+        // Match equal names once each, in their original order. Folders just
+        // imported are not candidates for the next occurrence of the name.
+        let mut available = HashMap::<&str, Vec<usize>>::new();
+        for (i, f) in self.folders.iter().enumerate().rev() {
+            available.entry(&f.name).or_default().push(i);
+        }
         let (mut added_folders, mut added_playlists) = (0, 0);
         for pf in imported {
             let playlists: Vec<String> = pf
@@ -423,8 +450,8 @@ impl AccountFolders {
                 .cloned()
                 .collect();
             added_playlists += playlists.len();
-            if let Some(existing) = merged.folders.iter_mut().find(|f| f.name == pf.name) {
-                existing.playlists.extend(playlists);
+            if let Some(i) = available.get_mut(pf.name.as_str()).and_then(Vec::pop) {
+                merged.folders[i].playlists.extend(playlists);
             } else {
                 added_folders += 1;
                 let id = merged.alloc_id();
@@ -451,9 +478,9 @@ impl AccountFolders {
 
     /// Applies a planned import, re-planning if `self` changed in between.
     pub fn apply_import(&mut self, plan: ImportPlan) -> Result<bool, Error> {
-        let next = if *self == plan.base {
+        let next = if plan.based_on(self) {
             plan.merged
-        } else if let Some(replanned) = self.plan_import(&plan.imported)? {
+        } else if let Some(replanned) = self.plan_import(plan.imported())? {
             replanned.merged
         } else {
             return Ok(false);
@@ -468,6 +495,46 @@ pub fn dir_path(paths: &Paths) -> PathBuf {
 }
 pub fn file_path(paths: &Paths, owner: &str) -> PathBuf {
     dir_path(paths).join(format!("{owner}.json"))
+}
+
+// A sign-out retires the library cache, but only an explicit clear retires
+// folder files. Keep the same lock through each final write and removal.
+static CLEARS: Mutex<BTreeMap<PathBuf, u64>> = Mutex::new(BTreeMap::new());
+
+#[derive(Clone)]
+pub struct FolderFile {
+    paths: Paths,
+    owner: String,
+    generation: u64,
+}
+
+impl FolderFile {
+    /// Capture the generation together with the data, never on a delayed save.
+    pub fn open(paths: Paths, owner: String) -> Result<(Self, AccountFolders), Error> {
+        let clears = CLEARS.lock_or_recover();
+        let generation = clears.get(&paths.config).copied().unwrap_or_default();
+        let data = load(&paths, &owner)?;
+        Ok((
+            Self {
+                paths,
+                owner,
+                generation,
+            },
+            data,
+        ))
+    }
+
+    pub fn save(&self, folders: &AccountFolders) -> Result<(), Error> {
+        self.if_current(|| write(&self.paths, &self.owner, folders))
+    }
+
+    fn if_current(&self, save: impl FnOnce() -> Result<(), Error>) -> Result<(), Error> {
+        let clears = CLEARS.lock_or_recover();
+        if self.generation != clears.get(&self.paths.config).copied().unwrap_or_default() {
+            return Ok(());
+        }
+        save()
+    }
 }
 
 /// Loads `owner`'s folders. Damaged or oversized files are set aside (`.broken-*`) and start
@@ -499,7 +566,7 @@ pub fn load(paths: &Paths, owner: &str) -> Result<AccountFolders, Error> {
 }
 
 /// Atomically saves `owner`'s folders. Refuses over [`MAX_BYTES`] or a newer file on disk.
-pub fn save(paths: &Paths, owner: &str, folders: &AccountFolders) -> Result<(), Error> {
+fn write(paths: &Paths, owner: &str, folders: &AccountFolders) -> Result<(), Error> {
     if !valid_owner(owner) {
         return Err(Error::SignedOut);
     }
@@ -520,6 +587,9 @@ pub fn save(paths: &Paths, owner: &str, folders: &AccountFolders) -> Result<(), 
 
 /// Removes `{config}/folders/`, including every account file and `.broken-*` copies set aside.
 pub fn clear(paths: &Paths) -> io::Result<()> {
+    let mut clears = CLEARS.lock_or_recover();
+    let generation = clears.entry(paths.config.clone()).or_default();
+    *generation = generation.wrapping_add(1);
     match fs::remove_dir_all(dir_path(paths)) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
         other => other,
@@ -528,6 +598,7 @@ pub fn clear(paths: &Paths) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use super::write as save;
     use super::*;
     use proptest::prelude::*;
     use std::path::Path;
@@ -756,6 +827,69 @@ mod tests {
     }
 
     #[test]
+    fn a_clear_invalidates_an_earlier_writer_but_not_the_next_login() {
+        let paths = temp_paths("clear-in-flight");
+        let (old, mut data) = FolderFile::open(paths.clone(), "alice".into()).unwrap();
+        let id = data.create("Work", None).unwrap();
+        old.save(&data).unwrap();
+        data.rename(&id, "Edited").unwrap();
+        // A clear racing a save that already passed the check must go second.
+        std::thread::scope(|threads| {
+            old.if_current(|| {
+                let (ready, wait) = std::sync::mpsc::channel();
+                let p = &paths;
+                threads.spawn(move || {
+                    ready.send(CLEARS.try_lock().is_err()).unwrap();
+                    clear(p).unwrap();
+                });
+                assert!(wait.recv().unwrap());
+                write(&paths, "alice", &data)
+            })
+            .unwrap();
+        });
+        assert!(!dir_path(&paths).exists());
+        // A queued save that reaches the check after the clear must do nothing.
+        old.save(&data).unwrap();
+        assert!(!dir_path(&paths).exists());
+        let (current, mut fresh) = FolderFile::open(paths.clone(), "alice".into()).unwrap();
+        fresh.create("New", None).unwrap();
+        current.save(&fresh).unwrap();
+        old.save(&data).unwrap();
+        assert_eq!(load(&paths, "alice").unwrap(), fresh);
+        clean(&paths);
+    }
+
+    #[test]
+    fn failed_clear_reports_the_error_and_still_retires_old_writers() {
+        let paths = temp_paths("clear-error");
+        let (old, mut data) = FolderFile::open(paths.clone(), "alice".into()).unwrap();
+        data.create("Old", None).unwrap();
+        fs::create_dir_all(&paths.config).unwrap();
+        fs::write(dir_path(&paths), b"blocked").unwrap();
+        assert!(clear(&paths).is_err());
+        fs::remove_file(dir_path(&paths)).unwrap();
+        old.save(&data).unwrap();
+        assert!(!dir_path(&paths).exists());
+        clean(&paths);
+    }
+
+    #[test]
+    fn folder_ids_wrap_and_skip_occupied_numbers() {
+        let doc = br#"{"format":"featherplay-folders","version":1,"next_id":18446744073709551615,"folders":[]}"#;
+        let mut data = AccountFolders::decode(doc).unwrap();
+        let last = data.create("Last", None).unwrap();
+        assert_eq!(last.0, format!("f{}", u64::MAX));
+        assert_eq!(data.next_id, 1);
+        data.create("One", None).unwrap();
+        data.next_id = u64::MAX;
+        let mut restored = AccountFolders::decode(&data.encode().unwrap()).unwrap();
+        assert_eq!(restored.create("Two", None).unwrap().0, "f2");
+        data.next_id = u64::MAX;
+        let plan = data.plan_import(&restored.to_portable()).unwrap().unwrap();
+        assert_eq!(plan.merged, restored);
+    }
+
+    #[test]
     fn portable_import_merges_without_deleting() {
         let mut local = AccountFolders::default();
         let work = local.create("Work", None).unwrap();
@@ -873,6 +1007,32 @@ mod tests {
             let mut huge = vec![b' '; MAX_BYTES + 1];
             huge[0] = b'{';
             prop_assert_eq!(AccountFolders::decode(&huge), Err(Error::TooLarge));
+        }
+
+        #[test]
+        fn portable_round_trip_preserves_duplicate_and_empty_folders(
+            counts in prop::collection::vec(0..4, 3..12),
+        ) {
+            let mut original = AccountFolders::default();
+            for (i, n) in counts.into_iter().enumerate() {
+                let name = ["Work", "work", "Work"][i % 3];
+                let id = original.create(name, None).unwrap();
+                for j in 0..n {
+                    original.put_playlist(&id, &format!("PL{i}_{j}"), None).unwrap();
+                }
+            }
+            let file = original.to_portable();
+            for existing in 0..=2 {
+                let mut local = AccountFolders::default();
+                for folder in &file[..existing] {
+                    local.create(&folder.name, None).unwrap();
+                }
+                let plan = local.plan_import(&file).unwrap().unwrap();
+                prop_assert_eq!(plan.added_folders, file.len() - existing);
+                local.apply_import(plan).unwrap();
+                prop_assert_eq!(local.to_portable(), file.clone());
+                prop_assert!(local.plan_import(&file).unwrap().is_none());
+            }
         }
 
         #[test]

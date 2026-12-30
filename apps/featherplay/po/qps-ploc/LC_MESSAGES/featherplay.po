@@ -1768,9 +1768,9 @@ msgstr "[Find podcasts]"
 msgid "Card size"
 msgstr "[Card size]"
 
-#: src/browse/view/library.rs:1019 src/imports/library.rs:132
-msgid "New playlist or import"
-msgstr "[New playlist or import]"
+#: src/browse/view/library.rs:1079 src/imports/library.rs:143
+msgid "Create or import"
+msgstr "[Create or import]"
 
 #: src/browse/view/library.rs:1044 src/browse/view/library.rs:2531
 msgid "Find in your library"
@@ -9857,3 +9857,123 @@ msgstr "[{} h left]"
 #: src/ui/times.rs:54
 msgid "{} h {} min left"
 msgstr "[{} h {} min left]"
+
+#: src/folders.rs:75
+msgid "This sign-in wasn’t saved. Folders last until featherplay closes."
+msgstr "[This sign-in wasn’t saved. Folders last until featherplay closes.]"
+
+#: src/browse/view/library.rs:1067 src/browse/view/library/folders.rs:354 src/home/shortcuts/sidebar.rs:991
+msgid "Folder options"
+msgstr "[Folder options]"
+
+#: src/browse/view/library/folders.rs:279 src/folders/interface.rs:379 src/folders/interface.rs:428
+msgid "Add playlists"
+msgstr "[Add playlists]"
+
+#: src/browse/view/library/folders.rs:282
+msgid "Drag a playlist here or choose one from Library."
+msgstr "[Drag a playlist here or choose one from Library.]"
+
+#: src/browse/view/library/folders.rs:286 src/browse/view/library/folders.rs:340
+msgid "Empty folder"
+msgstr "[Empty folder]"
+
+#: src/browse/view/library/folders.rs:342
+msgid "{n} playlist"
+msgid_plural "{n} playlists"
+msgstr[0] "[{n} playlist]"
+msgstr[1] "[{n} playlists]"
+
+#: src/folders.rs:131
+msgid "A newer version saved your playlist folders. They’re read-only here."
+msgstr "[A newer version saved your playlist folders. They’re read-only here.]"
+
+#: src/folders/interface.rs:67
+msgid "Enter a folder name."
+msgstr "[Enter a folder name.]"
+
+#: src/folders/interface.rs:69
+msgid "There isn’t room for more playlist folders."
+msgstr "[There isn’t room for more playlist folders.]"
+
+#: src/folders/interface.rs:178
+msgid "Folder name"
+msgstr "[Folder name]"
+
+#: src/folders/interface.rs:308 src/folders/interface.rs:380
+msgid "Move to folder"
+msgstr "[Move to folder]"
+
+#: src/folders/interface.rs:311
+msgid "Add to folder"
+msgstr "[Add to folder]"
+
+#: src/folders/interface.rs:377 src/home/shortcuts/sidebar.rs:313 src/home/shortcuts/sidebar.rs:313 src/home/shortcuts/sidebar.rs:314 src/home/shortcuts/sidebar.rs:314 src/home/shortcuts/sidebar.rs:662 src/home/shortcuts/sidebar.rs:663 src/menus/aside/tests.rs:385
+msgid "New"
+msgstr "[New]"
+
+#: src/folders/interface.rs:400 src/home/shortcuts/sidebar.rs:670 src/imports/library.rs:135
+msgid "New folder"
+msgstr "[New folder]"
+
+#: src/folders/interface.rs:420
+msgid "Rename folder"
+msgstr "[Rename folder]"
+
+#: src/folders/interface.rs:439
+msgid "Delete folder"
+msgstr "[Delete folder]"
+
+#: src/folders/interface.rs:440
+msgid "Your playlists stay in Library."
+msgstr "[Your playlists stay in Library.]"
+
+#: src/folders/interface.rs:465 src/home/shortcuts/sidebar.rs:776
+msgid "Take out of folder"
+msgstr "[Take out of folder]"
+
+#: src/home/shortcuts/sidebar.rs:859
+msgid "Drop a playlist here"
+msgstr "[Drop a playlist here]"
+
+#: src/preferences/file.rs:99
+msgid "{n} folder"
+msgid_plural "{n} folders"
+msgstr[0] "[{n} folder]"
+msgstr[1] "[{n} folders]"
+
+#: src/preferences/file.rs:103
+msgid "Add {} and {} without replacing anything."
+msgstr "[Add {} and {} without replacing anything.]"
+
+#: src/preferences/file.rs:144
+msgid "Include folder names and playlist IDs"
+msgstr "[Include folder names and playlist IDs]"
+
+#: src/preferences/file.rs:226
+msgid "Settings saved with playlist folders"
+msgstr "[Settings saved with playlist folders]"
+
+#: src/preferences/file.rs:234
+msgid "The file would exceed 64 KB. Leave folders out to save it."
+msgstr "[The file would exceed 64 KB. Leave folders out to save it.]"
+
+#: src/preferences/file.rs:439 src/preferences/file.rs:527
+msgid "Couldn't load playlist folders for this account. Nothing changed."
+msgstr "[Couldn't load playlist folders for this account. Nothing changed.]"
+
+#: src/preferences/file.rs:458
+msgid "No new folders or playlists."
+msgstr "[No new folders or playlists.]"
+
+#: src/preferences/file.rs:812
+msgid "Playlist folders couldn't be added."
+msgstr "[Playlist folders couldn't be added.]"
+
+#: src/preferences/file.rs:845
+msgid "Settings restored. More recent folder edits were kept."
+msgstr "[Settings restored. More recent folder edits were kept.]"
+
+#: src/preferences/table.rs:518
+msgid "**Playlist folders** stay on this PC, separate for each account. A playlist can be in one folder. Deleting the folder keeps its playlists.\n**When saving,** you can include folder names and playlist IDs. Anyone with the file can read them.\n**Loading a file** adds folders without moving your playlists or changing YouTube Music."
+msgstr "[**Playlist folders** stay on this PC, separate for each account. A playlist can be in one folder. Deleting the folder keeps its playlists.\n**When saving,** you can include folder names and playlist IDs. Anyone with the file can read them.\n**Loading a file** adds folders without moving your playlists or changing YouTube Music.]"

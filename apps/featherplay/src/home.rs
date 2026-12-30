@@ -20,9 +20,9 @@ pub(crate) use quiet::{
 pub(crate) use rail::{continue_wheel, poll_rail};
 pub(crate) use shelves::{artwork, captions, cover_url};
 pub(crate) use shortcuts::{
-    album_pin, artist_page, artist_pictured, can_forget, card_pinned, changed, filled, forget,
-    library, liked_art, liked_menu, opened, opened_by_drag, opens_sidebar, pin_card, played,
-    playlist_changed, poll_sidebar_rows, queue_started, reading,
+    album_pin, artist_page, artist_pictured, can_forget, card_pinned, changed, filled,
+    folder_target, forget, library, liked_art, liked_menu, opened, opened_by_drag, opens_sidebar,
+    pin_card, played, playlist_changed, poll_sidebar_rows, queue_started, reading,
     settings_changed as shortcuts_changed, sidebar, sidebar_head, storage,
 };
 #[cfg(all(test, feature = "probe"))]
@@ -450,6 +450,7 @@ pub(crate) fn reset(s: &mut State) {
 
 /// Close what Home and the sidebar have open over themselves.
 pub(crate) fn close_menus(s: &mut State) {
+    crate::folders::dismiss(s);
     shortcuts::close_popup(s);
     s.home.shortcuts.dismiss_sidebar_menu();
     s.home.charts.open = false;

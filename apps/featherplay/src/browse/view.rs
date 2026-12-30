@@ -32,7 +32,9 @@ mod removal;
 mod sort;
 pub(crate) use collection::Layout;
 pub(crate) use covers::{Covers, of_songs, sleeve};
-pub(crate) use library::{Room, Shelf};
+#[cfg(feature = "probe")]
+pub(crate) use library::preview_folders;
+pub(crate) use library::{Room, Shelf, folders_changed, prepare_folder};
 pub(super) use library::{frame, hold, in_sight, makes_room, sorts, stands};
 pub(crate) use picks::{carried, key as pick_key};
 pub(super) use picks::{carry_song, pick_song, song_picked};

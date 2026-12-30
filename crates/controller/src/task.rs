@@ -90,7 +90,14 @@ type Write = Box<dyn FnOnce() + Send>;
 /// overwrites a newer one, as it could from two threads. When that thread can't start, or
 /// has stopped (a save panicked), the save runs here.
 pub fn write_in_order(write: impl FnOnce() + Send + 'static) {
-    write_boxed(Box::new(write));
+    if let Err(write) = write_boxed(Box::new(write)) {
+        write();
+    }
+}
+
+/// For callers that can't fall back to writing on the calling thread.
+pub fn try_write_in_order(write: impl FnOnce() + Send + 'static) -> bool {
+    write_boxed(Box::new(write)).is_ok()
 }
 
 /// Waits until every save given before it has run, for at most `limit`: at quit, so a
@@ -114,7 +121,7 @@ pub fn finish_writes(limit: std::time::Duration) -> bool {
 }
 
 /// `write_in_order`, compiled once rather than for each save.
-fn write_boxed(write: Write) {
+fn write_boxed(write: Write) -> Result<(), Write> {
     static WRITER: OnceLock<Option<Sender<Write>>> = OnceLock::new();
     let writer = WRITER.get_or_init(|| {
         let (tx, rx) = mpsc::channel::<Write>();
@@ -125,12 +132,8 @@ fn write_boxed(write: Write) {
             .map(|_| tx)
     });
     match writer {
-        Some(tx) => {
-            if let Err(SendError(write)) = tx.send(write) {
-                write();
-            }
-        }
-        None => write(),
+        Some(tx) => tx.send(write).map_err(|SendError(write)| write),
+        None => Err(write),
     }
 }
 

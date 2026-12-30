@@ -144,6 +144,20 @@ If YouTube asks you to wait, **Post** becomes available again when the wait ends
   while YouTube updates its lists. Missing a playlist you saved elsewhere?
   Open it in featherplay. If its page says it's saved, it joins your Library.
   You can also check there whether you can remove it. **Undo** puts it back.
+- In **Library > Playlists**, choose **+** and **New folder**. Give it a name and press
+  `Enter`. Drag a playlist onto a folder, even a closed one, or choose **Add to folder**
+  in the playlist menu. Open a folder and choose **Playlists** to go back. Search finds
+  playlists in any folder.
+- In the sidebar, press **Shift+F10** on **New playlist** to choose **New folder**.
+  Use **Left** and **Right** to close and open a folder. **F2** renames it.
+  **Shift+F10** opens its menu. Use **Alt+Up** or **Alt+Down** to reorder
+  folders or their contents in the default order. Pinned playlists stay at the top.
+  Unpin one to see it in its folder again.
+- To take a playlist out, drag it to **Playlists** above the folder or **Take out of
+  folder** in the sidebar. Deleting a folder keeps the playlists. **Ctrl+Z** undoes
+  the last folder change for a few seconds. Folders stay on this computer, separate
+  for each account. If featherplay couldn't save your sign-in, folders last only
+  for this session. You can still save them in a settings file.
 - **Library > Podcasts** brings together the shows you saved on YouTube Music
   and YouTube with the same channel. A saved video alone doesn't add its show.
   Save a show on its page and it appears in the list even if you reopen the app offline.
@@ -827,6 +841,10 @@ All off until you turn them on, except Match song volumes.
   restores your previous preferences. You can also press `Ctrl+Z` while the message is up.
   If you change a media shortcut after loading the file, Undo keeps that edit and restores
   the other shortcuts where they don't conflict.
+  To take your playlist folders with you, turn on **Include folder names and playlist IDs**
+  before saving. It switches off after each save. Loading shows how many folders and playlists
+  will be added to the current account. Existing playlists stay in their folders.
+  If you switch accounts during review, open the file again for the new account.
   The file carries playback, sound, appearance, shortcuts, service and recording choices.
   Review what will turn on before applying. Sign in to your accounts separately.
   Keep a separate copy of any [custom theme](themes.md). Window positions, output device,

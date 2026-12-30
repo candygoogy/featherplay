@@ -1,9 +1,9 @@
 //! Per-account playlist folders state, single-step Undo, and sidebar/Library projections.
 
-#![allow(
-    dead_code,
-    reason = "playlist folder API wired in the folder interface branch"
-)]
+mod drag;
+mod interface;
+pub(crate) use drag::*;
+pub(crate) use interface::*;
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -11,15 +11,14 @@ use std::time::{Duration, Instant};
 use featherplay_controller::{catalog::Source, task};
 use featherplay_core::text::plain;
 use featherplay_core::tr;
-use featherplay_store::folders::{
-    self as store, AccountFolders, Error, Folder, FolderId, ImportPlan, Layout, PortableFolder,
-};
-use featherplay_store::{LibraryCache, LibraryList, Paths};
+use featherplay_store::folders::{self as store, AccountFolders, Error, Folder, FolderId};
+use featherplay_store::folders::{ImportPlan, PortableFolder};
+use featherplay_store::{LibraryCache, Paths};
 
 use crate::State;
 use crate::messages::{Message, Topic};
 
-/// Cooldown after `Source::whose()` fails so repeated visits cannot become a request loop.
+/// Cooldown after `Source::account()` fails so repeated visits cannot become a request loop.
 const WHOSE_RETRY_WAIT: Duration = Duration::from_secs(30);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -33,19 +32,30 @@ pub(crate) enum Status {
 
 #[derive(Clone)]
 struct Backing {
-    paths: Paths,
-    owner: String,
-    cache: Option<LibraryCache>,
+    file: store::FolderFile,
     post: crate::state::Post,
     generation: u64,
 }
 
 struct UndoEntry {
     id: u64,
+    /// Notices up to this number were posted before the edit.
+    after_notice: u64,
     source: Arc<Source>,
-    before: AccountFolders,
+    before: Arc<AccountFolders>,
+    moved: Option<Subject>,
     /// Quiet edits (no notice card) expire after the same window an Undo notice stays.
     quiet_until: Option<Instant>,
+}
+
+/// A sign-in, the same after a reconnect, and one of its channels.
+type Channel = (u64, String);
+
+fn channel(source: &Source) -> Option<Channel> {
+    match source {
+        Source::Live(api) => Some((api.session_number(), api.identity().key())),
+        _ => None,
+    }
 }
 
 #[derive(Default)]
@@ -57,46 +67,64 @@ pub(crate) struct Folders {
     read_only: bool,
     save_warned: bool,
     retry_after: Option<Instant>,
-    data: AccountFolders,
+    data: Arc<AccountFolders>,
+    ui: interface::Interface,
+    pub(crate) include_in_file: bool,
     backing: Option<Backing>,
     undo: Option<UndoEntry>,
+    /// What each channel of a sign-in that wasn't saved has, until it ends.
+    unsaved: Vec<(Channel, Arc<AccountFolders>)>,
     #[cfg(all(test, feature = "probe"))]
     test_backing: Option<(Paths, String)>,
 }
 
 enum Fetch {
-    Loaded(String, Result<AccountFolders, Error>),
+    Loaded(Result<(store::FolderFile, AccountFolders), Error>),
     WhoseFailed,
     Skip,
 }
 
-impl Folders {
-    fn persist(&self) {
-        let Some(backing) = self.backing.clone() else {
-            return;
-        };
-        let snapshot = self.data.clone();
-        task::write_in_order(move || {
-            if backing.cache.as_ref().is_some_and(|c| !c.active()) {
+fn persist(s: &mut State) {
+    let Some(backing) = s.folders.backing.clone() else {
+        if let Some(channel) = channel(&s.source()) {
+            let data = s.folders.data.clone();
+            let unsaved = &mut s.folders.unsaved;
+            unsaved.retain(|(c, _)| c.0 == channel.0 && *c != channel);
+            unsaved.push((channel, data));
+        }
+        if !s.folders.save_warned && matches!(&*s.source(), Source::Live(_)) {
+            s.folders.save_warned = true;
+            s.notice(s.tr("This sign-in wasn’t saved. Folders last until featherplay closes."));
+        }
+        return;
+    };
+    let snapshot = s.folders.data.clone();
+    let queued = task::try_write_in_order(move || {
+        let generation = backing.generation;
+        let res = backing.file.save(&snapshot);
+        if let Err(err) = &res {
+            log::warn!("saving playlist folders failed: {err:?}");
+        }
+        backing.post.send(move |s| {
+            if s.folders.generation != generation {
                 return;
             }
-            let generation = backing.generation;
-            let res = store::save(&backing.paths, &backing.owner, &snapshot);
-            if let Err(err) = &res {
-                log::warn!("saving playlist folders failed: {err:?}");
+            if res.is_ok() {
+                s.folders.save_warned = false;
+            } else {
+                save_failed(s);
             }
-            backing.post.send(move |s| {
-                if s.folders.generation != generation {
-                    return;
-                }
-                if res.is_ok() {
-                    s.folders.save_warned = false;
-                } else if !s.folders.save_warned {
-                    s.folders.save_warned = true;
-                    s.notice(s.tr("Couldn't save playlist folders."));
-                }
-            });
         });
+    });
+    if !queued {
+        save_failed(s);
+    }
+}
+
+fn save_failed(s: &mut State) {
+    if !s.folders.save_warned {
+        s.folders.save_warned = true;
+        s.notice(s.tr("Couldn't save playlist folders."));
     }
 }
 
@@ -113,25 +141,21 @@ fn title(data: &AccountFolders, id: &FolderId) -> String {
 }
 
 /// Single completion path for every load branch (fixtures, unsaved logins, async disk reads).
-fn finish_load(
-    s: &mut State,
-    result: Result<AccountFolders, Error>,
-    backing: Option<Backing>,
-    notify: bool,
-) {
+fn finish_load(s: &mut State, result: Result<AccountFolders, Error>, backing: Option<Backing>) {
     s.folders.loading = false;
     match result {
         Ok(data) => {
             s.folders.loaded = true;
             s.folders.read_only = false;
             s.folders.retry_after = None;
-            s.folders.data = data;
+            s.folders.data = Arc::new(data);
             s.folders.backing = backing;
-            if notify {
-                s.home.folders_changed();
-            }
+            changed_views(s, None);
         }
-        Err(Error::Newer) => s.folders.read_only = true,
+        Err(Error::Newer) => {
+            s.folders.read_only = true;
+            s.notice(s.tr("A newer version saved your playlist folders. They’re read-only here."));
+        }
         Err(err) => log::warn!("loading playlist folders failed: {err:?}"),
     }
 }
@@ -139,15 +163,21 @@ fn finish_load(
 pub(crate) fn reset(s: &mut State) {
     s.withdraw_of(Topic::Folders);
     let (generation, edit_seq) = (s.folders.generation.wrapping_add(1), s.folders.edit_seq);
+    let mut unsaved = std::mem::take(&mut s.folders.unsaved);
+    if !s.signed_in {
+        unsaved.clear();
+    }
     #[cfg(all(test, feature = "probe"))]
     let test_backing = s.folders.test_backing.clone();
     *s.folders = Folders {
         generation,
         edit_seq,
+        unsaved,
         #[cfg(all(test, feature = "probe"))]
         test_backing,
         ..Folders::default()
     };
+    changed_views(s, None);
 }
 
 pub(crate) fn ensure_loaded(s: &mut State) {
@@ -165,47 +195,36 @@ pub(crate) fn ensure_loaded(s: &mut State) {
     if matches!(&*source, Source::Fixtures(_))
         && let Some((paths, owner)) = s.folders.test_backing.clone()
     {
-        let res = store::load(&paths, &owner);
-        let backing = Backing {
-            paths,
-            owner,
-            cache: None,
-            post: s.post(),
-            generation: s.folders.generation,
-        };
-        finish_load(s, res, Some(backing), false);
+        let result = store::FolderFile::open(paths, owner);
+        finish_open(s, result);
         return;
     }
     let paths = (!cfg!(test)).then(Paths::resolve);
+    #[cfg(all(test, feature = "probe"))]
+    let paths = paths.or_else(|| s.folders.test_backing.as_ref().map(|(p, _)| p.clone()));
     let Some((paths, (cache, identity))) = (!matches!(&*source, Source::Fixtures(_)))
         .then(|| paths.zip(crate::home::reading(s, &source)))
         .flatten()
     else {
         if !matches!(&*source, Source::Unreachable) {
-            finish_load(s, Ok(AccountFolders::default()), None, false);
+            let mut unsaved = s.folders.unsaved.iter();
+            let data = channel(&source)
+                .and_then(|channel| unsaved.find(|(c, _)| *c == channel))
+                .map(|(_, data)| (**data).clone());
+            finish_load(s, Ok(data.unwrap_or_default()), None);
         }
         return;
     };
     s.folders.loading = true;
     let (generation, post) = (s.folders.generation, s.post());
-    let reply_post = post.clone();
     task::boxed_on(&s.transport.runtime, async move {
         let fetched = fetch_account(&source, &cache, &identity, &paths).await;
-        reply_post.send(move |s| {
+        post.send(move |s| {
             if s.folders.generation != generation || !Arc::ptr_eq(&s.source(), &source) {
                 return;
             }
             match fetched {
-                Fetch::Loaded(owner, res) if cache.active() => {
-                    let backing = Backing {
-                        paths,
-                        owner,
-                        cache: Some(cache),
-                        post,
-                        generation,
-                    };
-                    finish_load(s, res, Some(backing), true);
-                }
+                Fetch::Loaded(result) if cache.active() => finish_open(s, result),
                 Fetch::WhoseFailed => {
                     s.folders.loading = false;
                     s.folders.retry_after = Some(Instant::now() + WHOSE_RETRY_WAIT);
@@ -216,38 +235,55 @@ pub(crate) fn ensure_loaded(s: &mut State) {
     });
 }
 
+fn finish_open(s: &mut State, result: Result<(store::FolderFile, AccountFolders), Error>) {
+    match result {
+        Ok((file, data)) => {
+            let backing = Backing {
+                file,
+                post: s.post(),
+                generation: s.folders.generation,
+            };
+            finish_load(s, Ok(data), Some(backing));
+        }
+        Err(err) => finish_load(s, Err(err), None),
+    }
+}
+
 async fn fetch_account(source: &Source, cache: &LibraryCache, id: &str, paths: &Paths) -> Fetch {
     let (c, key) = (cache.clone(), id.to_owned());
-    let cached = task::blocking(move || c.load::<String>(&key, LibraryList::FolderOwner))
+    let cached = task::blocking(move || c.folder_owner(&key))
         .await
         .ok()
         .flatten()
         .filter(|owner| store::valid_owner(owner));
     let owner = match cached {
         Some(owner) => owner,
-        None if matches!(source, Source::Live(_)) => match source.whose().await {
-            Ok(owner) if store::valid_owner(&owner) => {
-                let (c, key, own) = (cache.clone(), id.to_owned(), owner.clone());
-                task::write_in_order(move || {
-                    let _ = c.save(&key, LibraryList::FolderOwner, &own);
-                });
-                owner
+        None if matches!(source, Source::Live(_) | Source::Fixtures(_)) => {
+            // Never an owner that only this session has: the next sign-in wouldn't find the file.
+            match source.account().await {
+                Ok(owner) if store::valid_owner(&owner) => {
+                    let (c, key, own) = (cache.clone(), id.to_owned(), owner.clone());
+                    task::write_in_order(move || {
+                        let _ = c.remember_folder_owner(&key, &own);
+                    });
+                    owner
+                }
+                Ok(_) => return Fetch::WhoseFailed,
+                Err(err) => {
+                    log::warn!("resolving account for playlist folders: {err}");
+                    return Fetch::WhoseFailed;
+                }
             }
-            Ok(_) => return Fetch::WhoseFailed,
-            Err(err) => {
-                log::warn!("resolving account for playlist folders: {err}");
-                return Fetch::WhoseFailed;
-            }
-        },
+        }
         None => return Fetch::Skip,
     };
-    let (p, o) = (paths.clone(), owner.clone());
-    Fetch::Loaded(
-        owner,
-        task::blocking(move || store::load(&p, &o))
-            .await
-            .unwrap_or(Err(Error::Read)),
-    )
+    // A quick return to the same account must see its last queued save.
+    let paths = paths.clone();
+    let (reply, result) = tokio::sync::oneshot::channel();
+    task::write_in_order(move || {
+        let _ = reply.send(store::FolderFile::open(paths, owner));
+    });
+    Fetch::Loaded(result.await.unwrap_or(Err(Error::Read)))
 }
 
 fn ensure_ready(s: &mut State) -> Result<Arc<Source>, Error> {
@@ -262,9 +298,7 @@ fn ensure_ready(s: &mut State) -> Result<Arc<Source>, Error> {
         Err(Error::Newer)
     } else if !s.folders.loaded {
         Err(Error::NotReady)
-    } else if !matches!(&*source, Source::Unreachable)
-        && !s.transport.catalog.accepts_write(&source)
-    {
+    } else if !s.transport.catalog.accepts_write(&source) {
         Err(Error::SignedOut)
     } else {
         Ok(source)
@@ -273,25 +307,28 @@ fn ensure_ready(s: &mut State) -> Result<Arc<Source>, Error> {
 
 fn mutate<T>(
     s: &mut State,
+    moved: Option<Subject>,
     f: impl FnOnce(&mut AccountFolders) -> Result<(T, bool, Option<Message>), Error>,
 ) -> Result<T, Error> {
     let source = ensure_ready(s)?;
     let before = s.folders.data.clone();
-    let (out, changed, notice) = f(&mut s.folders.data)?;
+    let (out, changed, notice) = f(Arc::make_mut(&mut s.folders.data))?;
     if changed {
         s.folders.edit_seq = s.folders.edit_seq.wrapping_add(1);
         let edit_id = s.folders.edit_seq;
         let quiet_until = notice
             .is_none()
             .then(|| Instant::now() + Duration::from_secs_f64(crate::messages::STAYS[1]));
+        changed_views(s, moved.as_ref());
         s.folders.undo = Some(UndoEntry {
             id: edit_id,
+            after_notice: s.messages.last(),
             source,
             before,
+            moved,
             quiet_until,
         });
-        s.folders.persist();
-        s.home.folders_changed();
+        persist(s);
         s.withdraw_of(Topic::Folders);
         if let Some(message) = notice {
             s.tell(message.topic(Topic::Folders).undo(s.tr("Undo"), move |s| {
@@ -337,34 +374,48 @@ pub(crate) fn can_undo(s: &State) -> bool {
         && !s.folders.read_only
         && entry.quiet_until.is_none_or(|until| Instant::now() < until)
         && Arc::ptr_eq(&s.source(), &entry.source)
-        && (matches!(&*entry.source, Source::Unreachable)
-            || s.transport.catalog.accepts_write(&entry.source))
+        && s.transport.catalog.accepts_write(&entry.source)
 }
 
-pub(crate) fn sidebar(s: &State) -> Layout {
-    let (pinned, playlists) = s.home.sidebar_playlist_ids();
-    layout(s, &pinned, &playlists)
+fn changed_views(s: &mut State, moved: Option<&Subject>) {
+    let data = s.folders.data.clone();
+    s.home
+        .folders_changed(data.clone(), draft(s, Place::Sidebar), moved);
+    crate::browse::folders_changed(s, data, draft(s, Place::Library), moved);
 }
 
-/// Library passes `&[]` for `pinned_ids`. Automatic lists pass through unchanged.
-pub(crate) fn layout(s: &State, pinned_ids: &[String], playlist_ids: &[String]) -> Layout {
-    visible(s).map_or_else(
-        || AccountFolders::default().layout(pinned_ids, playlist_ids),
-        |data| data.layout(pinned_ids, playlist_ids),
-    )
-}
-
-pub(crate) fn create(s: &mut State, name: &str) -> Result<FolderId, Error> {
-    mutate(s, |data| Ok((data.create(name, None)?, true, None)))
+fn create_with(
+    s: &mut State,
+    name: &str,
+    with: Option<&str>,
+    at: Option<usize>,
+) -> Result<FolderId, Error> {
+    mutate(s, with.map(|id| Subject::Playlist(id.into())), |data| {
+        let Some(playlist) = with else {
+            return Ok((data.create(name, at)?, true, None));
+        };
+        // One edit and one Undo, even if the second part exceeds the size limit.
+        let mut next = data.clone();
+        let verb = if data.folder_of(playlist).is_some() {
+            tr!("Moved to folder")
+        } else {
+            tr!("Added to folder")
+        };
+        let id = next.create(name, at)?;
+        next.put_playlist(&id, playlist, None)?;
+        *data = next;
+        let notice = Message::of(title(data, &id), verb).done();
+        Ok((id, true, Some(notice)))
+    })
 }
 pub(crate) fn rename(s: &mut State, id: &FolderId, name: &str) -> Result<bool, Error> {
-    mutate(s, |data| {
+    mutate(s, None, |data| {
         let c = data.rename(id, name)?;
         Ok((c, c, None))
     })
 }
 pub(crate) fn reorder_folder(s: &mut State, id: &FolderId, to: usize) -> Result<bool, Error> {
-    mutate(s, |data| {
+    mutate(s, Some(Subject::Folder(id.clone())), |data| {
         let c = data.reorder_folder(id, to)?;
         Ok((c, c, None))
     })
@@ -372,7 +423,7 @@ pub(crate) fn reorder_folder(s: &mut State, id: &FolderId, to: usize) -> Result<
 
 /// Deletes a folder locally. Its playlists return to top level; the service is untouched.
 pub(crate) fn delete(s: &mut State, id: &FolderId) -> Result<Folder, Error> {
-    mutate(s, |data| {
+    mutate(s, Some(Subject::Folder(id.clone())), |data| {
         let removed = data.delete(id)?;
         let notice = Message::of(plain(&removed.name).into_owned(), tr!("Folder deleted")).gone();
         Ok((removed, true, Some(notice)))
@@ -386,7 +437,7 @@ pub(crate) fn put_playlist(
     playlist_id: &str,
     at: Option<usize>,
 ) -> Result<bool, Error> {
-    mutate(s, |data| {
+    mutate(s, Some(Subject::Playlist(playlist_id.into())), |data| {
         let prev = data.folder_of(playlist_id).cloned();
         let changed = data.put_playlist(folder, playlist_id, at)?;
         let notice = (changed && prev.as_ref() != Some(folder)).then(|| {
@@ -402,7 +453,7 @@ pub(crate) fn put_playlist(
 }
 
 pub(crate) fn take_playlist(s: &mut State, playlist_id: &str) -> Result<Option<FolderId>, Error> {
-    mutate(s, |data| {
+    mutate(s, Some(Subject::Playlist(playlist_id.into())), |data| {
         let prev = data.folder_of(playlist_id).map(|id| title(data, id));
         let from = data.take_playlist(playlist_id)?;
         let notice = from
@@ -415,11 +466,12 @@ pub(crate) fn take_playlist(s: &mut State, playlist_id: &str) -> Result<Option<F
 /// Remembers whether `id` is open or closed without making an Undo entry.
 pub(crate) fn set_open(s: &mut State, id: &FolderId, open: bool) -> Result<bool, Error> {
     let _source = ensure_ready(s)?;
-    if !s.folders.data.set_open(id, open)? {
+    if !Arc::make_mut(&mut s.folders.data).set_open(id, open)? {
         return Ok(false);
     }
-    s.folders.persist();
-    s.home.folders_changed();
+    persist(s);
+    s.home
+        .folders_changed(s.folders.data.clone(), draft(s, Place::Sidebar), None);
     Ok(true)
 }
 
@@ -432,16 +484,17 @@ pub(crate) fn undo(s: &mut State) -> Result<bool, Error> {
     undo_id(s, None)
 }
 
-/// Ctrl+Z fallback for quiet folder edits (create, rename, reorder) when no notice offers Undo.
+/// A quiet folder edit takes Ctrl+Z only ahead of an older notice.
 pub(crate) fn undo_key(s: &mut State) -> bool {
     s.folders
         .undo
         .take_if(|e| e.quiet_until.is_some_and(|t| Instant::now() >= t));
-    s.folders
-        .undo
-        .as_ref()
-        .is_some_and(|e| e.quiet_until.is_some())
-        && can_undo(s)
+    s.folders.undo.as_ref().is_some_and(|e| {
+        e.quiet_until.is_some()
+            && s.messages
+                .undo_number()
+                .is_none_or(|id| id <= e.after_notice)
+    }) && can_undo(s)
         && undo(s).unwrap_or(false)
 }
 
@@ -456,32 +509,100 @@ fn undo_id(s: &mut State, only: Option<u64>) -> Result<bool, Error> {
     {
         return Ok(false);
     }
-    entry.before.keep_open_from(&s.folders.data);
+    Arc::make_mut(&mut entry.before).keep_open_from(&s.folders.data);
     let changed = s.folders.data != entry.before;
     s.folders.data = entry.before;
     if changed {
-        s.folders.persist();
-        s.home.folders_changed();
+        persist(s);
+        changed_views(s, entry.moved.as_ref());
     }
     Ok(changed)
 }
 
-pub(crate) fn export_portable(s: &State) -> Vec<PortableFolder> {
-    visible(s).map_or_else(Vec::new, AccountFolders::to_portable)
+/// This is an opt-in for one export, scoped to this login.
+pub(crate) fn capture(s: &mut State) -> featherplay_store::portable::File {
+    use featherplay_store::portable::File;
+    if std::mem::take(&mut s.folders.include_in_file)
+        && ready(s)
+        && s.transport.catalog.accepts_write(&s.source())
+    {
+        File::capture_with_folders(&s.settings, &s.folders.data)
+    } else {
+        File::capture(&s.settings)
+    }
 }
+
+/// A reviewed merge belongs to one source and one load of its folders.
+pub(crate) struct Incoming {
+    owner: Arc<Source>,
+    generation: u64,
+    pub(crate) plan: ImportPlan,
+}
+
+impl Incoming {
+    pub(crate) fn unchanged(&self, s: &State) -> bool {
+        self.plan.based_on(&s.folders.data)
+    }
+
+    pub(crate) fn current(&self, s: &State) -> bool {
+        self.generation == s.folders.generation
+            && Arc::ptr_eq(&self.owner, &s.source())
+            && status(s) == Status::Ready
+            && !crate::account::pending(s)
+            && s.transport.catalog.accepts_write(&self.owner)
+    }
+}
+
 pub(crate) fn plan_import(
     s: &mut State,
     imported: &[PortableFolder],
-) -> Result<Option<ImportPlan>, Error> {
-    let _source = ensure_ready(s)?;
-    s.folders.data.plan_import(imported)
+) -> Result<Option<Incoming>, Error> {
+    let owner = ensure_ready(s)?;
+    Ok(s.folders.data.plan_import(imported)?.map(|plan| Incoming {
+        owner,
+        generation: s.folders.generation,
+        plan,
+    }))
 }
-pub(crate) fn apply_import(s: &mut State, plan: ImportPlan) -> Result<bool, Error> {
-    mutate(s, |data| {
-        let changed = data.apply_import(plan)?;
+pub(crate) fn apply_import(s: &mut State, incoming: Incoming) -> Result<bool, Error> {
+    if !incoming.current(s) {
+        return Err(Error::SignedOut);
+    }
+    mutate(s, None, |data| {
+        let changed = data.apply_import(incoming.plan)?;
         let notice = changed.then(|| Message::line(tr!("Playlist folders loaded")).done());
         Ok((changed, changed, notice))
     })
+}
+
+/// Join the new folder Undo to a settings change without ever undoing
+/// a more recent edit, even if the user switches accounts.
+pub(crate) fn join_undo(s: &mut State) -> u64 {
+    s.withdraw_of(Topic::Folders);
+    s.folders.edit_seq
+}
+
+pub(crate) fn undo_import(s: &mut State, id: u64) -> bool {
+    undo_id(s, Some(id)).unwrap_or(false)
+}
+
+#[cfg(feature = "probe")]
+pub(crate) fn preview(s: &mut State) {
+    let mut groups = AccountFolders::default();
+    for (name, range, open) in [
+        ("Long drives", 0..3, true),
+        ("At home", 3..6, false),
+        ("Sunday", 6..6, false),
+    ] {
+        let id = groups.create(name, None).unwrap();
+        for i in range {
+            groups
+                .put_playlist(&id, &format!("PLfolder{i}"), None)
+                .unwrap();
+        }
+        groups.set_open(&id, open).unwrap();
+    }
+    finish_load(s, Ok(groups), None);
 }
 
 #[cfg(all(test, feature = "probe"))]
@@ -489,7 +610,11 @@ mod tests {
     use super::*;
     use featherplay_controller::controller::UiEvent;
 
-    fn flush(s: &State) {
+    fn create(s: &mut State, name: &str) -> Result<FolderId, Error> {
+        create_with(s, name, None, None)
+    }
+
+    pub(super) fn flush(s: &State) {
         assert!(
             s.transport
                 .runtime
@@ -593,8 +718,7 @@ mod tests {
             Err(Error::InvalidPlaylist)
         );
 
-        let shown = layout(
-            &s,
+        let shown = s.folders.data.layout(
             &["PLpin".into()],
             &[
                 "LM".into(),
@@ -614,8 +738,7 @@ mod tests {
         );
 
         // Library passes empty pins: PLpin appears once inside its folder.
-        let lib = layout(
-            &s,
+        let lib = s.folders.data.layout(
             &[],
             &[
                 "RDPN".into(),
@@ -627,6 +750,190 @@ mod tests {
         assert!(lib.pinned.is_empty());
         assert_eq!(lib.folders[0].playlists, ["PLpin", "PLnorm"]);
         assert_eq!(lib.unfoldered, ["RDPN", "PLtop"]);
+    }
+
+    // Only poll the folder read. Other pages of the mock Live session stay offline.
+    fn login(s: &mut State, paths: &Paths, owner: Option<&str>) {
+        let idle = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let runtime = std::mem::replace(&mut s.transport.runtime, idle.handle().clone());
+        let cache = LibraryCache::for_login(paths, [1; 32]);
+        s.transport.catalog.fixture_login(&cache, owner.is_some());
+        if let Some(owner) = owner {
+            let Source::Live(api) = s.transport.catalog.source() else {
+                unreachable!()
+            };
+            cache
+                .remember_folder_owner(&api.identity().key(), owner)
+                .unwrap();
+        }
+        s.event(UiEvent::Account { signed_in: true });
+        s.transport.runtime = runtime;
+        s.folders.test_backing = Some((paths.clone(), String::new()));
+        reset(s);
+        ensure_loaded(s);
+    }
+
+    fn loaded(s: &mut State) {
+        crate::probe::wait(s, |s| Ok(status(s) == Status::Ready)).unwrap();
+    }
+
+    fn hold_writer() -> std::sync::mpsc::Sender<()> {
+        let (go, wait) = std::sync::mpsc::channel();
+        task::write_in_order(move || {
+            let _ = wait.recv_timeout(Duration::from_secs(10));
+        });
+        go
+    }
+
+    #[test]
+    fn an_accepted_edit_outlives_sign_out_and_an_immediate_return() {
+        let _scope = rune::tooling::HeadlessScopeGuard::enter();
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::from_home(dir.path());
+        let mut s = crate::probe::start("home-returning", true).unwrap();
+        login(&mut s, &paths, Some("alice"));
+        loaded(&mut s);
+        let id = create(&mut s, "Work").unwrap();
+        flush(&s);
+        let go = hold_writer();
+        rename(&mut s, &id, "Edited").unwrap();
+        s.folders.include_in_file = true;
+        s.transport.catalog.sign_out();
+        // The controller can revoke the login before the UI receives its event.
+        assert!(!can_undo(&s));
+        assert!(capture(&mut s).folders().is_empty());
+        s.event(UiEvent::Account { signed_in: false });
+        assert!(!can_undo(&s));
+        login(&mut s, &paths, Some("alice"));
+        go.send(()).unwrap();
+        loaded(&mut s);
+        flush(&s);
+        assert_eq!(get(&s, &id).unwrap().name, "Edited");
+        assert_eq!(store::load(&paths, "alice").unwrap().folders(), list(&s));
+    }
+
+    #[test]
+    fn switching_accounts_keeps_queued_edits_and_undo_with_their_owner() {
+        let _scope = rune::tooling::HeadlessScopeGuard::enter();
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::from_home(dir.path());
+        let mut s = crate::probe::start("home-returning", true).unwrap();
+        login(&mut s, &paths, Some("alice"));
+        loaded(&mut s);
+        let go = hold_writer();
+        let id = create(&mut s, "Alice").unwrap();
+        rename(&mut s, &id, "Never").unwrap();
+        assert!(undo(&mut s).unwrap());
+        s.folders.include_in_file = true;
+        login(&mut s, &paths, Some("bob"));
+        go.send(()).unwrap();
+        loaded(&mut s);
+        assert!(!s.folders.include_in_file);
+        assert!(list(&s).is_empty() && !can_undo(&s));
+        create(&mut s, "Bob").unwrap();
+        assert!(task::finish_writes(Duration::from_secs(3)));
+        assert_eq!(store::load(&paths, "bob").unwrap().folders(), list(&s));
+        assert_eq!(
+            store::load(&paths, "alice").unwrap().folders()[0].name,
+            "Alice"
+        );
+    }
+
+    #[test]
+    fn clearing_cancels_both_a_queued_save_and_its_undo() {
+        let _scope = rune::tooling::HeadlessScopeGuard::enter();
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::from_home(dir.path());
+        let mut s = crate::probe::start("home-returning", true).unwrap();
+        login(&mut s, &paths, Some("alice"));
+        loaded(&mut s);
+        let id = create(&mut s, "Old").unwrap();
+        flush(&s);
+        let go = hold_writer();
+        rename(&mut s, &id, "Revised").unwrap();
+        assert!(undo(&mut s).unwrap());
+        s.folders.include_in_file = true;
+        s.transport.catalog.sign_out();
+        s.event(UiEvent::Account { signed_in: false });
+        assert!(!s.folders.include_in_file);
+        store::clear(&paths).unwrap();
+        go.send(()).unwrap();
+        flush(&s);
+        assert!(!store::dir_path(&paths).exists());
+        login(&mut s, &paths, Some("alice"));
+        loaded(&mut s);
+        assert!(list(&s).is_empty() && !can_undo(&s));
+        create(&mut s, "New").unwrap();
+        flush(&s);
+        assert_eq!(store::load(&paths, "alice").unwrap().folders(), list(&s));
+    }
+
+    #[test]
+    fn unsaved_login_warns_once_and_only_exports_on_request() {
+        let _scope = rune::tooling::HeadlessScopeGuard::enter();
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::from_home(dir.path());
+        let mut s = crate::probe::start("home-returning", true).unwrap();
+        s.transport.catalog.set(Source::Unreachable);
+        s.event(UiEvent::Account { signed_in: true });
+        ensure_loaded(&mut s);
+        assert_eq!(status(&s), Status::Loading);
+        login(&mut s, &paths, None);
+        loaded(&mut s);
+        s.messages.hush();
+        let id = create(&mut s, "Only here").unwrap();
+        assert!(
+            s.said()
+                .is_some_and(|text| text.contains("until featherplay closes"))
+        );
+        s.messages.hush();
+        rename(&mut s, &id, "Later").unwrap();
+        assert!(s.said().is_none());
+        assert!(undo_key(&mut s));
+        assert!(capture(&mut s).folders().is_empty());
+        s.folders.include_in_file = true;
+        let path = dir.path().join("export.json");
+        capture(&mut s).write(&path).unwrap();
+        let file = featherplay_store::portable::File::read(&path).unwrap();
+        assert_eq!(file.folders()[0].name, "Only here");
+        assert!(capture(&mut s).folders().is_empty());
+        flush(&s);
+        assert!(!store::dir_path(&paths).exists());
+    }
+
+    /// They have no file, so a look at another channel must not be the end of them.
+    #[test]
+    fn unsaved_folders_wait_for_their_channel_until_the_sign_in_ends() {
+        use featherplay_ytm::{Identity, YtMusic};
+        let _scope = rune::tooling::HeadlessScopeGuard::enter();
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::from_home(dir.path());
+        let mut s = crate::probe::start("home-returning", true).unwrap();
+        login(&mut s, &paths, None);
+        let brand = Identity::new(0, Some("321")).unwrap();
+        let turn = |s: &mut State, cookie: &str, identity: &Identity| {
+            let version = "1.20261101.01.00";
+            let api = YtMusic::resume(&format!("SAPISID={cookie};"), identity, version).unwrap();
+            s.transport.catalog.set(Source::Live(api));
+            s.event(UiEvent::Identity(identity.clone()));
+            ensure_loaded(s);
+            list(s).iter().map(|f| f.name.clone()).collect::<Vec<_>>()
+        };
+        let own = Identity::default();
+        assert!(turn(&mut s, "first", &own).is_empty());
+        create(&mut s, "Mine").unwrap();
+        assert!(turn(&mut s, "first", &brand).is_empty());
+        create(&mut s, "Brand").unwrap();
+        assert_eq!(turn(&mut s, "first", &own), ["Mine"]);
+        s.event(UiEvent::Unreachable);
+        assert_eq!(turn(&mut s, "first", &brand), ["Brand"]);
+        assert!(turn(&mut s, "second", &own).is_empty());
+        s.event(UiEvent::Account { signed_in: false });
+        s.event(UiEvent::Account { signed_in: true });
+        assert!(turn(&mut s, "first", &own).is_empty());
+        assert!(!store::dir_path(&paths).exists());
     }
 
     #[test]
@@ -727,6 +1034,83 @@ mod tests {
     }
 
     #[test]
+    fn a_reused_slot_needs_the_owner_of_this_login_even_offline() {
+        let _scope = rune::tooling::HeadlessScopeGuard::enter();
+        let s = crate::probe::start("home-returning", true).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::from_home(dir.path());
+        let cache = LibraryCache::for_login(&paths, [1; 32]);
+        // An older version signs in to slot 0 without clearing folder-owner.json.
+        cache
+            .save("0", featherplay_store::LibraryList::FolderOwner, &"alice")
+            .unwrap();
+        let offline = |cache: &LibraryCache| {
+            s.transport
+                .runtime
+                .block_on(fetch_account(&Source::Unreachable, cache, "0", &paths))
+        };
+        assert!(matches!(offline(&cache), Fetch::Skip));
+        let (file, mut alice) = store::FolderFile::open(paths.clone(), "alice".into()).unwrap();
+        alice.create("Private", None).unwrap();
+        file.save(&alice).unwrap();
+        cache.remember_folder_owner("0", "alice").unwrap();
+        let restart = LibraryCache::for_login(&paths, [1; 32]);
+        assert!(matches!(offline(&restart), Fetch::Loaded(Ok((_, groups))) if groups == alice));
+
+        let bob = LibraryCache::for_login(&paths, [2; 32]);
+        assert!(matches!(offline(&bob), Fetch::Skip));
+        // Reconnecting must learn the new owner before opening a file.
+        let connected = s.source();
+        let fetched = s
+            .transport
+            .runtime
+            .block_on(fetch_account(&connected, &bob, "0", &paths));
+        let Fetch::Loaded(Ok((file, mut groups))) = fetched else {
+            panic!("no owner")
+        };
+        assert!(groups.is_empty());
+        groups.create("Other", None).unwrap();
+        file.save(&groups).unwrap();
+        assert_eq!(store::load(&paths, "alice").unwrap(), alice);
+        assert!(matches!(offline(&bob), Fetch::Loaded(Ok((_, saved))) if saved == groups));
+        assert!(matches!(offline(&restart), Fetch::Skip));
+    }
+
+    #[test]
+    fn unreachable_never_becomes_a_temporary_login_and_reconnect_reloads() {
+        let _scope = rune::tooling::HeadlessScopeGuard::enter();
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::from_home(dir.path());
+        let mut s = crate::probe::start("home-returning", true).unwrap();
+        s.folders.test_backing = Some((paths.clone(), String::new()));
+        let cache = LibraryCache::for_login(&paths, [1; 32]);
+        s.transport.catalog.fixture_login(&cache, true);
+        s.transport.catalog.set(Source::Unreachable);
+        s.event(UiEvent::Unreachable);
+        ensure_loaded(&mut s);
+        crate::probe::wait(&mut s, |s| Ok(!s.folders.loading)).unwrap();
+        assert!(list(&s).is_empty());
+        assert_eq!(create(&mut s, "Lost"), Err(Error::NotReady));
+        assert!(!s.folders.save_warned && !can_undo(&s));
+        login(&mut s, &paths, Some("alice"));
+        loaded(&mut s);
+        let id = create(&mut s, "Music").unwrap();
+        flush(&s);
+        s.transport.catalog.set(Source::Unreachable);
+        s.event(UiEvent::Unreachable);
+        ensure_loaded(&mut s);
+        loaded(&mut s);
+        rename(&mut s, &id, "Offline").unwrap();
+        assert!(can_undo(&s));
+        s.transport.catalog.sign_out();
+        assert!(!can_undo(&s));
+        assert_eq!(undo(&mut s), Err(Error::SignedOut));
+        login(&mut s, &paths, Some("alice"));
+        loaded(&mut s);
+        assert_eq!(get(&s, &id).unwrap().name, "Offline");
+    }
+
+    #[test]
     fn whose_failure_cooldown_prevents_retry_loop() {
         let _scope = rune::tooling::HeadlessScopeGuard::enter();
         let mut s = crate::probe::start("home-returning", true).unwrap();
@@ -738,6 +1122,26 @@ mod tests {
         reset(&mut s);
         ensure_loaded(&mut s);
         assert_eq!(status(&s), Status::Ready);
+    }
+
+    #[test]
+    fn folder_review_cannot_cross_accounts_or_a_reload() {
+        let _scope = rune::tooling::HeadlessScopeGuard::enter();
+        let mut a = crate::probe::start("home-returning", true).unwrap();
+        let mut b = crate::probe::start("home-returning", true).unwrap();
+        let imported = [PortableFolder {
+            name: "Only in A".into(),
+            playlists: vec!["PLone".into()],
+        }];
+        let plan = plan_import(&mut a, &imported).unwrap().unwrap();
+        ensure_loaded(&mut b);
+        assert_eq!(apply_import(&mut b, plan), Err(Error::SignedOut));
+        assert!(list(&b).is_empty() && !can_undo(&b));
+        let plan = plan_import(&mut a, &imported).unwrap().unwrap();
+        reset(&mut a);
+        ensure_loaded(&mut a);
+        assert_eq!(apply_import(&mut a, plan), Err(Error::SignedOut));
+        assert!(list(&a).is_empty() && !can_undo(&a));
     }
 
     #[test]
@@ -758,7 +1162,7 @@ mod tests {
             },
         ];
         let plan = plan_import(&mut s, &incoming).unwrap().unwrap();
-        assert_eq!((plan.added_folders, plan.added_playlists), (1, 2));
+        assert_eq!((plan.plan.added_folders, plan.plan.added_playlists), (1, 2));
 
         // Concurrent local edit before apply_import is preserved via re-planning.
         let local_new = create(&mut s, "Local").unwrap();

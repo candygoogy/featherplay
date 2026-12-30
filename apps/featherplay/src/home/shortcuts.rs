@@ -11,6 +11,7 @@ use featherplay_controller::{
 };
 use featherplay_core::model::{AlbumId, ArtistId, PlaylistId, Track};
 use featherplay_core::{text::plain, tr, trn};
+use featherplay_store::folders::{AccountFolders, FolderId};
 use featherplay_store::{LibraryCache, LibraryList, SidebarKind};
 use featherplay_ytm::convert::{
     LIKED_VIDEOS, account_playlist, bare_playlist_id, podcast_playlist,
@@ -21,6 +22,7 @@ use serde::{Deserialize, Serialize};
 
 use super::rail::{Position, Rail};
 use super::{Home, Tab, shelves};
+use crate::folders::Subject;
 use crate::messages::{self, Message};
 use crate::ui::parts::glide::{Glide, Places};
 use crate::ui::parts::pop::Aimed as _;
@@ -243,6 +245,8 @@ pub(super) struct Shortcuts {
     web_checked: bool,
     web_complete: bool,
     drops: drops::Drops,
+    folders: Arc<AccountFolders>,
+    draft: bool,
     /// By kind, then the short list.
     sidebar_rows: [Vec<SidebarRow>; 4],
     /// Their keys are read anew with every one of these.
@@ -256,6 +260,7 @@ pub(super) struct Shortcuts {
     /// Which one is shown, where it has its rows, and how they get there.
     placed: (usize, Places),
     glide: Glide,
+    folding: Option<motion::Swell>,
     queue: Option<Place>,
     loading: bool,
     loaded: bool,
@@ -751,31 +756,76 @@ impl Home {
         self.shortcuts.sidebar_order
     }
 
-    pub(crate) fn folders_changed(&mut self) {
-        self.shortcuts.sidebar_order += 1;
-    }
-
-    /// Pinned playlist IDs and ordered unpinned playlist IDs currently known to the sidebar.
-    #[allow(
-        dead_code,
-        reason = "UI-facing folder API consumed by the folder interface branch"
-    )]
-    pub(crate) fn sidebar_playlist_ids(&self) -> (Vec<String>, Vec<String>) {
-        let sc = &self.shortcuts;
+    pub(crate) fn folders_changed(
+        &mut self,
+        data: Arc<AccountFolders>,
+        draft: bool,
+        moved: Option<&Subject>,
+    ) {
+        let sc = &mut self.shortcuts;
         let slot = Kind::Playlist as usize;
-        let mut pinned = Vec::new();
-        let mut playlists = Vec::new();
-        for i in 0..sc.sidebar_rows[slot].len() {
-            let Some((entry, is_pin)) = sc.sidebar_entry(slot, i) else {
-                continue;
-            };
-            if is_pin {
-                pinned.push(entry.id.clone());
-            } else {
-                playlists.push(entry.id.clone());
+        let top = sc.tops[slot].get();
+        let mut was = sc.places(slot, top);
+        let count = sc.sidebar_rows[slot].len();
+        let before = std::mem::replace(&mut sc.folders, data);
+        sc.draft = draft;
+        sc.order_sidebar(slot);
+        sc.sidebar_order += 1;
+        if sc.placed.0 == slot {
+            sc.placed.1 = sc.places(slot, 0.);
+            let now = sc.places(slot, top);
+            if now != was {
+                // Land the dropped row and its children in the gap. A pin
+                // keeps its own place, even when its folder moves.
+                match moved {
+                    Some(Subject::Folder(id)) => {
+                        was.remove(&sidebar::folder_key(id));
+                        was.remove(&format!("empty-{}", id.0));
+                        if let Some(f) = before.folder(id).or_else(|| sc.folders.folder(id)) {
+                            was.retain(|key, at| {
+                                now.get(key) == Some(at) || !f.playlists.contains(key)
+                            });
+                        }
+                    }
+                    Some(Subject::Playlist(id)) if was.get(id) != now.get(id) => {
+                        was.remove(id);
+                    }
+                    _ => {}
+                }
+                sc.folding = (sc.sidebar_rows[slot].len() < count && !sc.glide.moving())
+                    .then(motion::Swell::default);
+                sc.glide.go(&was, &now);
             }
         }
-        (pinned, playlists)
+    }
+
+    pub(crate) fn folder_row(&self, id: &str) -> bool {
+        let sc = &self.shortcuts;
+        let slot = Kind::Playlist as usize;
+        (sc.sidebar_pins[slot]..sc.sidebar_rows[slot].len()).any(|i| {
+            sc.sidebar_entry(slot, i)
+                .is_some_and(|(entry, _)| entry.id == id)
+        })
+    }
+
+    pub(crate) fn folder_choices(&self) -> impl Iterator<Item = (&str, &str)> {
+        let sc = &self.shortcuts;
+        let mut seen = HashSet::new();
+        sc.pins
+            .iter()
+            .chain(&sc.recent)
+            .chain(&sc.stored.library[Kind::Playlist as usize])
+            .filter(move |e| e.kind == Kind::Playlist && e.valid() && seen.insert(&e.id))
+            .map(|e| (e.id.as_str(), e.title.as_str()))
+    }
+
+    pub(crate) fn show_folder_list(s: &mut State) {
+        if sidebar_list(s) != Kind::Playlist as usize {
+            sidebar::choose(s, false, Kind::Playlist);
+        }
+        if s.sidebar.expandable(s) {
+            crate::shell::open_sidebar(s);
+        }
     }
 
     /// Only a live answer for this login can say which lists are ours.
@@ -1121,10 +1171,14 @@ fn sidebar_row<'a>(s: &'a State, place: &Place) -> Option<(usize, &'a Entry, boo
     })
 }
 
+#[derive(Clone, Copy)]
 enum SidebarRow {
     Pin(usize),
     Recent(usize),
     Library(usize),
+    Folder(usize),
+    Empty(usize),
+    Draft,
 }
 
 impl Shortcuts {
@@ -1155,6 +1209,38 @@ impl Shortcuts {
                 rows.push(SidebarRow::Library(i));
             }
         }
+        if slot != Kind::Playlist as usize || (self.folders.is_empty() && !self.draft) {
+            return;
+        }
+        // Never rebuild the catalogue on scroll. Resolve membership against
+        // unpinned rows only, preserving any missing or pinned slots on disk.
+        let mut rows = std::mem::take(&mut self.sidebar_rows[slot]);
+        let rest = rows.split_off(self.sidebar_pins[slot]);
+        let id = |r: &SidebarRow| match r {
+            SidebarRow::Recent(i) => &self.recent[*i].id,
+            SidebarRow::Library(i) => &self.stored.library[slot][*i].id,
+            _ => unreachable!(),
+        };
+        let mut by_id: HashMap<_, _> = rest.iter().enumerate().map(|(i, r)| (id(r), i)).collect();
+        if self.draft {
+            rows.push(SidebarRow::Draft);
+        }
+        for (i, folder) in self.folders.folders().iter().enumerate() {
+            rows.push(SidebarRow::Folder(i));
+            let start = rows.len();
+            for member in &folder.playlists {
+                if let Some(at) = by_id.remove(member)
+                    && folder.open
+                {
+                    rows.push(rest[at]);
+                }
+            }
+            if folder.open && rows.len() == start {
+                rows.push(SidebarRow::Empty(i));
+            }
+        }
+        rows.extend(rest.into_iter().filter(|r| by_id.contains_key(id(r))));
+        self.sidebar_rows[slot] = rows;
     }
 
     /// The pins of every kind, then what was opened or played lately.
@@ -1180,14 +1266,14 @@ impl Shortcuts {
         }
         let first = ((top - head) / sidebar::ROW) as usize;
         let rows = (first..len).take(SEEN).filter_map(|i| {
-            let (entry, _) = self.sidebar_entry(list, i)?;
+            let key = self.row_id(list, i)?;
             let gap = if pins > 0 && i >= pins {
                 sidebar::GAP
             } else {
                 0.
             };
             let y = head + i as f32 * sidebar::ROW + gap - top;
-            Some((entry.id.clone(), [0., y]))
+            Some((key, [0., y]))
         });
         rows.collect()
     }
@@ -1215,8 +1301,19 @@ impl Shortcuts {
         card
     }
 
+    fn row_id(&self, list: usize, i: usize) -> Option<String> {
+        let folders = self.folders.folders();
+        Some(match *self.sidebar_rows[list].get(i)? {
+            SidebarRow::Folder(j) => sidebar::folder_key(&folders[j].id),
+            SidebarRow::Empty(j) => format!("empty-{}", folders[j].id.0),
+            SidebarRow::Draft => "sidebar-folder-draft".into(),
+            _ => self.sidebar_entry(list, i)?.0.id.clone(),
+        })
+    }
+
     fn sidebar_entry(&self, list: usize, i: usize) -> Option<(&Entry, bool)> {
         match *self.sidebar_rows[list].get(i)? {
+            SidebarRow::Folder(_) | SidebarRow::Empty(_) | SidebarRow::Draft => None,
             SidebarRow::Pin(j) => self.pins.get(j).map(|entry| (entry, true)),
             SidebarRow::Recent(j) => self.recent.get(j).map(|entry| (entry, false)),
             SidebarRow::Library(j) => {
@@ -1229,8 +1326,16 @@ impl Shortcuts {
 
 pub(crate) fn poll_sidebar_rows(s: &mut State, tx: &mut rune::Tx) -> bool {
     let (hidden, reduced) = (s.hidden, s.wheel.reduced.get());
-    let glide = &mut s.home.shortcuts.glide;
-    if glide.step((&*tx).into(), hidden, reduced).0 {
+    let sc = &mut s.home.shortcuts;
+    let tick = (&*tx).into();
+    // Give the retiring ink a head start so the next title never covers it.
+    if let Some(fold) = &mut sc.folding {
+        fold.step(true, motion::speed::TOUCH, tick, !hidden && !reduced);
+        if fold.value() >= 0.9 {
+            sc.folding = None;
+        }
+    }
+    if sc.folding.is_some() || sc.glide.step(tick, hidden, reduced).0 {
         tx.wake_after(std::time::Duration::ZERO);
     }
     drops::poll(s, tx)
@@ -1242,7 +1347,7 @@ fn same_login(s: &State, source: &Arc<Source>) -> bool {
 
 mod drops;
 mod sidebar;
-pub(crate) use drops::{opened_by_drag, opens_sidebar};
+pub(crate) use drops::{folder_target, opened_by_drag, opens_sidebar};
 #[cfg(all(test, feature = "probe"))]
 pub(crate) use sidebar::sidebar_key;
 pub(crate) use sidebar::{liked_menu, playlist_changed, sidebar, sidebar_head};

@@ -227,6 +227,10 @@ It includes service switches, shortcuts and Discord options, including the appli
 and any text you typed for live lyrics. Check that text before sharing your file. Signing
 out leaves the copy where you saved it. On Linux a new file can be read by your user only.
 
+**Include folder names and playlist IDs** is off by default. If you turn it on for a save,
+anyone with the file can read those names and IDs. Loading adds folders to the current
+account on this computer and leaves YouTube Music unchanged.
+
 The file contains no accounts, channel names, cookies, passwords, session keys, API tokens,
 proxy settings, network addresses, file paths, pins, searches or listening history.
 It can show whether device settings were left out. It cannot change your sign-in, the
@@ -265,6 +269,12 @@ Headphone searches and tuning run offline. The settings folder holds `headphones
 which pairs each local output’s device ID with the model, curve and strength you chose.
 Those choices stay on this computer and are excluded from settings exports.
 **Forget this model** removes the choice for the current output.
+
+Playlist folders are local to this computer and account. featherplay checks which account
+is in use and stores folder names, playlist IDs, their order and which folders are open.
+For offline use the library cache pairs the account ID hash with a fingerprint of your
+saved sign-in. Neither the cache entry nor a settings export contains your sign-in.
+Moving playlists between folders never changes a playlist on YouTube Music.
 
 A damaged settings file stays in the settings folder as `settings.toml.broken-<date>-<time>`,
 with what it holds, your pins included, until you delete it. Signing out leaves it there too.

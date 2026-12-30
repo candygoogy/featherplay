@@ -260,7 +260,7 @@ fn dispatch_key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
     }
     if command
         && event.is_command('z')
-        && (crate::messages::undo(s, tx) || (!tx.key_repeat() && crate::folders::undo_key(s)))
+        && ((!tx.key_repeat() && crate::folders::undo_key(s)) || crate::messages::undo(s, tx))
     {
         return true;
     }

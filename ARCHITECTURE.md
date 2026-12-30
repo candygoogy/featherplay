@@ -98,6 +98,16 @@ Under `apps/featherplay/src/`, start with these modules.
   replaces the catalogue source and clears the old account's page state and pending work.
 - `home.rs` handles Home and History. `home/shortcuts/sidebar.rs` lists all of one
   kind with the pins first, or only the pins and what was opened or played lately.
+  `folders.rs` publishes an immutable per-account snapshot to both lists after a local
+  edit. The sidebar indexes unpinned entries by ID. The Playlists shelf keeps folders
+  ahead of the visible catalogue indices, so a folder can never act as a playlist in
+  the queue, selection or removal code. A drop uses the IDs under the pointer and the
+  saved order, which includes missing playlists. Only the local folder file changes.
+  The Library cache pairs the account key with a SHA-256 fingerprint of the stored
+  login. A missing or mismatched pair waits for a new answer from `Source::whose`.
+  Folder reads follow accepted edits on the ordered writer, even across sign-out.
+  Clearing invalidates all older writers under the lock that guards the final save.
+  Import reviews belong to the source and folder generation they were made for.
   Partial reads merge with stored rows by id. Only a complete list retires missing rows.
   A sidebar menu keeps the playlist commands it opened with so a library refresh cannot
   move keyboard focus. Commands that no longer apply are disabled until ownership agrees
