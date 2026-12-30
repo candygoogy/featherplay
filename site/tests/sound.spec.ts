@@ -148,14 +148,17 @@ test("the lyric line follows the clip's time, from the start and after a seek", 
   await lineFollowsClip(page);
 });
 
-/** Seeks the window's player with its seek bar, as a drag there would. Where the clip has come to (ms),
- *  as it gets there: it plays on at once, and a slow machine can look seconds later. */
+/** Seeks the window's player with its seek bar, as a drag there would. Where the clip was sent (ms),
+ *  read when the seek is made: it plays on as soon as it lands, and a slow machine can handle
+ *  `seeked` seconds later. */
 const seekTo = (page: Page, ms: number) =>
   page.locator("[data-window] [data-seek]").evaluate((el: HTMLInputElement, v) => new Promise<number>((there) => {
     const clip = (window as unknown as { __audio: HTMLMediaElement[] }).__audio[0];
-    clip.addEventListener("seeked", () => there(clip.currentTime * 1000), { once: true });
+    let at = NaN;
+    clip.addEventListener("seeked", () => there(at), { once: true });
     el.value = String(v);
     el.dispatchEvent(new Event("input", { bubbles: true }));
+    at = clip.currentTime * 1000;
   }), ms);
 const playingSrc = (page: Page) =>
   page.evaluate(() => new URL((window as unknown as { __audio: HTMLMediaElement[] }).__audio[0]?.currentSrc || "about:blank").pathname);
