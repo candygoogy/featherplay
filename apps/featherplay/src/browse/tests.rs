@@ -3048,6 +3048,37 @@ fn the_first_whole_library_card_stays_put_across_column_changes() {
 
 #[cfg(feature = "probe")]
 #[test]
+fn an_artist_arrow_just_after_resizing_turns_a_whole_page() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let mut s = crate::probe::start("artist", true).unwrap();
+    let Rows::Cards(items) = &mut s.browse.content.groups[1].rows else {
+        panic!()
+    };
+    items.resize(72, items[0].clone());
+    let card = |i: usize| format!("browse-card-1-{i}-{}", card_id(&items[i]));
+    let (here, next) = (card(12), card(16));
+    let mut rt = still(s, (808., 1440.));
+    let shelf = format!("shelf-{}-1", rt.state.browse.generation);
+    let turn = |rt: &mut rune::Runtime<State>, dir| {
+        rt.click(&format!("{shelf}-{dir}"));
+        rt.frame(0.25);
+        rt.frame(0.25);
+        rt.state.browse.order.shelves[&1]
+    };
+    for first in [3, 6, 9, 12] {
+        assert_eq!(turn(&mut rt, 1), first);
+    }
+    rt.set_viewport((640., 1440.), 1.);
+    rt.frame(1. / 60.);
+    let left = rt.presented(&shelf).unwrap().0[0];
+    assert_eq!(turn(&mut rt, 1), 16);
+    assert!((rt.presented(&next).unwrap().0[0] - left).abs() < 0.1);
+    assert_eq!(turn(&mut rt, -1), 12);
+    assert!((rt.presented(&here).unwrap().0[0] - left).abs() < 0.1);
+}
+
+#[cfg(feature = "probe")]
+#[test]
 fn an_artists_albums_keep_the_first_card_beside_up_next() {
     let _scope = rune::tooling::HeadlessScopeGuard::enter();
     artist_albums((808., 1400.), None);

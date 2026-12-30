@@ -526,7 +526,6 @@ pub(super) fn shelf(s: &State, group: usize, n: usize, width: f32, mut heading: 
         if s.browse.content.groups[group].more.is_none() {
             heading = heading.child(el().grow(1.));
         }
-        let step = columns as f32 * stride;
         for (dir, word, icon) in [
             (-1., /* tr */ "Scroll left", Icon::Back),
             (1., "Scroll right", Icon::Forward),
@@ -537,18 +536,14 @@ pub(super) fn shelf(s: &State, group: usize, n: usize, width: f32, mut heading: 
                 crate::ui::icon_button(&s.theme, &format!("{key}-{dir}"), &s.tr(word), icon, false)
                     .on_press(move |s: &mut State, tx: &mut Tx| {
                         if s.browse.generation == generation {
-                            let at = s
-                                .browse
-                                .order
-                                .shelves
-                                .get(&group)
-                                .copied()
-                                .unwrap_or_default();
-                            tx.scroll_to(
-                                key.clone(),
-                                (at as f32 * stride + dir * step).max(0.),
-                                0.,
-                            );
+                            // Keep a snap target even before the next page has mounted.
+                            let at = s.browse.order.shelves.entry(group).or_default();
+                            *at = if dir > 0. {
+                                (*at + columns).min(n - columns)
+                            } else {
+                                at.saturating_sub(columns)
+                            };
+                            tx.scroll_to(key.clone(), *at as f32 * stride, 0.);
                         }
                     });
             heading = heading.child(button);
