@@ -610,7 +610,9 @@ pub(crate) fn sidebar(s: &State, drawn: SidebarRows, room: Option<f32>) -> El {
         col().key(&key)
     } else {
         let (start, at) = (top.get(), key.clone());
-        let list = ui::scroll(&key)
+        let list = s
+            .home
+            .hold_folder(ui::scroll(&key))
             .w_full()
             .scroll_fade(ScrollFade::strength(24.).linear().full_at(1.))
             .scroll_margin(24.)
@@ -658,11 +660,14 @@ pub(crate) fn sidebar(s: &State, drawn: SidebarRows, room: Option<f32>) -> El {
             let plus = plus.fill(look.tone);
             let new = drawn.line(s, Say::new(NEW, &name), plus, false);
             let new = if !folders::ready(s) {
-                new.on_press(create(&source))
+                drops::on_new(s, new.on_press(create(&source)))
             } else if drawn.fade.is_none() {
-                new.label(s.tr("New"))
-                    .help(s.tr("New"))
-                    .on_press(folders::new_menu)
+                drops::on_new(
+                    s,
+                    new.label(s.tr("New"))
+                        .help(s.tr("New"))
+                        .on_press(folders::new_menu),
+                )
             } else {
                 // Keep the playlist shortcut and its animation origin in place.
                 let folder = button(
@@ -671,12 +676,11 @@ pub(crate) fn sidebar(s: &State, drawn: SidebarRows, room: Option<f32>) -> El {
                     &s.tr("New folder"),
                     Glyph::Folder.el(18., look.ink2).group_color(look.ink),
                 )
-                .absolute(WIDE - 34., 4.)
-                .tab_index(-1)
+                .absolute(WIDE - ROW + 4., 4.)
                 .on_press(|s: &mut State, tx: &mut Tx| {
                     folders::begin(s, tx, Surface::Sidebar, None, None)
                 });
-                new.on_press(create(&source)).child(folder).on_key_preview(
+                let new = new.w(WIDE - ROW).on_press(create(&source)).on_key_preview(
                     |s: &mut State, event: &KeyEvent, tx: &mut Tx| {
                         if !menu::menu_key(event) {
                             return false;
@@ -686,9 +690,9 @@ pub(crate) fn sidebar(s: &State, drawn: SidebarRows, room: Option<f32>) -> El {
                         }
                         true
                     },
-                )
+                );
+                row().w(wide).child(drops::on_new(s, new)).child(folder)
             };
-            let new = drops::on_new(s, new);
             list = list.child(sc.glide.on(NEW, new));
         }
         if count > 0 {
@@ -816,6 +820,26 @@ pub(crate) fn sidebar(s: &State, drawn: SidebarRows, room: Option<f32>) -> El {
 /// one on the next.
 pub(super) fn row_key(list: usize, entry: &Entry) -> String {
     format!("sidebar-row-{list}-{}", entry.key())
+}
+
+impl Home {
+    // Deleting an open folder also moves its members out of this run of rows.
+    pub(crate) fn after_folder(&self, id: &FolderId) -> Option<String> {
+        let sc = &self.shortcuts;
+        let slot = Kind::Playlist as usize;
+        let rows = &sc.sidebar_rows[slot];
+        let i = rows.iter().position(
+            |row| matches!(row, SidebarRow::Folder(j) if sc.folders.folders()[*j].id == *id),
+        )?;
+        let key = |n: usize| match rows[n] {
+            SidebarRow::Folder(j) => Some(folder_key(&sc.folders.folders()[j].id)),
+            _ => {
+                let (entry, _) = sc.sidebar_entry(slot, n)?;
+                (sc.folders.folder_of(&entry.id) != Some(id) || n < i).then(|| row_key(slot, entry))
+            }
+        };
+        (i + 1..rows.len()).chain((0..i).rev()).find_map(key)
+    }
 }
 
 pub(crate) fn sidebar_key(s: &State, list: usize, index: usize) -> String {
@@ -1340,7 +1364,7 @@ fn context_menu(s: &State) -> Option<El> {
                         Folder => folders::move_menu(
                             s,
                             Surface::Sidebar,
-                            &entry.id,
+                            Arc::from([entry.id.clone()]),
                             row_key(sidebar_list(s), &entry),
                             Some(at),
                         ),
@@ -1429,7 +1453,7 @@ fn context_menu(s: &State) -> Option<El> {
         menu = menu.child(action(
             Folder,
             "sidebar-folder",
-            s.tr(folders::move_label(s, &entry.id)),
+            folders::move_label(s, Surface::Sidebar, std::slice::from_ref(&entry.id)),
             Icon::Folder,
         ));
     }

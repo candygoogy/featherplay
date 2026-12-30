@@ -12637,22 +12637,6 @@ msgid "Couldn't save playlist folders."
 msgstr "Não foi possível salvar as pastas de playlists."
 
 #: src/folders.rs
-msgid "Folder deleted"
-msgstr "Pasta excluída"
-
-#: src/folders.rs
-msgid "Added to folder"
-msgstr "Adicionada à pasta"
-
-#: src/folders.rs
-msgid "Removed from folder"
-msgstr "Removida da pasta"
-
-#: src/folders.rs
-msgid "Moved to folder"
-msgstr "Movida para a pasta"
-
-#: src/folders.rs
 msgid "Playlist folders loaded"
 msgstr "Pastas de playlists carregadas"
 
@@ -12953,20 +12937,6 @@ msgid_plural "{n} playlists"
 msgstr[0] "{n} playlist"
 msgstr[1] "{n} playlists"
 
-#: src/preferences/file.rs:99
-msgid "{n} folder"
-msgid_plural "{n} folders"
-msgstr[0] "{n} pasta"
-msgstr[1] "{n} pastas"
-
-#: src/preferences/file.rs:103
-msgid "Add {} and {} without replacing anything."
-msgstr "Adicionar {} e {} sem substituir nada."
-
-#: src/preferences/file.rs:144
-msgid "Include folder names and playlist IDs"
-msgstr "Incluir nomes de pastas e IDs de playlists"
-
 #: src/preferences/file.rs:226
 msgid "Settings saved with playlist folders"
 msgstr "Configurações salvas com pastas de playlists"
@@ -13010,3 +12980,53 @@ msgstr "Aguardando a atualização da biblioteca."
 #: src/browse/ahead.rs:246
 msgid "Checking who owns this playlist…"
 msgstr "Verificando de quem é esta playlist…"
+
+#: src/folders.rs:392
+msgid "Deleted folder {}. Your playlists stay in Library."
+msgstr "Pasta {} excluída. Suas playlists continuam na Biblioteca."
+
+#: src/folders.rs:409
+msgid "Moved {} to {}"
+msgid_plural "Moved {} to {}"
+msgstr[0] "{} movida para {}"
+msgstr[1] "{} movidas para {}"
+
+#: src/folders.rs:451
+msgid "Removed {} from {}"
+msgid_plural "Removed {} from {}"
+msgstr[0] "{} removida de {}"
+msgstr[1] "{} removidas de {}"
+
+#: src/folders.rs:457
+msgid "Removed {} from their folders"
+msgstr "{} saíram das pastas"
+
+#: src/folders/interface.rs:323
+msgid "Move {} to folder"
+msgstr "Mover {} para uma pasta"
+
+#: src/folders/interface.rs:324
+msgid "Add {} to folder"
+msgstr "Adicionar {} a uma pasta"
+
+#: src/preferences/file.rs:100
+msgid "No new folders."
+msgstr "Nenhuma pasta nova."
+
+#: src/preferences/file.rs:102
+msgid "Create {n} folder."
+msgid_plural "Create {n} folders."
+msgstr[0] "Criar {n} pasta."
+msgstr[1] "Criar {n} pastas."
+
+#: src/preferences/file.rs:121
+msgid "Found {} of {} in this account’s library."
+msgstr "Esta conta tem {} de {} na biblioteca."
+
+#: src/preferences/file.rs:126
+msgid "Look for {} in this account. Missing playlists won’t appear."
+msgstr "Procurar {} nesta conta. As playlists que faltam não aparecerão."
+
+#: src/preferences/file.rs:170
+msgid "Include playlist folders in this file"
+msgstr "Incluir pastas de playlists neste arquivo"

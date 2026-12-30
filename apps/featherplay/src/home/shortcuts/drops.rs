@@ -281,6 +281,11 @@ pub(super) fn on_row(
         Some(Carry::new(vec![card], s.source(), Lifted::Elsewhere))
     };
     let item = carry::shows(carry::lifts(item, &owner, what, |_, _, _| ()));
+    let item = if matches!(place, Place::Playlist(_)) && folders::ready(s) {
+        folders::above_pointer(item)
+    } else {
+        item
+    };
     takes(
         item,
         owner,
@@ -303,6 +308,20 @@ pub(super) fn on_row(
         },
         menu,
     )
+}
+
+impl Home {
+    // Let a row stay under a resting pointer. The gutters and gaps still scroll.
+    pub(crate) fn hold_folder(&self, list: El) -> El {
+        if matches!(
+            self.shortcuts.drops.on,
+            Some((_, On::File(DropAt::Into(_) | DropAt::BesideFolder(..))))
+        ) {
+            list.scroll_drag_auto_scroll(rune::DragAutoScroll::disabled())
+        } else {
+            list
+        }
+    }
 }
 
 fn marked(s: &State, item: El, key: &str, card: Option<f32>) -> El {

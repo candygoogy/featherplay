@@ -23,6 +23,7 @@ use crate::{State, account, browse, home, playlists, quick, ui::Icon};
 
 pub(super) struct Card {
     pub(super) item: HomeItem,
+    filing: Arc<[String]>,
     source: Arc<Source>,
 }
 
@@ -52,7 +53,11 @@ pub(crate) fn open_card(s: &mut State, item: HomeItem, source: Arc<Source>) {
     {
         s.menus.owner = browse::OwnerCheck::start(s, &p.id);
     }
-    s.menus.open.card = Some(Arc::new(Card { item, source }));
+    s.menus.open.card = Some(Arc::new(Card {
+        filing: s.filing(&item),
+        item,
+        source,
+    }));
 }
 
 pub(super) fn dismiss_if_empty(s: &mut State) {
@@ -120,10 +125,10 @@ pub(super) fn panel(s: &State, width: f32, card: &Arc<Card>) -> Option<popup::Pa
         HomeItem::Playlist(_) => "Playlist menu",
         HomeItem::Track(_) => return None,
     });
-    let action = |key: &str, name: &'static str, icon, pick| {
+    let named = |key: &str, name: &str, icon, pick| {
         let card = card.clone();
-        Some(popup::action(s, key, &s.tr(name), icon).on_entry(
-            move |s: &mut State, tx: &mut Tx| {
+        Some(
+            popup::action(s, key, name, icon).on_entry(move |s: &mut State, tx: &mut Tx| {
                 if s.menus
                     .open
                     .card
@@ -135,9 +140,10 @@ pub(super) fn panel(s: &State, width: f32, card: &Arc<Card>) -> Option<popup::Pa
                         apply(s, tx, &card, &pick);
                     }
                 }
-            },
-        ))
+            }),
+        )
     };
+    let action = |key: &str, name: &'static str, icon, pick| named(key, &s.tr(name), icon, pick);
     let liked = liked(item);
     let mut items = Vec::new();
     if !s.following() {
@@ -186,18 +192,6 @@ pub(super) fn panel(s: &State, width: f32, card: &Arc<Card>) -> Option<popup::Pa
             let name = /* tr */ "Copy to a new playlist…";
             items.push(action(COPY, name, Icon::Copy, Pick::CopyAll));
         }
-        if let HomeItem::Playlist(p) = item
-            && s.library() == crate::Page::Library
-            && crate::folders::offered(s, &p.id.0)
-            && s.browse.can_file(&p.id.0)
-        {
-            items.push(action(
-                "card-folder",
-                crate::folders::move_label(s, &p.id.0),
-                Icon::Folder,
-                Pick::Folder,
-            ));
-        }
         if let Some(pinned) = home::card_pinned(s, item) {
             let name = if pinned { "Unpin" } else { "Pin" };
             items.push(action("card-pin", name, Icon::Pin, Pick::Pin(!pinned)));
@@ -224,6 +218,10 @@ pub(super) fn panel(s: &State, width: f32, card: &Arc<Card>) -> Option<popup::Pa
         items.push(None);
         let name = /* tr */ "Copy to a new playlist…";
         items.push(action(COPY, name, Icon::Copy, Pick::CopyAll));
+    }
+    if !card.filing.is_empty() && crate::folders::ready(s) {
+        let name = crate::folders::move_label(s, crate::folders::Place::Library, &card.filing);
+        items.push(named("card-folder", &name, Icon::Folder, Pick::Folder));
     }
     if browse::offers_removal(s, item) {
         let name = if matches!(item, HomeItem::Artist(_)) {
@@ -284,9 +282,7 @@ fn apply(s: &mut State, tx: &mut Tx, card: &Card, pick: &Pick) {
         Pick::Artist(id) => browse::open_place(s, Place::Artist(id.clone())),
         Pick::Pin(on) => home::pin_card(s, &card.item, *on),
         Pick::Folder => {
-            if let HomeItem::Playlist(p) = &card.item
-                && s.browse.can_file(&p.id.0)
-            {
+            if s.filing(&card.item) == card.filing {
                 let at = match &s.menus.last.anchor {
                     Some(super::Anchor::Point(at)) => Some(*at),
                     _ => None,
@@ -294,8 +290,8 @@ fn apply(s: &mut State, tx: &mut Tx, card: &Card, pick: &Pick) {
                 crate::folders::move_menu(
                     s,
                     crate::folders::Place::Library,
-                    &p.id.0,
-                    format!("card-{}", p.id.0),
+                    card.filing.clone(),
+                    format!("card-{}", browse::card_id(&card.item)),
                     at,
                 );
             }

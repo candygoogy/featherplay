@@ -939,7 +939,8 @@ fn navigation(
         .children(title_end.map(|end| heading(s, end)));
     let mut top = if tight {
         // Its end can fall between two links, where nothing would show that it goes on.
-        ui::scroll("sidebar-pages")
+        s.home
+            .hold_folder(ui::scroll("sidebar-pages"))
             .w_full()
             .scroll_fade(
                 rune::ScrollFade::strength(if short { 6. } else { 24. })
@@ -1097,7 +1098,15 @@ fn navigation_and_saved_music_share_the_same_columns_and_close_up_in_the_rail() 
         ("sidebar-create", "New playlist", 12. + NAME),
     ] {
         let [x, y, w, h] = rt.presented(key).unwrap().0;
-        assert_eq!([x, w, h], [12., 208., 40.], "{key}");
+        let right = if key == "sidebar-create" {
+            let [fx, fy, fw, fh] = rt.presented("sidebar-new-folder").unwrap().0;
+            assert_eq!([fx, fy - y, fw, fh], [184., 4., 32., 32.]);
+            assert!(x + w < fx);
+            168.
+        } else {
+            208.
+        };
+        assert_eq!([x, w, h], [12., right, 40.], "{key}");
         let label = all
             .iter()
             .find(|e| {
@@ -1147,7 +1156,7 @@ fn navigation_and_saved_music_share_the_same_columns_and_close_up_in_the_rail() 
         rt.update(|_, tx| tx.focus("sidebar-lists", true));
         rt.frame(0.);
         let first = home::sidebar_key(&rt.state, 0, 0);
-        for key in ["sidebar-create", &first] {
+        for key in ["sidebar-create", "sidebar-new-folder", &first] {
             crate::probe::press(&mut rt, rune::Key::Tab);
             rt.settle_all();
             assert_eq!(rt.presented_focus_key(), Some(key));

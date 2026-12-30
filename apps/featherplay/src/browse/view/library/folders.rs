@@ -44,6 +44,10 @@ pub(crate) fn folders_changed(
 }
 
 impl Browse {
+    pub(crate) fn on_playlists(&self) -> bool {
+        self.tab == Tab::Playlists
+    }
+
     pub(in crate::browse) fn has_folders(&self) -> bool {
         self.shelf.playlists && self.tab == Tab::Playlists && !self.shelf.grouping.data.is_empty()
     }
@@ -61,6 +65,16 @@ impl Browse {
     pub(crate) fn can_file(&self, id: &str) -> bool {
         matches!(self.tab, Tab::All | Tab::Playlists)
             && self.cards_here().contains(bare_playlist_id(id))
+    }
+
+    pub(crate) fn after_folder(&self, id: &FolderId) -> Option<String> {
+        let i = self
+            .shelf
+            .grouping
+            .tiles
+            .iter()
+            .position(|(_, f)| f.id == *id)?;
+        focus_key(self, (0, i + 1)).or_else(|| focus_key(self, (0, i.checked_sub(1)?)))
     }
 
     pub(crate) fn folder_member(&self, id: &str) -> bool {
@@ -170,6 +184,11 @@ pub(super) fn inside(s: &State) -> Option<&Folder> {
 }
 
 pub(crate) fn prepare_folder(s: &mut State, tx: &mut Tx, id: Option<&FolderId>) {
+    // The draft has its own slot even inside a folder or filtered list.
+    // Leave the list intact until the new folder has actually been created.
+    if id.is_none() && s.browse.on_playlists() {
+        return to_start(s, tx);
+    }
     if s.browse.tab != Tab::Playlists {
         choose(s, Tab::Playlists, tx);
     }
@@ -211,6 +230,27 @@ fn enter(s: &mut State, tx: &mut Tx, id: Option<FolderId>) {
     let b = &mut s.browse;
     let before = std::mem::replace(&mut b.shelf.folder, id);
     let opening = b.shelf.folder.is_some();
+    // The sidebar may have the saved cards before Library has its first
+    // reply. Use the same preview as a return from another Library tab.
+    if opening
+        && b.content.groups.is_empty()
+        && (b.loading() || b.error.is_some() || b.content.partial)
+        && !matches!(
+            b.error,
+            Some(ApiError::SignInRequired | ApiError::AuthExpired)
+        )
+        && !b.error.as_ref().is_some_and(ApiError::refused)
+        && b.writes(&s.transport.catalog).is_some()
+    {
+        let cards = s.home.playlist_preview();
+        if !cards.is_empty() {
+            b.content = data::Content {
+                preview: true,
+                partial: b.content.partial,
+                ..data::Content::single(Rows::Cards(cards))
+            };
+        }
+    }
     b.order.finding = false;
     b.order.find.clear();
     b.shelf.at = None;
@@ -267,6 +307,14 @@ pub(super) fn breadcrumb(s: &State, folder: &Folder, width: f32) -> El {
         None,
         |_, _, _| (),
     )
+}
+
+pub(super) fn unresolved(b: &Browse) -> bool {
+    b.loading()
+        || b.tried.is_some()
+        || b.error.is_some()
+        || b.content.partial
+        || b.web.pending(Tab::Playlists)
 }
 
 pub(super) fn empty(s: &State, f: &Folder, m: &Measure) -> El {
@@ -336,7 +384,16 @@ pub(super) fn tile(s: &State, m: &Measure, slot: usize, key: &str) -> El {
     }
     let folder = folder.unwrap();
     let n = folder.playlists.len();
-    let count = if n == 0 {
+    let count = if n == 0
+        && unresolved(&s.browse)
+        && local::get(s, &folder.id).is_some_and(|f| !f.playlists.is_empty())
+    {
+        if s.browse.loading() {
+            s.tr("Loading…")
+        } else {
+            String::new()
+        }
+    } else if n == 0 {
         s.tr("Empty folder")
     } else {
         trn!("{n} playlist" | "{n} playlists" % n)
@@ -579,4 +636,174 @@ fn an_empty_then_partial_library_keeps_the_folder_and_its_unseen_members() {
     assert!(rt.find("card-PLfolder1").is_some());
     assert!(rt.find("card-PLfolder0").is_none());
     assert_eq!(local::get(&rt.state, &saved.id), Some(&saved));
+}
+
+#[cfg(all(test, feature = "probe"))]
+#[test]
+fn a_folder_waiting_for_its_members_offers_the_library_retry() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let mut s = crate::probe::start("folders", true).unwrap();
+    let id = local::list(&s)[0].id.clone();
+    s.browse.content = data::Content::default();
+    s.browse.error = Some(ApiError::Network("offline".into()));
+    s.browse.reorder();
+    let mut rt = crate::browse::tests::still(s, (480., 600.));
+    rt.click(&HERE.key(&id));
+    rt.frame(0.25);
+    assert!(rt.find("empty-folder").is_none());
+    assert!(rt.find("browse-retry").is_some());
+    assert!(rt.find("card-PLfolder0").is_some(), "keep the known rows");
+    rt.update(|s, _| {
+        s.browse.content = data::Content::default();
+        s.browse.reorder();
+    });
+    rt.frame(0.25);
+    assert!(rt.find("empty-folder").is_none());
+    assert!(
+        rt.find("browse-retry").is_some(),
+        "retry when nothing is known"
+    );
+    rt.update(|s, _| {
+        s.browse.error = None;
+        s.browse.task = Some(s.transport.runtime.spawn(std::future::pending()));
+    });
+    rt.frame(0.25);
+    assert!(rt.find("empty-folder").is_none());
+    assert!(rt.find("folder-back").is_some());
+    assert!(rt.find("library-waiting").is_some());
+}
+
+#[cfg(all(test, feature = "probe"))]
+#[test]
+fn cancelling_new_folder_keeps_the_search_open_folder_and_selection() {
+    use crate::browse::tests::{still, type_key};
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    for (search, save) in [(true, false), (false, false), (true, true)] {
+        let mut rt = still(crate::probe::start("folders", true).unwrap(), (790., 650.));
+        let folder = local::list(&rt.state)[0].id.clone();
+        rt.click(&HERE.key(&folder));
+        rt.frame(0.25);
+        let key = if search {
+            rt.click("library-find");
+            rt.frame(0.25);
+            type_key(&mut rt, Key::Text("selections 1".into()), Mods::NONE);
+            "card-PLfolder10"
+        } else {
+            "card-PLfolder0"
+        };
+        rt.update(|_, tx| tx.focus(key, true));
+        rt.frame(0.);
+        type_key(&mut rt, Key::Command('a'), Mods::CMD);
+        rt.frame(0.25);
+        let count = if search { 10 } else { 3 };
+        assert_eq!(rt.state.browse.picked_count(), count);
+        let (x, y) = rt.find(key).unwrap();
+        rt.secondary_down(x, y);
+        rt.secondary_up(x, y);
+        rt.frame(0.25);
+        for item in ["card-folder", "folder-new"] {
+            rt.click(item);
+            rt.frame(0.25);
+        }
+        assert!(rt.find("folder-name").is_some());
+        if save {
+            type_key(&mut rt, Key::Text("Winter".into()), Mods::NONE);
+            type_key(&mut rt, Key::Enter, Mods::NONE);
+            rt.frame(0.25);
+            let created = &local::list(&rt.state)[0];
+            assert_eq!(created.name, "Winter");
+            assert_eq!(created.playlists.len(), count);
+            assert_eq!(rt.state.browse.picked_count(), 0);
+            assert!(rt.state.browse.shelf.folder.is_none());
+            assert!(!rt.state.browse.finding_folders());
+            assert!(rt.find(&HERE.key(&created.id)).is_some());
+            continue;
+        }
+        type_key(&mut rt, Key::Escape, Mods::NONE);
+        rt.frame(0.25);
+        assert!(rt.find("folder-name").is_none());
+        let b = &rt.state.browse;
+        assert_eq!(b.picked_count(), count);
+        assert_eq!(b.shelf.folder.as_ref(), Some(&folder));
+        assert_eq!(b.order.find.text, if search { "selections 1" } else { "" });
+        assert!(rt.find(key).is_some());
+    }
+}
+
+#[cfg(all(test, feature = "probe"))]
+#[test]
+fn five_picked_playlists_move_once_by_menu_or_drag() {
+    use crate::browse::tests::type_key;
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    for (menu, mixed) in [(false, false), (true, false), (true, true), (false, true)] {
+        let mut s = crate::probe::start("folders", true).unwrap();
+        let Rows::Cards(cards) = &mut s.browse.content.groups[0].rows else {
+            unreachable!()
+        };
+        cards.truncate(11);
+        if mixed {
+            let HomeItem::Playlist(mut automatic) = cards[0].clone() else {
+                unreachable!()
+            };
+            automatic.id.0 = "LM".into();
+            cards.push(HomeItem::Playlist(automatic));
+        }
+        s.browse.reorder();
+        let mut rt = crate::browse::tests::still(s, (1100., 1120.));
+        let mut actions = rt.state.transport.capture_actions();
+        let before = local::list(&rt.state).to_owned();
+        let target = &before[2].id;
+        let key = "card-PLfolder6";
+        rt.update(|_, tx| tx.focus(key, true));
+        rt.frame(0.);
+        type_key(&mut rt, Key::Command('a'), Mods::CMD);
+        rt.frame(0.25);
+        assert_eq!(rt.state.browse.shelf.picks.count(), 5 + usize::from(mixed));
+        let (x, y) = rt.find(key).unwrap();
+        if menu {
+            if mixed {
+                type_key(&mut rt, Key::Function(10), Mods::SHIFT);
+            } else {
+                rt.secondary_down(x, y);
+                rt.secondary_up(x, y);
+            }
+            rt.frame(0.25);
+            assert!(
+                rt.elements()
+                    .iter()
+                    .any(|e| e.text.as_deref() == Some("Add 5 to folder"))
+            );
+            rt.click("card-folder");
+            rt.frame(0.25);
+            rt.click(&format!("to-{}", target.0));
+        } else {
+            let (a, b) = rt.find(&HERE.key(target)).unwrap();
+            rt.pointer_down(x, y);
+            rt.pointer_move(x + 12., y);
+            rt.pointer_move(a, b);
+            rt.frame(0.03);
+            rt.pointer_up(a, b);
+        }
+        rt.frame(0.25);
+        assert_eq!(
+            local::get(&rt.state, target).unwrap().playlists,
+            [
+                "PLfolder6",
+                "PLfolder7",
+                "PLfolder8",
+                "PLfolder9",
+                "PLfolder10"
+            ]
+        );
+        assert_eq!(rt.state.browse.shelf.picks.count(), usize::from(mixed));
+        assert!(
+            rt.state
+                .said()
+                .unwrap()
+                .contains("Moved 5 playlists to Sunday")
+        );
+        assert!(actions.try_recv().is_err());
+        type_key(&mut rt, Key::Command('z'), Mods::CMD);
+        assert_eq!(local::list(&rt.state), before);
+    }
 }

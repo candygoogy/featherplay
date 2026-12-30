@@ -2475,22 +2475,6 @@ msgstr ""
 msgid "Couldn't save playlist folders."
 msgstr ""
 
-#: src/folders.rs:377
-msgid "Folder deleted"
-msgstr ""
-
-#: src/folders.rs:394
-msgid "Moved to folder"
-msgstr ""
-
-#: src/folders.rs:396
-msgid "Added to folder"
-msgstr ""
-
-#: src/folders.rs:410
-msgid "Removed from folder"
-msgstr ""
-
 #: src/folders.rs:482
 msgid "Playlist folders loaded"
 msgstr ""
@@ -9935,20 +9919,6 @@ msgstr ""
 msgid "Drop a playlist here"
 msgstr ""
 
-#: src/preferences/file.rs:99
-msgid "{n} folder"
-msgid_plural "{n} folders"
-msgstr[0] ""
-msgstr[1] ""
-
-#: src/preferences/file.rs:103
-msgid "Add {} and {} without replacing anything."
-msgstr ""
-
-#: src/preferences/file.rs:144
-msgid "Include folder names and playlist IDs"
-msgstr ""
-
 #: src/preferences/file.rs:226
 msgid "Settings saved with playlist folders"
 msgstr ""
@@ -9991,4 +9961,54 @@ msgstr ""
 
 #: src/browse/ahead.rs:246
 msgid "Checking who owns this playlist…"
+msgstr ""
+
+#: src/folders.rs:392
+msgid "Deleted folder {}. Your playlists stay in Library."
+msgstr ""
+
+#: src/folders.rs:409
+msgid "Moved {} to {}"
+msgid_plural "Moved {} to {}"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/folders.rs:451
+msgid "Removed {} from {}"
+msgid_plural "Removed {} from {}"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/folders.rs:457
+msgid "Removed {} from their folders"
+msgstr ""
+
+#: src/folders/interface.rs:323
+msgid "Move {} to folder"
+msgstr ""
+
+#: src/folders/interface.rs:324
+msgid "Add {} to folder"
+msgstr ""
+
+#: src/preferences/file.rs:100
+msgid "No new folders."
+msgstr ""
+
+#: src/preferences/file.rs:102
+msgid "Create {n} folder."
+msgid_plural "Create {n} folders."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/preferences/file.rs:121
+msgid "Found {} of {} in this account’s library."
+msgstr ""
+
+#: src/preferences/file.rs:126
+msgid "Look for {} in this account. Missing playlists won’t appear."
+msgstr ""
+
+#: src/preferences/file.rs:170
+msgid "Include playlist folders in this file"
 msgstr ""

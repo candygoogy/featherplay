@@ -97,15 +97,41 @@ impl ResultLine {
         let mut text = question(s, next, downloads);
         if let Some(incoming) = self.incoming() {
             let n = incoming.plan.added_folders;
-            let folders = trn!("{n} folder" | "{n} folders" % n);
-            let n = incoming.plan.added_playlists;
-            let playlists = trn!("{n} playlist" | "{n} playlists" % n);
+            let creating = if n == 0 {
+                s.tr("No new folders.")
+            } else {
+                trn!("Create {n} folder." | "Create {n} folders." % n)
+            };
             text.push(' ');
-            text.push_str(&tr!(
-                "Add {} and {} without replacing anything.",
-                folders,
-                playlists
-            ));
+            text.push_str(&creating);
+            let n = incoming.plan.added_playlists;
+            if n > 0 {
+                let previous: std::collections::HashSet<_> =
+                    folders::list(s).iter().flat_map(|f| &f.playlists).collect();
+                let ids = incoming
+                    .plan
+                    .merged
+                    .folders()
+                    .iter()
+                    .flat_map(|f| &f.playlists)
+                    .filter(|id| !previous.contains(id))
+                    .map(String::as_str)
+                    .collect();
+                let playlists = trn!("{n} playlist" | "{n} playlists" % n);
+                let found = match s.home.library_matches(&ids) {
+                    Some(count) => tr!(
+                        "Found {} of {} in this account’s library.",
+                        count,
+                        playlists
+                    ),
+                    None => tr!(
+                        "Look for {} in this account. Missing playlists won’t appear.",
+                        playlists
+                    ),
+                };
+                text.push(' ');
+                text.push_str(&found);
+            }
         }
         text
     }
@@ -142,7 +168,7 @@ pub(super) fn row(f: &Form<'_>, _: &Entry) -> Row {
     .turns();
     if busy.is_none() && folders::ready(s) {
         let key = "pref-file-folders";
-        let label = f.tr("Include folder names and playlist IDs");
+        let label = f.tr("Include playlist folders in this file");
         let turn = choice::Turn::of(s, key, s.folders.include_in_file);
         let toggle = choice::switch(f.look, Say::new(key, &label).can(f.can()), turn);
         let toggle = f.does(toggle, |s| {

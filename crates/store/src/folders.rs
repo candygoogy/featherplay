@@ -336,15 +336,34 @@ impl AccountFolders {
         playlist_id: &str,
         at: Option<usize>,
     ) -> Result<bool, Error> {
-        let bare = check_playlist_id(playlist_id, false)?;
-        let target = self.index(folder)?;
+        self.move_playlists(Some(folder), [playlist_id], at)
+    }
+
+    /// Keep shelf order and validate the resulting file just once, even for Select all.
+    pub fn move_playlists<'a>(
+        &mut self,
+        folder: Option<&FolderId>,
+        ids: impl IntoIterator<Item = &'a str>,
+        at: Option<usize>,
+    ) -> Result<bool, Error> {
+        let target = folder.map(|id| self.index(id)).transpose()?;
+        let mut selected = HashSet::new();
+        let mut ordered = Vec::new();
+        for raw in ids {
+            let id = check_playlist_id(raw, false)?;
+            if selected.insert(id) {
+                ordered.push(id.to_owned());
+            }
+        }
         let mut next = self.clone();
         for f in &mut next.folders {
-            f.playlists.retain(|p| p != bare);
+            f.playlists.retain(|p| !selected.contains(p.as_str()));
         }
-        let list = &mut next.folders[target].playlists;
-        let len = list.len();
-        list.insert(at.map_or(len, |i| i.min(len)), bare.to_owned());
+        if let Some(target) = target {
+            let list = &mut next.folders[target].playlists;
+            let at = at.unwrap_or(list.len()).min(list.len());
+            list.splice(at..at, ordered);
+        }
         if next.folders == self.folders {
             return Ok(false);
         }

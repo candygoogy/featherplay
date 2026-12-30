@@ -15,7 +15,12 @@ fn drag(rt: &mut Runtime<State>, from: &str, to: &str) {
     rt.pointer_move(x + 12., y);
     rt.pointer_move(end, top);
     rt.frame(0.02);
-    rt.pointer_up(end, top);
+    release(rt, end, top);
+}
+
+fn release(rt: &mut Runtime<State>, x: f32, y: f32) {
+    rt.pointer_up(x, y);
+    // Let Rune deliver the drop before the headless clock advances past timers.
     rt.frame(0.005);
     rt.frame(0.25);
 }
@@ -34,6 +39,12 @@ fn dropping_on_a_closed_folder_between_members_and_out_keeps_the_service_untouch
     assert_eq!(folder_of(&rt.state, "PLfolder1"), Some(&a));
     drag(&mut rt, member, &target);
     assert_eq!(folder_of(&rt.state, "PLfolder1"), Some(&b));
+    assert!(
+        rt.state
+            .said()
+            .unwrap()
+            .contains("Moved Weather station to At home")
+    );
     assert!(!get(&rt.state, &b).unwrap().open);
     assert!(rt.find(member).is_none());
     click(&mut rt, &target);
@@ -42,6 +53,12 @@ fn dropping_on_a_closed_folder_between_members_and_out_keeps_the_service_untouch
     click(&mut rt, &Place::Library.key(&a));
     drag(&mut rt, "card-PLfolder1", "folder-back");
     assert_eq!(folder_of(&rt.state, "PLfolder1"), None);
+    assert!(
+        rt.state
+            .said()
+            .unwrap()
+            .contains("Removed Weather station from Long drives")
+    );
     type_key(&mut rt, Key::Command('z'), Mods::CMD);
     assert_eq!(folder_of(&rt.state, "PLfolder1"), Some(&a));
     let catalog = rt.state.transport.catalog.fixtures().unwrap();
@@ -56,6 +73,34 @@ fn dropping_on_a_closed_folder_between_members_and_out_keeps_the_service_untouch
         actions.try_recv().is_err(),
         "a folder drop sent a player action"
     );
+}
+
+#[test]
+fn folders_with_one_name_are_told_apart_by_a_playlist() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut s = crate::probe::start("folders", true).unwrap();
+    let [a, b] = [0, 1].map(|i| list(&s)[i].clone());
+    let names = [&a, &b].map(|f| {
+        let id = &f.playlists[0];
+        let name = s.home.folder_choices().find(|(p, _)| p == id).unwrap().1;
+        name.to_owned()
+    });
+    let ids: Arc<[String]> = ["PLfolder8".to_owned()].into();
+    move_menu(&mut s, Place::Sidebar, ids, "sidebar-create".into(), None);
+    let mut rt = still(s, (1100., 760.));
+    rt.frame(0.25);
+    let small = |rt: &Runtime<State>, f: &Folder| {
+        let key = format!("to-{}", f.id.0);
+        let tree = rt.accessibility_tree();
+        let node = tree.nodes.iter().find(|(_, n)| n.author_id() == Some(&key));
+        node.unwrap().1.description().unwrap().to_owned()
+    };
+    assert_eq!(small(&rt, &a), "3 playlists");
+    rt.update(|s, _| assert!(rename(s, &b.id, &a.name).unwrap()));
+    rt.frame(0.25);
+    for (folder, name) in [&a, &b].into_iter().zip(names) {
+        assert_eq!(small(&rt, folder), format!("{name} · 3 playlists"));
+    }
 }
 
 #[test]
@@ -130,11 +175,11 @@ fn creating_with_a_playlist_is_atomic_and_undo_restores_its_original_slot() {
     let mut s = crate::probe::start("folders", true).unwrap();
     let before = s.folders.data.clone();
     assert_eq!(
-        create_with(&mut s, "Bad", Some("LM"), Some(0)),
+        create_with(&mut s, "Bad", &["PLfolder6".into(), "LM".into()], Some(0)),
         Err(Error::InvalidPlaylist)
     );
     assert_eq!(s.folders.data, before);
-    let id = create_with(&mut s, "Late", Some("PLfolder1"), Some(0)).unwrap();
+    let id = create_with(&mut s, "Late", &["PLfolder1".into()], Some(0)).unwrap();
     assert_eq!(folder_of(&s, "PLfolder1"), Some(&id));
     assert!(undo(&mut s).unwrap());
     assert_eq!(list(&s), before.folders());
@@ -201,7 +246,7 @@ fn the_plain_shelf_becomes_the_saved_shelf_only_for_its_account() {
         let mut s = crate::probe::start("folders", true).unwrap();
         s.folders.test_backing = Some((paths.clone(), owner.into()));
         reset(&mut s);
-        let id = create_with(&mut s, "Overnight", Some("PLfolder1"), None).unwrap();
+        let id = create_with(&mut s, "Overnight", &["PLfolder1".into()], None).unwrap();
         set_open(&mut s, &id, false).unwrap();
         super::super::tests::flush(&s);
         id
@@ -225,4 +270,70 @@ fn the_plain_shelf_becomes_the_saved_shelf_only_for_its_account() {
     rt.frame(0.25);
     assert!(rt.find(loose).is_some());
     assert!(rt.find(&name).is_none());
+}
+
+#[test]
+fn keyboard_deletion_focuses_the_following_row() {
+    let _scope = HeadlessScopeGuard::enter();
+    for (place, index, open) in [
+        (Place::Sidebar, 0, false),
+        (Place::Library, 0, false),
+        (Place::Library, 0, true),
+        (Place::Sidebar, 2, false),
+    ] {
+        let mut s = crate::probe::start("folders", true).unwrap();
+        if index == 2 {
+            // Nothing follows the last folder.
+            s.home.playlist_cards(&[], true);
+        }
+        let mut rt = still(s, (1100., 1120.));
+        let target = place.key(&list(&rt.state)[index].id);
+        let next = place.key(&list(&rt.state)[1].id);
+        if open {
+            click(&mut rt, &target);
+            rt.update(|_, tx| tx.focus("folder-tools", true));
+            rt.frame(0.);
+            type_key(&mut rt, Key::Enter, Mods::NONE);
+        } else {
+            rt.update(|_, tx| tx.focus(&target, true));
+            rt.frame(0.);
+            type_key(&mut rt, Key::Function(10), Mods::SHIFT);
+        }
+        rt.frame(0.25);
+        rt.update(|_, tx| tx.focus("folder-delete", true));
+        rt.frame(0.);
+        type_key(&mut rt, Key::Enter, Mods::NONE);
+        rt.frame(0.25);
+        assert!(rt.find(&target).is_none());
+        assert_eq!(rt.presented_focus_key(), Some(next.as_str()));
+    }
+}
+
+#[test]
+fn resting_on_a_folder_holds_the_edge_and_keeps_the_target_clear() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut rt = still(crate::probe::start("folders", true).unwrap(), (1100., 920.));
+    // Let the virtual rows mount before lifting one of them.
+    rt.frame(0.25);
+    let target = list(&rt.state)[1].id.clone();
+    let key = Place::Sidebar.key(&target);
+    let (x, y) = rt.find("sidebar-row-0-playlist:PLfolder1").unwrap();
+    let (a, b) = rt.find(&key).unwrap();
+    rt.pointer_down(x, y);
+    rt.pointer_move(x + 12., y);
+    rt.pointer_move(a, b);
+    for _ in 0..60 {
+        rt.frame(1. / 60.);
+    }
+    // Take out of folder reserves one row at the bottom during the drag.
+    let [_, top, _, h] = rt.presented("sidebar-list-0").unwrap().0;
+    assert!(
+        (0. ..48.).contains(&(top + h - b)),
+        "outside edge {top} {h} {b}"
+    );
+    assert_eq!(rt.find(&key), Some((a, b)));
+    let [_, y, _, h] = rt.app_drag_preview_rect().unwrap();
+    assert!(y + h < b - 20.);
+    release(&mut rt, a, b);
+    assert_eq!(folder_of(&rt.state, "PLfolder1"), Some(&target));
 }

@@ -30,7 +30,7 @@ enum Panel {
     New,
     Options(FolderId),
     Add(FolderId),
-    Move(String),
+    Move(Arc<[String]>),
 }
 
 struct Popup {
@@ -43,7 +43,8 @@ struct Popup {
 struct Editing {
     place: Place,
     id: Option<FolderId>,
-    playlist: Option<String>,
+    playlist: Option<Arc<[String]>>,
+    return_to: Option<String>,
 }
 
 #[derive(Default)]
@@ -104,11 +105,21 @@ pub(crate) fn begin(
     tx: &mut Tx,
     place: Place,
     id: Option<FolderId>,
-    playlist: Option<String>,
+    playlist: Option<Arc<[String]>>,
 ) {
     if !ready(s) {
         return;
     }
+    // Only Playlists has a draft slot. Keep other tabs and mixed selections intact.
+    let place = if id.is_none() && !s.browse.on_playlists()
+        || playlist
+            .as_ref()
+            .is_some_and(|ids| s.browse.picked_count() > ids.len())
+    {
+        Place::Sidebar
+    } else {
+        place
+    };
     let text = match &id {
         Some(id) => {
             let Some(folder) = get(s, id) else { return };
@@ -116,6 +127,7 @@ pub(crate) fn begin(
         }
         None => TextEdit::default(),
     };
+    let return_to = s.folders.ui.popup.as_ref().map(|p| p.key.clone());
     dismiss(s);
     s.wheel.stop();
     match place {
@@ -127,6 +139,7 @@ pub(crate) fn begin(
         place,
         id: id.clone(),
         playlist,
+        return_to,
     });
     changed_views(s, None);
     if place == Place::Sidebar {
@@ -147,10 +160,20 @@ fn finish(s: &mut State, tx: &mut Tx, save: bool) {
         let name = s.folders.ui.name.text.trim().to_owned();
         let result = match &edit.id {
             Some(id) => rename(s, id, &name).map(|_| id.clone()),
-            None => create_with(s, &name, edit.playlist.as_deref(), Some(0)),
+            None => create_with(
+                s,
+                &name,
+                edit.playlist.as_deref().unwrap_or_default(),
+                Some(0),
+            ),
         };
         match result {
-            Ok(id) => Some(id),
+            Ok(id) => {
+                if place == Place::Library && edit.id.is_none() {
+                    crate::browse::prepare_folder(s, tx, Some(&id));
+                }
+                Some(id)
+            }
             Err(error) => {
                 s.folders.ui.editing = Some(edit);
                 problem(s, error);
@@ -169,7 +192,9 @@ fn finish(s: &mut State, tx: &mut Tx, save: bool) {
         "library-create"
     };
     tx.focus_when_shown(
-        key.map_or_else(|| fallback.to_owned(), |id| place.key(&id)),
+        key.map(|id| place.key(&id))
+            .or(edit.return_to)
+            .unwrap_or_else(|| fallback.to_owned()),
         true,
     );
 }
@@ -290,26 +315,24 @@ pub(crate) fn add(s: &mut State, place: Place, id: &FolderId, key: &str) {
 pub(crate) fn move_menu(
     s: &mut State,
     place: Place,
-    id: &str,
+    ids: Arc<[String]>,
     key: String,
     at: Option<PointerPress>,
 ) {
-    open(
-        s,
-        place,
-        key,
-        at,
-        Panel::Move(store::bare_playlist_id(id).into()),
-    );
+    if !ids.is_empty() {
+        open(s, place, key, at, Panel::Move(ids));
+    }
 }
 
-pub(crate) fn move_label(s: &State, id: &str) -> &'static str {
-    if folder_of(s, id).is_some() {
-        /* tr */
-        "Move to folder"
-    } else {
-        /* tr */
-        "Add to folder"
+pub(crate) fn move_label(s: &State, place: Place, ids: &[String]) -> String {
+    let n = ids.len();
+    let moving = ids.iter().any(|id| folder_of(s, id).is_some());
+    let count = n > 1 || (place == Place::Library && s.browse.picked_count() > n);
+    match (moving, count) {
+        (true, false) => s.tr("Move to folder"),
+        (false, false) => s.tr("Add to folder"),
+        (true, _) => tr!("Move {} to folder", n),
+        (false, _) => tr!("Add {} to folder", n),
     }
 }
 
@@ -377,7 +400,7 @@ pub(crate) fn popup(s: &State, place: Place) -> Option<El> {
         Panel::New => ("folder-new-menu", s.tr("New")),
         Panel::Options(id) => ("folder-options", plain(&get(s, id)?.name).into_owned()),
         Panel::Add(_) => ("folder-add-menu", s.tr("Add playlists")),
-        Panel::Move(_) => ("folder-move-menu", s.tr("Move to folder")),
+        Panel::Move(ids) => ("folder-move-menu", move_label(s, place, ids)),
     };
     let mut panel = menu::menu(&s.look, key, &title, &popup.key, 264.)
         .modal(true, |s: &mut State| s.folders.ui.popup = None)
@@ -396,7 +419,7 @@ pub(crate) fn popup(s: &State, place: Place) -> Option<El> {
             },
         )
     };
-    let new = |playlist: Option<String>| {
+    let new = |playlist: Option<Arc<[String]>>| {
         item("folder-new", &s.tr("New folder"), Glyph::Plus)
             .on_press(move |s: &mut State, tx: &mut Tx| begin(s, tx, place, None, playlist.clone()))
     };
@@ -438,34 +461,85 @@ pub(crate) fn popup(s: &State, place: Place) -> Option<El> {
             panel = panel.child(line()).child(
                 item("folder-delete", &s.tr("Delete folder"), Glyph::Bin)
                     .description(s.tr("Your playlists stay in Library."))
-                    .on_press(move |s: &mut State| {
+                    .on_press(move |s: &mut State, tx: &mut Tx| {
+                        if tx.press_clicks() == 0
+                            && place == Place::Library
+                            && s.browse.shelf.folder.as_ref() == Some(&remove)
+                            && !s.browse.finding_folders()
+                        {
+                            // The open folder has no siblings until we return to Playlists.
+                            crate::browse::prepare_folder(s, tx, Some(&remove));
+                        }
+                        let next = match place {
+                            Place::Sidebar => s.home.after_folder(&remove),
+                            Place::Library => s.browse.after_folder(&remove),
+                        };
                         dismiss(s);
                         apply(s, |s| delete(s, &remove));
+                        if tx.press_clicks() == 0 {
+                            let key = next.unwrap_or_else(|| match place {
+                                Place::Sidebar => "sidebar-new-folder".into(),
+                                Place::Library => "library-create".into(),
+                            });
+                            tx.scroll_into_view(key.clone());
+                            tx.focus_when_shown(key, true);
+                        }
                     }),
             );
         }
-        Panel::Move(id) => {
-            let from = folder_of(s, id);
+        Panel::Move(ids) => {
+            let from = folder_of(s, &ids[0])
+                .filter(|first| ids.iter().all(|id| folder_of(s, id) == Some(*first)));
+            let visible: std::collections::HashMap<_, _> = s.home.folder_choices().collect();
             for f in list(s).iter().filter(|f| Some(&f.id) != from) {
-                let (folder, id) = (f.id.clone(), id.clone());
+                let (folder, ids) = (f.id.clone(), ids.clone());
+                let mut names = f
+                    .playlists
+                    .iter()
+                    .filter_map(|id| visible.get(id.as_str()))
+                    .peekable();
+                // Folders may share a name. A playlist in each tells them apart.
+                let same = |g: &Folder| g.id != f.id && plain(&g.name) == plain(&f.name);
+                let first = names
+                    .peek()
+                    .filter(|_| list(s).iter().any(same))
+                    .map(|name| plain(name))
+                    .unwrap_or_default();
+                let n = names.count();
+                let mut count = trn!("{n} playlist" | "{n} playlists" % n);
+                if !first.is_empty() {
+                    count = format!("{first} · {count}");
+                }
+                let row = menu::Row {
+                    glyph: Some(Glyph::Folder),
+                    end: &n.to_string(),
+                    small: &first,
+                    ..Default::default()
+                };
                 panel = panel.child(
-                    item(&format!("to-{}", folder.0), &plain(&f.name), Glyph::Folder).on_press(
-                        move |s: &mut State| {
-                            dismiss(s);
-                            apply(s, |s| put_playlist(s, &folder, &id, None));
-                        },
-                    ),
+                    menu::item(
+                        &s.look,
+                        Say::new(&format!("to-{}", folder.0), &plain(&f.name)),
+                        row,
+                    )
+                    .description(count)
+                    .on_press(move |s: &mut State| {
+                        dismiss(s);
+                        apply(s, |s| file(s, &ids, Some(&folder), None));
+                    }),
                 );
             }
-            panel = panel.child(new(Some(id.clone())));
-            if from.is_some() {
-                let id = id.clone();
-                panel = order_items(s, panel, place, Subject::Playlist(id.clone()));
+            panel = panel.child(new(Some(ids.clone())));
+            if ids.iter().any(|p| folder_of(s, p).is_some()) {
+                let ids = ids.clone();
+                if let [id] = ids.as_ref() {
+                    panel = order_items(s, panel, place, Subject::Playlist(id.clone()));
+                }
                 panel = panel.child(line()).child(
                     item("folder-out", &s.tr("Take out of folder"), Glyph::Return).on_press(
                         move |s: &mut State| {
                             dismiss(s);
-                            apply(s, |s| take_playlist(s, &id));
+                            apply(s, |s| file(s, &ids, None, None));
                         },
                     ),
                 );

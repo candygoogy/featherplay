@@ -326,6 +326,56 @@ fn picked(s: &State) -> Vec<HomeItem> {
         .collect()
 }
 
+impl State {
+    // Capture the selection when the menu opens, just as a drag does at lift.
+    pub(crate) fn filing(&self, item: &HomeItem) -> Arc<[String]> {
+        let b = &self.browse;
+        if self.library() != Page::Library
+            || !b.can_file(card_id(item))
+            || !crate::folders::ready(self)
+        {
+            return Arc::default();
+        }
+        let picked = b.shelf.picks.ids.contains(card_id(item));
+        let mut seen = HashSet::new();
+        let mut ids = Vec::new();
+        let mut add = |it: &HomeItem| {
+            if let Some(id) = crate::folders::eligible(it)
+                && seen.insert(id.to_owned())
+            {
+                ids.push(id.to_owned());
+            }
+        };
+        if picked {
+            for (_, card) in library::cards(self) {
+                if b.shelf.picks.ids.contains(card_id(card)) && !removal::takes(self, card_id(card))
+                {
+                    add(card);
+                }
+            }
+        } else {
+            add(item);
+        }
+        ids.into()
+    }
+}
+
+impl super::super::Browse {
+    pub(crate) fn picked_count(&self) -> usize {
+        self.shelf.picks.ids.len()
+    }
+
+    pub(crate) fn filed(&mut self, ids: &[String]) {
+        let picks = &mut self.shelf.picks;
+        if picks.any() && !ids.is_empty() {
+            let moved: HashSet<_> = ids.iter().map(String::as_str).collect();
+            picks
+                .ids
+                .retain(|p| !moved.contains(featherplay_ytm::convert::bare_playlist_id(p)));
+        }
+    }
+}
+
 fn one(s: &State, id: &str) -> Option<HomeItem> {
     let mut all = library::cards(s).into_iter().map(|(_, item)| item);
     all.find(|item| card_id(item) == id && !removal::takes(s, id))

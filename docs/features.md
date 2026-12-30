@@ -146,9 +146,10 @@ If YouTube asks you to wait, **Post** becomes available again when the wait ends
   You can also check there whether you can remove it. **Undo** puts it back.
 - In **Library > Playlists**, choose **+** and **New folder**. Give it a name and press
   `Enter`. Drag a playlist onto a folder, even a closed one, or choose **Add to folder**
-  in the playlist menu. Open a folder and choose **Playlists** to go back. Search finds
-  playlists in any folder.
-- In the sidebar, press **Shift+F10** on **New playlist** to choose **New folder**.
+  in the playlist menu. To move several at once, select them first. Items that can’t
+  go in a folder stay selected. Open a folder and choose **Playlists** to go back.
+  Search finds playlists in any folder.
+- In the sidebar, **New folder** is beside **New playlist**. Press **Tab** to reach it.
   Use **Left** and **Right** to close and open a folder. **F2** renames it.
   **Shift+F10** opens its menu. Use **Alt+Up** or **Alt+Down** to reorder
   folders or their contents in the default order. Pinned playlists stay at the top.
@@ -841,10 +842,11 @@ All off until you turn them on, except Match song volumes.
   restores your previous preferences. You can also press `Ctrl+Z` while the message is up.
   If you change a media shortcut after loading the file, Undo keeps that edit and restores
   the other shortcuts where they don't conflict.
-  To take your playlist folders with you, turn on **Include folder names and playlist IDs**
-  before saving. It switches off after each save. Loading shows how many folders and playlists
-  will be added to the current account. Existing playlists stay in their folders.
-  If you switch accounts during review, open the file again for the new account.
+  To take your playlist folders with you, turn on **Include playlist folders in this file**
+  before saving. It switches off after each save. Loading shows how many folders it will
+  create and, when known, how many playlists match your library. Missing playlists stay
+  out of view. Existing playlists stay in their folders. If you switch accounts
+  during review, open the file again for the new account.
   The file carries playback, sound, appearance, shortcuts, service and recording choices.
   Review what will turn on before applying. Sign in to your accounts separately.
   Keep a separate copy of any [custom theme](themes.md). Window positions, output device,

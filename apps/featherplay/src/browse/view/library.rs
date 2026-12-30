@@ -841,7 +841,9 @@ pub(super) fn view(s: &State, width: f32, gutter: f32) -> El {
             .role("heading")
             .label(name.as_str()),
     );
-    let page = scroll(&format!("browse-{}", s.browse.visit))
+    let page = s
+        .home
+        .hold_folder(scroll(&format!("browse-{}", s.browse.visit)))
         .w(width + 2. * gutter)
         .mx(-gutter)
         .px(gutter)
@@ -1471,14 +1473,18 @@ fn waiting(s: &State, width: f32) -> Option<El> {
     } else if !b.content.groups.is_empty() {
         return None;
     }
+    Some(loading_note(s, width, group, &label))
+}
+
+fn loading_note(s: &State, width: f32, group: usize, label: &str) -> El {
     let note = row()
         .key("library-waiting")
         .w(width)
         .py(12.)
         .role("status")
-        .label(&label)
-        .child(crate::ui::parts::words(&label, Type::SecondLine, s.look.ink2).shrink());
-    Some(b.shelf.coming.place(group, note))
+        .label(label)
+        .child(crate::ui::parts::words(label, Type::SecondLine, s.look.ink2).shrink());
+    s.browse.shelf.coming.place(group, note)
 }
 
 fn trouble(s: &State, width: f32) -> Option<El> {
@@ -1545,10 +1551,13 @@ fn body(s: &State, m: &Measure) -> El {
     if blocks.is_empty()
         && let Some(folder) = folders::inside(s)
     {
-        return base
-            .child(folders::empty(s, folder, m))
-            .children(trouble)
-            .children(waiting(s, m.grid));
+        if !folder.playlists.is_empty() && folders::unresolved(b) {
+            if b.loading() || b.web.pending(Tab::Playlists) {
+                return base.child(loading_note(s, m.grid, 0, &s.tr("Loading…")));
+            }
+            return base.child(trouble.unwrap_or_else(|| arrived(s, true)));
+        }
+        return base.child(folders::empty(s, folder, m));
     }
     if empty_groups(s) && blocks.is_empty() {
         if b.tab == Tab::Podcasts && b.error.is_none() && b.content.partial {
@@ -2137,6 +2146,15 @@ fn card(s: &State, m: &Measure, item: &HomeItem, group: usize, slot: usize, inde
     let base = carry::lifts(base, &id, move |s| picks::carry(s, &held), also);
     let menu = crate::menus::opener::secondary(menu);
     let base = carry::shows(base);
+    let base = if local::ready(s)
+        && (local::eligible(item).is_some()
+            || matches!(s.browse.tab, Tab::All | Tab::Playlists)
+                && s.browse.shelf.picks.mark(item) == Some(true))
+    {
+        local::above_pointer(base)
+    } else {
+        base
+    };
     if folders::inside(s).is_some() {
         let target = Subject::Playlist(featherplay_ytm::convert::bare_playlist_id(&id).to_owned());
         home::folder_target(

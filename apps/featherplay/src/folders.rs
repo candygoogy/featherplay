@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use featherplay_controller::{catalog::Source, task};
 use featherplay_core::text::plain;
-use featherplay_core::tr;
+use featherplay_core::{tr, trn};
 use featherplay_store::folders::{self as store, AccountFolders, Error, Folder, FolderId};
 use featherplay_store::folders::{ImportPlan, PortableFolder};
 use featherplay_store::{LibraryCache, Paths};
@@ -387,27 +387,26 @@ fn changed_views(s: &mut State, moved: Option<&Subject>) {
 fn create_with(
     s: &mut State,
     name: &str,
-    with: Option<&str>,
+    with: &[String],
     at: Option<usize>,
 ) -> Result<FolderId, Error> {
-    mutate(s, with.map(|id| Subject::Playlist(id.into())), |data| {
-        let Some(playlist) = with else {
+    let name_on_card = moved_name(s, with);
+    let id = mutate(s, single(with), |data| {
+        if with.is_empty() {
             return Ok((data.create(name, at)?, true, None));
         };
         // One edit and one Undo, even if the second part exceeds the size limit.
         let mut next = data.clone();
-        let verb = if data.folder_of(playlist).is_some() {
-            tr!("Moved to folder")
-        } else {
-            tr!("Added to folder")
-        };
         let id = next.create(name, at)?;
-        next.put_playlist(&id, playlist, None)?;
+        next.move_playlists(Some(&id), with.iter().map(String::as_str), None)?;
         *data = next;
-        let notice = Message::of(title(data, &id), verb).done();
+        let notice = move_notice(with.len(), name_on_card, title(data, &id));
         Ok((id, true, Some(notice)))
-    })
+    })?;
+    s.browse.filed(with);
+    Ok(id)
 }
+
 pub(crate) fn rename(s: &mut State, id: &FolderId, name: &str) -> Result<bool, Error> {
     mutate(s, None, |data| {
         let c = data.rename(id, name)?;
@@ -425,42 +424,92 @@ pub(crate) fn reorder_folder(s: &mut State, id: &FolderId, to: usize) -> Result<
 pub(crate) fn delete(s: &mut State, id: &FolderId) -> Result<Folder, Error> {
     mutate(s, Some(Subject::Folder(id.clone())), |data| {
         let removed = data.delete(id)?;
-        let notice = Message::of(plain(&removed.name).into_owned(), tr!("Folder deleted")).gone();
+        let notice = Message::line(tr!(
+            "Deleted folder {}. Your playlists stay in Library.",
+            plain(&removed.name)
+        ))
+        .gone();
         Ok((removed, true, Some(notice)))
     })
 }
 
-/// Adds, moves between folders, or reorders `playlist_id` inside `folder`.
-pub(crate) fn put_playlist(
-    s: &mut State,
-    folder: &FolderId,
-    playlist_id: &str,
-    at: Option<usize>,
-) -> Result<bool, Error> {
-    mutate(s, Some(Subject::Playlist(playlist_id.into())), |data| {
-        let prev = data.folder_of(playlist_id).cloned();
-        let changed = data.put_playlist(folder, playlist_id, at)?;
-        let notice = (changed && prev.as_ref() != Some(folder)).then(|| {
-            let verb = if prev.is_some() {
-                tr!("Moved to folder")
-            } else {
-                tr!("Added to folder")
-            };
-            Message::of(title(data, folder), verb).done()
-        });
-        Ok((changed, changed, notice))
-    })
+fn single(ids: &[String]) -> Option<Subject> {
+    match ids {
+        [id] => Some(Subject::Playlist(id.clone())),
+        _ => None,
+    }
 }
 
-pub(crate) fn take_playlist(s: &mut State, playlist_id: &str) -> Result<Option<FolderId>, Error> {
-    mutate(s, Some(Subject::Playlist(playlist_id.into())), |data| {
-        let prev = data.folder_of(playlist_id).map(|id| title(data, id));
-        let from = data.take_playlist(playlist_id)?;
-        let notice = from
-            .is_some()
-            .then(|| Message::of(prev.unwrap_or_default(), tr!("Removed from folder")).gone());
-        Ok((from, notice.is_some(), notice))
-    })
+fn move_notice(n: usize, name: String, folder: String) -> Message {
+    Message::line(trn!("Moved {} to {}" | "Moved {} to {}" % n, name, folder)).done()
+}
+
+fn moved_name(s: &State, ids: &[String]) -> String {
+    if let [id] = ids
+        && let Some((_, name)) = s.home.folder_choices().find(|(p, _)| *p == id)
+    {
+        return plain(name).into_owned();
+    }
+    let n = ids.len();
+    trn!("{n} playlist" | "{n} playlists" % n)
+}
+
+fn file(
+    s: &mut State,
+    ids: &[String],
+    to: Option<&FolderId>,
+    at: Option<usize>,
+) -> Result<bool, Error> {
+    // An ordinary drop keeps members already there in their original slots.
+    // Only an explicit insertion is allowed to reorder them.
+    let moved: Vec<_> = ids
+        .iter()
+        .filter(|id| at.is_some() || folder_of(s, id) != to)
+        .cloned()
+        .collect();
+    let Some(first) = moved.first() else {
+        return Ok(false);
+    };
+    let from = folder_of(s, first).cloned();
+    let notice = if let Some(folder) = to {
+        (at.is_none() || moved.iter().any(|id| folder_of(s, id) != to)).then(|| {
+            move_notice(
+                moved.len(),
+                moved_name(s, &moved),
+                title(&s.folders.data, folder),
+            )
+        })
+    } else {
+        let name = moved_name(s, &moved);
+        let text = match from {
+            Some(ref source) if moved.iter().all(|id| folder_of(s, id) == Some(source)) => {
+                trn!(
+                    "Removed {} from {}" | "Removed {} from {}" % moved.len(),
+                    name,
+                    title(&s.folders.data, source)
+                )
+            }
+            _ => tr!("Removed {} from their folders", name),
+        };
+        Some(Message::line(text).gone())
+    };
+    let changed = mutate(s, single(&moved), |data| {
+        let changed = data.move_playlists(to, moved.iter().map(String::as_str), at)?;
+        Ok((changed, changed, notice))
+    })?;
+    if changed {
+        s.browse.filed(&moved);
+    }
+    Ok(changed)
+}
+
+fn put_playlist(
+    s: &mut State,
+    folder: &FolderId,
+    id: &str,
+    at: Option<usize>,
+) -> Result<bool, Error> {
+    file(s, &[id.to_owned()], Some(folder), at)
 }
 
 /// Remembers whether `id` is open or closed without making an Undo entry.
@@ -611,7 +660,7 @@ mod tests {
     use featherplay_controller::controller::UiEvent;
 
     fn create(s: &mut State, name: &str) -> Result<FolderId, Error> {
-        create_with(s, name, None, None)
+        create_with(s, name, &[], None)
     }
 
     pub(super) fn flush(s: &State) {
@@ -678,7 +727,9 @@ mod tests {
         assert_eq!(list(&s)[0].id, a);
 
         // Taking out of a folder shows an Undo notice.
-        assert_eq!(take_playlist(&mut s, "PLone").unwrap(), Some(a.clone()));
+        assert_eq!(folder_of(&s, "PLone"), Some(&a));
+        assert!(file(&mut s, &["PLone".into()], None, None).unwrap());
+        assert_eq!(folder_of(&s, "PLone"), None);
         assert!(s.tells_of(Topic::Folders));
         assert_eq!(folder_of(&s, "PLone"), None);
         assert!(undo(&mut s).unwrap());

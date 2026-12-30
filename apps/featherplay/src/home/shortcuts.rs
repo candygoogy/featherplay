@@ -814,6 +814,24 @@ impl Home {
         })
     }
 
+    pub(crate) fn playlist_preview(&self) -> Vec<HomeItem> {
+        self.shortcuts.stored.library[Kind::Playlist as usize]
+            .iter()
+            .filter(|e| e.valid())
+            .map(|e| self.shortcuts.card_of(e))
+            .collect()
+    }
+
+    pub(crate) fn library_matches(&self, ids: &HashSet<&str>) -> Option<usize> {
+        let sc = &self.shortcuts;
+        let slot = Kind::Playlist as usize;
+        let found = sc.stored.library[slot]
+            .iter()
+            .filter(|e| ids.contains(e.id.as_str()))
+            .count();
+        (found == ids.len() || (sc.refreshed[slot] && sc.web_complete)).then_some(found)
+    }
+
     pub(crate) fn folder_choices(&self) -> impl Iterator<Item = (&str, &str)> {
         let sc = &self.shortcuts;
         let mut seen = HashSet::new();

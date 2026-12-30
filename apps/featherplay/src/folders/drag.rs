@@ -86,17 +86,18 @@ pub(super) fn reposition(s: &mut State, what: &Subject, to: &Subject, after: boo
     }
 }
 
-fn held_playlist(held: &Carry) -> Option<&str> {
-    let [HomeItem::Playlist(p)] = held.items.as_slice() else {
+pub(crate) fn eligible(item: &HomeItem) -> Option<&str> {
+    let HomeItem::Playlist(p) = item else {
         return None;
     };
     store::accepts_playlist(&p.id.0).then(|| store::bare_playlist_id(&p.id.0))
 }
 
 pub(crate) fn show_outside(s: &State, held: &Carry) -> bool {
-    held_playlist(held)
-        .and_then(|id| folder_of(s, id))
-        .is_some()
+    held.items
+        .iter()
+        .filter_map(eligible)
+        .any(|id| folder_of(s, id).is_some())
 }
 
 pub(crate) fn destination(
@@ -116,18 +117,18 @@ pub(crate) fn destination(
         return (from != to && get(s, from).is_some() && get(s, to).is_some() && manual(s, place))
             .then(|| DropAt::BesideFolder(to.clone(), after));
     }
-    let id = held_playlist(held)?;
-    let owner = folder_of(s, id);
+    let mut ids = held.items.iter().filter_map(eligible).peekable();
+    ids.peek()?;
     match target {
-        Subject::Outside => owner.map(|_| DropAt::Outside),
-        Subject::Folder(to) if owner != Some(to) && get(s, to).is_some() => {
+        Subject::Outside if show_outside(s, held) => Some(DropAt::Outside),
+        Subject::Folder(to)
+            if get(s, to).is_some() && ids.any(|id| folder_of(s, id) != Some(to)) =>
+        {
             Some(DropAt::Into(to.clone()))
         }
-        Subject::Playlist(to) if to != id && manual(s, place) => Some(DropAt::BesideMember(
-            folder_of(s, to)?.clone(),
-            to.clone(),
-            after,
-        )),
+        Subject::Playlist(to) if manual(s, place) && !ids.any(|id| id == to) => Some(
+            DropAt::BesideMember(folder_of(s, to)?.clone(), to.clone(), after),
+        ),
         _ => None,
     }
 }
@@ -142,23 +143,37 @@ pub(crate) fn release(s: &mut State, held: &Carry, at: DropAt) {
         }
         return;
     }
-    let Some(id) = held_playlist(held) else {
-        return;
-    };
-    if held.from == Lifted::Shelf && !s.browse.cards_here().contains(id) {
+    let here = (held.from == Lifted::Shelf).then(|| s.browse.cards_here());
+    let mut seen = std::collections::HashSet::new();
+    let ids: Vec<_> = held
+        .items
+        .iter()
+        .filter_map(eligible)
+        .filter(|id| here.as_ref().is_none_or(|cards| cards.contains(id)) && seen.insert(*id))
+        .map(str::to_owned)
+        .collect();
+    if ids.is_empty() {
         return;
     }
     match at {
-        DropAt::Into(folder) => apply(s, |s| put_playlist(s, &folder, id, None)),
-        DropAt::Outside => apply(s, |s| take_playlist(s, id)),
-        DropAt::BesideMember(_, to, after) => reposition(
-            s,
-            &Subject::Playlist(id.into()),
-            &Subject::Playlist(to),
-            after,
-        ),
+        DropAt::Into(folder) => apply(s, |s| file(s, &ids, Some(&folder), None)),
+        DropAt::Outside => apply(s, |s| file(s, &ids, None, None)),
+        DropAt::BesideMember(folder, to, after) => {
+            let Some(f) = get(s, &folder) else { return };
+            let mut remaining = f.playlists.iter().filter(|id| !seen.contains(id.as_str()));
+            if let Some(i) = remaining.position(|id| *id == to) {
+                apply(s, |s| {
+                    file(s, &ids, Some(&folder), Some(i + usize::from(after)))
+                });
+            }
+        }
         DropAt::BesideFolder(..) => {}
     }
+}
+
+// Keep the 56-point playlist preview clear of the row under the pointer.
+pub(crate) fn above_pointer(item: El) -> El {
+    item.drag_ghost_offset(12., -64.)
 }
 
 pub(crate) fn lift(base: El, key: &str, id: &FolderId) -> El {
@@ -177,7 +192,7 @@ pub(crate) fn lift(base: El, key: &str, id: &FolderId) -> El {
         |_, _, _| (),
     );
     let id = id.clone();
-    base.drag_preview(move |s: &State| {
+    above_pointer(base).drag_preview(move |s: &State| {
         let Some(f) = get(s, &id) else { return el() };
         s.look
             .carried(row(), s.look.float)

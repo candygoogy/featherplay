@@ -230,9 +230,9 @@ It includes service switches, shortcuts and Discord options, including the appli
 and any text you typed for live lyrics. Check that text before sharing your file. Signing
 out leaves the copy where you saved it. On Linux a new file can be read by your user only.
 
-**Include folder names and playlist IDs** is off by default. If you turn it on for a save,
-anyone with the file can read those names and IDs. Loading adds folders to the current
-account on this computer and leaves YouTube Music unchanged.
+**Include playlist folders in this file** is off by default. If you turn it on for a save,
+anyone with the file can read the folder names and playlist IDs. Loading adds folders
+to the current account on this computer and leaves YouTube Music unchanged.
 
 The file contains no accounts, channel names, cookies, passwords, session keys, API tokens,
 proxy settings, network addresses, file paths, pins, searches or listening history.

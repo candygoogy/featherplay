@@ -595,7 +595,11 @@ fn folders_are_opt_in_for_one_save_and_share_the_review_and_undo() {
 
     for combined in [false, true] {
         if combined {
-            rt.update(|s, _| assert!(save(s, Change::Mono(true))));
+            rt.update(|s, _| {
+                assert!(save(s, Change::Mono(true)));
+                s.home.playlist_cards(&[], true);
+                s.home.web_received(true);
+            });
         }
         settle(&mut rt);
         let before = rt.state.settings.clone();
@@ -609,8 +613,15 @@ fn folders_are_opt_in_for_one_save_and_share_the_review_and_undo() {
         let Transfer::Review(_, _, question, _) = &rt.state.preferences.file else {
             unreachable!()
         };
+        let detail = if combined {
+            "Found 0 of 3 playlists"
+        } else {
+            "Missing playlists won’t appear."
+        };
         assert!(
-            question.contains("1 folder") && question.contains("3 playlists"),
+            question.contains("Create 1 folder")
+                && question.contains("3 playlists")
+                && question.contains(detail),
             "{question}"
         );
         rt.click("pref-apply-file");
