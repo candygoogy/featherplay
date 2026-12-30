@@ -245,6 +245,122 @@ fn window(page: &str, motion: ReduceMotion) -> Runtime<State> {
     rt
 }
 
+/// A post is processed in poll. An update here would give the change an
+/// input event, which makes Rune animate it even if poll forgets to ask.
+#[test]
+fn posted_changes_turn_from_the_frame_on_screen_and_rest_when_hidden() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut s = super::start("still-lyrics", true).unwrap();
+    s.settings.nowplaying_side_open = false;
+    s.settings.reduce_motion = ReduceMotion::Off;
+    s.player.as_mut().unwrap().playing = false;
+    super::wait(&mut s, |s| Ok(crate::lyrics::ready(s))).unwrap();
+    let mut rt = shell::app(s).headless_runtime((1280., 800.), Env::new(true, 1.));
+    rt.frame(0.);
+    rest(&mut rt);
+    let words = |rt: &Runtime<State>| rt.state.scene.words().value();
+    let target = |rt: &Runtime<State>| {
+        let tree = rt.accessibility_tree();
+        let count = tree
+            .nodes
+            .iter()
+            .filter(|(_, node)| node.author_id() == Some("song-lyrics"))
+            .count();
+        assert_eq!(count, 1, "Lyrics at {}", words(rt));
+    };
+    for (from, to) in [
+        (Page::Lyrics, Page::NowPlaying),
+        (Page::NowPlaying, Page::Lyrics),
+    ] {
+        let start = f32::from(from == Page::Lyrics);
+        for quarter in [0.25, 0.5, 0.75] {
+            assert_eq!(words(&rt), start);
+            go(&mut rt, to);
+            rt.frame(0.);
+            rt.frame(0.25);
+            let first = (words(&rt) - start).abs();
+            assert!(
+                first > 0. && first <= speed::most(speed::REVEAL, FRAME),
+                "first frame {first}"
+            );
+            for _ in 0..REST {
+                target(&rt);
+                if (words(&rt) - start).abs() >= quarter {
+                    break;
+                }
+                rt.frame(1. / 240.);
+            }
+            let before = words(&rt);
+            assert!(
+                ((before - start).abs() - quarter).abs() < 0.05,
+                "missed {quarter}"
+            );
+            go(&mut rt, from);
+            rt.frame(0.);
+            assert_eq!(words(&rt), before, "jump at {quarter}");
+            target(&rt);
+            frames_to_rest(&mut rt, "posted reversal", false);
+            assert_eq!(words(&rt), start);
+            assert!(look(&rt).iter().all(|e| !e.exiting));
+        }
+        go(&mut rt, to);
+        rt.frame(0.);
+        rt.frame(FRAME);
+        rt.set_live_visible(false);
+        frames_to_rest(&mut rt, "covered during the change", false);
+        assert_eq!(words(&rt), 1. - start);
+        rt.set_live_visible(true);
+        rt.frame(0.);
+        target(&rt);
+        frames_to_rest(&mut rt, "uncovered", false);
+    }
+}
+
+#[test]
+fn a_cue_without_input_changes_the_selection_and_pause_leaves_no_wake() {
+    use crate::lyrics::regressions::sung;
+    use featherplay_controller::controller::UiEvent;
+
+    let _scope = HeadlessScopeGuard::enter();
+    let mut s = super::start("still-home", true).unwrap();
+    s.settings.queue_open = true;
+    crate::queue::preview_lyrics(&mut s);
+    super::wait(&mut s, |s| Ok(crate::lyrics::ready(s))).unwrap();
+    let mut rt = shell::app(s).headless_runtime((1568., 980.), Env::new(true, 1.5));
+    rt.frame(0.);
+    rest(&mut rt);
+    let start = 73_050;
+    let cue = rt.state.lyrics.next_change(start, false).unwrap();
+    let play = |rt: &Runtime<State>, at, on| {
+        let mut p = rt.state.player.clone().unwrap();
+        p.position = Duration::from_millis(at);
+        p.audible = on;
+        p.playing = on;
+        rt.state.post().send(move |s| s.event(UiEvent::Player(p)));
+    };
+    play(&rt, start, true);
+    rt.frame(0.);
+    let before = sung(&rt.state).0.unwrap();
+    let started = Instant::now();
+    super::ceilings::set_song_ms(&mut rt, started, cue + 1);
+    rt.frame(FRAME);
+    let after = sung(&rt.state).0.unwrap();
+    assert_ne!(before, after);
+    let tree = rt.accessibility_tree();
+    let selected: Vec<_> = tree
+        .nodes
+        .iter()
+        .filter_map(|(_, node)| {
+            let id = node.author_id()?;
+            (id.starts_with("lyric-") && node.is_selected() == Some(true)).then_some(id)
+        })
+        .collect();
+    assert_eq!(selected, [format!("lyric-{after}")]);
+    play(&rt, cue + 1, false);
+    frames_to_rest(&mut rt, "paused at a cue", false);
+    assert!(look(&rt).iter().all(|e| !e.exiting));
+}
+
 /// Change the page and look at every frame until it rests.
 fn gives_way(
     rt: &mut Runtime<State>,

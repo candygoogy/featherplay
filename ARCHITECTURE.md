@@ -274,7 +274,8 @@ Under `apps/featherplay/src/`, start with these modules.
   The page opens as a circle of light from the bar's cover while the cover flies
   to its place over everything else. `scene.rs` holds the positions, and the poll paints the
   light and moves the rest without building a view. With reduced motion everything stands at
-  one of its ends and only `scene.rs`'s `veil` dissolves.
+  one of its ends and only `scene.rs`'s `veil` dissolves. See
+  [Motion](CONTRIBUTING.md#motion) for the shared speeds and how a movement turns.
 - Home uses the bar's artist links and shortens the album title beside the year
   while at least 48 points remain. At rest, `home/band/edge.rs` draws the fade
   beside the cover once, with the song page's fixed noise before rounding.
@@ -296,6 +297,8 @@ Under `apps/featherplay/src/`, start with these modules.
   together. In `ui/light.rs`, `Change::between` blends the two colours directly in
   OKLab. `Change::PAGE` and `Change::BAR` control how the colour spreads from the cover.
 - `lyrics/page/` lays out and moves the words on that page and knows nothing of the app.
+  `plan.rs` works in listening time and `travel.rs` moves the viewport on the frame
+  clock. [Follow the voice](CONTRIBUTING.md#motion) explains how the two meet.
   `lyrics/page/back.rs` is the way back to the line that is sung, once someone has read ahead.
   `lyrics/mount.rs` hands it the song, the clock and the inks. `lyrics/menu.rs` holds what can
   be done with the words, and `lyrics/immersive.rs` full screen and the page's keys.
@@ -597,9 +600,8 @@ Under `apps/featherplay/src/`, start with these modules.
   hidden window draws no more views and shows its last picture first when it is back, so
   `shell/leaving.rs` hides it only after the question about closing has gone.
   `ui/motion.rs` turns off the fades Rune adds by default and names the few that stay.
-  Its `Motion` moves the scene and the sidebar. Their views are built where a movement
-  starts, turns or rests, laid out for where it comes to rest. In between, the poll sets the
-  Rune `Live` values made with `Followers`, which shift, scale and fade what was built. It
+  Its `Motion` moves the scene and the sidebar. The poll sets the Rune `Live` values
+  made with `Followers` as described in [Motion](CONTRIBUTING.md#motion). It
   also raises a new page, which waits while a mouse button is down. Movement, notices and
   colour fades run on the window's frame clock, playback positions on real time.
 - `launch.rs` attaches native integrations, the mini player and desktop lyrics once Rune
@@ -992,7 +994,8 @@ and refreshes the window's playback snapshot.
 
 While an audible track is playing, `State::poll` advances the displayed position from
 the last sample and playback speed. One timer wakes for the first of the bar's next
-second, the next step of the seek line and the next lyric or chapter cue.
+second, the next step of the seek line and the next lyric or chapter cue
+(see [Motion](CONTRIBUTING.md#motion)).
 The mini player and the desktop lyrics are told a place and a speed once and
 run on by clocks of their own (`ui/small.rs`), until the two differ by 40 ms. The bar's clock is a Rune
 `LiveText` (`controls/sliders.rs`), set again only when its second changes, so a second

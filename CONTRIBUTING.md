@@ -271,32 +271,72 @@ cargo nextest run -p featherplay --features probe -E 'test(/^probe::glass::gpu::
 Set `FEATHERPLAY_TEST_SHOTS` to an existing folder to keep the frames that matter
 of each journey and a list of what every frame drew.
 
-Rune fades whatever a commit adds or removes and springs whatever it moves. featherplay
-turns that off once per window, with `motion::still` in `apps/featherplay/src/ui/motion.rs`.
-Rune also applies at once what changes without input. `State::poll` asks for the movement
-when something posted to it changed the state, so an answer, the next song or a sync moves
-like a press does. A film or an `update` in a test counts as input and hides the difference:
-post the change instead, as `probe/arrivals.rs` does.
-To animate something, give it one of the named transitions in that file or add one, and
-wrap the element after its children are in place. What the song covers or uncovers goes
-through `scene.rs`, and `scene/tests.rs` checks the layers, input, focus and scroll in every
+### Motion
+
+Move something to show where it came from, where it went or what changed.
+Give exits the same care as entrances. Keep the line under the reader’s
+eye and the button under their finger steady.
+
+End each window with `motion::still` to disable Rune’s automatic transitions.
+Wrap the finished element in a named transition from `apps/featherplay/src/ui/motion.rs`.
+Choose by purpose. The rates are per second for critically damped springs.
+The times estimate how long a spring takes to cover 99% of the distance from rest.
+
+| Speed | Rate | To 99% | Use it for |
+| --- | ---: | ---: | --- |
+| Touch | 80 | 83 ms | Hover, press, ink leaving |
+| Mark | 48 | 138 ms | A switch, a heart, a note, ink arriving |
+| Close | 42 | 158 ms | Dismiss a menu, list or volume control |
+| Move | 36 | 184 ms | Close a gap between rows, change song or cover |
+| Reveal | 30 | 221 ms | Open a menu, list or volume control, return from the song |
+| Expand | 16 | 415 ms | Open the song from the bar, turn Up next into a card |
+| Light | 11 | 603 ms | Cover colour only, through `ui::light::Change` |
+
+**Follow the voice.** Use adjusted song time for words, overlaps and
+silence. Divide by playback speed for listening time in `lyrics/page/plan.rs`.
+With word times, aim to arrive on cue. Leave up to 440 ms early, or 540 ms
+after a pair. With line stamps alone, normally leave 200 ms early and travel
+for 440 ms. A quick reply can stay below the first line if both fit.
+Never light a word early to hide a late scroll. Pause stops the song clock.
+Seek to the new position without replaying skipped cues. Separate waits
+for data or input from easing. Give new timing rules a reason and a test.
+
+**Turn from the last frame.** Carry position and velocity into a turn.
+Lyric travel carries acceleration too. Sample opacity before reversing a
+fade. Keep departing text at its last width and line breaks. Remove its
+input and accessibility targets immediately. Release it at zero opacity.
+Cancel stale work on hide or replacement.
+
+**Reduce motion.** Set geometry directly. Remove travel, scaling, blur and
+sweeping light. Allow brief fades. Preserve readability, commands and focus.
+
+**Let the window rest.** Lay out a large change at its destination.
+Measure wraps once. Step `motion::Motion` in `poll` on `tx.clock()` and
+update visible values through `motion::Followers`. Rebuild only at the
+start, a turn or rest. Sleep until the next cue or input.
+
+**Check both ways.** Play entry, interruption and exit at normal and
+quarter speed. Step frames. Reverse at 25%, 50% and 75%. Stall the first
+frame, capped at 1/60 s, and draw it before jumping ahead. Repeat with
+Reduce motion. Check held presses, focus and one accessible target.
+Test playback and posted results without input as in `probe/arrivals.rs`.
+Rune would otherwise apply the change at once. A test `update` can hide
+a missing transition in `State::poll`. Look for an old tree, a stray paint
+or a wake after rest or hide. Compare cost with the unchanged app.
+
+What the song covers or uncovers goes through `scene.rs`.
+`scene/tests.rs` checks the layers, input, focus and scroll in every
 frame between its places. The library is still in the tree under the song, so `rt.find`
 finds its controls there: Back on the song is `song-back`. A shortcut that acts on the
 library's page has to ask `State::library_live`, or it changes a page nobody sees.
 `probe::switches` goes between every pair of main views and opens the menus, dialogs and
 notes. It fails when an old view stays in the tree, when an element could move without a
 name, or when the window is not at rest after 90 frames. `ui/motion/checks.rs` lists the
-native windows and fails when the view of one does not end in `motion::still`.
-
-When something large has to move, keep a `motion::Motion` in the state, step it from `poll`
-and ask for the next frame while it is moving. Lay the view out for where the movement ends,
-take what differs on the way from `motion::Followers`, and let `poll` ask for a new view only
-where the movement starts, turns or rests. `commit_only_where_they_start_turn_and_rest` in
-`probe/ceilings/transitions.rs` counts the views. A `Motion` can turn round at any moment,
-and a slow first frame delays it instead of using it up. `stage/tests.rs` shows how to
-step one in a test. The first frame of a movement counts for at most 1/60 s, so draw one
-before you jump ahead. Take the time from `tx.clock()`, never from `Instant::now()`,
-unless it belongs to the sound or the network.
+native windows, checks `motion::still` and catches new unnamed curves.
+`commit_only_where_they_start_turn_and_rest` in `probe/ceilings/transitions.rs`
+counts the views. `probe/ceilings/playback.rs` checks builds and wakes during
+playback. `stage/tests.rs` shows how to step a movement in a test.
+Keep `Instant::now()` for the sound and the network.
 
 Rune numbers children without a key and finds the button a press belongs to by that path.
 A child that comes and goes, such as the wash behind a cover, shifts the ones after it even

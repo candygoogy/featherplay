@@ -166,6 +166,168 @@ fn sources(dir: &Path, into: &mut Vec<(String, String)>) {
     }
 }
 
+/// Keep the exceptions local and single-use. The strip's preview and the
+/// panel's zoom follow the music. Neither is a speed for a new button.
+fn unnamed(file: &str, text: &str) -> Option<String> {
+    let mut code: String = text
+        .lines()
+        .map(|line| line.split("//").next().unwrap())
+        .flat_map(str::split_whitespace)
+        .collect();
+    let allowed: &[&str] = match file {
+        "lyrics/motion.rs" => &[
+            "Easing::cubic(0.42,0.,0.18,1.)",
+            "Curve::tween(TIMEasf32,LYRIC)",
+        ],
+        "lyrics/page/single.rs" => &["Easing::cubic(0.35,0.,0.15,1.)"],
+        "lyrics/page/layer.rs" => &[
+            "Easing::EASE_OUT",
+            "Easing::EASE_OUT",
+            "Easing::Linear",
+            "Easing::Linear",
+            "((clock-self.bars.0-400.)/300.).clamp(0.,1.)",
+        ],
+        "lyrics/page/sets.rs" => &["(-u).exp()"],
+        "ui/parts/slide.rs" => &["Easing::LINEAR"],
+        "controls/visualizer.rs" => &["(-9.*elapsed).exp()"],
+        "messages/moves.rs" => &["(-t).exp()"],
+        "stage/tests.rs" => &["(-way).exp()"],
+        "ui/parts/opening.rs" => &["Motion::paced(there,back)"],
+        "shell/rise.rs" => &["Motion::paced(pace,pace)"],
+        "scene.rs"
+        | "mini/moves.rs"
+        | "lyrics/page/mod.rs"
+        | "lyrics/page/preview.rs"
+        | "lyrics/page/tests.rs" => &["Motion::default()"],
+        // Existing knob, press, pane and pop-up curves and the crossfade clock.
+        "ui/motion.rs" => &[
+            "Easing::cubic(0.23,1.,0.32,1.)",
+            "Easing::cubic(0.32,0.72,0.,1.)",
+            "Curve::linear(0.1)",
+            "Curve::tween(0.14,EASE_OUT)",
+            "Curve::tween(0.1,EASE_OUT)",
+            "Spring::new(0.24,0.25)",
+            "Spring::from_omega_zeta(60.,1.)",
+            "Curve::tween(0.1,Easing::cubic(0.25,0.1,0.25,1.))",
+            "Spring::from_omega_zeta(12.5,1.)",
+            "Spring::new(0.32,0.2)",
+            "Curve::linear(0.02)",
+            "Curve::linear(INKS)",
+            "Curve::linear(0.024)",
+            "Curve::tween(0.03,Easing::Linear)",
+            "Curve::linear(INKS)",
+            "Curve::linear(INKS)",
+            "Curve::tween(0.15,EASE_OUT)",
+            "Curve::tween(0.12,EASE_OUT)",
+            "Curve::tween(0.2,EASE_OUT)",
+            "Curve::tween(0.16,EASE_OUT)",
+            "Curve::tween(0.16,EASE_OUT)",
+            "Curve::tween(0.14,DRAWER)",
+            "Curve::tween(0.22,EASE_OUT)",
+            "Spring::new(durationasf32,0.)",
+            "Spring::from_omega_zeta(pace,1.)",
+            "Spring::from_omega_zeta(omega,1.)",
+            "Spring::from_omega_zeta(self.omega,1.)",
+        ],
+        _ => &[],
+    };
+    for &exception in allowed {
+        code = code.replacen(exception, "", 1);
+    }
+    // A hand-written linear fade has no Curve constructor to check.
+    for (i, _) in code.match_indices(".clamp(0.,1.)") {
+        let expr = code[..i].rsplit([';', '{', '}']).next().unwrap();
+        if let Some((time, duration)) = expr.rsplit_once('/')
+            && duration.starts_with(|c: char| c.is_ascii_digit())
+            && ["clock", "now-", "elapsed", "spent", "since"]
+                .iter()
+                .any(|key| time.contains(key))
+        {
+            return Some(expr.to_owned());
+        }
+    }
+    let named = |rate: &str| {
+        rate.rsplit_once("speed::").is_some_and(|(path, name)| {
+            (path.is_empty() || path.ends_with("::"))
+                && matches!(
+                    name,
+                    "TOUCH" | "MARK" | "CLOSE" | "MOVE" | "REVEAL" | "EXPAND" | "LIGHT"
+                )
+        })
+    };
+    for marker in [
+        "Curve::", "Easing::", "Spring::", "Motion::", ".exp()", ".step(",
+    ] {
+        for (i, _) in code.match_indices(marker) {
+            let rest = &code[i + marker.len()..];
+            let call = rest.split(')').next().unwrap().trim_end_matches(',');
+            let ok = match marker {
+                "Spring::" if rest.starts_with("NONE") => true,
+                "Spring::" => call
+                    .strip_prefix("from_omega_zeta(")
+                    .and_then(|args| args.strip_suffix(",1."))
+                    .is_some_and(named),
+                "Motion::" => {
+                    call.strip_prefix("paced(")
+                        .is_none_or(|args| args.split(',').all(named))
+                        && !rest.starts_with("default(")
+                }
+                // Swell::step ignores its rate when jumping straight to rest.
+                ".step(" => {
+                    call.split(',')
+                        .nth(1)
+                        .is_none_or(|rate| !rate.starts_with(|c: char| c.is_ascii_digit()))
+                        || rest.split(';').next().unwrap().contains(",false)")
+                }
+                _ => false,
+            };
+            if !ok {
+                return Some(code[i..].chars().take(78).collect());
+            }
+        }
+    }
+    None
+}
+
+#[test]
+fn new_curves_use_the_named_speeds() {
+    let mut all = Vec::new();
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    sources(&src, &mut all);
+    let prefix = format!("{}/", src.display().to_string().replace('\\', "/"));
+    for (path, text) in all {
+        let file = path.strip_prefix(&prefix).unwrap();
+        if file != "ui/motion/checks.rs"
+            && let Some(call) = unnamed(file, &text)
+        {
+            panic!("{file}: unnamed curve or speed near {call}");
+        }
+    }
+    let rise = "Easing::cubic(0.35, 0., 0.15, 1.)";
+    let strip = "lyrics/page/single.rs";
+    assert!(unnamed(strip, rise).is_none());
+    assert!(unnamed(strip, &rise.repeat(2)).is_some());
+    assert!(
+        unnamed(
+            "view.rs",
+            "Spring::from_omega_zeta(motion::speed::MOVE, 1.)"
+        )
+        .is_none()
+    );
+    for bad in [
+        rise,
+        "Spring::new(0.2, 0.)",
+        "Spring::from_omega_zeta(\n 43., 1.)",
+        "Motion::paced(speed::MOVE, 90.)",
+        "ink.step(on, 42., tick, true)",
+        "Curve::linear(0.2)",
+        "(-15. * elapsed).exp()",
+        "((tx.clock() - since) / 0.21).clamp(0., 1.)",
+    ] {
+        assert!(unnamed("view.rs", bad).is_some(), "{bad} escaped the check");
+    }
+}
+
 /// What each native window shows. The small ones are not built with the
 /// probe, so this reads the source.
 #[test]
