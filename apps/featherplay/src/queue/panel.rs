@@ -518,7 +518,7 @@ fn header(s: &State, source: &Arc<Source>) -> El {
     let amount = counted.as_ref().and_then(|(_, amount)| amount.clone());
     drop(counted);
     let action = |id: &str, name: &str, enabled: bool| {
-        let can = if enabled { Can::Yes } else { Can::Busy };
+        let can = if enabled { Can::Yes } else { Can::No("") };
         words(Inks::lit(look), look, Say::new(id, name).can(can), false)
             .px(8.)
             .disabled(!enabled)

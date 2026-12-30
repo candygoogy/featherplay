@@ -720,3 +720,27 @@ fn episode_counts_distinguish_mixed_queues_and_the_current_entry() {
         "Starts with 2 items"
     );
 }
+
+#[cfg(feature = "probe")]
+#[test]
+fn disabled_queue_header_buttons_are_not_marked_busy() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut s = crate::probe::start("still-queue", true).unwrap();
+    let player = s.player.as_mut().unwrap();
+    player.current = None;
+    player.upcoming = Vec::new().into();
+    let rt = crate::probe::reduced(s, (1100., 800.));
+    let tree = rt.accessibility_tree();
+    for key in ["save-queue", "clear-queue"] {
+        let (_, node) = tree
+            .nodes
+            .iter()
+            .find(|(_, node)| node.author_id() == Some(key))
+            .unwrap_or_else(|| panic!("{key} missing from accessibility tree"));
+        assert!(node.is_disabled(), "{key} should be disabled");
+        assert!(
+            !node.is_busy(),
+            "{key} is disabled, not loading, so it must not be marked busy"
+        );
+    }
+}
