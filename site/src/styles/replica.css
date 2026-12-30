@@ -453,6 +453,23 @@
     display: grid;
     animation: fade-in var(--t-page) var(--ease-out);
   }
+  /* As in the full sidebar, the folder folds away with New playlist's label. */
+  .new-folder {
+    position: absolute;
+    left: 184px;
+    width: 32px;
+    height: 32px;
+    place-items: center;
+    border-radius: 50%;
+  }
+  .new-folder:hover {
+    color: var(--text);
+    background: var(--hover);
+  }
+  .new-folder .fp-tip {
+    right: 0;
+    z-index: 1;
+  }
   .side-foot {
     position: absolute;
     inset: auto 0 var(--bar-clear);
@@ -1345,12 +1362,16 @@
     z-index: 1;
     left: 50%;
     top: 80px;
-    width: max(160px, min(var(--cover-cap), 100cqw - 2 * var(--side), 100cqh - 270px - var(--bar-clear)));
+    --np-size: max(160px, min(var(--cover-cap), 100cqw - 2 * var(--side), 100cqh - 270px - var(--bar-clear)));
+    width: var(--np-size);
     transform: translateX(-50%);
   }
   &[data-side-open="false"] .stage {
     --fl-part: 24cqw;
     --fl-extra: 0px;
+  }
+  .np-cover, .np-text {
+    transform-origin: 0 0;
   }
   .np-cover {
     width: 100%;
@@ -1442,14 +1463,14 @@
     /* The app's lyric-edge: the lines dissolve over 24 px where they leave the panel. */
     mask-image: linear-gradient(transparent, #000 24px, #000 calc(100% - 24px), transparent); /* taste-skill-ignore: the app's own UI */
     transition:
-      opacity calc(var(--t-lyrics) / 2) var(--ease-in-out),
-      visibility 0s linear calc(var(--t-lyrics) / 2);
+      opacity var(--t-lyrics) cubic-bezier(.4, 0, .18, 1),
+      visibility 0s linear var(--t-lyrics);
   }
   &[data-view="lyrics"][data-has-lyrics="true"] .lyrics {
     opacity: 1;
     visibility: visible;
     transition:
-      opacity calc(var(--t-lyrics) / 2) var(--ease-in-out) calc(var(--t-lyrics) / 2),
+      opacity calc(1.5 * var(--t-lyrics)) cubic-bezier(.16, 0, .05, 1) var(--t-lyrics),
       visibility 0s;
   }
   /* The first line's top 24 px down and half the panel below the last (src/demo/follow.ts
@@ -2679,6 +2700,7 @@
    The song is a header under the page's buttons (the cover 68 px, beside it the title on one
    line, the artists, "Album, year"), and the lines fill the page below it. The cover view keeps
    the page's pad at its sides. More stands just before the caption buttons. */
+@property --np-rest { syntax: "<number>"; inherits: false; initial-value: 0; }
 @container stage (width < 800px) {
   .replica .np,
   .replica .lyrics {
@@ -2704,7 +2726,22 @@
     width: 68px;
     border-radius: 8px;
   }
+  /* The narrow title fades under the cover, then returns beside it (song.rs, named).
+     Undo the diagonal between the two anchors in the measured glide. The small
+     cover has a 16 px gap at its side, the large one 20 px underneath. Switch
+     anchors only while transparent, including when a press reverses the glide. */
+  .replica .np-text {
+    --share: var(--np-rest);
+    --beside: round(up, var(--share) - .85, 1);
+    --under: calc(var(--share) * (1 - var(--beside)));
+    --along: calc((1 - var(--share)) * var(--beside));
+    translate:
+      calc((var(--np-size) + 16px) * var(--along) - 84px * var(--under))
+      calc(88px * var(--under) - (var(--np-size) + 20px) * var(--along));
+    opacity: max(0, 1 - var(--share) * 1.4, (var(--share) - .9) * 10);
+  }
   .replica[data-view="lyrics"][data-has-lyrics="true"] .np-text {
+    --share: calc(1 - var(--np-rest));
     flex: 1;
     min-width: 0;
     margin-top: 0;

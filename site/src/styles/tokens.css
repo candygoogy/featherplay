@@ -294,7 +294,8 @@
   --t-unfold: 160ms;
   --t-morph: 300ms;
   --t-panel: 240ms;
-  --t-lyrics: 300ms;
+  /* The outgoing words clear before the next ones appear (motion.rs, exchange). */
+  --t-lyrics: 121ms;
   --t-colour: 300ms;
   --t-toast: 220ms;
   /* The lyrics' depth blur easing in and out, and the sung line's glow (lyrics.slint). */

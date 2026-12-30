@@ -77,32 +77,6 @@ function songRow(template: HTMLElement, song: Song, current: boolean, playing: b
   return row;
 }
 
-/**
- * Moves `el` from where it was (`from`) to where it is now, as one eased motion (FLIP).
- * The window is drawn scaled (the laptop's screen, Make it yours), so the distances measured
- * on screen are turned back into the element's own pixels before they're applied; otherwise
- * it would start part way and jump.
- */
-function glideFrom(el: HTMLElement, from: DOMRect, duration: number) {
-  const to = el.getBoundingClientRect();
-  const frame = el.closest<HTMLElement>("[data-replica]") ?? el;
-  if (!to.width || !from.width || !frame.offsetWidth || reduced()) return;
-  // Screen pixels per pixel of the window (measured on the window, never on `el`, which may
-  // still be mid-glide from a quick second toggle).
-  const k = frame.getBoundingClientRect().width / frame.offsetWidth;
-  const sx = from.width / to.width;
-  const dx = (from.left - to.left) / k;
-  const dy = (from.top - to.top) / k;
-  if (Math.abs(dx) < 1 && Math.abs(dy) < 1 && Math.abs(sx - 1) < 0.01) return;
-  el.animate(
-    [
-      { transformOrigin: "0 0", transform: `translate(${dx}px, ${dy}px) scale(${sx})` },
-      { transformOrigin: "0 0", transform: "none" },
-    ],
-    { duration, easing: "cubic-bezier(0.77, 0, 0.175, 1)" },
-  );
-}
-
 function bindReplica(root: HTMLElement, player: Player) {
   // Inert until now (Replica.astro): without script it is a still of the app, not a hundred
   // controls that do nothing.
@@ -144,7 +118,7 @@ function bindReplica(root: HTMLElement, player: Player) {
   // page gliding with its edge while data-side-slide is set (replica.css); at once with reduced
   // motion. Where the app folds it to leave space for the page (shell/sidebar.rs),
   // the toggle opens a drawer instead. Up next needs 400 px beside a 568 px page.
-  const forcedRail = () => under(root.dataset.queueOpen === "true" ? 1200 : 1040);
+  const forcedRail = () => under(player.state.queueOpen ? 1200 : 1040);
   let slideEnd = 0;
   const slide = () => {
     clearTimeout(slideEnd);
@@ -188,9 +162,9 @@ function bindReplica(root: HTMLElement, player: Player) {
   const sideLines = $<HTMLOListElement>(root, "[data-side-lines]")!;
   const sidePanel = $(root, "[data-side-lyrics]")!;
   const seek = $<HTMLInputElement>(root, "[data-seek]")!;
-  const seekLine = $(root, "[data-seek-line]");
-  const seekTip = $(root, "[data-seek-tip]");
-  const thumb = $(root, "[data-thumb]");
+  const seekLine = $(root, "[data-seek-line]")!;
+  const seekTip = $(root, "[data-seek-tip]")!;
+  const thumb = $(root, "[data-thumb]")!;
   // Out of view (the stage scrolled away, Make it yours not reached yet), nothing in it runs:
   // its progress lines wait in place and its playing mark holds still (app-controls.css),
   // starting from where the song is when it comes back. Off screen, the browser may tick
@@ -220,21 +194,20 @@ function bindReplica(root: HTMLElement, player: Player) {
   document.addEventListener("released", (e) => (e as CustomEvent<Element>).detail.contains(root) && ask());
   root.closest("main > section")?.addEventListener("contentvisibilityautostatechange", (e) => !(e as Event & { skipped: boolean }).skipped && ask());
   for (const type of ["pointerenter", "pointerleave", "focusin", "focusout"])
-    seekLine?.addEventListener(type, () => {
+    seekLine.addEventListener(type, () => {
       last.run = "";
       render(player.state);
     });
-  if (thumb?.parentElement) {
-    let lineW = -1;
-    new ResizeObserver(([e]) => {
-      const w = Math.round(e.contentRect.width);
-      if (lineW >= 0 && w !== lineW) {
-        last.run = "";
-        render(player.state);
-      }
-      lineW = w;
-    }).observe(thumb.parentElement);
-  }
+  const track = thumb.parentElement!;
+  let lineW = -1;
+  new ResizeObserver(([e]) => {
+    const w = Math.round(e.contentRect.width);
+    if (lineW >= 0 && w !== lineW) {
+      last.run = "";
+      render(player.state);
+    }
+    lineW = w;
+  }).observe(track);
   const searchInput = $<HTMLInputElement>(root, "[data-search-input]")!;
   const hint = searchInput.placeholder;
   // The sidebar and Up next can both resize the field without resizing the window.
@@ -263,13 +236,15 @@ function bindReplica(root: HTMLElement, player: Player) {
     left.onclick = () => rail.scrollBy(-turn, 0);
     right.onclick = () => rail.scrollBy(turn, 0);
   });
-  const volume = $<HTMLInputElement>(root, "[data-volume]");
-  const volumeWrap = $(root, "[data-volume-wrap]");
+  const volume = $<HTMLInputElement>(root, "[data-volume]")!;
+  const volumeWrap = $(root, "[data-volume-wrap]")!;
   const rowTemplate = $(root, ".queue [data-row]")!;
-  const toast = $(root, "[data-toast]");
-  const toastText = $(root, "[data-toast-text]");
-  const npCover = $(root, ".np-cover");
-  const npText = $(root, ".np-text");
+  const toast = $(root, "[data-toast]")!;
+  const toastText = $(root, "[data-toast-text]")!;
+  // Both parts travel together even when the small layout puts them side by side.
+  const sleeve = $$(root, ".np-cover, .np-text");
+  const box = (el: HTMLElement) => el.getBoundingClientRect();
+  let turn: (() => number[] | undefined) | undefined;
   const menu = $<HTMLDetailsElement>(root, ".more")!;
 
   let last: {
@@ -288,7 +263,6 @@ function bindReplica(root: HTMLElement, player: Player) {
     repeat?: string;
     volume?: number;
     muted?: boolean;
-    lyricsKey?: string;
     queueOpen?: boolean;
     sideOpen?: boolean;
     tabs?: string;
@@ -526,9 +500,9 @@ function bindReplica(root: HTMLElement, player: Player) {
 
   seek.addEventListener("input", () => player.seek(Number(seek.value)));
   // The time under the pointer, above the seek line.
-  seekLine?.addEventListener("pointermove", (e) => {
+  seekLine.addEventListener("pointermove", (e) => {
     const song = player.state.song;
-    if (!song || !seekTip) return;
+    if (!song) return;
     const r = seekLine.getBoundingClientRect();
     const f = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
     seekTip.textContent = formatTime(f * song.durationMs);
@@ -537,9 +511,9 @@ function bindReplica(root: HTMLElement, player: Player) {
     seekTip.style.transform = `translateX(${Math.round(local - w / 2)}px)`;
   });
 
-  volume?.addEventListener("input", () => player.setVolume(Number(volume.value) / 100));
+  volume.addEventListener("input", () => player.setVolume(Number(volume.value) / 100));
   // Upright, its Left and Right go the other way in Firefox and WebKit, its Home and End in WebKit.
-  volume?.addEventListener("keydown", (e) => {
+  volume.addEventListener("keydown", (e) => {
     const v = player.state.volume;
     const to = ({ ArrowLeft: v - 0.01, ArrowRight: v + 0.01, Home: 0, End: 1 } as Record<string, number>)[e.key];
     if (to === undefined || e.altKey || e.ctrlKey || e.metaKey) return;
@@ -547,7 +521,7 @@ function bindReplica(root: HTMLElement, player: Player) {
     player.setVolume(to);
   });
   // The wheel over the slider: 5 % a notch, as the app's.
-  volumeWrap?.addEventListener(
+  volumeWrap.addEventListener(
     "wheel",
     (e) => {
       if (!e.deltaY) return;
@@ -559,8 +533,8 @@ function bindReplica(root: HTMLElement, player: Player) {
   );
 
   // The toast leaves after a few seconds, unless the pointer rests on it.
-  toast?.addEventListener("pointerenter", () => holdToast(true, player));
-  toast?.addEventListener("pointerleave", () => holdToast(false, player));
+  toast.addEventListener("pointerenter", () => holdToast(true, player));
+  toast.addEventListener("pointerleave", () => holdToast(false, player));
 
   // --- Drawing the state ----------------------------------------------------------------
   const keepFocus = (fallback: string) => {
@@ -603,34 +577,58 @@ function bindReplica(root: HTMLElement, player: Player) {
         sheetOpener = null;
         coverPage(false);
       }
-      // The lyrics toggle glides the cover and its words to their other place (t-lyrics,
-      // ease-in-out), while the panel and the lines fade (replica.css).
-      // (Not while the window comes back out of the tray to another view, asked for from
-      // outside: it comes as that view.)
+      // Measure both layouts without the last glide. Restoring from the
+      // tray shows the requested view immediately.
       const back = outside && last.minimised && !s.minimised;
-      const toggling = !back && isNowView(view) && last.view !== undefined && isNowView(last.view);
-      const fromCover = toggling && npCover ? npCover.getBoundingClientRect() : null;
-      const fromText = toggling && npText ? npText.getBoundingClientRect() : null;
-
-      root.dataset.view = view;
       const browse = !isNowView(view);
+      const [distance, speed] = turn?.() ?? [1, 0];
+      turn = undefined;
+      const from = !back && !browse && last.view && isNowView(last.view) && !reduced() && sleeve.map(box);
+      const wait = from && view === "now" && Number(getComputedStyle(lyricsPanel).opacity) ? 73 : 0;
+      root.dataset.view = view;
       setAll(root, '[data-chrome="browse"]', (el) => (el.hidden = !browse));
       for (const pane of $$(root, "[data-pane]")) {
         const name = pane.dataset.pane;
         pane.hidden = name === "now" ? browse : name !== view;
       }
-      setAll(root, "[data-page]", (el) =>
-        el.dataset.page === view && !el.hasAttribute("data-liked-link")
-          ? el.setAttribute("aria-current", "page")
-          : el.removeAttribute("aria-current"),
-      );
+      setAll(root, "[data-page]", (el) => (el.ariaCurrent = el.dataset.page === view && !el.hasAttribute("data-liked-link") ? "page" : null));
       // (No sidebar in a narrow window: the search field.)
       keepFocus(browse ? ".side-item, [data-search-input]" : ".back");
       last.line = undefined; // re-glide once the lines are laid out again
       last.queueOpen = undefined;
 
-      if (fromCover && npCover) glideFrom(npCover, fromCover, 300);
-      if (fromText && npText) glideFrom(npText, fromText, 300);
+      if (from && from[0].width) {
+        const k = box(root).width / root.offsetWidth;
+        // The cover keeps moving while visible words fade. Use Reveal
+        // (30/s), then the mean pace of its two returning edges (42, 48).
+        // Each spring starts with the position and speed of the last one.
+        const sample = (ms: number) => {
+          let d = distance, v = speed;
+          const step = (time: number, target: number, rate: number) => {
+            const x = d - target;
+            const travel = (v + rate * x) * time;
+            const decay = Math.exp(-rate * time);
+            d = target + (x + travel) * decay;
+            v = (v - rate * travel) * decay;
+          };
+          if (wait) step(Math.min(ms, wait), 1, .03);
+          step(Math.max(0, ms - wait), 0, wait ? .045 : .03);
+          return [1 - d, -v];
+        };
+        const frames = Array.from({ length: 81 }, (_, i) => 1 - sample(i * 1000 / 240)[0]);
+        const moves = sleeve.map((el, i) => {
+          const a = from[i], b = box(el);
+          const transform = frames.map((f) =>
+            `translate(${(a.x - b.x) * f / k}px, ${(a.y - b.y) * f / k}px) scale(${1 + (a.width / b.width - 1) * f})`,
+          );
+          return el.animate(i ? { transform, "--np-rest": frames } : { transform }, 1000 / 3);
+        });
+        turn = () => {
+          const ms = Number(moves[0].currentTime);
+          for (const move of moves) move.cancel();
+          if (ms < 333) return sample(ms);
+        };
+      }
       if (back) for (const a of root.getAnimations({ subtree: true })) if (a instanceof CSSTransition) a.finish();
     }
 
@@ -638,12 +636,10 @@ function bindReplica(root: HTMLElement, player: Player) {
     // view and the toggles say "No lyrics", never pressed; the note under the song is only for
     // a press on them, and goes with the song.
     const hasLyrics = !!song?.lyrics.length;
-    const lyricsKey = `${view}|${hasLyrics}`;
-    if (lyricsKey !== last.lyricsKey) {
+    if (view !== last.view || songChanged) {
       const showing = view === "lyrics" && hasLyrics;
       setAll(root, "[data-lyrics-toggle]", (el) => el.setAttribute("aria-pressed", String(showing)));
       setAll(root, "[data-lyrics-tip]", (el) => (el.textContent = !hasLyrics ? "No lyrics" : showing ? "Hide lyrics" : "Lyrics"));
-      last.lyricsKey = lyricsKey;
     }
     if (songChanged) setAll(root, "[data-no-lyrics]", (el) => (el.textContent = ""));
 
@@ -679,12 +675,10 @@ function bindReplica(root: HTMLElement, player: Player) {
       setAll(root, "[data-bar-duration]", (el) => (el.textContent = formatTime(song.durationMs)));
       setAll(root, "[data-comments]", (el) => (el.hidden = el.dataset.comments !== song.id));
       setAll(root, "[data-similar]", (el) => (el.textContent = `Similar to ${song.title}`));
-      setAll(root, "[data-row]", (el) =>
-        el.dataset.row === song.id ? el.setAttribute("aria-current", "true") : el.removeAttribute("aria-current"),
-      );
+      setAll(root, "[data-row]", (el) => (el.ariaCurrent = el.dataset.row === song.id ? "true" : null));
       // Replacing a focused row or lyric would drop the keyboard back onto the page.
-      const related = $(root, "[data-related-list]");
-      if (related?.contains(document.activeElement) || sideLines.contains(document.activeElement)) focusQueueTab();
+      const related = $(root, "[data-related-list]")!;
+      if (related.contains(document.activeElement) || sideLines.contains(document.activeElement)) focusQueueTab();
       fill(related, player.related().map((r) => r.id), song.id);
       seek.max = String(song.durationMs);
       // Reuse server-rendered lines on the initial mount when they already match this song.
@@ -735,14 +729,12 @@ function bindReplica(root: HTMLElement, player: Player) {
         // unseen element's animation isn't given to the compositor, and would restyle the page
         // every frame. In pixels of its line; the line changing width, or the pointer coming
         // or going, starts it again (below).
-        if (thumb) {
-          const ends = (): [string, string] => {
-            const w = thumb.parentElement?.clientWidth ?? 0;
-            return [`${(fraction * w).toFixed(2)}px 0`, `${w}px 0`];
-          };
-          // Pointed at or focused: it runs; otherwise it only takes its place.
-          runLine({ el: thumb, prop: "translate", ends, ms: left, run: run && !!seekLine?.matches(":hover, :focus-within") });
-        }
+        const ends = (): [string, string] => {
+          const w = track.clientWidth;
+          return [`${(fraction * w).toFixed(2)}px 0`, `${w}px 0`];
+        };
+        // Pointed at or focused: it runs; otherwise it only takes its place.
+        runLine({ el: thumb, prop: "translate", ends, ms: left, run: run && seekLine.matches(":hover, :focus-within") });
         last.run = runKey;
       }
       const second = Math.floor(s.positionMs / 1000);
@@ -792,17 +784,22 @@ function bindReplica(root: HTMLElement, player: Player) {
     if (s.volume !== last.volume || s.muted !== last.muted) {
       const silent = s.muted || s.volume === 0;
       root.dataset.muted = String(silent);
-      volumeWrap?.style.setProperty("--vol", String(s.volume));
-      if (volume && Number(volume.value) !== Math.round(s.volume * 100)) volume.value = String(Math.round(s.volume * 100));
-      volume?.setAttribute("aria-valuetext", silent ? "Muted" : `${Math.round(s.volume * 100)} %`);
+      volumeWrap.style.setProperty("--vol", String(s.volume));
+      const percent = Math.round(s.volume * 100);
+      if (Number(volume.value) !== percent) volume.value = String(percent);
+      volume.setAttribute("aria-valuetext", silent ? "Muted" : `${percent} %`);
       setAll(root, '[data-act="mute"]', (el) => el.setAttribute("aria-label", silent ? "Unmute" : "Mute"));
       last.volume = s.volume;
       last.muted = s.muted;
     }
 
     if (s.queueOpen !== last.queueOpen || s.sideOpen !== last.sideOpen) {
-      root.dataset.queueOpen = String(!compact && s.queueOpen);
+      // Changing columns can clamp the scroll position during layout.
+      // Measure before either moves, then restore against the final height.
+      const page = $(root, ".page:not([hidden])");
+      const top = page?.scrollTop;
       labelToggle();
+      root.dataset.queueOpen = String(!compact && s.queueOpen);
       root.dataset.sideOpen = String(s.sideOpen);
       // Driven from outside, the sheet goes by the player's state alone.
       const sheet = compact && (outside ? s.queueOpen && !isNowView(view) : !!sheetOpener);
@@ -812,6 +809,7 @@ function bindReplica(root: HTMLElement, player: Player) {
       coverPage(sheet);
       if (!shown && queuePanel.contains(document.activeElement)) queueButton.focus({ preventScroll: true });
       queuePanel.hidden = !shown;
+      if (top) page!.scrollTop = top;
       queueButton.setAttribute("aria-pressed", String(shown));
       last.queueOpen = s.queueOpen;
       last.sideOpen = s.sideOpen;
@@ -896,18 +894,14 @@ function bindReplica(root: HTMLElement, player: Player) {
     }
 
     if ((s.toast?.id ?? null) !== last.toast) {
-      if (toast && toastText) {
-        toast.hidden = !s.toast;
-        if (s.toast) toastText.textContent = s.toast.text;
-      }
+      toast.hidden = !s.toast;
+      if (s.toast) toastText.textContent = s.toast.text;
       last.toast = s.toast?.id ?? null;
     }
 
     if (view === "search" && (s.query !== last.query || (s.result?.id ?? null) !== last.result)) {
-      const box = $(root, "[data-search-result]");
-      const empty = $(root, "[data-search-empty]");
-      box?.replaceChildren(...(s.result ? [songRow(rowTemplate, s.result, s.result.id === song?.id, s.playing)] : []));
-      if (empty) empty.hidden = !!s.result || !s.query;
+      $(root, "[data-search-result]")!.replaceChildren(...(s.result ? [songRow(rowTemplate, s.result, s.result.id === song?.id, s.playing)] : []));
+      $(root, "[data-search-empty]")!.hidden = !!s.result || !s.query;
       if (searchInput.value !== s.query) searchInput.value = s.query;
       last.query = s.query;
       last.result = s.result?.id ?? null;
@@ -931,11 +925,9 @@ function bindReplica(root: HTMLElement, player: Player) {
   requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove("theme-quiet")));
 }
 
-function cloneReplica(template: HTMLElement, host: HTMLElement): HTMLElement {
-  const fromId = template.id;
-  const id = host.dataset.replicaHost || `${fromId}-copy`;
-  const clone = template.cloneNode(true) as HTMLElement;
-  const prefix = `${fromId}-`;
+function placeCopy(clone: HTMLElement, host: HTMLElement) {
+  const id = host.dataset.replicaHost!;
+  const prefix = `${clone.id}-`;
   for (const el of [clone, ...clone.querySelectorAll("*")]) {
     for (const attr of ["id", "aria-describedby", "aria-controls", "aria-labelledby"]) {
       const val = el.getAttribute(attr);
@@ -943,62 +935,46 @@ function cloneReplica(template: HTMLElement, host: HTMLElement): HTMLElement {
     }
   }
   clone.id = id;
-  const nowLabel = host.dataset.nowLabel;
-  if (nowLabel) clone.querySelector('[data-pane="now"]')?.setAttribute("aria-label", nowLabel);
+  $(clone, '[data-pane="now"]')!.ariaLabel = host.dataset.nowLabel!;
   host.replaceChildren(clone);
-  return clone;
 }
 
 export function bindReplicas(): Player | null {
   if (shared) return shared;
-  const [hero, ...rest] = $$<HTMLElement>(document, "[data-replica]");
+  const hero = $(document, "[data-replica]");
   if (!hero) return null;
   const player = createPlayer(songs, {
     initial: {
       songId: hero.dataset.song,
-      positionMs: Number(hero.dataset.at ?? 0),
-      view: (hero.dataset.view as View) ?? "home",
+      positionMs: Number(hero.dataset.at),
+      view: hero.dataset.view as View,
       playing: false,
     },
   });
   shared = player;
-  const hosts = $$<HTMLElement>(document, "[data-replica-host]");
-  // Snapshot the pristine server-rendered replica before wiring mutates #replica.
-  const template = hosts.length ? (hero.cloneNode(true) as HTMLElement) : null;
-  bindReplica(hero, player);
-
-  // The other copies can come into view, be revealed by their section or bind at idle.
-  // Whichever happens first takes that copy out of the waiting set.
-  const waiting = new Set([...rest, ...hosts]);
-  if (waiting.size) {
-    const wire = (target: HTMLElement) => {
-      if (!waiting.delete(target)) return;
-      near.unobserve(target);
-      const root = target.hasAttribute("data-replica-host") && template ? cloneReplica(template, target) : target;
-      bindReplica(root, player);
+  // Make it yours is the one copy. Keep the pristine markup before wiring
+  // the main window, then use that same copy when its section arrives.
+  const host = $(document, "[data-replica-host]");
+  if (host) {
+    const copy = hero.cloneNode(true) as HTMLElement;
+    const wire = () => {
+      if (host.contains(copy)) return;
+      near.disconnect();
+      document.removeEventListener("released", released);
+      placeCopy(copy, host);
+      bindReplica(copy, player);
     };
     const near = new IntersectionObserver(
-      (entries) => {
-        for (const e of entries) if (e.isIntersecting) wire(e.target as HTMLElement);
-      },
+      (entries) => { if (entries.some((e) => e.isIntersecting)) wire(); },
       { rootMargin: "100% 0px" },
     );
-    for (const el of waiting) near.observe(el);
-    document.addEventListener("released", (e) => {
-      const sec = (e as CustomEvent<Element>).detail;
-      for (const el of waiting) if (sec.contains(el)) wire(el);
-    });
-    const idle = () => {
-      if ("requestIdleCallback" in window) requestIdleCallback(step, { timeout: 4000 });
-      else setTimeout(step, 1500);
-    };
-    const step = () => {
-      const el = waiting.values().next().value;
-      if (el) wire(el);
-      if (waiting.size) idle();
-    };
-    idle();
+    const released = (e: Event) => { if ((e as CustomEvent<Element>).detail.contains(host)) wire(); };
+    near.observe(host);
+    document.addEventListener("released", released);
+    if ("requestIdleCallback" in window) requestIdleCallback(wire, { timeout: 4000 });
+    else setTimeout(wire, 1500);
   }
+  bindReplica(hero, player);
   const live = $(document, "[data-toast-live]")!;
   let toastId: number | null = null;
   player.subscribe((s) => {
