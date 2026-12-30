@@ -88,7 +88,16 @@ pub(crate) enum Msg {
         out: Option<crate::RemoteOut>,
         lost: bool,
     },
+    /// Opens the output on the engine thread.
     PrepareOutput,
+    /// Re-checks the system's default local output (e.g. Linux PulseAudio/PipeWire default
+    /// sink switch while ALSA's `default` PCM stays open).
+    RefreshOutput,
+    #[cfg(target_os = "linux")]
+    DefaultChecked(u64, Option<(String, String)>),
+    /// Simulates the open output disappearing (unplugged). For cross-crate tests.
+    #[cfg(any(test, feature = "test-support"))]
+    SimulateOutputLost,
     /// Sent by `play()`: start the output, reopening it if a device loss left none.
     EnsureOutput,
     /// Sent by `pause()` and `load()`: stop the output stream after `STOP_AFTER`.
@@ -201,6 +210,8 @@ struct Status {
     /// The latest track's way to its first sound. For tests.
     #[cfg(any(test, feature = "test-support"))]
     first_sound: Option<FirstSound>,
+    /// The output currently open on the engine thread.
+    active_output: crate::ActiveOutput,
 }
 
 /// How a track's first sound came after its load, step by step; logged once per load.
@@ -344,16 +355,30 @@ impl AudioEngine {
         rt: tokio::runtime::Handle,
         on_event: impl Fn(u64, AudioEvent) + Send + 'static,
     ) -> AudioEngine {
+        let engine = Self::new_null_for_session(None, temp_dir, rt, on_event);
+        engine.prepare_output();
+        engine
+    }
+
+    /// Like [`Self::for_session`], on a null output sink: lets test callers configure
+    /// simulated outputs and headphone profiles before calling [`Self::prepare_output`].
+    #[cfg(any(test, feature = "test-support"))]
+    #[doc(hidden)]
+    pub fn new_null_for_session(
+        device: Option<&str>,
+        temp_dir: impl Into<PathBuf>,
+        rt: tokio::runtime::Handle,
+        on_event: impl Fn(u64, AudioEvent) + Send + 'static,
+    ) -> AudioEngine {
         let plugged = Arc::new(AtomicBool::new(true));
         Self::start(
-            None,
+            device,
             temp_dir.into(),
             Some(plugged),
             crate::http::READ_TIMEOUT,
             Some(rt),
             Some(Box::new(on_event)),
         )
-        .inspect(Self::prepare_output)
         .expect("null engine")
     }
 
@@ -617,6 +642,95 @@ impl AudioEngine {
     /// nothing clips. Heard within one device buffer (~50 ms).
     pub fn set_equalizer(&self, bands: Option<[f32; 5]>) {
         self.controls.bus.set_equalizer(bands);
+    }
+
+    /// Headphone correction: up to 10 parametric filters (peak, low shelf, high shelf) and a
+    /// preamp, scaled by strength (`0.0..=1.0`), with mode (`Off`, `On`, `Compare`) inside.
+    /// Applied before the five-band equalizer on local outputs only (not network speakers).
+    /// `None` turns it off (bit-identical to no correction). Heard within one device buffer.
+    pub fn set_headphone_correction(&self, correction: Option<crate::HeadphoneCorrection>) {
+        self.controls.bus.set_headphone_correction(correction);
+    }
+
+    /// Installs the saved per-output headphone corrections so the engine applies the exact
+    /// curve for any local output before its first sample (no moment of the wrong sound).
+    pub fn set_headphone_profiles(
+        &self,
+        profiles: std::collections::HashMap<String, crate::HeadphoneCorrection>,
+    ) {
+        self.controls.bus.set_headphone_profiles(profiles);
+    }
+
+    /// Updates a local profile and applies it only if that output is still active.
+    /// Comparison lasts until the next switch, when the tuned curve is restored.
+    pub fn set_headphone_profile(
+        &self,
+        output_key: String,
+        correction: Option<crate::HeadphoneCorrection>,
+    ) {
+        self.controls
+            .bus
+            .set_headphone_profile(output_key, correction);
+    }
+
+    /// Currently active live headphone correction specification.
+    pub fn active_headphone_correction(&self) -> crate::HeadphoneCorrection {
+        self.controls.bus.active_headphone_correction()
+    }
+
+    /// Effective peak-clamped preamp (dB) of the active headphone correction, or `None` when off.
+    pub fn headphone_effective_preamp_db(&self) -> Option<f32> {
+        self.controls.bus.headphone_effective_preamp_db()
+    }
+
+    /// Currently open sound output (resolved OS identity, sample rate, fallback or remote).
+    pub fn active_output(&self) -> crate::ActiveOutput {
+        self.status.lock_or_recover().active_output.clone()
+    }
+
+    /// Re-checks the system default local output (useful on Linux where ALSA's `default` PCM
+    /// follows PulseAudio/PipeWire default-sink changes without a stream error).
+    pub fn refresh_output(&self) {
+        self.send(Msg::RefreshOutput);
+    }
+
+    /// Decoded sample rate of the current track in Hz, once known.
+    pub fn track_sample_rate(&self) -> Option<u32> {
+        self.status
+            .lock_or_recover()
+            .current
+            .as_ref()
+            .and_then(|v| v.sample_rate())
+    }
+
+    /// Turns live limiter peak-reduction metering on or off. Off, the audio thread skips it.
+    pub fn watch_limiter(&self, on: bool) {
+        self.controls.bus.watch_limiter(on);
+    }
+
+    /// Current safety limiter state (and peak reduction in dB while watched).
+    pub fn limiter_reading(&self) -> crate::LimiterReading {
+        self.controls.bus.limiter_reading()
+    }
+
+    /// Configures simulated local output devices for null-engine tests.
+    #[cfg(any(test, feature = "test-support"))]
+    #[doc(hidden)]
+    pub fn set_test_outputs(&self, default: (&str, &str), available: Vec<(&str, &str)>) {
+        *self.controls.test_outputs.lock_or_recover() = Some(crate::devices::TestOutputs {
+            default: (default.0.to_owned(), default.1.to_owned()),
+            available: available
+                .into_iter()
+                .map(|(k, n)| (k.to_owned(), n.to_owned()))
+                .collect(),
+        });
+    }
+
+    /// Simulates the currently open output disappearing (unplugged), triggering fallback.
+    #[cfg(any(test, feature = "test-support"))]
+    #[doc(hidden)]
+    pub fn simulate_output_lost(&self) {
+        self.send(Msg::SimulateOutputLost);
     }
 
     /// "Skip silence": from the next silence the decoder reaches, about 1.5 s ahead of

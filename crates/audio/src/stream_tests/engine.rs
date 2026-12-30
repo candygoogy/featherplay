@@ -24,11 +24,14 @@ fn queued_track_events_do_not_follow_a_replacement_load() {
             let _ = tx.send((load, event));
         },
     );
-    let started = || {
+    let started = || loop {
         let (load, event) = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        if matches!(event, AudioEvent::OutputChanged(_)) {
+            continue;
+        }
         assert_eq!(event, AudioEvent::Started);
         assert!(engine.accepts_event(load, &event));
-        load
+        return load;
     };
     engine.load(super::local("tone-10s.m4a"), Duration::ZERO);
     engine.play();

@@ -11,6 +11,7 @@ use crate::ui::parts;
 use crate::ui::tokens::{Type, radius};
 
 const MIT: &str = include_str!("../../../../LICENSE");
+const HEADPHONES: &str = include_str!("../../../../crates/controller/data/headphones/NOTICE.md");
 const MANROPE: &str = include_str!("../../ui/fonts/manrope/OFL.txt");
 #[cfg(not(windows))]
 const INTER: &str = include_str!("../../ui/fonts/inter/OFL.txt");
@@ -105,6 +106,8 @@ struct Credit {
 
 /// The main components. `THIRD_PARTY.md` has every one. The names of licences
 /// stay as their authors wrote them.
+const OPRA: &str = "Open Parametric Resource for Audio (OPRA)";
+
 fn credits() -> Vec<Credit> {
     let credit = |name, licence: &str, text: Option<&str>| Credit {
         name,
@@ -146,6 +149,11 @@ fn credits() -> Vec<Credit> {
     ));
     all.push(credit("Symphonia", "Mozilla Public License 2.0", None));
     all.push(credit("QuickJS-NG", "MIT License", None));
+    all.push(credit(
+        OPRA,
+        tr!("Headphone data by the OPRA Contributors, including oratory1990, AutoEQ and Rtings/AutoEQ. Adapted for offline use under CC BY-SA 4.0."),
+        Some(&HEADPHONES.replace("## Upstream AutoEQ Notice", "AutoEQ").replace(['#', '`'], "")),
+    ));
     all.push(credit(
         tr!("tokio and reqwest"),
         "MIT License; MIT or Apache 2.0",
@@ -208,10 +216,10 @@ pub(super) fn licences(f: &Form<'_>) -> El {
             .min_w(0.)
             .child(parts::words(credit.name, Type::RowTitle, look.ink))
             .child(f.note(&credit.licence));
-        let open = f.s.preferences.open == Some(Open::Licence(i));
+        let expanded = f.s.preferences.open == Some(Open::Licence(i));
         let show = credit.text.is_some().then(|| {
             let key = format!("pref-licence-{i}");
-            let (word, label) = if open {
+            let (word, label) = if expanded {
                 (
                     f.tr("Hide licence"),
                     tr!("Hide the licence of {}", credit.name),
@@ -226,9 +234,16 @@ pub(super) fn licences(f: &Form<'_>) -> El {
                 super::editor::turn(s, Open::Licence(i));
             })
             .label(label)
-            .expanded(open)
+            .expanded(expanded)
         });
-        let text = credit.text.filter(|_| open).map(|text| {
+        let source = (credit.name == OPRA).then(|| {
+            row().w_full().flex_wrap().gap(12.).children([
+                f.word("pref-opra-source", tr!("Source data"), |s| open(s, "https://github.com/opra-project/OPRA/tree/65bd1a0bb05c81f56f26cece3bb63324c730a5f5")),
+                f.word("pref-opra-licence", "CC BY-SA 4.0", |s| open(s, "https://creativecommons.org/licenses/by-sa/4.0/")),
+                f.word("pref-autoeq", "AutoEQ", |s| open(s, "https://github.com/jaakkopasanen/AutoEq")),
+            ])
+        });
+        let text = credit.text.filter(|_| expanded).map(|text| {
             let mut paper = col()
                 .key("pref-licence-text")
                 .role("document")
@@ -266,6 +281,7 @@ pub(super) fn licences(f: &Form<'_>) -> El {
                     .child(words)
                     .children(show),
             )
+            .children(source)
             .children(text)
     };
     col()

@@ -20,7 +20,6 @@ pub(crate) enum Kind {
     /// The volume in its capsule: upright, with the number in the knob.
     Level,
     /// On a settings page.
-    #[cfg(feature = "probe")]
     Setting,
     /// The same, filled from its middle: more to the left, or to the right.
     Sides,

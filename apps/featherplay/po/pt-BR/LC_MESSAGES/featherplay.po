@@ -12651,3 +12651,194 @@ msgstr "Movida para a pasta"
 #: src/folders.rs
 msgid "Playlist folders loaded"
 msgstr "Pastas de playlists carregadas"
+
+#: src/preferences/headphones.rs
+msgid "Choose model"
+msgstr "Escolher modelo"
+
+#: src/preferences/headphones.rs
+msgid "Not connected. Using {}."
+msgstr "Desconectado. Usando {}."
+
+#: src/preferences/headphones.rs
+msgid "Using {}."
+msgstr "Usando {}."
+
+#: src/preferences/headphones.rs
+msgid "Unavailable on network speakers."
+msgstr "Indisponível em alto-falantes de rede."
+
+#: src/preferences/headphones.rs
+msgid "Network playback skips headphone correction. Switch to an output on this PC to use it."
+msgstr "O ajuste para fones de ouvido não se aplica à reprodução em rede. Para usá-lo, escolha uma saída deste PC."
+
+#: src/preferences/headphones.rs
+msgid "This output can’t be identified."
+msgstr "Não foi possível identificar esta saída."
+
+#: src/preferences/headphones.rs
+msgid "To keep each model on the right output, featherplay needs a device it can identify. Try choosing a specific output device."
+msgstr "Para salvar o modelo na saída certa, o featherplay precisa identificar o dispositivo. Tente escolher um dispositivo de saída específico."
+
+#: src/preferences/headphones.rs
+msgid "Start playback to choose a model."
+msgstr "Inicie a reprodução para escolher um modelo."
+
+#: src/preferences/headphones.rs
+msgid "The saved curve is no longer listed. Choose another curve or model."
+msgstr "A curva salva saiu da lista. Escolha outra curva ou outro modelo."
+
+#: src/preferences/headphones.rs
+msgid "The headphone list is unavailable. Your choice is saved."
+msgstr "A lista de fones está indisponível. Sua escolha continua salva."
+
+#: src/preferences/headphones.rs
+msgid "Correction is off. Choose the model again to turn it on."
+msgstr "O ajuste está desativado. Escolha o modelo de novo para ativá-lo."
+
+#: src/preferences/headphones.rs
+msgid "Strength"
+msgstr "Intensidade"
+
+#: src/preferences/headphones.rs
+msgid "Original"
+msgstr "Original"
+
+#: src/preferences/headphones.rs
+msgid "Tuned"
+msgstr "Ajustado"
+
+#: src/preferences/headphones.rs
+msgid "Compare at equal loudness"
+msgstr "Comparar no mesmo volume"
+
+#: src/preferences/headphones.rs
+msgid "No correction at 0%."
+msgstr "Sem ajuste a 0%."
+
+#: src/preferences/table.rs
+msgid "Tuned for your headphones"
+msgstr "Ajuste para seus fones de ouvido"
+
+#: src/preferences/table.rs
+msgid "**Choose a model** to save it for this output. Your equalizer stays as you set it.\n**Strength** adjusts how much of the curve you hear. At 0% there’s no correction.\n**Original and Tuned** let you compare at the same loudness. Press again to switch back."
+msgstr "**Escolha um modelo** para salvá-lo nesta saída. O equalizador continua como você deixou.\n**Intensidade** controla quanto da curva é aplicado ao som. A 0%, o som fica sem ajuste.\n**Original e Ajustado** permitem comparar o som no mesmo volume. Pressione de novo para voltar."
+
+#: src/preferences/headphones/path.rs
+msgid "Sound path"
+msgstr "Caminho do áudio"
+
+#: src/preferences/headphones/path.rs
+msgid "Device"
+msgstr "Dispositivo"
+
+#: src/preferences/headphones/path.rs
+msgid "Limiter"
+msgstr "Limitador"
+
+#: src/preferences/headphones/path.rs
+msgid "Ready"
+msgstr "Pronto"
+
+#: src/preferences/headphones/path.rs
+msgid "Loudness"
+msgstr "Sonoridade"
+
+#: src/preferences/headphones/path.rs
+msgid "Matched"
+msgstr "Nivelada"
+
+#: src/preferences/headphones/path.rs
+msgid "Headphones"
+msgstr "Fones de ouvido"
+
+#: src/preferences/headphones/path.rs
+msgid "Compression · {}"
+msgstr "Compressão · {}"
+
+#: src/preferences/headphones/path.rs
+msgid "Fallback · {}"
+msgstr "Saída alternativa · {}"
+
+#: src/preferences/headphones/path.rs
+msgid "Network speaker"
+msgstr "Alto-falante de rede"
+
+#: src/preferences/headphones/path.rs
+msgid "No correction"
+msgstr "Sem ajuste"
+
+#: src/preferences/headphones/path.rs
+msgid "No output"
+msgstr "Nenhuma saída"
+
+#: src/preferences/headphones/path.rs
+msgid "Reducing peaks · {}"
+msgstr "Reduzindo picos · {}"
+
+#: src/preferences/headphones/path.rs
+msgctxt "decimal separator"
+msgid "."
+msgstr ","
+
+#: src/preferences/headphones/picker.rs
+msgid "Change curve"
+msgstr "Mudar curva"
+
+#: src/preferences/headphones/picker.rs
+msgid "Change model"
+msgstr "Mudar modelo"
+
+#: src/preferences/headphones/picker.rs
+msgid "Forget this model"
+msgstr "Esquecer este modelo"
+
+#: src/preferences/headphones/picker.rs
+msgid "Headphone data"
+msgstr "Dados dos fones de ouvido"
+
+#: src/preferences/headphones/picker.rs
+msgid "No matching model"
+msgstr "Nenhum modelo encontrado"
+
+#: src/preferences/headphones/picker.rs
+msgid "Other curves"
+msgstr "Outras curvas"
+
+#: src/preferences/headphones/picker.rs
+msgid "Measured by {}"
+msgstr "Medição de {}"
+
+#: src/preferences/headphones/picker.rs
+msgid "Recommended"
+msgstr "Recomendada"
+
+#: src/preferences/headphones/picker.rs
+msgid "Search by brand or model"
+msgstr "Buscar por marca ou modelo"
+
+#: src/preferences/headphones/picker.rs
+msgid "The headphone list is unavailable."
+msgstr "A lista de fones está indisponível."
+
+#: src/preferences/headphones/picker.rs
+msgid "Try the model number or a shorter name."
+msgstr "Tente o número do modelo ou um nome mais curto."
+
+#: src/preferences/headphones/picker.rs
+msgid "{} models"
+msgstr "{} modelos"
+
+#: src/preferences/about.rs
+msgid "Headphone data by the OPRA Contributors, including oratory1990, AutoEQ and Rtings/AutoEQ. Adapted for offline use under CC BY-SA 4.0."
+msgstr "Dados dos fones de ouvido pelos colaboradores do OPRA, incluindo oratory1990, AutoEQ e Rtings/AutoEQ. Adaptados para uso offline sob a licença CC BY-SA 4.0."
+
+#: src/preferences/about.rs
+msgid "Source data"
+msgstr "Dados de origem"
+
+#: src/preferences/headphones/picker.rs
+msgid "{} band"
+msgid_plural "{} bands"
+msgstr[0] "{} banda"
+msgstr[1] "{} bandas"

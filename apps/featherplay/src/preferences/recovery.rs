@@ -602,6 +602,17 @@ mod tests {
         rt.update(|s, _| s.event(UiEvent::LastfmKeyRefused));
         rt.frame(0.02);
         assert!(rt.find("recovery-brainz").is_none());
-        assert!(actions.is_empty());
+        // The search asks for the audio output, and nothing else.
+        while let Ok(action) = actions.try_recv() {
+            assert!(
+                matches!(
+                    action,
+                    Action::Headphones(
+                        featherplay_controller::controller::HeadphoneAction::RefreshOutput
+                    )
+                ),
+                "unexpected {action:?}"
+            );
+        }
     }
 }

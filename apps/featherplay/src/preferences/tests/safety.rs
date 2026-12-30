@@ -103,11 +103,18 @@ fn a_way_to_a_setting_ends_at_something_safe_and_changes_nothing() {
         .collect();
     let was = rt.state.settings.clone();
     for (tab, e) in all {
+        let asks_output = tab == Tab::Sound && !rt.state.preferences.seen[tab as usize];
         rt.update(|s, _| search(s, e.label(s)));
         settle(&mut rt);
         landed(&rt, tab, e);
         assert_eq!(rt.state.settings, was, "{}", e.name);
-        assert_eq!(sent(&mut actions), [""; 0], "{}", e.name);
+        // The first visit asks which output is live. No edits, no meter.
+        let reads: &[&str] = if asks_output {
+            &["Headphones(RefreshOutput)"]
+        } else {
+            &[]
+        };
+        assert_eq!(sent(&mut actions), reads, "{}", e.name);
     }
 }
 

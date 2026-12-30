@@ -166,6 +166,7 @@ pub(crate) fn wheel(s: &mut State, key: &str) {
 
 /// Whether the page is another one now.
 pub(crate) fn poll(s: &mut State, tx: &mut Tx) -> bool {
+    super::headphones::poll(s, tx);
     super::file::poll(s, tx);
     let hearing = s.preferences.hearing.is_some();
     if std::mem::replace(&mut s.preferences.hushed, hearing) != hearing {
@@ -316,8 +317,8 @@ fn arrive(s: &mut State, tab: Option<Tab>, tx: &mut Tx) {
     if here(Tab::General) || here(Tab::Network) {
         super::system::ask(s);
     }
-    if here(Tab::Sound) && fresh(s, Tab::Sound) {
-        super::scan_devices(s);
+    if tab == Some(Tab::Sound) && fresh(s, Tab::Sound) {
+        super::playback::refresh(s);
         quiet = false;
     }
     if [Tab::Scrobbling, Tab::Discord, Tab::Network]
@@ -373,6 +374,7 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>, (width, height): (f32, f32), g
     };
     prefs.keys.ink.clear();
     prefs.lyrics.ink.clear();
+    prefs.output_shown.set(false);
     let body = if searching {
         let mut found: Vec<_> = SECTIONS
             .iter()
@@ -393,7 +395,24 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>, (width, height): (f32, f32), g
         open_section(&f, section(tab), column).w(frame)
     };
     const AFTER_TITLE: f32 = crate::ui::tokens::space::PAGE_GAP;
-    let heading = super::frame::section_name(s, frame);
+    let heading = if tab == Tab::Sound && !searching {
+        let name = "Sound path";
+        let action = super::headphones::path_button(s, frame);
+        let action = row().key(row_key(name)).child(action);
+        let action = if prefs.landed == Some(name) {
+            sent_to(s, action, name, Some("pref-Sound path".into()))
+        } else {
+            action
+        };
+        row()
+            .w(frame)
+            .center_y()
+            .justify_between()
+            .child(super::frame::section_name(s, frame).shrink().min_w(0.))
+            .child(action)
+    } else {
+        super::frame::section_name(s, frame)
+    };
     // Keep the only way to switch sections in reach on a small screen.
     let (heading, gap) = if super::beside(s) {
         (heading, AFTER_TITLE)
@@ -506,7 +525,12 @@ fn open_section(f: &Form<'_>, section: &'static Section, column: f32) -> El {
         above = 26.;
     }
     for group in section.groups {
-        let rows: Vec<_> = group.rows.iter().filter(|e| e.available(s)).collect();
+        // Sound path lives on the heading line. Search gives it its own row.
+        let rows: Vec<_> = group
+            .rows
+            .iter()
+            .filter(|e| e.name != "Sound path" && e.available(s))
+            .collect();
         if rows.is_empty() {
             continue;
         }
@@ -663,6 +687,9 @@ fn setting(
         col: f.col - if place.hangs { HANGS - INSET } else { 0. },
         ..*f
     };
+    if matches!(e.name, "Output device" | "Tuned for your headphones") {
+        f.s.preferences.output_shown.set(true);
+    }
     let mut of = rows::row(&f, e);
     // Said under its name too, unless the row has more to say of it.
     of.text = of.text.or(bar);
@@ -1125,6 +1152,13 @@ fn results(f: &Form<'_>, found: Vec<(&'static Section, Rows)>, needle: &Query) -
             setting(f, e, place, Some(&of), &mut mentioned)
         });
         let panel = panel(s).key(format!("preferences-found-{}", tab as usize));
+        // A search for an unrelated setting must not refresh the output.
+        // Sound may first appear after the search itself has mounted.
+        let panel = if tab == Tab::Sound {
+            panel.on_mount(move |s: &mut State, tx| arrive(s, Some(tab), tx))
+        } else {
+            panel
+        };
         body = body.child(head);
         if entries.iter().any(|(e, _)| e.name == "Updates") {
             body = body.child(about::version(f).px(INSET).pb(16.));

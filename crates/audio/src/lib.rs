@@ -84,8 +84,11 @@ mod under_load;
 mod voice;
 mod volume;
 
-pub use devices::{OutputDevice, output_devices};
-pub use dsp::Compressor;
+pub use devices::{ActiveOutput, OutputDevice, output_devices};
+pub use dsp::{
+    Compressor, FilterKind, HeadphoneCorrection, HeadphoneError, HeadphoneFilter, HeadphoneMode,
+    LimiterReading, MAX_HEADPHONE_FILTERS,
+};
 pub use engine::AudioEngine;
 #[cfg(feature = "test-support")]
 #[doc(hidden)]
@@ -137,6 +140,9 @@ pub enum AudioEvent {
     /// `play`, and `Started` follows for it. No `Ended` comes for the track left.
     Joined,
     Buffering(bool),
+    /// The active output device opened or changed (real OS endpoint, fallback, network
+    /// speaker, or none).
+    OutputChanged(ActiveOutput),
     /// The output in use went away. The engine is paused, on another one if there is one.
     DeviceLost,
     /// As `DeviceLost`, but the output that was in use is still there: the system's default

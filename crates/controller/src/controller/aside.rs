@@ -132,8 +132,12 @@ impl Controller {
         }
     }
 
+    pub(super) fn aside_audio(&self) -> Option<&AudioEngine> {
+        self.aside.as_ref()?.audio.as_ref()
+    }
+
     pub(super) fn aside_volume(&self, value: f32) {
-        if let Some(audio) = self.aside.as_ref().and_then(|aside| aside.audio.as_ref()) {
+        if let Some(audio) = self.aside_audio() {
             audio.set_volume(value);
         }
     }
@@ -149,6 +153,8 @@ impl Controller {
         };
         match self.beside(number) {
             Ok(audio) => {
+                self.headphones.install_profiles(&audio);
+                audio.prepare_output();
                 audio.set_volume(self.slider_volume());
                 self.sound_like_settings(&audio);
                 audio.load(stream, Duration::ZERO);
@@ -171,15 +177,13 @@ impl Controller {
         };
         let folder = self.paths.cache.join("tmp");
         let runtime = tokio::runtime::Handle::current();
+        let device = self.settings.output_device.as_deref();
         match &self.resolver {
             #[cfg(feature = "test-support")]
-            Resolver::Fake(_) => Ok(AudioEngine::new_null_with_runtime_and_sink(
-                folder, runtime, tell,
+            Resolver::Fake(_) => Ok(AudioEngine::new_null_for_session(
+                device, folder, runtime, tell,
             )),
-            Resolver::Live(_) => {
-                let device = self.settings.output_device.as_deref();
-                AudioEngine::with_runtime_and_sink(device, folder, runtime, tell)
-            }
+            Resolver::Live(_) => AudioEngine::for_session(device, folder, runtime, tell),
         }
     }
 
@@ -259,7 +263,8 @@ impl Controller {
             | AudioEvent::Joined
             | AudioEvent::RefusedAhead { .. }
             | AudioEvent::PreloadRefused { .. }
-            | AudioEvent::Silences { .. } => return,
+            | AudioEvent::Silences { .. }
+            | AudioEvent::OutputChanged(_) => return,
         }
         aside.shown.at = at;
         self.show_aside();
@@ -282,6 +287,48 @@ mod tests {
         assert!(c.aside.is_some());
         c.session_file.flush();
         c
+    }
+
+    #[tokio::test]
+    async fn a_preview_opens_with_the_queues_headphone_comparison() {
+        use crate::controller::headphones::{HeadphoneAction, HeadphoneEdit};
+
+        async fn open(audio: &AudioEngine) {
+            audio.prepare_output();
+            tokio::time::timeout(Duration::from_secs(3), async {
+                while audio.active_output().local_key().is_none() {
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+            })
+            .await
+            .unwrap();
+        }
+
+        let home = crate::test_home("preview-headphones");
+        let mut c = offline(Paths::from_home(&home)).await;
+        open(&c.audio).await;
+        c.audio_output_changed(c.audio.active_output());
+        let output = c.audio.active_output().local_key().unwrap().to_owned();
+        let edit = |edit| HeadphoneAction::Edit {
+            output: output.clone(),
+            edit,
+        };
+        c.headphone_action(edit(HeadphoneEdit::Choose {
+            vendor: "Sennheiser".into(),
+            model: "HD 600".into(),
+            curve_id: None,
+        }));
+        let tuned = c.audio.active_headphone_correction();
+        assert_ne!(tuned, featherplay_audio::HeadphoneCorrection::off());
+        for original in [true, false] {
+            c.headphone_action(edit(HeadphoneEdit::SetCompare(original)));
+            let main = c.audio.active_headphone_correction();
+            assert_eq!(main != tuned, original);
+            let preview = c.beside(1).unwrap();
+            c.headphones.install_profiles(&preview);
+            open(&preview).await;
+            assert_eq!(preview.active_headphone_correction(), main);
+        }
     }
 
     /// One song can still be resolving when the other starts. A rate limit

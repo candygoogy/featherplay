@@ -1367,8 +1367,8 @@ impl State {
                     break;
                 }
                 Ok(event) => {
+                    changed |= !preferences::quiet_sound_update(self, &event);
                     self.event(event);
-                    changed = true;
                     if i == 63 {
                         (self.post.wake)();
                     }

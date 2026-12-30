@@ -84,6 +84,8 @@ pub(super) struct Engine {
     connecting: Option<tokio::task::JoinHandle<()>>,
     sink: Option<Output>,
     sink_gen: u64,
+    #[cfg(target_os = "linux")]
+    checking_default: bool,
     /// When the output last opened (`open_output`).
     sink_opened: Instant,
     /// The output that was in use before the default changed, and when to look whether it's
@@ -172,6 +174,8 @@ impl Engine {
             connecting: None,
             sink: None,
             sink_gen: 0,
+            #[cfg(target_os = "linux")]
+            checking_default: false,
             sink_opened: Instant::now(),
             quick_losses: 0,
             #[cfg(target_os = "linux")]
@@ -415,10 +419,30 @@ impl Engine {
                     let _ = self.open_output(self.device.clone());
                 }
             }
+            Msg::RefreshOutput => self.refresh_output(),
+            #[cfg(target_os = "linux")]
+            Msg::DefaultChecked(generation, identity) => {
+                self.checking_default = false;
+                if generation == self.sink_gen {
+                    let (key, name) = identity
+                        .unwrap_or_else(|| (String::new(), "Default Audio Device".to_owned()));
+                    self.default_changed(key, name);
+                }
+            }
+            #[cfg(any(test, feature = "test-support"))]
+            Msg::SimulateOutputLost => {
+                if self.sink.is_some() {
+                    self.output_lost(false);
+                }
+            }
             Msg::SetDevice(name) => match self.open_output(name) {
                 Ok(()) => {}
                 Err(OpenError::NoDevice) => {
                     self.controls.paused.store(true, Ordering::SeqCst);
+                    if self.sink.is_none() {
+                        self.controls.bus.clear_local_output(false);
+                        self.publish_active_output(crate::ActiveOutput::None);
+                    }
                     self.emit(AudioEvent::NoDevice);
                 }
                 // The old output, if any, is still there; the app pauses and says so.
@@ -432,16 +456,14 @@ impl Engine {
                     self.output_lost(false);
                     return;
                 }
-                match self.open_output(self.device.clone()) {
-                    Ok(()) => {}
-                    Err(OpenError::NoDevice) => {
-                        self.controls.paused.store(true, Ordering::SeqCst);
-                        self.emit(AudioEvent::NoDevice);
-                    }
-                    Err(e) => {
-                        self.controls.paused.store(true, Ordering::SeqCst);
-                        self.emit(AudioEvent::OutputFailed(e.to_string()));
-                    }
+                if let Err(e) = self.open_output(self.device.clone()) {
+                    self.controls.paused.store(true, Ordering::SeqCst);
+                    self.controls.bus.clear_local_output(false);
+                    self.publish_active_output(crate::ActiveOutput::None);
+                    self.emit(match e {
+                        OpenError::NoDevice => AudioEvent::NoDevice,
+                        _ => AudioEvent::OutputFailed(e.to_string()),
+                    });
                 }
             }
             // Not known yet whether the output was unplugged: nothing plays on the new one. The
@@ -664,6 +686,64 @@ impl Engine {
         }
     }
 
+    fn refresh_output(&mut self) {
+        let Some(sink) = &self.sink else { return };
+        let crate::ActiveOutput::Local { fallback, .. } = sink.active_output() else {
+            return;
+        };
+        if self.device.is_some() && !fallback {
+            return;
+        }
+        #[cfg(any(test, feature = "test-support"))]
+        if self.null.is_some() {
+            let identity = self
+                .controls
+                .test_outputs
+                .lock_or_recover()
+                .as_ref()
+                .map(|outputs| outputs.default.clone());
+            if let Some((key, name)) = identity {
+                self.default_changed(key, name);
+            }
+            return;
+        }
+        #[cfg(target_os = "linux")]
+        if !self.checking_default {
+            self.checking_default = true;
+            let tx = self.tx.clone();
+            let generation = self.sink_gen;
+            self.rt.handle().spawn_blocking(move || {
+                let _ = tx.send(Msg::DefaultChecked(
+                    generation,
+                    devices::current_default_identity(),
+                ));
+            });
+        }
+        #[cfg(not(target_os = "linux"))]
+        if cfg!(target_os = "macos") {
+            let (key, name) = devices::current_default_identity()
+                .unwrap_or_else(|| (String::new(), "Default Audio Device".to_owned()));
+            self.default_changed(key, name);
+        } else if let Some((key, _)) = devices::current_default_identity()
+            && sink.active_output().local_key() != Some(key.as_str())
+        {
+            let _ = self.open_output(self.device.clone());
+        }
+    }
+
+    fn default_changed(&mut self, key: String, name: String) {
+        let Some(sink) = &mut self.sink else { return };
+        if sink.update_local_identity(key.clone(), name) {
+            let active = sink.active_output().clone();
+            if let crate::ActiveOutput::Local { sample_rate, .. } = active {
+                self.controls
+                    .bus
+                    .commit_local_output(Some(key), sample_rate, true);
+            }
+            self.publish_active_output(active);
+        }
+    }
+
     /// The open output went away (unplugged, or on Windows the system default it followed
     /// changed), or its stream failed. It's reopened: the same device if it's back, else the
     /// default one. Off "keep playing", the reopened output stays stopped and the app is told
@@ -716,6 +796,10 @@ impl Engine {
                 }
                 Err(e) => log::warn!("audio: couldn't restart the output: {e}"),
             }
+        }
+        if self.sink.is_none() {
+            self.controls.bus.clear_local_output(false);
+            self.publish_active_output(crate::ActiveOutput::None);
         }
         self.tell_lost(AudioEvent::DeviceLost);
     }
@@ -1039,6 +1123,12 @@ impl Engine {
                 }
                 devices::StreamError::Failed(e) => e,
             };
+            // CoreAudio reroutes its default AudioUnit without invalidating the stream.
+            #[cfg(target_os = "macos")]
+            if e.kind() == rodio::cpal::ErrorKind::DeviceChanged {
+                let _ = tx.send(Msg::RefreshOutput);
+                return;
+            }
             let lost = is_device_lost(&e);
             if lost {
                 log::warn!("audio: the output's stream failed: {e}");
@@ -1053,7 +1143,7 @@ impl Engine {
         let mut sink = match (&self.remote, &self.null) {
             (Some(out), _) => devices::open_remote(out, &self.controls),
             (None, Some(plugged)) if plugged.load(Ordering::SeqCst) => {
-                devices::open_null(&self.controls)
+                devices::open_null(name.as_deref(), &self.controls)
             }
             (None, Some(_)) => return Err(OpenError::NoDevice),
             (None, None) => devices::open_output(name.as_deref(), on_error, &self.controls)?,
@@ -1069,6 +1159,7 @@ impl Engine {
         if allowed && !self.controls.paused.load(Ordering::SeqCst) {
             sink.set_playing(true)?;
         }
+        let active = sink.active_output().clone();
         self.sink_gen = gen_;
         #[cfg(target_os = "linux")]
         {
@@ -1077,8 +1168,39 @@ impl Engine {
         self.sink_opened = Instant::now();
         self.sink = Some(sink);
         self.device = name;
+        match &active {
+            crate::ActiveOutput::Local {
+                key, sample_rate, ..
+            } => {
+                self.controls
+                    .bus
+                    .commit_local_output(Some(key.clone()), *sample_rate, false);
+            }
+            crate::ActiveOutput::NetworkSpeaker => {
+                self.controls.bus.clear_local_output(true);
+            }
+            crate::ActiveOutput::None => {
+                self.controls.bus.clear_local_output(false);
+            }
+        }
+        self.publish_active_output(active);
         self.attach_current();
         Ok(allowed)
+    }
+
+    fn publish_active_output(&mut self, active: crate::ActiveOutput) {
+        let changed = {
+            let mut status = self.status.lock_or_recover();
+            if status.active_output == active {
+                false
+            } else {
+                status.active_output = active.clone();
+                true
+            }
+        };
+        if changed {
+            self.emit(AudioEvent::OutputChanged(active));
+        }
     }
 
     /// Adds a source for the current voice to the mixer if it can play, retiring any older one.
@@ -1317,6 +1439,10 @@ fn seek_before_end(end: End) {
     if replaced {
         // The mixer left A for B. Model the empty output after B was removed.
         engine.open_output(None).unwrap();
+        assert!(matches!(
+            rx.try_recv().unwrap().1,
+            AudioEvent::OutputChanged(_)
+        ));
         engine.current.as_mut().unwrap().ready = true;
         assert_eq!(audio.controls.sources.load(Ordering::SeqCst), 0);
     }

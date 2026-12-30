@@ -10,7 +10,9 @@
 
 use std::time::{Duration, Instant};
 
-use super::{Chain, Compressor};
+use super::{
+    Chain, Compressor, FilterKind, HeadphoneCorrection, HeadphoneFilter, HeadphoneMode, headphone,
+};
 
 const RATE: u32 = 48_000;
 const SECONDS: usize = 60;
@@ -36,13 +38,48 @@ fn bass_and_strong_cost_per_second_of_audio() {
         x ^= x << 17;
         *s = ((x >> 40) as f32 / (1u64 << 24) as f32 - 0.5) * 0.6;
     }
-    // Bass, as asked; then every band moved, the most the equalizer does.
-    for (name, bands) in [
-        ("Bass + Strong", [8.0, 0.0, 0.0, 0.0, 0.0]),
-        ("five bands + Strong", [6.0, -3.0, 2.0, 4.0, 5.0]),
+    // Bass, as asked; then every band moved, the most the equalizer does; plus 10 headphone
+    // correction filters alone and combined with the full equalizer + compressor chain.
+    let hp_filters = [
+        HeadphoneFilter::new(FilterKind::LowShelf, 105.0, 5.5, 0.71),
+        HeadphoneFilter::new(FilterKind::Peak, 180.0, -2.5, 1.2),
+        HeadphoneFilter::new(FilterKind::Peak, 420.0, 1.5, 0.9),
+        HeadphoneFilter::new(FilterKind::Peak, 1000.0, -2.0, 2.0),
+        HeadphoneFilter::new(FilterKind::Peak, 2100.0, 3.0, 3.0),
+        HeadphoneFilter::new(FilterKind::Peak, 3800.0, -3.5, 4.0),
+        HeadphoneFilter::new(FilterKind::Peak, 5600.0, 2.5, 2.8),
+        HeadphoneFilter::new(FilterKind::Peak, 8200.0, -4.0, 5.0),
+        HeadphoneFilter::new(FilterKind::HighShelf, 10_000.0, 2.0, 0.71),
+        HeadphoneFilter::new(FilterKind::Peak, 14_000.0, -1.5, 2.0),
+    ];
+    let hp_on = headphone::Snapshot::from_correction(
+        HeadphoneCorrection::new(HeadphoneMode::On, -6.5, 1.0, &hp_filters).unwrap(),
+        RATE,
+    );
+    let hp_off = headphone::Snapshot::default();
+    for (name, hp, bands, comp) in [
+        (
+            "Bass + Strong",
+            &hp_off,
+            Some([8.0, 0.0, 0.0, 0.0, 0.0]),
+            Compressor::Strong,
+        ),
+        (
+            "five bands + Strong",
+            &hp_off,
+            Some([6.0, -3.0, 2.0, 4.0, 5.0]),
+            Compressor::Strong,
+        ),
+        ("10 headphone filters", &hp_on, None, Compressor::Off),
+        (
+            "10 headphone filters + five bands + Strong",
+            &hp_on,
+            Some([6.0, -3.0, 2.0, 4.0, 5.0]),
+            Compressor::Strong,
+        ),
     ] {
         let mut chain = Chain::new(2, RATE);
-        chain.set(Some(bands), Compressor::Strong);
+        chain.set(hp, bands, comp);
         let (cpu0, wall0) = (cpu_time(), Instant::now());
         for _ in 0..SECONDS * PASSES {
             for chunk in noise.as_chunks::<{ CALLBACK_FRAMES * 2 }>().0 {

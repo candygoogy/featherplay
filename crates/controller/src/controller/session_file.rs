@@ -29,7 +29,7 @@ use featherplay_core::model::{Session, SessionPosition};
 use featherplay_core::player::{EpisodeMarks, Player};
 use featherplay_core::sync::LockExt;
 use featherplay_store::{
-    Paths, PlayedFrom, Settings, save_session_position, save_session_with_owner,
+    HeadphoneProfiles, Paths, PlayedFrom, Settings, save_session_position, save_session_with_owner,
 };
 use featherplay_ytm::YtMusic;
 use sha2::{Digest, Sha256};
@@ -41,6 +41,7 @@ pub(super) struct Later<T>(Arc<Shared<T>>);
 
 pub(super) type SessionFile = Later<SessionCopy>;
 pub(super) type SettingsFile = Later<Settings>;
+pub(super) type HeadphoneFile = Later<HeadphoneProfiles>;
 /// A session which couldn't replace the stored login keeps its positions in memory.
 pub(super) struct EpisodeFile {
     saves: Later<EpisodeMarks>,
@@ -207,6 +208,22 @@ impl SettingsFile {
                 Ok(()) => true,
                 Err(e) => {
                     log!("saving the settings failed: {}", e.kind());
+                    false
+                }
+            },
+            |_, newer| newer,
+        )
+    }
+}
+
+impl HeadphoneFile {
+    pub fn headphones(paths: Paths) -> HeadphoneFile {
+        Later::new(
+            paths,
+            |profiles, _| match profiles.save() {
+                Ok(()) => true,
+                Err(e) => {
+                    log!("saving headphone choices failed: {}", e.kind());
                     false
                 }
             },

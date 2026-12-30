@@ -579,6 +579,10 @@ impl Controller {
                     self.push_now_playing();
                     return;
                 }
+                AudioEvent::OutputChanged(output) => {
+                    self.audio_output_changed(output);
+                    return;
+                }
                 AudioEvent::DeviceLost | AudioEvent::OutputSwitched => {
                     let interrupted = self.player.wants_play() || self.aside.is_some();
                     if matches!(ev, AudioEvent::DeviceLost) {

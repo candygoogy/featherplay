@@ -21,6 +21,7 @@ mod aside;
 mod attempts;
 mod effects;
 mod filters;
+mod headphones;
 mod history;
 mod interface;
 mod keyring;
@@ -73,6 +74,10 @@ pub use account::{
     AccountAction, AccountEvent, ApiKeys, Change, Cookies, LastfmStatus, ListenBrainzStatus, Token,
 };
 pub use aside::Aside;
+pub use headphones::{
+    HeadphoneAction, HeadphoneSelection, HeadphoneState, HeadphoneStatus, SoundPath,
+    SoundPathDevice, SoundPathHeadphones, SoundPathLoudness, SoundPathSong,
+};
 pub use interface::{
     Action, Asked, FileProblem, Options, PastListens, PlayerState, SharedTracks, UiEvent, UiLink,
 };
@@ -224,6 +229,10 @@ pub struct Controller {
     episode_file: session_file::EpisodeFile,
     /// Writes the settings off this loop (`session_file.rs`).
     settings_file: session_file::SettingsFile,
+    /// Writes per-output headphone choices off this loop (`session_file.rs`).
+    headphone_file: session_file::HeadphoneFile,
+    /// Per-output headphone correction state and Sound path view (`headphones.rs`).
+    headphones: headphones::Headphones,
     proxy_saves: account::ProxySaves,
     /// The play record (`plays.rs`).
     play_log: plays::PlayLog,
@@ -235,6 +244,11 @@ pub struct Controller {
 
 /// A future boxed in this crate.
 type Boxed<T> = Pin<Box<dyn Future<Output = T>>>;
+
+/// Simulated default and available `(key, name)` local outputs for tests.
+#[cfg(feature = "test-support")]
+#[doc(hidden)]
+pub type TestOutputsSpec = ((String, String), Vec<(String, String)>);
 
 impl Controller {
     /// Read the effective preferences after startup, before handing the
@@ -268,6 +282,35 @@ impl Controller {
         resolver: std::sync::Arc<dyn TestResolver>,
     ) -> Boxed<Result<Controller, String>> {
         Box::pin(Self::start_for_test(paths, ui, settings, resolver))
+    }
+
+    /// Simulated default and available `(key, name)` local outputs for tests.
+    #[cfg(feature = "test-support")]
+    #[doc(hidden)]
+    pub fn start_with_test_headphones(
+        paths: Paths,
+        ui: UiLink,
+        settings: Settings,
+        resolver: std::sync::Arc<dyn TestResolver>,
+        test_outputs: Option<TestOutputsSpec>,
+        catalogue_override: Option<Arc<crate::headphones::HeadphoneCatalogue>>,
+    ) -> Boxed<Result<Controller, String>> {
+        Box::pin(Self::start_for_test_with_headphones(
+            paths,
+            ui,
+            settings,
+            resolver,
+            test_outputs,
+            catalogue_override,
+        ))
+    }
+
+    /// Exposes the underlying `AudioEngine` for cross-crate integration tests (e.g. inspecting
+    /// active headphone correction or simulating output device loss).
+    #[cfg(feature = "test-support")]
+    #[doc(hidden)]
+    pub fn audio_for_test(&self) -> &AudioEngine {
+        &self.audio
     }
 
     /// Runs until the window quits, then saves the session. Boxed as `start` is.
@@ -498,6 +541,7 @@ impl Controller {
             }
         }
         self.settings_file.flush();
+        self.headphone_file.flush();
         self.save_streams(true);
         // The saves still queued on the saves' thread (filters, plays, silences): the
         // process ends when this returns.
@@ -806,6 +850,7 @@ impl Controller {
             Action::Account(a) => self.account_action(a),
             Action::Reconnect => self.reconnect(),
             Action::Together(a) => self.together_action(a),
+            Action::Headphones(a) => self.headphone_action(a),
             Action::Prefetch { id, track } => match track {
                 Some(t) => {
                     self.look_up_song_version(&t);
@@ -1014,6 +1059,8 @@ impl Controller {
     }
 
     fn timer_tick(&mut self) {
+        #[cfg(target_os = "linux")]
+        self.headphones.follow_default(&self.audio);
         let position = self.tick();
         // A guest's skips come as the host's position jumping.
         if !self.together.guest_in_room() {
@@ -1219,6 +1266,7 @@ impl Controller {
             }
         });
         self.settings_file.on_failure(tell.clone());
+        self.headphone_file.on_failure(tell.clone());
         self.session_file.on_failure(tell);
     }
 

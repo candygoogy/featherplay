@@ -257,6 +257,11 @@ pub(super) enum Want {
 }
 
 impl Streams {
+    /// Loudness (dB above YouTube's reference level) of the currently loaded stream, if known.
+    pub(super) fn current_loudness_db(&self) -> Option<f32> {
+        self.loaded.as_ref().and_then(|s| s.loudness_db)
+    }
+
     /// The stream last resolved for `id`, fresh or not.
     pub fn get(&self, id: &TrackId) -> Option<&ResolvedStream> {
         self.cache.iter().find(|(s, _)| s == id).map(|(_, s)| s)

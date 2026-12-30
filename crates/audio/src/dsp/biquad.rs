@@ -6,6 +6,8 @@
 
 use std::f64::consts::PI;
 
+use super::headphone::FilterKind;
+
 /// State below this is flushed to zero once per block: on silence an IIR state decays
 /// towards the subnormal range, which is very slow on x64 (and not flushed by ARM64's
 /// default mode either).
@@ -21,18 +23,31 @@ pub(crate) struct Coeffs {
     a2: f64,
 }
 
-/// Shelf slope S = 1, the steepest without a bump.
+/// Maximum frequency ratio (`f0 / rate`) accepted by exact-frequency filters: `0.48 * 44_100`
+/// is `21_168 Hz`, keeping `20_000 Hz` exact and stable at 44.1, 48 and 96 kHz.
+pub(crate) const MAX_NYQUIST_RATIO: f64 = 0.48;
+
+/// Shelf slope S = 1, the steepest without a bump (used by the five-band equalizer).
 fn shelf_alpha(sin: f64) -> f64 {
     sin / 2.0 * 2f64.sqrt()
 }
 
-/// `f0` kept below Nyquist, for a device running at a low rate.
+/// `f0` kept below Nyquist, for the five-band equalizer on a low-rate device.
 fn omega(rate: u32, f0: f64) -> f64 {
     let rate = f64::from(rate.max(1));
     2.0 * PI * f0.min(0.45 * rate) / rate
 }
 
 impl Coeffs {
+    /// Pass-through biquad (`y = x`).
+    pub const IDENTITY: Self = Coeffs {
+        b0: 1.0,
+        b1: 0.0,
+        b2: 0.0,
+        a1: 0.0,
+        a2: 0.0,
+    };
+
     fn normalised(b: [f64; 3], a: [f64; 3]) -> Self {
         Coeffs {
             b0: b[0] / a[0],
@@ -43,23 +58,17 @@ impl Coeffs {
         }
     }
 
-    /// A peaking band of `gain_db` at `f0`, `q` wide.
-    pub fn peaking(rate: u32, f0: f64, q: f64, gain_db: f64) -> Self {
+    fn peaking_with_alpha(cos: f64, alpha: f64, gain_db: f64) -> Self {
         let a = 10f64.powf(gain_db / 40.0);
-        let w = omega(rate, f0);
-        let (sin, cos) = w.sin_cos();
-        let alpha = sin / (2.0 * q);
         Self::normalised(
             [1.0 + alpha * a, -2.0 * cos, 1.0 - alpha * a],
             [1.0 + alpha / a, -2.0 * cos, 1.0 - alpha / a],
         )
     }
 
-    /// A low shelf of `gain_db` below `f0`.
-    pub fn low_shelf(rate: u32, f0: f64, gain_db: f64) -> Self {
+    fn low_shelf_with_alpha(cos: f64, alpha: f64, gain_db: f64) -> Self {
         let a = 10f64.powf(gain_db / 40.0);
-        let (sin, cos) = omega(rate, f0).sin_cos();
-        let k = 2.0 * a.sqrt() * shelf_alpha(sin);
+        let k = 2.0 * a.sqrt() * alpha;
         Self::normalised(
             [
                 a * ((a + 1.0) - (a - 1.0) * cos + k),
@@ -74,11 +83,9 @@ impl Coeffs {
         )
     }
 
-    /// A high shelf of `gain_db` above `f0`.
-    pub fn high_shelf(rate: u32, f0: f64, gain_db: f64) -> Self {
+    fn high_shelf_with_alpha(cos: f64, alpha: f64, gain_db: f64) -> Self {
         let a = 10f64.powf(gain_db / 40.0);
-        let (sin, cos) = omega(rate, f0).sin_cos();
-        let k = 2.0 * a.sqrt() * shelf_alpha(sin);
+        let k = 2.0 * a.sqrt() * alpha;
         Self::normalised(
             [
                 a * ((a + 1.0) + (a - 1.0) * cos + k),
@@ -91,6 +98,57 @@ impl Coeffs {
                 (a + 1.0) - (a - 1.0) * cos - k,
             ],
         )
+    }
+
+    /// A peaking band of `gain_db` at `f0`, `q` wide (five-band equalizer).
+    pub fn peaking(rate: u32, f0: f64, q: f64, gain_db: f64) -> Self {
+        let (sin, cos) = omega(rate, f0).sin_cos();
+        Self::peaking_with_alpha(cos, sin / (2.0 * q), gain_db)
+    }
+
+    /// A low shelf of `gain_db` below `f0`, slope S = 1 (five-band equalizer).
+    pub fn low_shelf(rate: u32, f0: f64, gain_db: f64) -> Self {
+        let (sin, cos) = omega(rate, f0).sin_cos();
+        Self::low_shelf_with_alpha(cos, shelf_alpha(sin), gain_db)
+    }
+
+    /// A high shelf of `gain_db` above `f0`, slope S = 1 (five-band equalizer).
+    pub fn high_shelf(rate: u32, f0: f64, gain_db: f64) -> Self {
+        let (sin, cos) = omega(rate, f0).sin_cos();
+        Self::high_shelf_with_alpha(cos, shelf_alpha(sin), gain_db)
+    }
+
+    /// Parametric filter of `kind` at exact `f0` (`<= 0.48 * rate`) with explicit `q`,
+    /// returning `None` when `f0` exceeds `0.48 * rate` at this sample rate. Callers must
+    /// pass validated parameters (`f0 > 0`, `q > 0`, finite `gain_db`).
+    pub fn for_filter(kind: FilterKind, rate: u32, f0: f64, q: f64, gain_db: f64) -> Option<Self> {
+        if rate == 0 || f0 > MAX_NYQUIST_RATIO * f64::from(rate) {
+            return None;
+        }
+        let (sin, cos) = (2.0 * PI * f0 / f64::from(rate)).sin_cos();
+        let alpha = sin / (2.0 * q);
+        let c = match kind {
+            FilterKind::Peak => Self::peaking_with_alpha(cos, alpha, gain_db),
+            FilterKind::LowShelf => Self::low_shelf_with_alpha(cos, alpha, gain_db),
+            FilterKind::HighShelf => Self::high_shelf_with_alpha(cos, alpha, gain_db),
+        };
+        Some(c)
+    }
+
+    /// Exact squared magnitude `|H(e^{j w})|^2` given `phi = sin^2(w / 2)` (computed once
+    /// per frequency so low frequencies stay accurate in `f64`).
+    pub fn magnitude_sq(&self, phi: f64) -> f64 {
+        let num = (self.b0 + self.b1 + self.b2).powi(2)
+            - 4.0 * (self.b0 * self.b1 + 4.0 * self.b0 * self.b2 + self.b1 * self.b2) * phi
+            + 16.0 * self.b0 * self.b2 * phi * phi;
+        let den = (1.0 + self.a1 + self.a2).powi(2)
+            - 4.0 * (self.a1 + 4.0 * self.a2 + self.a1 * self.a2) * phi
+            + 16.0 * self.a2 * phi * phi;
+        if den > 0.0 && num >= 0.0 {
+            num / den
+        } else {
+            1.0
+        }
     }
 
     /// One sample through the section with state `s`.

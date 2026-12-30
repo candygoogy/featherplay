@@ -184,6 +184,8 @@ pub enum Action {
     TrimMemory,
     /// Listen together: start, look up, join or leave a room, and the room's settings.
     Together(super::TogetherAction),
+    /// Headphone correction per output and the read-only Sound path view.
+    Headphones(super::HeadphoneAction),
     /// Quit, as the tray's Quit does. It comes after the actions sent before it (a setting
     /// the close dialog saved), so it travels on this channel rather than as a `UiCommand`.
     Quit,
@@ -499,6 +501,10 @@ pub enum UiEvent {
     Together(Option<Box<super::TogetherView>>),
     /// A room's news: a toast or the "Join Ana's room?" dialog.
     TogetherNotice(super::TogetherNotice),
+    /// Active sound output and its headphone correction state.
+    Headphones(Box<super::HeadphoneState>),
+    /// Read-only snapshot of all seven stages of the active sound path.
+    SoundPath(Box<super::SoundPath>),
 }
 
 /// How bringing the ListenBrainz listens in goes.

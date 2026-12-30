@@ -8,6 +8,7 @@
 
 mod aside;
 mod diagnostics;
+mod headphones;
 mod import_job;
 mod live;
 mod live_age;

@@ -32,6 +32,7 @@ pub mod catalog;
 pub mod controller;
 pub mod diagnostics;
 pub mod fixtures;
+pub mod headphones;
 pub mod link;
 pub mod place;
 pub mod playlist_edit;

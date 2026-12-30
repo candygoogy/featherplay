@@ -17,6 +17,11 @@ use crate::ui::parts::slide::{Kind, Range, Shown, Slid, Slide, slide};
 use crate::ui::parts::{self, Inks, Say, choice};
 use crate::ui::tokens::Type;
 
+pub(super) fn refresh(s: &mut State) {
+    super::headphones::refresh(s);
+    scan(s);
+}
+
 pub(super) fn scan(s: &mut State) {
     if cfg!(feature = "probe") || s.preferences.scanning {
         return;
@@ -87,12 +92,16 @@ pub(super) fn output(f: &Form<'_>, e: &Entry) -> Row {
     if s.preferences.scanning {
         row.text = Some(f.tr("Searching…"));
     } else {
-        if gone.is_some() && speaker.is_none() {
+        if speaker.is_none()
+            && let Some(using) = super::headphones::using(s, selected.is_none())
+        {
+            row.text = Some(using);
+        } else if gone.is_some() && speaker.is_none() {
             row.text = Some(
                 f.tr("Not connected now. Playback moves to the system default until it's back."),
             );
         }
-        let refresh = f.word("pref-devices-refresh", &f.tr("Refresh"), scan);
+        let refresh = f.word("pref-devices-refresh", &f.tr("Refresh"), refresh);
         row.controls.insert(0, refresh);
     }
     row

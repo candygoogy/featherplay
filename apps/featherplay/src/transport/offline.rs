@@ -139,6 +139,7 @@ fn local(action: &mut Action) -> bool {
         | Action::SleepChapter(..)
         | Action::Playlist(_)
         | Action::PlaylistFrom(..)
+        | Action::Headphones(_)
         | Action::TrimMemory
         | Action::Quit => true,
     }

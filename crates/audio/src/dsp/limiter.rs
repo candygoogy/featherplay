@@ -10,6 +10,8 @@ const RELEASE_S: f32 = 0.05;
 #[derive(Clone, Copy)]
 pub(crate) struct Limiter {
     gain: f32,
+    /// Minimum gain applied since the last read while watched (1.0 = no reduction).
+    min_gain: Option<f32>,
     /// Per-frame step of the release towards 1.
     release: f32,
 }
@@ -18,6 +20,7 @@ impl Limiter {
     pub fn new(rate: u32) -> Self {
         Limiter {
             gain: 1.0,
+            min_gain: None,
             release: 1.0 - (-1.0 / (RELEASE_S * rate.max(1) as f32)).exp(),
         }
     }
@@ -25,6 +28,14 @@ impl Limiter {
     /// Starts again at full gain (it was off for a while).
     pub fn reset(&mut self) {
         self.gain = 1.0;
+    }
+
+    pub fn begin_reading(&mut self) {
+        self.min_gain = Some(self.gain);
+    }
+
+    pub fn end_reading(&mut self) -> f32 {
+        self.min_gain.take().unwrap_or(1.0)
     }
 
     /// Limits `buf`, interleaved with `channels` channels.
@@ -35,6 +46,9 @@ impl Limiter {
             if peak * self.gain > CEILING {
                 // A hair under, so rounding can't land the peak above the ceiling.
                 self.gain = CEILING / peak * (1.0 - 1e-6);
+                if let Some(min) = &mut self.min_gain {
+                    *min = min.min(self.gain);
+                }
             }
             for s in frame {
                 *s *= self.gain;

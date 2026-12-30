@@ -172,6 +172,7 @@ impl Answers {
 
 pub(crate) fn close_list(s: &mut State) {
     s.preferences.dropdown = None;
+    s.preferences.sound.picker = None;
 }
 
 impl<'a> Form<'a> {

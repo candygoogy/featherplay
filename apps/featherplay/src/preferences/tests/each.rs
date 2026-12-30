@@ -166,6 +166,8 @@ const OTHERS: &[&str] = &[
     "Equalizer",
     "Balance",
     "Output device",
+    "Tuned for your headphones",
+    "Sound path",
     "Reset lyrics settings",
     "Last.fm API settings",
     "Stats",

@@ -14,6 +14,7 @@ mod file;
 mod filter;
 mod form;
 mod frame;
+mod headphones;
 pub(crate) mod package;
 mod page;
 mod playback;
@@ -31,6 +32,7 @@ mod window;
 
 pub(crate) use form::close_list as close_dropdown;
 pub(crate) use frame::{LISTED, Room, beside, escape, head, numbered, sections, seek};
+pub(crate) use headphones::quiet_sound_update;
 pub(crate) use page::{interrupt, list_key, page_key, poll, view, wheel};
 pub(crate) use services::{has_discord, open as open_link};
 #[cfg(all(feature = "perf-harness", not(feature = "probe")))]
@@ -82,6 +84,8 @@ pub(crate) struct Preferences {
     /// What the search found in each section, and the first of it.
     counts: Cell<Option<[usize; table::COUNT]>>,
     first: Cell<Option<&'static str>>,
+    /// Either row that uses the current output is in the page or its results.
+    output_shown: Cell<bool>,
     drafts: editor::Drafts,
     file: file::Transfer,
     open: Option<Open>,
@@ -105,6 +109,7 @@ pub(crate) struct Preferences {
     keys_were: Option<featherplay_store::Hotkeys>,
     light: aside::Light,
     slides: playback::Slides,
+    sound: headphones::Sound,
     devices: Vec<featherplay_audio::OutputDevice>,
     scanning: bool,
     themes: window::Reads,
@@ -210,6 +215,7 @@ pub(crate) fn applying_file(s: &State) -> bool {
 }
 
 pub(crate) fn event(s: &mut State, event: &UiEvent) {
+    headphones::event(s, event);
     if let UiEvent::SettingsApplied(ok) = event {
         file::applied(s, *ok);
     }
@@ -240,6 +246,7 @@ impl Preferences {
             self.open = None;
         }
         self.dropdown = None;
+        self.sound.picker = None;
         self.stop_hearing();
         // The line of colours may go from under the hand.
         self.slides.hue.let_go();
@@ -278,6 +285,7 @@ pub(crate) fn leave(s: &mut State) {
     s.scene.keep_find(&s.preferences.search.text);
     let p = &mut s.preferences;
     p.stop_search();
+    p.sound.leave();
     p.open = None;
     p.drafts = editor::Drafts::default();
     p.landed = None;

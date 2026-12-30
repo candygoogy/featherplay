@@ -174,6 +174,7 @@ impl Controller {
         let mut resumed = false;
         let account = account::AccountState::default();
         let settings_file = super::session_file::SettingsFile::settings(paths.clone());
+        let headphone_file = super::session_file::HeadphoneFile::headphones(paths.clone());
         let session = account.start_login(&ui.catalog, &paths, opts.fixture_stream.is_some());
         // A dev cookie file can belong to a different account on every start.
         let persistent = !matches!(session, Some((_, false)));
@@ -237,6 +238,8 @@ impl Controller {
                 let _ = audio_tx.send(Msg::Audio(load, ev));
             },
         )?;
+        let mut headphones = super::headphones::Headphones::load(&paths);
+        headphones.prepare(&audio);
         let player = Player::new(prefs(&settings));
         let mut session_file = SessionSaves::new(paths.clone());
         session_file.set_login(api.as_ref(), persistent);
@@ -304,6 +307,8 @@ impl Controller {
             session_file,
             episode_file,
             settings_file,
+            headphone_file,
+            headphones,
             proxy_saves: Default::default(),
             play_log: super::plays::PlayLog::new(&paths),
             together: Default::default(),
@@ -364,15 +369,35 @@ impl Controller {
         settings: Settings,
         resolver: Arc<dyn super::resolver::TestResolver>,
     ) -> Result<Controller, String> {
+        Self::start_for_test_with_headphones(paths, ui, settings, resolver, None, None).await
+    }
+
+    #[cfg(feature = "test-support")]
+    pub(super) async fn start_for_test_with_headphones(
+        paths: Paths,
+        ui: UiLink,
+        settings: Settings,
+        resolver: Arc<dyn super::resolver::TestResolver>,
+        test_outputs: Option<super::TestOutputsSpec>,
+        catalogue_override: Option<Arc<crate::headphones::HeadphoneCatalogue>>,
+    ) -> Result<Controller, String> {
         let (tx, rx) = mpsc::unbounded_channel();
         let audio_tx = tx.clone();
-        let audio = AudioEngine::new_null_with_runtime_and_sink(
+        let audio = AudioEngine::new_null_for_session(
+            settings.output_device.as_deref(),
             paths.cache.join("tmp"),
             tokio::runtime::Handle::current(),
             move |load, ev| {
                 let _ = audio_tx.send(Msg::Audio(load, ev));
             },
         );
+        if let Some(((def_k, def_n), avail)) = test_outputs {
+            let refs: Vec<(&str, &str)> = avail
+                .iter()
+                .map(|(k, n)| (k.as_str(), n.as_str()))
+                .collect();
+            audio.set_test_outputs((&def_k, &def_n), refs);
+        }
         let player = Player::new(prefs(&settings));
         let scrobble_tx = tx.clone();
         let scrobblers = Scrobblers::new(
@@ -386,6 +411,10 @@ impl Controller {
         let mut streams = super::streams::Streams::default();
         let health = resolver.clone();
         streams.set_usable(move |url| health.usable(url));
+        let headphone_file = super::session_file::HeadphoneFile::headphones(paths.clone());
+        let mut headphones =
+            super::headphones::Headphones::with_catalogue_override(&paths, catalogue_override);
+        headphones.prepare(&audio);
 
         Ok(Controller {
             player,
@@ -400,6 +429,8 @@ impl Controller {
             session_file: SessionSaves::new(paths.clone()),
             episode_file: super::session_file::EpisodeFile::episodes(paths.clone(), true),
             settings_file: super::session_file::SettingsFile::settings(paths.clone()),
+            headphone_file,
+            headphones,
             proxy_saves: Default::default(),
             play_log: super::plays::PlayLog::new(&paths),
             together: Default::default(),

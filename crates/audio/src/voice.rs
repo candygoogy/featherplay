@@ -106,6 +106,9 @@ pub(crate) struct Controls {
     /// What the null output plays, kept while `Some` (`AudioEngine::capture`). For tests.
     #[cfg(any(test, feature = "test-support"))]
     pub capture: Arc<Mutex<Option<Vec<f32>>>>,
+    /// Simulated local output devices for null-engine tests (`AudioEngine::set_test_outputs`).
+    #[cfg(any(test, feature = "test-support"))]
+    pub test_outputs: Arc<Mutex<Option<crate::devices::TestOutputs>>>,
 }
 
 impl Controls {
@@ -124,6 +127,8 @@ impl Controls {
             sources: Default::default(),
             #[cfg(any(test, feature = "test-support"))]
             capture: Arc::default(),
+            #[cfg(any(test, feature = "test-support"))]
+            test_outputs: Arc::default(),
         }
     }
 
@@ -480,6 +485,11 @@ impl VoiceShared {
 
     pub fn is_starved(&self) -> bool {
         self.starved.load(Ordering::Relaxed)
+    }
+
+    /// Decoded sample rate of this track in Hz, once the decoder has read its format.
+    pub fn sample_rate(&self) -> Option<u32> {
+        self.format.get().map(|(_, rate)| rate.get())
     }
 }
 

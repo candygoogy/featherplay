@@ -261,6 +261,11 @@ services, the local API token and your proxy's username and password there.
 
 On macOS, see [the folder locations](macos.md#building).
 
+Headphone searches and tuning run offline. The settings folder holds `headphones.json`,
+which pairs each local output’s device ID with the model, curve and strength you chose.
+Those choices stay on this computer and are excluded from settings exports.
+**Forget this model** removes the choice for the current output.
+
 A damaged settings file stays in the settings folder as `settings.toml.broken-<date>-<time>`,
 with what it holds, your pins included, until you delete it. Signing out leaves it there too.
 A damaged import stays beside the others in the same way. If another program has its file,

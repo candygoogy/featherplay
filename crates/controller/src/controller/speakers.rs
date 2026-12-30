@@ -348,6 +348,11 @@ impl Speakers {
             .map(|s| f32::from(s.volume.unwrap_or(100)) / 100.0)
     }
 
+    /// Current speaker output routing state.
+    pub(super) fn output(&self) -> &SpeakerOutput {
+        &self.output
+    }
+
     /// When the controller's loop must wake for the speakers: the next search while the
     /// menu is open, the next state ask and the fetch deadline while playing on a speaker.
     /// `None`: no timer.
@@ -637,6 +642,7 @@ impl Controller {
             name: renderer.name().to_owned(),
         };
         self.push_speakers();
+        self.headphones_speaker_changed();
         let tx = self.tx.clone();
         crate::task::spawn_detached(async move {
             let result = start(&renderer, out, stopping).await;
@@ -709,6 +715,7 @@ impl Controller {
             Some(why) => SpeakerOutput::Lost { name, why },
         };
         self.push_speakers();
+        self.headphones_speaker_changed();
         self.push_state();
     }
 

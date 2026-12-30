@@ -6,6 +6,7 @@ pub mod desktop_lyrics;
 pub mod episodes;
 pub mod filters;
 pub mod folders;
+pub mod headphones;
 pub mod library_cache;
 pub mod lyrics_choices;
 pub mod mini_place;
@@ -29,6 +30,7 @@ pub fn json_where(e: &serde_json::Error) -> String {
 }
 pub use desktop_lyrics::{DesktopLyrics, StripPlace, StripSize};
 pub use filters::BlockedArtists;
+pub use headphones::{HeadphoneProfiles, SavedHeadphoneProfile};
 pub use library_cache::{LibraryCache, LibraryList};
 pub use lyrics_choices::{LyricsChoice, LyricsChoices, LyricsPick};
 pub use mini_place::{MiniCorner, MiniPlace};

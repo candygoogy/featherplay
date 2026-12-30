@@ -208,6 +208,19 @@ pub(super) static SECTIONS: [Section; COUNT] = [
         glyph: Glyph::Volume,
         starts: false,
         groups: &[
+            Group { rows: &[
+                row(/* tr */ "Sound path")
+                    .words("signal chain limiter reduction peaks caminho áudio limitador picos"),
+                row("Output device")
+                    .more("For speakers and TVs, turn on Find speakers on the network and open Play on.")
+                    .words("speakers headphones sound card"),
+                row(/* tr */ "Tuned for your headphones")
+                    .more("**Choose a model** to save it for this output. Your equalizer stays as you set it.\n**Strength** adjusts how much of the curve you hear. At 0% there’s no correction.\n**Original and Tuned** let you compare at about the same loudness. Press again to switch back.")
+                    .words("opra autoeq model curve strength original tuned earbuds headphones dac fones ajuste intensidade original ajustado curva modelo"),
+                row("Equalizer")
+                    .more("**Low notes** are on the left, high notes on the right.\n**Drag a handle** or use Up and Down to adjust just that band.\n**Home** returns it to 0 dB.\n**The curve** becomes Custom.")
+                    .words("equalizer eq bass treble 60 hz 250 hz 1 khz 4 khz 12 khz"),
+            ], note: /* tr */ "Boosts turn the overall level down a little, so nothing distorts.", ..GROUP },
             Group { name: "Volume", rows: &[
                 row("Match song volumes")
                     .text("Turns down louder songs, as YouTube Music does. Use Even out loudness for changes within a song.")
@@ -216,11 +229,6 @@ pub(super) static SECTIONS: [Section; COUNT] = [
                     .text("Raises quiet parts and lowers loud ones. Strong reduces the music's dynamics more than Light.")
                         .words("compressor dynamic range dynamics noisy dinâmica barulho"),
             ], ..GROUP },
-            Group { name: "Equalizer", rows: &[
-                row("Equalizer")
-                    .more("**Low notes** are on the left, high notes on the right.\n**Drag a handle** or use Up and Down to adjust just that band.\n**Home** returns it to 0 dB.\n**The curve** becomes Custom.")
-                        .words("equalizer eq bass treble 60 hz 250 hz 1 khz 4 khz 12 khz"),
-            ], note: /* tr */ "Boosts turn the overall level down a little, so nothing distorts.", ..GROUP },
             Group { name: /* tr */ "Left and right", rows: &[
                 row("Mono")
                     .text("Plays both channels in each speaker or earbud, so you hear everything even with one earbud.")
@@ -230,9 +238,6 @@ pub(super) static SECTIONS: [Section; COUNT] = [
                         .words("accessibility left right"),
             ], ..GROUP },
             Group { name: "Where it plays", rows: &[
-                row("Output device")
-                    .text("For speakers and TVs, turn on Find speakers on the network and open Play on.")
-                        .words("speakers headphones sound card"),
                 row(DEVICE_CHANGE)
                     .text("Switches to the system default. When off or if no output is available, playback pauses.")
                         .words("unplug disconnect bluetooth headphones speakers default device pause"),
@@ -673,7 +678,7 @@ pub(super) static SECTIONS: [Section; COUNT] = [
                     .words("copy diagnostics open log folder"),
             ], ..GROUP },
             Group { name: /* tr */ "Licences", rows: &[
-                row(LICENCES).words("licence license open source credits"),
+                row(LICENCES).words("licence license open source credits OPRA AutoEQ"),
             ], ..GROUP },
         ],
     },

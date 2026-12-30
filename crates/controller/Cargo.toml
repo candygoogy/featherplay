@@ -58,8 +58,10 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 # `--fixtures` finds the design covers by the SHA-1 of their URL (`fixtures`).
 sha1 = { workspace = true }
-# Checks a downloaded update's setup.
+# Checks a downloaded update's setup and derives persistent headphone curve IDs.
 sha2 = { workspace = true }
+# Inflates the embedded offline headphone catalogue on first use (`headphones`).
+flate2 = { workspace = true }
 # The crates' log records reach the log file through it (`diagnostics`).
 log = { workspace = true, features = ["std"] }
 # `fs` and `io-util` write a downloaded update (`updates::install`); `time` paces a run that

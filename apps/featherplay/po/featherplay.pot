@@ -9633,3 +9633,194 @@ msgstr ""
 #: src/ui/times.rs:54
 msgid "{} h {} min left"
 msgstr ""
+
+#: src/preferences/about.rs:154
+msgid "Headphone data by the OPRA Contributors, including oratory1990, AutoEQ and Rtings/AutoEQ. Adapted for offline use under CC BY-SA 4.0."
+msgstr ""
+
+#: src/preferences/about.rs:241
+msgid "Source data"
+msgstr ""
+
+#: src/preferences/headphones.rs:26 src/preferences/rows.rs:30 src/preferences/table.rs:217 src/preferences/tests/each.rs:169
+msgid "Tuned for your headphones"
+msgstr ""
+
+#: src/preferences/headphones.rs:109
+msgid "Not connected. Using {}."
+msgstr ""
+
+#: src/preferences/headphones.rs:111
+msgid "Using {}."
+msgstr ""
+
+#: src/preferences/headphones.rs:142
+msgid "Choose model"
+msgstr ""
+
+#: src/preferences/headphones.rs:152
+msgid "Unavailable on network speakers."
+msgstr ""
+
+#: src/preferences/headphones.rs:153
+msgid "Network playback skips headphone correction. Switch to an output on this PC to use it."
+msgstr ""
+
+#: src/preferences/headphones.rs:156
+msgid "This output can’t be identified."
+msgstr ""
+
+#: src/preferences/headphones.rs:157
+msgid "To keep each model on the right output, featherplay needs a device it can identify. Try choosing a specific output device."
+msgstr ""
+
+#: src/preferences/headphones.rs:159
+msgid "Start playback to choose a model."
+msgstr ""
+
+#: src/preferences/headphones.rs:166
+msgid "The saved curve is no longer listed. Choose another curve or model."
+msgstr ""
+
+#: src/preferences/headphones.rs:169
+msgid "The headphone list is unavailable. Your choice is saved."
+msgstr ""
+
+#: src/preferences/headphones.rs:172
+msgid "Correction is off. Choose the model again to turn it on."
+msgstr ""
+
+#: src/preferences/headphones.rs:227
+msgid "Strength"
+msgstr ""
+
+#: src/preferences/headphones.rs:230 src/preferences/headphones/path.rs:206
+msgid "Original"
+msgstr ""
+
+#: src/preferences/headphones.rs:230
+msgid "Tuned"
+msgstr ""
+
+#: src/preferences/headphones.rs:348
+msgid "Compare at equal loudness"
+msgstr ""
+
+#: src/preferences/headphones.rs:350
+msgid "No correction at 0%."
+msgstr ""
+
+#: src/preferences/headphones/path.rs:16 src/preferences/headphones/path.rs:67 src/preferences/headphones/path.rs:73 src/preferences/headphones/path.rs:89 src/preferences/headphones/path.rs:107 src/preferences/page.rs:398 src/preferences/page.rs:531 src/preferences/rows.rs:31 src/preferences/table.rs:212 src/preferences/tests/each.rs:170
+msgid "Sound path"
+msgstr ""
+
+#: src/preferences/headphones/path.rs:174
+msgctxt "decimal separator"
+msgid "."
+msgstr ""
+
+#: src/preferences/headphones/path.rs:210 src/preferences/headphones/path.rs:213
+msgid "No correction"
+msgstr ""
+
+#: src/preferences/headphones/path.rs:212 src/preferences/headphones/path.rs:259
+msgid "Network speaker"
+msgstr ""
+
+#: src/preferences/headphones/path.rs:227
+msgid "Matched"
+msgstr ""
+
+#: src/preferences/headphones/path.rs:236
+msgid "Compression · {}"
+msgstr ""
+
+#: src/preferences/headphones/path.rs:243
+msgid "Ready"
+msgstr ""
+
+#: src/preferences/headphones/path.rs:244
+msgid "Reducing peaks · {}"
+msgstr ""
+
+#: src/preferences/headphones/path.rs:254
+msgid "Fallback · {}"
+msgstr ""
+
+#: src/preferences/headphones/path.rs:261
+msgid "No output"
+msgstr ""
+
+#: src/preferences/headphones/path.rs:265 src/preferences/headphones/picker.rs:193 src/preferences/headphones/picker.rs:297 src/probe/in_place.rs:136 src/probe/in_place.rs:141
+msgid "Headphones"
+msgstr ""
+
+#: src/preferences/headphones/path.rs:267
+msgid "Loudness"
+msgstr ""
+
+#: src/preferences/headphones/path.rs:273
+msgid "Limiter"
+msgstr ""
+
+#: src/preferences/headphones/path.rs:274
+msgid "Device"
+msgstr ""
+
+#: src/preferences/headphones/picker.rs:226
+msgid "{} models"
+msgstr ""
+
+#: src/preferences/headphones/picker.rs:239
+msgid "Headphone data"
+msgstr ""
+
+#: src/preferences/headphones/picker.rs:274
+msgid "Search by brand or model"
+msgstr ""
+
+#: src/preferences/headphones/picker.rs:300 src/preferences/headphones/picker.rs:383
+msgid "The headphone list is unavailable."
+msgstr ""
+
+#: src/preferences/headphones/picker.rs:307
+msgid "No matching model"
+msgstr ""
+
+#: src/preferences/headphones/picker.rs:311
+msgid "Try the model number or a shorter name."
+msgstr ""
+
+#: src/preferences/headphones/picker.rs:365
+msgid "Change curve"
+msgstr ""
+
+#: src/preferences/headphones/picker.rs:391
+msgid "Change model"
+msgstr ""
+
+#: src/preferences/headphones/picker.rs:403
+msgid "Forget this model"
+msgstr ""
+
+#: src/preferences/headphones/picker.rs:436
+msgid "Other curves"
+msgstr ""
+
+#: src/preferences/headphones/picker.rs:444
+msgid "Recommended"
+msgstr ""
+
+#: src/preferences/headphones/picker.rs:535
+msgid "Measured by {}"
+msgstr ""
+
+#: src/preferences/headphones/picker.rs:551
+msgid "{} band"
+msgid_plural "{} bands"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/preferences/table.rs:218
+msgid "**Choose a model** to save it for this output. Your equalizer stays as you set it.\n**Strength** adjusts how much of the curve you hear. At 0% there’s no correction.\n**Original and Tuned** let you compare at the same loudness. Press again to switch back."
+msgstr ""

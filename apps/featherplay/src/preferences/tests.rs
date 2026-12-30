@@ -18,6 +18,7 @@ mod each;
 mod edits;
 mod file;
 mod fits;
+mod headphones;
 mod moves;
 mod safety;
 mod ways;
@@ -370,6 +371,7 @@ fn a_section_keeps_its_place_through_others_and_a_search() {
 fn the_keyboard_goes_through_sections_then_rows_and_answers_choose_with_the_arrows() {
     let _scope = HeadlessScopeGuard::enter();
     let mut rt = sized(1440., |s| s.settings.loudness = Loudness::Off);
+    let _actions = rt.state.transport.capture_actions();
     let first = format!("preferences-tab-{}", Tab::Playback as usize);
     rt.update(|_, tx| tx.focus(first, true));
     settle(&mut rt);
@@ -377,14 +379,46 @@ fn the_keyboard_goes_through_sections_then_rows_and_answers_choose_with_the_arro
     assert_eq!(rt.state.preferences.tab, Tab::Sound);
     let chosen = format!("preferences-tab-{}", Tab::Sound as usize);
     assert_eq!(rt.presented_focus_key(), Some(chosen.as_str()));
+    rt.update(|s, _| s.event(headphones::local(None)));
+    settle(&mut rt);
     // Into the form and back out, then on: one stop for the three answers.
     press(&mut rt, Key::Right);
-    assert_eq!(rt.presented_focus_key(), Some("pref-Match song volumes"));
+    assert_eq!(rt.presented_focus_key(), Some("pref-Sound path"));
     press(&mut rt, Key::Escape);
     assert_eq!(rt.presented_focus_key(), Some(chosen.as_str()));
     press(&mut rt, Key::Right);
-    press(&mut rt, Key::Tab);
-    assert_eq!(rt.presented_focus_key(), Some("pref-Even out loudness-0"));
+    for stop in [
+        "info-Output device",
+        "pref-devices-refresh",
+        "pref-Output device",
+        "info-Tuned for your headphones",
+        "pref-Tuned for your headphones",
+        "info-Equalizer",
+        "pref-Equalizer-0",
+    ] {
+        press(&mut rt, Key::Tab);
+        assert_eq!(rt.presented_focus_key(), Some(stop));
+    }
+    let back = KeyEvent {
+        key: Key::Tab,
+        mods: Mods::SHIFT,
+    };
+    press(&mut rt, back.clone());
+    assert_eq!(rt.presented_focus_key(), Some("info-Equalizer"));
+    // The five faders now lie between the preset and the volume group.
+    for stop in [
+        "pref-Equalizer-0",
+        "pref-60 Hz",
+        "pref-250 Hz",
+        "pref-1 kHz",
+        "pref-4 kHz",
+        "pref-12 kHz",
+        "pref-Match song volumes",
+        "pref-Even out loudness-0",
+    ] {
+        press(&mut rt, Key::Tab);
+        assert_eq!(rt.presented_focus_key(), Some(stop));
+    }
     for (key, at, value) in [
         (Key::Right, 1, Loudness::Light),
         (Key::Right, 2, Loudness::Strong),
@@ -397,15 +431,7 @@ fn the_keyboard_goes_through_sections_then_rows_and_answers_choose_with_the_arro
         assert_eq!(rt.state.settings.loudness, value);
     }
     press(&mut rt, Key::Tab);
-    assert_eq!(rt.presented_focus_key(), Some("info-Equalizer"));
-    press(&mut rt, Key::Tab);
-    assert_eq!(rt.presented_focus_key(), Some("pref-Equalizer-0"));
-    let back = KeyEvent {
-        key: Key::Tab,
-        mods: Mods::SHIFT,
-    };
-    press(&mut rt, back.clone());
-    assert_eq!(rt.presented_focus_key(), Some("info-Equalizer"));
+    assert_eq!(rt.presented_focus_key(), Some("pref-Mono"));
     press(&mut rt, back);
     assert_eq!(rt.presented_focus_key(), Some("pref-Even out loudness-2"));
 }

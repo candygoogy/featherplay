@@ -27,6 +27,8 @@ pub(super) fn row(f: &Form<'_>, e: &Entry) -> Row {
         "Equalizer" => equalizer::equalizer,
         "Balance" => playback::balance,
         "Output device" => playback::output,
+        "Tuned for your headphones" => super::headphones::row,
+        "Sound path" => super::headphones::path_row,
         "Scrobble to Last.fm" => services::lastfm,
         "Last.fm API settings" => services::lastfm_keys,
         "Scrobble to ListenBrainz" => services::brainz,

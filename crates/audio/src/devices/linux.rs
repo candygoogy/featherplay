@@ -113,7 +113,10 @@ pub(super) fn sink_pcms<'a>(sink: &str, plugins: impl IntoIterator<Item = &'a st
 #[cfg(target_os = "linux")]
 pub(crate) use os::StreamError;
 #[cfg(target_os = "linux")]
-pub(super) use os::{default_device, find_devices, output_devices, stream_errors};
+pub(super) use os::{
+    default_device_with_info, default_sink_identity, find_devices_with_info, output_devices,
+    stream_errors,
+};
 
 /// A menu refresh and the audio thread can ask for sinks at the same time. A stalled
 /// server mustn't leave another thread queued on the server lock after each timeout.
@@ -258,10 +261,50 @@ mod os {
         }))
     }
 
+    /// A candidate device together with its real output identity `(key, name)`.
+    pub struct FoundDevice {
+        pub device: Device,
+        pub key: String,
+        pub name: String,
+    }
+
+    /// The sound server's current default sink as `(sink_name, display_name)`, or `None`
+    /// without a sound server or a timely reply. Used when ALSA's `default` PCM is open so
+    /// per-output headphone choices follow the real sink instead of a shared `"default"` slot.
+    pub fn default_sink_identity() -> Option<(String, String)> {
+        static PENDING: Mutex<Weak<Scan<(String, String)>>> = Mutex::new(Weak::new());
+        let list = Scan::start(&PENDING, || {
+            let mut server = SERVER.lock_or_recover();
+            for _ in 0..2 {
+                if server.is_none() {
+                    *server = cpal::host_from_id(HostId::PulseAudio).ok();
+                }
+                let Some(host) = server.as_ref() else { break };
+                if let Some(d) = host.default_output_device()
+                    && let Some(key) = id(&d)
+                    && !key.is_empty()
+                {
+                    let name = d
+                        .description()
+                        .ok()
+                        .map(|desc| desc.name().to_owned())
+                        .filter(|s| !s.trim().is_empty())
+                        .unwrap_or_else(|| key.clone());
+                    return Some(vec![(key, name)]);
+                }
+                *server = None;
+            }
+            None
+        })?
+        .wait(SERVER_TIMEOUT)?;
+        list.first().cloned()
+    }
+
     /// The devices that play on the output kept as `wanted`, to try in turn: for one of the
     /// server's sinks, ALSA's PCMs for it (`sink_pcms`), then the PulseAudio host's sink;
     /// otherwise ALSA's PCM of that id (a hardware output listed without a server).
-    pub fn find_devices(wanted: &str) -> Vec<Device> {
+    /// Every candidate carries the stable `(key, name)` of the logical output.
+    pub fn find_devices_with_info(wanted: &str) -> Vec<FoundDevice> {
         let alsa = alsa();
         let listed: Vec<Device> = alsa
             .as_ref()
@@ -274,24 +317,65 @@ mod os {
             return listed
                 .into_iter()
                 .filter(|d| id(d).as_deref() == Some(wanted))
+                .map(|device| {
+                    let name = device
+                        .description()
+                        .ok()
+                        .map(|desc| desc.name().to_owned())
+                        .filter(|s| !s.trim().is_empty())
+                        .unwrap_or_else(|| wanted.to_owned());
+                    FoundDevice {
+                        device,
+                        key: wanted.to_owned(),
+                        name,
+                    }
+                })
                 .collect();
         };
+        let sink_name = sink
+            .description()
+            .ok()
+            .map(|desc| desc.name().to_owned())
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or_else(|| wanted.to_owned());
         let ids: Vec<String> = listed.iter().filter_map(id).collect();
-        let mut out: Vec<Device> = sink_pcms(wanted, ids.iter().map(String::as_str))
+        let mut out: Vec<FoundDevice> = sink_pcms(wanted, ids.iter().map(String::as_str))
             .into_iter()
             .filter_map(|pcm| {
-                alsa.as_ref()?
-                    .device_by_id(&DeviceId::new(HostId::Alsa, pcm))
+                let device = alsa
+                    .as_ref()?
+                    .device_by_id(&DeviceId::new(HostId::Alsa, pcm))?;
+                Some(FoundDevice {
+                    device,
+                    key: wanted.to_owned(),
+                    name: sink_name.clone(),
+                })
             })
             .collect();
-        out.push(sink);
+        out.push(FoundDevice {
+            device: sink,
+            key: wanted.to_owned(),
+            name: sink_name,
+        });
         out
     }
 
     /// ALSA's `default` PCM, as before the server's outputs were listed: with a server, the
-    /// server's default sink, followed as it changes.
-    pub fn default_device() -> Option<Device> {
-        alsa()?.default_output_device()
+    /// server's default sink, followed as it changes. Resolves the underlying default sink's
+    /// `(key, name)` when a sound server is running.
+    pub fn default_device_with_info() -> Option<FoundDevice> {
+        let device = alsa()?.default_output_device()?;
+        let (key, name) = default_sink_identity().unwrap_or_else(|| {
+            let name = device
+                .description()
+                .ok()
+                .map(|desc| desc.name().to_owned())
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or_else(|| "Default Audio Device".to_owned());
+            // The ALSA default is an alias, not a physical endpoint.
+            (String::new(), name)
+        });
+        Some(FoundDevice { device, key, name })
     }
 }
 

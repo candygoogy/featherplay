@@ -34,6 +34,49 @@ pub struct OutputDevice {
     pub name: String,
 }
 
+/// What output the audio engine is actually playing on right now.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum ActiveOutput {
+    /// A local sound output on this computer.
+    Local {
+        /// Stable OS-level identity, empty when the host cannot identify the endpoint: Windows WASAPI endpoint ID
+        /// (`IMMDevice::GetId`), macOS CoreAudio `DeviceUID`, Linux PulseAudio/PipeWire sink
+        /// name (even when playing through ALSA's `default` or `pulse:`/`pipewire:` PCM), or
+        /// ALSA PCM ID for an explicitly selected hardware device.
+        key: String,
+        /// Human-readable display name of the actual output.
+        name: String,
+        /// Output stream sample rate in Hz.
+        sample_rate: u32,
+        /// True when Settings asked for a specific device that was unavailable and playback
+        /// fell back to the system default.
+        fallback: bool,
+    },
+    /// A speaker on the network (DLNA). Headphone correction is never applied here.
+    NetworkSpeaker,
+    /// No output device is currently open.
+    #[default]
+    None,
+}
+
+impl ActiveOutput {
+    /// Stable key only when the host identified an open local output.
+    pub fn local_key(&self) -> Option<&str> {
+        match self {
+            Self::Local { key, .. } => (!key.is_empty()).then_some(key),
+            Self::NetworkSpeaker | Self::None => None,
+        }
+    }
+}
+
+/// Simulated local output devices for null-engine tests.
+#[cfg(any(test, feature = "test-support"))]
+#[derive(Clone, Debug)]
+pub(crate) struct TestOutputs {
+    pub default: (String, String),
+    pub available: Vec<(String, String)>,
+}
+
 /// The output devices, besides the system default (`AudioEngine::new` with `None`).
 pub fn output_devices() -> Vec<OutputDevice> {
     #[cfg(target_os = "linux")]
@@ -64,24 +107,76 @@ fn device_name(d: &Device) -> Option<String> {
     d.description().ok().map(|desc| desc.name().to_owned())
 }
 
-/// The devices that play on the output `id` names (`OutputDevice::id`), to try in turn.
-fn find_devices(id: &str) -> Vec<Device> {
+/// Stable OS-level identity `(key, display_name)` of `d` on Windows (WASAPI `IMMDevice::GetId`)
+/// and macOS (CoreAudio `DeviceUID`). A display name can be shared by two devices. Never use it as a key.
+#[cfg(not(target_os = "linux"))]
+fn device_identity(d: &Device) -> (String, String) {
+    let name = device_name(d);
+    let key = d.id().ok().map(|id| id.id().to_owned()).unwrap_or_default();
+    let name = name.unwrap_or_else(|| key.clone());
+    (key, name)
+}
+
+/// Queries the system's current default local output `(key, display_name)` without opening a
+/// stream. Used on Linux where ALSA's `default` PCM follows default-sink switches silently.
+pub(crate) fn current_default_identity() -> Option<(String, String)> {
     #[cfg(target_os = "linux")]
-    return linux::find_devices(id);
+    return linux::default_sink_identity();
+    #[cfg(not(target_os = "linux"))]
+    {
+        let d = cpal::default_host().default_output_device()?;
+        let (key, name) = device_identity(&d);
+        (!key.is_empty()).then_some((key, name))
+    }
+}
+
+struct Candidate {
+    device: Device,
+    key: String,
+    name: String,
+}
+
+/// The devices that play on the output `id` names (`OutputDevice::id`), to try in turn.
+fn find_candidates(id: &str) -> Vec<Candidate> {
+    #[cfg(target_os = "linux")]
+    return linux::find_devices_with_info(id)
+        .into_iter()
+        .map(|f| Candidate {
+            device: f.device,
+            key: f.key,
+            name: f.name,
+        })
+        .collect();
     #[cfg(not(target_os = "linux"))]
     cpal::default_host()
         .output_devices()
         .ok()
-        .and_then(|mut all| all.find(|d| device_name(d).as_deref() == Some(id)))
+        .and_then(|mut all| {
+            all.find(|d| {
+                device_name(d).as_deref() == Some(id)
+                    || d.id().ok().is_some_and(|did| did.id() == id)
+            })
+        })
+        .map(|device| {
+            let (key, name) = device_identity(&device);
+            Candidate { device, key, name }
+        })
         .into_iter()
         .collect()
 }
 
-fn default_device() -> Option<Device> {
+fn default_candidate() -> Option<Candidate> {
     #[cfg(target_os = "linux")]
-    return linux::default_device();
+    return linux::default_device_with_info().map(|f| Candidate {
+        device: f.device,
+        key: f.key,
+        name: f.name,
+    });
     #[cfg(not(target_os = "linux"))]
-    cpal::default_host().default_output_device()
+    cpal::default_host().default_output_device().map(|device| {
+        let (key, name) = device_identity(&device);
+        Candidate { device, key, name }
+    })
 }
 
 /// An open output device: a mixer (`mix`) feeding a cpal stream the engine starts and stops.
@@ -99,6 +194,8 @@ pub(crate) struct Output {
     glitches: Arc<Glitches>,
     /// The device's name, for a device output that has one (not a speaker on the network).
     device: Option<String>,
+    /// The resolved output identity and format for headphone correction and Sound path.
+    active: ActiveOutput,
 }
 
 enum Stream {
@@ -115,6 +212,25 @@ impl Output {
     /// without one).
     pub fn device(&self) -> Option<&str> {
         self.device.as_deref()
+    }
+
+    /// Resolved identity of this open output.
+    pub fn active_output(&self) -> &ActiveOutput {
+        &self.active
+    }
+
+    /// Updates the resolved local `(key, name)` when the OS silently switches the underlying
+    /// default sink (CoreAudio or a Linux sound server under ALSA's `default` PCM).
+    pub fn update_local_identity(&mut self, new_key: String, new_name: String) -> bool {
+        if let ActiveOutput::Local { key, name, .. } = &mut self.active
+            && (*key != new_key || *name != new_name)
+        {
+            *key = new_key;
+            *name = new_name.clone();
+            self.device = Some(new_name);
+            return true;
+        }
+        false
     }
 
     /// A null output that goes by `name`.
@@ -200,28 +316,36 @@ pub(crate) fn open_output<E>(
 where
     E: FnMut(StreamError) + Send + Clone + 'static,
 {
-    for device in id.map(find_devices).unwrap_or_default() {
-        if let Ok(out) = open_device(&device, on_error.clone(), controls) {
+    for candidate in id.map(find_candidates).unwrap_or_default() {
+        if let Ok(out) = open_device(&candidate, false, on_error.clone(), controls) {
             return Ok(out);
         }
     }
-    let device = default_device().ok_or(OpenError::NoDevice)?;
-    Ok(open_device(&device, on_error, controls)?)
+    let fallback = id.is_some();
+    let candidate = default_candidate().ok_or(OpenError::NoDevice)?;
+    Ok(open_device(&candidate, fallback, on_error, controls)?)
 }
 
 /// The device's default format with a ~50 ms buffer, else its other formats; as rodio's
 /// `DeviceSinkBuilder::from_device(..).open_sink_or_fallback()` does.
-fn open_device<E>(device: &Device, on_error: E, controls: &Arc<Controls>) -> Result<Output, String>
+fn open_device<E>(
+    candidate: &Candidate,
+    fallback: bool,
+    on_error: E,
+    controls: &Arc<Controls>,
+) -> Result<Output, String>
 where
     E: FnMut(StreamError) + Send + Clone + 'static,
 {
-    let default = device
+    let default = candidate
+        .device
         .default_output_config()
         .map_err(|e| format!("audio device: {e}"))?;
     let mut config = default.config();
     config.buffer_size = BufferSize::Fixed(power_of_two_near(config.sample_rate / 20));
     let first = match build(
-        device,
+        candidate,
+        fallback,
         config,
         default.sample_format(),
         on_error.clone(),
@@ -230,10 +354,11 @@ where
         Ok(out) => return Ok(out),
         Err(e) => e,
     };
-    let others = supported_output_configs(device).map_err(|_| first.clone())?;
+    let others = supported_output_configs(&candidate.device).map_err(|_| first.clone())?;
     for c in others {
         if let Ok(out) = build(
-            device,
+            candidate,
+            fallback,
             c.config(),
             c.sample_format(),
             on_error.clone(),
@@ -246,7 +371,8 @@ where
 }
 
 fn build<E>(
-    device: &Device,
+    candidate: &Candidate,
+    fallback: bool,
     config: StreamConfig,
     format: SampleFormat,
     on_error: E,
@@ -267,7 +393,12 @@ where
     // ALSA's buffer is two periods or more, and measured as it plays (`glitches::Alsa`).
     #[cfg(target_os = "linux")]
     let clock = CallbackClock::alsa(channels.get(), rate.get());
-    let bus = Bus::new(controls.clone(), channels.get(), rate.get());
+    let bus = Bus::new_for_output(
+        controls.clone(),
+        channels.get(),
+        rate.get(),
+        Some(&candidate.key),
+    );
     let g = controls.glitches.clone();
     let buffer = config.buffer_size;
     if !matches!(
@@ -276,14 +407,29 @@ where
     ) {
         return Err(format!("audio device: unsupported sample format {format}"));
     }
-    let stream = stream(device, config, format, source, bus, on_error, clock, g)
-        .map_err(|e| format!("audio device: {e}"))?;
+    let stream = stream(
+        &candidate.device,
+        config,
+        format,
+        source,
+        bus,
+        on_error,
+        clock,
+        g,
+    )
+    .map_err(|e| format!("audio device: {e}"))?;
     // A stream in another format than a track's resamples it, so the log says which. Not the
     // device's name, which can be a person's.
     log::info!(
         "audio: output opened: {format}, {} Hz, {channels} channels, buffer {buffer:?}",
         rate.get()
     );
+    let active = ActiveOutput::Local {
+        key: candidate.key.clone(),
+        name: candidate.name.clone(),
+        sample_rate: rate.get(),
+        fallback,
+    };
     Ok(Output {
         mixer,
         stream: Stream::Device(stream),
@@ -291,7 +437,8 @@ where
         dead: false,
         since: Instant::now(),
         glitches: controls.glitches.clone(),
-        device: device_name(device),
+        device: device_name(&candidate.device),
+        active,
     })
 }
 
@@ -394,7 +541,7 @@ pub(crate) fn open_remote(out: &crate::remote::RemoteOut, controls: &Arc<Control
         NonZero::new(REMOTE_CHANNELS).unwrap(),
         NonZero::new(REMOTE_RATE).unwrap(),
     );
-    let bus = Bus::new(controls.clone(), REMOTE_CHANNELS, REMOTE_RATE);
+    let bus = Bus::new_remote(controls.clone(), REMOTE_CHANNELS, REMOTE_RATE);
     log::info!(
         "audio: output to a speaker on the network, {REMOTE_RATE} Hz, {REMOTE_CHANNELS} channels"
     );
@@ -402,6 +549,7 @@ pub(crate) fn open_remote(out: &crate::remote::RemoteOut, controls: &Arc<Control
         mixer,
         stream: Stream::Remote(crate::remote::Pump::start(out.clone(), source, bus)),
         device: None,
+        active: ActiveOutput::NetworkSpeaker,
         playing: false,
         dead: false,
         since: Instant::now(),
@@ -410,14 +558,27 @@ pub(crate) fn open_remote(out: &crate::remote::RemoteOut, controls: &Arc<Control
 }
 
 /// A null output for tests: 44.1 kHz stereo through the master bus, consumed in real time
-/// in ~10 ms steps while playing.
+/// in ~10 ms steps while playing. Uses `controls.test_outputs` when configured to simulate
+/// multiple local outputs and fallback on missing devices.
 #[cfg(any(test, feature = "test-support"))]
-pub(crate) fn open_null(controls: &Arc<Controls>) -> Output {
+pub(crate) fn open_null(requested: Option<&str>, controls: &Arc<Controls>) -> Output {
+    use featherplay_core::sync::LockExt;
+
+    let (key, name, fallback) = match controls.test_outputs.lock_or_recover().as_ref() {
+        Some(table) => match requested {
+            Some(req) => match table.available.iter().find(|(k, n)| k == req || n == req) {
+                Some((k, n)) => (k.clone(), n.clone(), false),
+                None => (table.default.0.clone(), table.default.1.clone(), true),
+            },
+            None => (table.default.0.clone(), table.default.1.clone(), false),
+        },
+        None => ("test:default".to_owned(), "Test output".to_owned(), false),
+    };
     let (mixer, source) = mixer(NonZero::new(2).unwrap(), NonZero::new(44_100).unwrap());
     // The buffer `open_device` asks for at 44.1 kHz (2048 frames, 46 ms).
     let buffer = Duration::from_secs_f64(f64::from(power_of_two_near(44_100 / 20)) / 44_100.0);
     let clock = CallbackClock::new(buffer);
-    let bus = Bus::new(controls.clone(), 2, 44_100);
+    let bus = Bus::new_for_output(controls.clone(), 2, 44_100, Some(&key));
     Output {
         mixer,
         stream: Stream::Null(null::Null::start(
@@ -429,6 +590,12 @@ pub(crate) fn open_null(controls: &Arc<Controls>) -> Output {
             controls.capture.clone(),
         )),
         device: None,
+        active: ActiveOutput::Local {
+            key,
+            name,
+            sample_rate: 44_100,
+            fallback,
+        },
         playing: false,
         dead: false,
         since: Instant::now(),

@@ -593,6 +593,21 @@ rest** again to continue with that visibility.
   network** enabled in Settings > Sound, the list also includes compatible DLNA speakers
   and TVs. The music comes from this PC, with your sound settings. On Windows,
   **Keep the PC awake while playing on a speaker** can prevent sleep interrupting it.
+- **Tuned for your headphones** in Settings > Sound remembers a model for each local
+  output. While playing music, check **Output device**, select **Choose model** and
+  type the brand or model number. Try `DT900` for the Beyerdynamic DT 900 Pro X.
+  Use the arrow keys and Enter to choose from up to five matches, or Escape to cancel.
+  The list of 6,063 models and 12,263 curves comes with the app.
+- **Strength** sets how much of the curve you hear. Click the **Original / Tuned**
+  switch or press Space repeatedly to compare at about the same loudness. At 0% the
+  correction stops and the switch rests. Your five equalizer bands stay as you set
+  them. Open the model again to change it, try another creator’s curve if available,
+  or choose **Forget this model**. Settings > About lists the source and licences.
+  Network speakers and outputs the system can’t identify skip headphone correction.
+- **Sound path** on the Sound heading shows the song, headphone tuning, equalizer,
+  loudness, volume, limiter and actual output. If playback falls back to another
+  device, that device’s own headphone choice applies. The limiter reports how
+  much it reduced peaks since the last reading.
 - A warning to check your connection clears when the same song starts playing again.
 - If the output device you picked goes away, playback pauses and moves to the default one.
   When you see the message, check the volume and press **Play** to resume.
