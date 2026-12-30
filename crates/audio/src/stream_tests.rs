@@ -24,6 +24,8 @@ fn fixture(name: &str) -> Vec<u8> {
 
 #[derive(Default)]
 struct Log {
+    /// Requests received by the server, counted before any artificial response delay.
+    received: AtomicU32,
     /// Start offsets of the `Range` requests, in order.
     starts: Mutex<Vec<u64>>,
     sent: AtomicU64,
@@ -114,6 +116,7 @@ fn answer(conn: TcpStream, data: &[u8], log: &Log, delivery: Delivery) {
         }
     }
     let mut conn = conn;
+    log.received.fetch_add(1, Ordering::SeqCst);
     if let Delivery::Throttled { delay, .. } = delivery {
         std::thread::sleep(delay);
     }

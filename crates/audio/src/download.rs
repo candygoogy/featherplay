@@ -640,12 +640,67 @@ mod tests {
     }
 
     /// One byte cannot keep a whole range open when the client's per-read
-    /// timeout is never reached. Drive only the download's clock.
+    /// timeout is never reached. Drive only the download's clock, synchronized
+    /// with each attempt so a busy machine cannot starve the retries.
     #[tokio::test(start_paused = true)]
     async fn a_stream_must_deliver_more_than_the_first_byte_in_time() {
         use std::time::Duration;
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+        use tokio::net::TcpListener;
+        use tokio::sync::{Notify, mpsc};
 
-        let url = serve_chunks(vec![0; 8192], 1, Some((1, Duration::from_secs(60))));
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/track.m4a", listener.local_addr().unwrap());
+        let shutdown = Arc::new(Notify::new());
+        let (sent_tx, mut sent_rx) = mpsc::unbounded_channel::<u64>();
+        let server_stop = shutdown.clone();
+        let server = tokio::spawn(async move {
+            loop {
+                let (mut socket, _) = tokio::select! {
+                    () = server_stop.notified() => break,
+                    res = listener.accept() => match res {
+                        Ok(pair) => pair,
+                        Err(_) => break,
+                    },
+                };
+                let sent_tx = sent_tx.clone();
+                let hold = server_stop.clone();
+                tokio::spawn(async move {
+                    let mut reader = BufReader::new(&mut socket);
+                    let mut start = 0u64;
+                    loop {
+                        let mut line = String::new();
+                        if reader.read_line(&mut line).await.unwrap_or(0) == 0 {
+                            return;
+                        }
+                        let trimmed = line.trim_end();
+                        if trimmed.is_empty() {
+                            break;
+                        }
+                        if let Some(v) = trimmed.to_ascii_lowercase().strip_prefix("range: bytes=")
+                            && let Some((a, _)) = v.split_once('-')
+                            && let Ok(parsed) = a.parse::<u64>()
+                        {
+                            start = parsed;
+                        }
+                    }
+                    let mut reply = format!(
+                        "HTTP/1.1 206 Partial Content\r\nContent-Type: audio/mp4\r\n\
+                         Content-Length: {}\r\nContent-Range: bytes {start}-8191/8192\r\n\
+                         Connection: close\r\n\r\n",
+                        8192 - start
+                    )
+                    .into_bytes();
+                    reply.push(0);
+                    if socket.write_all(&reply).await.is_err() || socket.flush().await.is_err() {
+                        return;
+                    }
+                    let _ = sent_tx.send(start);
+                    hold.notified().await;
+                });
+            }
+        });
+
         let client = reqwest::Client::builder().no_proxy().build().unwrap();
         let tmp = tempfile::tempdir().unwrap();
         let error = ErrorSlot::default();
@@ -660,17 +715,44 @@ mod tests {
             None,
         )
         .unwrap();
-        // How many clock jumps the retries take depends on how busy the machine
-        // is, so count real time. The server pauses for longer than that.
+        let view = dl.view();
         let limit = std::time::Instant::now() + Duration::from_secs(10);
-        while !dl.task.is_finished() && std::time::Instant::now() < limit {
-            // Let the loopback server and file worker run between clock jumps.
-            std::thread::sleep(Duration::from_millis(1));
-            tokio::time::advance(Duration::from_millis(250)).await;
+        let attempts = RETRY_DELAYS.len() + 1;
+        for attempt in 0..attempts {
+            let start = sent_rx.recv().await.expect("download sent a range request");
+            assert_eq!(start, attempt as u64);
+            let mut byte = [0u8; 1];
+            while view.read_at(start, &mut byte).is_err() {
+                assert!(
+                    std::time::Instant::now() < limit,
+                    "still waiting for range attempt {attempt}"
+                );
+                assert!(
+                    !dl.task.is_finished(),
+                    "download ended before committing byte {start}"
+                );
+                tokio::time::advance(Duration::from_secs(5)).await;
+                std::thread::yield_now();
+            }
+            if let Some(&delay) = RETRY_DELAYS.get(attempt) {
+                tokio::time::advance(delay).await;
+            }
         }
-        assert!(dl.task.is_finished(), "still waiting for the first range");
+        while !dl.task.is_finished() {
+            assert!(
+                std::time::Instant::now() < limit,
+                "still waiting for download task to exit"
+            );
+            tokio::task::yield_now().await;
+        }
+        shutdown.notify_waiters();
+        let _ = server.await;
         let failure = error.lock_or_recover().clone().expect("a reason");
         assert_eq!(failure.kind, featherplay_core::failure::FailKind::Network);
+        assert_eq!(
+            failure.detail,
+            format!("stream too slow at byte {attempts}")
+        );
     }
 
     /// A stream that breaks off again and again fails without its link in the message.

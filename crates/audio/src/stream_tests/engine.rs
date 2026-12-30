@@ -172,15 +172,16 @@ fn engine_starts_a_track_fetched_ahead_without_waiting() {
         // A click on a song resolved just before it: its head is on its way. The load
         // waits for that response instead of sending a second request, which would start
         // later and come later (on a second connection, over the network). The head comes
-        // ~350 ms after the load; a request of its own would take 600 ms.
+        // ~300 ms after the load (well inside `HEAD_WAIT = 500 ms`); a request of its
+        // own would take 800 ms.
         Case {
             label: "the load takes the head that is on its way",
             rate: 1 << 20,
-            delay: ms(600),
+            delay: ms(800),
             ahead: Ahead::Prefetch,
-            then: ms(250),
+            then: ms(500),
             wait: ms(3000),
-            within: ms(550),
+            within: ms(650),
             one_request: true,
         },
         // On a slow link (~5 s for the whole file) the head takes seconds to come in
@@ -231,6 +232,18 @@ fn engine_starts_a_track_fetched_ahead_without_waiting() {
                     let engine = crate::AudioEngine::new_null(engine_tmp());
                     let events = engine.events();
                     case.ahead.fetch(&engine, &server.url);
+                    // Start `then` once the prefetch/preload request has actually reached the
+                    // server, so thread startup and TCP connect overhead under load cannot eat
+                    // into the remaining delay or push the response past `HEAD_WAIT`.
+                    let arrive_by = Instant::now() + Duration::from_secs(3);
+                    while server.log.received.load(Ordering::SeqCst) == 0 {
+                        assert!(
+                            Instant::now() < arrive_by,
+                            "{label}: {:?} request never reached the server",
+                            case.ahead
+                        );
+                        std::thread::sleep(Duration::from_millis(5));
+                    }
                     std::thread::sleep(case.then);
                     let t = Instant::now();
                     engine.load(src(&server.url), Duration::ZERO);
