@@ -354,6 +354,7 @@ pub fn remove_leftovers(paths: &Paths) -> usize {
     let (config, cache) = (&paths.config, &paths.cache);
     let folders = [
         config.clone(),
+        config.join("folders"),
         config.join("stats"),
         cache.clone(),
         cache.join("library"),

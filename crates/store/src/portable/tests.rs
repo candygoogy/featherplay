@@ -487,3 +487,106 @@ fn capture_normalizes_lenient_settings_loaded_from_disk() {
     );
     fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn portable_folders_are_off_by_default_omit_account_data_and_merge_with_undo() {
+    let root = std::env::var_os("FEATHERPLAY_HOME")
+        .map_or_else(
+            || Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/tmp"),
+            std::path::PathBuf::from,
+        )
+        .join(format!("portable-folders-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir_all(&root).unwrap();
+    let default_out = root.join("default.json");
+    let opted_out = root.join("with-folders.json");
+
+    let source_settings = Settings {
+        identity: Some("0/100000000000000000002".into()),
+        ..different()
+    };
+    let mut source_folders = AccountFolders::default();
+    let work = source_folders.create("Work", None).unwrap();
+    source_folders.put_playlist(&work, "PLalpha", None).unwrap();
+    source_folders.set_open(&work, false).unwrap();
+
+    // Off by default: capture() writes no playlist_folders key.
+    File::capture(&source_settings).write(&default_out).unwrap();
+    let default_bytes = fs::read(&default_out).unwrap();
+    let default_json: Value = serde_json::from_slice(&default_bytes).unwrap();
+    assert!(default_json.get("playlist_folders").is_none());
+    assert!(File::read(&default_out).unwrap().folders().is_empty());
+
+    // Opt-in: only folder names and bare playlist IDs travel, never account/owner/open/id.
+    File::capture_with_folders(&source_settings, &source_folders)
+        .write(&opted_out)
+        .unwrap();
+    let opted_bytes = fs::read(&opted_out).unwrap();
+    let opted_text = String::from_utf8(opted_bytes).unwrap();
+    for forbidden in [
+        "owner_secret_hash",
+        "100000000000000000002",
+        "\"open\"",
+        "\"f1\"",
+    ] {
+        assert!(!opted_text.contains(forbidden), "{forbidden}");
+    }
+    let loaded = File::read(&opted_out).unwrap();
+    assert!(!loaded.unknown);
+    assert_eq!(
+        loaded.folders(),
+        &[PortableFolder {
+            name: "Work".into(),
+            playlists: vec!["PLalpha".into()],
+        }]
+    );
+
+    // Loading merges without deleting existing local folders or playlists, and can be undone.
+    let mut local = AccountFolders::default();
+    let keep = local.create("Keep", None).unwrap();
+    local.put_playlist(&keep, "PLlocal", None).unwrap();
+    let before = local.clone();
+    let plan = loaded.merge_folders(&local).unwrap().unwrap();
+    assert_eq!((plan.added_folders, plan.added_playlists), (1, 1));
+    assert!(local.apply_import(plan).unwrap());
+    assert_eq!(local.len(), 2);
+    assert_eq!(local.folder(&keep).unwrap().playlists, ["PLlocal"]);
+    assert_eq!(local.folders()[1].name, "Work");
+    assert_eq!(local.folders()[1].playlists, ["PLalpha"]);
+    local = before.clone();
+    assert_eq!(local, before);
+
+    // Reject malformed portable folder sections cleanly.
+    for bad_folders in [
+        json!(null),
+        json!([{"name": "A", "playlists": ["PL1"], "account": "me"}]),
+        json!([{"name": "  ", "playlists": []}]),
+        json!([{"name": "A", "playlists": ["LM"]}]),
+        json!([
+            {"name": "A", "playlists": ["PLdup"]},
+            {"name": "B", "playlists": ["PLdup"]}
+        ]),
+    ] {
+        let mut raw = document();
+        raw["playlist_folders"] = bad_folders;
+        assert!(matches!(
+            File::decode(&serde_json::to_vec(&raw).unwrap()),
+            Err(Error::Broken)
+        ));
+    }
+
+    // Oversized opt-in export is refused with FileTooLarge, never cut short.
+    let mut huge = AccountFolders::default();
+    let seed = vec![PortableFolder {
+        name: "Huge".into(),
+        playlists: (0..600usize).map(|i| format!("PL{i:0120}")).collect(),
+    }];
+    let plan = huge.plan_import(&seed).unwrap().unwrap();
+    assert!(huge.apply_import(plan).unwrap());
+    let big_file = File::capture_with_folders(&different(), &huge);
+    assert!(!big_file.fits());
+    let err = big_file.write(&root.join("too-big.json")).unwrap_err();
+    assert_eq!(err.kind(), io::ErrorKind::FileTooLarge);
+    assert!(!root.join("too-big.json").exists());
+    fs::remove_dir_all(root).unwrap();
+}

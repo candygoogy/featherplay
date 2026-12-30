@@ -30,7 +30,7 @@ const TURNS: WakeKey = WakeKey::new(u64::from_be_bytes(*b"msg-turn"));
 /// that was meant for the last one still comes in this time.
 const TURN: f64 = 0.6;
 /// How long one stays, and how long with something to do.
-const STAYS: [f64; 2] = [4., 6.];
+pub(crate) const STAYS: [f64; 2] = [4., 6.];
 /// The longest one waits for a pointer to leave its place.
 const WAITS: f64 = 3.;
 
@@ -68,6 +68,7 @@ pub(crate) enum Mark {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Topic {
     SettingsFile,
+    Folders,
     Speaker,
     Room,
     Translation,
@@ -541,6 +542,11 @@ impl State {
     /// Says it on the card, now or once what is there has gone.
     pub(crate) fn tell(&mut self, message: impl Into<Message>) {
         let message = Rc::new(message.into());
+        if message.topic != Some(Topic::Folders)
+            && (message.edit.is_some() || message.has("notice-undo"))
+        {
+            crate::folders::drop_quiet_undo(self);
+        }
         let m = &mut self.messages;
         m.number += 1;
         let told = Told {

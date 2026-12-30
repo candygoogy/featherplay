@@ -297,6 +297,9 @@ impl Controller {
         }
         self.settings.pins.clear();
         self.save_settings_now();
+        if let Err(e) = featherplay_store::folders::clear(&self.paths) {
+            log!("clearing playlist folders failed: {}", e.kind());
+        }
         self.clear_stats(false);
         crate::diagnostics::remove_older(&crate::diagnostics::log_dir(&self.paths));
     }
@@ -541,6 +544,13 @@ mod tests {
             .map(|(who, pin)| (who.to_string(), vec![pin.to_string()]))
             .into();
         c.save_settings_now();
+        let mut folders = featherplay_store::folders::AccountFolders::default();
+        let fid = folders.create("Keep", None).unwrap();
+        folders.put_playlist(&fid, "PLkeep", None).unwrap();
+        featherplay_store::folders::save(&paths, "owner_a", &folders).unwrap();
+        let aside = featherplay_store::folders::dir_path(&paths)
+            .join("owner_b.json.broken-20261229-000000");
+        std::fs::write(&aside, b"{broken").unwrap();
         let saved = load_session(&paths).unwrap();
         assert!(!saved.session.queue.is_empty() && saved.playing_from.is_some());
         assert!(!stats::load(&stats::dir(&paths), 0, i64::MAX).is_empty());
@@ -553,12 +563,97 @@ mod tests {
         drop(c);
 
         assert!(Settings::load(&paths).pins.is_empty());
+        assert!(
+            featherplay_store::folders::load(&paths, "owner_a")
+                .unwrap()
+                .is_empty()
+        );
+        assert!(!aside.exists());
         assert!(stats::load(&stats::dir(&paths), 0, i64::MAX).is_empty());
         assert!(stats::playing(&stats::dir(&paths)).is_none());
         assert!(!old_log.exists());
         // What the next start restores.
         let left = load_session(&paths);
         assert!(left.is_none_or(|s| s.session.queue.is_empty() && s.playing_from.is_none()));
+    }
+
+    #[cfg(feature = "test-support")]
+    #[tokio::test]
+    async fn ordinary_sign_out_keeps_folders_but_forgets_the_cached_owner() {
+        use super::super::super::outside::Answer;
+        use crate::controller::tests::offline;
+        use featherplay_store::{LibraryList, Paths};
+
+        struct NoStore;
+        impl Outside for NoStore {
+            fn has_store(&self) -> bool {
+                false
+            }
+            fn check_session<'a>(&'a self, _: &'a str) -> Answer<'a, Result<YtMusic, ApiError>> {
+                Box::pin(async { Err(ApiError::SignInRequired) })
+            }
+            fn read(&self, _: SecretKey) -> Result<Option<String>, String> {
+                Ok(None)
+            }
+            fn set(&self, _: SecretKey, _: &str) -> Result<(), String> {
+                Ok(())
+            }
+            fn delete(&self, _: SecretKey) -> Result<(), String> {
+                Ok(())
+            }
+            fn open(&self, _: &str) -> Result<(), String> {
+                Ok(())
+            }
+            fn lastfm_token<'a>(
+                &'a self,
+                _: &'a crate::scrobbler::LastfmKeys,
+            ) -> Answer<'a, Result<(String, String), featherplay_lastfm::LastFmError>> {
+                Box::pin(async { unreachable!() })
+            }
+            fn lastfm_session<'a>(
+                &'a self,
+                _: &'a crate::scrobbler::LastfmKeys,
+                _: &'a str,
+            ) -> Answer<'a, Result<(String, Option<String>), featherplay_lastfm::LastFmError>>
+            {
+                Box::pin(async { unreachable!() })
+            }
+            fn listenbrainz_user<'a>(
+                &'a self,
+                _: &'a str,
+            ) -> Answer<'a, Result<String, featherplay_listenbrainz::ListenBrainzError>>
+            {
+                Box::pin(async { unreachable!() })
+            }
+        }
+        static NO_STORE: NoStore = NoStore;
+
+        let home = crate::test_home("sign-out-keeps-folders");
+        let paths = Paths::from_home(&home);
+        let mut c = offline(paths.clone()).await;
+        c.account.outside = &NO_STORE;
+
+        let cache = LibraryCache::new(&paths);
+        cache
+            .save("", LibraryList::FolderOwner, &"owner_a".to_owned())
+            .unwrap();
+        let mut folders = featherplay_store::folders::AccountFolders::default();
+        let fid = folders.create("Jazz", None).unwrap();
+        folders.put_playlist(&fid, "PLjazz", None).unwrap();
+        featherplay_store::folders::save(&paths, "owner_a", &folders).unwrap();
+
+        c.sign_out();
+
+        // Cached owner goes with the library cache so the next account cannot inherit it.
+        assert_eq!(
+            LibraryCache::new(&paths).load::<String>("", LibraryList::FolderOwner),
+            None
+        );
+        // Saved folders stay on disk for when owner_a signs back in.
+        assert_eq!(
+            featherplay_store::folders::load(&paths, "owner_a").unwrap(),
+            folders
+        );
     }
 
     fn live(label: &str) -> Source {

@@ -9,6 +9,7 @@ mod carry;
 mod chrome;
 mod controls;
 mod desktop;
+mod folders;
 mod frosted;
 #[cfg(all(test, feature = "probe", target_os = "linux"))]
 mod glyph_fallback;

@@ -5,6 +5,7 @@ mod atomic;
 pub mod desktop_lyrics;
 pub mod episodes;
 pub mod filters;
+pub mod folders;
 pub mod library_cache;
 pub mod lyrics_choices;
 pub mod mini_place;

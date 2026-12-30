@@ -751,6 +751,33 @@ impl Home {
         self.shortcuts.sidebar_order
     }
 
+    pub(crate) fn folders_changed(&mut self) {
+        self.shortcuts.sidebar_order += 1;
+    }
+
+    /// Pinned playlist IDs and ordered unpinned playlist IDs currently known to the sidebar.
+    #[allow(
+        dead_code,
+        reason = "UI-facing folder API consumed by the folder interface branch"
+    )]
+    pub(crate) fn sidebar_playlist_ids(&self) -> (Vec<String>, Vec<String>) {
+        let sc = &self.shortcuts;
+        let slot = Kind::Playlist as usize;
+        let mut pinned = Vec::new();
+        let mut playlists = Vec::new();
+        for i in 0..sc.sidebar_rows[slot].len() {
+            let Some((entry, is_pin)) = sc.sidebar_entry(slot, i) else {
+                continue;
+            };
+            if is_pin {
+                pinned.push(entry.id.clone());
+            } else {
+                playlists.push(entry.id.clone());
+            }
+        }
+        (pinned, playlists)
+    }
+
     /// Only a live answer for this login can say which lists are ours.
     pub(crate) fn destinations(
         &self,
@@ -972,6 +999,7 @@ pub(super) fn visit(s: &mut State) {
         return;
     }
     // Menus and drops ask whose playlist one is, whatever is listed.
+    crate::folders::ensure_loaded(s);
     sidebar::ensure(s, Kind::Playlist);
     let list = sidebar_list(s);
     if list != SHORT {

@@ -6,6 +6,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
+use crate::folders::{AccountFolders, ImportPlan, PortableFolder, validate_portable};
 use crate::{
     Accent, AccentColour, Backdrop, BarVisualizer, CardSize, CloseAction, ColourTheme,
     DiscordOptions, Equalizer, Hotkeys, Loudness, LyricsSize, MiniCorner, ReduceMotion, Renderer,
@@ -227,6 +228,8 @@ struct Document {
     version: u32,
     device_settings_omitted: bool,
     settings: Values,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    playlist_folders: Option<Vec<PortableFolder>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -309,10 +312,44 @@ impl File {
                 version: VERSION,
                 device_settings_omitted,
                 settings,
+                playlist_folders: None,
             },
             unknown: false,
             missing: BTreeSet::new(),
         }
+    }
+
+    /// Opt-in capture that also includes folder names and bare playlist IDs.
+    /// Never includes account names, account IDs, local folder IDs or open state.
+    pub fn capture_with_folders(s: &Settings, folders: &AccountFolders) -> Self {
+        let mut file = Self::capture(s);
+        let portable = folders.to_portable();
+        if !portable.is_empty() {
+            file.document.playlist_folders = Some(portable);
+        }
+        file
+    }
+
+    /// Playlist folders carried by this settings file (empty when none were included).
+    pub fn folders(&self) -> &[PortableFolder] {
+        self.document.playlist_folders.as_deref().unwrap_or(&[])
+    }
+
+    /// Plans a non-deleting merge of this file's playlist folders into `current`.
+    pub fn merge_folders(
+        &self,
+        current: &AccountFolders,
+    ) -> Result<Option<ImportPlan>, crate::folders::Error> {
+        let folders = self.folders();
+        if folders.is_empty() {
+            return Ok(None);
+        }
+        current.plan_import(folders)
+    }
+
+    /// Whether the serialized file fits within the portable size limit without truncation.
+    pub fn fits(&self) -> bool {
+        serde_json::to_vec_pretty(&self.document).is_ok_and(|bytes| bytes.len() <= LIMIT)
     }
 
     pub fn omitted(&self) -> bool {
@@ -324,9 +361,14 @@ impl File {
         if !self.document.settings.valid() || atomic::is_held(path) {
             return Err(io::ErrorKind::InvalidInput.into());
         }
+        if let Some(folders) = &self.document.playlist_folders
+            && validate_portable(folders).is_err()
+        {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
         let bytes = serde_json::to_vec_pretty(&self.document)?;
         if bytes.len() > LIMIT {
-            return Err(io::ErrorKind::InvalidInput.into());
+            return Err(io::ErrorKind::FileTooLarge.into());
         }
         atomic::write(path, &bytes)
     }
@@ -366,9 +408,30 @@ impl File {
         // This rejects both malformed enum shapes and anything the forgiving
         // local Discord reader would have silently repaired.
         let mut missing = BTreeSet::new();
-        let mut unknown = raw.as_object().is_some_and(|o| o.len() > 4);
+        let known_top = [
+            "format",
+            "version",
+            "device_settings_omitted",
+            "settings",
+            "playlist_folders",
+        ];
+        let mut unknown = raw
+            .as_object()
+            .is_some_and(|o| o.keys().any(|key| !known_top.contains(&key.as_str())));
         let known = serde_json::to_value(&document.settings).map_err(|_| Error::Broken)?;
         compare(&known, &raw["settings"], "", &mut missing, &mut unknown)?;
+        if let Some(folders) = &document.playlist_folders {
+            validate_portable(folders).map_err(|_| Error::Broken)?;
+            let known_folders = serde_json::to_value(folders).map_err(|_| Error::Broken)?;
+            if raw.get("playlist_folders") != Some(&known_folders) {
+                return Err(Error::Broken);
+            }
+        } else if raw
+            .as_object()
+            .is_some_and(|o| o.contains_key("playlist_folders"))
+        {
+            return Err(Error::Broken);
+        }
         Ok(Self {
             document,
             unknown,

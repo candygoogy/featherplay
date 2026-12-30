@@ -253,7 +253,10 @@ fn dispatch_key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
     if tx.text_focused() {
         return false;
     }
-    if command && event.is_command('z') && crate::messages::undo(s, tx) {
+    if command
+        && event.is_command('z')
+        && (crate::messages::undo(s, tx) || (!tx.key_repeat() && crate::folders::undo_key(s)))
+    {
         return true;
     }
     if shortcuts && !tx.key_repeat() {

@@ -12658,3 +12658,27 @@ msgstr "romanização para o Discord pelo Google Tradutor"
 msgctxt "settings file"
 msgid "reconnecting to Discord automatically"
 msgstr "a reconexão automática ao Discord"
+
+#: src/folders.rs
+msgid "Couldn't save playlist folders."
+msgstr "Não foi possível salvar as pastas de playlists."
+
+#: src/folders.rs
+msgid "Folder deleted"
+msgstr "Pasta excluída"
+
+#: src/folders.rs
+msgid "Added to folder"
+msgstr "Adicionada à pasta"
+
+#: src/folders.rs
+msgid "Removed from folder"
+msgstr "Removida da pasta"
+
+#: src/folders.rs
+msgid "Moved to folder"
+msgstr "Movida para a pasta"
+
+#: src/folders.rs
+msgid "Playlist folders loaded"
+msgstr "Pastas de playlists carregadas"

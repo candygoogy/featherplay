@@ -37,6 +37,9 @@ from somewhere else; turning the switch off takes the entry and the icons away. 
 AppImageLauncher or Gear Lever already added featherplay, the switch says so and leaves their
 entry alone.
 
+All copies of featherplay for your user share the same settings, cache and saved sign-in. If
+you keep another copy, delete only the one you don't need and leave the folders and the keyring alone.
+
 To remove it, turn off **Show in the app menu** and **Start when you log in** (Settings >
 General) if they're on, delete the file and the three folders listed under [Privacy](privacy.md#where-it-keeps-things), then remove the
 items whose names end in `@featherplay` from your keyring (in Seahorse, for example).

@@ -5,7 +5,7 @@ use std::sync::{Arc, OnceLock, mpsc};
 use std::time::{Duration, Instant};
 
 use crate::{
-    account, art, browse, controls, desktop, home, i18n, lyrics, menus, mini, playlists,
+    account, art, browse, controls, desktop, folders, home, i18n, lyrics, menus, mini, playlists,
     preferences, queue, rooms, search, stats, transport::Transport, ui,
 };
 use featherplay_controller::catalog::Source;
@@ -161,6 +161,7 @@ pub(crate) struct State {
     pub keep_awake: crate::keep_awake::KeepAwake,
     pub(crate) prepare: crate::prepare::Prepare,
     pub playlists: Box<playlists::Playlists>,
+    pub folders: Box<folders::Folders>,
     pub imports: Box<crate::imports::Imports>,
     pub stats: Box<stats::Stats>,
     pub mini: Box<mini::Mini>,
@@ -321,6 +322,7 @@ impl State {
             keep_awake: Default::default(),
             prepare: Default::default(),
             playlists: Default::default(),
+            folders: Default::default(),
             imports: Default::default(),
             stats: Default::default(),
             mini: Default::default(),
@@ -1029,6 +1031,7 @@ impl State {
         menus::close(self);
         browse::reset(self);
         home::reset(self);
+        folders::reset(self);
         art::reset(self);
         stats::reset(self);
         lyrics::reset(self);

@@ -56,6 +56,9 @@ pub enum LibraryList {
     ArtistPages,
     /// What was picked in Quick search last. Kept on this device only.
     Picked,
+    /// Opaque hash identifying which account owns this login's local playlist folders,
+    /// so offline restarts still know which account to read. Dropped on sign-in and sign-out.
+    FolderOwner,
     /// Home's feed as last fetched, so Home shows at once at the next start.
     Home,
 }
@@ -80,13 +83,16 @@ impl LibraryList {
             LibraryList::Pinned => "pinned.json",
             LibraryList::ArtistPages => "artist-pages.json",
             LibraryList::Picked => "picked.json",
+            LibraryList::FolderOwner => "folder-owner.json",
             LibraryList::Home => "home.json",
         }
     }
 
     fn max_bytes(self) -> usize {
         match self {
-            LibraryList::Picked | LibraryList::ConfirmedPlaylists => MAX_SHORT,
+            LibraryList::Picked | LibraryList::ConfirmedPlaylists | LibraryList::FolderOwner => {
+                MAX_SHORT
+            }
             _ => MAX_BYTES,
         }
     }
@@ -97,7 +103,7 @@ impl LibraryList {
         !Self::FETCHED.contains(&self)
     }
 
-    const FETCHED: [Self; 9] = [
+    const FETCHED: [Self; 10] = [
         Self::Liked,
         Self::Songs,
         Self::Playlists,
@@ -106,6 +112,7 @@ impl LibraryList {
         Self::Artists,
         Self::Podcasts,
         Self::LikedCounts,
+        Self::FolderOwner,
         Self::Home,
     ];
 
@@ -343,6 +350,7 @@ mod tests {
             LibraryList::Artists,
             LibraryList::Podcasts,
             LibraryList::LikedCounts,
+            LibraryList::FolderOwner,
             LibraryList::Home,
         ];
         for list in fetched {
