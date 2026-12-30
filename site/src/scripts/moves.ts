@@ -74,7 +74,7 @@ const ICONS: Record<string, [string, Step[]]> = {
   app: ["titlebar", [[0, tr("translate(0px,0px) scale(1,1)"), [.5, 0, .7, 1]], [7, tr("translate(0px,-4.3px) scale(.75,1)"), [.22, 0, 0, 1]], [38, tr("translate(0px,0px) scale(1,1)")]]],
   light: ["needle", [[0, tr("rotate(0deg)"), [.45, 0, .6, 1]], [10, tr("rotate(-96deg)"), [.2, 0, .1, 1]], [32, tr("rotate(2.5deg)"), [.4, 0, .4, 1]], [43, tr("rotate(0deg)")]]],
   kept: ["tile", [[0, tr("translate(0px,0px) scale(1)"), [.5, 0, .7, 1]], [8, tr("translate(1.7px,1.7px) scale(.78)"), [.22, 0, 0, 1]], [30, tr("translate(-.25px,-.25px) scale(1.03)"), [.4, 0, .4, 1]], [40, tr("translate(0px,0px) scale(1)")]]],
-  lyrics: ["capsule", [[0, tr("translate(0px,0px)"), [.3, 0, .2, 1]], [12, tr("translate(0px,-1.3px)")], [20, tr("translate(0px,-1.3px)"), [.45, 0, .2, 1]], [42, tr("translate(0px,0px)")]]],
+  lyrics: ["quotes", [[0, tr("translate(0px,0px)"), [.3, 0, .2, 1]], [12, tr("translate(0px,-1.3px)")], [20, tr("translate(0px,-1.3px)"), [.45, 0, .2, 1]], [42, tr("translate(0px,0px)")]]],
 };
 
 function iconMove(svg: SVGElement): void {
@@ -82,13 +82,6 @@ function iconMove(svg: SVGElement): void {
   const id = svg.dataset.icon ?? "", def = ICONS[id];
   if (!def) return;
   play(svg.querySelector(`[data-ip="${def[0]}"]`), def[1]);
-  if (id === "lyrics") {
-    for (const arc of svg.querySelectorAll('[data-ip="arc"]')) {
-      play(arc, [[3, { strokeDasharray: "0 1", strokeDashoffset: "-0.5" }, [.2, 0, .1, 1]], [18, { strokeDasharray: "1 1", strokeDashoffset: "0" }]]);
-      play(arc, [[3, tr("scale(.9)"), [.25, 0, .3, 1]], [34, tr("scale(1.12)")]]);
-      play(arc, [[3, { opacity: 0 }], [4, { opacity: 1 }], [16, { opacity: 1 }, [.4, 0, .6, 1]], [34, { opacity: 0 }]]);
-    }
-  }
 }
 
 function arrowDrop(glyph: SVGElement): void {

@@ -1,4 +1,6 @@
 // The replica uses a 24-unit grid except for Lyrics, on the player's 20-unit grid.
+export const iconViewBox = (name: string) => name === "lyrics" ? "0 0 20 20" : "0 0 24 24";
+
 export const icons = {
   search: "M10.5 4.5 a6 6 0 1 0 0.01 0 Z M15 15 L19.5 19.5",
   home: "M4.5 10 L12 4 L19.5 10 V19 A1 1 0 0 1 18.5 20 H14.5 V14.5 H9.5 V20 H5.5 A1 1 0 0 1 4.5 19 Z",

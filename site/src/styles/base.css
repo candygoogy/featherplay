@@ -273,7 +273,6 @@ main:focus {
 :root.theme-fade .bar[data-state="capsule"] .bn,
 :root.theme-fade .bar[data-state="capsule"] .queue-icon,
 :root.theme-fade .bar-tip:not([data-on]),
-:root.theme-fade .b-sec path[data-ip="arc"],
 :root.theme-fade .ghost:empty,
 :root.theme-fade a.skip:not(:focus-visible),
 :root.theme-fade .sel-layer:empty,
