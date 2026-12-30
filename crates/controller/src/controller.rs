@@ -282,8 +282,7 @@ impl Controller {
         // Only this player. Import's separate preview keeps its pitch.
         self.audio
             .set_pitch_follows_speed(self.settings.pitch_follows_speed);
-        self.audio
-            .set_skip_silences(skip_silences(self.settings.skip_silence));
+        self.audio.set_skip_silences(self.effective_skip_silences());
         self.audio.set_crossfade(self.settings.crossfade > 0);
         if let Some(old) = Settings::put_aside(&self.paths) {
             (self.ui.events)(UiEvent::FilesHeld(FileProblem::DamagedSettings(old)));
@@ -978,7 +977,7 @@ impl Controller {
         let near_skip = self.segments.as_ref().is_some_and(|(_, segments)| {
             // Removing silence can jump straight into a segment. Otherwise
             // follow closely from two slow ticks before it, as for a fade.
-            if self.settings.skip_silence != SkipSilence::Off {
+            if self.effective_skip_silences() != featherplay_audio::SkipSilence::Off {
                 return !segments.is_empty();
             }
             let at = self.player.position();

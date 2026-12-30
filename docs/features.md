@@ -607,8 +607,8 @@ All off until you turn them on, except Match song volumes.
 - Choose **Playback speed** from 0.5× to 2× in **More** on the player bar or Settings > Playback.
   Songs keep their pitch by default. Turn on **Pitch follows speed** to hear a lower pitch
   at 0.75× or a higher one at 1.25×. The choice is saved. Podcasts and import previews
-  always keep their pitch. In a Listen together room, speed and crossfade are off for everyone
-  while someone listens along. Your own come back afterwards.
+  always keep their pitch. In a Listen together room, speed, crossfade and skip silence are off
+  for everyone while someone listens along. Your own come back afterwards.
   In the speed menu, use the arrow keys to reach **2×** and press `Enter` to choose it.
 - **Mono** plays both channels in each ear, for one earbud or hearing on one side.
   **Balance** moves the sound toward the left or right. Both are in Settings > Sound.

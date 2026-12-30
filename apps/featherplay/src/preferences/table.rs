@@ -789,7 +789,11 @@ impl Entry {
     pub(super) fn bar(&self, s: &State) -> Option<&'static str> {
         match self.name {
             "Look up YouTube directly" if proxied(s) => Some(/* tr */ "A proxy is in use."),
-            "Crossfade" | "Fade on skip" | "Playback speed" | "Pitch follows speed"
+            "Skip silence"
+            | "Crossfade"
+            | "Fade on skip"
+            | "Playback speed"
+            | "Pitch follows speed"
                 if crate::rooms::paced(s) =>
             {
                 Some(crate::rooms::PACED)

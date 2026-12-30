@@ -12,9 +12,7 @@ use featherplay_store::{
 };
 
 use super::{Service, start_presence};
-use crate::controller::{
-    Controller, UiEvent, compressor, equalizer_bands, skip_silences, stream_quality,
-};
+use crate::controller::{Controller, UiEvent, compressor, equalizer_bands, stream_quality};
 use crate::presence;
 
 /// One settings change. `apply` is shared by the window's copy and the controller's.
@@ -453,10 +451,8 @@ impl Controller {
             ),
             // From the next silence the decoder reaches.
             // The bar's marks follow at once.
-            Change::SkipSilence(m) => {
-                if !self.together.guest_in_room() {
-                    self.audio.set_skip_silences(skip_silences(m));
-                }
+            Change::SkipSilence(_) => {
+                self.audio.set_skip_silences(self.effective_skip_silences());
                 self.push_marks();
             }
             Change::Sponsorblock(false) => self.segments = None,

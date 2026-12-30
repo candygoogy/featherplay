@@ -274,10 +274,10 @@ pub(crate) fn following(s: &State) -> bool {
     s.rooms.guest()
 }
 
-/// Why the playback speed and crossfade can't be changed now.
+/// Why playback speed, crossfade and skip silence can't be changed now.
 pub(crate) const PACED: &str = /* tr */ "Off while listening together";
 
-/// Playback speed and crossfade are off for the others in the room.
+/// Playback speed, crossfade and skip silence are off for the others in the room.
 pub(crate) fn paced(s: &State) -> bool {
     following(s) || s.rooms.view.as_deref().is_some_and(|v| v.room_pace)
 }

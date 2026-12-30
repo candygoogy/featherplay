@@ -19,7 +19,7 @@ use featherplay_core::model::TrackId;
 use featherplay_core::sync::LockExt;
 use featherplay_store::{Paths, SilenceCache, SongSilences};
 
-use super::{Controller, UiEvent, skip_silences};
+use super::{Controller, UiEvent};
 
 /// Shared handle to `SilenceCache` with coalesced, serialised disk writes on
 /// `task::write_in_order` (avoiding cloning all 500 entries on every update and preventing
@@ -196,7 +196,7 @@ impl Controller {
         let marks = marks(
             self.silences.as_ref(),
             id.as_ref(),
-            skip_silences(self.settings.skip_silence),
+            self.effective_skip_silences(),
             current.and_then(|t| t.duration),
         );
         if self.shown_marks.as_ref() != Some(&marks) {

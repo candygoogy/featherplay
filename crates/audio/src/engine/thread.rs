@@ -482,6 +482,11 @@ impl Engine {
                     v.shared.offer_stretch();
                 }
             }
+            Msg::ResetPreload => {
+                if let Some(old) = self.preloaded.take() {
+                    old.shared.stop();
+                }
+            }
             Msg::Paused => {
                 self.report_glitches();
                 self.stop_at

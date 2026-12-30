@@ -93,6 +93,10 @@ pub(crate) enum Msg {
     Wake,
     /// Sent by `set_speed` off 1.0: each voice gets a stretcher (`VoiceShared::offer_stretch`).
     Stretch,
+    /// Sent by `set_skip_silences` when turning skip silence on or off: a preloaded track has
+    /// already decoded its intro under the old setting, so drop it before it can be loaded or
+    /// joined.
+    ResetPreload,
     Subscribe(Sender<AudioEvent>),
     Shutdown,
     // From decoder threads.
@@ -598,9 +602,13 @@ impl AudioEngine {
     /// "Skip silence": from the next silence the decoder reaches, about 1.5 s ahead of
     /// what plays. A skip that's heard sends `AudioEvent::Skipped`.
     pub fn set_skip_silences(&self, mode: SkipSilence) {
-        self.controls
+        let prev = self
+            .controls
             .skip_silence
-            .store(mode.to_u8(), Ordering::Relaxed);
+            .swap(mode.to_u8(), Ordering::Relaxed);
+        if (prev == 0) != (mode == SkipSilence::Off) {
+            self.send(Msg::ResetPreload);
+        }
     }
 
     /// The app keeps the silences of the stream at `url` (from an earlier

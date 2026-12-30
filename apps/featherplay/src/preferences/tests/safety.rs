@@ -5,7 +5,7 @@ use featherplay_controller::controller::{
     AccountAction, Action, Change, LastfmStatus, ListenBrainzStatus, UiEvent,
 };
 use featherplay_controller::presence::Status;
-use featherplay_store::Equalizer;
+use featherplay_store::{Equalizer, SkipSilence};
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use super::*;
@@ -454,8 +454,9 @@ fn a_curve_of_ones_own_comes_back_until_the_page_is_left() {
     assert!(!is_there(&rt, "pref-eq-back"));
 }
 
-/// With somebody along, crossfade and speed are off for host and guests: their rows say so,
-/// take nothing and keep what was chosen for afterwards. A list that was open is gone.
+/// With somebody along, skip silence, crossfade and speed are off for host and guests: their
+/// rows say so, take nothing and keep what was chosen for afterwards. A list that was open is
+/// gone.
 #[test]
 fn crossfade_and_speed_are_off_while_someone_listens_along() {
     use featherplay_controller::controller::{TogetherPhase, UiEvent};
@@ -463,6 +464,7 @@ fn crossfade_and_speed_are_off_while_someone_listens_along() {
     let _scope = HeadlessScopeGuard::enter();
     let mut rt = window(|s| {
         connected(s);
+        s.settings.skip_silence = SkipSilence::Everywhere;
         s.settings.crossfade = 5;
         s.settings.fade_on_skip = true;
         s.settings.playback_speed = 125;
@@ -498,6 +500,7 @@ fn crossfade_and_speed_are_off_while_someone_listens_along() {
             press(&mut rt, Key::Escape);
         }
         let paced = [
+            "Skip silence",
             "Crossfade",
             "Fade on skip",
             "Playback speed",

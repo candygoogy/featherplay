@@ -17,11 +17,12 @@
 //! explicit songs, Skip songs marked Not for me) don't pass over them, as a song they pick
 //! themselves still plays.
 //!
-//! The host's speed and crossfade rest too while someone listens along (`at_room_pace`): a
-//! guest can't follow another speed but by seeking, and a fade cuts their song's end. The
-//! settings are never written for it, so the host's own come back when the last guest goes or
-//! the room closes. A guest who drops out looks to the host like one who leaves, so the room's
-//! pace outlasts the last guest by a moment (`Room::alone_at`), in case they come back.
+//! The host's speed, crossfade and skip silence rest too while someone listens along
+//! (`at_room_pace`): a guest can't follow another speed but by seeking, a fade cuts their
+//! song's end, and skipped silence jumps the host ahead of them. The settings are never
+//! written for it, so the host's own come back when the last guest goes or the room closes.
+//! A guest who drops out looks to the host like one who leaves, so the room's pace outlasts
+//! the last guest by a moment (`Room::alone_at`), in case they come back.
 //!
 //! A song a guest can't play (not available in their country) is looked for again: the
 //! video's song or music video, then a search by title and artists, each copy within a few
@@ -72,10 +73,10 @@ const HOST_GAP: Duration = Duration::from_millis(300);
 /// How long a lost connection is tried again quickly before the room counts as lost (it's
 /// still tried after, further apart: `retry_delay`).
 pub const RECONNECT: Duration = Duration::from_secs(30);
-/// How long a host's own speed and crossfade wait after the last guest went. The relay doesn't
-/// say whether a guest left or their connection dropped; within 10 s a dropped one has tried
-/// three times to come back (1, 3 and 7 s after, `retry_delay`), so the host's music doesn't
-/// change its speed back and forth.
+/// How long a host's own speed, crossfade and skip silence wait after the last guest went.
+/// The relay doesn't say whether a guest left or their connection dropped; within 10 s a
+/// dropped one has tried three times to come back (1, 3 and 7 s after, `retry_delay`), so
+/// the host's music doesn't change its speed back and forth.
 const GUEST_BACK: Duration = Duration::from_secs(10);
 /// A copy of a song this close in length counts as the same recording.
 const SAME_LENGTH: Duration = Duration::from_secs(4);
@@ -164,8 +165,8 @@ pub struct TogetherView {
     /// while the host plays a song of known length (`None` otherwise). Filled as the view is
     /// sent, from what the host last said.
     pub rejoin_due: Option<Instant>,
-    /// Speed and crossfade are off here for the others in the room (`at_room_pace`). Filled as
-    /// the view is sent.
+    /// Speed, crossfade and skip silence are off here for the others in the room
+    /// (`at_room_pace`). Filled as the view is sent.
     pub room_pace: bool,
 }
 
@@ -720,8 +721,8 @@ impl Together {
         self.is_guest() && self.in_room()
     }
 
-    /// Speed and crossfade are off here: a guest in a room, or a host someone listens along
-    /// with.
+    /// Speed, crossfade and skip silence are off here: a guest in a room, or a host someone
+    /// listens along with.
     pub(super) fn at_room_pace(&self) -> bool {
         self.in_room() && (self.is_guest() || self.room.as_ref().is_some_and(Room::has_guests))
     }
@@ -1529,12 +1530,12 @@ impl Controller {
             return "the song loads when the load gap ends";
         }
         // The sleep timer waits for the song's end. A guest is mostly a moment behind, so the
-        // room going on to another song is that end: the next one waits paused, as it does
-        // outside a room, and `sleep_check` does the rest. Another copy of the same song isn't.
+        // room going on to another song or clearing it for live radio is that end.
+        // A pause on the same song or another copy of it isn't.
         let sleeps = room.owns_queue
             && room.copy.is_none()
-            && local_playing
-            && matches!(plan, Plan::Load { playing: true, .. })
+            && current_id.is_some()
+            && (wanted.is_none() || matches!(plan, Plan::Load { .. }))
             && self.player.pauses_at_end();
         let expected = follow.expected(now);
         let prev_catching_up = room.view.catching_up;
@@ -1657,6 +1658,11 @@ impl Controller {
                 self.together_show();
                 return did;
             }
+        }
+        // An empty room leaves the current song paused. Consume its timer
+        // now so sleep_check stops following before the next song arrives.
+        if sleeps {
+            self.input(Input::PauseAtEnd(false));
         }
         if !details.is_empty() {
             self.input(Input::FillDetails {
@@ -2086,23 +2092,27 @@ impl Controller {
     /// their own after.
     fn together_timing(&mut self) {
         self.together_order();
-        let guest = self.together.guest_in_room();
-        self.audio.set_skip_silences(if guest {
-            super::skip_silences(featherplay_store::SkipSilence::Off)
-        } else {
-            super::skip_silences(self.settings.skip_silence)
-        });
         self.input(Input::SetFilters(self.player_filters()));
         self.together_pace();
     }
 
-    /// Speed and crossfade as the room has them (`Together::at_room_pace`), else the settings'.
-    /// Heard at once; a fade that's on ends as it began.
+    /// Speed, crossfade and skip silence as the room has them (`Together::at_room_pace`), else
+    /// the settings'. Heard at once; a fade that's on ends as it began.
     fn together_pace(&mut self) {
         self.audio.set_speed(self.effective_speed());
         self.audio.set_crossfade(self.crossfades());
+        self.audio.set_skip_silences(self.effective_skip_silences());
+        self.push_marks();
         self.input(Input::SetPrefs(self.playback_prefs()));
         self.push_now_playing();
+    }
+
+    pub(super) fn effective_skip_silences(&self) -> featherplay_audio::SkipSilence {
+        if self.together.at_room_pace() {
+            featherplay_audio::SkipSilence::Off
+        } else {
+            super::skip_silences(self.settings.skip_silence)
+        }
     }
 
     pub(super) fn crossfades(&self) -> bool {
@@ -2885,6 +2895,49 @@ mod tests {
         c.action(crate::controller::Action::Toggle);
         assert!(c.player.wants_play());
         assert!(c.together.room.as_ref().unwrap().view.following);
+    }
+
+    #[cfg(feature = "test-support")]
+    #[tokio::test]
+    async fn a_guests_song_timer_stops_after_a_pause_or_a_transition_to_live_radio() {
+        use crate::controller::{sleep::SleepAction, tests::offline};
+
+        for live in [true, false] {
+            let home = crate::test_home("guest-song-end");
+            let mut c = offline(featherplay_store::Paths::from_home(&home)).await;
+            c.ui.catalog.set(crate::catalog::Source::Unreachable);
+            c.settings.listen_together_relay = "http://127.0.0.1:1".into();
+            let target = Target::Join {
+                code: RoomCode::parse("ABCD-2345").unwrap(),
+                token: None,
+            };
+            c.together_connect(target, Duration::from_secs(3600), false);
+            let update = |c: &mut Controller, id: Option<&str>, playing| {
+                let room = c.together.room.as_mut().unwrap();
+                room.view.phase = Phase::Open;
+                room.loaded = None;
+                let mut state = follow(0, playing, Instant::now()).state;
+                state.track = id.map(|id| song(id, Some(200_000)));
+                room.follow(state, 0);
+                c.together_follow(false, true);
+                c.sleep_check();
+            };
+            update(&mut c, Some(ID), true);
+            assert!(c.player.wants_play());
+            c.sleep_action(SleepAction::SongEnd);
+            update(&mut c, Some(ID), false);
+            assert!(c.player.pauses_at_end(), "a pause on A is not its end");
+            if live {
+                update(&mut c, Some(ID), true);
+                update(&mut c, None, false);
+                assert!(!c.player.wants_play());
+                assert!(!c.player.pauses_at_end());
+            }
+            update(&mut c, Some("bbbbbbbbbbb"), true);
+            assert!(!c.player.wants_play());
+            assert!(!c.player.pauses_at_end());
+            assert!(!c.together.room.as_ref().unwrap().view.following);
+        }
     }
 
     /// Whatever stops the music on this PC alone (the sleep timer, an output that went away)

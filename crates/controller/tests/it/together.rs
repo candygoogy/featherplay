@@ -13,15 +13,15 @@ use std::time::{Duration, Instant};
 
 use featherplay_controller::catalog::{Catalog, Source};
 use featherplay_controller::controller::{
-    AccountAction, Action, Change, Controller, PlayerState, PlayingFrom, QueueAction, SleepAction,
-    TogetherAction, TogetherNotice, TogetherPhase, TogetherView, UiEvent, UiLink,
+    AccountAction, Action, Change, Controller, Mark, PlayerState, PlayingFrom, QueueAction,
+    SleepAction, TogetherAction, TogetherNotice, TogetherPhase, TogetherView, UiEvent, UiLink,
 };
 use featherplay_core::model::{LikeStatus, RepeatMode, Session, Track, TrackId, VideoType};
 use featherplay_integrations::together::socket::relay_side;
 use featherplay_integrations::together::{
     ClientMsg, Member, PROTOCOL, PlayState, RelayMsg, RoomSettings, RoomState, Welcome,
 };
-use featherplay_store::Paths;
+use featherplay_store::{Paths, Settings, SkipSilence};
 use hyper::body::{Body, Incoming};
 use hyper::{Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
@@ -391,6 +391,8 @@ struct Side {
     states: Arc<Mutex<Vec<(Instant, PlayerState)>>>,
     views: Arc<Mutex<Vec<Option<TogetherView>>>>,
     notices: Arc<Mutex<Vec<TogetherNotice>>>,
+    silences: Arc<Mutex<Vec<Vec<Mark>>>>,
+    settings_applied: Arc<Mutex<Vec<bool>>>,
     thread: Option<std::thread::JoinHandle<()>>,
     _home: crate::TestHome,
 }
@@ -459,7 +461,15 @@ impl Side {
         let states: Arc<Mutex<Vec<(Instant, PlayerState)>>> = Arc::default();
         let views: Arc<Mutex<Vec<Option<TogetherView>>>> = Arc::default();
         let notices: Arc<Mutex<Vec<TogetherNotice>>> = Arc::default();
-        let (s, v, n) = (states.clone(), views.clone(), notices.clone());
+        let silences: Arc<Mutex<Vec<Vec<Mark>>>> = Arc::default();
+        let settings_applied: Arc<Mutex<Vec<bool>>> = Arc::default();
+        let (s, v, n, m, a) = (
+            states.clone(),
+            views.clone(),
+            notices.clone(),
+            silences.clone(),
+            settings_applied.clone(),
+        );
         let rt = tokio::runtime::Handle::current();
         // No catalog: a guest looks up the room's songs, which must not reach Google from
         // here.
@@ -474,6 +484,8 @@ impl Side {
                 UiEvent::Player(state) => s.lock().unwrap().push((Instant::now(), *state)),
                 UiEvent::Together(view) => v.lock().unwrap().push(view.map(|b| *b)),
                 UiEvent::TogetherNotice(notice) => n.lock().unwrap().push(notice),
+                UiEvent::Silences(marks) => m.lock().unwrap().push(marks),
+                UiEvent::SettingsApplied(ok) => a.lock().unwrap().push(ok),
                 _ => {}
             }),
         };
@@ -502,6 +514,8 @@ impl Side {
             states,
             views,
             notices,
+            silences,
+            settings_applied,
             thread: Some(thread),
             _home: home,
         };
@@ -543,6 +557,16 @@ impl Side {
     /// The room as the window last heard it (`None`: none, or nothing heard yet).
     fn view(&self) -> Option<TogetherView> {
         self.views.lock().unwrap().last().cloned().flatten()
+    }
+
+    /// The seek bar's skip-silence marks as the window last heard them.
+    fn marks(&self) -> Vec<Mark> {
+        self.silences
+            .lock()
+            .unwrap()
+            .last()
+            .cloned()
+            .unwrap_or_default()
     }
 
     fn heard(&self, pick: impl Fn(&TogetherNotice) -> bool) -> Option<TogetherNotice> {
@@ -1099,6 +1123,219 @@ async fn a_hosts_speed_and_crossfade_rest_while_someone_listens_along() {
     assert_eq!(saved(), (125, 2));
     host.quit().await;
     guest.quit().await;
+}
+
+/// While someone listens along the host's Skip silence rests too, along with its marks on
+/// the seek line, so guests don't have to seek after the host. Covers joining mid-song,
+/// changing the setting or loading a settings file meanwhile, a guest dropping and
+/// reconnecting, leaving, and a guest's own Skip silence afterwards.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_hosts_skip_silence_rests_while_someone_listens_along() {
+    let (_server, resolver) = silence_ends();
+    let relay = FakeRelay::start().await;
+    let window = Some(Duration::from_secs(9));
+    let host = Side::start_with("Kai", &relay.url, resolver(), window).await;
+    let guest = Side::start_with("Lin", &relay.url, resolver(), window).await;
+    let paths_of = |side: &Side| Paths {
+        config: side._home.join("config"),
+        cache: side._home.join("cache"),
+        state: side._home.join("cache"),
+    };
+    let saved_skip = |side: &Side| Settings::load(&paths_of(side)).skip_silence;
+    let paced = || host.view().is_some_and(|v| v.room_pace);
+    // Position of `id` once audible for at least 250 ms (so an intro skip has already moved it
+    // past 2 s, while unskipped playback sits around 250 ms).
+    let played_at = |side: &Side, id: &TrackId| {
+        side.state()
+            .filter(|s| {
+                s.audible
+                    && s.current.as_ref().is_some_and(|t| t.id == *id)
+                    && s.position >= Duration::from_millis(250)
+            })
+            .map(|s| s.position)
+    };
+
+    host.send(Action::Account(AccountAction::Set(Change::SkipSilence(
+        SkipSilence::StartAndEnd,
+    ))));
+    guest.send(Action::Account(AccountAction::Set(Change::SkipSilence(
+        SkipSilence::StartAndEnd,
+    ))));
+    host.open_room().await;
+
+    let s1 = silent_song(1).id;
+    let s2 = silent_song(2).id;
+    let s3 = silent_song(3).id;
+    let s4 = silent_song(4).id;
+    let s5 = silent_song(5).id;
+    let s6 = silent_song(6).id;
+    host.play((1..=6).map(silent_song).collect());
+    wait_until("the host alone, skipping silence with marks", || {
+        played_at(&host, &s1).is_some() && !host.marks().is_empty() && !paced()
+    })
+    .await;
+    let alone_at = played_at(&host, &s1).unwrap();
+    assert!(
+        alone_at >= Duration::from_millis(1800),
+        "expected intro skip when alone, at {alone_at:?}"
+    );
+
+    // A guest joins mid-song: room_pace turns on and the seek bar's marks go at once.
+    guest.send(Action::Together(TogetherAction::Join(CODE.into())));
+    wait_until("the host resting with no marks", || {
+        paced() && host.marks().is_empty()
+    })
+    .await;
+
+    // Next song with the guest: neither side skips the 2 s intro silence, and neither shows marks.
+    host.send(Action::Next);
+    wait_until("both playing the second song in step", || {
+        played_at(&host, &s2).is_some()
+            && played_at(&guest, &s2).is_some()
+            && in_step(&host, &guest)
+    })
+    .await;
+    let host_s2 = played_at(&host, &s2).unwrap();
+    let guest_s2 = played_at(&guest, &s2).unwrap();
+    assert!(
+        host_s2 < Duration::from_millis(1200),
+        "host skipped intro while listening together: at {host_s2:?}"
+    );
+    assert!(
+        guest_s2 < Duration::from_millis(1200),
+        "guest skipped intro in room: at {guest_s2:?}"
+    );
+    assert!(host.marks().is_empty(), "host marks stayed off");
+    assert!(guest.marks().is_empty(), "guest marks stayed off");
+
+    // Changing Skip silence while someone listens along saves it without waking it.
+    host.send(Action::Account(AccountAction::Set(Change::SkipSilence(
+        SkipSilence::Everywhere,
+    ))));
+    wait_until("new skip silence saved", || {
+        saved_skip(&host) == SkipSilence::Everywhere
+    })
+    .await;
+    assert!(host.marks().is_empty());
+    host.send(Action::Next);
+    wait_until("host on third song", || played_at(&host, &s3).is_some()).await;
+    let host_s3 = played_at(&host, &s3).unwrap();
+    assert!(
+        host_s3 < Duration::from_millis(1200),
+        "setting change woke skip silence in room: at {host_s3:?}"
+    );
+    assert!(host.marks().is_empty());
+
+    // Loading a settings file meanwhile saves its choice without waking Skip silence either.
+    let current = Settings::load(&paths_of(&host));
+    let mut desired = current.clone();
+    desired.skip_silence = SkipSilence::StartAndEnd;
+    let edit = featherplay_store::portable::File::capture(&desired)
+        .edit(&current)
+        .expect("settings file changes skip_silence");
+    let applied_before = host.settings_applied.lock().unwrap().len();
+    host.send(Action::Account(AccountAction::ApplySettings(Box::new(
+        edit,
+    ))));
+    wait_until("settings file applied", || {
+        host.settings_applied.lock().unwrap().len() > applied_before
+    })
+    .await;
+    assert!(host.settings_applied.lock().unwrap()[applied_before]);
+    assert_eq!(saved_skip(&host), SkipSilence::StartAndEnd);
+    assert!(host.marks().is_empty());
+    host.send(Action::Next);
+    wait_until("host on fourth song", || played_at(&host, &s4).is_some()).await;
+    let host_s4 = played_at(&host, &s4).unwrap();
+    assert!(
+        host_s4 < Duration::from_millis(1200),
+        "settings file woke skip silence in room: at {host_s4:?}"
+    );
+    assert!(host.marks().is_empty());
+
+    // A guest whose connection drops and reconnects keeps the host resting the whole time.
+    let views_before = host.views.lock().unwrap().len();
+    relay.drop_guest();
+    wait_until("guest dropped", || {
+        host.view().is_some_and(|v| v.members.len() == 1)
+    })
+    .await;
+    wait_until("guest back", || {
+        host.view().is_some_and(|v| v.members.len() == 2)
+    })
+    .await;
+    let since = host.views.lock().unwrap()[views_before..].to_vec();
+    assert!(since.iter().flatten().all(|v| v.room_pace), "waited for");
+    assert!(host.marks().is_empty());
+
+    // Replay the cached first song while the guest is still there (no marks, no skip), pause,
+    // then let the guest leave: once alone again, the marks and skipping both return.
+    host.play(vec![silent_song(1), silent_song(5)]);
+    wait_until("host playing cached first song", || {
+        played_at(&host, &s1).is_some()
+    })
+    .await;
+    assert!(played_at(&host, &s1).unwrap() < Duration::from_millis(1200));
+    assert!(host.marks().is_empty());
+    host.send(Action::Toggle);
+    wait_until("host paused", || host.state().is_some_and(|s| !s.playing)).await;
+
+    guest.send(Action::Together(TogetherAction::Leave));
+    wait_until("host alone again with marks back", || {
+        !paced() && !host.marks().is_empty()
+    })
+    .await;
+    assert_eq!(saved_skip(&host), SkipSilence::StartAndEnd);
+
+    host.play(vec![silent_song(5)]);
+    wait_until("host skipping silence again when alone", || {
+        played_at(&host, &s5).is_some() && !host.marks().is_empty()
+    })
+    .await;
+    let back_at = played_at(&host, &s5).unwrap();
+    assert!(
+        back_at >= Duration::from_millis(1800),
+        "expected skip silence back after guest left, at {back_at:?}"
+    );
+
+    // Guest's own Skip silence works again once they left the room.
+    guest.play(vec![silent_song(6)]);
+    wait_until("guest skipping silence again alone", || {
+        played_at(&guest, &s6).is_some() && !guest.marks().is_empty()
+    })
+    .await;
+    let guest_alone = played_at(&guest, &s6).unwrap();
+    assert!(
+        guest_alone >= Duration::from_millis(1800),
+        "expected guest skip silence back after leaving, at {guest_alone:?}"
+    );
+    assert_eq!(saved_skip(&guest), SkipSilence::StartAndEnd);
+
+    host.quit().await;
+    guest.quit().await;
+}
+
+/// A 6 s song matching `silence-ends.m4a`.
+fn silent_song(n: u32) -> Track {
+    Track {
+        duration: Some(Duration::from_secs(6)),
+        ..song(n)
+    }
+}
+
+/// `silence-ends.m4a` (2 s silence, 2 s tone, 2 s silence) over the local range server.
+fn silence_ends() -> (StreamServer, impl Fn() -> Arc<FakeResolver>) {
+    let data = std::fs::read(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../audio/tests/fixtures/silence-ends.m4a"),
+    )
+    .expect("the silence-ends fixture");
+    let len = data.len() as u64;
+    let server = StreamServer::start(data, true, None);
+    let base = server.base.clone();
+    (server, move || {
+        Arc::new(FakeResolver::new(base.clone(), len).saying(Duration::from_secs(6)))
+    })
 }
 
 /// How far a song's position went ahead of the clock at its speed, or back, in seconds, over

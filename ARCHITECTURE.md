@@ -1314,9 +1314,10 @@ featherplay. Three parts:
   load or Up next waits on the same one-off timer, which each check sets again or clears, so a
   room never keeps the tick alive). While a guest, the
   speed, skip silence, crossfade, autoplay and SponsorBlock follow the room
-  (`playback_prefs`). The host's speed and crossfade rest too while it has a guest, and for
-  10 s after the last one went, as a dropped connection looks the same (`at_room_pace`); the
-  settings stay as they are. A guest's Pause pauses only them (Catch up follows again), and so does a
+  (`playback_prefs`). The host's speed, crossfade and skip silence rest too while it has a
+  guest, and for 10 s after the last one went, as a dropped connection looks the same
+  (`at_room_pace`); the settings stay as they are, and the seek bar's skip marks hide while it
+  rests. A guest's Pause pauses only them (Catch up follows again), and so does a
   pause the room didn't ask for: the sleep timer's, a lost output's or speaker's (`pause_here`),
   also in a lost room and one the host has paused, or the room would start the music again. An
   output that was only switched, the old one still there 300 ms after the default changed
