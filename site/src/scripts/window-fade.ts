@@ -46,7 +46,12 @@ export function bindWindowFade(): void {
     still.onanimationend = end;
     win.append(still);
     all = [...win.querySelectorAll("*")];
-    for (const el of live.querySelectorAll("*")) if (el.scrollTop) twin(el).scrollTop = el.scrollTop;
+    // The page can be partway down and a shelf partway across. The copy
+    // must appear there immediately, even when the shelf scrolls smoothly.
+    for (const el of live.querySelectorAll("*")) {
+      const { scrollLeft: left, scrollTop: top } = el;
+      if (left || top) twin(el).scrollTo({ left, top, behavior: "instant" });
+    }
     // What moves in the app is where it is in the still too.
     for (const a of live.getAnimations({ subtree: true })) {
       const effect = new KeyframeEffect(a.effect as KeyframeEffect);
