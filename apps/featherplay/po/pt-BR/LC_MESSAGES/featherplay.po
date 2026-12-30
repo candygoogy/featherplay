@@ -12357,6 +12357,12 @@ msgstr "Comentário"
 msgid "Edit comment"
 msgstr "Editar comentário"
 
+msgid "Write something before sending."
+msgstr "Escreva algo antes de enviar."
+
+msgid "Make a change before saving."
+msgstr "Faça uma alteração antes de salvar."
+
 msgid "Shorten your comment to 10,000 characters."
 msgstr "Reduza seu comentário para 10.000 caracteres."
 

@@ -21,6 +21,7 @@ In Listen together the usual playback permissions apply. Hover over a comment or
 to reveal **More**. Use this menu to copy text or a link, visit the channel, or open
 the exact comment on YouTube to report it.
 A screen reader names the author you’re replying to and announces **Edit comment** for an edit.
+If you can’t send yet, the button explains whether to add text, shorten it or change the original.
 
 You can read without a channel. If you're signed in without one, **Create one** opens YouTube in your browser.
 After setting up your channel there, refresh Comments. The player never creates

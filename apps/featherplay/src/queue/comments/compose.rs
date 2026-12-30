@@ -9,6 +9,7 @@ use crate::ui::{
     parts::{self, Can, Glyph, Say, button, button::On, words},
     tokens::{Type, space},
 };
+use featherplay_core::tr;
 use featherplay_ytm::comments::{Action, Actor, Comment, Outcome, Vote, valid_text};
 pub(crate) use question::Question;
 use rune::{El, TextEdit, Tx, col, row};
@@ -1054,17 +1055,32 @@ pub(super) fn editor(s: &State, t: &Thread, page: &Page, at: Option<usize>) -> E
             String::new()
         };
         let can_send = !other && draft.matches(page) && !page.paused && t.failed.is_none();
-        let enabled = can_send
-            && why.is_none()
-            && !c.busy()
-            && s.queue.comments.pending.is_none()
-            && !s
-                .queue
+        let submitting = c.sending.as_ref().is_some_and(|send| send.key == key);
+        let length_warning = (draft.edit.text.encode_utf16().count() > 10000)
+            .then(|| tr!("Shorten your comment to 10,000 characters."));
+        let unchanged = draft.edit.text == draft.original;
+        let send = if submitting {
+            Can::Busy
+        } else if let Some(why) = why.as_deref() {
+            Can::No(why)
+        } else if let Some(reason) = length_warning {
+            Can::No(reason)
+        } else if !valid_text(&draft.edit.text) || (unchanged && key.action == Action::Reply) {
+            Can::No(tr!("Write something before sending."))
+        } else if unchanged {
+            Can::No(tr!("Make a change before saving."))
+        } else if c.busy()
+            || s.queue.comments.pending.is_some()
+            || s.queue
                 .comments
                 .cooldown
                 .is_some_and(|at| at > Instant::now())
-            && valid_text(&draft.edit.text)
-            && draft.edit.text != draft.original;
+        {
+            Can::No(tr!("Please wait before trying again."))
+        } else {
+            Can::Yes
+        };
+        let enabled = can_send && send == Can::Yes;
         let shortcut = key.clone();
         let editing = key.clone();
         let changed = key.clone();
@@ -1151,12 +1167,8 @@ pub(super) fn editor(s: &State, t: &Thread, page: &Page, at: Option<usize>) -> E
                 .border(1., s.look.field_edge)
                 .child(rune::auto_grow(field, 1, 6).key("comment-viewport")),
         );
-        if draft.edit.text.encode_utf16().count() > 10000 {
-            editor = editor.child(words(
-                &s.tr(/* tr */ "Shorten your comment to 10,000 characters."),
-                Type::Text,
-                s.look.ink,
-            ));
+        if let Some(reason) = length_warning {
+            editor = editor.child(words(reason, Type::Text, s.look.ink));
         } else if !other && !draft.matches(page) {
             editor = editor.child(words(
                 &s.tr(
@@ -1232,23 +1244,14 @@ pub(super) fn editor(s: &State, t: &Thread, page: &Page, at: Option<usize>) -> E
             let sending = s.tr("Sending…");
             let width = parts::slots::wide(&name, Type::Button.style(), 14.)
                 .max(parts::slots::wide(&sending, Type::Button.style(), 14.));
-            let name = if c.sending.as_ref().is_some_and(|send| send.key == key) {
-                sending
-            } else {
-                name
-            };
-            let can = match why.as_deref() {
-                Some(why) => Can::No(why),
-                None if enabled => Can::Yes,
-                None => Can::Busy,
-            };
+            let name = if submitting { sending } else { name };
             let mut submit = button::pill(
                 &s.look,
                 Say::new(
                     &format!("comment-submit-{generation}-{}", draft.revision),
                     &name,
                 )
-                .can(can),
+                .can(send),
                 true,
                 None,
             )
@@ -2785,6 +2788,21 @@ mod tests {
                 .find(|(_, n)| n.author_id() == Some("comment-editor"))
                 .unwrap();
             assert_eq!(field.label(), Some(name), "{start}");
+            let (_, submit) = tree
+                .nodes
+                .iter()
+                .find(|(_, n)| {
+                    n.author_id()
+                        .is_some_and(|id| id.starts_with("comment-submit-"))
+                })
+                .unwrap();
+            let reason = if start == "comment-edit-0" {
+                "Make a change before saving."
+            } else {
+                "Write something before sending."
+            };
+            assert!(submit.is_disabled() && !submit.is_busy(), "{start}");
+            assert_eq!(submit.description(), Some(reason), "{start}");
         }
     }
 
