@@ -182,6 +182,23 @@ test("the side panel's Lyrics tab follows the song beside the cover, and steps a
   await expect(side).toBeHidden();
 });
 
+test("when a song advances, focus leaves its hidden row and the other window catches up", async ({ page }) => {
+  await page.goto("/#app");
+  await wake(page);
+  const r = replica(page);
+  const next = r.locator('[data-tab-panel="next"]');
+  await next.locator('[data-row][aria-current="true"]').focus();
+  // Advance without moving focus to Next, as at the end of a song.
+  await r.locator('.bar [data-act="next"]').evaluate((button: HTMLButtonElement) => button.click());
+  await expect(next.getByRole("button", { name: "Clear" })).toBeFocused();
+  await expect(page.locator("[data-announce]")).toHaveText(`Playing ${second.title} by ${second.artist}`);
+
+  const other = page.locator("[data-yours-window]");
+  await other.scrollIntoViewIfNeeded();
+  await expect(other.locator("[data-bar-title]")).toHaveText(second.title);
+  await expect(other.locator("[data-lines] .line")).toHaveText(second.lyrics.map(lineText));
+});
+
 test("Up next pins the song playing over the songs after it, and Clear leaves nothing up next", async ({ page }) => {
   await page.goto("/#app");
   await wake(page);

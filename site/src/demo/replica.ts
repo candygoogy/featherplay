@@ -632,7 +632,7 @@ function bindReplica(root: HTMLElement, player: Player) {
     // The lyrics toggles: pressed while the lyrics show. A song without lyrics keeps the cover
     // view and the toggles say "No lyrics", never pressed; the note under the song is only for
     // a press on them, and goes with the song.
-    const hasLyrics = !!song && song.lyrics.length > 0;
+    const hasLyrics = !!song?.lyrics.length;
     const lyricsKey = `${view}|${hasLyrics}`;
     if (lyricsKey !== last.lyricsKey) {
       const showing = view === "lyrics" && hasLyrics;
@@ -656,8 +656,7 @@ function bindReplica(root: HTMLElement, player: Player) {
     // into view (render runs again then), not with every song change.
     if (song && !root.hasAttribute("data-away") && root.style.getPropertyValue("--song") !== song.colour) root.style.setProperty("--song", song.colour);
     if (songChanged && song) {
-      root.dataset.song = song.id;
-      root.dataset.hasLyrics = String(song.lyrics.length > 0);
+      root.dataset.hasLyrics = String(hasLyrics);
       for (const img of $$<HTMLImageElement>(root, "[data-bar-cover], [data-np-cover], [data-resume-cover]")) {
         img.src = song.cover;
       }
@@ -687,6 +686,7 @@ function bindReplica(root: HTMLElement, player: Player) {
       if (last.song !== undefined || root.dataset.song !== song.id || !lines.children.length) {
         lines.replaceChildren(...linesWithSource(song));
       }
+      root.dataset.song = song.id;
       last.sideSong = undefined;
       sideFollower?.release();
       last.sideShown = false; // placed at once on the new lines once they show
@@ -830,8 +830,7 @@ function bindReplica(root: HTMLElement, player: Player) {
     const at = song ? songs.findIndex((x) => x.id === song.id) : -1;
     const queue = `${at}|${s.queueEnd}`;
     if (queue !== last.queue) {
-      setAll(root, '[data-tab-panel="next"] [data-row]', (row) => {
-        const i = songs.findIndex((x) => x.id === row.dataset.row);
+      $$(root, '[data-tab-panel="next"] [data-row]').forEach((row, i) => {
         const li = row.closest("li");
         if (li) li.hidden = i < at || i >= s.queueEnd;
       });
@@ -848,7 +847,9 @@ function bindReplica(root: HTMLElement, player: Player) {
       setAll(root, ".band-next", (el) => (el.hidden = none));
       setAll(root, "[data-up-empty]", (el) => (el.hidden = !none));
       setAll(root, '[data-act="clear"]', (el) => el.setAttribute("aria-disabled", String(none)));
-      keepFocus('[data-act="clear"]');
+      // Only a hidden row or Home's hidden list can lose focus here. Checking
+      // offsetParent on Next would force layout in the middle of the song change.
+      if (document.activeElement?.closest("[hidden]")) keepFocus('[data-act="clear"]');
       last.queue = queue;
     }
 
@@ -916,7 +917,11 @@ function bindReplica(root: HTMLElement, player: Player) {
   // Its first drawing (a window wired late, as it comes near) catches up with the player at
   // once: no line fading to its colour, nothing easing on a clock of its own.
   root.classList.add("theme-quiet");
-  player.subscribe(render);
+  // Make it yours catches up when it comes into view. A change of transport
+  // (turning a phone) or a copy with keyboard focus still needs an immediate update.
+  player.subscribe((s) => {
+    if (inWindow || s.transport !== last.transport || !root.hasAttribute("data-away") || root.contains(document.activeElement)) render(s);
+  });
   requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove("theme-quiet")));
 }
 
