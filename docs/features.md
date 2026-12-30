@@ -101,7 +101,8 @@ If YouTube asks you to wait, **Post** becomes available again when the wait ends
 - **Quick search from anywhere** (Settings > Keyboard) opens a small search box over the app
   you're using. Turn it on and press `Ctrl+Alt+K`, or set your own shortcut. Press `Enter`
   to play a result, `Shift+Enter` to queue several picks in order, or `Ctrl+Enter` to open
-  the result in featherplay. Before you type, it offers your last five picks, which stay on
+  the result in featherplay. While following a **Listen together** room, `Enter` or clicking
+  opens an artist, album, playlist or show. Before you type, it offers your last five picks, which stay on
   this PC, separately for each account and for use without one. If the main window has
   focus or your desktop can't show the box, the shortcut focuses the main search field.
   Each time you open Quick search, you can start typing in a fresh field.
@@ -589,6 +590,7 @@ rest** again to continue with that visibility.
   the artists you can unblock. Nothing is sent to YouTube. In a Listen together room a guest
   hears the host's songs anyway.
   After you choose **Unblock**, focus returns to **Blocked artists** if any names remain.
+  When you unblock the last artist, the empty list closes and focus returns to Settings.
 - **Play on** in the player bar lets you change outputs. With **Find speakers on the
   network** enabled in Settings > Sound, the list also includes compatible DLNA speakers
   and TVs. The music comes from this PC, with your sound settings. On Windows,
@@ -601,8 +603,8 @@ rest** again to continue with that visibility.
 - **Strength** sets how much of the curve you hear. Click the **Original / Tuned**
   switch or press Space repeatedly to compare at about the same loudness. At 0% the
   correction stops and the switch rests. Your five equalizer bands stay as you set
-  them. Open the model again to change it, try another creator’s curve if available,
-  or choose **Forget this model**. Settings > About lists the source and licences.
+  them. Open the model again for **Change model**, **Change curve** when available,
+  or **Forget this model**. Settings > About lists the source and licences.
   Network speakers and outputs the system can’t identify skip headphone correction.
 - **Sound path** on the Sound heading shows the song, headphone tuning, equalizer,
   loudness, volume, limiter and actual output. If playback falls back to another
@@ -822,7 +824,7 @@ All off until you turn them on, except Match song volumes.
   The file carries playback, sound, appearance, shortcuts, service and recording choices.
   Review what will turn on before applying. Sign in to your accounts separately.
   Keep a separate copy of any [custom theme](themes.md). Window positions, output device,
-  volume, network addresses and [private data](privacy.md#settings-you-save-to-a-file)
+  headphone choices, volume, network addresses and [private data](privacy.md#settings-you-save-to-a-file)
   stay on each PC. Turn on **Start when you sign in to Windows** (or **Start when you log in**)
   separately on each computer.
   The file carries **Start in the tray**, which takes effect only at sign-in.
