@@ -2728,6 +2728,37 @@ fn a_song_on_a_page_that_was_read_is_in_that_playlist() {
     });
 }
 
+#[cfg(feature = "probe")]
+#[test]
+fn lists_with_checks_open_and_kept_pages_for_several_songs_and_duplicates() {
+    let mut s = crate::probe::start("playlist", true).unwrap();
+    let page = browse::playlist(&s).unwrap();
+    let list_id = page.summary.id.clone();
+    let bare = bare_playlist_id(&list_id.0).to_owned();
+    let (t0, t1, missing) = (
+        page.tracks[0].id.clone(),
+        page.tracks[1].id.clone(),
+        id("not-on-any-page"),
+    );
+    let expected = vec![
+        HashSet::from([bare.clone()]),
+        HashSet::from([bare.clone()]),
+        HashSet::from([bare]),
+        HashSet::new(),
+    ];
+    assert!(s.browse.lists_with(&[]).is_empty());
+    assert_eq!(s.browse.lists_with(&[&t0, &t1, &t0, &missing]), expected);
+    // Navigating away moves the whole playlist page into Back/Forward history.
+    browse::library(&mut s);
+    crate::probe::wait(&mut s, browse::perf_ready).unwrap();
+    assert_eq!(s.browse.lists_with(&[&t0, &t1, &t0, &missing]), expected);
+    s.browse.forget_playlist(&list_id);
+    assert_eq!(
+        s.browse.lists_with(&[&t0, &t1]),
+        vec![HashSet::new(), HashSet::new()]
+    );
+}
+
 /// Taken out on the page, where Undo can still bring it back: it would be refused now, and
 /// then be gone.
 #[cfg(feature = "probe")]

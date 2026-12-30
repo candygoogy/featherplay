@@ -4,6 +4,7 @@
 //! A mark that isn't true keeps a person from adding a song, one that is missing costs
 //! nothing: the service refuses what is there. So a doubt is no mark.
 
+use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use featherplay_ytm::{Added, ApiError, PlaylistRemove};
@@ -45,7 +46,7 @@ pub(crate) struct Marks {
     read: Vec<HashSet<String>>,
     /// How often a row changed, for lists that keep theirs.
     seen: u64,
-    done: Vec<Done>,
+    done: HashMap<String, HashMap<TrackId, Done>>,
     /// What was taken out on a page, while it can still be undone and until it is written.
     leaving: Vec<Removal>,
     /// The playlist whose row says that it has them, and until when.
@@ -56,7 +57,7 @@ struct Removal {
     id: u64,
     list: String,
     title: String,
-    tracks: Vec<TrackId>,
+    tracks: HashSet<TrackId>,
 }
 
 impl Default for Marks {
@@ -69,7 +70,7 @@ impl Default for Marks {
             found: Vec::new(),
             read: Vec::new(),
             seen: 0,
-            done: Vec::new(),
+            done: HashMap::new(),
             leaving: Vec::new(),
             told: None,
         }
@@ -97,8 +98,6 @@ fn asked(songs: &[Track]) -> Vec<Asked> {
 
 /// A song that was put into a playlist here, or taken out again.
 struct Done {
-    list: String,
-    track: TrackId,
     there: bool,
     at: Instant,
 }
@@ -124,17 +123,19 @@ impl Marks {
     }
 
     fn note(&mut self, list: &PlaylistId, tracks: impl IntoIterator<Item = TrackId>, there: bool) {
-        let list = bare_playlist_id(&list.0);
-        self.done.retain(|done| done.at.elapsed() < KEPT);
-        let tracks: HashSet<_> = tracks.into_iter().collect();
-        self.done
-            .retain(|d| d.list != list || !tracks.contains(&d.track));
-        self.done.extend(tracks.into_iter().map(|track| Done {
-            list: list.to_owned(),
-            track,
-            there,
-            at: Instant::now(),
-        }));
+        let now = Instant::now();
+        self.done.retain(|_, entries| {
+            entries.retain(|_, done| now.saturating_duration_since(done.at) < KEPT);
+            !entries.is_empty()
+        });
+        let mut tracks = tracks.into_iter().peekable();
+        if tracks.peek().is_some() {
+            let list = bare_playlist_id(&list.0);
+            let entries = self.done.entry(list.to_owned()).or_default();
+            for track in tracks {
+                entries.insert(track, Done { there, at: now });
+            }
+        }
         self.seen += 1;
     }
 
@@ -151,7 +152,7 @@ impl Marks {
             id,
             list,
             title,
-            tracks,
+            tracks: tracks.into_iter().collect(),
         });
         self.seen += 1;
     }
@@ -197,45 +198,89 @@ impl Marks {
     }
 
     /// Whether the playlist has the song at this place of the question, if that is known.
-    fn there(&self, list: &str, at: usize) -> Option<bool> {
+    fn there(&self, view: &mut ListMarks<'_>, at: usize) -> Option<bool> {
         let song = &self.songs[at];
-        let mut leaving = self.leaving.iter().filter(|of| of.list == list);
-        if leaving.clone().any(|of| of.tracks.contains(&song.id)) {
+        if view.leaving.iter().any(|of| of.tracks.contains(&song.id)) {
             return Some(false);
         }
-        let done = self.done.iter();
-        let mut done = done.filter(|d| d.list == list && d.at + LATE > self.at);
-        if let Some(done) = done.clone().find(|d| d.track == song.id) {
+        if let Some(done) = view
+            .done
+            .and_then(|entries| entries.get(&song.id))
+            .filter(|d| d.at + LATE > self.at)
+        {
             return Some(done.there);
         }
-        if self.read[at].contains(list) {
+        if self.read[at].contains(view.list) {
             return Some(true);
         }
         // What the account lists the video as may be what was taken out.
-        if song.video && (leaving.next().is_some() || done.any(|d| !d.there)) {
+        if song.video && view.any_removed(self.at) {
             return Some(false);
         }
-        Some(self.found.get(at)?.contains(list))
+        Some(self.found.get(at)?.contains(view.list))
+    }
+
+    fn for_list<'a>(&'a self, list: &'a str) -> ListMarks<'a> {
+        ListMarks {
+            list,
+            done: self.done.get(list),
+            leaving: self.leaving.iter().filter(|of| of.list == list).collect(),
+            removed_video: None,
+        }
     }
 
     /// What this playlist has of the songs that were asked about, as far as that is known.
     pub(crate) fn of(&self, list: &PlaylistId) -> Option<Holds> {
-        let list = bare_playlist_id(&list.0);
-        let all = 0..self.songs.len();
-        match all.filter(|&i| self.there(list, i) == Some(true)).count() {
-            0 => None,
-            n if n == self.songs.len() => Some(Holds::All),
-            _ => Some(Holds::Some),
+        if self.songs.is_empty() {
+            return None;
         }
+        let list = bare_playlist_id(&list.0);
+        let mut view = self.for_list(list);
+        let (mut yes, mut no) = (false, false);
+        for i in 0..self.songs.len() {
+            if self.there(&mut view, i) == Some(true) {
+                yes = true;
+            } else {
+                no = true;
+            }
+            if yes && no {
+                return Some(Holds::Some);
+            }
+        }
+        yes.then_some(Holds::All)
     }
 
     /// The songs that this playlist surely has.
     fn known(&self, list: &PlaylistId) -> HashSet<TrackId> {
         let list = bare_playlist_id(&list.0);
-        let there = |(i, song): (usize, &Asked)| {
-            (self.there(list, i) == Some(true)).then(|| song.id.clone())
-        };
-        self.songs.iter().enumerate().filter_map(there).collect()
+        let mut view = self.for_list(list);
+        self.songs
+            .iter()
+            .enumerate()
+            .filter(|&(i, _)| self.there(&mut view, i) == Some(true))
+            .map(|(_, song)| song.id.clone())
+            .collect()
+    }
+}
+
+struct ListMarks<'a> {
+    list: &'a str,
+    done: Option<&'a HashMap<TrackId, Done>>,
+    leaving: Vec<&'a Removal>,
+    removed_video: Option<bool>,
+}
+
+impl ListMarks<'_> {
+    fn any_removed(&mut self, at: Instant) -> bool {
+        if let Some(removed) = self.removed_video {
+            return removed;
+        }
+        let removed = !self.leaving.is_empty()
+            || self
+                .done
+                .is_some_and(|entries| entries.values().any(|d| !d.there && d.at + LATE > at));
+        self.removed_video = Some(removed);
+        removed
     }
 }
 
@@ -257,14 +302,14 @@ pub(crate) fn ask(s: &mut State, source: &Arc<Source>, songs: &[Track]) {
     marks.source = Arc::downgrade(source);
     marks.songs = asked(songs);
     marks.found.clear();
-    let read = marks.songs.iter().map(|song| s.browse.lists_with(&song.id));
-    marks.read = read.collect();
+    let ids: Vec<_> = marks.songs.iter().map(|song| &song.id).collect();
+    marks.read = s.browse.lists_with(&ids);
     marks.told = None;
     let number = marks.asked;
-    let ids: Vec<_> = marks.songs.iter().map(|song| song.id.clone()).collect();
     if ids.is_empty() || ids.len() > MOST || !s.signed_in || !source.signed_in() {
         return;
     }
+    let ids: Vec<_> = ids.into_iter().cloned().collect();
     let work = move |src: Arc<Source>| async move { src.playlists_with(&ids).await };
     menus::request(s, source.clone(), work, move |s, result| {
         answered(s, number, result)
@@ -541,4 +586,56 @@ pub(super) fn preview(s: &mut State, lists: Vec<(PlaylistId, Holds)>) {
     };
     let found = (0..marks.songs.len()).map(of).collect();
     answered(s, marks.asked, Ok(found));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn marks_index_handles_overwrites_bare_ids_leaving_and_video_removals() {
+        let mut marks = Marks {
+            songs: vec![
+                Asked {
+                    id: TrackId("s1".into()),
+                    video: false,
+                },
+                Asked {
+                    id: TrackId("v1".into()),
+                    video: true,
+                },
+            ],
+            read: vec![HashSet::new(), HashSet::new()],
+            found: vec![HashSet::from(["PL1".into()]), HashSet::from(["PL1".into()])],
+            ..Marks::default()
+        };
+        let pl1 = PlaylistId("VLPL1".into());
+        let pl2 = PlaylistId("PL2".into());
+        assert_eq!(marks.of(&pl1), Some(Holds::All));
+        assert_eq!(
+            marks.known(&pl1),
+            HashSet::from([TrackId("s1".into()), TrackId("v1".into())])
+        );
+        assert_eq!(marks.of(&pl2), None);
+
+        // Removing an unrelated song hides a video's mark on that playlist only.
+        marks.went(&pl1, [TrackId("other".into())]);
+        marks.came(&pl2, []);
+        assert_eq!(marks.of(&pl1), Some(Holds::Some));
+        assert_eq!(marks.known(&pl1), HashSet::from([TrackId("s1".into())]));
+
+        // Putting the video back explicitly overrides the video fallback; removing again flips it.
+        marks.came(&pl1, [TrackId("v1".into())]);
+        assert_eq!(marks.of(&pl1), Some(Holds::All));
+        marks.leaves(1, &pl1, "PL1".into(), vec![TrackId("s1".into())]);
+        assert!(marks.leaving("PL1", &marks.songs));
+        assert_eq!(marks.of(&pl1), Some(Holds::Some));
+        assert_eq!(marks.known(&pl1), HashSet::from([TrackId("v1".into())]));
+        marks.settled(1);
+        assert!(!marks.leaving("PL1", &marks.songs));
+
+        // Past LATE, recent edits no longer override `found`.
+        marks.at += LATE * 2;
+        assert_eq!(marks.of(&pl1), Some(Holds::All));
+    }
 }

@@ -76,23 +76,57 @@ impl Browse {
         }
     }
 
-    /// The playlists, by their bare ids, that show this song on a page that was read whole and
-    /// lately: the open one, and those that Back and Forward keep. An edit forgets its page.
-    pub(crate) fn lists_with(&self, song: &featherplay_core::model::TrackId) -> HashSet<String> {
+    /// For each of `songs`, the playlists (by their bare ids) that show it on a page that was
+    /// read whole and lately: the open one, and those that Back and Forward keep. An edit forgets
+    /// its page.
+    pub(crate) fn lists_with(
+        &self,
+        songs: &[&featherplay_core::model::TrackId],
+    ) -> Vec<HashSet<String>> {
+        let mut found = vec![HashSet::new(); songs.len()];
+        if songs.is_empty() {
+            return found;
+        }
+        let mut slots = HashMap::with_capacity(songs.len());
+        let mut dups = Vec::new();
+        for (i, &song) in songs.iter().enumerate() {
+            if let Some(&first) = slots.get(song) {
+                dups.push((i, first));
+            } else {
+                slots.insert(song, i);
+            }
+        }
         let pages = &self.ahead;
         let whole = self.task.is_none() && self.error.is_none() && !self.content.partial;
         let open = pages.current.as_ref().filter(|_| whole);
         let open = open.map(|(_, at)| (at, &self.content));
         let kept = pages.shown.iter().map(|(_, at, content)| (at, content));
-        let recent = open.into_iter().chain(kept);
-        let recent = recent.filter(|(at, _)| at.elapsed() < RECENT);
-        let list = |(_, content): (&Instant, &Content)| match &content.groups.first()?.rows {
-            Rows::Playlist(p) if p.tracks.iter().any(|t| t.id == *song) => {
-                Some(bare_playlist_id(&p.summary.id.0).to_owned())
+        let recent = open
+            .into_iter()
+            .chain(kept)
+            .filter(|(at, _)| at.elapsed() < RECENT);
+        for (_, content) in recent {
+            let Some(Rows::Playlist(p)) = content.groups.first().map(|g| &g.rows) else {
+                continue;
+            };
+            let list = bare_playlist_id(&p.summary.id.0);
+            let mut seen = 0;
+            for track in &p.tracks {
+                if let Some(&slot) = slots.get(&track.id)
+                    && !found[slot].contains(list)
+                {
+                    found[slot].insert(list.to_owned());
+                    seen += 1;
+                    if seen == slots.len() {
+                        break;
+                    }
+                }
             }
-            _ => None,
-        };
-        recent.filter_map(list).collect()
+        }
+        for (dup, first) in dups {
+            found[dup] = found[first].clone();
+        }
+        found
     }
 
     pub(crate) fn clear_pages(&mut self) {

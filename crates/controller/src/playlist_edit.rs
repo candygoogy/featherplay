@@ -8,6 +8,8 @@
 //! successor. Several songs are one move each, in the list's order, all before the same row,
 //! so they arrive together and in their order whatever was between them.
 
+use std::collections::HashMap;
+
 use featherplay_core::model::TrackId;
 use featherplay_ytm::{EntryId, PlaylistMove, PlaylistRemove};
 
@@ -151,9 +153,20 @@ impl<T> Removed<T> {
             return false;
         }
         // Each run's place among the rows there now, all found first, so a run that isn't
-        // changes nothing; then they go in from the first place on, each moved on by the
-        // rows put back before it.
-        let find = |e: &EntryId| entries.iter().position(|x| x.as_ref() == Some(e));
+        // changes nothing; then they go in from the first place on in one pass.
+        let index: Option<HashMap<&EntryId, usize>> = (self.runs.len() > 1).then(|| {
+            let mut map = HashMap::with_capacity(entries.len());
+            for (i, entry) in entries.iter().enumerate() {
+                if let Some(id) = entry {
+                    map.entry(id).or_insert(i);
+                }
+            }
+            map
+        });
+        let find = |e: &EntryId| match &index {
+            Some(map) => map.get(e).copied(),
+            None => entries.iter().position(|x| x.as_ref() == Some(e)),
+        };
         let at = |run: &Run<T>| {
             let from = match (&run.prev, run.next.as_ref().and_then(find)) {
                 (None, _) => 0,
@@ -170,18 +183,38 @@ impl<T> Removed<T> {
         else {
             return false;
         };
+        if places.is_empty() {
+            return true;
+        }
         places.sort_by_key(|(i, _)| *i);
-        let mut moved = 0;
+        let extra: usize = places.iter().map(|(_, run)| run.rows.len()).sum();
+        let total = rows.len() + extra;
+        let mut old_rows = std::mem::replace(rows, Vec::with_capacity(total)).into_iter();
+        let mut old_entries = std::mem::replace(entries, Vec::with_capacity(total)).into_iter();
+        let mut old_added = self
+            .had_added
+            .then(|| std::mem::replace(added, Vec::with_capacity(total)).into_iter());
+        let mut cur = 0;
         for (at, run) in places {
-            let from = at + moved;
-            moved += run.rows.len();
-            for (k, (row, entry, when)) in run.rows.into_iter().enumerate() {
-                rows.insert(from + k, row);
-                entries.insert(from + k, Some(entry));
+            let take = at - cur;
+            rows.extend(old_rows.by_ref().take(take));
+            entries.extend(old_entries.by_ref().take(take));
+            if let Some(iter) = &mut old_added {
+                added.extend(iter.by_ref().take(take));
+            }
+            cur = at;
+            for (row, entry, when) in run.rows {
+                rows.push(row);
+                entries.push(Some(entry));
                 if self.had_added {
-                    added.insert(from + k, when);
+                    added.push(when);
                 }
             }
+        }
+        rows.extend(old_rows);
+        entries.extend(old_entries);
+        if let Some(iter) = old_added {
+            added.extend(iter);
         }
         true
     }
@@ -201,69 +234,79 @@ pub fn remove_rows<T>(
 ) -> Option<Removed<T>> {
     let n = rows.len();
     let had_added = !added.is_empty();
-    if entries.len() != n || (had_added && added.len() != n) {
+    if entries.len() != n || (had_added && added.len() != n) || picked.is_empty() {
         return None;
     }
-    let mut picked = picked.to_vec();
-    picked.sort_unstable();
-    picked.dedup();
-    if picked.is_empty() || picked.last().is_some_and(|&last| last >= n) {
-        return None;
+    let mut is_picked = vec![false; n];
+    for &i in picked {
+        if i >= n {
+            return None;
+        }
+        is_picked[i] = true;
     }
-    let items = picked
-        .iter()
-        .map(|&i| {
-            Some(PlaylistRemove {
+    let mut items = Vec::new();
+    for (i, &p) in is_picked.iter().enumerate() {
+        if p {
+            items.push(PlaylistRemove {
                 entry: entries[i].clone()?,
                 track: track_id(&rows[i]),
-            })
-        })
-        .collect::<Option<Vec<_>>>()?;
-    let kept = |k: &usize| picked.binary_search(k).is_err() && entries[*k].is_some();
-    // A row kept without an entry (`remove_rows` takes none of those).
-    let blank = |k: &usize| picked.binary_search(k).is_err() && entries[*k].is_none();
-    // Runs of rows side by side, first to last, with the kept rows around them.
-    let mut spans: Vec<(usize, usize)> = Vec::new();
-    for &i in &picked {
-        match spans.last_mut() {
-            Some((_, end)) if *end + 1 == i => *end = i,
-            _ => spans.push((i, i)),
+            });
         }
     }
-    let anchors: Vec<_> = spans
-        .iter()
-        .map(|&(first, last)| {
-            let next = (last + 1..n).find(kept);
-            let prev = (0..first).rev().find(kept);
-            let gap_next = (last + 1..next.unwrap_or(n)).filter(blank).count();
-            let gap_prev = (prev.map_or(0, |p| p + 1)..first).filter(blank).count();
-            (
-                next.and_then(|k| entries[k].clone()),
-                prev.and_then(|k| entries[k].clone()),
-                gap_next,
-                gap_prev,
-            )
-        })
-        .collect();
-    let mut runs = Vec::with_capacity(spans.len());
-    for (&(first, last), (next, prev, gap_next, gap_prev)) in spans.iter().zip(anchors).rev() {
-        let taken = rows.drain(first..=last);
-        let ids = entries.drain(first..=last).flatten();
-        let when: Vec<Option<u64>> = if had_added {
-            added.drain(first..=last).collect()
+    let mut nexts = Vec::new();
+    let (mut next_kept, mut gap_next) = (None, 0);
+    for i in (0..n).rev() {
+        if is_picked[i] {
+            if i + 1 == n || !is_picked[i + 1] {
+                nexts.push((next_kept.and_then(|k: usize| entries[k].clone()), gap_next));
+            }
+        } else if entries[i].is_some() {
+            next_kept = Some(i);
+            gap_next = 0;
         } else {
-            vec![None; last + 1 - first]
-        };
-        let rows = taken.zip(ids).zip(when).map(|((r, e), w)| (r, e, w));
-        runs.push(Run {
-            next,
-            prev,
-            gap_next,
-            gap_prev,
-            rows: rows.collect(),
-        });
+            gap_next += 1;
+        }
     }
-    runs.reverse();
+    let kept_len = n - items.len();
+    let old_rows = std::mem::replace(rows, Vec::with_capacity(kept_len));
+    let old_entries = std::mem::replace(entries, Vec::with_capacity(kept_len));
+    let mut old_added =
+        had_added.then(|| std::mem::replace(added, Vec::with_capacity(kept_len)).into_iter());
+    let mut runs: Vec<Run<T>> = Vec::with_capacity(nexts.len());
+    let (mut prev, mut gap_prev) = (None, 0);
+    for (i, (row, entry)) in old_rows.into_iter().zip(old_entries).enumerate() {
+        let when = old_added.as_mut().and_then(Iterator::next).flatten();
+        if is_picked[i] {
+            let entry = entry.expect("checked above");
+            if i == 0 || !is_picked[i - 1] {
+                let (next, gap_next) = nexts.pop().expect("one per span");
+                runs.push(Run {
+                    next,
+                    prev: prev.and_then(|p: usize| entries[p].clone()),
+                    gap_next,
+                    gap_prev,
+                    rows: vec![(row, entry, when)],
+                });
+            } else {
+                runs.last_mut()
+                    .expect("active run")
+                    .rows
+                    .push((row, entry, when));
+            }
+        } else {
+            if entry.is_some() {
+                prev = Some(entries.len());
+                gap_prev = 0;
+            } else {
+                gap_prev += 1;
+            }
+            rows.push(row);
+            entries.push(entry);
+            if had_added {
+                added.push(when);
+            }
+        }
+    }
     Some(Removed {
         items,
         runs,
@@ -442,6 +485,44 @@ mod tests {
         assert_eq!(rows, ['p', 'u', 'v']);
         assert!(removed.put_back(&mut rows, &mut ids, &mut added));
         assert_eq!(rows, ['p', 'a', 'u', 'b', 'v']);
+    }
+
+    #[test]
+    fn non_adjacent_removal_and_put_back_handle_blanks_and_duplicate_entries() {
+        let mut rows = vec!['a', 'b', 'u', 'c', 'd', 'e', 'f'];
+        let mut ids = vec![
+            Some(EntryId("e0".into())),
+            Some(EntryId("dup".into())),
+            None,
+            Some(EntryId("e3".into())),
+            Some(EntryId("dup".into())),
+            Some(EntryId("e5".into())),
+            Some(EntryId("e6".into())),
+        ];
+        let mut added = vec![Some(1), Some(2), None, Some(4), Some(5), Some(6), Some(7)];
+        let (orig_rows, orig_ids, orig_added) = (rows.clone(), ids.clone(), added.clone());
+        let removed = remove_rows(&mut rows, &mut ids, &mut added, &[5, 0, 3], |c| {
+            TrackId(c.to_string())
+        })
+        .expect("removed");
+        assert_eq!(rows, ['b', 'u', 'd', 'f']);
+        assert_eq!(added, [Some(2), None, Some(5), Some(7)]);
+        assert!(removed.put_back(&mut rows, &mut ids, &mut added));
+        // Run for `c` anchors on `next = "dup"`, which resolves to the first `"dup"` at index 0.
+        assert_eq!(rows, ['a', 'c', 'b', 'u', 'd', 'e', 'f']);
+        assert_eq!(ids.len(), orig_ids.len());
+        assert_eq!(added.len(), orig_added.len());
+        // With unique entries, non-adjacent removal + put_back is an exact inverse.
+        let (mut rows, mut ids, mut added) = (orig_rows.clone(), entries(7), orig_added.clone());
+        ids[2] = None;
+        let ids_before = ids.clone();
+        let removed = remove_rows(&mut rows, &mut ids, &mut added, &[6, 4, 3, 1, 0], |c| {
+            TrackId(c.to_string())
+        })
+        .expect("removed");
+        assert_eq!(rows, ['u', 'e']);
+        assert!(removed.put_back(&mut rows, &mut ids, &mut added));
+        assert_eq!((rows, ids, added), (orig_rows, ids_before, orig_added));
     }
 
     proptest::proptest! {
