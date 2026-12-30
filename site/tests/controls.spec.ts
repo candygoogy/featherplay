@@ -463,3 +463,105 @@ test("wide Home gives the spare width to Shortcuts and leaves all six covers cle
   await expect.poll(() => shelf.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
   await expect(home.locator(".rail-head button").last()).toBeHidden();
 });
+
+test("New folder folds away with New playlist and Up next leaves the song at the same height", async ({ page }) => {
+  await filling(page, 1100, 800, "Library");
+  const r = replica(page);
+  const folder = r.locator(".new-folder");
+  await expect(folder).toHaveAccessibleName("New folder");
+  const box = (await folder.boundingBox())!;
+  expect(box.x - (await r.boundingBox())!.x).toBeCloseTo(184, 0);
+  expect([box.width, box.height]).toEqual([32, 32]);
+  await bar(page).getByRole("button", { name: "Like", exact: true }).click();
+  const row = r.locator("[data-liked-list] [data-row]");
+  const top = async () => (await row.boundingBox())!.y;
+  await r.locator(".library").evaluate((el) => { el.scrollTop = 60; });
+  await expect.poll(() => r.locator(".library").evaluate((el) => el.scrollTop)).toBe(60);
+  const start = await top();
+  const queue = bar(page).locator('[data-act="queue"]');
+  await queue.click();
+  await expect(folder).toBeHidden();
+  await expect.poll(top).toBeCloseTo(start, 0);
+  await queue.click();
+  await expect(folder).toBeVisible();
+  await expect.poll(top).toBeCloseTo(start, 0);
+});
+
+test("a second press of Lyrics carries the cover through the turn", async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await ready(page);
+  const r = replica(page);
+  await r.locator('[data-act="maximise"]').click();
+  await wake(page);
+  await bar(page).locator('[data-act="queue"]').click();
+  await r.locator(".lyrics-pill").click();
+  const cover = r.locator(".np-cover");
+  await expect(r).toHaveAttribute("data-view", "now");
+  expect(await cover.evaluate((el) => el.getAnimations().length)).toBe(0);
+  await expect(cover).toHaveAttribute("src", (await bar(page).locator(".bar-cover").getAttribute("src"))!);
+  await expect(cover).toHaveAttribute("decoding", "sync");
+  await expect(cover).not.toHaveAttribute("loading", "lazy");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const samples = await r.evaluate((el) => {
+    const pill = el.querySelector<HTMLButtonElement>(".lyrics-pill")!;
+    const parts = [...el.querySelectorAll(".np-cover, .np-text")];
+    const sample = (ms: number) => parts.flatMap((part) => {
+      for (const move of part.getAnimations()) {
+        move.pause();
+        move.currentTime = ms;
+      }
+      const { x, y, width } = part.getBoundingClientRect();
+      return [x, y, width];
+    });
+    const start = sample(0);
+    pill.click();
+    const before = sample(1000 / 15);
+    pill.click();
+    return { start, before, press: sample(0), next: sample(1000 / 60), end: sample(350) };
+  });
+  const { start, before, press, next, end } = samples;
+  expect(before[0]).toBeLessThan(start[0] - 50);
+  expect(next[0]).toBeLessThan(before[0]);
+  for (let i = 0; i < start.length; i++) {
+    expect(press[i]).toBeCloseTo(before[i], 0);
+    expect(end[i]).toBeCloseTo(start[i], 0);
+  }
+});
+
+test("in a narrow window the title changes sides without crossing the cover", async ({ page }) => {
+  await page.setViewportSize({ width: 480, height: 844 });
+  await ready(page);
+  const r = replica(page);
+  const frames = await r.evaluate(async (el) => {
+    const cover = el.querySelector(".np-cover")!;
+    const title = el.querySelector(".np-text")!;
+    const lyrics = el.querySelector(".lyrics")!;
+    const press = async (label: string, view: string) => {
+      const buttons = document.querySelectorAll<HTMLLabelElement>("#after-app label");
+      [...buttons].find((item) => item.innerText === label)!.click();
+      while (el.dataset.view !== view) await new Promise(requestAnimationFrame);
+    };
+    const sample = (ms: number) => {
+      for (const part of [cover, title, lyrics]) {
+        for (const move of part.getAnimations()) {
+          move.pause();
+          move.currentTime = ms;
+        }
+      }
+      const a = cover.getBoundingClientRect(), b = title.getBoundingClientRect();
+      return { width: a.width, gap: Math.max(b.left - a.right, b.top - a.bottom), opacity: Number(getComputedStyle(title).opacity) };
+    };
+    await press("Lyrics", "lyrics");
+    const halfway = sample(1000 / 15);
+    await press("Player", "now");
+    return { halfway, turn: sample(0), after: [16, 33, 50, 100, 200, 333].map(sample) };
+  });
+  const { halfway, turn, after } = frames;
+  expect(halfway.opacity).toBeGreaterThan(0);
+  expect(halfway.opacity).toBeLessThan(1);
+  expect(halfway.gap).toBeGreaterThan(0);
+  expect(turn.width).toBeCloseTo(halfway.width, 0);
+  expect(turn.opacity).toBeCloseTo(halfway.opacity, 2);
+  for (const frame of after) expect(frame.gap).toBeGreaterThan(0);
+});

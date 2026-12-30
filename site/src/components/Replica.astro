@@ -229,7 +229,15 @@ const pages: { page: View; icon: "home" | "library" | "explore" | "history" | "s
         >
       </div>
       <ul class="side-list" data-chip-list="0">
-        <li><span class="tile" aria-hidden="true"><Icon name="plus" size={16} /></span><span>New playlist</span></li>
+        <li>
+          <span class="tile" aria-hidden="true"><Icon name="plus" size={18} /></span><span>New playlist</span>
+          <span class="new-folder fp-tipped" role="img" aria-label="New folder">
+            <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round">
+              <path d="M2.5 5a1.5 1.5 0 0 1 1.5-1.5h4l2 2h6a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 15z" />
+            </svg>
+            <span class="fp-tip" aria-hidden="true">New folder</span>
+          </span>
+        </li>
         {
           playlists.map(([name, s]) => (
             <li>
@@ -422,7 +430,7 @@ const pages: { page: View; icon: "home" | "library" | "explore" | "history" | "s
         </div>
         <span class="head-acts" aria-hidden="true"><Icon name="more" size={20} /></span>
         <div class="np">
-          <img class="np-cover" data-np-cover src={song.cover} width="440" height="440" alt="" loading="lazy" decoding="async" />
+          <img class="np-cover" data-np-cover src={song.cover} width="440" height="440" alt="" decoding="sync" />
           <div class="np-text">
             <p class="np-title" data-np-title>{song.title}</p>
             <p class="np-artist" data-np-artist>{song.artist}</p>
