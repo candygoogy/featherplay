@@ -149,7 +149,9 @@ Under `apps/featherplay/src/`, start with these modules.
   disk, and the page of the thing itself, until a complete list has it. New playlists
   also appear in the destination picker. For the current account, the app remembers
   up to 256 recent creations by the ID in the create reply. A copy or import can
-  join that list even if an append stops or the first count fails.
+  join that list even if an append stops or the first count fails. If a live read,
+  even a partial one, shows a playlist as not owned, `Saves::ownership` records that
+  denial so `playlists::made` drops stale local ownership.
   `browse/view/removal.rs` takes the picked cards out of the library, and is the same thing
   turned round for Undo. One runs at a time, and while it does, Save, Subscribe and Remove
   wait. Every card is told to the account once, after a look-up where its card doesn't name
@@ -197,9 +199,9 @@ Under `apps/featherplay/src/`, start with these modules.
   answered. `carry.rs` represents dragged songs, albums and playlists, including covers
   from Search and the shelves on Home, Explore and artist pages. `queue/drops.rs`
   handles drops on the button and between songs. A `Gap` identifies the two songs on
-  either side of a drop. It is
-  chosen when the hand moves against the list, by the pointer or by a scroll of the user's, and by
-  nothing else: when the list changes the place goes with its songs, and there is none once both
+  either side of a drop. Only vertical pointer movement or a scroll of the user's picks a
+  new row, so sideways motion on release keeps the chosen gap even if playback advances;
+  when the list changes the place goes with its songs, and there is none once both
   are gone. The window or the controller refuses the drop then (`QueueInfo::refused`), and saying so
   (`State::mention`) leaves the Undo of an earlier edit or removal. All of them tell the songs apart by the
   queue's own number for each entry (`EntryId`), never by place or recording, so two copies of a
@@ -355,10 +357,12 @@ Under `apps/featherplay/src/`, start with these modules.
   card without a new view, and `messages/card.rs` measures and draws it. The text
   takes up to three lines, except in a recovery warning, which is never cut.
   The label and announcement keep the full sentence. When a message takes the
-  place of one with a button, its own buttons do nothing for 0.6 seconds, by
-  pointer, keyboard or screen reader, so a press meant for the last one is lost
-  and not misused. A press must begin and end on the same message. What has the keyboard's focus is kept above it, as it is
-  above the bar (`wheel::clear_of_bar`).
+  place of one with a button, its own buttons (including Close) do nothing for
+  0.6 seconds, by pointer, keyboard or screen reader, and stay guarded until the
+  frame reaching that deadline has been shown, so a press meant for the last one
+  is lost and not misused. Brief interruptions keep the original deadline. A press
+  must begin and end on the same message. What has the keyboard's focus is kept
+  above it, as it is above the bar (`wheel::clear_of_bar`).
   This also brings a control into view when a screen reader moves focus to it.
   An inline confirmation in Settings reveals its Cancel button when it opens.
   `controls/light.rs` paints the song's light on the card. A new song's colour flows out of its
@@ -845,6 +849,15 @@ waits on the network. Each track gives exactly its own samples: the codec's dela
 start and the encoder's padding at the end are dropped (an MP4's edit list; a WebM's
 pre-skip and its last block's `DiscardPadding`), so songs that join in the album join here.
 
+**Live broadcasts.** `crates/core/src/live.rs` and `player/live.rs` keep confirmed live
+stations (`Track::is_live()`, `PlayerState::live()`) apart from finite songs and radio
+mixes. `crates/streams/src/native/request/live.rs` resolves an uncached signed-out
+broadcast stream without falling through to a sidecar. `crates/audio/src/voice/live.rs`
+and `live/aac.rs` decode AAC fragments directly into a bounded 12 s ring with no temp
+file, range requests or seek; pausing disconnects the voice and Play starts at the live
+edge. Stations stay out of `session.json`, scrobbles, listening stats and Listen together
+rooms.
+
 ### 6. The sound chain
 
 In order, from the decoded samples to the device:
@@ -871,14 +884,17 @@ In order, from the decoded samples to the device:
    a block at a time; a voice that ends goes back to the engine thread to be dropped. A
    stereo song at another rate than the device's is brought to it here
    (`crates/audio/src/resample.rs`).
-6. **The master bus** (`crates/audio/src/dsp/mod.rs`): the **equalizer**
+6. **The master bus** (`crates/audio/src/dsp/mod.rs`): **headphone correction**
+   (`crates/audio/src/dsp/headphone.rs`, up to ten parametric filters and a peak-clamped
+   preamp with a loudness-matched `Compare` mode, prepared off the audio thread and
+   transferred through a wait-free seqlock, on local outputs only), the **equalizer**
    (`crates/audio/src/dsp/eq.rs`, `crates/audio/src/dsp/biquad.rs`), the **compressor**
    for "Even out loudness" (`crates/audio/src/dsp/compressor.rs`), the volume, and a safety
-   **limiter** (`crates/audio/src/dsp/limiter.rs`) while the equalizer or compressor is on,
+   **limiter** (`crates/audio/src/dsp/limiter.rs`) while any of the first three is on,
    then **Mono** and the left/right **balance** (in Settings,
    `Bus::stereo_step`), which only mix or lower the first two channels, gliding to a change
    over 256 frames; centred and not mono they leave the samples untouched. Every output has a
-   bus, so they reach Play on's speakers too. The optional visualizer tap takes mono
+   bus, so the equalizer, compressor, balance and limiter reach Play on's speakers too. The optional visualizer tap takes mono
    samples from the mix into a ring of atomics (`crates/audio/src/scope.rs`). The
    `Scope` reader can turn those samples into frequency bands or a waveform.
 
@@ -978,7 +994,9 @@ mount visible items and some nearby ones. Mounting a cover subscribes to its URL
 the last subscriber cancels a pending request. The in-memory cache tracks decoded bytes
 and entry count separately from the disk cache. A worker makes every size of a cover. The
 full size of one that a row draws smaller stays in its small file until something draws it
-(`Cover::whole`), when the file goes; it counts towards the limit either way.
+(`Cover::whole`), when the file goes; it counts towards the limit either way. Covers that
+arrive while a drag payload is active wait in `after_drop` until the drop finishes so a
+redraw cannot shift row indices mid-drop.
 `State::update_theme` combines the appearance setting, system preference, palette and optional
 cover accent.
 
@@ -1036,13 +1054,13 @@ They talk like this:
 | `crates/core` | `featherplay-core` | Pure logic: the track model, the queue, the player state machine, scrobble rules, the session cookie rules and `cookie:` header both sign-ins use (`session`), translations (`tr!`) and the matching of the user's languages to the bundled ones (`i18n::best_match`). No I/O. | serde only |
 | `crates/platform` | `featherplay-platform` | Everything that talks to the OS, one module per OS (`windows`, `linux`, `macos`), and which features an OS lacks (`supports`), among them the entry that starts featherplay at sign-in (`autostart`: the HKCU `Run` value, XDG autostart file or macOS launch agent). | core |
 | `crates/proxy` | `featherplay-proxy` | The proxy every HTTP client, yt-dlp and sign-in browser go through (custom proxy from Settings supporting HTTP/HTTPS/SOCKS4/SOCKS5 with live route tracking and `shared_api_client()`, else the environment, else Windows' settings; a proxy with a user name and password is never handed to a sign-in window or browser, so with one those ways refuse and point to pasting, `apps/featherplay/src/account.rs`), DNS redirect checks (`dns.rs`), optional DNS over HTTPS for YouTube hosts (`doh.rs`, "Look up YouTube directly"), and TLS roots with a built-in fallback when a system has no certificate store (`roots.rs`) | platform |
-| `crates/store` | `featherplay-store` | Paths, settings (with the desktop lyrics' table), the saved session, the lyrics chosen per song, the local listening stats record (`stats.rs`), secrets in Credential Manager, the Secret Service or the macOS login keychain, the library and silence caches | core, platform |
-| `crates/ytm` | `featherplay-ytm` | The YouTube Music client over ytmapi-rs: requests (`crates/ytm/src/api.rs`; the sign-in reads music.youtube.com's page only as far as its client version, `crates/ytm/src/api/page.rs`; which playlists have a song is asked of www.youtube.com with the same session, because YouTube Music leaves that out, `crates/ytm/src/api/holding.rs`, and so are all liked videos, of which YouTube Music's queue then says which are music, `crates/ytm/src/api/liked_videos.rs`), parsing (`crates/ytm/src/convert.rs`; what a page says about the library, read by icon and endpoint: each song row's library tokens, an album's or playlist's save toggle and audio playlist, an artist's subscribe button, in `convert/library.rs`; an answer larger than `model::MAX_ANSWER` is refused before it's parsed), the library writes (`save_playlist_to_library`, which saves albums too by their audio playlist, `song_library`, `subscribe`), and the plays reported to the account's history as the web player reports them (`crates/ytm/src/api/plays.rs`; the controller's `controller/history.rs` decides when) | core, proxy |
-| `crates/streams` | `featherplay-streams` | The stream resolver: native step, QuickJS, yt-dlp, the helper downloads | core, proxy, platform |
-| `crates/audio` | `featherplay-audio` | The audio engine: download, decode, sound chain, output | core, proxy, platform |
+| `crates/store` | `featherplay-store` | Paths, settings (with the desktop lyrics' table), the saved session, the lyrics chosen per song, per-account playlist folders (`folders.rs`), the local listening stats record (`stats.rs`), secrets in Credential Manager, the Secret Service or the macOS login keychain, the library and silence caches | core, platform |
+| `crates/ytm` | `featherplay-ytm` | The YouTube Music client over ytmapi-rs: requests (`crates/ytm/src/api.rs`; the sign-in reads music.youtube.com's page only as far as its client version, `crates/ytm/src/api/page.rs`; which playlists have a song is asked of www.youtube.com with the same session, because YouTube Music leaves that out, `crates/ytm/src/api/holding.rs`, and so are all liked videos, of which YouTube Music's queue then says which are music, `crates/ytm/src/api/liked_videos.rs`), parsing (`crates/ytm/src/convert.rs`; live broadcast detection in `convert/web.rs`; what a page says about the library, read by icon and endpoint: each song row's library tokens, an album's or playlist's save toggle and audio playlist, an artist's subscribe button, in `convert/library.rs`; an answer larger than `model::MAX_ANSWER` is refused before it's parsed), the library writes (`save_playlist_to_library`, which saves albums too by their audio playlist, `song_library`, `subscribe`), and the plays reported to the account's history as the web player reports them (`crates/ytm/src/api/plays.rs`; the controller's `controller/history.rs` decides when) | core, proxy |
+| `crates/streams` | `featherplay-streams` | The stream resolver: native step (including uncached live broadcasts), QuickJS, yt-dlp, the helper downloads | core, proxy, platform |
+| `crates/audio` | `featherplay-audio` | The audio engine: range downloads and live streams, decode, sound chain, output | core, proxy, platform |
 | `crates/lastfm` | `featherplay-lastfm` | Last.fm: signing, auth, scrobbles, the offline queue | core, proxy |
 | `crates/listenbrainz` | `featherplay-listenbrainz` | ListenBrainz: now playing, listens, token checks | proxy |
-| `crates/lyrics` | `featherplay-lyrics` | LRC parsing, LRCLIB lookups and its text search ("Choose other lyrics"), lyrics timed by the word from Unison (TTML and enhanced LRC) and LRCLIB (Lyricsfile), off by default, the limits on what a text may unfold to and on one line (`lrc::Room`, `lrc::MAX_LINE`: past them it counts as untimed), the check that two sources' lines agree (`agree.rs`), and whether a slowed or sped-up version's lines run on the original's clock (`LrcLib::copied_times`), the fit of a song's lyrics timing to taps on its lines (`tap.rs`), and optional batched translation and romanization | proxy |
+| `crates/lyrics` | `featherplay-lyrics` | LRC parsing, LRCLIB lookups and its text search ("Choose other lyrics"), lyrics timed by the word from Unison (TTML and enhanced LRC) and LRCLIB (Lyricsfile), off by default, the limits on what a text may unfold to and on one line (`lrc::Room`, `lrc::MAX_LINE`: past them it counts as untimed), the check that two sources' lines and first sung words agree (`agree.rs`), and whether a slowed or sped-up version's lines run on the original's clock (`LrcLib::copied_times`), the fit of a song's lyrics timing to taps on its lines (`tap.rs`), and optional batched translation and romanization | proxy |
 | `crates/integrations` | `featherplay-integrations` | Hotkeys (the three of Settings and the quick search's), SponsorBlock, Discord, the local API, and Listen together's room protocol and relay socket (`together.rs`, `together/socket.rs`); `UiCommand` and `NowPlaying`, which the platform's tray, media controls and thumb buttons map to and from; the tray's hover text and the track's toast | core, proxy, store, platform |
 | `crates/speakers` | `featherplay-speakers` | Play on speakers: DLNA renderers found by an SSDP search, their device descriptions, SOAP control (AVTransport, RenderingControl, ConnectionManager) and the HTTP stream of the app's mix | nothing of ours |
 | `crates/controller` | `featherplay-controller` | The app's logic that needs no window: the controller loop (`controller`, with the sleep timer and its fade in `controller/sleep.rs` and undoable playlist removals and queue saving in `controller/playlist_tools.rs`), scrobbling (`scrobbler`), listening stats (`stats.rs`, `stats/import.rs`), playlist reordering and removal (`playlist_edit.rs`), local playlist find, sort and row picking (`playlist_tools.rs`), reading playlists from other apps' files and matching their songs to search answers (`playlist_import.rs`), making a playlist of any length (`playlist_write.rs`), Discord presence (`presence`), the data source the pages share (`catalog`) and the recorded `fixtures`, diagnostics (the log, `log!`, crash files, Copy diagnostics), link parsing, the search suggestions' pacing, the update check and download, Listen together's rooms (`controller/together.rs`), the detached task helpers, and `Place` (where a pick leads or a queue came from), which the app maps to its pages | core, platform, proxy, store, streams, ytm, audio, integrations, lastfm, listenbrainz, lyrics, speakers |
@@ -1142,10 +1160,11 @@ and commits once before the controller or window changes any live setting.
 | `{config}/lyrics.json` | The lyrics' timing (an offset, and a speed once synced by tapping: `crates/lyrics/src/tap.rs`) and the lyrics picked, per song (at most 1,000 songs). A pick without `lyricsfile` (0.11.1's) is asked about once, by its LRCLIB id, when its song next plays with word timing on; an empty one says LRCLIB has none | `crates/store/src/lyrics_choices.rs` |
 | `{config}/imports/<id>.json`, `<id>.<n>.more` | One unfinished playlist import: the songs of the file, what was found and chosen, and how far its playlist is written, and a hash of the account it belongs to (`Source::whose`), as nothing of it is searched or written in another one. The first file is written whole when it begins, when its account changes, when the second one grows long and after a failed save. A failed edit warns once until a whole save succeeds. `imports::finish` queues a final snapshot behind pending edits on the same writer. The second one gets a JSON line for each song or playlist that changed since writing `n`: after each answer, every 20 s of a search and before each write to the account, on `featherplay-writes` (`playlist_import::Save`). The loader reads the version first, leaves newer files alone and validates each song’s delivery state after replay. Only an incomplete last record is trimmed. If another program has one of the two, both stay for the next start. If one is damaged, the first file is put aside and the other stays beside it. Removal deletes the base first, then its journals. Startup retries journals with no base, counting held and damaged bases too |
 | `{config}/filters.json` | The blocked artists (channel id and name, at most 500), the same for every account on this PC; read leniently, removed when empty, saved on `featherplay-writes`. The rules (`ListenFilters`: main artist only, explicit with Skip explicit songs) are in `crates/core/src/filters.rs`, applied by the player's `passed_over`, with the window's copy updated by `UiEvent::Filters`; a guest in a room gets none in the player (`player_filters`), as the room's songs are the host's pick | `crates/store/src/filters.rs`, `crates/controller/src/controller/filters.rs` |
+| `{config}/folders/<owner>.json` | Per-account local playlist folders (one level; a playlist belongs to at most one folder). Damaged or oversized files are set aside as `.broken-*`; newer versions stay read-only. Exceeding `MAX_BYTES` is refused, never truncated. `crates/store/src/portable.rs` supports opt-in export of folder names and bare playlist IDs without account identity. | `crates/store/src/folders.rs`, `apps/featherplay/src/folders.rs` |
 | `{config}/episodes.json` | Up to 256 podcast offsets, 12 recent display records and 1,000 played marks, keyed by identity and episode. Up to 64 speeds are keyed by identity and show. Finished rows and speed rows have zero offsets and distinct fields, so earlier versions ignore them. Display records, older completions and finally show speeds yield to the 512 KiB limit. Only sign-out clears signed-in positions. The marker `episodes.invalid` protects against interrupted writes. | `crates/core/src/player/episodes.rs`, `crates/store/src/episodes.rs`, `crates/controller/src/controller/session_file.rs` |
 | `{config}/session.json` | The device-wide queue and position, restored paused, with a random `queue_tag`, and the positions of the entries Autoplay added (`continued`, left out when none), so Up next's divider comes back, and of the songs put there by hand (`picked`) and next (`promised`), and with shuffle on the order they were queued in (`queued`, ignored unless it has each song once), and what "Playing from" says (`playing_from`: the label and the page). A room's songs are saved as songs with their places beside them (`room`), as 0.11.1 and before set the whole file aside for a kind they don't know. Written whole only when the queue changed since the last whole save (`Queue::revision`), after a failed write, and at quit (on the controller's thread): the controller copies the session and `SessionFile` writes it on `featherplay-writes`, only the newest of those waiting. 0.7.0 and before read it alone | `crates/store/src/session.rs`, `crates/controller/src/controller/session_file.rs` |
 | `{config}/session-position.json` | The index, position, radio, shuffle and repeat (`SessionPosition`) with the `queue_tag` of the `session.json` they belong to: every 10 s of playback with the queue unchanged, and within half a second of another song or a seek (once for several in a row: `CHOICE_RESTS`), only this is copied and written (after each whole save too). Read over `session.json`'s own only when the tags match and the index fits; missing, damaged or stale, it's ignored | `crates/store/src/session.rs`, `crates/controller/src/controller/session_file.rs` |
-| `{config}/scrobble-queue.json`, `{config}/listenbrainz-queue.json` | Scrobbles waiting to be sent, at most 20,000, each with the name of the account that heard it: they go to that account only, and another one that connects drops them. Those without a name (0.11.1 and before, or while the service couldn't be asked for it) belong to the login that is there. They wait for the next one when it ended, was refused, had its API key changed or was still being made; after a disconnect, or when the login before is known to be someone else's, they're dropped. `Owner` keeps that beside the login in the credential store (`lastfm-user`, `listenbrainz-user`), so a queue file another program held is gone through at the next start. An entry that can't be read is skipped | `crates/lastfm/src/offline.rs`, `crates/controller/src/scrobbler.rs` |
+| `{config}/scrobble-queue.json`, `{config}/listenbrainz-queue.json` | Scrobbles waiting to be sent, at most 20,000, each with the name of the account that heard it: they go to that account only, and another one that connects drops them. Those without a name (0.11.1 and before, or while the service couldn't be asked for it) belong to the login that is there. They wait for the next one when it ended, was refused, had its API key changed or was still being made; after a disconnect, or when the login before is known to be someone else's, they're dropped. `Owner` keeps that beside the login in the credential store (`lastfm-user`, `listenbrainz-user`) and is written before the session or token so a crash or refusal never stores an unowned secret; an active sender reuses its in-memory queue instead of re-reading a held file. An entry that can't be read is skipped | `crates/lastfm/src/offline.rs`, `crates/controller/src/scrobbler.rs` |
 | `{config}/stats/` | `plays-YYYY-MM.jsonl`: one JSON line per song heard at least 5 s, appended on `featherplay-writes` when left (and optional one-time ListenBrainz listens brought in); read for the Stats page (`apps/featherplay/src/stats.rs`). `playing.json`: the song playing as such a line, replaced at a save of the session if more of it was heard since, and removed when it's left. The next start adds one a crash left, unless its line is there already (`stats::recover`); one another program holds for over a second is left for the start after. Known limits: a power cut in the seconds after a song ends can lose that song, as its line isn't forced to the disk; clearing the stats in 0.11.1 leaves `playing.json`, so its song is back with the next version | `crates/store/src/stats.rs`, `crates/controller/src/stats.rs`, `crates/controller/src/stats/import.rs` |
 | `{state}/logs/` | One log per run, named by its start (`featherplay-2026-12-18_18-09-42.log`), the last 5 runs kept; a run's file trims itself at 2 MiB to its first 256 KiB and newest 1 MiB; crash files | `crates/controller/src/diagnostics/logfile.rs`, `crates/controller/src/diagnostics/crash.rs` |
 | `{cache}/covers/` | Cover art, an LRU disk cache. Each file carries its length and a checksum (`write_sealed`). For a bad seal or undecodable image, the reader checks that the file is unchanged, removes just that entry and allows one replacement download per run, shared by both crops. It remembers up to 256 such filenames and leaves further damaged files alone. Ordinary network failures log the host and reason and retry after 3 seconds, then less often (`RETRY` in `art.rs`). The allowed addresses in `art/load/url.rs` include the rooms' picture hosts, account photos, mixes, radios, generated lists and Recaps. One redirect to an allowed address is followed. Both crops limit the source to 8 MiB, 8192 pixels per side, 4096² pixels overall and 32 MiB of decoded output before resizing. | `apps/featherplay/src/art/load/live.rs`, `art/load/live/cache.rs`, `art/load.rs` |

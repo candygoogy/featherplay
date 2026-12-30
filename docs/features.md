@@ -856,8 +856,8 @@ All off until you turn them on, except Match song volumes.
   Discord previews, and the keyboard shortcuts list, appear beside the settings. Music search also suggests
   settings unless you turn off **Show settings in search suggestions** in Settings > General.
   Choose a suggested setting to open its section with the row highlighted.
-- Choose ⓘ beside a setting to read more, including what a service receives. Press
-  Escape or click outside the card to close it. On Wayland, the card for **Quick search
-  from anywhere** includes the command to copy into your desktop shortcut.
-  A **Needs** link takes you to the required setting and focuses its control.
-  You decide whether to switch it on.
+- Choose ⓘ beside a setting, or beside **Sitting this one out** in a room, to read more,
+  including what a service receives. Press Escape or click outside the card to close it.
+  On Wayland, the card for **Quick search from anywhere** includes the command to copy
+  into your desktop shortcut. A **Needs** link takes you to the required setting and
+  focuses its control. You decide whether to switch it on.
