@@ -366,7 +366,11 @@ removes all three.
 
 **Installed, on Windows.** Uninstalling from Settings > Apps removes everything featherplay
 keeps: settings, cache, helpers, the sign-in window's data, its entries in Credential Manager,
-and its entry for starting when you sign in.
+and its entry for starting when you sign in. The installed copy and an ordinary portable
+`featherplay.exe` share settings, cache and the saved sign-in, so uninstalling removes them
+for the portable copy too, while leaving its exe behind. If you moved featherplay's data
+elsewhere through a folder link, uninstalling does not follow the link and leaves the target
+folder and its files alone.
 
 **The portable exe.** Turn off **Start when you sign in to Windows** (Settings > General) if
 it's on and quit featherplay. Then run `featherplay --unregister` in the exe's folder, which

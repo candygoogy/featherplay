@@ -1,22 +1,10 @@
-; featherplay's per-user installer (Inno Setup 6.7). Build it with build-installer.sh, which
-; passes the defines below; see that script for what each one is.
-;
-; - Installs for the current user only, with no admin prompt, to
-;   %LOCALAPPDATA%\Programs\featherplay. An upgrade installs over the old version in place
-;   (same AppId) and keeps the settings and sign-in.
-; - The Start menu shortcut carries the app's AppUserModelID, so the media overlay, the
-;   taskbar and notifications name featherplay. The app checks the same shortcut at every
-;   start (crates/platform/src/common/identity.rs: AUMID, SHORTCUT_FILE); keep the two equal.
-; - Uninstalling removes everything featherplay keeps: the program folder, its settings
-;   (%APPDATA%\featherplay), its cache, sidecars and sign-in browser profile
-;   (%LOCALAPPDATA%\featherplay), its secrets in Windows Credential Manager, the registry
-;   keys of its AppUserModelID, its sign-in start entry, its featherplay:// link handler, and
-;   the shortcuts. Only exact names that are featherplay's own; nothing is matched by
-;   wildcard outside those folders.
-; - featherplay://join/<code> links (listen together) open featherplay, per user
-;   (HKCU\Software\Classes\featherplay). The app takes the link alone and looks the room up;
-;   anything but a strict join link is ignored (apps/featherplay/src/instance.rs).
+; Per-user installer, built by build-installer.sh with Inno Setup 6.7.4.
+; Inno owns the registration, shortcuts and uninstall log. Switch the player
+; first so a failed update can never leave a gap at the installed path.
 
+#if Ver != 0x06070400
+  #error Build with Inno Setup 6.7.4. The helper call uses its 32-bit script host.
+#endif
 #ifndef AppVersion
   #error Pass /DAppVersion=x.y.z (build-installer.sh reads it from Cargo).
 #endif
@@ -31,11 +19,18 @@
 #ifndef OutputDir
   #define OutputDir "..\..\target\installer"
 #endif
-; The service part of the credential names (crates/store/src/secrets.rs: SERVICE). Only the
-; installer test changes it, so that a test uninstall can't touch real credentials.
-#ifndef CredService
-  #define CredService "featherplay"
+#ifndef CleanupFile
+  #error Pass /DCleanupFile=<path to the release featherplay-cleanup.exe>.
 #endif
+#ifdef CredService
+  #error This installer cannot redirect sign-out. Use only a disposable Windows account for tests.
+#endif
+#define StageName "F2D85B2D-D1BB-4404-AA87-B6D35D0F5283.new"
+#define PlayerHash GetSHA256OfFile(ExeFile)
+#define HelperHash GetSHA256OfFile(CleanupFile)
+#define PlayerBytes FileSize(ExeFile)
+#define OtherBytes FileSize(CleanupFile) + FileSize("..\..\LICENSE") + FileSize("..\..\THIRD_PARTY.md")
+
 ; The exe's architecture: x64 (the default) or arm64. Both setups share the AppId, so either
 ; one installs over the other in place. The x64 setup also installs on ARM64 Windows 11,
 ; which runs it under emulation: 0.1.0 users there update through it, and its asset name
@@ -56,9 +51,6 @@
 #define AppName "featherplay"
 ; crates/platform/src/common/identity.rs: AUMID.
 #define AppUserModelId "featherplay.featherplay"
-; crates/platform/src/windows/session_end.rs: CLASS and TITLE.
-#define EndSessionClass "featherplay-endsession"
-#define EndSessionTitle "featherplay"
 
 [Setup]
 ; Never change the AppId: upgrades find the installed copy by it.
@@ -107,13 +99,14 @@ WizardImageFile={#ArtDir}\installer-panel-light.png
 WizardImageFileDynamicDark={#ArtDir}\installer-panel.png
 WizardImageStretch=no
 
-; A running featherplay is closed by the Restart Manager, which sends the end-session
-; messages session_end.rs answers by saving and quitting. It isn't restarted that way; the
-; finish page's "Launch featherplay" does it, or, for an update featherplay started itself
-; (/RELAUNCH), the second [Run] entry.
-CloseApplications=yes
+; Only our helper closes the registered player. Never close another copy or
+; an unrelated program with a document or shortcut open in this directory.
+CloseApplications=no
 RestartApplications=no
-
+; The player is extracted by code. Count it for both disk space and Apps.
+ExtraDiskSpaceRequired={#PlayerBytes}
+UninstallDisplaySize={#PlayerBytes + OtherBytes}
+CreateUninstallRegKey=CheckPayload
 UninstallDisplayName={#AppName}
 UninstallDisplayIcon={app}\featherplay.exe
 
@@ -159,14 +152,9 @@ Name: "uk"; MessagesFile: "compiler:Languages\Ukrainian.isl"
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
-[InstallDelete]
-; The Visual C++ runtime that 0.1.2 to 0.11.1 installed beside the exe, which now carries it.
-Type: files; Name: "{app}\msvcp140.dll"
-Type: files; Name: "{app}\vcruntime140.dll"
-Type: files; Name: "{app}\vcruntime140_1.dll"
-
 [Files]
-Source: "{#ExeFile}"; DestDir: "{app}"; DestName: "featherplay.exe"; Flags: ignoreversion
+Source: "{#ExeFile}"; DestName: "featherplay.exe"; Flags: dontcopy
+Source: "{#CleanupFile}"; DestDir: "{app}"; DestName: "featherplay-cleanup.exe"; Flags: ignoreversion
 ; Ship featherplay's licence and third-party notices as .txt so a double click opens them.
 Source: "..\..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 Source: "..\..\THIRD_PARTY.md"; DestDir: "{app}"; DestName: "THIRD_PARTY.txt"; Flags: ignoreversion
@@ -187,261 +175,102 @@ Root: HKCU; Subkey: "Software\Classes\featherplay\shell\open\command"; ValueType
 
 [Run]
 Filename: "{app}\featherplay.exe"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
-; An update featherplay downloaded and started itself, silently, with /RELAUNCH
-; (crates/controller/src/updates/install.rs: SETUP_ARGS): the new version starts once its
-; files are in place. A plain silent install (/VERYSILENT alone) still starts nothing.
-Filename: "{app}\featherplay.exe"; Flags: nowait; Check: Relaunch
 
 [UninstallDelete]
-; The app never writes into {app}; Inno removes the files it installed and then the folder
-; if it's empty. The data folders are removed in [Code] (DeleteDataFolder), with retries.
+Type: files; Name: "{app}\featherplay.exe"
+Type: files; Name: "{app}\{#StageName}"
 Type: dirifempty; Name: "{app}"
 
 [Code]
 const
-  // The secrets' names (crates/store/src/secrets.rs: SecretKey::name). A long value is
-  // split into chunks named <name>#1, <name>#2 and so on.
-  SecretNames = 'yt-cookies,lastfm-session,lastfm-user,lastfm-api-key,lastfm-api-secret,listenbrainz-token,listenbrainz-user,local-api-token,proxy-auth';
-  // More chunks than any cookie header needs (2560 bytes each).
-  MaxChunks = 64;
-  CRED_TYPE_GENERIC = 1;
+  AppsKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{F2D85B2D-D1BB-4404-AA87-B6D35D0F5283}_is1';
+  SetupLock = 'Local\featherplay-setup';
+  RemoveLock = 'Local\featherplay-uninstall';
 
-  SYNCHRONIZE = $00100000;
-  PROCESS_TERMINATE = $0001;
-  PROCESS_QUERY_LIMITED_INFORMATION = $1000;
-  WAIT_OBJECT_0 = 0;
-  WM_QUERYENDSESSION = $0011;
-  WM_ENDSESSION = $0016;
-  ENDSESSION_CLOSEAPP = 1;
-  SMTO_ABORTIFHUNG = 2;
-
+// Setup and uninstall run as 32-bit programs in Inno 6.7.4. Keep a handle
+// to the helper we started, so a damaged program cannot hang removal forever.
 type
-  TProcList = record
-    Pids: array of DWORD;
-    Handles: array of THandle;
+  TStartupInfo = record
+    Size: DWORD;
+    Reserved: array[1..16] of DWORD;
+  end;
+  TProcessInfo = record
+    Process, Thread: THandle;
+    Pid, Tid: DWORD;
   end;
 
-function CredDeleteW(TargetName: String; CredType: DWORD; Flags: DWORD): BOOL;
-  external 'CredDeleteW@advapi32.dll stdcall';
-function OpenProcess(Access: DWORD; Inherit: BOOL; Pid: DWORD): THandle;
-  external 'OpenProcess@kernel32.dll stdcall';
-function QueryFullProcessImageNameW(Process: THandle; Flags: DWORD; Name: String; var Size: DWORD): BOOL;
-  external 'QueryFullProcessImageNameW@kernel32.dll stdcall';
+var
+  Gate: THandle;
+
+function SetHandleInformation(Handle: THandle; Mask, Flags: DWORD): BOOL;
+  external 'SetHandleInformation@kernel32.dll stdcall';
+function CreateMutexW(Attrs: THandle; Owner: BOOL; Name: String): THandle;
+  external 'CreateMutexW@kernel32.dll stdcall';
+function CreateProcessW(Application, Command: String; ProcAttrs, ThreadAttrs: DWORD;
+  Inherit: BOOL; Flags, Environment: DWORD; WorkDir: String;
+  var Startup: TStartupInfo; var Info: TProcessInfo): BOOL;
+  external 'CreateProcessW@kernel32.dll stdcall';
 function WaitForSingleObject(Handle: THandle; Milliseconds: DWORD): DWORD;
   external 'WaitForSingleObject@kernel32.dll stdcall';
-function TerminateProcess(Process: THandle; Code: UINT): BOOL;
+function GetExitCodeProcess(Handle: THandle; var Code: DWORD): BOOL;
+  external 'GetExitCodeProcess@kernel32.dll stdcall';
+function TerminateProcess(Handle: THandle; Code: UINT): BOOL;
   external 'TerminateProcess@kernel32.dll stdcall';
 function CloseHandle(Handle: THandle): BOOL;
   external 'CloseHandle@kernel32.dll stdcall';
-function FindWindowExW(Parent, After: HWND; ClassName, WindowName: String): HWND;
-  external 'FindWindowExW@user32.dll stdcall';
-function GetWindowThreadProcessId(Wnd: HWND; var Pid: DWORD): DWORD;
-  external 'GetWindowThreadProcessId@user32.dll stdcall';
-function SendMessageTimeoutW(Wnd: HWND; Msg: UINT; WParam: Longint; LParam: Longint; Flags: UINT; Timeout: UINT; var Answer: DWORD): Longint;
-  external 'SendMessageTimeoutW@user32.dll stdcall';
+function CreateFileW(Path: String; Access, Share: DWORD; Attrs: THandle; Creation, Flags: DWORD; Template: THandle): THandle;
+  external 'CreateFileW@kernel32.dll stdcall';
+function MoveFileExW(Source, Dest: String; Flags: DWORD): BOOL;
+  external 'MoveFileExW@kernel32.dll stdcall';
+function GetFileAttributesW(Path: String): DWORD;
+  external 'GetFileAttributesW@kernel32.dll stdcall';
 
-// The full path of the exe a process runs, read through its handle (so the answer is about
-// that very process, even if its ID is reused later).
-function ImagePath(Process: THandle): String;
-var
-  Size: DWORD;
-begin
-  Result := '';
-  Size := 1024;
-  SetLength(Result, Size);
-  if QueryFullProcessImageNameW(Process, 0, Result, Size) then
-    SetLength(Result, Size)
-  else
-    Result := '';
-end;
+function GetFinalPathNameByHandleW(Handle: THandle; Buffer: String; Capacity, Flags: DWORD): DWORD;
+  external 'GetFinalPathNameByHandleW@kernel32.dll stdcall';
 
-function Listed(const List: TProcList; Pid: DWORD): Boolean;
+function RunHelper(const Helper, Args: String): DWORD;
 var
-  I: Integer;
+  Startup: TStartupInfo;
+  Info: TProcessInfo;
+  Code: DWORD;
 begin
-  Result := False;
-  for I := 0 to GetArrayLength(List.Pids) - 1 do
-    if List.Pids[I] = Pid then begin
-      Result := True;
-      Exit;
-    end;
-end;
-
-// Adds the process if it runs exactly ExePath, keeping a handle that pins it.
-procedure AddIfRuns(var List: TProcList; Pid: DWORD; const ExePath: String);
-var
-  H: THandle;
-  N: Integer;
-begin
-  if (Pid = 0) or Listed(List, Pid) then
-    Exit;
-  H := OpenProcess(SYNCHRONIZE or PROCESS_TERMINATE or PROCESS_QUERY_LIMITED_INFORMATION, False, Pid);
-  if H = 0 then
-    Exit;
-  if CompareText(ImagePath(H), ExePath) = 0 then begin
-    N := GetArrayLength(List.Pids);
-    SetArrayLength(List.Pids, N + 1);
-    SetArrayLength(List.Handles, N + 1);
-    List.Pids[N] := Pid;
-    List.Handles[N] := H;
-  end else
-    CloseHandle(H);
-end;
-
-// The processes running exactly ExePath: WMI lists the candidates by file name, then each
-// one's path is checked through its own handle.
-procedure FindByPath(var List: TProcList; const ExePath: String);
-var
-  Wmi, Procs, P: Variant;
-  I: Integer;
-begin
+  Result := 1;
+  Startup.Size := SizeOf(Startup);
+  // Keep the gate until the helper exits, even if its parent is killed.
+  if not SetHandleInformation(Gate, 1, 1) then Exit; // HANDLE_FLAG_INHERIT
   try
-    Wmi := CreateOleObject('WbemScripting.SWbemLocator');
-    Procs := Wmi.ConnectServer('.', 'root\CIMV2').ExecQuery(
-      'SELECT ProcessId FROM Win32_Process WHERE Name = ''' + ExtractFileName(ExePath) + '''');
-    for I := 0 to Procs.Count - 1 do begin
-      P := Procs.ItemIndex(I);
-      AddIfRuns(List, P.ProcessId, ExePath);
-    end;
-  except
-    Log('Listing processes through WMI failed: ' + GetExceptionMessage);
-  end;
-end;
-
-procedure CloseHandles(var List: TProcList);
-var
-  I: Integer;
-begin
-  for I := 0 to GetArrayLength(List.Handles) - 1 do
-    CloseHandle(List.Handles[I]);
-  SetArrayLength(List.Pids, 0);
-  SetArrayLength(List.Handles, 0);
-end;
-
-// Waits up to Milliseconds for every listed process to exit, then ends the ones left.
-procedure WaitThenEnd(var List: TProcList; Milliseconds: Integer);
-var
-  I, Waited: Integer;
-begin
-  Waited := 0;
-  for I := 0 to GetArrayLength(List.Handles) - 1 do begin
-    while (WaitForSingleObject(List.Handles[I], 0) <> WAIT_OBJECT_0) and (Waited < Milliseconds) do begin
-      Sleep(100);
-      Waited := Waited + 100;
-    end;
-    if WaitForSingleObject(List.Handles[I], 0) <> WAIT_OBJECT_0 then begin
-      Log(Format('Process %d did not exit; ending it.', [List.Pids[I]]));
-      TerminateProcess(List.Handles[I], 1);
-      WaitForSingleObject(List.Handles[I], 5000);
-    end else
-      Log(Format('Process %d exited.', [List.Pids[I]]));
-  end;
-end;
-
-// Closes the installed featherplay if it's running: asks it the way Windows does at
-// sign-out (it saves its session and quits), then ends it if it hasn't gone in 10 seconds.
-// A featherplay started from any other folder is left alone. Then its sidecars, if any
-// outlived it.
-procedure CloseFeatherplay();
-var
-  List, Sidecars: TProcList;
-  Exe: String;
-  Wnd: HWND;
-  Pid, Answer: DWORD;
-begin
-  Exe := ExpandConstant('{app}\featherplay.exe');
-  FindByPath(List, Exe);
-  // Its end-session windows find it even if WMI couldn't.
-  Wnd := FindWindowExW(0, 0, '{#EndSessionClass}', '{#EndSessionTitle}');
-  while Wnd <> 0 do begin
-    Pid := 0;
-    GetWindowThreadProcessId(Wnd, Pid);
-    AddIfRuns(List, Pid, Exe);
-    Wnd := FindWindowExW(0, Wnd, '{#EndSessionClass}', '{#EndSessionTitle}');
-  end;
-
-  if GetArrayLength(List.Pids) > 0 then begin
-    Log(Format('featherplay is running (%d processes); asking it to close.', [GetArrayLength(List.Pids)]));
-    Wnd := FindWindowExW(0, 0, '{#EndSessionClass}', '{#EndSessionTitle}');
-    while Wnd <> 0 do begin
-      Pid := 0;
-      GetWindowThreadProcessId(Wnd, Pid);
-      if Listed(List, Pid) then begin
-        SendMessageTimeoutW(Wnd, WM_QUERYENDSESSION, 0, ENDSESSION_CLOSEAPP, SMTO_ABORTIFHUNG, 5000, Answer);
-        SendMessageTimeoutW(Wnd, WM_ENDSESSION, 1, ENDSESSION_CLOSEAPP, SMTO_ABORTIFHUNG, 8000, Answer);
-      end;
-      Wnd := FindWindowExW(0, Wnd, '{#EndSessionClass}', '{#EndSessionTitle}');
-    end;
-    WaitThenEnd(List, 10000);
-  end;
-  CloseHandles(List);
-
-  // yt-dlp and deno from featherplay's own sidecars folder.
-  FindByPath(Sidecars, ExpandConstant('{localappdata}\featherplay\sidecars\yt-dlp.exe'));
-  FindByPath(Sidecars, ExpandConstant('{localappdata}\featherplay\sidecars\deno.exe'));
-  if GetArrayLength(Sidecars.Pids) > 0 then
-    WaitThenEnd(Sidecars, 0);
-  CloseHandles(Sidecars);
-end;
-
-// featherplay's secrets in Credential Manager: <name>.<service> and its chunks
-// <name>#<n>.<service>, by exact name.
-procedure DeleteCredentials();
-var
-  Names: TStringList;
-  I, Chunk: Integer;
-  Target: String;
-begin
-  Names := TStringList.Create;
-  try
-    Names.CommaText := SecretNames;
-    for I := 0 to Names.Count - 1 do
-      for Chunk := 0 to MaxChunks - 1 do begin
-        if Chunk = 0 then
-          Target := Names[I] + '.{#CredService}'
-        else
-          Target := Names[I] + '#' + IntToStr(Chunk) + '.{#CredService}';
-        if CredDeleteW(Target, CRED_TYPE_GENERIC, 0) then
-          Log('Deleted credential ' + Target);
-      end;
+    if not CreateProcessW(Helper, '"' + Helper + '" ' + Args, 0, 0, True, 0, 0,
+      ExpandConstant('{sys}'), Startup, Info) then Exit;
   finally
-    Names.Free;
+    SetHandleInformation(Gate, 1, 0);
   end;
-end;
-
-// A data folder, retried for a few seconds: the sign-in browser's processes can hold
-// files in it briefly after featherplay has exited.
-procedure DeleteDataFolder(const Dir: String);
-var
-  Attempt: Integer;
-begin
-  for Attempt := 1 to 10 do begin
-    if not DirExists(Dir) then
-      Exit;
-    DelTree(Dir, True, True, True);
-    if not DirExists(Dir) then begin
-      Log('Removed ' + Dir);
+  CloseHandle(Info.Thread);
+  try
+    if WaitForSingleObject(Info.Process, 120000) <> 0 then begin
+      TerminateProcess(Info.Process, 1);
+      WaitForSingleObject(Info.Process, 5000);
       Exit;
     end;
-    Sleep(500);
+    if GetExitCodeProcess(Info.Process, Code) then Result := Code;
+  finally
+    CloseHandle(Info.Process);
   end;
-  Log('Could not remove all of ' + Dir);
 end;
 
-procedure DeleteRegistryKeys();
+function Matches(const Path, Hash: String): Boolean;
 begin
-  // Written by the app at start (identity.rs: registry_key).
-  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\AppUserModelId\{#AppUserModelId}');
-  // Windows' notification settings for featherplay's AppUserModelID.
-  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Notifications\Settings\{#AppUserModelId}');
-  // "Start when you sign in to Windows" (crates/platform/src/windows/autostart.rs), and
-  // Windows' Startup apps note about it.
-  RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', '{#AppName}');
-  RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run', '{#AppName}');
+  Result := FileExists(Path) and ((GetFileAttributesW(Path) and $400) = 0)
+    and (CompareText(GetSHA256OfFile(Path), Hash) = 0);
 end;
 
-// featherplay started this setup to update itself: silent, with /RELAUNCH on the command
-// line (crates/controller/src/updates/install.rs: SETUP_ARGS).
+function CheckPayload(): Boolean;
+begin
+  Result := Matches(ExpandConstant('{app}\featherplay-cleanup.exe'), '{#HelperHash}')
+    and Matches(ExpandConstant('{app}\LICENSE.txt'), '{#GetSHA256OfFile("..\..\LICENSE")}')
+    and Matches(ExpandConstant('{app}\THIRD_PARTY.txt'), '{#GetSHA256OfFile("..\..\THIRD_PARTY.md")}');
+  if not Result then RaiseException(SetupMessage(msgSourceIsCorrupted));
+end;
+
 function Relaunch(): Boolean;
 var
   I: Integer;
@@ -456,63 +285,370 @@ begin
     end;
 end;
 
-// For an update featherplay started, featherplay quits on its own right after; this waits
-// for it (and ends it if it hasn't gone in 10 seconds), so its exe isn't in use when the new
-// one is copied. Other installs leave it to the Restart Manager, as before.
-function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Previous, Player, Stage: String;
+  NewDirectory, Fresh, Staged, Switched, Finished: Boolean;
+
+// Keep the handle open for the life of this process. The local markers
+// tell the player and helper which operation is in progress.
+function TakeGate(): Boolean;
+var
+  Name: String;
+  Error: Integer;
 begin
-  if Relaunch() then begin
-    Log('Update started by featherplay; waiting for it to close.');
-    CloseFeatherplay();
+  Name := 'Global\featherplay-maintenance-' +
+    Lowercase(GetSHA256OfUnicodeString(ExpandConstant('{localappdata}')));
+  Gate := CreateMutexW(0, False, Name);
+  Error := DLLGetLastError;
+  Result := (Gate <> 0) and (Error <> 183);
+  if Result then begin
+    Log('Acquired the featherplay maintenance lock.');
+  end else begin
+    if Gate <> 0 then CloseHandle(Gate);
+    SuppressibleMsgBox(SetupMessage(msgSetupAlreadyRunning), mbError, MB_OK, IDOK);
   end;
-  Result := '';
 end;
 
-// An update featherplay started has quit featherplay, and only an install that finishes
-// starts it again (the second [Run] entry). One that stops before that (a file it can't
-// replace, a full disk: silent, it answers its own Abort) starts the copy that's still
-// installed, which then tells of the update that didn't install and offers Try again
-// (crates/controller/src/updates.rs), rather than leaving no featherplay at all.
+function InitializeSetup(): Boolean;
+begin
+  Result := TakeGate();
+  if not Result then Exit;
+  CreateMutex(SetupLock);
+  RegQueryStringValue(HKCU, AppsKey, 'InstallLocation', Previous);
+end;
+
+function InitializeUninstall(): Boolean;
+begin
+  Result := TakeGate();
+end;
+
+procedure RequireSpace(const Dir: String; Bytes: Int64);
 var
-  UpdateFinished: Boolean;
+  Free, Total: Int64;
+begin
+  if GetSpaceOnDisk64(Dir, Free, Total) and (Free < Bytes) then
+    RaiseException(SetupMessage(msgDiskSpaceWarningTitle) + #13#10 + Dir);
+end;
+
+procedure RemoveRuntime(const Name: String);
+var
+  Path: String;
+begin
+  Path := ExpandConstant('{app}\') + Name;
+  if (GetFileAttributesW(Path) and $400) = 0 then DeleteFile(Path);
+end;
+
+// Inno replaces the uninstaller and writes its log after creating shortcuts.
+// A rollback at that point deletes the new shortcuts, even on an upgrade.
+procedure CheckUninstallFile(const Path: String; Access, Share: DWORD);
+var
+  I, Error: Integer;
+  Handle: THandle;
+begin
+  for I := 0 to 15 do begin
+    if not FileExists(Path) then Exit;
+    Handle := CreateFileW(Path, Access, Share, 0, 3, 0, 0); // OPEN_EXISTING
+    if Handle <> THandle(-1) then begin
+      CloseHandle(Handle);
+      Exit;
+    end;
+    Error := DLLGetLastError;
+    if I < 15 then Sleep(200);
+  end;
+  RaiseException(Path + #13#10 + SysErrorMessage(Error));
+end;
+
+procedure CheckUninstallFiles();
+var
+  Path: String;
+begin
+  if not RegQueryStringValue(HKCU, AppsKey, 'UninstallString', Path) then Exit;
+  Path := RemoveQuotes(Path);
+  CheckUninstallFile(Path, $10000, 7); // DELETE with full sharing for rename
+  CheckUninstallFile(ChangeFileExt(Path, '.dat'), $C0000000, 0); // exclusive read/write
+end;
+
+function Within(const Dir, Root: String): Boolean;
+begin
+  Result := CompareText(Copy(AddBackslash(Dir), 1, Length(Root) + 1), AddBackslash(Root)) = 0;
+end;
+
+// Resolve junctions in the existing prefix without creating the destination.
+function Resolved(Dir: String): String;
+var
+  Handle: THandle;
+  Error: Integer;
+  Count: DWORD;
+  Parent, Tail, Buffer: String;
+begin
+  Tail := '';
+  while True do begin
+    Handle := CreateFileW(Dir, 0, 7, 0, 3, $02000000, 0); // FILE_FLAG_BACKUP_SEMANTICS
+    if Handle <> THandle(-1) then Break;
+    Error := DLLGetLastError;
+    Parent := ExtractFileDir(Dir);
+    if ((Error <> 2) and (Error <> 3)) or (Parent = Dir) or (Parent = '') or
+      (GetFileAttributesW(Dir) <> $FFFFFFFF) then
+      RaiseException(Dir + #13#10 + SysErrorMessage(Error));
+    Tail := '\' + ExtractFileName(Dir) + Tail;
+    Dir := Parent;
+  end;
+  try
+    SetLength(Buffer, 32768);
+    Count := GetFinalPathNameByHandleW(Handle, Buffer, Length(Buffer), 0);
+    if (Count = 0) or (Count >= 32768) then
+      RaiseException(Dir + #13#10 + SysErrorMessage(DLLGetLastError));
+    Result := RemoveBackslashUnlessRoot(Copy(Buffer, 1, Count)) + Tail;
+  finally
+    CloseHandle(Handle);
+  end;
+end;
+
+function InProfile(const App: String): Boolean;
+var
+  Cache, Settings, Actual: String;
+begin
+  Cache := ExpandConstant('{localappdata}\featherplay');
+  Settings := ExpandConstant('{userappdata}\featherplay');
+  Result := Within(App, Cache) or Within(App, Settings);
+  if Result then Exit;
+  Actual := Resolved(App);
+  Result := Within(Actual, Resolved(Cache)) or Within(Actual, Resolved(Settings));
+end;
+
+procedure CheckDestination(const App: String);
+var
+  Path: String;
+  I, Error: Integer;
+  Names: TArrayOfString;
+  Stream: TFileStream;
+  Header: AnsiString;
+begin
+  // Inno 6.7.4 writes a 64-byte ID, then the null-terminated ASCII AppId.
+  Path := AddBackslash(App) + 'unins000.dat';
+  if FileExists(Path) then begin
+    Stream := TFileStream.Create(Path, fmOpenRead or fmShareDenyNone);
+    try
+      SetLength(Header, 103);
+      if (Stream.Read(Header, 103) = 103) and
+        (Pos('Inno Setup Uninstall Log (b) 64-bit' + #0, String(Header)) = 1) and
+        (Copy(String(Header), 65, 39) = '{F2D85B2D-D1BB-4404-AA87-B6D35D0F5283}' + #0) then Exit;
+    finally
+      Stream.Free;
+    end;
+  end;
+  if InProfile(App) then
+    RaiseException(App + #13#10 + 'Choose a folder outside the featherplay data folders.');
+  if CompareText(App, ExpandConstant('{localappdata}\Programs\featherplay')) = 0 then Exit;
+  Names := ['featherplay.exe', 'featherplay-cleanup.exe', 'LICENSE.txt', 'THIRD_PARTY.txt'];
+  for I := 0 to GetArrayLength(Names) - 1 do begin
+    Path := AddBackslash(App) + Names[I];
+    if GetFileAttributesW(Path) <> $FFFFFFFF then
+      RaiseException(Path + #13#10 + SetupMessage(msgFileExists2) + #13#10 + SetupMessage(msgSetupAborted));
+    Error := DLLGetLastError;
+    if (Error <> 2) and (Error <> 3) then RaiseException(Path + #13#10 + SysErrorMessage(Error));
+  end;
+end;
+
+procedure SwitchPlayer();
+var
+  App, Temp, Source, Helper, VersionText: String;
+  Version: Int64;
+  Registered, Updating: Boolean;
+  I, Error: Integer;
+begin
+  App := ExpandConstant('{app}');
+  Temp := ExpandConstant('{tmp}');
+  Player := AddBackslash(App) + 'featherplay.exe';
+  Registered := (Previous <> '') and (CompareText(AddBackslash(Previous), AddBackslash(App)) = 0);
+  if not Registered then CheckDestination(App);
+  // An interrupted update can leave the default player without its Apps key.
+  // Never direct the helper at a different copy for a custom /DIR.
+  Updating := Registered or ((Previous = '') and FileExists(Player) and
+    (CompareText(App, ExpandConstant('{localappdata}\Programs\featherplay')) = 0));
+  if Updating then Previous := App;
+  Fresh := not Updating and not FileExists(Player);
+  RequireSpace(Temp, {#PlayerBytes + FileSize(CleanupFile)});
+  ExtractTemporaryFile('featherplay.exe');
+  Source := AddBackslash(Temp) + 'featherplay.exe';
+  if not Matches(Source, '{#PlayerHash}') then RaiseException(SetupMessage(msgSourceIsCorrupted));
+  if Updating then begin
+    ExtractTemporaryFile('featherplay-cleanup.exe');
+    Helper := AddBackslash(Temp) + 'featherplay-cleanup.exe';
+    if not Matches(Helper, '{#HelperHash}') then RaiseException(SetupMessage(msgSourceIsCorrupted));
+  end;
+
+  NewDirectory := not DirExists(App);
+  if NewDirectory and not ForceDirectories(App) then
+    RaiseException(FmtMessage(SetupMessage(msgErrorCreatingDir), [App]));
+  Stage := AddBackslash(App) + '{#StageName}';
+  // A killed setup may have left this name behind. Never copy through a link.
+  if FileExists(Stage) and not DeleteFile(Stage) then
+    RaiseException(SetupMessage(msgErrorCopying) + #13#10 + Stage);
+  RequireSpace(App, {#PlayerBytes + OtherBytes} + 4194304);
+  if not CopyFile(Source, Stage, True) then
+    RaiseException(SetupMessage(msgErrorCopying) + #13#10 + Stage);
+  Staged := True;
+  if not Matches(Stage, '{#PlayerHash}') then RaiseException(SetupMessage(msgSourceIsCorrupted));
+  if Registered then CheckUninstallFiles();
+  if Updating and (RunHelper(Helper, '--close-installed={#AppVersion}') <> 0) then
+    RaiseException(SetupMessage(msgErrorCloseApplications) + #13#10 + SetupMessage(msgSetupAborted));
+
+  // Same directory, REPLACE_EXISTING | WRITE_THROUGH, never COPY_ALLOWED.
+  // A sharing violation leaves the installed executable under its old name.
+  for I := 0 to 15 do begin
+    if I > 0 then Sleep(200);
+    if not Matches(Stage, '{#PlayerHash}') then RaiseException(SetupMessage(msgSourceIsCorrupted));
+    RequireSpace(App, {#OtherBytes} + 4194304);
+    if MoveFileExW(Stage, Player, 9) then begin
+      Switched := True;
+      Break;
+    end;
+    Error := DLLGetLastError;
+    if (Error <> 5) and (Error <> 32) and (Error <> 33) then Break;
+  end;
+  if not Switched then RaiseException(Player + #13#10 + SysErrorMessage(Error));
+  // Versions 0.1.2 through 0.11.1 installed the VC++ runtime beside the player.
+  if Registered and RegQueryStringValue(HKCU, AppsKey, 'DisplayVersion', VersionText)
+    and StrToVersion(VersionText, Version)
+    and (ComparePackedVersion(Version, PackVersionComponents(0, 1, 2, 0)) >= 0)
+    and (ComparePackedVersion(Version, PackVersionComponents(0, 11, 1, 0)) <= 0) then begin
+    RemoveRuntime('msvcp140.dll');
+    RemoveRuntime('vcruntime140.dll');
+    RemoveRuntime('vcruntime140_1.dll');
+  end;
+end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
-  if CurStep = ssDone then
-    UpdateFinished := True;
+  // Inno treats an exception here as fatal, before it touches any live file.
+  if CurStep = ssInstall then begin
+    try
+      SwitchPlayer();
+    except
+      Log(GetExceptionMessage);
+      SuppressibleMsgBox(GetExceptionMessage, mbError, MB_OK, IDOK);
+      Abort;
+    end;
+  end;
+  if CurStep = ssPostInstall then Finished := True;
 end;
 
 procedure DeinitializeSetup();
 var
-  Exe: String;
   Code: Integer;
 begin
-  if UpdateFinished or not Relaunch() then
-    Exit;
-  try
-    Exe := ExpandConstant('{app}\featherplay.exe');
-  except
-    Exit;
-  end;
-  if FileExists(Exe) then begin
-    Log('The update didn''t finish; starting the installed featherplay again.');
-    if not ShellExec('', Exe, '', '', SW_SHOWNORMAL, ewNoWait, Code) then
-      Log('Starting it failed: ' + SysErrorMessage(Code));
+  if Staged and not Switched then DeleteFile(Stage);
+  if not Finished and Fresh and Switched and Matches(Player, '{#PlayerHash}') then
+    DeleteFile(Player);
+  if not Finished and NewDirectory then RemoveDir(ExtractFileDir(Player));
+  // One route for successful installs, refusals and late failures. A launch
+  // by hand or a plain silent setup never gets a second launch here.
+  if Relaunch() and (Finished or (Previous <> '')) then begin
+    if not Finished then Player := AddBackslash(Previous) + 'featherplay.exe';
+    if FileExists(Player) and not ShellExec('', Player, '', '', SW_SHOWNORMAL, ewNoWait, Code) then
+      Log('Starting featherplay failed: ' + SysErrorMessage(Code));
   end;
 end;
 
-procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+function Redirected(const Path: String): Boolean;
+var
+  Attr: DWORD;
 begin
-  case CurUninstallStep of
-    // Before any file is removed.
-    usUninstall:
-      CloseFeatherplay();
-    usPostUninstall:
-      begin
-        DeleteDataFolder(ExpandConstant('{userappdata}\featherplay'));
-        DeleteDataFolder(ExpandConstant('{localappdata}\featherplay'));
-        DeleteCredentials();
-        DeleteRegistryKeys();
-      end;
+  Attr := GetFileAttributesW(Path);
+  Result := (Attr <> $FFFFFFFF) and ((Attr and $400) <> 0);
+end;
+
+procedure LogRedirect(const Root: String);
+begin
+  if Redirected(Root) then Log('Keeping the target of the redirected folder ' + Root);
+end;
+
+procedure RemoveEmptyParents(const Root: String);
+var
+  Dir, Parent: String;
+begin
+  Dir := ExtractFileDir(ExpandConstant('{app}'));
+  if not Within(Dir, Root) then Exit;
+  // Validate the entire route before deleting even the innermost parent.
+  // An unreadable path returns INVALID_FILE_ATTRIBUTES, also with bit $400.
+  Parent := Dir;
+  while True do begin
+    if (GetFileAttributesW(Parent) and $400) <> 0 then Exit;
+    if CompareText(Parent, Root) = 0 then Break;
+    Parent := ExtractFileDir(Parent);
   end;
+  while RemoveDir(Dir) and (CompareText(Dir, Root) <> 0) do
+    Dir := ExtractFileDir(Dir);
+end;
+
+// Older versions allowed installation inside a data folder. The helper
+// preserves that nested program folder, including its unknown neighbours.
+procedure ReportLeftovers();
+var
+  App, Notice: String;
+  Entry: TFindRec;
+begin
+  App := ExpandConstant('{app}');
+  if not DirExists(App) or not InProfile(App) then Exit;
+  if not FindFirst(AddBackslash(App) + '*', Entry) then Exit;
+  try
+    repeat
+      if (Entry.Name <> '.') and (Entry.Name <> '..') then begin
+        Notice := 'Files remain in ' + App;
+        Log(Notice);
+        if not UninstallSilent then SuppressibleMsgBox(Notice, mbInformation, MB_OK, IDOK);
+        Exit;
+      end;
+    until not FindNext(Entry);
+  finally
+    FindClose(Entry);
+  end;
+end;
+
+procedure RemoveShortcut(const Link: String);
+var
+  I: Integer;
+begin
+  for I := 1 to 10 do begin
+    if not FileExists(Link) or DeleteFile(Link) then Break;
+    Sleep(200);
+  end;
+end;
+
+var
+  DesktopSelected: Boolean;
+
+procedure CurUninstallStepChanged(CurStep: TUninstallStep);
+var
+  Helper, Tasks, Reason: String;
+  Code: DWORD;
+begin
+  if CurStep = usUninstall then begin
+    CreateMutex(RemoveLock);
+    // Remember the optional shortcut before Inno removes the Apps entry.
+    DesktopSelected := RegQueryStringValue(HKCU, AppsKey, 'Inno Setup: Selected Tasks', Tasks)
+      and (Pos(',desktopicon,', ',' + Lowercase(Tasks) + ',') > 0);
+    LogRedirect(ExpandConstant('{localappdata}\featherplay'));
+    LogRedirect(ExpandConstant('{userappdata}\featherplay'));
+    Helper := ExpandConstant('{app}\featherplay-cleanup.exe');
+    // Stable across upgrades. Only this reply confirms removal and sign-out.
+    Code := RunHelper(Helper, '--uninstall-cleanup');
+    Log('featherplay-cleanup exit code: ' + IntToStr(Code));
+    if Code <> 73 then begin
+      case Code of
+        71: Reason := 'Removal did not start. Close featherplay and any open files, then try again.';
+        72: Reason := 'Removal stopped partway. Some files or your sign-in may remain. Try removing featherplay again.';
+      else
+        Reason := 'Could not confirm removal. Run featherplay setup again to repair it, then try removing it again.';
+      end;
+      SuppressibleMsgBox(Reason, mbError, MB_OK, IDOK);
+      Abort;
+    end;
+  end else if CurStep = usPostUninstall then begin
+    RemoveShortcut(ExpandConstant('{userprograms}\featherplay.lnk'));
+    if DesktopSelected then RemoveShortcut(ExpandConstant('{userdesktop}\featherplay.lnk'));
+    RemoveEmptyParents(ExpandConstant('{localappdata}\featherplay'));
+    RemoveEmptyParents(ExpandConstant('{userappdata}\featherplay'));
+  end else if CurStep = usDone then ReportLeftovers();
 end;

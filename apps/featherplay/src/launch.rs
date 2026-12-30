@@ -25,6 +25,8 @@ const USAGE: &str = "usage: featherplay [--autostart] [--play <videoId>] [--volu
        featherplay --version";
 
 pub(crate) fn run() -> Result<(), String> {
+    #[cfg(windows)]
+    check_uninstall()?;
     diagnostics::uptime();
     let args = std::env::args_os()
         .skip(1)
@@ -56,6 +58,8 @@ pub(crate) fn run() -> Result<(), String> {
                 Start::Exit => return Ok(()),
                 Start::Unanswered => return Err(unanswered()),
             };
+            #[cfg(windows)]
+            check_uninstall()?;
             let paths = Paths::resolve();
             let open = paths.keep_for_user();
             diagnostics::start(&paths, true);
@@ -67,6 +71,16 @@ pub(crate) fn run() -> Result<(), String> {
             result
         }
     }
+}
+
+#[cfg(windows)]
+fn check_uninstall() -> Result<(), String> {
+    if featherplay_platform::installer::uninstalling()
+        && std::env::var_os("FEATHERPLAY_HOME").is_none_or(|home| home.is_empty())
+    {
+        return Err("uninstall in progress".into());
+    }
+    Ok(())
 }
 
 enum Start {

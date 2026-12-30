@@ -4,7 +4,7 @@
 //! window on its own thread handles both messages even when the main window is in the tray.
 //! It takes the same path as the tray's Quit command, saving the session before exit.
 //!
-//! The uninstaller (`packaging/windows/featherplay.iss`) sends the same two messages to the
+//! The app's uninstall command sends the same two messages to the
 //! windows of class `CLASS` whose process runs the installed exe, so it never closes a
 //! featherplay started from anywhere else.
 //!
@@ -26,7 +26,7 @@ use windows::core::{HSTRING, PCWSTR};
 
 pub use crate::common::session_end::*;
 
-/// The hidden window's class. The uninstaller looks windows up by it: keep the two equal.
+/// The hidden window's class, also used to look it up when uninstalling.
 pub const CLASS: &str = "featherplay-endsession";
 /// Its title, which the uninstaller matches too.
 pub const TITLE: &str = "featherplay";

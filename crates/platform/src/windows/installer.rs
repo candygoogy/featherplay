@@ -4,9 +4,41 @@ use std::io;
 use std::path::PathBuf;
 use std::process::Command;
 
-use windows::Win32::Foundation::ERROR_SUCCESS;
-use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_SZ, RegGetValueW};
+use windows::Win32::System::Threading::{OpenMutexW, SYNCHRONIZATION_SYNCHRONIZE};
 use windows::core::HSTRING;
+
+mod cleanup;
+mod repair;
+pub use cleanup::{UninstallError, close_installed, uninstall};
+pub use repair::{registered_elsewhere, repair};
+
+const STAGE: &str = "F2D85B2D-D1BB-4404-AA87-B6D35D0F5283.new";
+const PAYLOAD: [&str; 4] = [
+    "featherplay.exe",
+    "featherplay-cleanup.exe",
+    "LICENSE.txt",
+    "THIRD_PARTY.txt",
+];
+
+/// Inno holds this until the installed files have gone. Open a handle without
+/// creating a mutex that another launch might mistake for the uninstaller.
+pub fn uninstalling() -> bool {
+    mutex_exists(r"Local\featherplay-uninstall")
+}
+
+fn mutex_exists(name: &str) -> bool {
+    let name = HSTRING::from(name);
+    // SAFETY: name is live and a successful open gives us one handle to close.
+    unsafe {
+        match OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, false, &name) {
+            Ok(handle) => {
+                let _ = windows::Win32::Foundation::CloseHandle(handle);
+                true
+            }
+            Err(_) => false,
+        }
+    }
+}
 
 /// The installer's uninstall key under HKCU: Inno Setup names it after the AppId in
 /// `featherplay.iss`, plus `_is1`.
@@ -18,32 +50,9 @@ const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
 /// The installer's `InstallLocation`, if featherplay is installed for this user. Inno
 /// writes it with a trailing backslash.
 pub fn install_location() -> Option<PathBuf> {
-    let (key, name) = (
-        HSTRING::from(UNINSTALL_KEY),
-        HSTRING::from("InstallLocation"),
-    );
-    let mut buf = vec![0u16; 1024];
-    let mut len = (buf.len() * 2) as u32;
-    // SAFETY: the buffer and its size in bytes are passed together; RRF_RT_REG_SZ makes the
-    // result NUL-terminated.
-    let status = unsafe {
-        RegGetValueW(
-            HKEY_CURRENT_USER,
-            &key,
-            &name,
-            RRF_RT_REG_SZ,
-            None,
-            Some(buf.as_mut_ptr().cast()),
-            Some(&mut len),
-        )
-    };
-    if status != ERROR_SUCCESS {
-        return None;
-    }
-    let chars = (len as usize / 2).min(buf.len());
-    let end = buf[..chars].iter().position(|&c| c == 0).unwrap_or(chars);
-    let s = String::from_utf16_lossy(&buf[..end]).trim().to_string();
-    (!s.is_empty()).then(|| PathBuf::from(s))
+    crate::identity::read_hkcu_string(UNINSTALL_KEY, "InstallLocation")
+        .map(PathBuf::from)
+        .filter(|dir| dir.is_absolute())
 }
 
 /// Starts the setup `command()` makes so that it outlives this process, out of any job

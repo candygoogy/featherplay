@@ -119,6 +119,39 @@ pub fn delete_secret(k: SecretKey) -> Result<(), StoreError> {
     remove_from(k.name(), 0)
 }
 
+/// The installed cleanup program signs out only after removing files and registration.
+#[cfg(windows)]
+pub fn uninstall_cleanup() -> Result<(), featherplay_platform::installer::UninstallError> {
+    featherplay_platform::installer::uninstall(|| {
+        remove_all(
+            |key| credentials::chunks(key.name(), SERVICE),
+            |key, i| entry(key.name(), i)?.delete_credential(),
+        )
+        .map_err(|e| e.to_string())
+    })
+}
+
+#[cfg(any(windows, test))]
+fn remove_all(
+    chunks: impl Fn(SecretKey) -> Result<Vec<usize>, Error>,
+    mut delete: impl FnMut(SecretKey, usize) -> Result<(), Error>,
+) -> Result<(), StoreError> {
+    for key in [
+        SecretKey::LastfmSession,
+        SecretKey::LastfmUser,
+        SecretKey::LastfmApiKey,
+        SecretKey::LastfmApiSecret,
+        SecretKey::ListenbrainzToken,
+        SecretKey::ListenbrainzUser,
+        SecretKey::LocalApiToken,
+        SecretKey::ProxyAuth,
+        SecretKey::YtCookies,
+    ] {
+        remove_login(chunks(key)?, |i| delete(key, i))?;
+    }
+    Ok(())
+}
+
 /// Remove older, oversized tails first. A gap must not hide a later entry.
 /// Stop on a refusal so the head stays until the entire tail is gone.
 fn remove_login(
@@ -291,25 +324,19 @@ mod tests {
         assert!(check_length(CHUNK * 64 + 1).is_err());
     }
 
-    /// The uninstaller deletes the secrets by exact name, so it lists them all, under the
-    /// same service (packaging/windows/featherplay.iss).
     #[test]
     fn the_uninstaller_deletes_every_secret() {
-        let path = concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../packaging/windows/featherplay.iss"
-        );
-        let iss = std::fs::read_to_string(path).expect("read the installer script");
-        let names: Vec<&str> = iss
-            .lines()
-            .find_map(|l| l.trim().strip_prefix("SecretNames = '"))
-            .and_then(|l| l.strip_suffix("';"))
-            .expect("SecretNames in the installer script")
-            .split(',')
-            .collect();
-        // A key added to the enum must be added here (the match won't compile without
-        // it) and to the installer's list.
-        let all = [
+        let mut removed = Vec::new();
+        remove_all(
+            |_| Ok(vec![63, 64, 1031]),
+            |key, i| {
+                removed.push((key, i));
+                Err(Error::NoEntry)
+            },
+        )
+        .unwrap();
+        // Keep the exhaustive match so a new secret needs a test here.
+        for key in [
             SecretKey::YtCookies,
             SecretKey::LastfmSession,
             SecretKey::LastfmUser,
@@ -319,9 +346,8 @@ mod tests {
             SecretKey::ListenbrainzUser,
             SecretKey::LocalApiToken,
             SecretKey::ProxyAuth,
-        ];
-        for k in all {
-            match k {
+        ] {
+            match key {
                 SecretKey::YtCookies
                 | SecretKey::LastfmSession
                 | SecretKey::LastfmUser
@@ -332,16 +358,20 @@ mod tests {
                 | SecretKey::LocalApiToken
                 | SecretKey::ProxyAuth => {}
             }
-            assert!(
-                names.contains(&k.name()),
-                "{} isn't in SecretNames",
-                k.name()
-            );
+            for i in (0..=64).chain([1031]) {
+                assert!(removed.contains(&(key, i)));
+            }
         }
+        assert_eq!(removed.len(), 9 * 66);
         assert!(
-            iss.contains(&format!("#define CredService \"{SERVICE}\"")),
-            "the installer's CredService isn't {SERVICE}"
+            remove_all(
+                |_| Ok(vec![]),
+                |_, _| Err(Error::NoStorageAccess("locked".into()))
+            )
+            .is_err()
         );
+        assert!(check_length(CHUNK * 64).is_ok());
+        assert!(check_length(CHUNK * 64 + 1).is_err());
     }
 
     /// Touches the real store (Credential Manager; the Secret Service on Linux), under a

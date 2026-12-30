@@ -255,7 +255,7 @@ jobs:
           LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
           LASTFM_API_SECRET: ${{ secrets.LASTFM_API_SECRET }}
           DISCORD_CLIENT_ID: ${{ secrets.DISCORD_CLIENT_ID }}
-        run: cargo build --release --locked -p featherplay
+        run: cargo build --release --locked -p featherplay -p featherplay-store
 
       - name: Check the exe size
         shell: bash
@@ -274,6 +274,7 @@ jobs:
           name: featherplay-x64-exe
           path: |
             target/release/featherplay.exe
+            target/release/featherplay-cleanup.exe
             target/release/build/featherplay*/**/out/featherplay.ico
             target/release/build/featherplay*/**/out/installer-*.png
           if-no-files-found: error
@@ -309,7 +310,7 @@ jobs:
           LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
           LASTFM_API_SECRET: ${{ secrets.LASTFM_API_SECRET }}
           DISCORD_CLIENT_ID: ${{ secrets.DISCORD_CLIENT_ID }}
-        run: cargo build --release --locked -p featherplay
+        run: cargo build --release --locked -p featherplay -p featherplay-store
 
       - name: Check the exe size
         shell: bash
@@ -324,7 +325,9 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: featherplay-arm64-exe
-          path: target/release/featherplay.exe
+          path: |
+            target/release/featherplay.exe
+            target/release/featherplay-cleanup.exe
           if-no-files-found: error
           retention-days: 7
 
@@ -580,7 +583,13 @@ jobs:
           }
           x64=$(machine target/release/featherplay.exe)
           arm64=$(machine "$ARM64_EXE")
-          echo "machine: x64 exe $x64, ARM64 exe $arm64"
+          x64_cleanup=$(machine target/release/featherplay-cleanup.exe)
+          arm64_cleanup=$(machine "$(dirname "$ARM64_EXE")/featherplay-cleanup.exe")
+          echo "machine: x64 player $x64, cleanup $x64_cleanup, ARM64 player $arm64, cleanup $arm64_cleanup"
+          if [ "$x64_cleanup" != 8664 ] || [ "$arm64_cleanup" != aa64 ]; then
+            echo "::error::unexpected cleanup architecture"
+            exit 1
+          fi
           if [ "$x64" != 8664 ] || [ "$arm64" != aa64 ]; then
             echo "::error::expected machine 8664 (x64) and aa64 (ARM64), got $x64 and $arm64"
             exit 1

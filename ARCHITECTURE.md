@@ -1271,8 +1271,9 @@ Secrets are kept in Windows Credential Manager under the service `featherplay`
 (`crates/store/src/secrets.rs`): the YouTube Music cookie header, the Last.fm session, your
 own Last.fm API key and secret if you set them, the ListenBrainz token, the user names of
 those two accounts, the local API token and a proxy's user name and password. A credential holds at most 2,560 bytes, so long
-values are split across entries (`key`, `key#1`, …). Entries use `Local` persistence, so
-they never roam to other PCs.
+values are split across entries (`key`, `key#1`, …). Windows writes up to 64 entries per
+value. Sign-out also finds older chunks beyond that limit or after a gap. Entries use
+`Local` persistence, so they never roam to other PCs.
 
 On Linux they're kept by the Secret Service (GNOME Keyring, KWallet) in the default
 collection, split the same way (`crates/platform/src/linux/credentials.rs`,
@@ -1509,10 +1510,19 @@ signature (`SHA256SUMS.txt.minisig`) by one of the two public keys built into th
 (`apps/featherplay/keys/update.pub`, `apps/featherplay/keys/update-backup.pub`). The
 signature's trusted comment must name that version. If anything is missing or wrong, the
 release is only announced, never installed. "Restart to update" runs the setup silently
-with `/RELAUNCH`. The setup closes featherplay and starts the new version
-(`packaging/windows/featherplay.iss`); a setup that stops before it finishes starts the copy
-still installed (`DeinitializeSetup`), which tells of the update that didn't install. A Scoop
-install is told the Scoop command instead.
+with `/RELAUNCH` and a fresh log for each attempt. Setup checks the new executable in the
+temporary folder and beside the installed player, closes that copy and replaces it in
+a single rename. The script starts the new player on success or the previous path
+on failure (`packaging/windows/featherplay.iss`). If the loader fails before the
+script starts, the player must be reopened by hand.
+If setup stopped after the replacement, the installed player repairs Apps, the Start
+menu and join links on its next start. If the Apps entry itself is gone, run setup again.
+A Scoop install is told the Scoop command instead.
+
+On uninstall, `featherplay-cleanup.exe` checks the registered copy and profile for locks,
+removes the player and data, then clears the sign-in. Only its explicit success reply
+lets Inno remove the Apps entry and uninstall log. Reinstalling restores a missing
+or damaged helper. Only test removal in a disposable Windows account.
 
 On Linux, a copy that runs from an AppImage (the runtime's `APPIMAGE`, in a folder the user
 may write: `platform::installer::appimage`) takes the installed copy's place. It downloads

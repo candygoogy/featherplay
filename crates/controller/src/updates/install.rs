@@ -875,8 +875,14 @@ fn sha256_of(file: &mut std::fs::File) -> io::Result<String> {
 }
 
 /// Deletes the setups or AppImages (and partial downloads) in `{cache}/updates/` other than
-/// `keep`'s: an older one, or the one just installed. Only plain files named like one.
+/// `keep`'s, and setup logs older than the last attempt. Only plain files named like one.
 pub fn clean(cache: &Path, keep: Option<&Ready>) {
+    #[cfg(windows)]
+    let latest = if plain_directory(cache) && plain_directory(&dir(cache)) {
+        last_log(cache)
+    } else {
+        0
+    };
     let Ok(entries) = std::fs::read_dir(dir(cache)) else {
         return;
     };
@@ -884,6 +890,12 @@ pub fn clean(cache: &Path, keep: Option<&Ready>) {
         let name = entry.file_name();
         let name = name.to_string_lossy();
         let is_file = entry.file_type().is_ok_and(|t| t.is_file());
+        #[cfg(windows)]
+        if is_file && setup_log_number(&name).is_some_and(|id| id < latest) {
+            // An earlier setup may still hold its log. Try again on the next cleanup.
+            let _ = std::fs::remove_file(entry.path());
+            continue;
+        }
         let ours = update_file(name.strip_suffix(".part").unwrap_or(&name));
         if !is_file || !ours || keep.is_some_and(|r| r.file == name) {
             continue;
@@ -894,11 +906,56 @@ pub fn clean(cache: &Path, keep: Option<&Ready>) {
     }
 }
 
-/// The last `n` lines of the setup's log (`{cache}/updates/install.log`), for featherplay's
-/// own log after an update didn't install. Inno writes it in the system's code page; the
-/// lines that matter are ASCII.
+#[cfg(windows)]
+fn plain_directory(path: &Path) -> bool {
+    use std::os::windows::fs::MetadataExt;
+    const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
+    path.symlink_metadata()
+        .is_ok_and(|m| m.is_dir() && m.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT == 0)
+}
+
+fn setup_log_number(name: &str) -> Option<u64> {
+    let id = name.strip_prefix(SETUP_PREFIX)?.strip_suffix(".log")?;
+    let number = id.parse::<u64>().ok()?;
+    (number > 0 && number.to_string() == id).then_some(number)
+}
+
+fn last_log(cache: &Path) -> u64 {
+    let Ok(entries) = std::fs::read_dir(dir(cache)) else {
+        return 0;
+    };
+    entries
+        .flatten()
+        .filter(|entry| entry.file_type().is_ok_and(|t| t.is_file()))
+        .filter_map(|entry| setup_log_number(entry.file_name().to_str()?))
+        .max()
+        .unwrap_or(0)
+}
+
+// Reserve a fresh log before the player quits. A lock on a previous log
+// would otherwise stop Inno before it can even run the relaunch code.
+#[cfg(any(windows, test))]
+fn new_setup_log(cache: &Path) -> io::Result<PathBuf> {
+    let mut id = last_log(cache);
+    loop {
+        id = id
+            .checked_add(1)
+            .ok_or_else(|| io::Error::other("too many setup logs"))?;
+        let path = dir(cache).join(format!("{SETUP_PREFIX}{id}.log"));
+        match std::fs::File::create_new(&path) {
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+            result => return result.map(|_| path),
+        }
+    }
+}
+
+/// Read the last attempt, including the fixed log used by older players.
 pub fn install_log_tail(cache: &Path, n: usize) -> Vec<String> {
-    let Ok(bytes) = std::fs::read(dir(cache).join("install.log")) else {
+    let path = match last_log(cache) {
+        0 => dir(cache).join("install.log"),
+        id => dir(cache).join(format!("{SETUP_PREFIX}{id}.log")),
+    };
+    let Ok(bytes) = std::fs::read(path) else {
         return Vec::new();
     };
     let text = String::from_utf8_lossy(&bytes);
@@ -930,18 +987,17 @@ fn checked(
     Ok((path, file))
 }
 
-/// Starts the downloaded setup (checked again first) with `SETUP_ARGS`, logging to
-/// `{cache}/updates/install.log`. featherplay quits right after.
+/// Start the verified setup with its own log. featherplay quits right after.
 #[cfg(windows)]
 pub fn launch(cache: &Path, ready: &Ready) -> Result<(), String> {
     use std::process::Command;
 
     // Held until the setup has started.
     let (path, _held) = checked(cache, ready, super::Kind::Installed)?;
+    let log = new_setup_log(cache).map_err(|e| format!("creating the setup log: {}", e.kind()))?;
     let command = || {
         let mut c = Command::new(&path);
-        c.args(SETUP_ARGS)
-            .arg(format!("/LOG={}", dir(cache).join("install.log").display()));
+        c.args(SETUP_ARGS).arg(format!("/LOG={}", log.display()));
         c
     };
     // Out of featherplay's job, so it outlives featherplay.
@@ -1252,6 +1308,76 @@ pub(super) mod tests {
             "https://github.com/someone/else/releases/download/v1/x.exe"
         ));
         assert!(!ok("https://githubusercontent.com.example.net/x"));
+    }
+
+    #[test]
+    fn each_setup_log_is_new_and_only_the_latest_is_reported() {
+        let cache = crate::test_home("setup-logs");
+        let folder = dir(&cache);
+        std::fs::create_dir_all(&folder).unwrap();
+        let old = folder.join("install.log");
+        std::fs::write(&old, "previous").unwrap();
+        assert_eq!(install_log_tail(&cache, 1), ["previous"]);
+        let other = folder.join("install-20261101.log");
+        std::fs::write(&other, "keep").unwrap();
+        let ninth = folder.join("featherplay-setup-9.log");
+        std::fs::write(&ninth, "ninth").unwrap();
+        #[cfg(windows)]
+        let held = open_held(&ninth).unwrap();
+        let tenth = new_setup_log(&cache).unwrap();
+        assert_eq!(tenth, folder.join("featherplay-setup-10.log"));
+        assert!(!update_file("featherplay-setup-10.log"));
+        std::fs::write(&tenth, "start\nend").unwrap();
+        assert_eq!(install_log_tail(&cache, 1), ["end"]);
+        let latest = new_setup_log(&cache).unwrap();
+        assert_eq!(latest, folder.join("featherplay-setup-11.log"));
+        assert!(install_log_tail(&cache, 1).is_empty());
+        let directory = folder.join("featherplay-setup-99.log");
+        std::fs::create_dir(&directory).unwrap();
+        clean(&cache, None);
+        #[cfg(windows)]
+        {
+            assert!(ninth.is_file() && !tenth.exists());
+            drop(held);
+            clean(&cache, None);
+            assert!(!ninth.exists());
+        }
+        #[cfg(not(windows))]
+        assert!(ninth.is_file() && tenth.is_file());
+        assert!(latest.is_file() && directory.is_dir());
+        assert_eq!(std::fs::read(&old).unwrap(), b"previous");
+        assert_eq!(std::fs::read(other).unwrap(), b"keep");
+        assert_eq!(
+            new_setup_log(&cache).unwrap(),
+            folder.join("featherplay-setup-12.log")
+        );
+
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+
+            let shared = cache.join("shared");
+            let logs = dir(&shared);
+            std::fs::create_dir_all(&logs).unwrap();
+            let marker = logs.join("featherplay-setup-1.log");
+            std::fs::write(&marker, "other program").unwrap();
+            std::fs::write(logs.join("featherplay-setup-2.log"), "new").unwrap();
+            let alias = cache.join("alias");
+            for (link, target) in [(alias.clone(), shared), (dir(&alias), logs)] {
+                std::fs::create_dir_all(link.parent().unwrap()).unwrap();
+                let status = std::process::Command::new("powershell.exe")
+                    .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
+                    .args(["-NoProfile", "-NonInteractive", "-Command",
+                        "New-Item -ItemType Junction -Path $env:TEST_LINK -Target $env:TEST_OTHER -ErrorAction Stop | Out-Null"])
+                    .env("TEST_LINK", &link)
+                    .env("TEST_OTHER", &target)
+                    .status().unwrap();
+                assert!(status.success());
+                clean(&alias, None);
+                assert_eq!(std::fs::read(&marker).unwrap(), b"other program");
+                std::fs::remove_dir(link).unwrap();
+            }
+        }
     }
 
     #[test]

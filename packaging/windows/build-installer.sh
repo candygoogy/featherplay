@@ -8,12 +8,13 @@
 #                 target/aarch64-pc-windows-msvc/release/featherplay.exe, where
 #                 `cargo build --target aarch64-pc-windows-msvc` puts it (release.yml puts
 #                 the exe it built on an ARM64 runner there too)
-#   --skip-build  package the exe already there instead of building it
+#   --skip-build  package the matching player and cleanup binaries already there
 #   extra arguments go to ISCC as they are (no MSYS path conversion), e.g.
-#   /DCredService=<name> for the installer test, or /O<dir> for another output folder
+#   /O<dir> for another output folder
 #
 # Needs:
-# - Inno Setup 6.7 or later: ISCC=<path to ISCC.exe>, or ISCC on PATH, or a standard install.
+# - Inno Setup 6.7.4: ISCC=<path to ISCC.exe>, or ISCC on PATH, or a standard install.
+# - dumpbin.exe from the MSVC build tools, also for --skip-build.
 # - cargo. CARGO_CMD=<command> runs the build through something else, such as a wrapper
 #   that waits for a build lock (an exported `cargo` shell function is used as well).
 #   Building the arm64 exe on an x64 PC also needs the ARM64 MSVC build tools and
@@ -96,10 +97,44 @@ if [ -z "$skip_build" ]; then
             die "$name is not set (see the header of this script)"
         fi
     done
-    ${CARGO_CMD:-cargo} build --release --locked -p featherplay "${target_args[@]}"
+    ${CARGO_CMD:-cargo} build --release --locked -p featherplay -p featherplay-store "${target_args[@]}"
 fi
 
 [ -f "$exe" ] || die "no $exe; build it first, or drop --skip-build"
+cleanup=$(dirname "$exe")/featherplay-cleanup.exe
+[ -f "$cleanup" ] || die "no $cleanup; build featherplay-store too"
+
+# Same PE32+ checks as apps/featherplay/src/main.rs, also for --skip-build.
+u16() { od -An -tu2 -j"$2" -N2 "$1"; }
+u32() { od -An -tu4 -j"$2" -N4 "$1"; }
+check_payload() {
+    local pe optional machine config section count base size flags i
+    pe=$(u32 "$1" 60)
+    optional=$((pe + 24))
+    machine=0x8664
+    if [ "$arch" = arm64 ]; then machine=0xaa64; fi
+    (( $(u32 "$1" "$pe") == 0x4550 && $(u16 "$1" "$((pe + 4))") == machine &&
+        $(u16 "$1" "$optional") == 0x20b )) || die "$1 is not an $arch executable"
+
+    # Map the load configuration's virtual address to its section on disk.
+    config=$(u32 "$1" "$((optional + 112 + 10 * 8))")
+    section=$((optional + $(u16 "$1" "$((pe + 20))")))
+    count=$(u16 "$1" "$((pe + 6))")
+    for ((i = 0; i < count; i++, section += 40)); do
+        base=$(u32 "$1" "$((section + 12))")
+        size=$(u32 "$1" "$((section + 16))")
+        if ((config >= base && config + 80 <= base + size)); then
+            flags=$((config - base + $(u32 "$1" "$((section + 20))") + 78))
+            (( $(u16 "$1" "$flags") == 0x800 )) || die "$1 must load dependencies from System32 only"
+            return
+        fi
+    done
+    die "$1 has no load configuration"
+}
+check_payload "$exe"
+check_payload "$cleanup"
+grep -aoE -- '--close-installed=[0-9]+[.][0-9]+[.][0-9]+' "$cleanup" |
+    grep -Fx -- "--close-installed=$version" >/dev/null || die "$cleanup is not version $version"
 
 # build.rs renders the icon and the wizard images into its OUT_DIR: build/featherplay-<hash>/out
 # until Cargo 1.99, build/featherplay/<hash>/out since 1.100. They don't depend on the
@@ -116,12 +151,24 @@ for f in installer-small installer-panel installer-small-light installer-panel-l
     [ -f "$art/$f.png" ] || die "no $art/$f.png; rebuild the release exe"
 done
 
-# The exe carries the C runtime (.cargo/config.toml) and looks for no library beside it, so one
-# that still imports the runtime wouldn't start on a PC without the redistributable. RUSTFLAGS
-# in the environment of the build replaces that setting.
-runtime=$(grep -aoiE '(msvcp|vcruntime|concrt|vccorlib|ucrtbase|api-ms-win-crt-)[0-9a-z_-]*\.dll' "$exe" |
-    tr 'A-Z' 'a-z' | sort -u | tr '\n' ' ' || true)
-[ -z "$runtime" ] || die "$exe needs the Visual C++ runtime ($runtime); build it without RUSTFLAGS"
+# The player names the old runtime DLLs so it can retire them after an update.
+# Inspect real imports (including delay loads), not arbitrary strings in the image.
+dumpbin=$(command -v dumpbin.exe || true)
+if [ -z "$dumpbin" ]; then
+    vswhere="C:/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe"
+    [ -f "$vswhere" ] || die 'MSVC dumpbin.exe not found on PATH and vswhere.exe is missing'
+    dumpbin=$("$vswhere" -all -products '*' -utf8 -find 'VC/Tools/MSVC/**/bin/Host*/*/dumpbin.exe' |
+        tr -d '\r' | tr '\\' '/' | grep -Ei '/Host(x64/x64|arm64/arm64|x86/x86)/dumpbin\.exe$' |
+        sort -V | tail -1 || true)
+    [ -f "$dumpbin" ] || die 'MSVC dumpbin.exe not found'
+fi
+for file in "$exe" "$cleanup"; do
+    imports=$(MSYS_NO_PATHCONV=1 "$dumpbin" /nologo /dependents "$file" | tr -d '\r') ||
+        die "could not read imports from $file"
+    grep -qiE '^[[:space:]]+kernel32\.dll$' <<<"$imports" || die "could not verify imports in $file"
+    runtime=$(grep -iE '^[[:space:]]+(msvcp|vcruntime|concrt|vccorlib|ucrtbase|api-ms-win-crt-)[0-9a-z_-]*\.dll$' <<<"$imports" || true)
+    [ -z "$runtime" ] || die "$file needs the Visual C++ runtime ($runtime); build it without RUSTFLAGS"
+done
 
 # What Windows shows of the exe, and its manifest (apps/featherplay/build.rs).
 win() { cygpath -w "$1"; }
@@ -137,6 +184,7 @@ MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' "$iscc" /Qp \
     "/DAppVersion=$version" \
     "/DArch=$arch" \
     "/DExeFile=$(win "$root/$exe")" \
+    "/DCleanupFile=$(win "$root/$cleanup")" \
     "/DArtDir=$(win "$root/$art")" \
     "/O$(win "$root/target/installer")" \
     "$@" \

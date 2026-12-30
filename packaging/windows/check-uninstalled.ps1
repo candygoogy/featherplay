@@ -13,8 +13,7 @@ AppUserModelID, its sign-in start entry, its featherplay:// link handler, and fe
 secrets in Credential Manager (by exact name).
 
 .PARAMETER CredService
-The service part of the credential names, "featherplay" unless the installer was built
-with /DCredService=<name> for a test.
+The service part of the credential names. Only historical test builds used an override.
 #>
 param(
     [string]$CredService = 'featherplay'
@@ -45,11 +44,8 @@ $keys = @(
 # crates/store/src/secrets.rs: SecretKey::name, chunks <name>#1, <name>#2, ...
 $secretNames = 'yt-cookies', 'lastfm-session', 'lastfm-user', 'lastfm-api-key', 'lastfm-api-secret',
     'listenbrainz-token', 'listenbrainz-user', 'local-api-token', 'proxy-auth'
-$wanted = @{}
-foreach ($n in $secretNames) {
-    $wanted["$n.$CredService"] = $true
-    foreach ($chunk in 1..63) { $wanted["$n#$chunk.$CredService"] = $true }
-}
+$names = ($secretNames | ForEach-Object { [regex]::Escape($_) }) -join '|'
+$wanted = '^(?:' + $names + ')(?:#[1-9][0-9]*)?\.' + [regex]::Escape($CredService) + '$'
 $stored = cmdkey /list | ForEach-Object {
     if ($_ -match 'target=(.+)$') { $Matches[1].Trim() }
 }
@@ -75,7 +71,7 @@ foreach ($k in $keys) {
     '{0,-8} {1}' -f ($(if ($there) { 'LEFT' } else { 'gone' })), $k
     if ($there) { $left += $k }
 }
-$creds = @($stored | Where-Object { $wanted.ContainsKey($_) })
+$creds = @($stored | Where-Object { $_ -cmatch $wanted })
 '{0,-8} credentials *.{1} ({2} left)' -f ($(if ($creds.Count) { 'LEFT' } else { 'gone' })), $CredService, $creds.Count
 foreach ($c in $creds) { "         $c"; $left += $c }
 

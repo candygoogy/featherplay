@@ -121,10 +121,13 @@ On Windows the exe carries the C runtime (`.cargo/config.toml`). `RUSTFLAGS` in 
 replaces that setting, which is fine for tests but not for an exe to give away: the installer
 script refuses one.
 
-The installer needs [Inno Setup](https://jrsoftware.org/isinfo.php) 6.7 or later.
-`packaging/windows/build-installer.sh` builds the release exe and then
+Use [Inno Setup](https://jrsoftware.org/isinfo.php) 6.7.4, the version pinned in the
+release workflow. `packaging/windows/build-installer.sh` builds the player and
+`featherplay-cleanup.exe` together, then creates
 `target/installer/featherplay-setup-<version>.exe`. It refuses to build without the keys
 unless you set `ALLOW_NO_KEYS=1`; its header lists the other settings.
+For `--skip-build`, build both with
+`cargo build --release --locked -p featherplay -p featherplay-store`.
 
 ### Linux
 

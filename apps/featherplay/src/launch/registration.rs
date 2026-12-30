@@ -24,12 +24,8 @@ pub(super) fn startup() {
         log!("app identity: {e}");
     }
 
-    // Follow a moved executable only if an entry already exists.
-    match Autostart::for_user().and_then(|a| a.refresh(&launch_path()?)) {
-        Ok(true) => log!("start with the system: the entry now points at this copy"),
-        Ok(false) => {}
-        Err(e) => log!("start with the system: {e}"),
-    }
+    #[cfg(not(windows))]
+    refresh_autostart();
     #[cfg(target_os = "linux")]
     if let Some((image, appdir)) = featherplay_platform::installer::running_appimage() {
         use featherplay_platform::app_menu::AppMenu;
@@ -38,6 +34,15 @@ pub(super) fn startup() {
             Ok(false) => {}
             Err(e) => log!("app menu: {e}"),
         }
+    }
+}
+
+fn refresh_autostart() {
+    // Follow a moved executable only if an entry already exists.
+    match Autostart::for_user().and_then(|a| a.refresh(&launch_path()?)) {
+        Ok(true) => log!("start with the system: the entry now points at this copy"),
+        Ok(false) => {}
+        Err(e) => log!("start with the system: {e}"),
     }
 }
 
@@ -100,8 +105,22 @@ pub(crate) fn window_icon(window: &rune::WindowHandle) {
 
 #[cfg(windows)]
 fn register() {
-    match registration().and_then(|r| identity::register(&r, ICON)) {
-        Ok(changes) => {
+    match registration().and_then(|r| {
+        match featherplay_platform::installer::repair(&r.exe) {
+            Ok(false) => {
+                if identity::has_app_id(&r.shortcut) {
+                    identity::mark_registered();
+                }
+                return Ok(None);
+            }
+            Ok(true) => {}
+            Err(e) => log!("installed copy: {e}"),
+        }
+        refresh_autostart();
+        identity::register(&r, ICON).map(Some)
+    }) {
+        Ok(None) => {}
+        Ok(Some(changes)) => {
             identity::mark_registered();
             if changes != identity::Changes::default() {
                 log!("app identity: registered {changes:?}");
@@ -118,8 +137,13 @@ pub(super) fn unregister() -> Result<(), String> {
                 .into(),
         );
     }
-    identity::unregister(&registration()?)
-        .map_err(|e| format!("featherplay: --unregister: {e}"))?;
+    let reg = registration()?;
+    #[cfg(windows)]
+    if featherplay_platform::installer::registered_elsewhere(&reg.exe) {
+        log!("featherplay: kept the installed copy's registration");
+        return Ok(());
+    }
+    identity::unregister(&reg).map_err(|e| format!("featherplay: --unregister: {e}"))?;
     log!("featherplay: removed the Start menu shortcut and the app registration");
     Ok(())
 }

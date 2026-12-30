@@ -217,13 +217,17 @@ impl Drop for Com {
 
 /// The current user's `Start Menu\Programs` folder.
 fn programs_folder() -> Result<PathBuf, String> {
+    known_folder(&FOLDERID_Programs)
+}
+
+pub(super) fn known_folder(id: &windows::core::GUID) -> Result<PathBuf, String> {
     // SAFETY: a known folder ID; the returned string is freed with CoTaskMemFree.
     unsafe {
-        let p = SHGetKnownFolderPath(&FOLDERID_Programs, KF_FLAG_DEFAULT, None)
-            .map_err(|e| format!("the Start menu folder: {}", e.message()))?;
+        let p = SHGetKnownFolderPath(id, KF_FLAG_DEFAULT, None)
+            .map_err(|e| format!("known folder: {}", e.message()))?;
         let path = p.to_string().map(PathBuf::from);
         CoTaskMemFree(Some(p.0 as *const _));
-        path.map_err(|e| format!("the Start menu folder: {e}"))
+        path.map_err(|e| format!("known folder: {e}"))
     }
 }
 
@@ -267,6 +271,12 @@ fn write_shortcut(path: &Path, s: &Shortcut) -> Result<(), String> {
         file.Save(&HSTRING::from(path.as_os_str()), true)
             .map_err(|e| err("save", e))
     }
+}
+
+/// A portable player can share the installed shortcut's notification identity.
+pub fn has_app_id(path: &Path) -> bool {
+    let Ok(_com) = Com::init() else { return false };
+    read_shortcut(path).is_ok_and(|s| s.app_id == AUMID)
 }
 
 /// Reads back what `write_shortcut` sets. Needs COM on this thread.
@@ -489,6 +499,10 @@ mod tests {
         let _com = Com::init().unwrap();
         write_shortcut(&path, &s).unwrap();
         let back = read_shortcut(&path).unwrap();
+        assert!(
+            !has_app_id(&path),
+            "a different AUMID must not enable toasts"
+        );
         let _ = std::fs::remove_dir_all(&dir);
         assert_eq!(back, s);
     }
