@@ -508,8 +508,12 @@ fn full_room_keyboard_reveals_end_and_the_last_guest_in_a_short_window() {
     focused(&rt, "More about Guest 9");
     press(&mut rt, Key::Enter);
     assert!(rt.presented("room-remove").is_some());
+    assert_eq!(rt.presented_focus_key(), Some("room-remove"));
+    press(&mut rt, Key::Escape);
+    focused(&rt, "More about Guest 9");
+    press(&mut rt, Key::Enter);
     assert!(actions.is_empty());
-    rt.click("room-remove");
+    press(&mut rt, Key::Enter);
     rt.frame(0.25);
     assert!(
         matches!(actions.try_recv().unwrap(), Action::Together(RoomAction::Remove(id)) if id == "g9")

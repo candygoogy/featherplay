@@ -769,7 +769,8 @@ All off until you turn them on, except Match song volumes.
   code** and read it out. As the host you can remove somebody with the small button on
   their picture, and lock the room. Under Settings > Playback you also choose what your rooms start with: who can pause
   and skip, and whether to skip a song when more than half the guests can't hear it.
-  If someone leaves while their menu is open, the keyboard returns to **Copy invite link**.
+  Press `Esc` to close a guest's menu and return to the button on their picture.
+  If the guest leaves while their menu is open, the keyboard returns to **Copy invite link**.
   After sharing your own code, choose **Hide the code** to conceal it again.
   If a code is invalid, an explanation appears below the field.
   If you pause or your music stops, a late report from a guest won't start the next song.

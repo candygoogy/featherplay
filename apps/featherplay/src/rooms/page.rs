@@ -529,8 +529,11 @@ impl Seats<'_> {
             return base;
         }
         let mut panel = menu::menu(look, "room-seat-menu", &label, &key, 224.)
-            .modal(true, |s: &mut State| {
-                s.post().send(|s: &mut State| s.rooms.seat = None)
+            .modal(true, move |s: &mut State| {
+                // Let the menu return focus before the next room update.
+                if s.rooms.seat == Some((roster, i)) {
+                    s.rooms.seat = None;
+                }
             })
             .modal_wheel_outside(true)
             .anchored_fit(key.as_str(), Side::Bottom, Align::Start, 4.)
