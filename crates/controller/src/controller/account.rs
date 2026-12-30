@@ -363,6 +363,7 @@ impl Controller {
             }
             AccountMsg::ScrobblerUser(service, id, user) => {
                 if let Some((login, owner)) = self.scrobblers.user_known(service, id, user) {
+                    self.scrobblers.flush_service(service);
                     let outside = self.account.outside;
                     let secrets = match service {
                         Service::Lastfm => &self.account.lastfm,
@@ -979,7 +980,9 @@ fn owner(outside: &dyn Outside, service: Service) -> Option<Owner> {
     }
 }
 
-/// Stores `secret`, `user`'s session or token, in the place of `last`'s. Blocks.
+/// Stores `secret`, `user`'s session or token, in the place of `last`'s. Writes whose
+/// login it is first so a crash, refusal or concurrent read never sees a new secret
+/// without its owner. Blocks.
 fn store_login(
     outside: &dyn Outside,
     service: Service,
@@ -987,9 +990,23 @@ fn store_login(
     secret: &str,
     user: Option<String>,
 ) -> Result<Owner, String> {
-    outside.set(service.secrets().0, secret)?;
     let next = Owner::next(last.clone(), user);
-    keep_owner(outside, service, Some(secret), &next);
+    let (secret_key, owner_key) = service.secrets();
+    let old_owner = outside.read(owner_key).ok().flatten();
+    outside.set(owner_key, &next.kept(Some(secret)))?;
+    outside
+        .set(secret_key, secret)
+        .inspect_err(|_| match old_owner.as_deref() {
+            Some(old) => {
+                if let Err(e) = outside.set(owner_key, old) {
+                    log!(
+                        "{}: putting whose login it is back failed: {e}",
+                        service.name()
+                    );
+                }
+            }
+            None => forget(outside, owner_key),
+        })?;
     Ok(next)
 }
 

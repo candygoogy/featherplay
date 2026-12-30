@@ -63,6 +63,9 @@ pub async fn bring_in(
             break;
         };
         let rows: Vec<PlayRecord> = page.listens.iter().map(|l| record(l, tz)).collect();
+        if stop.load(Ordering::Relaxed) {
+            break;
+        }
         brought += rows.len() as u32;
         let to = dir.to_path_buf();
         off_worker(move || super::save(&to, &rows)).await?;

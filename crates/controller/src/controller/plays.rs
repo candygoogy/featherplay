@@ -240,7 +240,19 @@ impl Controller {
         if !matches!(p, PastListens::Going(..)) {
             self.play_log.import = None;
             if std::mem::take(&mut self.play_log.clear_again) {
-                self.clear_stats(false);
+                // Only remove brought-in rows written while the import was stopping; keep
+                // local plays heard after Clear stats ran.
+                let (tx, dir) = (self.tx.clone(), self.play_log.dir.clone());
+                crate::task::write_in_order(move || {
+                    let result = crate::stats::remove(&dir, Some(&|r| r.src.is_some()));
+                    if let Err(e) = &result {
+                        log!("clearing the listening stats failed: {}", e.kind());
+                    }
+                    let _ = tx.send(Msg::StatsCleared {
+                        from_settings: false,
+                        ok: result.is_ok(),
+                    });
+                });
             }
         }
         (self.ui.events)(UiEvent::PastListens(p));
@@ -662,5 +674,47 @@ mod tests {
         assert!(written().await);
         assert_eq!(stats::playing(&dir), None);
         assert_eq!(rows().len(), 1);
+    }
+
+    /// Clearing stats during a ListenBrainz import must remove brought-in rows left
+    /// behind while stopping, without deleting new plays heard in the meantime.
+    #[cfg(feature = "test-support")]
+    #[tokio::test]
+    async fn clearing_stats_during_past_listens_keeps_plays_heard_while_stopping() {
+        let home = crate::test_home("plays-clear-import");
+        let paths = featherplay_store::Paths::from_home(&home);
+        let dir = stats::dir(&paths);
+        let mut c = crate::controller::tests::offline(paths).await;
+        let stop = Arc::new(AtomicBool::new(false));
+        c.play_log.import = Some(stop.clone());
+        let imported = PlayRecord {
+            v: stats::VERSION,
+            start: 1000,
+            id: "imported1".into(),
+            title: "Imported".into(),
+            heard: 200,
+            end: End::Ended,
+            src: Some(featherplay_store::stats::BROUGHT_IN.into()),
+            ..PlayRecord::default()
+        };
+        crate::stats::save(&dir, std::slice::from_ref(&imported)).unwrap();
+
+        c.action(super::super::Action::ClearStats);
+        assert!(stop.load(Ordering::Relaxed));
+        assert!(crate::task::writes_done(Duration::from_secs(5)).await);
+
+        // Before the import finishes stopping, a new local play and one late imported row land.
+        let listen = listen_then_next(10, 100, 99).remove(0);
+        c.listened(listen, true);
+        assert!(crate::task::writes_done(Duration::from_secs(5)).await);
+        crate::stats::save(&dir, &[imported]).unwrap();
+
+        c.past_listens_news(PastListens::Done(1));
+        assert!(crate::task::writes_done(Duration::from_secs(5)).await);
+
+        let rows = stats::load(&dir, 0, i64::MAX);
+        assert_eq!(rows.len(), 1, "new local play must survive: {rows:?}");
+        assert_eq!(rows[0].id, "a");
+        assert!(rows[0].src.is_none());
     }
 }

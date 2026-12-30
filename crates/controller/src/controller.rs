@@ -341,7 +341,7 @@ impl Controller {
         // otherwise so an idle app never wakes every 5 minutes when queues are empty.
         let mut flush = tokio::time::interval(FLUSH_SCROBBLES);
         flush.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-        let mut flushing = self.scrobblers.has_pending();
+        let mut flushing = self.scrobblers.has_pending() || self.scrobblers.needs_user();
         let ctrl_c = tokio::signal::ctrl_c();
         tokio::pin!(ctrl_c);
         // A handler that couldn't be installed reports it once; it mustn't read as Ctrl+C
@@ -366,7 +366,7 @@ impl Controller {
             }
             ticking = wanted;
             let tick_at = (self.last_tick + self.next_tick()).into();
-            let pending_scrobbles = self.scrobblers.has_pending();
+            let pending_scrobbles = self.scrobblers.has_pending() || self.scrobblers.needs_user();
             if pending_scrobbles && !flushing {
                 flush.reset();
             }
@@ -413,7 +413,12 @@ impl Controller {
                 _ = tokio::time::sleep_until(tick_at), if ticking => {
                     self.timer_tick();
                 }
-                _ = flush.tick(), if flushing => self.scrobblers.flush(),
+                _ = flush.tick(), if flushing => {
+                    for service in [Service::Lastfm, Service::ListenBrainz] {
+                        self.ask_scrobbler_user(service);
+                    }
+                    self.scrobblers.flush();
+                }
                 result = self.proxy_saves.finish(), if self.proxy_saves.pending() => self.proxy_saved(result),
                 _ = tokio::time::sleep_until(reconnect_at), if reconnect_due.is_some() => {
                     self.reconnect();

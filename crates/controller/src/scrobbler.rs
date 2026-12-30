@@ -39,7 +39,8 @@ use featherplay_core::tr;
 use featherplay_lastfm::{LastFm, LastFmError, OfflineQueue, PendingScrobble};
 use featherplay_listenbrainz::{Listen, ListenBrainz};
 use featherplay_store::{
-    Paths, SecretKey, Settings, get_secret, is_held, read_or_set_aside, write_atomic, write_json,
+    Paths, SecretKey, Settings, get_secret, is_held, read_or_set_aside, read_secret, write_atomic,
+    write_json,
 };
 use serde::{Deserialize, Serialize};
 
@@ -460,10 +461,21 @@ fn save_queue(queue: &OfflineQueue, path: &Path) -> io::Result<()> {
 }
 
 impl Sender {
-    fn new(service: Service, path: PathBuf, reply: Reply, previous: Option<Self>) -> Sender {
+    fn new(
+        service: Service,
+        path: PathBuf,
+        reply: Reply,
+        previous: Option<Self>,
+        initial_owner: Option<Owner>,
+    ) -> Sender {
         let (queue, flushing, owner, login) = match previous {
             Some(s) => (s.queue, s.flushing, s.owner, s.login),
-            None => (load_queue(&path), None, Owner::default(), String::new()),
+            None => (
+                load_queue(&path),
+                None,
+                initial_owner.unwrap_or_default(),
+                String::new(),
+            ),
         };
         static NEXT: AtomicU64 = AtomicU64::new(1);
         Sender {
@@ -709,6 +721,9 @@ pub(crate) struct Scrobblers {
     listenbrainz: Option<Sender>,
     /// At most one outstanding offline batch per disconnected service.
     draining: Vec<Sender>,
+    /// Owner just connected while the service had no live sender, passed to the next `begin`.
+    pending_lastfm: Option<Owner>,
+    pending_listenbrainz: Option<Owner>,
     meta: Option<MetaOptions>,
     other_media: bool,
     /// The current track's alternates, kept from when it started for its scrobble.
@@ -754,14 +769,23 @@ impl Scrobblers {
         paths: &Paths,
         reply: Reply,
     ) -> Option<u64> {
-        let (slot, enabled) = match service {
+        let (slot, pending, enabled) = match service {
             Service::Lastfm => {
                 self.lastfm_key = None;
-                (&mut self.lastfm, settings.lastfm_enabled)
+                (
+                    &mut self.lastfm,
+                    &mut self.pending_lastfm,
+                    settings.lastfm_enabled,
+                )
             }
-            Service::ListenBrainz => (&mut self.listenbrainz, settings.listenbrainz_enabled),
+            Service::ListenBrainz => (
+                &mut self.listenbrainz,
+                &mut self.pending_listenbrainz,
+                settings.listenbrainz_enabled,
+            ),
         };
         if !settings.scrobbling || !enabled {
+            *pending = None;
             Self::disconnect(slot, &mut self.draining);
             return None;
         }
@@ -769,7 +793,14 @@ impl Scrobblers {
             let i = self.draining.iter().position(|s| s.service == service)?;
             Some(self.draining.swap_remove(i))
         });
-        let sender = Sender::new(service, paths.config.join(service.file()), reply, previous);
+        let initial_owner = pending.take();
+        let sender = Sender::new(
+            service,
+            paths.config.join(service.file()),
+            reply,
+            previous,
+            initial_owner,
+        );
         let id = sender.id;
         *slot = Some(sender);
         Some(id)
@@ -778,15 +809,24 @@ impl Scrobblers {
     /// `owner` was just connected, before the scrobbler starts again with it: what waits for
     /// anyone else goes, also while the service is off.
     pub fn signed_in(&mut self, service: Service, paths: &Paths, owner: &Owner) {
-        let on = match service {
-            Service::Lastfm => &mut self.lastfm,
-            Service::ListenBrainz => &mut self.listenbrainz,
+        let (on, pending) = match service {
+            Service::Lastfm => (&mut self.lastfm, &mut self.pending_lastfm),
+            Service::ListenBrainz => (&mut self.listenbrainz, &mut self.pending_listenbrainz),
         };
         let draining = self.draining.iter_mut().filter(|s| s.service == service);
+        let mut live = false;
         for sender in on.iter_mut().chain(draining) {
-            sender.queue.claim(owner.user.as_deref(), owner.since);
+            live = true;
             sender.owner = owner.clone();
+            if claim(&mut sender.queue, owner, service) {
+                sender.save();
+            }
         }
+        if live {
+            *pending = None;
+            return;
+        }
+        *pending = Some(owner.clone());
         let path = paths.config.join(service.file());
         // One that can't be read now is gone through at the next start (`Owner::since`).
         let mut queue = load_queue(&path);
@@ -904,6 +944,12 @@ impl Scrobblers {
             .any(|s| !s.stopped() && !s.queue.is_empty() && !s.unsure())
     }
 
+    /// Whether either enabled service has named scrobbles waiting until its account name is known.
+    pub fn needs_user(&self) -> bool {
+        self.senders()
+            .any(|s| !s.stopped() && !s.queue.is_empty() && s.unsure())
+    }
+
     /// `track` started; `alt` is its stream's alternates (default if unknown).
     pub fn now_playing(&mut self, track: &Track, alt: Alternates) {
         let s = self.pending(track, &alt, 0);
@@ -936,10 +982,21 @@ impl Scrobblers {
     pub fn connect_to(&mut self, paths: &Paths, url: &str, reply: Reply) {
         let client = LastFm::with_api_url("key", "secret", Some("session".into()), url);
         let file = paths.config.join(Service::Lastfm.file());
-        let mut sender = Sender::new(Service::Lastfm, file, reply, None);
+        let mut sender = Sender::new(Service::Lastfm, file, reply, None, None);
         sender.owner.user = Some("someone".into());
         sender.client = Some(Client::Lastfm(Arc::new(client.expect("a client"))));
         self.lastfm = Some(sender);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn connect_to_unknown(&mut self, paths: &Paths, url: &str, reply: Reply) -> u64 {
+        let client = LastFm::with_api_url("key", "secret", Some("session".into()), url);
+        let file = paths.config.join(Service::Lastfm.file());
+        let mut sender = Sender::new(Service::Lastfm, file, reply, None, None);
+        sender.client = Some(Client::Lastfm(Arc::new(client.expect("a client"))));
+        let id = sender.id;
+        self.lastfm = Some(sender);
+        id
     }
 
     /// Whose a song is that is heard now.
@@ -1169,6 +1226,19 @@ impl Service {
     }
 }
 
+fn connection_owner<E: std::fmt::Display>(secret: &str, kept: Result<Option<String>, E>) -> Owner {
+    match kept {
+        Ok(kept) => Owner::of(Some(secret), kept).unwrap_or_default(),
+        Err(e) => {
+            log!("reading whose scrobbling login it is failed: {e}");
+            Owner {
+                user: None,
+                since: Some(unix(SystemTime::now())),
+            }
+        }
+    }
+}
+
 fn lastfm_connection() -> Option<Connection> {
     let Some(keys) = lastfm_keys() else {
         log!("Last.fm off: no API key (this build has none, and none was entered)");
@@ -1180,7 +1250,7 @@ fn lastfm_connection() -> Option<Connection> {
     };
     let (login, owner) = (
         fingerprint(&session),
-        Owner::of(Some(&session), get_secret(SecretKey::LastfmUser)).unwrap_or_default(),
+        connection_owner(&session, read_secret(SecretKey::LastfmUser)),
     );
     let client = match LastFm::new(&keys.key, &keys.secret, Some(session)) {
         Ok(c) => c,
@@ -1212,7 +1282,7 @@ fn listenbrainz_connection() -> Option<Connection> {
     };
     Some(Connection {
         client: Client::ListenBrainz(Arc::new(client)),
-        owner: Owner::of(Some(&token), get_secret(SecretKey::ListenbrainzUser)).unwrap_or_default(),
+        owner: connection_owner(&token, read_secret(SecretKey::ListenbrainzUser)),
         login: fingerprint(&token),
         key: None,
     })
@@ -1319,6 +1389,7 @@ mod tests {
             Service::Lastfm,
             paths.config.join("scrobble-queue.json"),
             reply,
+            None,
             None,
         );
         sender.client = Some(Client::Lastfm(Arc::new(client)));
@@ -1953,5 +2024,179 @@ mod tests {
         assert!(s.forgive_fingerprint(&fingerprint("k")));
         assert!(s.has_pending() && s.lastfm_waiting().is_none());
         let _ = std::fs::remove_dir_all(home);
+    }
+
+    /// After a disconnect, a song that started before connecting and reaches its scrobble
+    /// while the credential store is still unlocking is kept for the connecting account, and
+    /// still dropped if a different account finishes unlocking.
+    #[test]
+    fn a_song_scrobbled_while_connecting_after_disconnect_is_kept_for_that_account() {
+        let settings = Settings {
+            lastfm_enabled: true,
+            listenbrainz_enabled: true,
+            ..Settings::default()
+        };
+        let connect = |service: Service, user: &str, since: Option<i64>| Connection {
+            client: match service {
+                Service::Lastfm => Client::Lastfm(Arc::new(LastFm::new("k", "s", None).unwrap())),
+                Service::ListenBrainz => {
+                    Client::ListenBrainz(Arc::new(ListenBrainz::new("token").unwrap()))
+                }
+            },
+            owner: Owner {
+                user: Some(user.into()),
+                since,
+            },
+            login: format!("of {user}"),
+            key: None,
+        };
+        for service in [Service::Lastfm, Service::ListenBrainz] {
+            let home = crate::test_home("scrobbler-connecting");
+            let paths = Paths::from_home(&home);
+            let path = paths.config.join(service.file());
+            let mut s = Scrobblers::default();
+            s.set_options(&settings);
+            let ada = Owner::next(None, Some("ada".into()));
+            let started = SystemTime::now() - std::time::Duration::from_secs(60);
+            let mut song = track(1);
+            song.duration = Some(std::time::Duration::from_secs(200));
+
+            // Same account finishes unlocking: the song is kept for ada.
+            s.signed_in(service, &paths, &ada);
+            let id = s
+                .begin(service, &settings, &paths, Arc::new(|_| ()))
+                .unwrap();
+            let heard = s.heard();
+            s.scrobble(&song, started, heard);
+            assert!(s.finish(service, id, Some(connect(service, "ada", ada.since))));
+            let kept = load_queue(&path);
+            assert_eq!(kept.len(), 1, "{service:?}: ada's song kept");
+
+            // Different account finishes unlocking instead: ada's song is dropped.
+            let mut s2 = Scrobblers::default();
+            s2.set_options(&settings);
+            s2.signed_in(service, &paths, &ada);
+            let id2 = s2
+                .begin(service, &settings, &paths, Arc::new(|_| ()))
+                .unwrap();
+            let heard2 = s2.heard();
+            s2.scrobble(&song, started, heard2);
+            let bob = Owner::next(Some(ada.clone()), Some("bob".into()));
+            assert!(s2.finish(service, id2, Some(connect(service, "bob", bob.since))));
+            assert!(
+                load_queue(&path).is_empty(),
+                "{service:?}: never sent to bob"
+            );
+            let _ = std::fs::remove_dir_all(home);
+        }
+    }
+
+    /// Reconnecting while another program holds the queue file must not mark the file held
+    /// for the rest of the run when a live sender already holds the queue in memory.
+    #[cfg(windows)]
+    #[test]
+    fn reconnecting_while_the_queue_file_is_held_does_not_resend_sent_scrobbles() {
+        let settings = Settings {
+            lastfm_enabled: true,
+            ..Settings::default()
+        };
+        let home = crate::test_home("scrobbler-held-reconnect");
+        let paths = Paths::from_home(&home);
+        let path = paths.config.join(Service::Lastfm.file());
+        let mut initial = OfflineQueue::default();
+        let entry = PendingScrobble {
+            account: Some("ada".into()),
+            ..pending(1)
+        };
+        initial.push(entry.clone());
+        write_json(&path, &initial).unwrap();
+
+        let mut s = Scrobblers::default();
+        let id = s
+            .begin(Service::Lastfm, &settings, &paths, Arc::new(|_| ()))
+            .unwrap();
+        let conn = Connection {
+            client: Client::Lastfm(Arc::new(LastFm::new("k", "s", None).unwrap())),
+            owner: owner("ada"),
+            login: "ada-login".into(),
+            key: None,
+        };
+        assert!(s.finish(Service::Lastfm, id, Some(conn)));
+        assert!(!is_held(&path));
+
+        // Another program holds the queue file while ada reconnects.
+        let held = std::os::windows::fs::OpenOptionsExt::share_mode(
+            std::fs::OpenOptions::new().read(true).write(true),
+            0,
+        )
+        .open(&path)
+        .unwrap();
+        s.signed_in(Service::Lastfm, &paths, &owner("ada"));
+        drop(held);
+        assert!(
+            !is_held(&path),
+            "reconnecting with a live sender must not mark the queue file held"
+        );
+
+        // The batch is sent and saved; the main queue file itself must be empty for the next start.
+        s.sent(Sent {
+            service: Service::Lastfm,
+            sender: id,
+            batch: vec![entry],
+            result: Ok(()),
+            flush: true,
+        });
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            "[]",
+            "sent scrobble must not remain in the main queue file"
+        );
+        assert!(load_queue(&path).is_empty());
+        let _ = std::fs::remove_dir_all(home);
+    }
+
+    #[test]
+    fn needs_user_is_true_only_when_named_scrobbles_wait_on_an_unknown_owner() {
+        let home = crate::test_home("scrobbler-needs-user");
+        let paths = Paths::from_home(&home);
+        let path = paths.config.join(Service::Lastfm.file());
+        let mut s = Scrobblers::default();
+        s.connect_to_unknown(&paths, "http://127.0.0.1:9/2.0/", Arc::new(|_| ()));
+        assert!(!s.needs_user(), "empty queue does not wake the flush timer");
+
+        let mut named = OfflineQueue::default();
+        named.push(PendingScrobble {
+            account: Some("ada".into()),
+            ..pending(1)
+        });
+        write_json(&path, &named).unwrap();
+        let mut s = Scrobblers::default();
+        let id = s.connect_to_unknown(&paths, "http://127.0.0.1:9/2.0/", Arc::new(|_| ()));
+        assert!(!s.has_pending());
+        assert!(s.needs_user());
+
+        s.user_known(Service::Lastfm, id, Some("ada".into()));
+        assert!(!s.needs_user());
+        assert!(s.has_pending());
+        let _ = std::fs::remove_dir_all(home);
+    }
+
+    #[test]
+    fn unreadable_owner_secret_does_not_claim_nameless_scrobbles() {
+        let err: Result<Option<String>, &str> = Err("store unavailable");
+        let o = connection_owner("session", err);
+        assert!(o.user.is_none());
+        assert!(
+            o.since.is_some(),
+            "read error must set `since` so nameless scrobbles are not claimed"
+        );
+        let mut queue = OfflineQueue::default();
+        queue.push(PendingScrobble {
+            timestamp: 1,
+            account: None,
+            ..pending(1)
+        });
+        assert!(claim(&mut queue, &o, Service::Lastfm));
+        assert!(queue.is_empty());
     }
 }

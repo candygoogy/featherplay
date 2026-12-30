@@ -1443,3 +1443,112 @@ async fn closing_waits_for_the_new_api_token() {
     r.close(began).await;
     assert_eq!(r.fake.has(SecretKey::LocalApiToken), Some(r.api_token()));
 }
+
+/// If storing whose login it is fails, the session or token is never written alone, so
+/// nameless scrobbles cannot later be claimed by an unowned login.
+#[tokio::test]
+async fn refusing_to_keep_the_owner_never_stores_the_secret() {
+    use SecretKey::{LastfmApiKey, LastfmApiSecret};
+    for service in [Service::Lastfm, Service::ListenBrainz] {
+        let mut r = Rig::new("refuse-owner-store").await;
+        let (secret, owner_key) = service.secrets();
+        let file = if service == Service::Lastfm {
+            "scrobble-queue.json"
+        } else {
+            "listenbrainz-queue.json"
+        };
+        let path = r.c.paths.config.join(file);
+        std::fs::create_dir_all(&r.c.paths.config).unwrap();
+        let old = r#"[{"artist":"A","track":"T","album":null,"timestamp":1,"duration_s":null}]"#;
+        std::fs::write(&path, old).unwrap();
+        r.fake.put(LastfmApiKey, Some("key"));
+        r.fake.put(LastfmApiSecret, Some("secret"));
+        r.fake.refuse(&[(Call::Set, owner_key)]);
+
+        if service == Service::Lastfm {
+            let answer = r.approve_lastfm().await;
+            answer
+                .send(Ok(("session".into(), Some("ada".into()))))
+                .unwrap();
+        } else {
+            r.act(token("session"));
+            r.checked().await.send(Ok("ada".into())).unwrap();
+        }
+        r.settle().await;
+        assert_eq!(
+            r.fake.has(secret),
+            None,
+            "{service:?}: secret must not be stored when owner write fails"
+        );
+        let left = std::fs::read_to_string(&path).unwrap();
+        assert!(
+            !left.contains(r#""account":"ada""#),
+            "{service:?}: nameless scrobble must not be claimed"
+        );
+    }
+}
+
+/// Once an account's name is learned after startup, named scrobbles waiting for it are
+/// flushed right away without waiting for another live scrobble.
+#[tokio::test]
+async fn learning_a_scrobbler_user_flushes_waiting_named_scrobbles() {
+    let mut r = Rig::new("scrobbler-user-flush").await;
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    let hits = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let hits_srv = hits.clone();
+    std::thread::spawn(move || {
+        use std::io::{Read, Write};
+        if let Ok((mut stream, _)) = listener.accept() {
+            let mut buf = [0u8; 4096];
+            let _ = stream.read(&mut buf);
+            hits_srv.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let body = r#"{"scrobbles":{"@attr":{"accepted":1,"ignored":0}}}"#;
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            let _ = stream.write_all(resp.as_bytes());
+        }
+    });
+    let path = r.c.paths.config.join("scrobble-queue.json");
+    std::fs::create_dir_all(&r.c.paths.config).unwrap();
+    let ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    std::fs::write(
+        &path,
+        format!(
+            r#"[{{"artist":"A","track":"T","album":null,"timestamp":{ts},"duration_s":200,"account":"ada"}}]"#
+        ),
+    )
+    .unwrap();
+    r.c.settings.lastfm_enabled = true;
+    let url = format!("http://{addr}/2.0/");
+    let tx = r.c.tx.clone();
+    let id = r.c.scrobblers.connect_to_unknown(
+        &r.c.paths,
+        &url,
+        Arc::new(move |sent| {
+            let _ = tx.send(Msg::Scrobbled(sent));
+        }),
+    );
+    assert!(!r.c.scrobblers.has_pending(), "still unsure of user name");
+    r.c.account_msg(account::AccountMsg::ScrobblerUser(
+        Service::Lastfm,
+        id,
+        Some("ada".into()),
+    ));
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
+    while hits.load(std::sync::atomic::Ordering::SeqCst) == 0
+        && tokio::time::Instant::now() < deadline
+    {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(
+        hits.load(std::sync::atomic::Ordering::SeqCst),
+        1,
+        "learning the user must flush waiting named scrobbles immediately"
+    );
+}
