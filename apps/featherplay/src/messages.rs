@@ -457,6 +457,14 @@ impl Room {
     }
 }
 
+/// Input queued during a slow frame still belongs to the last picture.
+/// Wait until the frame that reaches the deadline has been shown.
+#[derive(Clone, Copy)]
+enum Turn {
+    Until(f64),
+    Through(u64),
+}
+
 #[derive(Default)]
 pub(crate) struct Messages {
     number: u64,
@@ -476,8 +484,8 @@ pub(crate) struct Messages {
     rests: Option<f64>,
     /// Where the pointer asked for a card or pressed one of its buttons.
     pressed: Option<[f32; 2]>,
-    /// Its buttons took the place of others and wait until then.
-    turns: Option<f64>,
+    /// Its buttons took the place of others.
+    turns: Option<Turn>,
     /// What had the focus before the card, and whether the card has it.
     from: Option<String>,
     inside: bool,
@@ -727,6 +735,9 @@ fn press(s: &mut State, id: Id, which: usize) {
 }
 
 fn close(s: &mut State, id: Id) {
+    if target(s) != Some(id) {
+        return;
+    }
     let Some(message) = on(s, id) else { return };
     s.requested_card();
     match (id, &message.on_close) {
@@ -861,7 +872,13 @@ pub(crate) fn poll(s: &mut State, tx: &mut Tx) -> bool {
     let was = s.messages.stage.moves();
     ends(s, tx);
     let now = tx.clock();
-    s.messages.turns.take_if(|until| now >= *until);
+    match s.messages.turns {
+        Some(Turn::Until(end)) if now >= end => {
+            s.messages.turns = Some(Turn::Through(tx.frame_id()));
+        }
+        Some(Turn::Through(frame)) if frame != tx.frame_id() => s.messages.turns = None,
+        _ => {}
+    }
     let next = wanted(s).and_then(|id| Some((id, message(s, id)?)));
     if let Some((id, message)) = &next
         && s.messages.said != Some(*id)
@@ -885,10 +902,15 @@ pub(crate) fn poll(s: &mut State, tx: &mut Tx) -> bool {
             dirty = stage.change(message, lay.size, now);
         } else if stage.now.is_some() || !rests(s, tx, &lay) {
             let m = &mut s.messages;
-            let last = m.stage.now.as_ref();
-            if last.is_some_and(|last| !last.message.acts.is_empty()) {
-                m.turns = Some(now + TURN);
-                tx.wake_at_key(TURNS, now + TURN);
+            if let Some(last) = &m.stage.now {
+                if last.id != id && (!last.message.acts.is_empty() || last.message.close.is_some())
+                {
+                    m.turns = Some(Turn::Until(now + TURN));
+                    tx.wake_at_key(TURNS, now + TURN);
+                }
+            } else {
+                m.turns = None;
+                tx.cancel_wake(TURNS);
             }
             m.stage.take(Scene { id, message }, lay.size, now);
             if let Id::Problem(_) = id {

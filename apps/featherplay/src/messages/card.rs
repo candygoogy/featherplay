@@ -2,10 +2,12 @@
 //! width from what moves, and what lies on it keeps to the ground's two ends, so no word
 //! is laid out again or cut on the way.
 
-use rune::{Color, El, LineCap, Pixels, Shape, TextStyle, canvas_live, el, row, text};
+use rune::{
+    Color, El, Key, KeyEvent, LineCap, Pixels, Shape, TextStyle, canvas_live, el, row, text,
+};
 
 use super::moves::{Moves, Part, Scene};
-use super::{Mark, Message, Room, aim, close, press, target};
+use super::{Mark, Message, Room, close, press, target};
 use crate::State;
 use crate::ui::parts::pop::Aimed;
 use crate::ui::parts::{Glyph, Inks, Say, button, cover};
@@ -557,7 +559,7 @@ impl Face<'_> {
             let button = if self.last {
                 button
             } else {
-                button.on_aimed_press(aim, move |s: &mut State, _| close(s, id))
+                button.on_aimed_press(target, move |s: &mut State, _| close(s, id))
             };
             // A recalled update starts on its safe action. Tab then reaches
             // the release notes and the installer in reading order.
@@ -653,5 +655,18 @@ pub(crate) fn view(s: &State, room: Room) -> Option<El> {
         .child(ground)
         .children(last)
         .child(face.draw());
+    let card = match now.message.close {
+        Some(_) => {
+            let id = now.id;
+            card.on_key_preview(move |s: &mut State, event: &KeyEvent, _| {
+                let escape = event.key == Key::Escape && event.mods.is_empty();
+                if escape {
+                    close(s, id);
+                }
+                escape
+            })
+        }
+        None => card,
+    };
     Some(if stage.open { card } else { card.inert() })
 }

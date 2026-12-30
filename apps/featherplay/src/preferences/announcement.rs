@@ -246,6 +246,12 @@ fn an_update_waits_for_a_pause_and_can_be_called_back() {
         crate::probe::press(&mut rt, rune::Key::Tab);
         assert_eq!(rt.presented_focus_key(), Some(key));
     }
+    let page = rt.state.page;
+    crate::probe::press(&mut rt, rune::Key::Escape);
+    rt.step_headless(0.3);
+    assert!(later(&rt.state) && rt.state.page == page);
+    assert!(rt.find("notice-later").is_none());
+    assert_eq!(rt.presented_focus_key(), Some("sidebar-update"));
 }
 
 #[cfg(all(test, feature = "probe"))]

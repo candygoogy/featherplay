@@ -68,7 +68,7 @@ fn clicking_undo_leaves_no_keyboard_ring() {
 fn the_next_undo_cannot_take_a_press_for_the_last_one() {
     let _scope = HeadlessScopeGuard::enter();
     for still in [true, false] {
-        for way in ["before", "after", "enter", "reader"] {
+        for way in ["before", "after", "enter", "reader", "stall"] {
             let mut rt = window((1100., 760.));
             let done = Rc::new(RefCell::new(Vec::new()));
             let tell = |s: &mut State, title, id| {
@@ -99,9 +99,8 @@ fn the_next_undo_cannot_take_a_press_for_the_last_one() {
             rt.frame(0.012);
             match way {
                 "after" => rt.pointer_down(x, y),
-                "enter" => {
-                    rt.key(Key::Enter.into());
-                    rt.key_up(Key::Enter.into());
+                "enter" | "stall" => {
+                    crate::probe::tap(&mut rt, Key::Enter);
                 }
                 "reader" => {
                     let click = rune::a11y::Action::Click;
@@ -109,7 +108,7 @@ fn the_next_undo_cannot_take_a_press_for_the_last_one() {
                 }
                 _ => {}
             }
-            rt.frame(0.066);
+            rt.frame(if way == "stall" { 0.720 } else { 0.066 });
             // Even a long press belongs to the message it began on.
             rt.frame(TURN);
             if matches!(way, "before" | "after") {
@@ -122,6 +121,47 @@ fn the_next_undo_cannot_take_a_press_for_the_last_one() {
             assert_eq!(done.take(), [2], "{way}, still: {still}");
         }
     }
+}
+
+#[test]
+fn close_waits_for_the_words_of_the_new_message() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut rt = window((1100., 760.));
+    rt.set_system_reduced_motion(false);
+    let failed = |name| {
+        Message::of(name, "Couldn't rename")
+            .failed()
+            .act("Try again", |_| {})
+    };
+    rt.update(|s, _| s.tell(failed("One")));
+    rest(&mut rt);
+    rt.update(|_, tx| tx.focus("dismiss-notice", true));
+    rt.frame(0.5);
+    rt.state.post().send(move |s| s.tell(failed("Two")));
+    rt.frame(0.);
+    rt.frame(0.012);
+    crate::probe::press(&mut rt, Key::Enter);
+    assert_eq!(rt.state.messages.failed.len(), 2);
+    rt.frame(TURN);
+    rest(&mut rt);
+    crate::probe::press(&mut rt, Key::Enter);
+    assert_eq!(rt.state.messages.failed.len(), 1);
+}
+
+#[test]
+fn the_same_undo_returns_ready_after_a_brief_interruption() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut rt = window((480., 600.));
+    rt.set_system_reduced_motion(false);
+    rt.update(|s, _| s.tell(Message::of("A song", "Added").undo("Undo".into(), |_| {})));
+    rest(&mut rt);
+    rt.frame(0.5);
+    rt.update(|s, _| s.sidebar.open = true);
+    rt.frame(0.020);
+    rt.update(|s, _| s.sidebar.open = false);
+    rest(&mut rt);
+    rt.click("notice-undo");
+    assert!(rt.state.messages.short.is_none());
 }
 
 #[test]
