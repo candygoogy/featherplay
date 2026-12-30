@@ -275,7 +275,11 @@
   --t-hover: 100ms;
   --t-fast: 140ms;
   --t-page: 200ms;
-  --t-follow: 400ms;
+  /* Lyrics travel from rest to rest over 440 ms. Sample the player's
+     10t³ - 15t⁴ + 6t⁵ at twentieths, with a fallback for older engines. */
+  --t-follow: 440ms;
+  --ease-follow: linear(0, .0012, .0086, .0266, .0579, .1035, .1631, .2352, .3174, .4069, .5, .5931, .6826, .7648, .8369, .8965, .9421, .9734, .9914, .9988, 1);
+  --ease-hint: linear(0, .249, .572, .781, .895, .952, .978, .99, 1);
   --t-glow: 900ms;
   /* The app's other motion tokens (Theme.t-*, Curves): presses, springs, the play button's
      morph, the tab pill's glide, the lyrics toggle. Slint's springs (duration and bounce, as
@@ -306,6 +310,8 @@
 /* Until Safari 17.2 an unsupported spring invalidates the whole transition, including colour. */
 @supports not (transition-timing-function: linear(0, 1)) {
   :root {
+    --ease-follow: cubic-bezier(.45, 0, .55, 1);
+    --ease-hint: var(--ease-out);
     --spring-release: var(--ease-glide);
     --spring-morph: var(--ease-glide);
   }

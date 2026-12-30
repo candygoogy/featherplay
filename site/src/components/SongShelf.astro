@@ -1,0 +1,34 @@
+---
+// The two horizontal shelves in the app. Library's tiles still wrap.
+import type { Song } from "../data/songs";
+import Icon from "./Icon.astro";
+
+interface Props {
+  heading: string;
+  tracks: Song[];
+  years?: boolean;
+}
+const { heading, tracks, years } = Astro.props;
+---
+
+<div class="rail-head">
+  <h3 class="page-h">{heading}</h3>
+  <button type="button" aria-label="Scroll left" disabled><Icon name="back" size={18} /></button>
+  <button type="button" aria-label="Scroll right"><Icon name="forward" size={18} /></button>
+</div>
+<ul class="cards song-shelf" aria-label={heading}>
+  {
+    tracks.map((s) => (
+      <li>
+        <button class="card" type="button" data-play={s.id} aria-label={`Play ${s.title}`}>
+          <span class="card-cover">
+            <img src={s.cover} width="170" height="170" alt="" loading="lazy" decoding="async" />
+            <span class="card-play" aria-hidden="true"><Icon name="play" size={20} /></span>
+          </span>
+          <span class="t">{s.title}</span>
+          <span class="a">{years && s.album ? `${s.artist}, ${s.album.year}` : s.artist}</span>
+        </button>
+      </li>
+    ))
+  }
+</ul>

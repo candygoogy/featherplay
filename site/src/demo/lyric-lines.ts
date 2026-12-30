@@ -4,21 +4,10 @@
 
 import type { Song } from "../data/songs";
 
-export type LineOptions = {
-  /** The button's class (the replica's and the showcase's "line", the card's "lc-line"). */
-  className: string;
-  /** Marks a line after a long gap as a new verse (the showcase's spacing). */
-  verses?: boolean;
-};
-
-/** A long gap before a line: a new verse. */
-const VERSE_GAP_MS = 5200;
-
 /** The song's lines as list items, each holding its button, all "next" to start with. */
-export function lineItems(song: Song, { className, verses = false }: LineOptions): HTMLLIElement[] {
+export function lineItems(song: Song, className: string): HTMLLIElement[] {
   return song.lyrics.map((l, i) => {
     const li = document.createElement("li");
-    if (verses && i > 0 && l.atMs - song.lyrics[i - 1].atMs > VERSE_GAP_MS) li.className = "verse";
     const b = document.createElement("button");
     b.type = "button";
     b.className = className;
@@ -46,12 +35,12 @@ export function lineItems(song: Song, { className, verses = false }: LineOptions
  *  and more alike, 0 for every line before the first is sung (lyrics.slint `distance`). */
 export const lineDistance = (i: number, index: number): number => (index < 0 ? 0 : Math.min(3, Math.abs(i - index)));
 
-/** Marks line `index` the current one in `list` (its buttons of `selector`), the ones before
+/** Marks line `index` the current one in `list` (one button per line), the ones before
  *  it past, the rest next, each with its distance from it (data-d); the current one is
  *  aria-current. -1: none sung yet. */
-export function markLines(list: HTMLElement, selector: string, index: number): void {
+export function markLines(list: HTMLElement, index: number): void {
   const browsing = list.contains(document.activeElement);
-  list.querySelectorAll<HTMLElement>(selector).forEach((b, i) => {
+  list.querySelectorAll("button").forEach((b, i) => {
     const tab = i === Math.max(0, index) ? 0 : -1;
     if (!browsing && b.tabIndex !== tab) b.tabIndex = tab;
     const state = i < index ? "past" : i === index ? "current" : "next";

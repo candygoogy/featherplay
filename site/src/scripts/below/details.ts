@@ -61,7 +61,7 @@ function lines(player: Player, from: HTMLElement): HTMLElement {
   list.setAttribute("aria-orientation", "vertical");
   list.ariaLabel = "Play from a line";
   lineKeys(list);
-  for (const li of lineItems(player.state.song!, { className: "cue" })) {
+  for (const li of lineItems(player.state.song!, "cue")) {
     const cue = li.firstElementChild as HTMLButtonElement;
     const at = Number(cue.dataset.at);
     cue.ariaLabel = `Play from ${formatTime(at)}, ${said(cue)}`;
@@ -87,7 +87,7 @@ export function bindDetails(player: Player): void {
       const { id, title, lyrics } = player.state.song!;
       const list = lyrics.length ? lines(player, from) : make("p", "No lyrics for this song.");
       const line = lineNow(player.state);
-      markLines(list, ".cue", line);
+      markLines(list, line);
       openSheet(from, title, list);
       shown = { song: id, list, from, line };
       const sung = list.querySelector<HTMLElement>("[aria-current]");
@@ -102,7 +102,7 @@ export function bindDetails(player: Player): void {
     const line = lineNow(s);
     if (line !== shown.line) {
       shown.line = line;
-      markLines(shown.list, ".cue", line);
+      markLines(shown.list, line);
     }
   });
   for (const b of $$("[data-detail]")) b.addEventListener("click", () => open[b.dataset.detail!](b));

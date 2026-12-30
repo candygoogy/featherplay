@@ -350,6 +350,27 @@ main:focus {
   transition: none !important;
 }
 
+/* Only the type lifts. The button's width, wrap and focus target stay put. */
+@media (prefers-reduced-motion: no-preference) {
+  :is(.replica .line, .lc-line) :is(.jp, .ro) {
+    display: block;
+    transform-origin: left center;
+    scale: .93;
+    transition: scale var(--t-follow) linear;
+  }
+  .side-lyrics .line :is(.jp, .ro) {
+    transform-origin: left top;
+    scale: .9;
+    transition: scale 400ms cubic-bezier(.42, 0, .18, 1);
+  }
+  :is(.replica .line, .lc-line)[data-state="current"] :is(.jp, .ro) {
+    scale: 1;
+  }
+  :root:not([data-plain-lyrics]) .side-lyrics .line[data-state="current"] :is(.jp, .ro) {
+    scale: 1.015;
+  }
+}
+
 /* A lyric line in Japanese with its romanization under it (the app's romanization option):
    the line in the system's Japanese face, the romanization a smaller row of its own in the
    line's colour. */

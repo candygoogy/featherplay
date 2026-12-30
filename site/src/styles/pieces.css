@@ -419,7 +419,7 @@
   padding: var(--s6) var(--s5) 50cqh;
   list-style: none;
   transition:
-    transform var(--t-large) var(--ease-out),
+    transform var(--t-follow) var(--ease-follow),
     opacity 160ms ease;
 }
 /* With script the lines are placed at the song's line once the page is drawn (follow.ts runs

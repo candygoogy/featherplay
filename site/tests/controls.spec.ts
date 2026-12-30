@@ -37,6 +37,33 @@ test("Ctrl+K in the demo opens Search and the hint fits the field", async ({ pag
   await expect(input).toHaveValue("blue");
 });
 
+test("the shortcut appears only over an empty, unfocused field with room for it", async ({ page }) => {
+  await filling(page, 1280, 800);
+  const field = replica(page).locator(".field");
+  const input = field.locator("input");
+  const keys = field.locator(".keys");
+  await expect(keys.locator("kbd")).toHaveText(["Ctrl", "K"]);
+  await expect(keys).toHaveCSS("opacity", "0");
+  await input.hover();
+  await expect(keys).toHaveCSS("opacity", "1");
+  await expect(keys).toHaveCSS("transition-duration", "0s");
+  await input.focus();
+  await expect(keys).toHaveCSS("opacity", "0");
+  await input.fill("blue");
+  await input.blur();
+  await expect(keys).toHaveCSS("opacity", "0");
+});
+
+test("language tools follow Lyrics and English has no Romanize action", async ({ page }) => {
+  await ready(page);
+  const tools = replica(page).locator(".languages");
+  await expect(tools).toHaveCSS("opacity", "1");
+  await expect(tools.locator("svg").first()).toBeVisible();
+  await expect(tools.locator("svg").last()).toBeHidden();
+  await replica(page).locator(".lyrics-pill").click();
+  await expect(tools).toHaveCSS("opacity", "0");
+});
+
 test("the play button morphs into a rounded square while playing, the glyph turning", async ({ page }) => {
   await ready(page);
   const play = bar(page).locator(".fp-play");
@@ -156,7 +183,38 @@ test("the keys on a song low on Home bring it up whole, above the bar", async ({
   for (let i = 0; i < 30 && !(await cards.first().evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press("Tab");
   await expect(cards.first()).toBeFocused();
   const top = (await bar(page).boundingBox())!.y;
-  await expect.poll(async () => { const b = (await cards.first().boundingBox())!; return b.y + b.height; }).toBeLessThanOrEqual(top);
+  await expect.poll(async () => { const b = (await cards.first().boundingBox())!; return b.y + b.height; }).toBeLessThanOrEqual(top - 5);
+});
+
+test("Home and Explore run to both edges and finish on a whole cover", async ({ page }) => {
+  await filling(page, 1100, 800);
+  const r = replica(page);
+  const left = async () => (await r.locator(".home .band").boundingBox())!.x - (await r.boundingBox())!.x;
+  await expect.poll(left).toBe(232 + 40);
+  await bar(page).locator('[data-act="queue"]').click();
+  await expect.poll(left).toBe(72 + 40);
+  for (const name of ["Home", "Explore"]) {
+    if (name === "Explore") await r.getByRole("button", { name, exact: true }).click();
+    const pane = r.locator(`[data-pane="${name.toLowerCase()}"]`);
+    const shelf = pane.locator(".song-shelf");
+    const next = pane.getByRole("button", { name: "Scroll right" });
+    const prev = pane.getByRole("button", { name: "Scroll left" });
+    await expect(prev).toBeDisabled();
+    await expect(next).toBeEnabled();
+    expect((await shelf.boundingBox())!.width).toBe((await pane.boundingBox())!.width);
+    await expect(shelf).toHaveCSS("scroll-behavior", "auto");
+    // At 1100 px the rail and the queue leave 548 px between the two insets.
+    // Both shelves fit three covers, then move by that span and one gap.
+    await next.click();
+    await expect.poll(() => shelf.evaluate((el) => el.scrollLeft)).toBeCloseTo(568, 0);
+    await expect(next).toBeDisabled();
+    const edge = (await shelf.boundingBox())!;
+    const last = (await shelf.locator(".card").last().boundingBox())!;
+    expect(edge.x + edge.width - last.x - last.width).toBeCloseTo(40, 0);
+    await prev.click();
+    await expect(next).toBeEnabled();
+    await expect.poll(() => shelf.evaluate((el) => el.scrollLeft)).toBe(0);
+  }
 });
 
 test("Library's playlists keep their room beside Up next", async ({ page }) => {
@@ -241,24 +299,31 @@ test("the sidebar's toggle folds the sidebar to its icon rail and back", async (
   await expect(sidebar.getByRole("button", { name: "Home", exact: true }).locator("span")).toBeVisible();
 });
 
-test("beside the window's own rail the toggle opens the full sidebar over the page; a page picked closes it", async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await ready(page);
-  await replica(page).getByRole("button", { name: "Back", exact: true }).click();
-  const sidebar = replica(page).locator(".sidebar");
-  const width = () => sidebar.evaluate((e: HTMLElement) => e.offsetWidth);
-  expect(await replica(page).evaluate((e: HTMLElement) => e.clientWidth)).toBeLessThan(1100);
-  await expect.poll(width).toBe(72);
-  const main = replica(page).locator(".main");
-  const mainX = await main.evaluate((e: HTMLElement) => e.offsetLeft);
-  await replica(page).getByRole("button", { name: "Expand sidebar" }).click();
-  await expect.poll(width).toBe(232);
-  expect(await main.evaluate((e: HTMLElement) => e.offsetLeft)).toBe(mainX);
-  await sidebar.getByRole("button", { name: "Stats", exact: true }).click();
-  await expect(replica(page).locator('[data-pane="stats"]')).toBeVisible();
-  await expect.poll(width).toBe(72);
-  await expect(replica(page).getByRole("button", { name: "Expand sidebar" })).toBeVisible();
-});
+for (const rail of [true, false]) {
+  test(`the drawer opens over the page ${rail ? "beside the rail" : "in a narrow window"} and closes on a pick`, async ({ page }) => {
+    if (rail) await filling(page, 900, 820);
+    else {
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await ready(page);
+      await replica(page).getByRole("button", { name: "Back", exact: true }).click();
+    }
+    const sidebar = replica(page).locator(".sidebar");
+    const width = () => sidebar.evaluate((e: HTMLElement) => e.offsetWidth);
+    const app = await replica(page).evaluate((e: HTMLElement) => e.clientWidth);
+    expect(app).toBeLessThan(1040);
+    expect(app >= 800).toBe(rail);
+    await expect.poll(width).toBe(rail ? 72 : 0);
+    const main = replica(page).locator(".main");
+    const mainX = await main.evaluate((e: HTMLElement) => e.offsetLeft);
+    await replica(page).getByRole("button", { name: "Expand sidebar" }).click();
+    await expect.poll(width).toBe(232);
+    expect(await main.evaluate((e: HTMLElement) => e.offsetLeft)).toBe(mainX);
+    await sidebar.getByRole("button", { name: "Stats", exact: true }).click();
+    await expect(replica(page).locator('[data-pane="stats"]')).toBeVisible();
+    await expect.poll(width).toBe(rail ? 72 : 0);
+    await expect(replica(page).getByRole("button", { name: "Expand sidebar" })).toBeVisible();
+  });
+}
 
 test("the volume slider, its wheel and the mute button", async ({ page }) => {
   await ready(page);
@@ -379,4 +444,22 @@ test("rows built for History say Pause only for the song that's playing", async 
   const rows = replica(page).locator("[data-history-list] [data-row]");
   await expect(rows.nth(0)).toHaveAccessibleName(new RegExp(`^Pause ${esc(songs[1].title)} ${esc(songs[1].artist)}`));
   await expect(rows.nth(1)).toHaveAccessibleName(new RegExp(`^Play ${esc(songs[0].title)}`));
+});
+
+test("wide Home gives the spare width to Shortcuts and leaves all six covers clear", async ({ page }) => {
+  await filling(page, 2560, 1440);
+  const r = replica(page);
+  await expect.poll(() => r.evaluate((el) => el.clientWidth)).toBe(2560);
+  const home = r.locator(".home");
+  const feature = (await home.locator(".band").boundingBox())!;
+  expect(feature.x - (await r.boundingBox())!.x).toBeCloseTo(272, 0);
+  expect(feature.width).toBeCloseTo(1100, 0);
+  const tiles = home.locator(".sc-tile");
+  const top = async (i: number) => (await tiles.nth(i).boundingBox())!.y;
+  expect(await top(2)).toBe(await top(0));
+  expect(await top(3)).toBeGreaterThan(await top(0));
+  const shelf = home.locator(".song-shelf");
+  await expect(shelf.locator(".card")).toHaveCount(6);
+  await expect.poll(() => shelf.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  await expect(home.locator(".rail-head button").last()).toBeHidden();
 });

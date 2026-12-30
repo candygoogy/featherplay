@@ -8,7 +8,7 @@
 // on the compositor: one linear animation to the song's end, restarted on a change.
 
 import type { Song } from "../data/songs";
-import { formatTime, lineNow, lyricsSource, moving, type Player, type PlayerState } from "./player";
+import { formatTime, lyricsSource, moving, readingLine, type Player, type PlayerState } from "./player";
 import { createListen, mediaMetadataFor, scrobbleAfterMs, sponsorPlayhead, trayLines, trayWidest } from "./pieces";
 import { followLyrics } from "./follow";
 import { lineItems, markLines } from "./lyric-lines";
@@ -105,13 +105,12 @@ export function bindPieces(player: Player): void {
     });
     return c;
   });
-  const buildLines = (song: Song) => lineItems(song, { className: "lc-line" });
   function fillCard(c: (typeof cards)[number], song: Song) {
     c.stale = null;
     const has = song.lyrics.length > 0;
     c.card.dataset.hasLyrics = String(has);
     c.card.dataset.song = song.id;
-    c.list.replaceChildren(...buildLines(song));
+    c.list.replaceChildren(...lineItems(song, "lc-line"));
     const src = c.card.querySelector("[data-lc-source]");
     if (src) src.textContent = has ? lyricsSource(song) : "";
     c.follow.release();
@@ -393,27 +392,15 @@ export function bindPieces(player: Player): void {
     }
 
     // The lyric cards' current line (not while their section is skipped: nothing to measure).
-    const line = lineNow(s);
+    const line = readingLine(s);
     for (const c of cards) {
       if (line === c.line) continue;
       // Out of view: placed when it comes back (again()).
       if (away.has(c.card)) continue;
       c.line = line;
-      markLines(c.list, ".lc-line", line);
-      const li = line >= 0 ? (c.list.children[line] as HTMLElement | undefined) : undefined;
-      c.follow.follow(li ?? null, c.instant);
+      markLines(c.list, line);
+      c.follow.follow(line, c.instant);
       c.instant = false;
-      // Placed once follow.ts has written where (a frame or more later): the lines may show
-      // (pieces.css). (Ten frames at most: a line with nowhere to go writes nothing.)
-      if (!c.list.hasAttribute("data-placed")) {
-        const list = c.list;
-        let frames = 0;
-        const wait = () => {
-          if (list.style.transform || ++frames > 10) list.toggleAttribute("data-placed", true);
-          else requestAnimationFrame(wait);
-        };
-        requestAnimationFrame(wait);
-      }
     }
 
     last = { song: song.id, playing: s.playing, jumps: s.jumps, retimes: s.retimes, second };
