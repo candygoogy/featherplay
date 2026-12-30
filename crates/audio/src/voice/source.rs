@@ -389,6 +389,7 @@ impl RingSource {
             if v.seek_seq.load(Ordering::Relaxed) != seq {
                 return Some(Read::Silence);
             }
+            v.restored.store(0, Ordering::Relaxed);
             v.read.store(start, Ordering::Release);
             v.front_frame.store(frame, Ordering::Relaxed);
             v.played_frame.store(frame, Ordering::Relaxed);
@@ -404,13 +405,46 @@ impl RingSource {
         let read = v.read.load(Ordering::Relaxed);
         let write = v.write.load(Ordering::Acquire);
         let skip_at = v.skip_at.load(Ordering::Acquire);
+        let at_end = read == write && v.end.load(Ordering::Acquire) == read;
+        // The decoder can be a whole ring ahead. When skipping goes off, play
+        // the time it removed as silence at the original rate, before the next
+        // sample (or EOF). No seek, extra download or break in the surrounding audio.
+        if (skip_at == read || at_end) && self.controls.skip_silence.load(Ordering::Relaxed) == 0 {
+            let missing = if skip_at == read {
+                &v.skip_frames
+            } else {
+                &v.trimmed_tail
+            };
+            let restored = v.restored.load(Ordering::Relaxed);
+            let take = frames.min(missing.load(Ordering::Relaxed).saturating_sub(restored));
+            if take > 0 {
+                let to = if stretching {
+                    &mut self.input
+                } else {
+                    &mut self.local
+                };
+                to.resize((take * ch) as usize, 0.0);
+                if v.seek_seq.load(Ordering::SeqCst) != seq {
+                    to.clear();
+                    return Some(Read::Silence);
+                }
+                v.restored.store(restored + take, Ordering::Relaxed);
+                let front = v.front_frame.load(Ordering::Relaxed);
+                if !stretching {
+                    v.played_frame.store(front, Ordering::Relaxed);
+                }
+                v.front_frame.store(front + take, Ordering::Relaxed);
+                self.sounding(false);
+                return Some(Read::Sound);
+            }
+        }
         let mut n = (write - read).min(frames * ch);
         if skip_at > read && skip_at < read + n {
             // A chunk ends at a skip, so the position moves when that sample plays.
             n = skip_at - read;
         }
         if n == 0 {
-            if v.end.load(Ordering::Acquire) == read {
+            if at_end {
                 // On a failed read the controller still needs this voice's position
                 // for the retry. Only a clean end can start the next song.
                 if !v.failed.load(Ordering::Relaxed) && self.join(seq) {
@@ -450,8 +484,9 @@ impl RingSource {
                 .compare_exchange(read, NO_SKIP, Ordering::AcqRel, Ordering::Relaxed)
                 .is_ok()
             {
-                front += frames;
-                skipped = true;
+                let remaining = frames.saturating_sub(v.restored.swap(0, Ordering::Relaxed));
+                front += remaining;
+                skipped = remaining != 0;
             }
         }
         if !stretching {
@@ -466,6 +501,12 @@ impl RingSource {
         if write - (read + n) < slots.len() / 4 * 3 && v.end.load(Ordering::Relaxed) == NO_END {
             v.cv.notify_one();
         }
+        self.sounding(skipped);
+        Some(Read::Sound)
+    }
+
+    fn sounding(&self, skipped: bool) {
+        let v = &*self.voice;
         if !v.started.swap(true, Ordering::Relaxed) {
             let _ = self.tx.send(Msg::Started { voice: v.id });
         }
@@ -478,7 +519,6 @@ impl RingSource {
                 on: false,
             });
         }
-        Some(Read::Sound)
     }
 
     /// At the end of the voice, goes on into the one that follows it with no gap
@@ -1219,7 +1259,11 @@ mod tests {
             v.mark_skip(44_100);
             v.push(slots, &[0.5; 6000]);
             let (tx, rx) = mpsc::channel();
-            let mut src = v.source(with_pitch(2.0, pitched), tx).unwrap();
+            let controls = with_pitch(2.0, pitched);
+            controls
+                .skip_silence
+                .store(crate::SkipSilence::Everywhere.to_u8(), Ordering::Relaxed);
+            let mut src = v.source(controls, tx).unwrap();
             let _ = src.by_ref().take(4000).count();
             let at = v.position().as_secs_f64();
             assert!(at > 1.0, "at {at} s");

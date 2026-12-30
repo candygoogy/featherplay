@@ -29,6 +29,27 @@ fn engine_skips_the_silence_a_track_starts_and_ends_with() {
     );
 }
 
+#[test]
+fn disabling_skip_restores_the_buffered_intro_before_play() {
+    let engine = crate::AudioEngine::new_null(engine_tmp());
+    engine.set_skip_silences(crate::SkipSilence::StartAndEnd);
+    let events = engine.events();
+    engine.load(local("silence-ends.m4a"), Duration::ZERO);
+    next_silences(&events, Duration::from_secs(5)).expect("track decoded while paused");
+    std::thread::sleep(Duration::from_millis(200));
+    assert_eq!(engine.position(), Duration::ZERO);
+    engine.set_skip_silences(crate::SkipSilence::Off);
+    engine.play();
+    wait_event(&events, Duration::from_secs(3), crate::AudioEvent::Started);
+    std::thread::sleep(Duration::from_millis(250));
+    let at = engine.position();
+    assert!(
+        (Duration::ZERO..Duration::from_secs(1)).contains(&at),
+        "position {at:?}"
+    );
+    assert!(!events.try_iter().any(|e| e == crate::AudioEvent::Skipped));
+}
+
 // Skip silence's scan of the whole track, for the seek bar's marks.
 
 /// The next `Silences` event within `timeout`.

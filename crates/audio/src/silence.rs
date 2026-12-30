@@ -266,7 +266,7 @@ impl Trimmer {
         mode: SkipSilence,
         can_drop: bool,
         out: &mut Vec<Sample>,
-    ) -> Option<Skip> {
+    ) -> (Option<Skip>, u64) {
         let mut skip = None;
         if !self.block.is_empty() {
             self.on_block(mode, can_drop, out, &mut skip);
@@ -275,8 +275,7 @@ impl Trimmer {
             out.extend(self.hold.drain(..));
         }
         self.let_go();
-        self.gate.finish();
-        skip
+        (skip, self.gate.finish())
     }
 
     /// Nothing is held any more: the hold's room goes with it, unless it's a few blocks'.
@@ -575,7 +574,7 @@ mod tests {
         for batch in input.chunks(4096) {
             skips.extend(t.feed(mode, true, batch, &mut out));
         }
-        skips.extend(t.finish(mode, true, &mut out));
+        skips.extend(t.finish(mode, true, &mut out).0);
         (out, skips)
     }
 

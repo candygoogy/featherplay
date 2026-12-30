@@ -296,7 +296,9 @@ fn decode(
                 out.clear();
                 skip = trimmer.feed(mode, v.can_skip(), &batch, &mut out);
                 if at_end {
-                    skip = skip.or(trimmer.finish(mode, v.can_skip(), &mut out));
+                    let (last, tail) = trimmer.finish(mode, v.can_skip(), &mut out);
+                    skip = skip.or(last);
+                    v.trimmed_tail.store(tail, Ordering::Relaxed);
                 }
             }
         }

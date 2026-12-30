@@ -150,6 +150,7 @@ impl VoiceShared {
             .store(self.write.load(Ordering::Relaxed), Ordering::Relaxed);
         self.seek_frame.store(frame, Ordering::Relaxed);
         self.skip_at.store(NO_SKIP, Ordering::Relaxed);
+        self.trimmed_tail.store(0, Ordering::Relaxed);
         self.end.store(NO_END, Ordering::Relaxed);
         self.failed.store(false, Ordering::Relaxed);
         // SeqCst: `RingSource::finish` relies on its order against `ended`.
@@ -303,7 +304,11 @@ mod tests {
         v.mark_skip(44_100);
         v.push(slots, &ramp(3000, 3000));
         let (tx, rx) = mpsc::channel();
-        let mut src = v.source(playing(), tx).unwrap();
+        let controls = playing();
+        controls
+            .skip_silence
+            .store(crate::SkipSilence::Everywhere.to_u8(), Ordering::Relaxed);
+        let mut src = v.source(controls, tx).unwrap();
         let frames = |f: u64| Duration::from_secs_f64(f as f64 / 44_100.0);
         let heard: Vec<Sample> = src.by_ref().take(3000).collect();
         assert_eq!(heard, ramp(0, 3000));
@@ -318,6 +323,34 @@ mod tests {
             .filter(|m| matches!(m, Msg::Skipped { voice: 1 }))
             .count();
         assert_eq!(skipped, 1);
+    }
+
+    #[test]
+    fn turning_skip_off_plays_the_buffered_gap_and_tail_in_time() {
+        let v = voice();
+        let slots = v.slots.get().unwrap();
+        v.push(slots, &[0.5; 3000]);
+        v.mark_skip(5000);
+        v.push(slots, &[0.25; 3000]);
+        v.trimmed_tail.store(3000, Ordering::Relaxed);
+        v.mark_end(false);
+        let controls = playing();
+        controls
+            .skip_silence
+            .store(crate::SkipSilence::Everywhere.to_u8(), Ordering::Relaxed);
+        let (tx, rx) = mpsc::channel();
+        let mut src = v.source(controls.clone(), tx).unwrap();
+        assert!(src.by_ref().take(3000).eq([0.5; 3000]));
+        controls
+            .skip_silence
+            .store(crate::SkipSilence::Off.to_u8(), Ordering::Relaxed);
+        assert!(src.by_ref().take(10000).eq([0.; 10000]));
+        assert!(src.by_ref().take(3000).eq([0.25; 3000]));
+        assert!(src.eq([0.; 6000]));
+        assert!(
+            !rx.try_iter()
+                .any(|m| matches!(m, Msg::Skipped { .. } | Msg::Starved { .. }))
+        );
     }
 
     #[test]

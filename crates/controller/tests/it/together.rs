@@ -1180,12 +1180,32 @@ async fn a_hosts_skip_silence_rests_while_someone_listens_along() {
         "expected intro skip when alone, at {alone_at:?}"
     );
 
-    // A guest joins mid-song: room_pace turns on and the seek bar's marks go at once.
+    // The host restarts this same song while paused, so the decoder gets
+    // ahead of playback and queues another intro skip before the guest joins.
+    host.send(Action::Toggle);
+    wait_until("host paused before seeking", || !plays(&host)).await;
+    host.send(Action::SeekTo(Duration::ZERO));
+    wait_until("host paused at the start", || {
+        host.state()
+            .is_some_and(|s| !s.playing && s.position.is_zero())
+    })
+    .await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
     guest.send(Action::Together(TogetherAction::Join(CODE.into())));
     wait_until("the host resting with no marks", || {
         paced() && host.marks().is_empty()
     })
     .await;
+
+    host.send(Action::Toggle);
+    wait_until("host playing the same song at room pace", || {
+        played_at(&host, &s1).is_some()
+    })
+    .await;
+    assert!(
+        played_at(&host, &s1).unwrap() < Duration::from_millis(1200),
+        "buffered intro skipped after the guest joined"
+    );
 
     // Next song with the guest: neither side skips the 2 s intro silence, and neither shows marks.
     // The host's place is read as its song starts: the guest may only load it a moment later.

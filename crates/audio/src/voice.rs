@@ -192,6 +192,10 @@ pub(crate) struct VoiceShared {
     /// seek clears it.
     skip_at: AtomicU64,
     skip_frames: AtomicU64,
+    /// Frames trimmed at EOF, published before `end`.
+    trimmed_tail: AtomicU64,
+    /// Frames the reader has played in place of a cancelled skip. Kept across device changes.
+    restored: AtomicU64,
     /// A crossfade ramp for the audio thread: `fade_out` and `fade_ms` (a whole sweep, from
     /// silence to full), then `fade_seq` moves on. The ramp starts from where the gain is.
     fade_seq: AtomicU32,
@@ -267,6 +271,8 @@ impl VoiceShared {
             played_frame: AtomicU64::new(0),
             skip_at: AtomicU64::new(NO_SKIP),
             skip_frames: AtomicU64::new(0),
+            trimmed_tail: AtomicU64::new(0),
+            restored: AtomicU64::new(0),
             fade_seq: AtomicU32::new(0),
             fade_out: AtomicBool::new(false),
             fade_ms: AtomicU32::new(0),

@@ -739,8 +739,8 @@ impl AudioEngine {
         self.send(Msg::SimulateOutputLost);
     }
 
-    /// "Skip silence": from the next silence the decoder reaches, about 1.5 s ahead of
-    /// what plays. A skip that's heard sends `AudioEvent::Skipped`.
+    /// Turning skipping on affects the next silence decoded. Turning it off also
+    /// cancels skips still buffered for playback. A heard skip sends `AudioEvent::Skipped`.
     pub fn set_skip_silences(&self, mode: SkipSilence) {
         let prev = self
             .controls
