@@ -67,9 +67,7 @@ fn settle(rt: &mut Runtime<State>) {
 }
 
 fn press(rt: &mut Runtime<State>, key: impl Into<KeyEvent>) {
-    let event = key.into();
-    rt.key(event.clone());
-    rt.key_up(event);
+    crate::probe::tap(rt, key);
     settle(rt);
 }
 

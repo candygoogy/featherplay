@@ -11,9 +11,7 @@ fn home() -> Runtime<State> {
 }
 
 pub(super) fn press(rt: &mut Runtime<State>, key: impl Into<KeyEvent>) {
-    let event = key.into();
-    rt.key(event.clone());
-    rt.key_up(event);
+    super::tap(rt, key);
     rt.frame(1. / 60.);
 }
 

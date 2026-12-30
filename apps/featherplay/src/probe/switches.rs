@@ -215,8 +215,7 @@ fn switch(rt: &mut Runtime<State>, input: Input, between_stages: bool) {
                 .and_then(|e| e.label)
                 .unwrap();
             rt.focus_by_role("button", &name);
-            rt.key(Key::Enter.into());
-            rt.key_up(Key::Enter.into());
+            super::tap(rt, Key::Enter);
         }
         Input::Chord => {
             let event = if between_stages {
@@ -230,8 +229,7 @@ fn switch(rt: &mut Runtime<State>, input: Input, between_stages: bool) {
                     mods: Mods::ALT,
                 }
             };
-            rt.key(event.clone());
-            rt.key_up(event);
+            super::tap(rt, event);
         }
     }
 }
@@ -275,7 +273,7 @@ fn posted_changes_turn_from_the_frame_on_screen_and_rest_when_hidden() {
         let start = f32::from(from == Page::Lyrics);
         for quarter in [0.25, 0.5, 0.75] {
             assert_eq!(words(&rt), start);
-            go(&mut rt, to);
+            go(&rt, to);
             rt.frame(0.);
             rt.frame(0.25);
             let first = (words(&rt) - start).abs();
@@ -295,7 +293,7 @@ fn posted_changes_turn_from_the_frame_on_screen_and_rest_when_hidden() {
                 ((before - start).abs() - quarter).abs() < 0.05,
                 "missed {quarter}"
             );
-            go(&mut rt, from);
+            go(&rt, from);
             rt.frame(0.);
             assert_eq!(words(&rt), before, "jump at {quarter}");
             target(&rt);
@@ -303,7 +301,7 @@ fn posted_changes_turn_from_the_frame_on_screen_and_rest_when_hidden() {
             assert_eq!(words(&rt), start);
             assert!(look(&rt).iter().all(|e| !e.exiting));
         }
-        go(&mut rt, to);
+        go(&rt, to);
         rt.frame(0.);
         rt.frame(FRAME);
         rt.set_live_visible(false);
@@ -796,10 +794,7 @@ popups! {
 #[test]
 fn suggestions_answer_at_once_without_motion_and_rest_with_it() {
     let _scope = HeadlessScopeGuard::enter();
-    let tap = |rt: &mut Runtime<State>, event: KeyEvent| {
-        rt.key(event.clone());
-        rt.key_up(event);
-    };
+    use super::tap;
     for motion in [ReduceMotion::Off, ReduceMotion::On] {
         let mut rt = window("home", motion);
         let search = KeyEvent {
@@ -808,7 +803,7 @@ fn suggestions_answer_at_once_without_motion_and_rest_with_it() {
         };
         tap(&mut rt, search);
         // The answer to "d" is kept, so typing it again shows the rows at once.
-        tap(&mut rt, Key::Text("d".into()).into());
+        tap(&mut rt, Key::Text("d".into()));
         let deadline = Instant::now() + Duration::from_secs(10);
         while pose(&rt, "search-panel").len() < 5 {
             assert!(Instant::now() < deadline, "no suggestions came");
@@ -817,16 +812,16 @@ fn suggestions_answer_at_once_without_motion_and_rest_with_it() {
         }
         frames_to_rest(&mut rt, "suggestions open", false);
         for _ in 0..2 {
-            tap(&mut rt, Key::Escape.into());
+            tap(&mut rt, Key::Escape);
             if motion == ReduceMotion::On {
                 rt.step_headless(FRAME);
                 assert!(rt.presented("search-panel").is_none_or(|(_, o)| o == 0.));
             }
             frames_to_rest(&mut rt, "suggestions closed", false);
             assert!(rt.find("search-panel").is_none());
-            tap(&mut rt, Key::Backspace.into());
+            tap(&mut rt, Key::Backspace);
             rest(&mut rt);
-            tap(&mut rt, Key::Text("d".into()).into());
+            tap(&mut rt, Key::Text("d".into()));
             rt.step_headless(FRAME);
             let first = pose(&rt, "search-panel");
             assert!(first.len() > 5, "{first:?}");

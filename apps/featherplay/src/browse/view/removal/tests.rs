@@ -1,6 +1,6 @@
 use std::sync::Mutex;
 
-use rune::{Key, KeyEvent, Mods, Runtime, tooling::HeadlessScopeGuard};
+use rune::{Key, Mods, Runtime, tooling::HeadlessScopeGuard};
 
 use super::super::super::{Browse, Detail, open, perf_ready, tests::wait_for};
 use super::*;
@@ -50,10 +50,7 @@ impl Shelf {
     }
 
     fn key(&mut self, key: Key, mods: Mods) {
-        let event = KeyEvent { key, mods };
-        self.rt.key(event.clone());
-        self.rt.key_up(event);
-        self.rt.frame(0.1);
+        crate::browse::tests::type_key(&mut self.rt, key, mods);
     }
 
     fn pick_all(&mut self) {

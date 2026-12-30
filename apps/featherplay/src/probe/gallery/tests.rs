@@ -5,6 +5,7 @@ use featherplay_store::{ColourTheme, ReduceMotion, ThemeMode};
 use rune::{Color, Env, Key, Runtime, tooling::HeadlessScopeGuard};
 
 use super::{Entry, Ground, Hand, WIDE, act, entries, let_go, specimens};
+use crate::probe::press;
 use crate::ui::look::laid;
 use crate::ui::parts::slide::silence;
 use crate::{State, shell};
@@ -295,30 +296,24 @@ fn every_entry_can_be_found_read_and_comes_to_rest() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-fn tap(rt: &mut Runtime<State>, key: Key) {
-    rt.key(key.clone().into());
-    rt.key_up(key.into());
-    rt.frame(0.);
-}
-
 #[test]
 fn a_menu_takes_the_keyboard_and_gives_it_back() {
     let mut reel = Reel::mount("menu-open", true);
     let focus = |reel: &Reel| reel.rt.presented_focus_key().map(str::to_owned);
     reel.rt.focus_by_role("button", "More");
-    tap(&mut reel.rt, Key::Enter);
+    press(&mut reel.rt, Key::Enter);
     reel.rest();
     assert_eq!(focus(&reel).as_deref(), Some("menu-opened/Not for me"));
     // A dimmed row can be reached, so that its reason is read, and not pressed.
-    tap(&mut reel.rt, Key::Down);
+    press(&mut reel.rt, Key::Down);
     reel.rest();
     assert_eq!(focus(&reel).as_deref(), Some("menu-opened/Shuffle"));
-    tap(&mut reel.rt, Key::Enter);
+    press(&mut reel.rt, Key::Enter);
     assert_eq!(reel.rt.state.gallery.as_ref().unwrap().presses, 0);
-    tap(&mut reel.rt, Key::Down);
-    tap(&mut reel.rt, Key::Enter);
+    press(&mut reel.rt, Key::Down);
+    press(&mut reel.rt, Key::Enter);
     assert_eq!(reel.rt.state.gallery.as_ref().unwrap().presses, 1);
-    tap(&mut reel.rt, Key::Escape);
+    press(&mut reel.rt, Key::Escape);
     reel.rest();
     assert!(reel.drawn("menu-opened").is_none());
     assert_eq!(focus(&reel).as_deref(), Some("menu-trigger"));
@@ -345,9 +340,9 @@ fn a_slider_follows_the_hand_and_the_keys() {
     assert!((at(&reel, 0) - 0.8).abs() < 0.01);
     reel.rt.focus_by_role_in("seek-3", "slider", "Seek");
     let before = at(&reel, 3);
-    tap(&mut reel.rt, Key::Right);
+    press(&mut reel.rt, Key::Right);
     assert!((at(&reel, 3) - before - 0.01).abs() < 0.001);
-    tap(&mut reel.rt, Key::End);
+    press(&mut reel.rt, Key::End);
     assert_eq!(at(&reel, 3), 1.);
     // A silence too short to see is drawn, and hit, eight points wide.
     let marks = [(0., 0.001), (0.999, 1.)];

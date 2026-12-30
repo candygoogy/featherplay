@@ -7,6 +7,7 @@ use rune::{Key, KeyEvent, Mods, Runtime, WheelEvent, tooling::HeadlessScopeGuard
 use super::super::switches::{self, GROWN, POPUPS, Popup};
 use super::{STEP, backdrop_blurs, frosted_window, settle};
 use crate::State;
+use crate::probe::tap;
 
 const WIDE: (f32, f32) = (1280., 800.);
 /// The sidebar is a drawer.
@@ -73,12 +74,6 @@ fn step(rt: &mut Runtime<State>, frames: usize, what: &str) -> bool {
     seen
 }
 
-fn tap_key(rt: &mut Runtime<State>, event: impl Into<KeyEvent>) {
-    let event = event.into();
-    rt.key(event.clone());
-    rt.key_up(event);
-}
-
 #[test]
 fn main_views_blur_only_under_the_bar() {
     let _scope = HeadlessScopeGuard::enter();
@@ -132,14 +127,14 @@ fn the_drawer_and_the_sheet_draw_at_most_two_backdrop_blurs() {
     for (first, second) in [("sidebar", "queue"), ("queue", "sidebar")] {
         Popup::press(&mut rt, first, false);
         assert!(step(&mut rt, 24, first), "{first} has no blur");
-        tap_key(&mut rt, Key::Escape);
+        tap(&mut rt, Key::Escape);
         step(&mut rt, 24, first);
         settle(&mut rt);
         Popup::press(&mut rt, first, false);
         step(&mut rt, 10, first);
         Popup::press(&mut rt, second, false);
         assert!(step(&mut rt, 24, second), "{second} has no blur");
-        tap_key(&mut rt, Key::Escape);
+        tap(&mut rt, Key::Escape);
         settle(&mut rt);
     }
     rt.update(|s, _| s.confirm_close = true);
@@ -161,14 +156,14 @@ fn point_at_seek(rt: &mut Runtime<State>) {
 fn search_and_tips_draw_at_most_two_backdrop_blurs() {
     let _scope = HeadlessScopeGuard::enter();
     let mut rt = window("home", WIDE);
-    tap_key(
+    tap(
         &mut rt,
         KeyEvent {
             key: Key::Command('k'),
             mods: Mods::CMD,
         },
     );
-    tap_key(&mut rt, Key::Text("d".into()));
+    tap(&mut rt, Key::Text("d".into()));
     let deadline = Instant::now() + Duration::from_secs(10);
     while rt.presented("search-panel").is_none() {
         assert!(Instant::now() < deadline, "no search suggestions");
@@ -184,7 +179,7 @@ fn search_and_tips_draw_at_most_two_backdrop_blurs() {
         e.backdrop_blur > 0. && e.fill.a < 1.
     };
     assert!(glass("search-panel") && !glass("player-bar"));
-    tap_key(&mut rt, Key::Escape);
+    tap(&mut rt, Key::Escape);
     step(&mut rt, 16, "search");
 
     // The volume reply includes the controller's current song. Give it

@@ -362,9 +362,7 @@ pub(crate) fn still(s: State, size: (f32, f32)) -> rune::Runtime<State> {
 
 #[cfg(feature = "probe")]
 pub(crate) fn type_key(rt: &mut rune::Runtime<State>, key: rune::Key, mods: rune::Mods) {
-    let event = rune::KeyEvent { key, mods };
-    rt.key(event.clone());
-    rt.key_up(event);
+    crate::probe::tap(rt, rune::KeyEvent { key, mods });
     rt.frame(0.1);
 }
 

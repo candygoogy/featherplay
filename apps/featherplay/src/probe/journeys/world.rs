@@ -410,9 +410,7 @@ impl World {
     }
 
     fn tap(&mut self, key: Key, mods: Mods) {
-        let event = KeyEvent { key, mods };
-        self.rt.key(event.clone());
-        self.rt.key_up(event);
+        crate::probe::tap(&mut self.rt, KeyEvent { key, mods });
     }
 
     fn key(&mut self, key: Key, mods: Mods) -> Verdict {

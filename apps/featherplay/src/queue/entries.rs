@@ -107,9 +107,7 @@ impl Desk {
     }
 
     fn press(&mut self, key: Key, mods: Mods) {
-        let event = KeyEvent { key, mods };
-        self.rt.key(event.clone());
-        self.rt.key_up(event);
+        probe::tap(&mut self.rt, KeyEvent { key, mods });
         self.rt.frame(0.15);
     }
 

@@ -1607,11 +1607,7 @@ fn a_key_redraws_only_the_field_and_its_open_suggestions() {
     settle(&mut rt);
     rt.update(super::focus);
     rt.frame(0.);
-    let press = |rt: &mut rune::Runtime<State>, key: Key| {
-        rt.key(key.clone().into());
-        rt.key_up(key.into());
-        rt.frame(0.);
-    };
+    use crate::probe::press;
     let follows = |rt: &rune::Runtime<State>, typed: &str| {
         assert!(visible(&rt.state), "{typed}");
         assert_eq!(rt.state.search.edit.text, typed);

@@ -884,10 +884,7 @@ mod tests {
         let to = at(&rt, &sidebar_key(&rt.state, SHORT, 0), 20.);
         let all = |rt: &mut Runtime<State>| {
             let (key, mods) = (Key::Command('a'), Mods::CMD);
-            let event = rune::KeyEvent { key, mods };
-            rt.key(event.clone());
-            rt.key_up(event);
-            rt.frame(0.1);
+            crate::browse::tests::type_key(rt, key, mods);
         };
         rt.pointer_down(song.0, song.1);
         rt.frame(0.02);

@@ -883,6 +883,17 @@ fn album_row_menu_keys_restore_focus_without_playing_the_song() {
         press(&mut rt, Key::Escape);
         assert_eq!(rt.presented_focus_key(), Some(row));
     }
+    for _ in 0..5 {
+        press(&mut rt, Key::Tab);
+        if rt.presented_focus_key() == Some("browse-menu-0-0") {
+            break;
+        }
+    }
+    assert_eq!(rt.presented_focus_key(), Some("browse-menu-0-0"));
+    press(&mut rt, Key::Enter);
+    assert!(song_open(&rt.state));
+    press(&mut rt, Key::Escape);
+    assert_eq!(rt.presented_focus_key(), Some("browse-menu-0-0"));
     rt.state.transport.restore_actions();
     while let Ok(action) = actions.try_recv() {
         assert!(

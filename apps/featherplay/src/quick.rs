@@ -742,9 +742,7 @@ mod tests {
     use std::time::Instant;
 
     fn press(rt: &mut Runtime<State>, key: Key, mods: Mods) {
-        let event = KeyEvent { key, mods };
-        rt.key(event.clone());
-        rt.key_up(event);
+        crate::probe::tap(rt, KeyEvent { key, mods });
         rt.frame(1. / 60.);
     }
 

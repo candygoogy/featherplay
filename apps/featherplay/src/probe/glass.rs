@@ -122,8 +122,7 @@ impl Rig {
     }
 
     fn key(&mut self, event: KeyEvent) {
-        self.rt().key(event.clone());
-        self.rt().key_up(event);
+        super::tap(self.rt(), event);
     }
 
     fn pixels(&mut self) -> RgbaFrame {

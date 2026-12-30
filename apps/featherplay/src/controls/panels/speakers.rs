@@ -373,6 +373,32 @@ mod tests {
         }
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn play_on_help_can_be_reached_and_opened_by_keyboard() {
+        use crate::probe::press;
+        let _scope = HeadlessScopeGuard::enter();
+        let mut rt = window();
+        report(&mut rt, lost(LostWhy::Unfetched), false);
+        rt.update(|_, tx| tx.focus("more", true));
+        rt.frame(0.);
+        press(&mut rt, Key::Enter);
+        press(&mut rt, Key::Down);
+        assert_eq!(rt.presented_focus_key(), Some("more-play-on"));
+        press(&mut rt, Key::Enter);
+        press(&mut rt, Key::Escape);
+        assert_eq!(rt.presented_focus_key(), Some("more-play-on"));
+        press(&mut rt, Key::Enter);
+        press(&mut rt, Key::End);
+        press(&mut rt, Key::Up);
+        press(&mut rt, Key::Up);
+        assert_eq!(rt.presented_focus_key(), Some("play-help"));
+        press(&mut rt, Key::Enter);
+        rt.frame(0.25);
+        assert!(rt.find("bar-popup").is_none());
+        assert_eq!(rt.presented_focus_key(), Some("more"));
+    }
+
     #[test]
     fn repeat_search_keeps_the_last_answer_and_a_missing_active_output() {
         let _scope = HeadlessScopeGuard::enter();

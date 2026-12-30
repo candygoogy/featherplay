@@ -87,9 +87,7 @@ fn a_long_up_next_costs_what_a_short_one_does() {
             rt.frame(STEP);
         }
         let press = |rt: &mut Runtime<State>, key: Key, mods: Mods| {
-            let event = KeyEvent { key, mods };
-            rt.key(event.clone());
-            rt.key_up(event);
+            super::tap(rt, KeyEvent { key, mods });
             rt.frame(STEP);
         };
         rt.update(|_, tx| tx.focus("upcoming-3", true));

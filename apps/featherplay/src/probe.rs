@@ -628,11 +628,17 @@ pub(crate) const PRIMARY: rune::Mods = rune::Mods {
     ..rune::Mods::CMD
 };
 
+/// Queue a complete keystroke. The caller chooses when the next frame runs.
 #[cfg(test)]
-pub(crate) fn press(rt: &mut rune::Runtime<State>, key: impl Into<rune::KeyEvent>) {
+pub(crate) fn tap(rt: &mut rune::Runtime<State>, key: impl Into<rune::KeyEvent>) {
     let event = key.into();
     rt.key(event.clone());
     rt.key_up(event);
+}
+
+#[cfg(test)]
+pub(crate) fn press(rt: &mut rune::Runtime<State>, key: impl Into<rune::KeyEvent>) {
+    tap(rt, key);
     rt.frame(0.);
 }
 

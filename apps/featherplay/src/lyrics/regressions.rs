@@ -255,9 +255,7 @@ fn syllable_sweep_only_requests_frames_while_visible_and_playing() {
 }
 
 pub(super) fn press(rt: &mut Runtime<State>, key: impl Into<KeyEvent>) {
-    let event = key.into();
-    rt.key(event.clone());
-    rt.key_up(event);
+    crate::probe::tap(rt, key);
     rt.frame(0.01);
 }
 
