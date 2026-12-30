@@ -642,6 +642,22 @@ async fn sign_out_reports_podcast_data_it_could_not_clear() {
 }
 
 #[tokio::test]
+async fn sign_out_reports_playlist_folders_it_could_not_clear() {
+    let mut r = Rig::new("folders-left").await;
+    // A file in the way can't be removed as a directory on any platform.
+    let dir = featherplay_store::folders::dir_path(&r.c.paths);
+    std::fs::create_dir_all(&r.c.paths.config).unwrap();
+    std::fs::write(&dir, "held").unwrap();
+    r.act(AccountAction::SignOut { clear: true });
+    r.login_checked().await;
+    let left = r.last(|e| match e {
+        UiEvent::FilesHeld(FileProblem::FoldersLeft(left)) => Some(left.clone()),
+        _ => None,
+    });
+    assert_eq!(left, Some(dir));
+}
+
+#[tokio::test]
 async fn login_without_readback_is_removed_at_sign_out() {
     let mut r = Rig::new("no-read").await;
     r.fake.refuse(&[(Call::Get, YT)]);

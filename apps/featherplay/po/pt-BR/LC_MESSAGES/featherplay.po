@@ -958,11 +958,12 @@ msgstr "O Last.fm e o ListenBrainz continuam conectados, se você os usa."
 
 #: src/account/menu.rs:125
 msgid ""
-"Also stop playback and clear the queue, pins, listening stats, unfinished "
-"imports and old logs"
+"Also stop playback and clear the queue, pins, playlist folders, listening "
+"stats, unfinished imports and old logs for every account used here"
 msgstr ""
-"Parar de tocar e limpar também a fila, os itens fixados, as estatísticas, as "
-"importações pendentes e os logs anteriores"
+"Parar de tocar e limpar também a fila, os itens fixados, as pastas de "
+"playlists, as estatísticas, as importações pendentes e os logs anteriores de "
+"todas as contas usadas aqui"
 
 #: src/account/page.rs:42
 msgid ""
@@ -6675,6 +6676,14 @@ msgstr "Não foi possível apagar todos os dados de podcasts"
 #: src/preferences/recovery.rs:201
 msgid "Episode details may still be on this PC. Close apps using the files and restart featherplay."
 msgstr "Ainda pode haver detalhes de episódios neste PC. Feche os aplicativos que estiverem usando os arquivos e reinicie o featherplay."
+
+#: src/preferences/recovery.rs:230
+msgid "Couldn't clear all playlist folders"
+msgstr "Não foi possível apagar todas as pastas de playlists"
+
+#: src/preferences/recovery.rs:231
+msgid "Some may still be on this PC. Close apps using the files, then open the folder and delete what's in it."
+msgstr "Algumas ainda podem estar neste PC. Feche os aplicativos que estiverem usando os arquivos, abra a pasta e apague o que houver nela."
 
 #: src/preferences/recovery.rs:161
 msgid "Verify on YouTube"
@@ -12725,8 +12734,8 @@ msgid "Tuned"
 msgstr "Ajustado"
 
 #: src/preferences/headphones.rs
-msgid "Compare at equal loudness"
-msgstr "Comparar no mesmo volume"
+msgid "Compare at about the same loudness"
+msgstr "Comparar em volume parecido"
 
 #: src/preferences/headphones.rs
 msgid "No correction at 0%."
@@ -12737,8 +12746,8 @@ msgid "Tuned for your headphones"
 msgstr "Ajuste para seus fones de ouvido"
 
 #: src/preferences/table.rs
-msgid "**Choose a model** to save it for this output. Your equalizer stays as you set it.\n**Strength** adjusts how much of the curve you hear. At 0% there’s no correction.\n**Original and Tuned** let you compare at the same loudness. Press again to switch back."
-msgstr "**Escolha um modelo** para salvá-lo nesta saída. O equalizador continua como você deixou.\n**Intensidade** controla quanto da curva é aplicado ao som. A 0%, o som fica sem ajuste.\n**Original e Ajustado** permitem comparar o som no mesmo volume. Pressione de novo para voltar."
+msgid "**Choose a model** to save it for this output. Your equalizer stays as you set it.\n**Strength** adjusts how much of the curve you hear. At 0% there’s no correction.\n**Original and Tuned** let you compare at about the same loudness. Press again to switch back."
+msgstr "**Escolha um modelo** para salvá-lo nesta saída. O equalizador continua como você deixou.\n**Intensidade** controla quanto da curva é aplicado ao som. A 0%, o som fica sem ajuste.\n**Original e Ajustado** permitem comparar o som em volume parecido. Pressione de novo para voltar."
 
 #: src/preferences/headphones/path.rs
 msgid "Sound path"
@@ -12878,6 +12887,10 @@ msgstr "Retomar ao vivo"
 #: src/radio.rs
 msgid "Station ended"
 msgstr "Fim da transmissão"
+
+#: src/folders/interface.rs
+msgid "Folder {} in the sidebar"
+msgstr "Pasta {} na barra lateral"
 
 #: src/menus.rs
 msgid "Station menu"

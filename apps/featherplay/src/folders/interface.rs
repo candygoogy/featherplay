@@ -491,29 +491,39 @@ pub(crate) fn popup(s: &State, place: Place) -> Option<El> {
             let from = folder_of(s, &ids[0])
                 .filter(|first| ids.iter().all(|id| folder_of(s, id) == Some(*first)));
             let visible: std::collections::HashMap<_, _> = s.home.folder_choices().collect();
-            for f in list(s).iter().filter(|f| Some(&f.id) != from) {
+            let first = |f: &Folder| {
+                let name = f.playlists.iter().find_map(|id| visible.get(id.as_str()));
+                name.map(|name| plain(name).into_owned())
+            };
+            for (at, f) in list(s).iter().enumerate() {
+                if Some(&f.id) == from {
+                    continue;
+                }
                 let (folder, ids) = (f.id.clone(), ids.clone());
-                let mut names = f
+                let n = f
                     .playlists
                     .iter()
-                    .filter_map(|id| visible.get(id.as_str()))
+                    .filter(|id| visible.contains_key(id.as_str()))
+                    .count();
+                // Folders may share a name. A playlist in each tells them
+                // apart, or else their place in the sidebar.
+                let mut same = list(s)
+                    .iter()
+                    .filter(|g| g.id != f.id && plain(&g.name) == plain(&f.name))
                     .peekable();
-                // Folders may share a name. A playlist in each tells them apart.
-                let same = |g: &Folder| g.id != f.id && plain(&g.name) == plain(&f.name);
-                let first = names
-                    .peek()
-                    .filter(|_| list(s).iter().any(same))
-                    .map(|name| plain(name))
-                    .unwrap_or_default();
-                let n = names.count();
+                let told = same.peek().is_some().then(|| {
+                    let own = first(f);
+                    own.filter(|own| same.all(|g| first(g).as_ref() != Some(own)))
+                        .unwrap_or_else(|| tr!("Folder {} in the sidebar", at + 1))
+                });
                 let mut count = trn!("{n} playlist" | "{n} playlists" % n);
-                if !first.is_empty() {
-                    count = format!("{first} · {count}");
+                if let Some(told) = &told {
+                    count = format!("{told} · {count}");
                 }
                 let row = menu::Row {
                     glyph: Some(Glyph::Folder),
                     end: &n.to_string(),
-                    small: &first,
+                    small: told.as_deref().unwrap_or_default(),
                     ..Default::default()
                 };
                 panel = panel.child(

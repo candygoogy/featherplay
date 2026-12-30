@@ -391,6 +391,8 @@ pub enum FileProblem {
     HeldFiles,
     /// Old copies or the last signed-in episode marks could not be removed.
     PodcastsLeft,
+    /// Playlist folders a sign-out was asked to clear are still in this directory.
+    FoldersLeft(std::path::PathBuf),
 }
 
 /// Sent to the UI thread through `UiLink::events`.

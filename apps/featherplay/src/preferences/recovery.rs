@@ -76,7 +76,7 @@ pub(crate) fn event(s: &mut State, event: &UiEvent) {
         UiEvent::HelpersFailed(text) => r.playback = Some(Arc::new(Problem::Helpers(text))),
         UiEvent::FilesHeld(problem) => {
             let card = Arc::new(Problem::Files(problem.clone()));
-            if *problem == FileProblem::PodcastsLeft {
+            if left_behind(problem) {
                 // Other file warnings wait until the listener leaves Account.
                 r.held.insert(0, card);
             } else {
@@ -117,6 +117,28 @@ fn recovered(s: &mut State, song: &TrackId) {
     }
 }
 
+fn open_folder(s: &mut State, dir: std::path::PathBuf) {
+    if cfg!(feature = "probe") {
+        return;
+    }
+    let post = s.post();
+    task::blocking_detached(&s.transport.runtime, move || {
+        if featherplay_platform::open::path(&dir).is_err() {
+            post.send(|s: &mut State| {
+                s.notice(s.tr("Couldn't open the settings folder."));
+            });
+        }
+    });
+}
+
+/// Something a sign-out should have cleared, told where it was asked for.
+fn left_behind(problem: &FileProblem) -> bool {
+    matches!(
+        problem,
+        FileProblem::PodcastsLeft | FileProblem::FoldersLeft(_)
+    )
+}
+
 fn visible(s: &State) -> Option<&Arc<Problem>> {
     let problem = s
         .recovery
@@ -132,10 +154,11 @@ fn visible(s: &State) -> Option<&Arc<Problem>> {
         || menus::visible(s)
         || account::pending(s)
         // Where the person may be after signing out.
-        || s.page == Page::Account && !matches!(
-            **problem,
-            Problem::LoginLeft(..) | Problem::Files(FileProblem::PodcastsLeft)
-        )
+        || s.page == Page::Account && !match &**problem {
+            Problem::LoginLeft(..) => true,
+            Problem::Files(files) => left_behind(files),
+            _ => false,
+        }
         || s.preferences.editing()
     {
         return None;
@@ -202,6 +225,15 @@ impl Problem {
                 ),
                 "",
             ),
+            Self::Files(FileProblem::FoldersLeft(_)) => (
+                Message::of(
+                    tr!("Couldn't clear all playlist folders"),
+                    tr!(
+                        "Some may still be on this PC. Close apps using the files, then open the folder and delete what's in it."
+                    ),
+                ),
+                tr!("Open folder"),
+            ),
             Self::Age(true) => (
                 Message::new(failure::age_restricted(true)),
                 tr!("Verify on YouTube"),
@@ -252,19 +284,12 @@ impl Problem {
                 super::services::open(s, "https://myaccount.google.com/age-verification");
             }
             Self::Age(false) => s.navigate(Page::Account),
-            Self::Files(FileProblem::DamagedSettings(old)) if !cfg!(feature = "probe") => {
-                let Some(dir) = old.parent().map(ToOwned::to_owned) else {
-                    return;
-                };
-                let post = s.post();
-                task::blocking_detached(&s.transport.runtime, move || {
-                    if featherplay_platform::open::path(&dir).is_err() {
-                        post.send(|s: &mut State| {
-                            s.notice(s.tr("Couldn't open the settings folder."));
-                        });
-                    }
-                });
+            Self::Files(FileProblem::DamagedSettings(old)) => {
+                if let Some(dir) = old.parent() {
+                    open_folder(s, dir.to_owned());
+                }
             }
+            Self::Files(FileProblem::FoldersLeft(dir)) => open_folder(s, dir.clone()),
             Self::LoginLeft(Some(id), _) => {
                 s.send(Action::Account(AccountAction::ForgetLogin(*id)));
             }
@@ -518,7 +543,18 @@ mod tests {
         rt.update(|s, _| {
             s.event(UiEvent::FilesHeld(FileProblem::HeldFiles));
             s.event(UiEvent::FilesHeld(FileProblem::PodcastsLeft));
+            s.event(UiEvent::FilesHeld(FileProblem::FoldersLeft(
+                "folders".into(),
+            )));
         });
+        rt.frame(60.);
+        assert!(rt.elements().iter().any(|e| {
+            e.text
+                .as_ref()
+                .is_some_and(|t| t.contains("Some may still be on this PC"))
+                && !e.text_cut
+        }));
+        rt.click("recovery-action");
         rt.frame(60.);
         assert!(rt.elements().iter().any(|e| {
             e.text

@@ -13,7 +13,7 @@ use featherplay_ytm::{ApiError, Identity, YtMusic};
 
 use super::{AccountEvent, AccountMsg, AccountState, Cookies, Outside};
 use crate::catalog::{Catalog, Source};
-use crate::controller::{Controller, Msg, UiEvent, cookie_header};
+use crate::controller::{Controller, FileProblem, Msg, UiEvent, cookie_header};
 
 /// No store call holds this lock: signing out must be able to leave the marker even
 /// while a save is blocked.
@@ -424,6 +424,8 @@ impl Controller {
         self.save_settings_now();
         if let Err(e) = featherplay_store::folders::clear(&self.paths) {
             log!("clearing playlist folders failed: {}", e.kind());
+            let left = featherplay_store::folders::dir_path(&self.paths);
+            (self.ui.events)(UiEvent::FilesHeld(FileProblem::FoldersLeft(left)));
         }
         self.clear_stats(false);
         crate::diagnostics::remove_older(&crate::diagnostics::log_dir(&self.paths));

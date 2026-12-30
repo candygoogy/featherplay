@@ -76,7 +76,7 @@ fn dropping_on_a_closed_folder_between_members_and_out_keeps_the_service_untouch
 }
 
 #[test]
-fn folders_with_one_name_are_told_apart_by_a_playlist() {
+fn folders_with_one_name_are_told_apart() {
     let _scope = HeadlessScopeGuard::enter();
     let mut s = crate::probe::start("folders", true).unwrap();
     let [a, b] = [0, 1].map(|i| list(&s)[i].clone());
@@ -100,6 +100,16 @@ fn folders_with_one_name_are_told_apart_by_a_playlist() {
     rt.frame(0.25);
     for (folder, name) in [&a, &b].into_iter().zip(names) {
         assert_eq!(small(&rt, folder), format!("{name} · 3 playlists"));
+    }
+    rt.update(|s, _| {
+        for id in a.playlists.iter().chain(&b.playlists) {
+            file(s, std::slice::from_ref(id), None, None).unwrap();
+        }
+    });
+    rt.frame(0.25);
+    for (folder, at) in [(&a, 1), (&b, 2)] {
+        let place = format!("Folder {at} in the sidebar · 0 playlists");
+        assert_eq!(small(&rt, folder), place);
     }
 }
 

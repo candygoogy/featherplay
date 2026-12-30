@@ -76,8 +76,9 @@ using those files and restart featherplay. At startup it tries again to clear
 the data and remove [damaged copies](privacy.md#where-it-keeps-things) left by older versions.
 
 If someone else will sign in here, turn on **Also stop playback and clear the
-queue, pins, listening stats, unfinished imports and old logs** before you confirm. This
-deletes them for good. Your other settings stay. Last.fm and ListenBrainz
+queue, pins, playlist folders, listening stats, unfinished imports and old logs for every
+account used here** before you confirm. This deletes them for good. The playlists in the
+folders stay in your YouTube Music library. Your other settings stay. Last.fm and ListenBrainz
 stay connected either way. Disconnect them separately in Settings > Scrobbling.
 
 yt-dlp never receives your session cookies. For audio streams, featherplay uses your

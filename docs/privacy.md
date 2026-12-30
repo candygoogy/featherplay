@@ -305,10 +305,13 @@ older versions, including any signed-out positions in those copies. If it
 can't finish, it warns you. Close any program using the files and restart
 featherplay before someone else uses this profile.
 
-The queue, the pins, the listening history, the
+The queue, the pins, the playlist folders, the listening history, the
 unfinished imports (damaged ones too) and the older logs go only if you
-turn on **Also stop playback and clear the queue, pins, listening
-stats, unfinished imports and old logs** when it asks.
+turn on **Also stop playback and clear the queue, pins, playlist folders,
+listening stats, unfinished imports and old logs for every account used
+here** when it asks. The pins and folders of every account used in this
+profile go, along with damaged copies of the folders. If the folders can't
+all be deleted, featherplay warns you and can open the place they're kept.
 Last.fm and ListenBrainz stay connected until you disconnect them in Settings.
 
 Profiles under the same system account share one saved sign-in, and signing out
@@ -372,7 +375,10 @@ for the portable copy too, while leaving its exe behind. If you moved featherpla
 elsewhere through a folder link, uninstalling does not follow the link and leaves the target
 folder and its files alone.
 
-**The portable exe.** Turn off **Start when you sign in to Windows** (Settings > General) if
+**The portable exe, if featherplay is also installed.** Quit it and delete only the exe. The
+installed copy uses the same folders and saved sign-in, so leave those alone.
+
+**The portable exe on its own.** Turn off **Start when you sign in to Windows** (Settings > General) if
 it's on and quit featherplay. Then run `featherplay --unregister` in the exe's folder, which
 removes what each start sets up: the Start menu entry, the registry key
 `HKEY_CURRENT_USER\Software\Classes\AppUserModelId\featherplay.featherplay` and the icon in the
