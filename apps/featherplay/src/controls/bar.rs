@@ -82,12 +82,10 @@ impl Places {
                 (inset - CLEAR, (side - inset).min(NAMES))
             }
         };
-        // Like starts six points after the song target. Share the space
-        // equally, allowing for the larger Play. Once the steps reach 44,
-        // only Like and Lyrics move further out.
-        let outside = (line * 0.5 - 14.).clamp(124., 148.);
+        // Like starts at least six points after the song target. The seven
+        // buttons share the space equally, allowing for the larger Play.
         let extra = (PLAY - TOOL.0) * 0.5;
-        let step = ((outside - extra) / 3.).min(44.);
+        let step = (((line * 0.5 - 14.).max(124.) - extra) / 3.).min(44.);
         Self {
             class,
             width,
@@ -99,7 +97,7 @@ impl Places {
             text_x,
             skip: extra + step,
             shuffle: extra + 2. * step,
-            outside,
+            outside: extra + 3. * step,
         }
     }
 
