@@ -37,8 +37,6 @@ pub(super) struct Entry {
     pub text: &'static str,
     /// The rest of it, for whoever opens it.
     pub more: &'static str,
-    /// That rest is what goes to somebody else.
-    pub sent: bool,
     /// What people type for it, besides what it says.
     pub words: &'static str,
     /// The setting that has to be on for this one to do anything.
@@ -52,7 +50,6 @@ const fn row(name: &'static str) -> Entry {
         name,
         text: "",
         more: "",
-        sent: false,
         words: "",
         under: "",
         free: false,
@@ -66,14 +63,6 @@ impl Entry {
 
     const fn more(self, more: &'static str) -> Self {
         Self { more, ..self }
-    }
-
-    const fn sent(self, more: &'static str) -> Self {
-        Self {
-            more,
-            sent: true,
-            ..self
-        }
     }
 
     const fn words(self, words: &'static str) -> Self {
@@ -150,7 +139,7 @@ pub(super) static SECTIONS: [Section; COUNT] = [
                     .text("Plays the song instead of its video when both are available.")
                     .words("skits dialogue diálogos esquetes"),
                 row("Autoplay similar songs when a list ends")
-                    .more("With Repeat off, Autoplay finds songs like the last one. Turn Autoplay off to restart the list. Repeat the list loops your selection, even a radio or one song. Repeat this song loops the current song. Neither repeat mode adds music."),
+                    .more("**With Repeat off,** Autoplay finds songs like the last one.\n**Turn Autoplay off** to restart the list.\n**Repeat the list** loops your selection, even a radio or one song.\n**Repeat this song** loops the current song.\n**Neither repeat mode** adds music."),
                 row("SponsorBlock")
                     .text("Skips music video intros and outros only where listeners marked their start and end.")
                         .words("skip non-music parts intros outros"),
@@ -229,7 +218,7 @@ pub(super) static SECTIONS: [Section; COUNT] = [
             ], ..GROUP },
             Group { name: "Equalizer", rows: &[
                 row("Equalizer")
-                    .more("Low notes are on the left, high notes on the right. Drag a handle or use Up and Down to adjust just that band. Home returns it to 0 dB. The curve becomes Custom.")
+                    .more("**Low notes** are on the left, high notes on the right.\n**Drag a handle** or use Up and Down to adjust just that band.\n**Home** returns it to 0 dB.\n**The curve** becomes Custom.")
                         .words("equalizer eq bass treble 60 hz 250 hz 1 khz 4 khz 12 khz"),
             ], note: /* tr */ "Boosts turn the overall level down a little, so nothing distorts.", ..GROUP },
             Group { name: /* tr */ "Left and right", rows: &[
@@ -273,11 +262,11 @@ pub(super) static SECTIONS: [Section; COUNT] = [
             Group { name: "Finding lyrics", rows: &[
                 row("Look up synced lyrics on LRCLIB")
                     .text("Lines that follow the song.")
-                    .sent("For lyrics on screen, on the desktop or on Discord, LRCLIB gets the title, artist, album and length. It also gets your searches in Choose other lyrics. Turning this off still allows word timing from Unison.")
+                    .more("**For lyrics** on screen, on the desktop or on Discord, LRCLIB gets the title, artist, album and length.\n**It also gets** your searches in Choose other lyrics.\n**Turning this off** still allows word timing from Unison.")
                         .under("Show lyrics"),
                 row("Lyrics timed by the word")
                     .text("Lights up each word as it's sung. Uses Unison (Better Lyrics) and word timings from LRCLIB when available.")
-                    .sent("Unison gets the video ID when lyrics are shown or shared on Discord. If it can't match a music video, it also gets the title, artist, album and length. Turn this off to stop requests to Unison.")
+                    .more("**Unison** gets the video ID when lyrics are shown or shared on Discord.\n**If it can't match** a music video, it also gets the title, artist, album and length.\n**Turn this off** to stop requests to Unison.")
                         .under("Show lyrics"),
             ], ..GROUP },
             Group { name: "Translation", rows: &[
@@ -289,7 +278,7 @@ pub(super) static SECTIONS: [Section; COUNT] = [
                         .within("Translate"),
                 row("Romanize")
                     .text("Shows how to pronounce the lyrics in Latin letters, just below the original.")
-                    .sent("While lyrics are visible, Google Translate may receive lines in other scripts that lack a reading, even with Translate off. Missing lines may be sent again.")
+                    .more("**While lyrics are visible,** Google Translate may receive lines in other scripts that lack a reading, even with Translate off.\n**Missing lines** may be sent again.")
                         .under("Show lyrics"),
             ], ..GROUP },
             Group { name: ON_SCREEN, rows: &[
@@ -373,7 +362,7 @@ pub(super) static SECTIONS: [Section; COUNT] = [
             Group { name: "", rows: &[
                 row("Discord status")
                     .text("Friends see the song you're listening to.")
-                    .sent("Discord gets the song title, artist, album and cover link. To check that the cover loaded, featherplay asks Discord's picture server for it without sending account details or a token."),
+                    .more("**Discord** gets the song title, artist, album and cover link.\n**To check that the cover loaded,** featherplay asks Discord's picture server for it without sending account details or a token."),
                 row("Reconnect automatically")
                     .text("Tries again while music plays.")
                         .words("discord status")
@@ -399,7 +388,7 @@ pub(super) static SECTIONS: [Section; COUNT] = [
             Group { name: /* tr */ "Synced lyrics", rows: &[
                 row("Live lyrics")
                     .text("Shows the current line on your profile. Try it here with Discord status off. Fast lines may be skipped.")
-                    .sent("With Discord status and Show lyrics on, Discord gets the current line and any text in your format. Lyrics can load in the background, even when the player is hidden.")
+                    .more("**With Discord status and Show lyrics on,** Discord gets the current line and any text in your format.\n**Lyrics can load** in the background, even when the player is hidden.")
                     .words("discord status synced lines"),
                 row("Romanize lyrics")
                     .text("Uses readings in the lyrics first. Google Translate may receive other lines in the background to put them in Latin letters.")
@@ -471,7 +460,7 @@ pub(super) static SECTIONS: [Section; COUNT] = [
                         /* tr */ "Colours show softly through the player bar, menus and dialogs. Needs a graphics card."
                     })
                     .more(if cfg!(windows) {
-                        /* tr */ "Also the mini player and quick search, with the Default theme and a solid background. Needs a graphics card, and transparency switched on in Windows."
+                        /* tr */ "**Also** the mini player and quick search, with the Default theme and a solid background.\n**Needs** a graphics card, and transparency switched on in Windows."
                     } else {
                         ""
                     })
@@ -621,14 +610,14 @@ pub(super) static SECTIONS: [Section; COUNT] = [
             Group { name: "Local API", rows: &[
                 row("API server")
                     .text("Lets local tools read the current song and control playback with the port and access token.")
-                    .more("For stream overlays, Stream Deck and scripts that use Pear Desktop's API. Give the tool the port and token. Only apps on this PC can connect.")
+                    .more("**For stream overlays,** Stream Deck and scripts that use Pear Desktop's API.\n**Give the tool** the port and token.\n**Only apps** on this PC can connect.")
                         .words("local api server"),
                 row("Port")
                     .text("Use the same free port in your tool. Choose 1024 to 65535, except 9863 for Amuse. Pear Desktop uses 26538.")
                         .words("local api server").within("API server"),
                 row("Access token")
                     .text("Only the end shows on stream. Keep the token out of screenshots and shared scripts.")
-                    .more("In scripts, send an Authorization header containing the word Bearer, a space and your token. Regenerate the token if someone else has seen it.")
+                    .more("**In scripts,** send an Authorization header containing the word Bearer, a space and your token.\n**Regenerate the token** if someone else has seen it.")
                         .words("local api server")
                         .under("API server"),
                 row("Amuse")
@@ -680,7 +669,7 @@ pub(super) static SECTIONS: [Section; COUNT] = [
             Group { name: /* tr */ "If something goes wrong", rows: &[
                 row("Logs and bug reports")
                     .text("Neither names your account.")
-                    .more("The log folder holds the ids of songs played, settings changed, times and errors, with a crash file for each crash. Copy diagnostics puts on the clipboard the versions, whether you're signed in, which services are on, whether you chose a sound device, the kind of proxy, the DNS check, the country YouTube sees you in, the last errors, and when and how the last songs got their stream.")
+                    .more("**The log folder** holds the ids of songs played, settings changed, times and errors, with a crash file for each crash.\n**Copy diagnostics** puts on the clipboard the versions, whether you're signed in, which services are on, whether you chose a sound device, the kind of proxy, the DNS check, the country YouTube sees you in, the last errors, and when and how the last songs got their stream.")
                     .words("copy diagnostics open log folder"),
             ], ..GROUP },
             Group { name: /* tr */ "Licences", rows: &[

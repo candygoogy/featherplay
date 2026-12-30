@@ -86,17 +86,20 @@ pub(crate) enum Glides {
     Dialog,
     /// Out of what it hangs on.
     Opens,
+    /// A short explanation just under its title.
+    Info,
     /// To its place from below.
     Rises,
 }
 
 impl Glides {
-    const ALL: [Self; 3] = [Self::Dialog, Self::Opens, Self::Rises];
+    const ALL: [Self; 4] = [Self::Dialog, Self::Opens, Self::Info, Self::Rises];
 
     const fn name(self) -> &'static str {
         match self {
             Self::Dialog => "glass",
             Self::Opens => "opens",
+            Self::Info => "info",
             Self::Rises => "glass-rises",
         }
     }
@@ -104,6 +107,7 @@ impl Glides {
     /// How far below its place it starts.
     pub(crate) const fn from(self) -> f32 {
         match self {
+            Self::Info => -4.,
             Self::Rises => RISE,
             Self::Dialog => 4.,
             Self::Opens => 0.,
@@ -463,6 +467,11 @@ pub(crate) fn rests(el: El, rests: bool, patience: f32, reduced: bool) -> El {
     };
     let ink = if rests { 0.42 } else { 1. };
     moves("rests", el.opacity(ink).opacity_motion(way))
+}
+
+/// Let the last picture leave even if the title disappears.
+pub(crate) fn info(el: El, reduced: bool) -> El {
+    if reduced { el } else { glass(el, Glides::Info) }
 }
 
 /// A menu, a list or a small panel. It comes out of what it hangs on and goes
@@ -1200,6 +1209,17 @@ pub(crate) fn fade(curve: Curve) -> Anim {
         .merge()
         .velocity(Velocity::Zero)
         .preserve_reduced_easing()
+}
+
+/// Names and the small rows beside a collection. The same response on
+/// the way in and out, even when the pointer turns round part way.
+pub(crate) fn touch(el: El, reduced: bool) -> El {
+    let way = if reduced {
+        Anim::INSTANT
+    } else {
+        Spring::from_omega_zeta(speed::TOUCH, 1.).into()
+    };
+    el.hover_motion(way, way).press_motion(way, way)
 }
 
 pub(crate) fn row(el: El) -> El {

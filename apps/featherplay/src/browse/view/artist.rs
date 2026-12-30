@@ -11,7 +11,7 @@ use super::{
 use crate::ui::{
     Icon, muted,
     parts::{Glyph, Say, list},
-    target, title,
+    title,
 };
 
 pub(super) fn header(s: &State, layout: Layout) -> El {
@@ -159,11 +159,9 @@ pub(super) fn header(s: &State, layout: Layout) -> El {
                     .help_when_truncated(name.as_ref()),
             )
             .child(muted(t, album.year.as_deref().unwrap_or_default()));
-        let tile = target(t, "artist-newest", &name)
-            .w_full()
+        let tile = super::collection::small_row(s, "artist-newest", &name)
+            .py(8.)
             .gap(12.)
-            .radius(8.)
-            .hover_fill(t.hover)
             .child(s.image_in(album.thumbnail.as_deref(), 56., 6.))
             .child(line)
             .on_press(move |s: &mut State| {
@@ -175,7 +173,7 @@ pub(super) fn header(s: &State, layout: Layout) -> El {
             col()
                 .w_full()
                 .mt(12.)
-                .gap(8.)
+                .gap(5.)
                 .child(muted(t, &s.tr("Newest")))
                 .child(tile),
         );

@@ -80,6 +80,9 @@ If YouTube asks you to wait, **Post** becomes available again when the wait ends
   Switching back to a filter shows its last complete results for that search, even if
   nothing matched.
   You can also paste a YouTube or YouTube Music link.
+- Point to an artist or album name or press Tab to reach it. An underline shows
+  which name opens a page. In a playlist, click beside the album name to select
+  the song. Choose an artist under **Most in here** to find their songs in that playlist.
 - Choose **Play** on an artist's page to hear the top songs first, then the rest of the
   artist's songs when YouTube Music lists them. **Radio** starts a station instead.
   Look for live performances, playlists and the newest release on the same page.
@@ -658,9 +661,10 @@ All off until you turn them on, except Match song volumes.
   An outline shows which tab has keyboard focus.
   With a tab focused, `Left` and `Right` open the next tab in that direction.
   On pages such as Stats, the filled button marks the active filter.
-- Open an album with `Enter` and the focus moves to **Play**, or to the first
-  available control. When you go back, focus returns to the same part of the
-  result, such as its cover, if it's still there.
+- Open an album or artist with `Enter` and focus moves to **Play**, or to the first
+  available control. This also works from **Now playing** and the player bar.
+  When you go back to Search, focus returns to the part of the result you
+  opened, such as its cover, if it's still there.
 - Outside text fields and lists where `Space` selects items, `Space` plays or pauses
   after a click and presses the button, switch or tab you outlined with the keyboard.
   With no control focused, `Left` and `Right` seek five seconds and `Up` and `Down` change the volume.
@@ -841,6 +845,8 @@ All off until you turn them on, except Match song volumes.
   Discord previews, and the keyboard shortcuts list, appear beside the settings. Music search also suggests
   settings unless you turn off **Show settings in search suggestions** in Settings > General.
   Choose a suggested setting to open its section with the row highlighted.
-- Open **More** below a setting for longer explanations or **What's sent** for details
-  about what a service receives. A **Needs** link takes you to the required setting and
-  focuses its control. You decide whether to switch it on.
+- Choose ⓘ beside a setting to read more, including what a service receives. Press
+  Escape or click outside the card to close it. On Wayland, the card for **Quick search
+  from anywhere** includes the command to copy into your desktop shortcut.
+  A **Needs** link takes you to the required setting and focuses its control.
+  You decide whether to switch it on.

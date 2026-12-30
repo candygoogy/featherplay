@@ -41,7 +41,7 @@ fn now_playing_explains_a_skipped_song_only_to_the_following_guest() {
     };
     skips(&mut rt, false);
     assert!(rt.find("sit-out-looking").is_some());
-    assert!(rt.find("sit-out-why").is_none());
+    assert!(rt.find("info-sit-out").is_none());
     guest.settings.control = Control::Everyone;
     guest.sitting_out = Some(SitOut::NoCopy);
     guest.rejoin_due = Some(std::time::Instant::now() + Duration::from_secs(151));
@@ -49,14 +49,14 @@ fn now_playing_explains_a_skipped_song_only_to_the_following_guest() {
     rt.frame(0.);
     skips(&mut rt, true);
     let [_, album_y, _, album_h] = rt.presented("now-album").unwrap().0;
-    let [_, why_y, _, why_h] = rt.presented("sit-out-why").unwrap().0;
+    let [_, why_y, _, why_h] = rt.presented("info-sit-out").unwrap().0;
     assert!(why_y > album_y + album_h);
     assert!(why_y + why_h < rt.presented("player-bar").unwrap().0[1]);
-    rt.click("sit-out-why");
-    assert_eq!(
-        rt.state.said().unwrap(),
-        "Not available in your country, and no other copy found"
-    );
+    rt.click("info-sit-out");
+    rt.frame(0.);
+    assert!(rt.accessibility_tree().nodes.iter().any(|(_, n)| {
+        n.label() == Some("Not available in your country, and no other copy found.")
+    }));
     guest.settings.control = Control::Host;
     for (host, following, phase) in [
         (false, false, Phase::Open),
@@ -69,6 +69,7 @@ fn now_playing_explains_a_skipped_song_only_to_the_following_guest() {
         rt.update(|s, _| s.rooms.changed(Some(guest.clone())));
         rt.frame(0.);
         assert!(rt.find("sit-out-line").is_none());
+        assert!(rt.find("info-card").is_none());
         skips(&mut rt, host || phase == Phase::Lost);
     }
 }

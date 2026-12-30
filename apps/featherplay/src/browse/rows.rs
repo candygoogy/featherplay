@@ -1369,9 +1369,9 @@ fn album_column(
         return column.child(text);
     }
     // Keep the whitespace after the title available for picking the row.
-    let mut link = target(t, &pick.key("album"), &album.title)
+    let link = target(t, &pick.key("album"), &album.title)
         .role("link")
-        .h(24.)
+        .h(32.)
         .max_w(width)
         .on_press(move |s: &mut State| {
             if let Some((_, track)) = pick.item(s)
@@ -1381,14 +1381,7 @@ fn album_column(
                 super::open(s, super::Detail::Album(id));
             }
         });
-    if t.hover_held {
-        link = link.child(text);
-    } else {
-        link = link
-            .hover_group()
-            .child(text.group_color(t.text.alpha(alpha)));
-    }
-    column.child(link)
+    column.child(parts::button::name(s, link, text, t.text.alpha(alpha)))
 }
 
 fn tool(t: &Theme, id: &str, action: &str, name: &str, glyph: Icon) -> El {
@@ -1547,6 +1540,42 @@ mod tests {
             .find(|e| e.key.as_deref() == Some(key))
             .unwrap();
         assert!(card.visible[2] >= card.rect[2] - 1. && card.visible[3] >= card.rect[3] - 1.);
+    }
+
+    #[test]
+    fn the_album_name_opens_the_album_and_the_space_beside_it_picks_the_song() {
+        use crate::browse::tests::{still, type_key};
+
+        let _scope = HeadlessScopeGuard::enter();
+        let s = crate::probe::start("still-playlist", true).unwrap();
+        let album = playlist(&s).unwrap().tracks[0]
+            .album
+            .as_ref()
+            .unwrap()
+            .id
+            .clone();
+        let mut rt = still(s, (1568., 980.));
+        let key = "browse-album-0-0";
+        let [x, y, w, h] = rt.presented(key).unwrap().0;
+        assert_eq!(h, 32.);
+        let (after, mid) = (x + w + 6., y + h / 2.);
+        rt.pointer_move(after, mid);
+        rt.pointer_down(after, mid);
+        rt.pointer_up(after, mid);
+        rt.frame(0.1);
+        assert!(crate::playlists::selected(&rt.state, 0));
+        rt.secondary_down(after, mid);
+        rt.secondary_up(after, mid);
+        rt.frame(0.1);
+        assert!(crate::menus::song_open(&rt.state));
+        type_key(&mut rt, Key::Escape, Mods::NONE);
+        rt.update(|_, tx| tx.focus(key, true));
+        rt.frame(0.1);
+        assert_eq!(rt.presented_focus_key(), Some(key));
+        type_key(&mut rt, Key::Enter, Mods::NONE);
+        assert!(
+            matches!(&rt.state.browse.detail, Some(crate::browse::Detail::Album(id)) if *id == album)
+        );
     }
 
     #[test]

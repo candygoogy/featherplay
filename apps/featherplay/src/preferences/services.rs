@@ -14,7 +14,7 @@ use featherplay_controller::{
 };
 use featherplay_core::{tr, trn};
 use featherplay_store::{DiscordOptions, DiscordStatusText, DiscordTime, Paths, Settings};
-use rune::{Align, Tx, col, row};
+use rune::{Align, Tx, row};
 
 use super::editor::{self, Field};
 use super::form::{Form, Row};
@@ -765,36 +765,33 @@ pub(super) fn opens(s: &State, open: impl FnOnce() -> bool + Send + 'static, fai
 /// What a shortcut of the desktop's own can run.
 const COMMAND: &str = "featherplay --quick-search";
 
-/// No switch, and a word that opens the reason. Whether that is open.
-fn not_on_wayland(f: &Form<'_>, e: &Entry, why: Open) -> (Row, bool) {
-    let open = f.s.preferences.open == Some(why);
-    let key = format!("pref-{}", e.name);
-    let word = f.word(&key, &f.tr("Why?"), move |s| editor::turn(s, why));
-    let row = Row::new([word.expanded(open)])
-        .text(f.tr(/* tr */ "Not available on Wayland."))
-        .safe(key);
-    (row, open)
-}
-
-/// Quick search on Wayland: the way round it.
-pub(super) fn command(f: &Form<'_>, e: &Entry) -> Row {
-    let (row, open) = not_on_wayland(f, e, Open::Command);
-    if !open {
-        return row;
+/// No switch on Wayland. Quick search can still be opened by a desktop shortcut.
+pub(super) fn wayland(f: &Form<'_>, e: &Entry) -> Row {
+    let quick = e.name == "Quick search from anywhere";
+    let text = f.tr(if quick {
+        "**Wayland** doesn't let apps hear keys pressed in other apps.\n**Add a shortcut** in your desktop's keyboard settings instead, with this command:"
+    } else {
+        "**Wayland** leaves where windows sit, and what stays on top, to your desktop, so featherplay can't keep a strip above other apps, put it in one place or let clicks through it.\n**In an X11 session** it works."
+    });
+    let mut info = crate::ui::parts::info::Info::prose(text);
+    if quick && !f.reads && f.s.info == Some(e.name) {
+        let copy = f.pill("pref-command-copy", &f.tr("Copy"), copy_command);
+        info.action = Some(
+            row()
+                .key("pref-command")
+                .w_full()
+                .gap(12.)
+                .center_y()
+                .child(super::about::command_text(f.look, COMMAND))
+                .child(copy),
+        );
     }
-    let copy = f.pill("pref-command-copy", &f.tr(/* tr */ "Copy"), copy_command);
-    let how = tr!(
-        "Wayland doesn't let apps hear keys pressed in other apps. Add a shortcut in your desktop's keyboard settings instead, with this command:"
-    );
-    let command = super::about::command(f.look, COMMAND, Some(copy)).key("pref-command");
-    row.under([col().w_full().gap(8.).child(f.note(how)).child(command)])
-}
-
-/// Desktop lyrics on Wayland.
-pub(super) fn strip(f: &Form<'_>, e: &Entry) -> Row {
-    let (row, open) = not_on_wayland(f, e, Open::Strip);
-    let why = /* tr */ "Wayland leaves where windows sit, and what stays on top, to your desktop, so featherplay can't keep a strip above other apps, put it in one place or let clicks through it. In an X11 session it works.";
-    row.under(open.then(|| f.note(&f.tr(why))))
+    Row {
+        info: Some(Box::new(info)),
+        ..Row::default()
+    }
+    .text(f.tr("Not available on Wayland."))
+    .safe(format!("info-{}", e.name))
 }
 
 fn copy_command(s: &mut State) {

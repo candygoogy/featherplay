@@ -937,6 +937,14 @@ impl State {
     }
 }
 
+/// A linked name in the player, outside the page that is being replaced.
+pub(crate) fn open_credit(s: &mut State, tx: &mut rune::Tx, place: Place) {
+    open_place(s, place);
+    if s.page == Page::List && tx.focus_visible() {
+        s.scene.focus_play(tx);
+    }
+}
+
 pub(crate) fn open_place(s: &mut State, place: Place) {
     match place {
         Place::Playlist(id) => {

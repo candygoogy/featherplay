@@ -726,6 +726,16 @@ pub(super) const ENTRIES: &[Entry] = &[
             shown("panel", REST, "menu:3".into(), |key| speakers(s, key)),
         ]
     }),
+    entry!("info", Page, |s, _| {
+        each(
+            "info",
+            &hands(false, &[("open", REST, true)]),
+            |key, open| {
+                crate::ui::parts::info::button(s, Say::new(key, "More about Autoplay"), open)
+                    .on_press(count)
+            },
+        )
+    }),
     entry!("menu-open", Page, |s, g| {
         vec![shown("press it", REST, "menu-trigger".into(), |key| {
             let on = if g.open { On::Tone } else { On::Never };

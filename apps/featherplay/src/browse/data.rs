@@ -507,15 +507,6 @@ pub(super) fn album_caption(
         .join(" · ")
 }
 
-fn album_line(album: &featherplay_ytm::AlbumSummary) -> String {
-    let by = artists(&album.artists);
-    [by.as_str(), album.year.as_deref().unwrap_or_default()]
-        .into_iter()
-        .filter(|s| !s.is_empty())
-        .collect::<Vec<_>>()
-        .join(" · ")
-}
-
 pub(super) fn cards<T>(items: Vec<T>, wrap: fn(T) -> HomeItem) -> Rows {
     Rows::Cards(items.into_iter().map(wrap).collect())
 }
@@ -686,7 +677,7 @@ impl Content {
                     .iter()
                     .all(|track| track.artists == a.summary.artists),
             length: a.tracks.iter().filter_map(|t| t.duration).sum(),
-            subtitle: album_line(&a.summary),
+            subtitle: artists(&a.summary.artists),
             maker: crate::controls::first_artist_page(&a.summary.artists)
                 .map(|id| ArtistId(id.into())),
             avatar: a.artist_thumbnail,

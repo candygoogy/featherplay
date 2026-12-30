@@ -94,8 +94,8 @@ featherplay looks at the folder when it starts, when you open **Settings > Look*
 window comes back from the tray or the taskbar, and on **Reload**. It reads the files again
 only if one was added, removed or changed. A file can be up to 64 KB.
 
-A file that can't be used has no tile. A line under the themes names it, and **Why?** lists
-everything that is wrong with it: an unknown key, an invalid colour, a missing value. If it
+A file that can't be used has no tile. A line under the themes names it. Choose ⓘ beside
+**Theme** to see which keys, colours or values to fix. If it
 is the theme you chose, the Default theme shows until the file is right.
 
 ### Contrast
@@ -108,5 +108,5 @@ Aim for at least 4.5:1 between:
 - `on-solid` and `solid`, and `error` and `toast`.
 
 You can still use a theme that misses one of these. Settings then says that it is hard to
-read in places, and **Why?** lists where, with the ratio. featherplay makes such colours a
+read in places. Choose ⓘ beside **Theme** to see where and by how much. featherplay makes such colours a
 little lighter or darker where it can. It doesn't use a surface on which no text could be read.

@@ -683,12 +683,12 @@ fn linked(
         .shrink()
         .min_w(0.)
         .radius(4.)
-        .hover_group_pointer()
+        .hover_group()
         .child(label)
         .child(el().absolute(0., line - 1.).h(1.).w_full().group_fill(ink))
-        .on_press(move |s: &mut State| {
+        .on_press(move |s: &mut State, tx: &mut Tx| {
             if menus::current(s, &source) {
-                browse::open_place(s, to.clone());
+                browse::open_credit(s, tx, to.clone());
             }
         })
 }

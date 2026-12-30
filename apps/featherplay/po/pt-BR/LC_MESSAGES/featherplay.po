@@ -7123,8 +7123,8 @@ msgid "Sends the original title when available instead of the translation. May d
 msgstr "Envia o título original em vez da tradução, quando disponível. Pode remover “(Lyrics)” dos títulos de vídeos."
 
 #: src/preferences/table.rs:376
-msgid "Discord gets the song title, artist, album and cover link. To check that the cover loaded, featherplay asks Discord's picture server for it without sending account details or a token."
-msgstr "O Discord recebe o título da música, o artista, o álbum e o link da capa. Para verificar se a capa carregou, o featherplay consulta o servidor de imagens do Discord sem enviar dados da conta ou token."
+msgid "**Discord** gets the song title, artist, album and cover link.\n**To check that the cover loaded,** featherplay asks Discord's picture server for it without sending account details or a token."
+msgstr "**O Discord** recebe o título da música, o artista, o álbum e o link da capa.\n**Para verificar se a capa carregou,** o featherplay consulta o servidor de imagens do Discord sem enviar dados da conta ou token."
 
 #: src/preferences/table.rs:401
 msgid "Shows the current line on your profile. Try it here with Discord status off. Fast lines may be skipped."
@@ -7196,8 +7196,8 @@ msgid "Discord shows Play song to others, not to you."
 msgstr "O Discord mostra Reproduzir música para as outras pessoas, mas não para você."
 
 #: src/preferences/table.rs:152
-msgid "With Repeat off, Autoplay finds songs like the last one. Turn Autoplay off to restart the list. Repeat the list loops your selection, even a radio or one song. Repeat this song loops the current song. Neither repeat mode adds music."
-msgstr "Com Repetir desativado, o Autoplay busca músicas parecidas com a última. Desative o Autoplay para voltar ao início da lista. Repetir a lista repete a seleção, mesmo que seja uma rádio ou uma música. Repetir esta música repete a música atual. Nenhum modo de repetição acrescenta músicas."
+msgid "**With Repeat off,** Autoplay finds songs like the last one.\n**Turn Autoplay off** to restart the list.\n**Repeat the list** loops your selection, even a radio or one song.\n**Repeat this song** loops the current song.\n**Neither repeat mode** adds music."
+msgstr "**Com Repetir desativado,** o Autoplay busca músicas parecidas com a última.\n**Desative o Autoplay** para voltar ao início da lista.\n**Repetir a lista** repete a seleção, mesmo que seja uma rádio ou uma música.\n**Repetir esta música** repete a música atual.\n**Nenhum modo de repetição** acrescenta músicas."
 
 #: src/preferences/table.rs:154
 msgid "Skips music video intros and outros only where listeners marked their start and end."
@@ -7264,16 +7264,16 @@ msgid "Scans for DLNA speakers and TVs only while Play on is open. Experimental.
 msgstr "Busca alto-falantes e TVs DLNA apenas enquanto Reproduzir em estiver aberto. Experimental."
 
 #: src/preferences/table.rs:271
-msgid "For lyrics on screen, on the desktop or on Discord, LRCLIB gets the title, artist, album and length. It also gets your searches in Choose other lyrics. Turning this off still allows word timing from Unison."
-msgstr "Para letras na tela, na área de trabalho ou no Discord, o LRCLIB recebe título, artista, álbum e duração. Também recebe suas buscas em Escolher outra letra. Desativar ainda permite a sincronização por palavra do Unison."
+msgid "**For lyrics** on screen, on the desktop or on Discord, LRCLIB gets the title, artist, album and length.\n**It also gets** your searches in Choose other lyrics.\n**Turning this off** still allows word timing from Unison."
+msgstr "**Para letras** na tela, na área de trabalho ou no Discord, o LRCLIB recebe título, artista, álbum e duração.\n**Também recebe** suas buscas em Escolher outra letra.\n**Desativar** ainda permite a sincronização por palavra do Unison."
 
 #: src/preferences/table.rs:274
 msgid "Lights up each word as it's sung. Uses Unison (Better Lyrics) and word timings from LRCLIB when available."
 msgstr "Destaca cada palavra ao ser cantada. Usa o Unison (Better Lyrics) e os tempos das palavras do LRCLIB quando disponíveis."
 
 #: src/preferences/table.rs:275
-msgid "Unison gets the video ID when lyrics are shown or shared on Discord. If it can't match a music video, it also gets the title, artist, album and length. Turn this off to stop requests to Unison."
-msgstr "O Unison recebe o ID do vídeo quando a letra aparece ou é compartilhada no Discord. Se não identificar o videoclipe, também recebe título, artista, álbum e duração. Desative para parar os pedidos ao Unison."
+msgid "**Unison** gets the video ID when lyrics are shown or shared on Discord.\n**If it can't match** a music video, it also gets the title, artist, album and length.\n**Turn this off** to stop requests to Unison."
+msgstr "**O Unison** recebe o ID do vídeo quando a letra aparece ou é compartilhada no Discord.\n**Se não identificar** o videoclipe, também recebe título, artista, álbum e duração.\n**Desative** para parar os pedidos ao Unison."
 
 #: src/preferences/table.rs:280
 msgid "Shows translations below the lyrics. While lyrics are visible, Google Translate gets up to eight lines first, then the rest unless it detects your chosen language."
@@ -7320,8 +7320,8 @@ msgid "The title opens the song, the artist opens their page, the cover opens th
 msgstr "O título abre a música, o artista abre sua página e a capa abre o álbum."
 
 #: src/preferences/table.rs:395
-msgid "With Discord status and Show lyrics on, Discord gets the current line and any text in your format. Lyrics can load in the background, even when the player is hidden."
-msgstr "Com Status no Discord e Mostrar letras ativados, o Discord recebe o verso atual e o texto do seu formato. O app pode buscar letras em segundo plano, mesmo oculto."
+msgid "**With Discord status and Show lyrics on,** Discord gets the current line and any text in your format.\n**Lyrics can load** in the background, even when the player is hidden."
+msgstr "**Com Status no Discord e Mostrar letras ativados,** o Discord recebe o verso atual e o texto do seu formato.\n**O app pode buscar letras** em segundo plano, mesmo oculto."
 
 #: src/preferences/table.rs:398
 msgid "Uses readings in the lyrics first. Google Translate may receive other lines in the background to put them in Latin letters."
@@ -7388,8 +7388,8 @@ msgid "Lets local tools read the current song and control playback with the port
 msgstr "Permite que ferramentas locais leiam a música atual e controlem a reprodução com a porta e o token de acesso."
 
 #: src/preferences/table.rs:617
-msgid "For stream overlays, Stream Deck and scripts that use Pear Desktop's API. Give the tool the port and token. Only apps on this PC can connect."
-msgstr "Para sobreposições de transmissão, Stream Deck e scripts que usam a API do Pear Desktop. Informe a porta e o token à ferramenta. Só apps neste PC podem se conectar."
+msgid "**For stream overlays,** Stream Deck and scripts that use Pear Desktop's API.\n**Give the tool** the port and token.\n**Only apps** on this PC can connect."
+msgstr "**Para sobreposições de transmissão,** Stream Deck e scripts que usam a API do Pear Desktop.\n**Informe a porta e o token** à ferramenta.\n**Só apps** neste PC podem se conectar."
 
 #: src/preferences/table.rs:620
 msgid "Use the same free port in your tool. Choose 1024 to 65535, except 9863 for Amuse. Pear Desktop uses 26538."
@@ -7400,8 +7400,8 @@ msgid "Only the end shows on stream. Keep the token out of screenshots and share
 msgstr "Só o final aparece na transmissão. Não inclua o token em capturas de tela ou scripts compartilhados."
 
 #: src/preferences/table.rs:624
-msgid "In scripts, send an Authorization header containing the word Bearer, a space and your token. Regenerate the token if someone else has seen it."
-msgstr "Em scripts, envie um cabeçalho Authorization com a palavra Bearer, um espaço e o token. Gere outro token se alguém o tiver visto."
+msgid "**In scripts,** send an Authorization header containing the word Bearer, a space and your token.\n**Regenerate the token** if someone else has seen it."
+msgstr "**Em scripts,** envie um cabeçalho Authorization com a palavra Bearer, um espaço e o token.\n**Gere outro token** se alguém o tiver visto."
 
 #: src/preferences/table.rs:628
 msgid "Apps on this PC and pages at https://6klabs.com can read the current song without a token. They can't control playback."
@@ -8116,24 +8116,12 @@ msgid "Not available on Wayland."
 msgstr "Indisponível no Wayland."
 
 #: src/preferences/services.rs:750
-msgid ""
-"Wayland doesn't let apps hear keys pressed in other apps. Add a shortcut in "
-"your desktop's keyboard settings instead, with this command:"
-msgstr ""
-"O Wayland não permite que apps capturem teclas pressionadas em outros "
-"programas. Adicione um atalho nas configurações de teclado do seu sistema "
-"com este comando:"
+msgid "**Wayland** doesn't let apps hear keys pressed in other apps.\n**Add a shortcut** in your desktop's keyboard settings instead, with this command:"
+msgstr "**O Wayland** não permite que apps capturem teclas pressionadas em outros programas.\n**Adicione um atalho** nas configurações de teclado do seu sistema com este comando:"
 
 #: src/preferences/services.rs:760
-msgid ""
-"Wayland leaves where windows sit, and what stays on top, to your desktop, so "
-"featherplay can't keep a strip above other apps, put it in one place or let "
-"clicks through it. In an X11 session it works."
-msgstr ""
-"O Wayland deixa o posicionamento e a sobreposição de janelas a cargo do "
-"ambiente de trabalho, então o featherplay não consegue manter uma faixa "
-"acima de outros apps, fixá-la em um local ou deixar cliques passarem por "
-"ela. Funciona em uma sessão X11."
+msgid "**Wayland** leaves where windows sit, and what stays on top, to your desktop, so featherplay can't keep a strip above other apps, put it in one place or let clicks through it.\n**In an X11 session** it works."
+msgstr "**O Wayland** deixa o posicionamento e a sobreposição de janelas a cargo do ambiente de trabalho, então o featherplay não consegue manter uma faixa acima de outros apps, fixá-la em um local ou deixar cliques passarem por ela.\n**Funciona em uma sessão X11**."
 
 #: src/preferences/services.rs:769 src/preferences/tests.rs:605
 msgid "Command copied"
@@ -8282,14 +8270,8 @@ msgid "Volume, equalizer, output"
 msgstr "Volume, equalizador, saída"
 
 #: src/preferences/table.rs:318
-msgid ""
-"Low notes are on the left, high notes on the right. Drag a handle or use Up "
-"and Down to adjust just that band. Home returns it to 0 dB. The curve "
-"becomes Custom."
-msgstr ""
-"Os graves ficam à esquerda e os agudos, à direita. Arraste um ponto ou use "
-"as setas para cima e para baixo para ajustar só essa faixa. Pressione Home "
-"para voltar a 0 dB. O ajuste muda para “Personalizado”."
+msgid "**Low notes** are on the left, high notes on the right.\n**Drag a handle** or use Up and Down to adjust just that band.\n**Home** returns it to 0 dB.\n**The curve** becomes Custom."
+msgstr "**Os graves** ficam à esquerda e os agudos, à direita.\n**Arraste um ponto** ou use as setas para cima e para baixo para ajustar só essa faixa.\n**Pressione Home** para voltar a 0 dB.\n**O ajuste** muda para “Personalizado”."
 
 #: src/preferences/table.rs:321
 msgid "Boosts turn the overall level down a little, so nothing distorts."
@@ -8346,8 +8328,8 @@ msgid "Shows how to pronounce the lyrics in Latin letters, just below the origin
 msgstr "Mostra a pronúncia em letras latinas logo abaixo do verso original."
 
 #: src/preferences/table.rs:406
-msgid "While lyrics are visible, Google Translate may receive lines in other scripts that lack a reading, even with Translate off. Missing lines may be sent again."
-msgstr "Com a letra na tela, o Google Tradutor pode receber versos de outros alfabetos que ainda não têm pronúncia, mesmo com Traduzir desativado. Versos sem resposta podem ser reenviados."
+msgid "**While lyrics are visible,** Google Translate may receive lines in other scripts that lack a reading, even with Translate off.\n**Missing lines** may be sent again."
+msgstr "**Com a letra na tela,** o Google Tradutor pode receber versos de outros alfabetos que ainda não têm pronúncia, mesmo com Traduzir desativado.\n**Versos sem resposta** podem ser reenviados."
 
 #: src/preferences/table.rs:411
 msgid "Beside the song and in the whole window."
@@ -8476,12 +8458,8 @@ msgstr ""
 "janelas de diálogo."
 
 #: src/preferences/table.rs:617
-msgid ""
-"Also the mini player and quick search, with the Default theme and a solid "
-"background. Needs a graphics card, and transparency switched on in Windows."
-msgstr ""
-"Também no mini player e na pesquisa rápida, com o tema Padrão e um fundo "
-"sólido. Requer uma placa de vídeo e a transparência ativada no Windows."
+msgid "**Also** the mini player and quick search, with the Default theme and a solid background.\n**Needs** a graphics card, and transparency switched on in Windows."
+msgstr "**Também** no mini player e na pesquisa rápida, com o tema Padrão e um fundo sólido.\n**Requer** uma placa de vídeo e a transparência ativada no Windows."
 
 #: src/preferences/table.rs:623
 msgid "Size and motion"
@@ -8620,20 +8598,8 @@ msgid "Neither names your account."
 msgstr "Nenhum dos dois identifica sua conta."
 
 #: src/preferences/table.rs:912
-msgid ""
-"The log folder holds the ids of songs played, settings changed, times and "
-"errors, with a crash file for each crash. Copy diagnostics puts on the "
-"clipboard the versions, whether you're signed in, which services are on, "
-"whether you chose a sound device, the kind of proxy, the DNS check, the "
-"country YouTube sees you in, the last errors, and when and how the last "
-"songs got their stream."
-msgstr ""
-"A pasta de logs guarda os IDs das músicas reproduzidas, as configurações "
-"alteradas, os horários e os erros, com um arquivo para cada falha do app. "
-"Copiar diagnóstico coloca na área de transferência as versões, se você fez "
-"login, quais serviços estão ativados, se você escolheu um dispositivo de "
-"som, o tipo de proxy, a verificação de DNS, o país em que o YouTube vê você, "
-"os últimos erros e quando e como as últimas músicas obtiveram a transmissão."
+msgid "**The log folder** holds the ids of songs played, settings changed, times and errors, with a crash file for each crash.\n**Copy diagnostics** puts on the clipboard the versions, whether you're signed in, which services are on, whether you chose a sound device, the kind of proxy, the DNS check, the country YouTube sees you in, the last errors, and when and how the last songs got their stream."
+msgstr "**A pasta de logs** guarda os IDs das músicas reproduzidas, as configurações alteradas, os horários e os erros, com um arquivo para cada falha do app.\n**Copiar diagnóstico** coloca na área de transferência as versões, se você fez login, quais serviços estão ativados, se você escolheu um dispositivo de som, o tipo de proxy, a verificação de DNS, o país em que o YouTube vê você, os últimos erros e quando e como as últimas músicas obtiveram a transmissão."
 
 #: src/preferences/table.rs:926
 msgid "On your profile"

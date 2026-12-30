@@ -971,18 +971,19 @@ pub(super) fn credit(s: &State, inks: Inks, track: &Track, room: f32, live: bool
         } else {
             format!("bar-artist-{i}")
         };
-        let link = button::word(inks, &s.look, Say::new(&key, name), style, false)
+        let link = parts::target(&s.look, Say::new(&key, name), false)
             .role("link")
-            // Keep the baseline and the underline. Leave the strip below
-            // the credit to the song, especially above the narrow seek line.
+            // Leave the strip below the credit to the song, especially
+            // above the narrow seek line.
             .h(20.)
-            .pb(0.)
             .justify_start()
             .label(&artist.name)
             .help(artist.name.as_str());
         let place = featherplay_controller::place::Place::Artist(ArtistId(id.into()));
-        super::of_song(link, move |s, _| {
-            crate::browse::open_place(s, place.clone())
+        let text = parts::say(name, style, inks.ink2);
+        let link = button::name(s, link, text, inks.ink);
+        super::of_song(link, move |s, tx| {
+            crate::browse::open_credit(s, tx, place.clone())
         })
     };
     super::artist_line(track, style.style(), room, plain, part).h(24.)

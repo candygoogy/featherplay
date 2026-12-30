@@ -22,6 +22,8 @@ pub(crate) enum Spot {
     Song,
     /// In a section's head and a panel's.
     Head,
+    /// In the last line of a title.
+    Info,
     /// At the end of a song's row.
     Row,
     /// Over a cover, on a ground of its own.
@@ -43,6 +45,7 @@ impl Spot {
             Self::Tool => (36., 36., 36., 20.),
             Self::Song => (44., 44., 36., 20.),
             Self::Head => (30., 30., 30., 18.),
+            Self::Info => (28., 28., 28., 18.),
             Self::Row => (32., 32., 32., 18.),
             Self::Cover => (32., 32., 32., 18.),
         }
@@ -79,7 +82,7 @@ pub(crate) fn marked(
     let lit = matches!(on, On::Tone | On::Icon);
     let mut base = target(look, say, spot.in_bar() || spot == Spot::Row).size(w, h);
     base = base.radius(h * 0.5);
-    if on != On::Never {
+    if on != On::Never && spot != Spot::Info {
         base = base.checked(lit);
     }
     let mut ground = el()
@@ -339,6 +342,29 @@ pub(crate) fn pill(look: &Look, say: Say<'_>, solid: bool, glyph: Option<Glyph>)
         Can::No(why) => base.help(why),
         _ => base,
     }
+}
+
+/// The target may already include a portrait. Only the name gets a line,
+/// even if the portrait or the keyboard is what lights it.
+pub(crate) fn name(s: &State, target: El, text: El, ink: Color) -> El {
+    let target = target.radius(4.);
+    if s.theme.hover_held {
+        return target.child(text);
+    }
+    let line = el()
+        .pin(Some(0.), None, Some(0.), Some(0.))
+        .h(1.)
+        .fill(ink)
+        .group_opacity(0., 1.)
+        .a11y_hidden();
+    let word = col()
+        .min_w(0.)
+        .shrink()
+        .child(text.group_color(ink))
+        .child(line);
+    motion::touch(target.hover_group(), s.wheel.reduced.get())
+        .press_color(ink.alpha(ink.a * 0.68))
+        .child(word)
 }
 
 /// A word that does something. The line under it comes with the pointer, and

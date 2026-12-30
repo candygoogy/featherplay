@@ -2109,6 +2109,26 @@ fn play_waits_for_songs_and_yields_to_input_while_loading() {
 
 #[cfg(feature = "probe")]
 #[test]
+fn enter_on_a_song_credit_opens_the_artist_at_play() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    for (page, key, width) in [
+        ("still-now-playing", "now-artist", 1100.),
+        ("still-home", "bar-artist", 480.),
+    ] {
+        let s = crate::probe::start(page, true).unwrap();
+        let mut rt = still(s, (width, 760.));
+        rt.update(|_, tx| tx.focus(key, true));
+        rt.frame(0.);
+        assert_eq!(rt.presented_focus_key(), Some(key));
+        type_key(&mut rt, rune::Key::Enter, rune::Mods::NONE);
+        wait_for(&mut rt, "artist", |rt| rt.find("browse-play-0").is_some());
+        rt.frame(0.1);
+        assert_eq!(rt.presented_focus_key(), Some("browse-play-0"), "{page}");
+    }
+}
+
+#[cfg(feature = "probe")]
+#[test]
 fn enter_opens_the_album_at_play_and_back_returns_to_the_result() {
     let _scope = rune::tooling::HeadlessScopeGuard::enter();
     for reduced in [true, false] {
@@ -3301,6 +3321,35 @@ fn history_artist_releases_keep_the_selected_kind() {
 
 #[cfg(feature = "probe")]
 #[test]
+fn header_rows_reach_past_the_art_and_leave_the_outline_inside_the_scroll() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    for (page, key, height) in [
+        ("still-artist", "artist-newest", 72.),
+        ("still-playlist", "playlist-artist-Josh Woodward", 40.),
+    ] {
+        let s = crate::probe::start(page, true).unwrap();
+        let mut rt = still(s, (1568., 980.));
+        // The placeholder portrait stops at 220 even in a wider header.
+        let [left, _, side, _] = rt.presented("header-info").unwrap().0;
+        assert_eq!(rt.presented("header-cover").unwrap().0[0], left);
+        let [x, _, w, h] = rt.presented(key).unwrap().0;
+        let [start, _, room, _] = rt.presented("browse-head").unwrap().0;
+        assert_eq!([x, w, h], [left - 10., side + 20., height]);
+        assert!(start <= x - 2. && start + room >= x + w + 2.);
+        rt.update(|_, tx| tx.focus(key, true));
+        rt.frame(0.1);
+        type_key(&mut rt, rune::Key::Text(" ".into()), rune::Mods::NONE);
+        if key == "artist-newest" {
+            assert!(matches!(rt.state.browse.detail, Some(Detail::Album(_))));
+        } else {
+            assert_eq!(rt.presented_focus_key(), Some("browse-find"));
+            assert_eq!(rt.state.browse.order.find.text, "Josh Woodward");
+        }
+    }
+}
+
+#[cfg(feature = "probe")]
+#[test]
 fn shared_album_credit_opens_the_first_artist_with_a_page() {
     use featherplay_core::model::ArtistRef;
 
@@ -3322,8 +3371,13 @@ fn shared_album_credit_opens_the_first_artist_with_a_page() {
         artist("Second", Some("second")),
         artist("Third", Some("third")),
     ]);
+    album.summary.year = Some("2014".into());
     s.browse.content = Content::album(album, true);
     let mut rt = still(s, (1100., 800.));
+    assert!(rt.accessibility_tree().nodes.iter().any(|(_, n)| {
+        n.author_id() == Some("album-artist")
+            && n.label() == Some("First, Blank, Local, Second, Third")
+    }));
     rt.click("album-artist");
     assert!(matches!(&rt.state.browse.detail, Some(Detail::Artist(id)) if id.0 == "second"));
 }

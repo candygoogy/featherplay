@@ -103,8 +103,6 @@ pub(crate) struct Preferences {
     lyrics: Fold,
     /// The keys still shown while their rows close.
     keys_were: Option<featherplay_store::Hotkeys>,
-    /// The rows that show their answer under them.
-    told: std::collections::BTreeSet<&'static str>,
     light: aside::Light,
     slides: playback::Slides,
     devices: Vec<featherplay_audio::OutputDevice>,
@@ -136,12 +134,6 @@ enum Open {
     Forget,
     ResetLyrics,
     Blocked,
-    /// How Quick search opens where its keys cannot be heard.
-    Command,
-    /// Why no strip of lyrics can stand over other apps.
-    Strip,
-    /// Why a theme's file is not used, or where it is hard to read.
-    Themes,
     Licence(usize),
 }
 
@@ -158,9 +150,6 @@ impl Open {
             Self::Forget => "Forget suggestions",
             Self::ResetLyrics => "Reset lyrics settings",
             Self::Blocked => "Blocked artists",
-            Self::Command => "Quick search from anywhere",
-            Self::Strip => "Desktop lyrics",
-            Self::Themes => "Theme",
             Self::Licence(_) => table::LICENCES,
         }
     }
@@ -490,13 +479,13 @@ pub(crate) fn preview_section(s: &mut State, name: &str) -> bool {
             crate::ui::use_text("own", "extends = 'nord'\ntext2 = '#555555'");
             p.colour_theme = featherplay_store::ColourTheme::Custom;
             p.custom_theme = Some("own".into());
-            s.preferences.open = Some(Open::Themes);
+            s.info = Some("Theme");
             s.update_theme();
             Some(Tab::Look)
         }
         "Wayland" => {
             s.preferences.wayland = Some(true);
-            s.preferences.open = Some(Open::Command);
+            s.info = Some("Quick search from anywhere");
             Some(Tab::Keyboard)
         }
         _ => None,

@@ -80,14 +80,17 @@ pub(super) fn command(look: &Look, command: &str, copy: Option<El>) -> El {
     if let Some(edge) = look.edge {
         line = line.border(1., edge);
     }
-    let text = parts::words(command, Type::SecondLine, look.ink)
+    line.child(command_text(look, command)).children(copy)
+}
+
+pub(super) fn command_text(look: &Look, command: &str) -> El {
+    parts::words(command, Type::SecondLine, look.ink)
         .font(mono())
         .selectable(true)
         .selection_style(look.selection())
         .wrap_anywhere()
         .grow(1.)
-        .flex_basis(0.);
-    line.child(text).children(copy)
+        .flex_basis(0.)
 }
 
 fn mono() -> TextStyle {

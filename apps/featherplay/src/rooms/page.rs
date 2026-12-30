@@ -1450,7 +1450,7 @@ pub(crate) fn sit_out_line(s: &State, cx: &Cx<State>, t: &ui::Theme) -> Option<E
     let status = sitting_out(s)?;
     let line = sit_out_text(cx, status, s.rooms.view.as_deref()?.rejoin_due);
     let mut details = col().min_w(0.).grow(1.).gap(2.);
-    let mut message = row().gap(4.).center_y().child(
+    let message = row().gap(4.).center_y().child(
         ui::line(&line, 12., 400., t.dim)
             .max_lines(0)
             .wrap_anywhere(),
@@ -1473,18 +1473,10 @@ pub(crate) fn sit_out_line(s: &State, cx: &Cx<State>, t: &ui::Theme) -> Option<E
                 view: 24.,
                 body: r#"<path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" d="M4.5 9.5 A11 11 0 0 1 9 7 M12 6.6 A11 11 0 0 1 19.5 9.5 M7.3 12.6 A6.5 6.5 0 0 1 10.3 11.2 M14.2 11.5 A6.5 6.5 0 0 1 16.7 12.6 M12 17 V17.01 M4.5 4.5 L19.5 19.5"/>"#,
             };
-            details = details
-                .child(ui::line(tr!("Sitting this one out"), 12., 600., t.text).max_lines(0));
-            let revision = s.rooms.revision;
-            let why = tr!("Why?");
-            let action = ui::hit(t, "sit-out-why", why)
-                .child(ui::line(why, 12., 600., t.text))
-                .on_press(move |s: &mut State| {
-                    if revision == s.rooms.revision && sitting_out(s) == Some(&SitOut::NoCopy) {
-                        s.notice(no_copy_reason());
-                    }
-                });
-            message = message.child(action);
+            let label = tr!("Sitting this one out");
+            let title = ui::line(label, 12., 600., t.text).max_lines(0).wrap();
+            let info = ui::parts::info::Info::new(no_copy_reason().to_owned());
+            details = info.title(s, cx, "sit-out", label, title, |title| details.child(title));
             rune::icon(&LOST, 16.).color(t.dim)
         }
     };

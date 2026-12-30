@@ -230,16 +230,14 @@ fn a_setting_that_waits_for_another_one_says_so_and_leads_there() {
             .iter()
             .any(|el| el.text.as_deref() == Some(romanize.text))
     );
-    let more = "pref-more-Romanize";
-    rt.update(|_, tx| tx.focus(more, true));
+    let info = "info-Romanize";
+    rt.update(|_, tx| tx.focus(info, true));
     settle(&mut rt);
     press(&mut rt, Key::Enter);
+    assert_eq!(rt.state.info, Some(romanize.name));
+    press(&mut rt, Key::Escape);
+    assert_eq!(rt.presented_focus_key(), Some(info));
     let tree = rt.accessibility_tree();
-    assert!(tree.nodes.iter().any(|(_, n)| {
-        n.author_id() == Some(more)
-            && n.is_expanded() == Some(true)
-            && n.description() == Some(romanize.more)
-    }));
     let (_, node) = tree
         .nodes
         .iter()
@@ -399,7 +397,7 @@ fn the_keyboard_goes_through_sections_then_rows_and_answers_choose_with_the_arro
         assert_eq!(rt.state.settings.loudness, value);
     }
     press(&mut rt, Key::Tab);
-    assert_eq!(rt.presented_focus_key(), Some("pref-more-Equalizer"));
+    assert_eq!(rt.presented_focus_key(), Some("info-Equalizer"));
     press(&mut rt, Key::Tab);
     assert_eq!(rt.presented_focus_key(), Some("pref-Equalizer-0"));
     let back = KeyEvent {
@@ -407,7 +405,7 @@ fn the_keyboard_goes_through_sections_then_rows_and_answers_choose_with_the_arro
         mods: Mods::SHIFT,
     };
     press(&mut rt, back.clone());
-    assert_eq!(rt.presented_focus_key(), Some("pref-more-Equalizer"));
+    assert_eq!(rt.presented_focus_key(), Some("info-Equalizer"));
     press(&mut rt, back);
     assert_eq!(rt.presented_focus_key(), Some("pref-Even out loudness-2"));
 }
@@ -614,7 +612,7 @@ fn a_long_member_status_stays_inside_the_discord_card() {
 }
 
 #[test]
-fn the_same_line_opens_each_long_explanation_by_keyboard_and_pointer() {
+fn reading_a_setting_keeps_the_page_and_gives_focus_back() {
     let _scope = HeadlessScopeGuard::enter();
     let mut rt = sized(1100., open_all);
     let mut seen = Vec::new();
@@ -622,53 +620,57 @@ fn the_same_line_opens_each_long_explanation_by_keyboard_and_pointer() {
         if e.more.is_empty() || !e.available(&rt.state) {
             continue;
         }
+        let key = format!("info-{}", e.name);
         rt.update(|s, _| page::go(s, tab));
         settle(&mut rt);
-        let key = format!("pref-more-{}", e.name);
         rt.update(|_, tx| {
             tx.scroll_key_to(&key, 300.);
             tx.focus(&key, true);
         });
         settle(&mut rt);
-        // A short note belongs in the description. Use the actual width
-        // left by this control in a 1100-point window.
-        let words = rt
-            .elements()
-            .into_iter()
-            .find(|el| el.path.contains(&row(e.name)) && el.key.as_deref() == Some("pref-words"))
-            .unwrap_or_else(|| panic!("missing words for {key}"));
-        let style = crate::ui::tokens::Type::Text.style();
-        let (_, one) = rune::text::measure("A", &[], style, None);
-        let together = format!("{} {}", e.text, e.more);
-        let (_, height) = rune::text::measure(&together, &[], style, Some(words.rect[2]));
+        let before = rt.presented(&row(e.name)).unwrap().0;
+        let button = rt.presented(&key).unwrap().0;
+        assert_eq!(&button[2..], &[28., 28.], "{key}");
+        let tree = rt.accessibility_tree();
         assert!(
-            height > 2. * one + 0.5,
-            "{key} fits in two lines at {}",
-            words.rect[2]
-        );
-        let check = |rt: &mut Runtime<State>, open| {
-            let tree = rt.accessibility_tree();
-            let (_, node) = tree
-                .nodes
+            tree.nodes
                 .iter()
-                .find(|(_, n)| n.author_id() == Some(&key))
-                .unwrap_or_else(|| panic!("missing {key}"));
-            assert_eq!(node.is_expanded(), Some(open), "{key}");
-            assert_eq!(rt.state.preferences.told.contains(e.name), open, "{key}");
-            if open {
-                assert_eq!(
-                    node.description(),
-                    Some(rt.state.tr(e.more).as_str()),
-                    "{key}"
-                );
-            }
-        };
-        check(&mut rt, false);
+                .any(|(_, n)| { n.author_id() == Some(&key) && n.is_expanded() == Some(false) }),
+            "{key}"
+        );
         press(&mut rt, Key::Enter);
-        check(&mut rt, true);
-        rt.click(&key);
-        settle(&mut rt);
-        check(&mut rt, false);
+        assert_eq!(rt.presented_focus_key(), Some("info-text"), "{key}");
+        let [x, y, w, h] = rt.presented(&format!("info-block-{}", e.name)).unwrap().0;
+        let [left, top, wide, high] = rt.presented("info-card").unwrap().0;
+        if let Some(line) = rt
+            .elements()
+            .iter()
+            .find(|el| el.path.contains(&row(e.name)) && el.key.as_deref() == Some("pref-said"))
+        {
+            assert!(
+                y + h >= line.rect[1] + line.rect[3] - 1.,
+                "{key} cut its description"
+            );
+        }
+        assert!(
+            (left - x).abs() <= 1. && wide <= 344. && wide <= w + 2.,
+            "{key}: {left} vs {x}, {wide} vs {w}"
+        );
+        assert!(
+            (top - y - h - 8.).abs() <= 1. || (top + high + 8. - y).abs() <= 1.,
+            "{key}"
+        );
+        assert_eq!(before, rt.presented(&row(e.name)).unwrap().0, "{key}");
+        assert_eq!(button, rt.presented(&key).unwrap().0, "{key}");
+        assert!(
+            rt.accessibility_tree().nodes.iter().any(|(_, n)| {
+                n.author_id() == Some("info-text")
+                    && n.label() == Some(e.more.replace("**", "").as_str())
+            }),
+            "{key}"
+        );
+        press(&mut rt, Key::Escape);
+        assert_eq!(rt.presented_focus_key(), Some(key.as_str()), "{key}");
         seen.push(e.name);
     }
     for required in [
@@ -679,11 +681,46 @@ fn the_same_line_opens_each_long_explanation_by_keyboard_and_pointer() {
         "Lyrics timed by the word",
         "Romanize",
         "Logs and bug reports",
+        "Autoplay similar songs when a list ends",
+        "API server",
+        "Access token",
     ] {
         assert!(seen.contains(&required), "{required}");
     }
+    #[cfg(windows)]
+    assert!(seen.contains(&"Frosted glass"));
     let (_, translation) = table::find("Translate").unwrap();
     assert!(translation.more.is_empty() && translation.text.contains("Google Translate"));
+}
+
+#[test]
+fn an_explanation_closes_on_an_outside_press_or_when_its_result_goes() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut rt = sized(480., open_all);
+    look_for(&mut rt, "Romanize");
+    let key = "info-Romanize";
+    rt.click(key);
+    settle(&mut rt);
+    assert!(rt.find("info-card").is_some());
+    rt.pointer_down(18., 140.);
+    rt.pointer_up(18., 140.);
+    settle(&mut rt);
+    assert_eq!(rt.presented_focus_key(), Some(key));
+    // Space belongs to the player until the keyboard outline is on the button.
+    rt.update(|_, tx| tx.focus(key, true));
+    settle(&mut rt);
+    press(&mut rt, Key::Text(" ".into()));
+    assert!(rt.find("info-card").is_some());
+    press(&mut rt, Key::Tab);
+    assert_eq!(rt.presented_focus_key(), Some(key));
+    rt.click(key);
+    settle(&mut rt);
+    assert!(rt.find("info-card").is_some());
+    look_for(&mut rt, "Autoplay");
+    assert!(rt.find("info-card").is_none());
+    assert_eq!(rt.presented_focus_key(), Some("preferences-search"));
+    look_for(&mut rt, "Romanize");
+    assert!(rt.find("info-card").is_none());
 }
 
 /// The theme files as the folder would hold them.
@@ -726,9 +763,10 @@ fn own_themes_go_by_their_names_and_say_what_is_wrong_with_their_files() {
     assert!(shows(&rt, "Not used: b.toml."));
     let why = "b.toml: menu: \"oops\" isn't a colour; write \"#RRGGBB\".";
     assert!(!shows(&rt, why));
-    rt.click("pref-theme-why");
+    rt.click("info-Theme");
     settle(&mut rt);
     assert!(shows(&rt, why));
+    press(&mut rt, Key::Escape);
 
     // Two of the three have a tile.
     assert!(rt.find("pref-Theme-9").is_none());
@@ -746,12 +784,22 @@ fn own_themes_go_by_their_names_and_say_what_is_wrong_with_their_files() {
     rt.update(|s, _| s.update_theme());
     settle(&mut rt);
     assert!(shows(&rt, "a.toml is hard to read in places."));
+    rt.click("info-Theme");
+    settle(&mut rt);
     assert!(shows(&rt, "text2 on ground: "));
+    press(&mut rt, Key::Escape);
 
-    own_themes(&[("a", "extends = 'nord'\nmenu = 'oops'")]);
+    own_themes(&[
+        ("a", "extends = 'nord'\nmenu = 'oops'"),
+        ("b", "extends = 'nord'\nmenu = 'oops'"),
+    ]);
     rt.update(|s, _| s.update_theme());
     settle(&mut rt);
     assert!(shows(&rt, "a.toml can't be used, so the Default shows."));
+    rt.click("info-Theme");
+    settle(&mut rt);
+    assert!(shows(&rt, why));
+    press(&mut rt, Key::Escape);
     #[cfg(windows)]
     assert!(shows(
         &rt,
@@ -769,6 +817,44 @@ fn own_themes_go_by_their_names_and_say_what_is_wrong_with_their_files() {
 }
 
 #[test]
+fn long_theme_diagnostics_scroll_without_moving_settings() {
+    let _scope = HeadlessScopeGuard::enter();
+    let files: Vec<_> = (0..24).map(|i| format!("rejected-theme-{i:02}")).collect();
+    own_themes(
+        &files
+            .iter()
+            .map(|name| (name.as_str(), "menu = 'oops'"))
+            .collect::<Vec<_>>(),
+    );
+    let mut rt = sized(480., |s| s.preferences.tab = Tab::Look);
+    rt.click("info-Theme");
+    settle(&mut rt);
+    let [x, y, w, h] = rt.presented("info-text").unwrap().0;
+    assert!(y > 0. && y + h < 800.);
+    let before = offset(&rt, LIST);
+    press(&mut rt, Key::PageDown);
+    let next = offset(&rt, "info-text");
+    assert!(next > 0.);
+    rt.wheel(x + w * 0.5, y + h * 0.5, -800.);
+    settle(&mut rt);
+    assert!(offset(&rt, "info-text") > next);
+    assert_eq!(offset(&rt, LIST), before);
+    let tree = rt.accessibility_tree();
+    let text = tree
+        .nodes
+        .iter()
+        .find(|(_, n)| n.author_id() == Some("info-text"))
+        .unwrap()
+        .1
+        .label()
+        .unwrap();
+    assert!(files.iter().all(|file| text.contains(file)));
+    rt.wheel(15., 200., -100.);
+    settle(&mut rt);
+    assert!(rt.find("info-card").is_none());
+}
+
+#[test]
 fn where_no_keys_are_heard_quick_search_gives_the_command_to_copy() {
     let _scope = HeadlessScopeGuard::enter();
     let mut rt = window(|s| s.preferences.wayland = Some(true));
@@ -776,27 +862,32 @@ fn where_no_keys_are_heard_quick_search_gives_the_command_to_copy() {
     look_for(&mut rt, "desktop lyrics");
     assert!(rt.find(&row("Lock desktop lyrics")).is_none());
     assert!(rt.find(&row("Desktop lyrics size")).is_none());
-    rt.click("pref-Desktop lyrics");
+    rt.click("info-Desktop lyrics");
     settle(&mut rt);
     assert!(format!("{:?}", rt.accessibility_tree()).contains("In an X11 session it works."));
     assert!(!rt.state.settings.desktop_lyrics.on);
+    press(&mut rt, Key::Escape);
     let name = "Quick search from anywhere";
     rt.update(|s, _| search(s, s.tr(name)));
     settle(&mut rt);
-    let key = format!("pref-{name}");
+    let key = format!("info-{name}");
     assert_eq!(rt.presented_focus_key(), Some(key.as_str()));
     assert!(rt.find(&row("Global hotkeys")).is_none());
     assert!(rt.find("pref-command").is_none());
     press(&mut rt, Key::Enter);
     assert!(rt.find("pref-command").is_some());
     assert!(!rt.state.settings.quick_search);
-    rt.click("pref-command-copy");
+    press(&mut rt, Key::Tab);
+    assert_eq!(rt.presented_focus_key(), Some("pref-command-copy"));
+    press(&mut rt, Key::Enter);
     let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
     while rt.state.said().as_deref() != Some(tr!("Command copied")) {
         assert!(std::time::Instant::now() < until, "nothing was copied");
         std::thread::yield_now();
         rt.frame(0.01);
     }
+    press(&mut rt, Key::Tab);
+    assert_eq!(rt.presented_focus_key(), Some(key.as_str()));
 }
 
 /// A long list begins at the entry that is chosen, wherever it opens and by whichever way. That

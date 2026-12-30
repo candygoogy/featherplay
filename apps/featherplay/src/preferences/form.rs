@@ -52,6 +52,8 @@ pub(super) struct Row {
     pub choice_width: Option<f32>,
     /// In place of what the table says.
     pub text: Option<String>,
+    /// A platform or file-specific explanation beside the title.
+    pub info: Option<Box<parts::info::Info>>,
     /// What hangs under it, as wide as the row.
     pub below: Vec<El>,
     /// What it says turns with something outside of the app.

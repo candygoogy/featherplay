@@ -16,25 +16,21 @@ pub(super) fn header(s: &State, layout: Layout) -> El {
     if let Some(show) = episode.and_then(|e| e.show.as_ref()) {
         let id = show.id.clone();
         let name = plain(&show.title);
-        info = info.child(
-            hit(&s.theme, "episode-show", &name)
-                .h(32.)
-                .self_start()
-                .mx(-space::ROW_REACH)
-                .px(space::ROW_REACH)
-                .max_w(layout.text_width() + 2. * space::ROW_REACH)
-                .child(
-                    parts::say(&name, Type::RowTitle, s.theme.text)
-                        .min_w(0.)
-                        .help_when_truncated(name.as_ref()),
+        let link = crate::ui::target(&s.theme, "episode-show", &name)
+            .h(32.)
+            .self_start()
+            .max_w(layout.text_width());
+        let title = parts::say(&name, Type::RowTitle, s.theme.text)
+            .min_w(0.)
+            .help_when_truncated(name.as_ref());
+        info = info.child(parts::button::name(s, link, title, s.theme.text).on_press(
+            move |s: &mut State| {
+                super::super::open_place(
+                    s,
+                    featherplay_controller::place::Place::Playlist(id.clone()),
                 )
-                .on_press(move |s: &mut State| {
-                    super::super::open_place(
-                        s,
-                        featherplay_controller::place::Place::Playlist(id.clone()),
-                    )
-                }),
-        );
+            },
+        ));
     }
     let date = episode.and_then(|e| e.date.clone());
     let progress = if s.browse.episodes.played(&t.id) {

@@ -141,6 +141,8 @@ pub(crate) struct State {
     pub held: crate::ui::parts::menu::Held,
     /// The button that a press gave the focus, if it is one that only shows with the pointer.
     pub held_tool: Option<String>,
+    /// The title whose explanation is open.
+    pub(crate) info: Option<&'static str>,
     /// The switch that is pressed now, or whose row is.
     pub held_switch: Option<String>,
     /// The answers whose knob is in somebody's hand, and where its middle is.
@@ -306,6 +308,7 @@ impl State {
             presses: Default::default(),
             held: Default::default(),
             held_tool: None,
+            info: None,
             held_switch: None,
             dragged_answer: None,
             switched: [None; 6],
@@ -614,6 +617,7 @@ impl State {
         browse::close_sort(self);
         home::close_menus(self);
         crate::imports::close_menu(self);
+        self.info = None;
         preferences::close_dropdown(self);
         account::close_menu(self);
         menus::close(self);

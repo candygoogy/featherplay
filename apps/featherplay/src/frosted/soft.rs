@@ -105,6 +105,8 @@ impl Soft {
         let end = usize::from(!self.open);
         let [there, way] = if self.from.is_some() {
             [OPENS[end]; 2]
+        } else if self.glides == Glides::Info {
+            [[speed::REVEAL, speed::CLOSE][end]; 2]
         } else if self.glides == Glides::Dialog {
             [speed::TOUCH, [speed::MARK, speed::CLOSE][end]]
         } else {
@@ -186,7 +188,9 @@ impl Soft {
         *slot = match self.glides {
             Glides::Opens => self.grow(el),
             _ if self.at_rest() => el,
-            Glides::Rises | Glides::Dialog => el.live_opacity(&self.ink).live_offset(&self.offset),
+            Glides::Rises | Glides::Dialog | Glides::Info => {
+                el.live_opacity(&self.ink).live_offset(&self.offset)
+            }
         };
     }
 

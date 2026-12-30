@@ -10,6 +10,7 @@ pub(crate) mod dialog;
 pub(crate) mod float;
 pub(crate) mod glide;
 pub(crate) mod glyph;
+pub(crate) mod info;
 pub(crate) mod keys;
 pub(crate) mod list;
 pub(crate) mod menu;

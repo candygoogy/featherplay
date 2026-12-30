@@ -49,8 +49,8 @@ pub(super) fn row(f: &Form<'_>, e: &Entry) -> Row {
         "API server" => services::api,
         "Amuse" => services::amuse,
         "Add what I play to my history" => services::history,
-        "Desktop lyrics" if !floats(f.s) => services::strip,
-        "Quick search from anywhere" if !hears_keys(f.s) => services::command,
+        "Desktop lyrics" if !floats(f.s) => services::wayland,
+        "Quick search from anywhere" if !hears_keys(f.s) => services::wayland,
         "Reconnect automatically"
         | "Live lyrics"
         | "Romanize lyrics"

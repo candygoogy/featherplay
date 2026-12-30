@@ -12,7 +12,7 @@ use rune::{Align, Color, El, Tx, col, el, row};
 use super::editor::Field;
 use super::form::{Answer, Form, Row};
 use super::table::{Entry, own_colours};
-use super::{Open, State, save};
+use super::{State, save};
 use crate::ui::look::Look;
 use crate::ui::parts::setting::{self, Hue};
 use crate::ui::parts::slide::{Kind, Range, Shown, Slid, slide};
@@ -260,28 +260,31 @@ fn saved(p: &Settings) -> Pick {
 /// where there is more to it.
 fn told(p: &Settings, files: &[ThemeFile]) -> Option<(bool, String, String)> {
     let file = |theme: &ThemeFile| format!("{}.toml", clip(&theme.stem));
-    let why = |theme: &ThemeFile| Some(format!("{}: {}.", file(theme), theme.wrong()?));
+    let errors = files
+        .iter()
+        .filter_map(|theme| Some(format!("{}.toml: {}.", theme.stem, theme.wrong()?)))
+        .collect::<Vec<_>>()
+        .join("\n");
     let used = own_theme(p);
     if p.colour_theme == ColourTheme::Custom {
         let Some(used) = &used else {
             let stem = clip(p.custom_theme.as_deref().unwrap_or_default());
             let gone = tr!("{}.toml is gone, so the Default shows.", stem);
-            return Some((true, gone, String::new()));
+            return Some((true, gone, errors));
         };
-        if let Some(why) = why(used) {
+        if used.wrong().is_some() {
             let said = tr!(
                 "{}.toml can't be used, so the Default shows.",
                 clip(&used.stem)
             );
-            return Some((true, said, why));
+            return Some((true, said, errors));
         }
     }
-    let whys: Vec<_> = files.iter().filter_map(why).collect();
-    if !whys.is_empty() {
+    if !errors.is_empty() {
         let refused = files.iter().filter(|theme| theme.wrong().is_some());
         let names: Vec<_> = refused.map(file).collect();
-        let said = tr!("Not used: {}.", names.join(", "));
-        return Some((true, said, whys.join("\n")));
+        let said = tr!("Not used: {}.", clip(&names.join(", ")));
+        return Some((true, said, errors));
     }
     let used = used.filter(|theme| !theme.faint.is_empty())?;
     let why = tr!(
@@ -294,25 +297,6 @@ fn told(p: &Settings, files: &[ThemeFile]) -> Option<(bool, String, String)> {
         tr!("{}.toml is hard to read in places.", clip(&used.stem)),
         format!("{why} {changed}"),
     ))
-}
-
-/// A sentence under the themes, with the rest of it where that is asked for.
-fn told_of(f: &Form<'_>, (wrong, said, why): (bool, String, String)) -> El {
-    let said = if wrong { f.wrong(&said) } else { f.note(&said) };
-    let line = row().w_full().gap(10.).items_start();
-    let line = line.child(said.grow(1.).flex_basis(0.).min_w(0.));
-    let told = col().key("pref-theme-note").w_full().pt(4.).gap(4.);
-    if why.is_empty() {
-        return told.child(line);
-    }
-    let open = f.s.preferences.open == Some(Open::Themes);
-    let ask = f
-        .word("pref-theme-why", &f.tr(/* tr */ "Why?"), |s| {
-            super::editor::turn(s, Open::Themes)
-        })
-        .expanded(open);
-    let why = open.then(|| f.note(&why).key("pref-theme-whys"));
-    told.child(line.child(ask)).children(why)
 }
 
 pub(super) fn theme(f: &Form<'_>, e: &Entry) -> Row {
@@ -338,8 +322,16 @@ pub(super) fn theme(f: &Form<'_>, e: &Entry) -> Row {
     if !f.reads {
         row = Row::new(own_files(f))
             .safe(format!("pref-{}-{}", e.name, at.unwrap_or(0)))
-            .under([tiles(f, e, themes, &now)])
-            .under(told(p, &files).map(|told| told_of(f, told)));
+            .under([tiles(f, e, themes, &now)]);
+    }
+    if let Some((wrong, said, why)) = told(p, &files) {
+        if !f.reads {
+            let note = if wrong { f.wrong(&said) } else { f.note(&said) };
+            row = row.under([note.key("pref-theme-note").pt(4.)]);
+        }
+        if !why.is_empty() {
+            row.info = Some(Box::new(crate::ui::parts::info::Info::new(why)));
+        }
     }
     row.answers = answers;
     if !own_colours(p) {

@@ -299,17 +299,38 @@ pub(super) fn head(s: &State, layout: Layout) -> El {
     } else {
         s.tr("Top result overall")
     };
-    let info = layout.info_by(s, &heading, &name, &by, maker, |title| {
+    let credit = match (top, artists) {
+        (HomeItem::Album(album), [one]) => (one.name.as_str(), album.year.as_deref()),
+        _ => (by.as_str(), None),
+    };
+    let info = layout.info_by(s, &heading, &name, credit, maker, |title| {
         // The picture already takes a Tab stop for this result.
-        title
+        // This name alone can run to two lines. Have the text layout
+        // underline each line, including a short last one.
+        let line = rune::TextDecoration::underline(0..name.len())
+            .color(s.theme.text)
+            .thickness(1.)
+            .offset(2.);
+        let underline = title
+            .clone()
+            .absolute(0., 0.)
+            .w_full()
+            .a11y_hidden()
+            .inert()
+            .color(rune::Color::TRANSPARENT)
+            .text_decoration(line)
+            .group_opacity(0., 1.);
+        let name = col()
             .key("search-name")
             .self_start()
             .max_w(layout.text_width())
             .focusable(false)
             .hit()
             .hover_group_pointer()
-            .radius(8.)
-            .hover_fill(s.theme.hover)
+            .child(title)
+            .child(underline);
+        motion::touch(name, s.wheel.reduced.get())
+            .press_color(s.theme.text.alpha(0.68))
             .on_secondary_press(menus::opener::secondary(menu))
             .on_press(move |s: &mut State| act(s, super::Action::Play))
     });

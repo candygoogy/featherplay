@@ -676,8 +676,11 @@ pub(super) fn needed(s: &State, first: &'static str) -> String {
     tr!("Needs {}", name)
 }
 
-fn quiet_action(look: &Look, key: &str, label: &str, caption: &str) -> El {
-    let action = target(look, Say::new(key, label), false)
+fn needs(f: &Form<'_>, of: &str, first: &'static str) -> El {
+    let said = needed(f.s, first);
+    let key = format!("pref-needs-{of}");
+    let look = f.look;
+    let action = target(look, Say::new(&key, &said), false)
         .radius(6.)
         .min_h(26.)
         .min_w(0.)
@@ -687,20 +690,15 @@ fn quiet_action(look: &Look, key: &str, label: &str, caption: &str) -> El {
         .px(6.)
         .hover_fill(look.hover)
         .child(
-            text(caption)
+            text(&said)
                 .font(Type::Button.style())
                 .color(look.ink)
                 .wrap()
                 .shrink()
                 .min_w(0.),
         );
-    parts::felt(action, 0.97).hover_group()
-}
-
-fn needs(f: &Form<'_>, of: &str, first: &'static str) -> El {
-    let said = needed(f.s, first);
-    let key = format!("pref-needs-{of}");
-    quiet_action(f.look, &key, &said, &said)
+    parts::felt(action, 0.97)
+        .hover_group()
         .role("link")
         .child(
             Glyph::ArrowUp
@@ -741,42 +739,49 @@ fn setting_row(
         look.ink
     };
     let title = marked(&label, look, ink, mark, true);
-    let more = (!e.more.is_empty()).then(|| s.tr(e.more));
-    let explains = more.is_some();
-    let told = more.is_some() && s.preferences.told.contains(e.name);
-    let title = match found {
-        // Its name leads to where it stands.
-        Some(found) => {
-            let (tab, name) = (found.tab, e.name);
-            let key = format!("pref-show-{name}");
-            let tip = tr!("Show it in {}", s.tr(section(tab).name));
-            let base = target(look, Say::new(&key, &label), false)
-                .description(&tip)
-                .radius(4.)
-                .help(tip);
-            row()
-                .w_full()
-                .child(
-                    base.shrink()
-                        .min_w(0.)
-                        .child(title)
-                        .on_press(move |s: &mut State| {
-                            if let Some((tab, entry)) = table::find(name) {
-                                land(s, tab, entry);
-                            }
-                        }),
-                )
-        }
-        None => title,
+    let info = of
+        .info
+        .map(|info| *info)
+        .or_else(|| (!e.more.is_empty()).then(|| parts::info::Info::prose(s.tr(e.more))));
+    let block = |title| {
+        let title =
+            match found {
+                // Its name leads to where it stands.
+                Some(found) => {
+                    let (tab, name) = (found.tab, e.name);
+                    let key = format!("pref-show-{name}");
+                    let tip = tr!("Show it in {}", s.tr(section(tab).name));
+                    let base = target(look, Say::new(&key, &label), false)
+                        .description(&tip)
+                        .radius(4.)
+                        .help(tip);
+                    row()
+                        .w_full()
+                        .child(base.shrink().min_w(0.).child(title).on_press(
+                            move |s: &mut State| {
+                                if let Some((tab, entry)) = table::find(name) {
+                                    land(s, tab, entry);
+                                }
+                            },
+                        ))
+                }
+                None => title,
+            };
+        let title = place.inks(s, title, LINE_ONE);
+        col()
+            .grow(1.)
+            .flex_basis(basis)
+            .min_w(0.)
+            .shrink()
+            .child(title)
     };
-    let title = place.inks(s, title, LINE_ONE);
-    let mut words = col()
-        .key("pref-words")
-        .grow(1.)
-        .flex_basis(basis)
-        .min_w(0.)
-        .shrink()
-        .child(title.key("pref-title"));
+    let mut words = match info {
+        Some(mut info) => {
+            info.fallback = Some("preferences-search");
+            info.title(s, f.cx, e.name, &label, title, block)
+        }
+        None => block(title),
+    };
     if !said.is_empty() {
         let line = marked(&said, look, look.ink2, mark, false).mt(2.);
         let line = if said.contains('%') {
@@ -792,15 +797,6 @@ fn setting_row(
             line
         };
         words = words.child(said.key("pref-said"));
-    }
-    if let Some(more) = more {
-        words = words.child(row().w_full().mt(2.).child(tells(f, e, &label, told)));
-        let more = told.then(|| marked(&more, look, look.ink2, mark, false).pt(4.));
-        let more = col()
-            .key(format!("told-{}", e.name))
-            .w_full()
-            .children(more);
-        words = words.child(crate::ui::motion::opens(more, told, f.still));
     }
     if let Some(first) = waits {
         words = words.child(row().w_full().mt(2.).child(needs(f, e.name, first)));
@@ -839,10 +835,7 @@ fn setting_row(
                     }),
             )
     });
-    let controls = controls.map(|all| {
-        let all = if explains { all.mt(6.) } else { all };
-        place.inks(s, all, LINE_TWO)
-    });
+    let controls = controls.map(|all| place.inks(s, all, LINE_TWO));
     let top = row()
         .key("pref-top")
         .w_full()
@@ -850,13 +843,8 @@ fn setting_row(
         .justify_end()
         .gap(16.)
         .child(words)
-        .children(controls);
-    // Keep the switch by the summary as the explanation opens below it.
-    let top = if explains {
-        top.items_start()
-    } else {
-        top.center_y()
-    };
+        .children(controls)
+        .center_y();
     let left = if place.hangs { HANGS } else { INSET };
     let mut whole = col()
         .key(row_key(e.name))
@@ -964,32 +952,6 @@ fn sent_to(s: &State, row: El, name: &'static str, safe: Option<String>) -> El {
     row.fill(ground).border(1., mark).child(stroke)
 }
 
-/// Shows the rest of what there is to say about a row, under its words.
-fn tells(f: &Form<'_>, e: &Entry, label: &str, told: bool) -> El {
-    let (look, name) = (f.look, e.name);
-    let key = format!("pref-more-{name}");
-    let caption = if e.sent {
-        f.tr("What's sent")
-    } else {
-        f.tr("More")
-    };
-    let word = if e.sent {
-        format!("{caption}: {label}")
-    } else {
-        tr!("More about {}", label)
-    };
-    quiet_action(look, &key, &word, &caption)
-        .expanded(told)
-        .description(if told { f.tr(e.more) } else { String::new() })
-        .child(crate::ui::motion::Arrow::new(16.).el(look.ink2, told, f.still))
-        .on_press(move |s: &mut State| {
-            let told = &mut s.preferences.told;
-            if !told.remove(name) {
-                told.insert(name);
-            }
-        })
-}
-
 /// Text with what was searched for in it.
 fn marked(said: &str, look: &Look, ink: Color, needle: Option<&Query>, title: bool) -> El {
     let style = if title {
@@ -1076,7 +1038,11 @@ fn find(f: &Form<'_>, section: &'static Section, needle: &Query) -> Rows {
                 if e.name == table::LICENCES {
                     return Default::default();
                 }
-                let row = rows::row(f, e);
+                let mut row = rows::row(f, e);
+                if let Some(info) = row.info {
+                    row.answers.push(' ');
+                    row.answers.push_str(&info.text);
+                }
                 [row.answers, row.text.unwrap_or_default()]
             },
         )

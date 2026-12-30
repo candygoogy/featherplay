@@ -116,6 +116,7 @@ pub(crate) fn space_plays(event: &KeyEvent, tx: &Tx) -> bool {
 
 fn playback_space(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
     if !space_plays(event, tx)
+        || s.info.is_some()
         || s.messages.inside()
         || tx.focused().is_some_and(|key| key.starts_with("picked-"))
         || s.asking()
@@ -136,6 +137,10 @@ fn playback_space(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
 
 pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
     s.scene.touched.set(true);
+    // Let the dialog take page keys and Space, even over Settings.
+    if s.info.is_some() {
+        return false;
+    }
     if !tx.text_focused()
         && matches!(
             event.key,

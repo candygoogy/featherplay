@@ -427,7 +427,10 @@ Under `apps/featherplay/src/`, start with these modules.
   `table::usable`, when its row is drawn and again when it is pressed. `preferences/rows.rs` says
   what each row holds, and which of its controls takes the focus of somebody who was sent there,
   `preferences/page.rs` lays them out in one or two parts, and `preferences/frame.rs` has what
-  stands still around them. Settings uses the same top row and sheet as the other pages.
+  stands still around them. A title with a longer explanation uses `ui/parts/info.rs`.
+  Its button wraps with the last word. The title and description anchor a scrolling
+  dialog in the popup layer. Dismissal returns focus to the button. Settings uses the same top
+  row and sheet as the other pages.
   Its field and the music search share `search/view.rs` and keep separate edits and shortcuts.
   The title and form align with the field when the sections are beside them,
   or with Back when it comes before the field. With at least 800 points

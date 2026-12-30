@@ -7,8 +7,8 @@ use rune::{Color, El, Family, TextStyle, Tx, col, el, icon, row};
 
 use super::{Action, Detail, State, Toggle, play_all, playlist, toggle_saved};
 use crate::album_actions;
-use crate::ui::parts::{Glyph, Say, choice, list, slots};
-use crate::ui::tokens::{Type, space};
+use crate::ui::parts::{self, Glyph, Say, button, choice, list, slots};
+use crate::ui::tokens::{Type, radius, space};
 use crate::ui::{Icon, Theme, face, line, motion, muted, target, title};
 
 impl crate::browse::Browse {
@@ -67,10 +67,16 @@ impl Layout {
 
     /// `list`, `width` wide without its gutters, and what is known of it at its left.
     pub fn beside(self, s: &State, head: El, list: El, (width, gutter): (f32, f32)) -> El {
+        // The small rows reach past the art. Leave room inside the scroll
+        // clip for their ground and keyboard outline, holding the art still.
+        let inset = space::ROW_REACH + 2.;
+        let room = self.side + 2. * inset;
         let head = crate::ui::from_edge(head, s.class().lead())
-            .w(self.side)
-            .min_w(self.side)
-            .max_w(self.side)
+            .px(inset)
+            .mx(-inset)
+            .w(room)
+            .min_w(room)
+            .max_w(room)
             .pb(s.class().foot() + 8.);
         row()
             .w_full()
@@ -113,14 +119,9 @@ impl Layout {
     }
 
     pub(super) fn info(self, s: &State, kind: &str, name: &str, by: &str) -> El {
-        self.info_by(
-            s,
-            kind,
-            name,
-            by,
-            s.browse.content.maker.as_ref(),
-            El::w_full,
-        )
+        let data = &s.browse.content;
+        let year = data.album.as_ref().and_then(|album| album.year.as_deref());
+        self.info_by(s, kind, name, (by, year), data.maker.as_ref(), El::w_full)
     }
 
     /// `maker` has a page, which `by` opens.
@@ -129,7 +130,7 @@ impl Layout {
         s: &State,
         kind: &str,
         name: &str,
-        by: &str,
+        (by, year): (&str, Option<&str>),
         maker: Option<&ArtistId>,
         heading: impl FnOnce(El) -> El,
     ) -> El {
@@ -162,38 +163,43 @@ impl Layout {
             .gap(4.)
             .child(muted(t, kind).w_full().help_when_truncated(kind))
             .child(heading(title));
+        let mut credit = row().w_full().center_y().gap(6.);
         if !by.is_empty() {
             let data = &s.browse.content;
             let name = plain(by);
-            let mut maker = if let Some(id) = maker {
+            let text = parts::say(&name, Type::RowTitle, t.text)
+                .min_w(0.)
+                .shrink()
+                .help_when_truncated(by);
+            let portrait = data.avatar.as_deref().map(|url| s.artist(Some(url), 24.));
+            let maker = if let Some(id) = maker {
                 let id = id.clone();
                 let generation = s.browse.generation;
-                target(t, "album-artist", &name)
+                let link = target(t, "album-artist", &name)
                     .h(32.)
                     .self_start()
                     .max_w(self.text_width())
-                    .radius(8.)
-                    .hover_fill(t.hover)
-                    .on_press(move |s: &mut State| {
-                        if s.browse.generation == generation {
-                            super::open(s, Detail::Artist(id.clone()));
-                        }
-                    })
+                    .gap(8.)
+                    .children(portrait);
+                button::name(s, link, text, t.text).on_press(move |s: &mut State| {
+                    if s.browse.generation == generation {
+                        super::open(s, Detail::Artist(id.clone()));
+                    }
+                })
             } else {
-                row().w_full()
+                row().center_y().gap(8.).children(portrait).child(text)
             };
-            if let Some(url) = data.avatar.as_deref() {
-                maker = maker.child(s.artist(Some(url), 24.));
+            credit = credit.child(maker.min_w(0.).shrink());
+        }
+        let year = year.filter(|value| !value.is_empty());
+        if let Some(year) = year {
+            if !by.is_empty() {
+                credit = credit.child(parts::say("·", Type::RowTitle, t.text).a11y_hidden());
             }
-            info = info.child(
-                maker.center_y().gap(8.).child(
-                    line(&name, 14., 600., t.text)
-                        .h(20.)
-                        .min_w(0.)
-                        .shrink()
-                        .help_when_truncated(by),
-                ),
-            );
+            credit = credit.child(parts::say(&plain(year), Type::RowTitle, t.text));
+        }
+        if !by.is_empty() || year.is_some() {
+            info = info.child(credit);
         }
         if let Some((kind, id)) = &s.browse.content.stats
             && let Some(stats) = crate::stats::counts_line(s, *kind, id)
@@ -202,6 +208,29 @@ impl Layout {
         }
         info
     }
+}
+
+/// A row under the header. Its contents line up with the cover.
+pub(super) fn small_row(s: &State, key: &str, label: &str) -> El {
+    let reach = space::ROW_REACH;
+    let base = target(&s.theme, key, label)
+        .mx(-reach)
+        .px(reach)
+        .radius(radius::ROW)
+        .focus_ring(2., 0., s.look.ink);
+    let base = if s.theme.hover_held {
+        base.press_fill(s.theme.selected())
+    } else {
+        // Keyboard focus lights the same ground as the pointer.
+        let ground = el()
+            .pin(Some(0.), Some(0.), Some(0.), Some(0.))
+            .radius(radius::ROW)
+            .group_fill(s.look.hover)
+            .group_press()
+            .press_fill(s.theme.selected());
+        base.hover_group().press_group().child(ground)
+    };
+    motion::touch(base, s.wheel.reduced.get())
 }
 
 fn duration(total: Duration) -> String {
@@ -445,16 +474,13 @@ pub(super) fn header(s: &State, layout: Layout) -> El {
             let label = format!("{name}, {count}");
             let key = format!("playlist-artist-{artist}");
             let generation = b.generation;
-            let name_label = line(&name, 14., 600., t.text)
+            let name_label = parts::say(&name, Type::Text, t.text)
                 .min_w(0.)
                 .grow(1.)
                 .help_when_truncated(&name);
-            let item = target(t, &key, &label)
-                .w_full()
+            let item = small_row(s, &key, &label)
                 .h(40.)
                 .gap(8.)
-                .radius(8.)
-                .hover_fill(t.hover)
                 .child(Icon::Search.element(16., t.dim))
                 .child(name_label)
                 .child(crate::ui::figures::label(

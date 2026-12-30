@@ -427,20 +427,16 @@ fn hero(s: &State, width: f32, narrowest: f32, queue: bool) -> Option<El> {
         let (title, title_h) = playing_title(t, &name, font, room, available, count_line);
         let source = s.source();
         let revision = s.queue.revision;
-        let head = line(&label, 13., 500., secondary)
-            .help_when_truncated(&label)
-            .w_full();
+        let head = line(&label, 13., 500., secondary).help_when_truncated(&label);
         let head = if from.label.is_empty() {
-            head
+            head.w_full()
         } else {
-            hit(t, "home-source", &label)
-                .w_full()
-                .child(head)
-                .on_press(move |s: &mut State| {
-                    if revision == s.queue.revision && menus::current(s, &source) {
-                        queue::open_source(s);
-                    }
-                })
+            let link = target(t, "home-source", &label).self_start().max_w(room);
+            crate::ui::parts::button::name(s, link, head, t.text).on_press(move |s: &mut State| {
+                if revision == s.queue.revision && menus::current(s, &source) {
+                    queue::open_source(s);
+                }
+            })
         };
         let mut info = col()
             .key("home-song")
@@ -789,24 +785,14 @@ fn credit(s: &State, key: &str, name: &str, place: Option<Place>, size: f32, ink
         return text;
     };
     let source = s.source();
-    let mut link = target(t, key, name);
-    if !t.hover_held {
-        link = link.hover_group_pointer().child(
-            el().absolute(0., size + 4.)
-                .h(1.)
-                .w_full()
-                .group_fill(t.text),
-        );
-    }
-    link.child(text.group_color(t.text).shrink())
-        .on_aimed_press(
-            |s| s.current().map(|track| track.id.clone()),
-            move |s, _| {
-                if menus::current(s, &source) {
-                    browse::open_place(s, place.clone());
-                }
-            },
-        )
+    crate::ui::parts::button::name(s, target(t, key, name), text, t.text).on_aimed_press(
+        |s| s.current().map(|track| track.id.clone()),
+        move |s, _| {
+            if menus::current(s, &source) {
+                browse::open_place(s, place.clone());
+            }
+        },
+    )
 }
 
 fn person(size: f32, ink: Color) -> El {

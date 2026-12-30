@@ -758,7 +758,8 @@ fn follow(s: &mut State, tx: &mut Tx, mut had: Option<Focus>, within: [bool; 3])
             .iter_mut()
             .fold(None, |first, o| first.or(o.take()));
         // The focus stays on anything that stays, such as the player bar.
-        if (within[1] || left || tx.focused().is_none())
+        if scene.entering.is_none()
+            && (within[1] || left || tx.focused().is_none())
             && let Some((key, ring)) = opener
         {
             tx.return_focus(key, ring);
@@ -767,6 +768,14 @@ fn follow(s: &mut State, tx: &mut Tx, mut had: Option<Focus>, within: [bool; 3])
 }
 
 impl Scene {
+    /// A credit outside the page can survive navigation. Release it so
+    /// waiting for the first songs can still yield to the next Tab.
+    pub(crate) fn focus_play(&mut self, tx: &mut Tx) {
+        tx.blur();
+        self.touched.set(false);
+        self.entering = Some(Arrival::Play);
+    }
+
     /// A page is on its way back to where it was left.
     pub(crate) fn returns(&self) -> bool {
         self.returning.is_some()
