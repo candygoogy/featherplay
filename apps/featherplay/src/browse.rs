@@ -45,7 +45,7 @@ use tokio::task::JoinHandle;
 
 use crate::ui::parts::list::Now;
 use crate::{Page, State};
-pub(crate) use ahead::{poll, watch_card, watch_place};
+pub(crate) use ahead::{OwnerCheck, poll, watch_card, watch_place};
 pub(crate) use data::card_id;
 use data::{Content, Fill, Rows, Toggle, VideoSource};
 pub(crate) use liked::{liked_is_open, open_videos, rated, showing_videos};

@@ -21,6 +21,7 @@ struct Search {
 #[derive(Default)]
 pub(super) struct Pages {
     hover: Option<Hover>,
+    checked: HashSet<String>,
     reads: Vec<Read>,
     shown: Vec<(Detail, Instant, Content)>,
     // The route may already have changed by the time the view is retired.
@@ -222,6 +223,18 @@ impl Pages {
         self.current.as_ref().map(|(_, at)| *at)
     }
 
+    pub(super) fn keep(&mut self, read: Read) {
+        if self.reads.len() == 4 {
+            self.reads.remove(0);
+        }
+        self.reads.push(read);
+    }
+
+    fn take(&mut self, key: &Detail) -> Option<Read> {
+        let i = self.reads.iter().position(|r| &r.detail == key)?;
+        Some(self.reads.remove(i))
+    }
+
     pub(super) fn enter(&mut self, request: Option<&Request>) -> (Option<Content>, Option<Read>) {
         self.hover = None;
         let revisit = self.revisiting.take().is_some();
@@ -236,11 +249,7 @@ impl Pages {
             r.started.elapsed() < AHEAD && (r.task.is_finished() || Some(&r.detail) == key)
         });
         let Some(key) = key else { return (None, None) };
-        let read = self
-            .reads
-            .iter()
-            .position(|r| &r.detail == key)
-            .map(|i| self.reads.remove(i));
+        let read = self.take(key);
         // A fresh click supersedes any previous visit, even if the new read fails.
         if let Some(i) = self.shown.iter().position(|(d, ..)| d == key) {
             let (detail, at, data) = self.shown.remove(i);
@@ -252,6 +261,84 @@ impl Pages {
         let at = read.as_ref().map_or_else(Instant::now, |r| r.started);
         self.current = Some((key.clone(), at));
         (None, read)
+    }
+}
+
+/// A menu borrows the same first page as a hover or visit. Dropping
+/// the menu cancels the read and invalidates even a reply already posted.
+pub(crate) struct OwnerCheck(JoinHandle<()>, Arc<()>);
+
+impl Drop for OwnerCheck {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
+impl OwnerCheck {
+    pub(crate) fn reason(s: &State, check: Option<&Self>) -> String {
+        if check.is_some_and(|c| Arc::weak_count(&c.1) > 0) {
+            s.tr("Checking who owns this playlist…")
+        } else {
+            s.tr("Open this playlist to check who owns it.")
+        }
+    }
+
+    pub(crate) fn start(s: &mut State, id: &PlaylistId) -> Option<Self> {
+        let source = s.source();
+        let current = s.signed_in && crate::menus::current(s, &source);
+        let pages = &mut s.browse.ahead;
+        if !current
+            || account_playlist(&id.0)
+            || podcast_playlist(&id.0)
+            || s.home.sidebar_playlist(&id.0).is_some()
+            || !s.home.web_playlist(&id.0)
+            || pages.checked.contains(bare_playlist_id(&id.0))
+        {
+            return None;
+        }
+        pages.hover = None;
+        let key = bare_playlist_id(&id.0).to_owned();
+        let detail = Detail::Playlist(id.clone());
+        let prior = pages.take(&detail).filter(|r| r.started.elapsed() < AHEAD);
+        let started = prior.as_ref().map_or_else(Instant::now, |r| r.started);
+        let post = s.post();
+        let live = Arc::new(());
+        let token = Arc::downgrade(&live);
+        let task = task::boxed_on(&s.transport.runtime, async move {
+            let result = match prior {
+                Some(mut read) => (&mut read.task).await.ok(),
+                None => Some(first(&source, Request::List(detail.clone())).await),
+            };
+            post.send(move |s| {
+                let Some(result) = result else { return };
+                if token.upgrade().is_none()
+                    || !Arc::ptr_eq(&source, &s.source())
+                    || !crate::menus::current(s, &source)
+                {
+                    return;
+                }
+                // A canceled menu never used its answer. Only a completed
+                // request for this login can suppress a later menu's check.
+                s.browse.ahead.checked.insert(key);
+                let Ok(answer) = result else { return };
+                let Update::Part(PlaylistPart::First(page)) = &answer.0 else {
+                    return;
+                };
+                if !detail.is_playlist(&page.summary.id)
+                    || s.home.sidebar_playlist(&page.summary.id.0).is_some()
+                {
+                    return;
+                }
+                s.home.playlist_page(page);
+                let task = s.transport.runtime.spawn(async move { Ok(answer) });
+                s.browse.ahead.keep(Read {
+                    detail,
+                    started,
+                    task,
+                });
+            });
+        });
+        Some(Self(task, live))
     }
 }
 
@@ -400,11 +487,8 @@ fn rested(s: &mut State) {
     {
         reads.remove(oldest);
     }
-    if reads.len() == 4 {
-        reads.remove(0);
-    }
     let request = Request::List(h.detail.clone());
-    reads.push(Read {
+    s.browse.ahead.keep(Read {
         detail: h.detail,
         started: Instant::now(),
         task: s

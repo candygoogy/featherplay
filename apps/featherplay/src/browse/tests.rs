@@ -4837,3 +4837,116 @@ fn a_playing_show_only_follows_its_own_page_in_an_untouched_queue() {
         }
     }
 }
+
+#[cfg(feature = "probe")]
+#[test]
+fn the_web_playlist_menu_waits_for_its_own_page_before_removing() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let mut rt = library_at("playlists", false, 12, 1199., 0.);
+    let id = "PLFromTheWeb";
+    let mut card = saved_card(id);
+    card.web_only = true;
+    let mut page = crate::browse::playlist(&crate::probe::start("still-playlist", true).unwrap())
+        .unwrap()
+        .clone();
+    page.summary = card.clone();
+    page.saved = Some(true);
+    page.editable = false;
+    let (release, wait) = tokio::sync::oneshot::channel();
+    let detail = Detail::Playlist(card.id.clone());
+    let request = Request::List(detail.clone());
+    rt.update(move |s, _| {
+        // The pointer has already started the first page. Hold its
+        // reply until the disabled row is on screen.
+        let task = s.transport.runtime.spawn(async move {
+            wait.await.unwrap();
+            Ok((Update::Part(PlaylistPart::First(Box::new(page))), None))
+        });
+        s.browse.ahead.keep(ahead::Read {
+            detail,
+            started: std::time::Instant::now(),
+            task,
+        });
+        s.browse.pretend = Some(Default::default());
+        let Rows::Cards(items) = &mut s.browse.content.groups[0].rows else {
+            unreachable!()
+        };
+        items.insert(0, HomeItem::Playlist(card));
+        s.home.playlist_cards(items, true);
+        s.browse.reorder();
+    });
+    rt.frame(0.25);
+    let (x, y) = rt.find("card-PLFromTheWeb").unwrap();
+    rt.secondary_down(x, y);
+    rt.secondary_up(x, y);
+    rt.frame(0.25);
+    assert!(rt.find("card-pin").is_some());
+    let disabled = |rt: &rune::Runtime<State>| {
+        rt.accessibility_tree()
+            .nodes
+            .iter()
+            .find(|(_, n)| n.author_id() == Some("card-remove"))
+            .map(|(_, n)| n.is_disabled())
+    };
+    assert_eq!(disabled(&rt), Some(true));
+    release.send(()).unwrap();
+    wait_for(&mut rt, "ownership from the first page", |rt| {
+        disabled(rt) == Some(false)
+    });
+    rt.update(|s, _| assert!(s.browse.ahead.enter(Some(&request)).1.is_some()));
+    let book = rt.state.browse.pretend.as_ref().unwrap().clone();
+    assert!(book.lock().unwrap().calls.is_empty());
+    rt.click("card-remove");
+    wait_for(&mut rt, "removal", |_| {
+        !book.lock().unwrap().calls.is_empty()
+    });
+    assert_eq!(book.lock().unwrap().calls, [(1, "off", id.into())]);
+}
+
+#[cfg(feature = "probe")]
+#[test]
+fn closing_the_web_menu_cancels_the_check_without_a_retry_loop() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let mut rt = library_at("playlists", false, 12, 1199., 0.);
+    let mut card = saved_card("PLWaitingWeb");
+    card.web_only = true;
+    let id = card.id.clone();
+    let (release, wait) = tokio::sync::oneshot::channel::<()>();
+    rt.update(|s, _| {
+        let task = s.transport.runtime.spawn(async move {
+            let _ = wait.await;
+            Err(ApiError::NotFound)
+        });
+        s.browse.ahead.keep(ahead::Read {
+            detail: Detail::Playlist(id.clone()),
+            started: std::time::Instant::now(),
+            task,
+        });
+        let item = HomeItem::Playlist(card);
+        s.home.playlist_cards(std::slice::from_ref(&item), true);
+        crate::menus::open_card(s, item, s.source());
+        assert!(s.menus.owner.is_some());
+        crate::menus::close(s);
+    });
+    wait_for(&mut rt, "canceled ownership read", |_| release.is_closed());
+    rt.update(|s, _| {
+        s.browse.ahead.keep(ahead::Read {
+            detail: Detail::Playlist(id.clone()),
+            started: std::time::Instant::now(),
+            task: s.transport.runtime.spawn(async { Err(ApiError::NotFound) }),
+        });
+        s.menus.owner = OwnerCheck::start(s, &id);
+        assert!(s.menus.owner.is_some(), "a canceled read is still eligible");
+    });
+    wait_for(&mut rt, "failed ownership read", |rt| {
+        OwnerCheck::reason(&rt.state, rt.state.menus.owner.as_ref()).starts_with("Open")
+    });
+    rt.update(|s, _| {
+        crate::menus::close(s);
+        assert!(
+            OwnerCheck::start(s, &id).is_none(),
+            "a real error stops retries"
+        );
+    });
+    assert!(rt.state.home.sidebar_playlist(&id.0).is_none());
+}

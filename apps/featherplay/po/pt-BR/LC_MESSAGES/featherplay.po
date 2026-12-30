@@ -12994,3 +12994,19 @@ msgstr "Configurações restauradas. As alterações mais recentes nas pastas fo
 #: src/preferences/table.rs:518
 msgid "**Playlist folders** stay on this PC, separate for each account. A playlist can be in one folder. Deleting the folder keeps its playlists.\n**When saving,** you can include folder names and playlist IDs. Anyone with the file can read them.\n**Loading a file** adds folders without moving your playlists or changing YouTube Music."
 msgstr "**As pastas de playlists** ficam neste computador, separadas por conta. Cada playlist pode ficar em uma pasta. Excluir a pasta mantém as playlists.\n**Ao salvar,** você pode incluir os nomes das pastas e os IDs das playlists. Qualquer pessoa com o arquivo poderá ler esses dados.\n**Carregar o arquivo** adiciona pastas sem mover suas playlists nem alterar o YouTube Music."
+
+#: src/browse/view/removal.rs:161 src/home/shortcuts/sidebar.rs:1445
+msgid "Open this playlist to check who owns it."
+msgstr "Abra esta playlist para verificar de quem ela é."
+
+#: src/home/shortcuts/sidebar.rs:1441
+msgid "Reopen the menu to see the current options."
+msgstr "Abra o menu de novo para ver as opções atuais."
+
+#: src/home/shortcuts/sidebar.rs:1447
+msgid "Waiting for your library to refresh."
+msgstr "Aguardando a atualização da biblioteca."
+
+#: src/browse/ahead.rs:246
+msgid "Checking who owns this playlist…"
+msgstr "Verificando de quem é esta playlist…"

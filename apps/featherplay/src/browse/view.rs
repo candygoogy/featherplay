@@ -41,7 +41,7 @@ pub(super) use picks::{carry_song, pick_song, song_picked};
 #[cfg(feature = "probe")]
 pub(crate) use removal::Book;
 pub(super) use removal::Removal;
-pub(crate) use removal::{busy as waits, offered as offers_removal, remove, runs as removes, wait};
+pub(crate) use removal::{offered as offers_removal, remove, runs as removes, wait, waits};
 pub(crate) use sort::close as close_sort;
 
 /// What moves or runs out on the Library's page. Says whether to build again.

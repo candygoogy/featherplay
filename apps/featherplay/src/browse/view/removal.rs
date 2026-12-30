@@ -126,7 +126,10 @@ pub(super) fn removable(s: &State, item: &HomeItem) -> bool {
         HomeItem::Track(_) => false,
         HomeItem::Playlist(p) => {
             let id = bare_playlist_id(&p.id.0);
-            if p.owned || account_playlist(id) {
+            if p.owned
+                || account_playlist(id)
+                || matches!(s.home.sidebar_playlist(id), Some((_, true)))
+            {
                 return false;
             }
             if !p.web_only {
@@ -145,9 +148,26 @@ pub(super) fn removable(s: &State, item: &HomeItem) -> bool {
     }
 }
 
+// The web grid has no ownership information. Keep a disabled row in
+// the menu until its page answers. Removal itself still requires proof.
+fn unknown(s: &State, item: &HomeItem) -> bool {
+    matches!(item, HomeItem::Playlist(p) if p.web_only && !p.owned
+        && !account_playlist(&p.id.0)
+        && s.home.sidebar_playlist(&p.id.0).is_none())
+}
+
+pub(crate) fn waits(s: &State, item: &HomeItem) -> Option<String> {
+    if unknown(s, item) && !removable(s, item) {
+        Some(crate::browse::OwnerCheck::reason(s, s.menus.owner.as_ref()))
+    } else {
+        busy(s)
+    }
+}
+
 /// Whether the menu of this card has Remove.
 pub(crate) fn offered(s: &State, item: &HomeItem) -> bool {
-    let here = s.library() == Page::Library && s.signed_in && removable(s, item);
+    let here =
+        s.library() == Page::Library && s.signed_in && (removable(s, item) || unknown(s, item));
     here && s
         .browse
         .cards_here()

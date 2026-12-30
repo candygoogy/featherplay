@@ -45,6 +45,7 @@ pub(crate) struct Menus {
     /// The menu that is open, and the last one, which may still be on its way
     /// out.
     open: Shown,
+    pub(crate) owner: Option<crate::browse::OwnerCheck>,
     last: Shown,
     /// Whether Move up and Move down were present as the menu closed.
     last_position: Option<(usize, usize)>,
@@ -1026,6 +1027,7 @@ fn block_artist(s: &mut State, artist: ArtistRef, on: bool) {
 
 /// Close the menu of a song or a card, which stays to be seen as it goes.
 fn leave(s: &mut State) -> Option<Shown> {
+    s.menus.owner = None;
     let open = std::mem::take(&mut s.menus.open);
     if !open.present() {
         return None;

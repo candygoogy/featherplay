@@ -46,6 +46,12 @@ pub(crate) fn open_card(s: &mut State, item: HomeItem, source: Arc<Source>) {
     super::close(s);
     s.wheel.stop();
     s.menus.pop.restart(s.wheel.reduced.get());
+    if let HomeItem::Playlist(p) = &item
+        && p.web_only
+        && s.library() == crate::Page::Library
+    {
+        s.menus.owner = browse::OwnerCheck::start(s, &p.id);
+    }
     s.menus.open.card = Some(Arc::new(Card { item, source }));
 }
 
@@ -226,8 +232,13 @@ pub(super) fn panel(s: &State, width: f32, card: &Arc<Card>) -> Option<popup::Pa
             "Remove from library"
         };
         let entry = action("card-remove", name, Icon::Remove, Pick::Remove);
-        items.push(match browse::waits(s) {
-            Some(why) => entry.map(|el| el.aria_disabled(true).description(why).opacity(0.5)),
+        items.push(match browse::waits(s, item) {
+            Some(why) => entry.map(|el| {
+                el.aria_disabled(true)
+                    .help(why.as_str())
+                    .description(why)
+                    .opacity(0.5)
+            }),
             None => entry,
         });
     }

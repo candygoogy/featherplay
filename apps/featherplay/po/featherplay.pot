@@ -9976,3 +9976,19 @@ msgstr ""
 #: src/preferences/table.rs:518
 msgid "**Playlist folders** stay on this PC, separate for each account. A playlist can be in one folder. Deleting the folder keeps its playlists.\n**When saving,** you can include folder names and playlist IDs. Anyone with the file can read them.\n**Loading a file** adds folders without moving your playlists or changing YouTube Music."
 msgstr ""
+
+#: src/browse/view/removal.rs:161 src/home/shortcuts/sidebar.rs:1445
+msgid "Open this playlist to check who owns it."
+msgstr ""
+
+#: src/home/shortcuts/sidebar.rs:1441
+msgid "Reopen the menu to see the current options."
+msgstr ""
+
+#: src/home/shortcuts/sidebar.rs:1447
+msgid "Waiting for your library to refresh."
+msgstr ""
+
+#: src/browse/ahead.rs:246
+msgid "Checking who owns this playlist…"
+msgstr ""

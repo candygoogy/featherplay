@@ -44,6 +44,9 @@ can differ from the one you use in featherplay.
   on www.youtube.com to find shows and playlists missing from YouTube Music.
   The same check can confirm a change after a lost reply or find a show
   missing from Music when you open it before the saved list loads.
+  If a saved playlist shows up only on YouTube, opening its menu can read
+  the first page of the playlist to check who owns it. This lets you know
+  whether you can remove it from your library.
   The player caches the combined lists with your other library pages until
   you sign out. It also keeps the time and playlist details for up to 32
   recent saves on this channel until YouTube lists them or you remove them.

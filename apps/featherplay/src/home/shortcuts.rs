@@ -56,6 +56,10 @@ pub(super) struct Entry {
     single: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     web_only: bool,
+    // Stored::load reads this hint from the saved PlaylistSummary. A pin
+    // or a play cannot grant edit rights, even after a restart.
+    #[serde(skip)]
+    owned: bool,
     #[serde(default)]
     thumbnail: Option<String>,
 }
@@ -70,6 +74,7 @@ impl Entry {
             count: None,
             single: false,
             web_only: false,
+            owned: false,
             thumbnail: None,
         }
     }
@@ -156,6 +161,7 @@ impl Entry {
         if let HomeItem::Playlist(p) = item {
             entry.count = p.count;
             entry.web_only = p.web_only;
+            entry.owned = p.owned;
         }
         Some(entry)
     }

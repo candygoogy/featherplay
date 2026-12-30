@@ -33,9 +33,10 @@ pub(super) struct Menu {
     place: Place,
     link: bool,
     at: rune::PointerPress,
-    /// Keep the same rows until dismissal. Losing the focused row resets
-    /// focus to Play, where Up wraps around to Delete.
-    owned_at_open: Option<bool>,
+    /// Keep the first confirmed commands until dismissal. An old answer
+    /// must never switch Remove to Delete while the listener uses the keys.
+    owned: std::cell::OnceCell<bool>,
+    check: Option<browse::OwnerCheck>,
 }
 
 /// Which edit commands the library offers. None while ownership is unknown
@@ -836,7 +837,8 @@ pub(crate) fn liked_menu(s: &State, link: El) -> El {
                 place,
                 link: true,
                 at,
-                owned_at_open: None,
+                owned: Default::default(),
+                check: None,
             });
         }
     })
@@ -1072,7 +1074,11 @@ fn sidebar_item(
             {
                 close_popup(s);
                 s.home.shortcuts.sidebar_menu = Some(Menu {
-                    owned_at_open: edit_rows(s, &place),
+                    owned: Default::default(),
+                    check: match &place {
+                        Place::Playlist(id) => browse::OwnerCheck::start(s, id),
+                        _ => None,
+                    },
                     place: place.clone(),
                     link: false,
                     at,
@@ -1248,8 +1254,21 @@ fn context_menu(s: &State) -> Option<El> {
     use Pick::*;
     let menu = s.home.shortcuts.sidebar_menu.as_ref()?;
     let (place, liked, at) = (&menu.place, menu.link, menu.at);
-    let owned_at_open = menu.owned_at_open;
     let (entry, pin) = menu_entry(s, place, liked)?;
+    let owner = edit_rows(s, place);
+    let check = menu.check.as_ref();
+    if let Some(owned) = owner {
+        let _ = menu.owned.set(owned);
+    }
+    let commands = menu.owned.get().copied().or_else(|| {
+        // The disk row chooses the layout only. Until the live answer
+        // arrives, each command keeps its place but cannot be used.
+        let id = &entry.id;
+        if entry.kind != Kind::Playlist || account_playlist(id) || podcast_playlist(id) {
+            return None;
+        }
+        Some(s.home.listed(id)?.owned)
+    });
     let t = &s.theme;
     let label = match entry.kind {
         Kind::Album => s.tr("Album menu"),
@@ -1419,17 +1438,25 @@ fn context_menu(s: &State) -> Option<El> {
     } else {
         action(Pin, "sidebar-pin", s.tr("Pin"), Icon::Pin)
     });
-    if let Some(owned) = owned_at_open {
-        // A disabled menu item keeps its place and focus. The handlers
-        // still check the current ownership before acting.
-        let current = edit_rows(s, place) == Some(owned);
+    if let Some(owned) = commands {
         let edit = |pick, key, name, icon| {
             let row = action(pick, key, name, icon);
-            if current {
-                row
-            } else {
-                row.aria_disabled(true).opacity(0.5)
+            if owner == Some(owned) {
+                return row;
             }
+            let why = if owner.is_some() {
+                s.tr("Reopen the menu to see the current options.")
+            } else if playlists::editing(s, &entry.id) {
+                browse::wait(s)
+            } else if s.home.web_playlist(&entry.id) {
+                browse::OwnerCheck::reason(s, check)
+            } else {
+                s.tr("Waiting for your library to refresh.")
+            };
+            row.aria_disabled(true)
+                .opacity(0.5)
+                .help(why.as_str())
+                .description(why)
         };
         menu = menu.child(divider());
         menu = if owned {
@@ -1661,4 +1688,41 @@ fn sidebar_menu_is_scoped_to_its_visit_and_login() {
     rt.pointer_up(x, y);
     rt.frame(0.);
     assert_eq!(rt.state.page, Page::Explore);
+}
+
+#[cfg(all(test, feature = "probe"))]
+#[test]
+fn the_saved_playlist_menu_follows_the_first_reply_in_place() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let mut s = crate::probe::start("home-returning", true).unwrap();
+    let HomeItem::Playlist(saved) = Entry::new(Kind::Playlist, "PLsaved", "Saved").item() else {
+        unreachable!()
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let cache = LibraryCache::new(&featherplay_store::Paths::from_home(dir.path()));
+    cache.save("2", LibraryList::Playlists, &[&saved]).unwrap();
+    let sc = &mut s.home.shortcuts;
+    sc.playlists.clear();
+    sc.stored = Stored::load(&cache, "2");
+    sc.order_sidebar(0);
+    let mut rt = crate::browse::tests::still(s, (1280., 800.));
+    let (x, y) = rt.find("sidebar-row-0-playlist:PLsaved").unwrap();
+    rt.secondary_down(x, y);
+    rt.secondary_up(x, y);
+    rt.frame(0.25);
+    assert!(rt.find("sidebar-menu").is_some());
+    let disabled = |rt: &rune::Runtime<State>| {
+        rt.accessibility_tree()
+            .nodes
+            .iter()
+            .find(|(_, n)| n.author_id() == Some("sidebar-remove"))
+            .map(|(_, n)| n.is_disabled())
+    };
+    let before = disabled(&rt);
+    crate::probe::press(&mut rt, rune::Key::End);
+    rt.update(|s, _| s.home.playlist_cards(&[HomeItem::Playlist(saved)], true));
+    rt.frame(0.25);
+    assert_eq!((before, disabled(&rt)), (Some(true), Some(false)));
+    assert_eq!(rt.presented_focus_key(), Some("sidebar-remove"));
+    assert!(rt.find("sidebar-delete").is_none());
 }
