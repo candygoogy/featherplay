@@ -348,6 +348,43 @@ fn same(a: &Card, b: &Card) -> bool {
     near(a.start, b.start) && near(a.end, b.end) && untimed(a) == untimed(b)
 }
 
+#[derive(Clone, PartialEq)]
+struct SongClock {
+    track_id: Option<String>,
+    playing: bool,
+    sampled: Instant,
+    position: Duration,
+    speed: f32,
+}
+
+impl SongClock {
+    fn position_at(&self, at: Instant) -> Duration {
+        if !self.playing {
+            return self.position;
+        }
+        let elapsed = at.saturating_duration_since(self.sampled);
+        let speed = if self.speed.is_finite() && self.speed > 0.0 {
+            self.speed
+        } else {
+            1.0
+        };
+        self.position + elapsed.mul_f32(speed)
+    }
+}
+
+fn same_clock(a: Option<&SongClock>, b: Option<&SongClock>, at: Instant) -> bool {
+    match (a, b) {
+        (None, None) => true,
+        (Some(a), Some(b)) => {
+            a.track_id == b.track_id
+                && a.playing == b.playing
+                && a.position_at(at).abs_diff(b.position_at(at))
+                    <= Duration::from_millis(BAR_SLACK_MS as u64)
+        }
+        _ => false,
+    }
+}
+
 // A newly enabled worker can overlap one still clearing its activity.
 // Only Discord threads take this lock. The clock of a fake never advances during I/O.
 static ACTIVITY: LazyLock<Arc<Mutex<Budget>>> = LazyLock::new(|| {
@@ -386,6 +423,8 @@ impl Budget {
         link: &mut impl Link,
         card: Option<&Card>,
     ) -> Result<Result<Option<String>, SendError>, Instant> {
+        // Re-read the clock under the lock if another worker held it during a slow clear.
+        let now = if self.live { Instant::now() } else { now };
         let due = self.slot(most, now);
         if due > now {
             return Err(due);
@@ -404,8 +443,8 @@ impl Budget {
 #[derive(Default)]
 struct Pace {
     budget: Arc<Mutex<Budget>>,
-    /// What the profile should show, and since when.
-    asked: Option<(Option<Card>, Instant)>,
+    /// What the profile should show, its playback clock, and since when.
+    asked: Option<(Option<Card>, Option<SongClock>, Instant)>,
 }
 
 impl Pace {
@@ -429,18 +468,26 @@ impl Pace {
     }
 
     /// When `want` may go out, if it's one of at most `most` updates in `LIMIT_TIME`.
+    #[allow(clippy::too_many_arguments)]
     fn ready(
         &mut self,
         want: &Option<Card>,
+        clock: Option<&SongClock>,
+        track_clock: bool,
         rests: bool,
         loading: bool,
         most: usize,
         now: Instant,
     ) -> Instant {
         let since = match &self.asked {
-            Some((asked, since)) if same_shown(asked, want) => *since,
+            Some((asked, asked_clock, since))
+                if same_shown(asked, want)
+                    && (!track_clock || same_clock(asked_clock.as_ref(), clock, now)) =>
+            {
+                *since
+            }
             _ => {
-                self.asked = Some((want.clone(), now));
+                self.asked = Some((want.clone(), clock.cloned(), now));
                 now
             }
         };
@@ -505,6 +552,8 @@ struct CoverRetry {
 /// An activity (or a clear) Discord gave no answer to: it may show it yet.
 struct Unanswered {
     sent: Option<Card>,
+    song: Option<Card>,
+    clock: Option<SongClock>,
     lyric: bool,
     /// When to send again.
     until: Instant,
@@ -539,6 +588,10 @@ struct Worker<C: Connect> {
     shown: Option<Card>,
     /// The same card before adding a lyric. Fast lines never restart the song's debounce.
     shown_song: Option<Card>,
+    /// Playback position the shown activity (or lyric) was sent for.
+    shown_clock: Option<SongClock>,
+    /// A refused cover's replacement waiting only for the next open slot (no extra debounce).
+    cover_fallback: bool,
     lyric: Option<Arc<TimedLyrics>>,
     sampled: Option<Instant>,
     shown_lyric: bool,
@@ -589,6 +642,8 @@ impl<C: Connect> Worker<C> {
             paused_since: None,
             shown: None,
             shown_song: None,
+            shown_clock: None,
+            cover_fallback: false,
             lyric: None,
             sampled: None,
             shown_lyric: false,
@@ -657,6 +712,7 @@ impl<C: Connect> Worker<C> {
                 let resumed = np.playing && was.is_some_and(|w| !w.playing);
                 if new_track || art_changed {
                     self.refused = None;
+                    self.cover_fallback = false;
                     self.cancel_cover_check();
                 } else if !np.playing {
                     // Only retry an inconclusive check while the same song keeps playing.
@@ -754,7 +810,9 @@ impl<C: Connect> Worker<C> {
                     log!("Discord: app ID changed, reconnecting");
                     self.finish(now);
                     self.shown_song = self.shown.take();
+                    self.shown_clock = None;
                     self.shown_lyric = false;
+                    self.cover_fallback = false;
                     if let Some(sheet) = &self.lyric {
                         sheet.acknowledge(0);
                     }
@@ -771,6 +829,7 @@ impl<C: Connect> Worker<C> {
             }
             Msg::Unsaid => {
                 self.cancel_cover_check();
+                self.cover_fallback = false;
                 self.lyric = None;
                 self.latest = None;
                 self.paused_since = None;
@@ -778,6 +837,7 @@ impl<C: Connect> Worker<C> {
             Msg::Clear => {
                 log!("Discord: activity cleared by the user");
                 self.cancel_cover_check();
+                self.cover_fallback = false;
                 self.hidden = true;
                 if let Some(lyrics) = &self.lyric {
                     lyrics.acknowledge(0);
@@ -839,6 +899,7 @@ impl<C: Connect> Worker<C> {
         self.link = None;
         self.shown = None;
         self.shown_song = None;
+        self.shown_clock = None;
         self.shown_lyric = false;
         if let Some(lyrics) = &self.lyric {
             lyrics.acknowledge(0);
@@ -872,7 +933,13 @@ impl<C: Connect> Worker<C> {
                     self.attempt(now);
                 }
             }
-            Err(SendError::NoAnswer) => self.no_answer(self.shown.clone(), self.shown_lyric, now),
+            Err(SendError::NoAnswer) => self.no_answer(
+                self.shown.clone(),
+                self.shown_song.clone().or_else(|| self.shown.clone()),
+                self.shown_clock.clone(),
+                self.shown_lyric,
+                now,
+            ),
             _ => self.silent = 0,
         }
     }
@@ -940,10 +1007,22 @@ impl<C: Connect> Worker<C> {
     /// Discord took `sent` and didn't answer. Connecting again would take the song off the
     /// profile and not get past its limit, so it's sent again later; a Discord that never
     /// answers is left alone for longer and longer.
-    fn no_answer(&mut self, sent: Option<Card>, lyric: bool, now: Instant) {
+    fn no_answer(
+        &mut self,
+        sent: Option<Card>,
+        song: Option<Card>,
+        clock: Option<SongClock>,
+        lyric: bool,
+        now: Instant,
+    ) {
         self.silent += 1;
         if sent.is_none() {
             self.lose("no answer to the clear, connection closed");
+            if self.silent >= 2 {
+                let wait = LIMIT_TIME * 2_u32.saturating_pow((self.silent - 2).min(8));
+                self.retry_at = Some(now + wait.min(MAX_RETRY));
+                self.backoff = (wait * 2).min(MAX_RETRY);
+            }
         } else if self.silent < TRIES {
             // Give a missed return to the ordinary card one early retry.
             let wait = if self.silent == 1 && self.shown_lyric && !lyric {
@@ -954,6 +1033,8 @@ impl<C: Connect> Worker<C> {
             log!("Discord: no answer, retry in {}s", wait.as_secs());
             self.unanswered = Some(Unanswered {
                 sent,
+                song,
+                clock,
                 lyric,
                 until: now + wait,
             });
@@ -963,6 +1044,17 @@ impl<C: Connect> Worker<C> {
             self.retry_at = Some(now + wait.min(MAX_RETRY));
             self.backoff = (wait * 2).min(MAX_RETRY);
         }
+    }
+
+    fn current_clock(&self) -> Option<SongClock> {
+        let ((np, _), sampled) = (self.latest.as_ref()?, self.sampled?);
+        Some(SongClock {
+            track_id: np.track_id.clone(),
+            playing: np.playing,
+            sampled,
+            position: np.position,
+            speed: np.speed,
+        })
     }
 
     /// What the profile should show now, if anything.
@@ -1105,20 +1197,34 @@ impl<C: Connect> Worker<C> {
     fn sync_once(&mut self, now: Instant) -> bool {
         self.due = None;
         let mut want = self.wanted(now);
+        let want_clock = want.is_some().then(|| self.current_clock()).flatten();
+        let clock_at = if self.stalled {
+            self.sampled.unwrap_or(now)
+        } else {
+            now
+        };
         let playing = self.latest.as_ref().is_some_and(|(np, _)| np.playing);
         let pauses = !playing && self.shown_playing && self.shown.is_some();
         let resumes = playing && !self.shown_playing && self.shown.is_some();
         let cue = self.cue(now);
-        let only_line = cue.is_some()
-            && self.shown.is_some()
-            && same_shown(
-                &want,
+        let (base_card, base_clock) = if self.shown.is_some() {
+            (
                 if self.shown_song.is_some() {
                     &self.shown_song
                 } else {
                     &self.shown
                 },
-            );
+                self.shown_clock.as_ref(),
+            )
+        } else if let Some(u) = &self.unanswered {
+            (&u.song, u.clock.as_ref())
+        } else {
+            (&None, None)
+        };
+        let only_line = cue.is_some()
+            && base_card.is_some()
+            && same_shown(&want, base_card)
+            && same_clock(want_clock.as_ref(), base_clock, clock_at);
         let index = cue.map_or(0, |(i, _)| i);
         let quiet = index == 0
             || self
@@ -1128,18 +1234,29 @@ impl<C: Connect> Worker<C> {
                 .is_some_and(|(sheet, (np, _))| sheet.quiet(index, np.speed, LONG_PAUSE));
         let urgent = pauses || (self.line_may_show() && quiet);
         // The next song's lyrics can arrive in the same moment as the song.
-        let moved = resumes || (self.line_may_show() && !only_line);
+        let replace_line = self.line_may_show() && !only_line;
+        let moved = resumes || replace_line;
         // Those may use the last update, but a line needs one left to take it away.
-        let (most, index) =
-            if urgent || want.is_none() || (moved && self.pace.recent(now) >= LYRIC_LIMIT) {
-                (LIMIT, 0)
-            } else {
-                (LYRIC_LIMIT, index)
-            };
+        let (most, index) = if urgent
+            || self.cover_fallback
+            || want.is_none()
+            || (moved && self.pace.recent(now) >= LYRIC_LIMIT)
+        {
+            (LIMIT, 0)
+        } else {
+            (LYRIC_LIMIT, index)
+        };
         let reconnecting = self.shown.is_none() && self.shown_song.is_some();
-        let mut ready = self
-            .pace
-            .ready(&want, !urgent && !reconnecting, self.loading, most, now);
+        let mut ready = self.pace.ready(
+            &want,
+            want_clock.as_ref(),
+            self.lyric.is_some() || self.line_may_show(),
+            !urgent && !reconnecting && !self.cover_fallback,
+            self.loading,
+            most,
+            clock_at,
+        );
+        let base_want = want.clone();
         let mut song = self.lyric.is_some().then(|| want.clone()).flatten();
         let mut has_line = false;
         if let (Some(card), Some((np, _)), Some(sheet)) = (&mut want, &self.latest, &self.lyric)
@@ -1152,6 +1269,7 @@ impl<C: Connect> Worker<C> {
             ready = ready.max(self.pace.spaced(now));
         }
         if self.unanswered.is_none() && same_shown(&want, &self.shown) {
+            self.shown_clock = want_clock;
             if self.lyric.is_some() {
                 self.next_line(self.pace.lyric_slot(now), index);
             }
@@ -1181,7 +1299,9 @@ impl<C: Connect> Worker<C> {
             return false;
         }
         let due = match &self.unanswered {
-            Some(u) if !urgent || same_shown(&u.sent, &want) => ready.max(u.until),
+            Some(u) if !(urgent || replace_line) || same_shown(&u.sent, &want) => {
+                ready.max(u.until)
+            }
             _ if want.is_none() => now,
             _ => ready,
         };
@@ -1229,10 +1349,23 @@ impl<C: Connect> Worker<C> {
                     if let Some(song) = &mut song {
                         song.image.clone_from(&card.image);
                     }
-                    let fallback = self.pace.budget().send(now, most, link, Some(card));
+                    let fallback_most = if has_line { most } else { LIMIT };
+                    let fallback = self
+                        .pace
+                        .budget()
+                        .send(now, fallback_most, link, Some(card));
                     match fallback {
                         Ok(sent) => sent,
                         Err(at) => {
+                            let next_asked = song.as_ref().unwrap_or(card).clone();
+                            if let Some((asked, _, _)) = &mut self.pace.asked {
+                                *asked = Some(next_asked);
+                            }
+                            self.cover_fallback = true;
+                            if self.line_may_show() && self.options.auto_reconnect {
+                                self.lose("cleared stale lyric after refused cover");
+                                return true;
+                            }
                             self.due = Some(at);
                             return false;
                         }
@@ -1293,6 +1426,8 @@ impl<C: Connect> Worker<C> {
                 self.shown_lyric = has_line;
                 self.shown = want;
                 self.shown_song = song;
+                self.shown_clock = want_clock;
+                self.cover_fallback = false;
                 if let Some((cover, path)) = check_target {
                     self.start_cover_check(cover, path, 0);
                 }
@@ -1327,7 +1462,9 @@ impl<C: Connect> Worker<C> {
                 // pipe drops that activity, but reconnecting must not resend this one.
                 self.shown_song = None;
                 self.shown_lyric = false;
+                self.cover_fallback = false;
                 if self.shown.take().is_some() {
+                    self.shown_clock = None;
                     let cleared = self.pace.budget().send(now, LIMIT, link, None);
                     if !matches!(cleared, Ok(Ok(_))) {
                         self.lose("failed to clear a refused replacement");
@@ -1337,7 +1474,7 @@ impl<C: Connect> Worker<C> {
                 false
             }
             Err(SendError::NoAnswer) => {
-                self.no_answer(want, has_line, now);
+                self.no_answer(want, base_want, want_clock, has_line, now);
                 self.due = self.unanswered.as_ref().map(|u| u.until);
                 false
             }
@@ -1385,6 +1522,8 @@ mod tests {
         lose_on_clear: bool,
         silent: bool,
         refuse: Option<&'static str>,
+        /// Refuse only cards whose `image` equals this URL (for cover fallback tests).
+        refuse_image: Option<String>,
         /// Mimic arRPC-like bridges that omit `mp:external/...` from accepted replies.
         bridge_no_mp: bool,
         /// Optional local picture server `(base_url, timeout)` for real HTTP cover checks.
@@ -1429,6 +1568,11 @@ mod tests {
             }
             if let Some(reason) = s.refuse {
                 return Err(SendError::Refused(reason.into()));
+            }
+            if let Some(bad) = &s.refuse_image
+                && card.image.as_deref() == Some(bad.as_str())
+            {
+                return Err(SendError::Refused("large_image".into()));
             }
             let Some(url) = card.image.as_deref() else {
                 return Ok(None);
@@ -3005,5 +3149,199 @@ mod tests {
             ["333333333333333333", "444444444444444444"]
         );
         assert_eq!(r.sets(), 2);
+    }
+
+    #[test]
+    fn discord_replaces_an_old_line_after_a_seek_without_timestamps() {
+        for (options, duration) in [
+            (
+                DiscordOptions {
+                    time: DiscordTime::Off,
+                    ..live()
+                },
+                Some(Duration::from_secs(200)),
+            ),
+            (live(), None),
+        ] {
+            let mut r = rig(true, options);
+            let mut song = np("a", true);
+            song.duration = duration;
+            r.paced(Msg::Show(song.clone()), 0, 1);
+            r.paced(Msg::Lyric(Some(verse("a"))), 1, 16_000);
+            assert_eq!((r.sets(), r.w.shown_lyric), (LYRIC_LIMIT, true));
+            let mut seeked = song;
+            seeked.position = Duration::ZERO;
+            let wall = SystemTime::UNIX_EPOCH + Duration::from_secs(16);
+            r.w.handle(Msg::Show(seeked), r.at(16), wall);
+            r.paced(Msg::Lyric(Some(verse("a"))), 16_000, 18_001);
+            assert_eq!((r.sets(), r.profile()), (LIMIT, "Song a"));
+            assert!(!r.w.shown_lyric);
+            check_limit(&r);
+        }
+
+        // Without lyrics and No time, seeking must still not waste an update.
+        let mut r = rig(
+            true,
+            DiscordOptions {
+                time: DiscordTime::Off,
+                ..Default::default()
+            },
+        );
+        r.paced(Msg::Show(np("a", true)), 0, 1);
+        let mut seeked = np("a", true);
+        seeked.position = Duration::from_secs(90);
+        r.paced(Msg::Show(seeked), 5_000, 10_000);
+        assert_eq!(r.sets(), 1);
+    }
+
+    #[test]
+    fn discord_moves_to_the_next_song_after_an_unanswered_first_lyric() {
+        // Song A shown, then its first lyric goes unanswered, then Song B arrives with lyrics.
+        let mut r = rig(true, live());
+        r.paced(Msg::Show(np("a", true)), 0, 1);
+        r.fake.seen().silent = true;
+        r.paced(Msg::Lyric(Some(verse("a"))), 1, 5_100);
+        assert_eq!((r.w.silent, r.w.shown_lyric), (1, false));
+        assert!(r.w.unanswered.as_ref().is_some_and(|u| u.lyric));
+
+        r.fake.seen().silent = false;
+        let wall = SystemTime::UNIX_EPOCH + Duration::from_secs(6);
+        r.w.handle(Msg::Show(np("b", true)), r.at(6), wall);
+        r.paced(Msg::Lyric(Some(verse("b"))), 6_000, 8_100);
+        assert!(
+            r.profile().starts_with("Song b"),
+            "expected Song b, got {:?}",
+            r.profile()
+        );
+        assert_eq!(
+            r.w.shown_song.as_ref().map(|c| c.details.as_str()),
+            Some("Song b")
+        );
+        check_limit(&r);
+
+        // Same song with another line still respects ANSWER_REST while unanswered.
+        let mut r = rig(true, live());
+        r.fake.seen().silent = true;
+        let wall = SystemTime::UNIX_EPOCH;
+        r.w.handle(Msg::Show(np("a", true)), r.at(0), wall);
+        r.paced(Msg::Lyric(Some(verse("a"))), 0, 100);
+        assert_eq!((r.sets(), r.w.silent), (1, 1));
+        assert!(r.w.shown.is_none());
+        r.fake.seen().silent = false;
+        r.advance(r.at(0) + Duration::from_millis(100), r.at(5));
+        assert_eq!(r.sets(), 1, "same song stays on ANSWER_REST");
+        // Changing to Song B moves on well before ANSWER_REST (10 s) expires.
+        let wall = SystemTime::UNIX_EPOCH + Duration::from_secs(5);
+        r.w.handle(Msg::Show(np("b", true)), r.at(5), wall);
+        r.paced(Msg::Lyric(Some(verse("b"))), 5_000, 6_100);
+        assert!(
+            r.profile().starts_with("Song b"),
+            "expected Song b before ANSWER_REST, got {:?}",
+            r.profile()
+        );
+        assert_eq!(
+            r.w.shown_song.as_ref().map(|c| c.details.as_str()),
+            Some("Song b")
+        );
+        check_limit(&r);
+    }
+
+    #[test]
+    fn discord_refused_cover_replacement_uses_free_slot_and_does_not_re_debounce() {
+        let bad = "https://lh3.googleusercontent.com/bad=w544-h544-l90-rj";
+        let fallback = "https://i.ytimg.com/vi/b/hqdefault.jpg";
+
+        // Fourth update's cover refused while the fifth slot is free (even without a lyric
+        // making the update urgent): fallback uses the free 5th slot at once.
+        let mut r = rig(true, DiscordOptions::default());
+        r.paced(Msg::Show(np("a1", true)), 0, 1);
+        r.paced(Msg::Show(np("a2", true)), 2_000, 3_100);
+        r.paced(Msg::Show(np("a3", true)), 5_000, 7_100);
+        assert_eq!(r.sets(), 3);
+        r.fake.seen().refuse_image = Some(bad.into());
+        let mut b = np("b", true);
+        b.art_url = Some("https://lh3.googleusercontent.com/bad=w544-h544".into());
+        r.paced(Msg::Show(b.clone()), 11_000, 13_100);
+        assert_eq!(r.profile(), "Song b");
+        assert_eq!(
+            r.w.shown.as_ref().and_then(|c| c.image.as_deref()),
+            Some(fallback)
+        );
+        check_limit(&r);
+
+        // Fifth update's cover refused: stale lyric clears without a 6th update, and the
+        // fallback goes out as soon as the 20 s budget opens (no extra REST*2 debounce).
+        let mut r = rig(true, live());
+        r.paced(Msg::Show(np("a", true)), 0, 1);
+        r.paced(Msg::Lyric(Some(verse("a"))), 1, 16_000);
+        assert_eq!((r.sets(), r.w.shown_lyric), (LYRIC_LIMIT, true));
+        r.fake.seen().refuse_image = Some(bad.into());
+        r.paced(Msg::Show(b), 16_000, 18_100);
+        assert!(!r.w.shown_lyric, "stale lyric must not linger");
+        assert_eq!(r.sets(), LIMIT);
+        r.advance(
+            r.t0 + Duration::from_millis(18_100),
+            r.t0 + Duration::from_millis(20_001),
+        );
+        assert_eq!(r.profile(), "Song b");
+        assert_eq!(
+            r.w.shown.as_ref().and_then(|c| c.image.as_deref()),
+            Some(fallback)
+        );
+        check_limit(&r);
+    }
+
+    #[test]
+    fn discord_overlapping_workers_share_one_budget_and_silent_clears_back_off() {
+        // Two overlapping workers sharing one budget must stay within Discord's 5/20s limit.
+        let shared = Arc::new(Mutex::new(Budget::default()));
+        let mut r1 = rig(true, live());
+        r1.w.pace.budget = shared.clone();
+        r1.paced(Msg::Show(np("a", true)), 0, 1);
+        r1.paced(Msg::Lyric(Some(verse("a"))), 1, 16_000);
+        assert_eq!(r1.sets(), LYRIC_LIMIT);
+
+        let mut r2 = rig(true, live());
+        r2.w.pace.budget = shared.clone();
+        r2.fake = r1.fake.clone();
+        r2.w.connector = r1.fake.clone();
+        r2.w.link = Some(r1.fake.clone());
+        r2.t0 = r1.t0;
+
+        // Worker 1 quits and clears (5th update) while Worker 2 starts showing Song b.
+        r1.fake.seen().now = Some(r1.at(16));
+        r1.w.finish(r1.at(16));
+        assert_eq!(r1.clears(), 1);
+        r2.paced(Msg::Show(np("b", true)), 16_000, 19_000);
+        assert_eq!(r2.sets(), LYRIC_LIMIT, "budget full until 20 s");
+        // Worker 2 keeps the 5th slot in reserve until the 2nd update expires at 25 s.
+        r2.advance(r2.at(19), r2.at(24));
+        assert_eq!(r2.sets(), LYRIC_LIMIT);
+        r2.advance(r2.at(24), r2.at(26));
+        assert_eq!(r2.profile(), "Song b");
+        check_limit(&r2);
+
+        // Two unanswered clears in a row trigger backoff instead of spinning with retry_at = None.
+        let mut r = rig(true, DiscordOptions::default());
+        r.send(Msg::Show(np("a", true)), 0);
+        r.fake.seen().silent = true;
+        r.send(Msg::Clear, 1);
+        assert!(r.w.link.is_none());
+        assert_eq!(
+            r.w.retry_at, None,
+            "first unanswered clear allows immediate reconnect"
+        );
+        r.fake.seen().silent = false;
+        r.send(Msg::Show(np("b", true)), 2);
+        assert_eq!(r.w.silent, 0);
+        // Now two unanswered clears in a row (e.g. via Check when idle).
+        let mut r = rig(true, DiscordOptions::default());
+        r.fake.seen().silent = true;
+        r.send(Msg::Check, 1);
+        assert_eq!((r.w.silent, r.w.retry_at), (1, None));
+        r.send(Msg::Connect, 2);
+        r.send(Msg::Check, 3);
+        assert_eq!(r.w.silent, 2);
+        assert_eq!(r.w.retry_at, Some(r.at(3) + LIMIT_TIME));
     }
 }

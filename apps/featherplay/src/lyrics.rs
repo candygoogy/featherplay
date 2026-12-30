@@ -165,6 +165,7 @@ pub(crate) struct Lyrics {
     saved: Option<Saved>,
     local: HashMap<TrackId, LyricsChoice>,
     timing: Timing,
+    endings: std::cell::RefCell<Endings>,
     tapped: bool,
     taps: Option<Vec<Tap>>,
     /// What the last press by hand on a line was to do when it began.
@@ -195,6 +196,14 @@ pub(crate) struct Lyrics {
     strip: strip::Host,
     pub(crate) published: Option<discord::Published>,
     pub(crate) quiet_reply: bool,
+}
+
+/// Keep only the stamps where a line fades before the next one starts.
+/// Offsets and new timings change them. Playing or seeking does not.
+#[derive(Default)]
+struct Endings {
+    source: Option<(u64, u64, Timing, bool)>,
+    by_stamp: Vec<(Duration, u64)>,
 }
 
 /// The line numbers on the side include empty rows in a plain sheet.
@@ -397,18 +406,21 @@ impl Lyrics {
             .partition_point(|line| self.timing.to_song(line.start) <= position)
     }
 
-    /// The last line that has begun. Of several at the same time, one that has
-    /// word times comes before a pronunciation that has none.
-    fn active(&self, ms: u64) -> Option<usize> {
-        let last = self.started(ms).checked_sub(1)?;
+    /// Of several lines at the same time, keep a sung line ahead of its
+    /// pronunciation, even as the light goes out.
+    fn voice(&self, last: usize) -> usize {
         let lines = self.lines();
         let words = self.sheet.as_ref().map_or(&[][..], |sheet| &sheet.words);
-        let timed = |i: &usize| words.get(*i).is_some_and(|parts| !parts.is_empty());
-        let line = (0..=last)
+        (0..=last)
             .rev()
             .take_while(|&i| lines[i].start == lines[last].start)
-            .find(timed)
-            .unwrap_or(last);
+            .find(|&i| words.get(i).is_some_and(|parts| !parts.is_empty()))
+            .unwrap_or(last)
+    }
+
+    fn active(&self, ms: u64) -> Option<usize> {
+        let line = self.voice(self.started(ms).checked_sub(1)?);
+        let lines = self.lines();
         if lines[line].text.trim().is_empty() || self.ending(line).is_some_and(|end| ms >= end) {
             return None;
         }
@@ -423,32 +435,32 @@ impl Lyrics {
             self.lines()[..self.started(ms)]
                 .iter()
                 .rposition(|line| !line.text.trim().is_empty())
+                .map(|last| self.voice(last))
         });
         (active, anchor)
     }
 
-    /// Word times can finish before a closing stamp. With neither, use
-    /// the song page's estimate for the last verse.
+    /// Discord follows the song even with all the windows closed. The side
+    /// panel needs the same answer when a seek lands inside an instrumental.
     fn ending(&self, line: usize) -> Option<u64> {
         let lines = self.lines();
-        let tail = &lines[line + 1..];
-        if tail
-            .iter()
-            .any(|l| l.start != lines[line].start && !l.text.trim().is_empty())
-        {
-            return None;
+        let source = (
+            self.generation,
+            self.extra.revision,
+            self.timing,
+            self.tapped || self.taps.is_some(),
+        );
+        let mut ends = self.endings.borrow_mut();
+        if ends.source != Some(source) {
+            ends.by_stamp = page::endings(lines, &self.sheet.as_ref()?.words, self.timing);
+            ends.source = Some(source);
         }
-        let ms = |time| self.timing.to_song(time).as_millis() as u64;
-        let last = self
-            .sheet
-            .as_ref()?
-            .words
-            .get(line)
-            .and_then(|parts| parts.iter().map(|p| ms(p.end)).max());
-        if last.is_none() && tail.iter().any(|l| l.text.trim().is_empty()) {
-            return None;
-        }
-        Some(page::release(ms(lines[line].start), last))
+        let stamp = lines[line].start;
+        let i = ends
+            .by_stamp
+            .binary_search_by_key(&stamp, |&(t, _)| t)
+            .ok()?;
+        Some(ends.by_stamp[i].1)
     }
 
     pub(crate) fn next_change(&self, ms: u64, words: bool) -> Option<u64> {

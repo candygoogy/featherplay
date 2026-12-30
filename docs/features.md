@@ -474,7 +474,8 @@ rest** again to continue with that visibility.
   are written, featherplay prefers the original script even with **Word by word** off.
   If the lines race by in a few seconds or run past the end of the song, featherplay
   looks for better timing. If it finds none, you can still read the words.
-  When the singing stops, the last line goes dim and the lyrics stay at the end.
+  During a long instrumental or after the last verse, the side panel dims the
+  last sung line and keeps it in view.
   Scroll to read ahead. If you open those lyrics on the song's page, you keep your
   place. If a better version arrives, the corrected lines fade in while the line
   you're reading stays in place. Choose **Back to the line** to follow the song
@@ -808,8 +809,9 @@ All off until you turn them on, except Match song volumes.
   Listening to the current lyric**. Discord limits how often a status can change, so allow
   about five seconds between lines. A line is sent as it starts, and fast lines can be
   skipped to leave room for a new song or a pause. While a line shows, the card leaves the
-  album out. Pauses, gaps, songs without
-  synced lyrics and tracks supplied by a room host use the ordinary card.
+  album out. The usual song card returns during long instrumentals, even if the
+  lyrics have no blank line. Pauses, songs without synced lyrics and tracks
+  supplied by a room host also use the ordinary card.
   **Romanize lyrics** is off by default. It can send lines to Google Translate to put
   them in Latin letters. This choice is separate from the lyrics on your screen.
   **Lyric format** accepts `{lyrics}` with optional `{artist}` and `{title}` plus your

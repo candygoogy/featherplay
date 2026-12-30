@@ -33,7 +33,7 @@ pub(crate) fn preview(s: &State) -> Option<Lyric> {
     published.lyrics.preview()
 }
 
-fn sheet(s: &State) -> TimedLyrics {
+fn cues(s: &State) -> Vec<(u64, String)> {
     let l = &s.lyrics;
     let mut cues = Vec::new();
     let mut release = None;
@@ -69,7 +69,11 @@ fn sheet(s: &State) -> TimedLyrics {
     if let Some(end) = release {
         cues.push((end, String::new()));
     }
-    TimedLyrics::new(l.request.as_ref().unwrap().id.0.clone(), cues)
+    cues
+}
+
+fn sheet(s: &State) -> TimedLyrics {
+    TimedLyrics::new(s.lyrics.request.as_ref().unwrap().id.0.clone(), cues(s))
 }
 
 /// Only the presence thread needs this answer. Do not invalidate the view.
@@ -116,6 +120,102 @@ mod tests {
     use super::*;
     use crate::lyrics::{Line, Sheet, lookup};
     use std::time::Duration;
+
+    #[test]
+    fn instrumentals_restore_the_song_and_keep_the_reading_place() {
+        let mut s = crate::probe::start("still-lyrics", true).unwrap();
+        s.settings.discord_options.romanize_lyrics = false;
+        // A brief breath, a long note, a real break after a word, then two
+        // line-timed breaks. The second already has an explicit blank stamp.
+        let mut sheet = Sheet::default();
+        for (start, end, text) in [
+            (0, 3_000, "First"),
+            (12_999, 28_000, "Held"),
+            (38_000, 0, "Again"),
+            (54_000, 0, "Again"),
+            (56_000, 0, "   "),
+            (72_000, 0, "Last"),
+        ] {
+            let start = Duration::from_millis(start);
+            sheet.lines.push(Line {
+                start,
+                text: text.into(),
+            });
+            sheet.words.push(if end > 0 {
+                vec![featherplay_lyrics::Part {
+                    text: text.into(),
+                    start,
+                    end: Duration::from_millis(end),
+                    spaced: false,
+                }]
+            } else {
+                Vec::new()
+            });
+        }
+        s.lyrics.show(sheet.into(), true);
+        for offset in [0_i64, 500, -250] {
+            s.lyrics.timing = Timing::shifted(offset);
+            let at = |ms: u64| ms.saturating_add_signed(offset);
+            let expected = [
+                (0, "First"),
+                (12_999, "Held"),
+                (28_800, ""),
+                (38_000, "Again"),
+                (44_800, ""),
+                (54_000, "Again"),
+                (56_000, ""),
+                (72_000, "Last"),
+                (78_800, ""),
+            ];
+            assert_eq!(
+                cues(&s),
+                expected.map(|(ms, text)| (at(ms), text.to_owned())),
+                "offset {offset}"
+            );
+            let l = &s.lyrics;
+            assert_eq!(l.active(at(12_998)), Some(0), "short breath");
+            assert_eq!(l.active(at(27_999)), Some(1), "still singing");
+            // Seek between gaps, including backwards, without playing the lines first.
+            for (i, end, next) in [
+                (2, 44_800, 54_000),
+                (1, 28_800, 38_000),
+                (3, 56_000, 72_000),
+            ] {
+                assert_eq!(l.next_change(at(end - 1), false), Some(at(end)));
+                assert_eq!(l.following(at(end)), (None, Some(i)));
+                assert_eq!(l.next_change(at(end + 1_000), true), Some(at(next)));
+                assert_eq!(l.active(at(next)), Some(if i == 3 { 5 } else { i + 1 }));
+            }
+        }
+    }
+
+    #[test]
+    fn a_reading_on_the_same_beat_stays_below_the_sung_line_on_a_break() {
+        let mut s = crate::probe::start("still-lyrics", true).unwrap();
+        s.settings.discord_options.romanize_lyrics = false;
+        let mut sheet = Sheet::default();
+        for (start, text) in [(0, "Sung"), (0, "Reading"), (16_000, "Next")] {
+            sheet.lines.push(Line {
+                start: Duration::from_millis(start),
+                text: text.into(),
+            });
+        }
+        sheet.words.push(vec![featherplay_lyrics::Part {
+            text: "Sung".into(),
+            start: Duration::ZERO,
+            end: Duration::from_secs(6),
+            spaced: false,
+        }]);
+        s.lyrics.show(sheet.into(), true);
+        s.lyrics.timing = Timing::shifted(16);
+        assert_eq!(
+            cues(&s),
+            [(16, "Sung"), (6_816, ""), (16_016, "Next"), (22_816, "")]
+                .map(|(at, text)| (at, text.to_owned()))
+        );
+        assert_eq!(s.lyrics.following(6_815), (Some(0), Some(0)));
+        assert_eq!(s.lyrics.following(7_000), (None, Some(0)));
+    }
 
     #[test]
     fn discord_waits_for_the_recording_check_before_sharing_lines() {

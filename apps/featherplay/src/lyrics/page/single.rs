@@ -11,7 +11,7 @@ use rune::{Align, Color, Easing, El, Live, TextStyle, Tx, WakeKey, col, el, row,
 use super::light;
 use super::place::Rows;
 use super::plan::{Stop, What};
-use super::song::{self, AFTER, Pause, SUNG, Script, Words};
+use super::song::{self, Pause, Script, Words};
 use super::word::{self, Run};
 use crate::ui::font;
 use crate::ui::motion::{Followers, Swell, Tick, speed};
@@ -29,8 +29,6 @@ const LEAD: f32 = 1.3;
 /// larger than any line in the next smaller of the listener's sizes.
 const LEAST: f32 = 0.85;
 
-/// Without a voice for this long, dots stand where the line was.
-const SILENCE: f64 = 10_000.;
 /// In a shorter break the line stays: the window would only flicker.
 const BREATH: f64 = 1_500.;
 /// After a jump into a break the line before it is read for this long, but not
@@ -156,7 +154,7 @@ impl Song {
 
 /// Where nobody sings.
 fn breaks(words: &Words, lines: &[Line], timing: Timing, end: Option<Duration>) -> Vec<Pause> {
-    let ms = |t| timing.to_song(t).as_secs_f64() * 1000.;
+    let ms = |t| timing.to_song(t).as_millis() as f64;
     let end = end.map(|end| end.as_secs_f64() * 1000.);
     let mut gaps = Vec::new();
     let mut add = |start: f64, end: f64, before: Option<usize>| {
@@ -167,22 +165,20 @@ fn breaks(words: &Words, lines: &[Line], timing: Timing, end: Option<Duration>) 
     if let Some(first) = words.verses.first() {
         add(0., first.start, Some(0));
     }
+    // The strip also shows shorter, explicitly stamped breaks. Inferred
+    // breaks must agree with the page, including a note held over a duet.
+    let mut pauses = words.gaps.iter().filter(|p| p.before != Some(0)).peekable();
     for (n, verse) in words.verses.iter().enumerate() {
-        let next = words.verses.get(n + 1).map(|v| v.start);
-        let resume = next.or(end);
-        let stamp = lines.get(verse.line + 1);
-        let blank = stamp.is_some_and(|line| line.text.trim().is_empty());
-        let stamp = stamp.map(|line| ms(line.start));
-        let by_word = !verse.parts.is_empty();
-        let over = verse.end.filter(|_| by_word);
-        let over = over.unwrap_or(verse.start + SUNG);
-        // A blank stamp tells the end of a line better than a guess.
-        let known = by_word || !blank;
-        let long = resume.is_some_and(|resume| resume - over >= SILENCE);
-        let start = (long && known).then_some(over + AFTER);
-        let start = start.into_iter().chain(stamp.filter(|_| blank));
-        if let Some(start) = start.reduce(f64::min) {
-            add(start, resume.unwrap_or(f64::INFINITY), next.map(|_| n + 1));
+        let next = words.verses.get(n + 1);
+        let before = next.map(|_| n + 1);
+        let resume = next.map(|v| v.start).or(end);
+        let inferred = pauses.next_if(|p| p.before == before).map(|p| p.start);
+        let blank = lines
+            .get(verse.line + 1)
+            .filter(|line| line.text.trim().is_empty())
+            .map(|line| ms(line.start));
+        if let Some(start) = inferred.into_iter().chain(blank).reduce(f64::min) {
+            add(start, resume.unwrap_or(f64::INFINITY), before);
         }
     }
     gaps
@@ -972,6 +968,14 @@ mod tests {
         assert!(song.words.outro().is_none());
         let at = single(&song);
         assert!(at.plan.last().unwrap().leave <= 27000.);
+    }
+
+    #[test]
+    fn a_short_reply_does_not_end_a_note_still_being_sung() {
+        let lines = [0, 5, 30].map(|s| line(s, "One"));
+        let parts = [part(0, 18), part(5, 7), part(30, 31)];
+        let song = Song::new(&lines, &parts, Timing::default(), None);
+        assert_eq!(gaps(&song), [[18.8, 30.]]);
     }
 
     #[test]

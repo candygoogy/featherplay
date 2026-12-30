@@ -11,15 +11,9 @@ use super::plan::{Item, Stop, What, plan};
 
 /// Silence this long gets three dots, and a line's end this much time first.
 const GAP: f64 = 10_000.;
-pub(super) const AFTER: f64 = 800.;
+const AFTER: f64 = 800.;
 /// How long a line is sung when the lyrics don't tell.
 pub(super) const SUNG: f64 = 6000.;
-
-pub(in crate::lyrics) fn release(start: u64, end: Option<u64>) -> u64 {
-    end.unwrap_or_else(|| start.saturating_add(SUNG as u64))
-        .max(start)
-        .saturating_add(AFTER as u64)
-}
 
 /// Widths are measured at this size and scaled.
 const MEASURE: f32 = 100.;
@@ -174,7 +168,9 @@ struct Timed {
 
 impl Timed {
     fn new(lines: &[Line], parts: &[Vec<Part>], timing: Timing, length: Option<Duration>) -> Self {
-        let ms = |t| timing.to_song(t).as_secs_f64() * 1000.;
+        // Timing rounds to whole milliseconds. Keep an exact ten-second
+        // gap on the threshold, including after an offset.
+        let ms = |t| timing.to_song(t).as_millis() as f64;
         let mut verses: Vec<Cue> = Vec::with_capacity(lines.len());
         for (i, line) in lines.iter().enumerate() {
             let text = line.text.trim();
@@ -235,6 +231,27 @@ impl Timed {
         }
         Self { verses, gaps, out }
     }
+}
+
+/// A blank stamp already ends a line. Where there is none, the song's
+/// breaks and final release are also cues for Discord and the side panel.
+/// Use the stamp so a reading on the same beat shares the original's end.
+pub(in crate::lyrics) fn endings(
+    lines: &[Line],
+    parts: &[Vec<Part>],
+    timing: Timing,
+) -> Vec<(Duration, u64)> {
+    let timed = Timed::new(lines, parts, timing, None);
+    let at = |before: usize, end: f64| {
+        let verse = timed.verses.get(before.checked_sub(1)?)?;
+        Some((lines[verse.line].start, end.round() as u64))
+    };
+    timed
+        .gaps
+        .iter()
+        .filter_map(|gap| at(gap.before?, gap.start))
+        .chain(at(timed.verses.len(), timed.out))
+        .collect()
 }
 
 /// The side list includes blanks and addresses lines by their source index.

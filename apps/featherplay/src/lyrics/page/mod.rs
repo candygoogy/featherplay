@@ -33,7 +33,7 @@ pub(crate) use place::Place;
 pub(super) use plan::{LEAST, Stop, TRAVEL, What};
 pub(crate) use song::Words;
 pub(crate) use song::additions;
-pub(super) use song::{release, side_plan};
+pub(super) use song::{endings, side_plan};
 pub(super) use travel::Trips;
 
 pub(super) fn addition_pace(reduced: bool) -> f32 {
