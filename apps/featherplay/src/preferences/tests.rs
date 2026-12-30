@@ -127,7 +127,14 @@ fn landed(rt: &Runtime<State>, tab: Tab, e: &table::Entry) {
         _ => own.as_str(),
     };
     let main = at == typed || typed == own && at.starts_with(&format!("{own}-"));
-    let safe = at == row(e.name) || (main && e.name != "Clear activity");
+    // On Wayland these rows have an explanation in place of a switch.
+    let safe = match e.name {
+        "Desktop lyrics" if !table::floats(&rt.state) => at == "info-Desktop lyrics",
+        "Quick search from anywhere" if !table::hears_keys(&rt.state) => {
+            at == "info-Quick search from anywhere"
+        }
+        _ => at == row(e.name) || (main && e.name != "Clear activity"),
+    };
     assert!(safe, "{label} leads to {at:?}");
     let (_, y) = rt.find(&row(e.name)).unwrap();
     assert!((0. ..800.).contains(&y), "{label} is out of view: {y}");
@@ -891,6 +898,13 @@ fn where_no_keys_are_heard_quick_search_gives_the_command_to_copy() {
     assert!(rt.find(&row("Desktop lyrics size")).is_none());
     rt.click("info-Desktop lyrics");
     settle(&mut rt);
+    assert!(format!("{:?}", rt.accessibility_tree()).contains("In an X11 session it works."));
+    assert!(!rt.state.settings.desktop_lyrics.on);
+    press(&mut rt, Key::Escape);
+    rt.update(|s, _| search(s, s.tr("Desktop lyrics")));
+    settle(&mut rt);
+    assert_eq!(rt.presented_focus_key(), Some("info-Desktop lyrics"));
+    press(&mut rt, Key::Enter);
     assert!(format!("{:?}", rt.accessibility_tree()).contains("In an X11 session it works."));
     assert!(!rt.state.settings.desktop_lyrics.on);
     press(&mut rt, Key::Escape);

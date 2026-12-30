@@ -372,9 +372,15 @@ mod tests {
         p.playing = false;
         p.position = Duration::from_millis(786_999);
         s.event(UiEvent::Player(p.clone()));
+        // Let the notes arrive after the first frame. Even with reduced
+        // motion the chapters mount before they fade into view.
+        s.browse.listening = None;
+        let notes = s.hold_reply(sync);
         let mut rt = still(s, (1100., 760.));
-        wait_for(&mut rt, "chapter list", |rt| {
-            rt.find("playing-time-1").is_some()
+        rt.update(move |s, _| notes(s));
+        wait_for(&mut rt, "visible chapter list", |rt| {
+            rt.presented("playing-time-1")
+                .is_some_and(|(_, ink)| ink == 1.)
         });
         assert_eq!(next_change(&rt.state, 786_999), Some(787_000));
         for (i, ms) in [(1, 786_999), (2, 787_000), (0, 0)] {
