@@ -67,6 +67,7 @@ test("the questions and the sections say what the README says", async ({ page })
     expect(kept, t).toContain(t);
   }
   const lyrics = await text("#lyrics");
+  expect(lyrics).toContain("a translation and a reading in Latin letters under each line");
   expect(lyrics).toContain("by tapping");
   expect(lyrics).toContain("karaoke");
   const yours = await text("#yours");
