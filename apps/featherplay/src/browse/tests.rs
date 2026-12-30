@@ -41,6 +41,39 @@ pub(crate) fn page_sample(s: &mut State, kind: &str) {
 
 #[cfg(feature = "probe")]
 #[test]
+fn waiting_covers_use_the_grid_width_even_beside_a_top_result() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    for kind in ["Albums", "Artists", "Playlists", "releases"] {
+        let start = if kind == "releases" {
+            "recorded-playlist"
+        } else {
+            "search"
+        };
+        let mut s = crate::probe::start(start, true).unwrap();
+        page_sample(&mut s, kind);
+        let mut rt = still(s, (3840., 1080.));
+        // Let the new filter finish sliding in before reading its edge.
+        for _ in 0..30 {
+            rt.frame(1. / 60.);
+        }
+        let [left, _, grid, _] = rt.presented("browse-group-0").unwrap().0;
+        let (side, gap) = rows::card_size(rt.state.settings.card_size, grid);
+        rt.update(|s, _| preview(s, "waits").unwrap());
+        for _ in 0..30 {
+            rt.frame(1. / 60.);
+        }
+        let third = left + 2. * (side + gap);
+        assert!(
+            rt.elements().iter().any(|e| {
+                !e.exiting && e.rect[0] == third && e.rect[2] == side && e.rect[3] == side
+            }),
+            "{kind} needs its third cover at {third}, side {side}"
+        );
+    }
+}
+
+#[cfg(feature = "probe")]
+#[test]
 fn search_arrows_keep_the_outline_across_wrapped_filters() {
     let _scope = rune::tooling::HeadlessScopeGuard::enter();
     let s = crate::probe::start("search", true).unwrap();

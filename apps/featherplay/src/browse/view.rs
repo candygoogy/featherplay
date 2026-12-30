@@ -474,7 +474,7 @@ fn groups(
         return page.child(failed(s, width.min(size::SONG_COLUMN)));
     }
     if b.loading() && empty_groups(s) && data.top.is_none() {
-        return page.child(loading_rows(s, width.min(size::SONG_COLUMN)));
+        return page.child(loading_rows(s, width));
     }
     if broken && empty_groups(s) {
         page = page.child(failure(s));
@@ -850,7 +850,6 @@ fn save_failure(s: &mut State, message: String, error: ApiError) {
 
 pub(crate) fn loading_rows(s: &State, width: f32) -> El {
     let label = s.tr("Loading");
-    let list = col().w(width).role("status").label(&label);
     let b = &s.browse;
     let filter = if s.library() == Page::Search {
         b.search.as_ref().map(|(_, f)| *f)
@@ -858,6 +857,17 @@ pub(crate) fn loading_rows(s: &State, width: f32) -> El {
         None
     };
     let releases = s.library() == Page::List && matches!(b.detail, Some(Detail::Releases(_)));
+    let cards = releases
+        || matches!(
+            filter,
+            Some(SearchFilter::Albums | SearchFilter::Artists | SearchFilter::Playlists)
+        );
+    let width = if cards {
+        width
+    } else {
+        width.min(size::SONG_COLUMN)
+    };
+    let list = col().w(width).role("status").label(&label);
     let place = if s.library() == Page::History {
         col()
             .w_full()
@@ -868,12 +878,7 @@ pub(crate) fn loading_rows(s: &State, width: f32) -> El {
         parts::list::video_places(&s.look).key("loading-rows")
     } else if filter == Some(SearchFilter::Songs) {
         parts::list::song_places(&s.look, false).key("loading-rows")
-    } else if releases
-        || matches!(
-            filter,
-            Some(SearchFilter::Albums | SearchFilter::Artists | SearchFilter::Playlists)
-        )
-    {
+    } else if cards {
         use parts::list::{Frame, card_place};
         let frame = if filter == Some(SearchFilter::Artists) {
             Frame::Round

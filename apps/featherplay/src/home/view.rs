@@ -104,7 +104,7 @@ pub(super) fn page(s: &State, column: &mut crate::stage::Column, under: f32, she
         page = page.child(failure(s, error, width));
     } else if !has_content && !home.appending && !band::holds_place(s) {
         page = page.child(
-            if home.waiting() && !matches!(tab, Tab::History | Tab::Moods) {
+            if home.waiting() && !matches!(tab, Tab::History | Tab::Moods | Tab::Charts) {
                 shelves::loading(s, width, &edges)
             } else if home.waiting() {
                 crate::browse::loading_rows(s, width)
@@ -548,6 +548,16 @@ fn only_history_waits_for_songs() {
     }
     assert!(rt.presented("loading-rows").is_none());
     assert_eq!(rt.presented("loading-note").unwrap().1, 1.);
+
+    // The country and first shelf kind aren't known on the initial visit.
+    let mut s = crate::probe::start("explore", true).unwrap();
+    crate::home::page_sample(&mut s, "charts", "waits");
+    let mut rt = crate::probe::reduced(s, (2560., 1080.));
+    for _ in 0..30 {
+        rt.frame(1. / 60.);
+    }
+    let ([_, _, _, h], opacity) = rt.presented("loading-note").unwrap();
+    assert!(h <= 56. && opacity > 0., "Charts waiting line is {h} high");
 }
 
 #[cfg(all(test, feature = "probe"))]
