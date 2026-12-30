@@ -486,3 +486,32 @@ fn the_final_count_offers_consent_or_sign_in_without_another_write() {
     });
     assert_eq!(actions, [true, true]);
 }
+
+#[test]
+fn a_partial_ownership_denial_clears_made_and_copy_name_suffix() {
+    let _scope = HeadlessScopeGuard::enter();
+    let (mut rt, _, _) = page(Book::default());
+    copied(&mut rt);
+    assert!(made(&rt.state, "PLcopy1"));
+
+    // A partial live library read lists the same playlist as not owned.
+    let unowned = PlaylistSummary {
+        owned: false,
+        web_only: false,
+        ..dialog::named("PLcopy1", "Shared list")
+    };
+    rt.update(|s, tx| {
+        let mut items = vec![featherplay_ytm::HomeItem::Playlist(unowned.clone())];
+        s.browse.saves.mend_kind(
+            featherplay_store::LibraryList::Playlists,
+            &mut items,
+            std::time::Instant::now(),
+            false,
+        );
+        s.home.playlist_cards(&items, false);
+        assert!(!made(s, "PLcopy1"), "partial denial must clear made");
+        let source = s.source();
+        ask(s, tx, source, unowned.clone(), (None, false));
+    });
+    assert_eq!(rt.state.playlists.draft.text, "Shared list");
+}

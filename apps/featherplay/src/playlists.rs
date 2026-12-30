@@ -588,10 +588,11 @@ pub(crate) fn preview(s: &mut State, what: &str, name: &str) -> Result<(), Strin
 /// Made in this run, so the library that was read may not have it yet.
 pub(crate) fn made(s: &State, id: &str) -> bool {
     let id = bare_playlist_id(id);
-    s.playlists
-        .created
-        .iter()
-        .any(|list| bare_playlist_id(&list.0) == id)
+    !s.browse.saves.denied(id)
+        && s.playlists
+            .created
+            .iter()
+            .any(|list| bare_playlist_id(&list.0) == id)
 }
 
 fn same(a: &PlaylistId, b: &PlaylistId) -> bool {

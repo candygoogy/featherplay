@@ -96,6 +96,8 @@ pub(crate) struct Artwork {
     coloured: RefCell<HashSet<Box<str>>>,
     /// The last task put its change on screen itself, and needs no new view.
     quiet: bool,
+    /// Covers that arrived while Rune still has a drop to dispatch.
+    after_drop: Vec<Arrival>,
     /// When the last poll began, on the clock of `Entry::used`.
     poll: Cell<u64>,
     /// The poll the last view was built after. What that view drew, or what
@@ -515,7 +517,44 @@ impl Artwork {
     }
 }
 
+struct Arrival {
+    key: Arc<str>,
+    crop: Crop,
+    ticket: u64,
+    result: Result<load::Decoded, load::Failure>,
+}
+
 fn land(
+    s: &mut State,
+    key: &Arc<str>,
+    crop: Crop,
+    ticket: u64,
+    result: Result<load::Decoded, load::Failure>,
+) {
+    // A key can rebuild the view even when Press has deferred the poll's
+    // redraw. Keep placeholders in that tree until Rune resolves the drop.
+    if Arc::strong_count(&s.press.payload) > 1 {
+        s.art.after_drop.push(Arrival {
+            key: key.clone(),
+            crop,
+            ticket,
+            result,
+        });
+        return;
+    }
+    show(s, key, crop, ticket, result);
+}
+
+pub(crate) fn after_drop(s: &mut State) {
+    if !s.art.after_drop.is_empty() {
+        for a in std::mem::take(&mut s.art.after_drop) {
+            show(s, &a.key, a.crop, a.ticket, a.result);
+        }
+        s.art.quiet = false;
+    }
+}
+
+fn show(
     s: &mut State,
     key: &Arc<str>,
     crop: Crop,
@@ -699,6 +738,7 @@ pub(crate) fn reset(s: &mut State) {
     s.art.generation = s.art.generation.wrapping_add(1);
     s.art.entries.clear();
     s.art.videos.clear();
+    s.art.after_drop.clear();
     for waiting in &mut s.art.waiting {
         waiting.get_mut().clear();
     }
@@ -1090,7 +1130,11 @@ impl Held {
                     })
                     .collect();
                 for ((crop, url, ticket), job) in some.iter().zip(jobs) {
-                    let cover = s.transport.runtime.block_on(job).unwrap();
+                    let mut cover = s.transport.runtime.block_on(job).unwrap();
+                    // This fixture reads every batch before the drop runs.
+                    if let Ok(image) = &mut cover {
+                        image.let_next();
+                    }
                     land(s, url, *crop, *ticket, cover);
                 }
             }

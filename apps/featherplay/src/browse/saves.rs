@@ -29,6 +29,8 @@ pub(crate) struct Saves {
     podcasts: Option<(Instant, HashSet<String>)>,
     /// Bare playlist id to its confirmed name, or None for a permanent deletion.
     edits: HashMap<String, Option<Rename>>,
+    /// Bare playlist ids a live read disproved as owned (even on a partial list).
+    denied: HashSet<String>,
 }
 
 struct Rename {
@@ -128,6 +130,11 @@ impl Saves {
         matches!(self.edits.get(bare_playlist_id(id)), Some(None))
     }
 
+    /// A live playlist read showed this id as not owned.
+    pub(crate) fn denied(&self, id: &str) -> bool {
+        self.denied.contains(bare_playlist_id(id))
+    }
+
     /// Play requests and player snapshots can both predate a confirmed edit.
     pub(crate) fn mend_source(&self, from: &mut PlayingFrom) {
         if let Some(Place::Playlist(id)) = &from.page
@@ -138,8 +145,10 @@ impl Saves {
     }
 
     pub(crate) fn forget_creation(&mut self, id: &PlaylistId) {
+        let bare = bare_playlist_id(&id.0);
+        self.denied.remove(bare);
         self.changes.retain(|save| {
-            !(save.is(&id.0) && matches!(&save.item, HomeItem::Playlist(p) if p.owned))
+            !(save.is(bare) && matches!(&save.item, HomeItem::Playlist(p) if p.owned))
         });
     }
 
@@ -217,6 +226,12 @@ impl Saves {
         on: bool,
         at: Instant,
     ) -> &Save {
+        if on
+            && let HomeItem::Playlist(p) = item
+            && p.owned
+        {
+            self.denied.remove(bare_playlist_id(&p.id.0));
+        }
         let mut ids = vec![bare_playlist_id(data::card_id(item)).to_owned()];
         ids.extend(channel);
         let (old, others): (Vec<_>, Vec<_>) = std::mem::take(&mut self.changes)
@@ -325,12 +340,30 @@ impl Saves {
     /// Even a partial live answer can disprove a creation. As in the
     /// sidebar, the first row for an id wins across overlapping pages.
     fn ownership(&mut self, rows: &[HomeItem]) {
+        let first = |id: &str| {
+            rows.iter().find_map(|row| match row {
+                HomeItem::Playlist(p) if confirmed::same(&p.id.0, id) => Some(p),
+                _ => None,
+            })
+        };
+        self.denied.retain(|id| !first(id).is_some_and(|p| p.owned));
+        let denied = &mut self.denied;
+        let edits = &self.edits;
         self.changes.retain(|save| {
-            if !save.on || !matches!(&save.item, HomeItem::Playlist(p) if p.owned) {
+            let HomeItem::Playlist(p) = &save.item else {
+                return true;
+            };
+            if !p.owned {
                 return true;
             }
-            let first = rows.iter().find(|row| save.is(row.id()));
-            !matches!(first, Some(HomeItem::Playlist(p)) if !p.owned && !p.web_only)
+            if first(&p.id.0).is_some_and(|row| !row.owned && !row.web_only) {
+                let bare = bare_playlist_id(&p.id.0);
+                if !matches!(edits.get(bare), Some(None)) {
+                    denied.insert(bare.to_owned());
+                }
+                return !save.on;
+            }
+            true
         });
     }
 
@@ -553,6 +586,57 @@ mod tests {
         let mut from = PlayingFrom::on_page(&page, Place::Playlist(PlaylistId("VLPL1".into())));
         saves.mend_source(&mut from);
         assert_eq!(from.label, page);
+    }
+
+    #[test]
+    fn ownership_denials_stay_bounded_to_local_creations_and_keep_first_row_and_web_only_rules() {
+        let row = |id: &str, owned: bool, web_only: bool| {
+            HomeItem::Playlist(PlaylistSummary {
+                id: PlaylistId(id.into()),
+                title: id.into(),
+                author: None,
+                count: None,
+                views: None,
+                avatar: None,
+                thumbnail: None,
+                owned,
+                web_only,
+            })
+        };
+
+        // Repeated unowned reads with no local creations must not accumulate denied ids.
+        let mut saves = Saves::default();
+        for i in 0..1_000 {
+            saves.ownership(&[row(&format!("PLother{i}"), false, false)]);
+        }
+        saves.ownership(&[]);
+        assert!(
+            saves.denied.is_empty(),
+            "left {} denied ids",
+            saves.denied.len()
+        );
+
+        // First-row and web-only rules on an active local creation.
+        let now = Instant::now();
+        saves.note(&row("PLmine", true, false), None, true, now);
+        // First row owned beats a trailing unowned row.
+        saves.ownership(&[row("PLmine", true, false), row("PLmine", false, false)]);
+        assert!(!saves.denied("PLmine"));
+        // First row web_only unowned does not deny, even before a non-web unowned row.
+        saves.ownership(&[row("PLmine", false, true), row("PLmine", false, false)]);
+        assert!(!saves.denied("PLmine"));
+        // First row non-web unowned denies the creation, even before an owned row.
+        saves.ownership(&[row("PLmine", false, false), row("PLmine", true, false)]);
+        assert!(saves.denied("PLmine"));
+        // A later owned first row clears the denial; forgetting a creation clears it too.
+        saves.ownership(&[row("PLmine", true, false)]);
+        assert!(!saves.denied("PLmine"));
+        saves.note(&row("PLmine", true, false), None, true, now);
+        saves.ownership(&[row("PLmine", false, false)]);
+        assert!(saves.denied("PLmine"));
+        saves.forget_creation(&PlaylistId("PLmine".into()));
+        assert!(!saves.denied("PLmine"));
+        assert!(saves.denied.is_empty());
     }
 
     fn artist(id: &str) -> HomeItem {

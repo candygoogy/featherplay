@@ -1140,6 +1140,7 @@ pub(super) fn gone(s: &mut State, list: &PlaylistSummary) {
 
 fn unlisted(s: &mut State, list: &PlaylistSummary) {
     s.playlists.created.retain(|id| !same(id, &list.id));
+    s.browse.saves.forget_creation(&list.id);
     s.playlist_deleted(&list.id);
     browse::changed(s, &HomeItem::Playlist(list.clone()), None, false);
 }

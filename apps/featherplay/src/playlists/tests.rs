@@ -1778,6 +1778,17 @@ fn playlist_drag_moves_the_group_and_escape_cancels_an_edge_scroll() {
 #[cfg(feature = "probe")]
 #[test]
 fn a_cover_landing_on_release_keeps_the_drop_on_the_row_under_the_pointer() {
+    drop_with_cover(false);
+}
+
+#[cfg(feature = "probe")]
+#[test]
+fn a_key_during_a_single_frame_drag_keeps_the_drop_as_a_cover_lands() {
+    drop_with_cover(true);
+}
+
+#[cfg(feature = "probe")]
+fn drop_with_cover(one_frame: bool) {
     let _scope = rune::tooling::HeadlessScopeGuard::enter();
     let mut s = crate::probe::start("long-playlist", true).unwrap();
     // Leave the fifth thumbnail and a larger copy of the first cover to
@@ -1798,16 +1809,29 @@ fn a_cover_landing_on_release_keeps_the_drop_on_the_row_under_the_pointer() {
     let (_, over) = rt.find("playlist-pick-1").unwrap();
     let (_, to) = rt.find("playlist-pick-0").unwrap();
     rt.pointer_down(x, from);
-    rt.frame(frame);
+    if !one_frame {
+        rt.frame(frame);
+    }
     rt.pointer_move(x, from - 8.);
-    rt.frame(frame);
+    if !one_frame {
+        rt.frame(frame);
+    }
     rt.pointer_move(x, over);
-    rt.frame(frame);
+    if !one_frame {
+        rt.frame(frame);
+    }
     // The last hover was over a different row.
+    let fifth = &browse::playlist(&rt.state).unwrap().tracks[4];
+    let url = crate::art::track_url(fifth).unwrap().into_owned();
+    assert!(!crate::art::here(&rt.state, &url));
     covers.land(&rt.state);
+    if one_frame {
+        rt.key(rune::Key::Left.into());
+    }
     rt.pointer_up(x, to);
     rt.frame(frame);
     assert_eq!(rt.state.playlists.selection.visible(&source, None), [0]);
+    assert!(crate::art::here(&rt.state, &url));
 }
 
 /// Neither the shortcuts nor the selection bar reach a list under the song or

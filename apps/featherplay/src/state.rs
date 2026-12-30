@@ -1697,7 +1697,11 @@ impl State {
             tx.request_cold_trim();
         }
         self.scene.polled(tx, dirty);
-        self.press.redraw(dirty || moved, tx) && !hidden
+        let redraw = self.press.redraw(dirty || moved, tx);
+        if redraw {
+            crate::art::after_drop(self);
+        }
+        redraw && !hidden
     }
 }
 

@@ -1813,9 +1813,10 @@ fn receive(s: &mut State, generation: u64, origin: Arc<Source>, update: Update) 
             }
             b.settle(&mut data);
             b.content = data;
+            let mut unowned = None;
             if let Some(p) = b.content.as_playlist() {
                 if !p.summary.owned && !p.editable {
-                    b.saves.forget_creation(&p.summary.id);
+                    unowned = Some(p.summary.id.clone());
                 }
                 s.home.playlist_page(p);
             }
@@ -1824,6 +1825,9 @@ fn receive(s: &mut State, generation: u64, origin: Arc<Source>, update: Update) 
                 b.content.subtitle.clone_from(&artist.name);
             }
             b.reorder();
+            if let Some(id) = unowned {
+                crate::playlists::forget_creation(s, &id);
+            }
             note_page(s);
         }
         Update::Part(PlaylistPart::More {
