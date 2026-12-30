@@ -608,17 +608,26 @@ test("the app's window has its new colours at once, under a still of the old one
 });
 
 test("a page of the app scrolled down stays under its still, where it was", async ({ page }) => {
-  const { mid, said } = await atTheWindow(page, () => [...document.querySelectorAll('[data-window] [data-pane="explore"]')].map((e) => e.scrollTop), async () => {
+  const { mid, said } = await atTheWindow(page, () => [...document.querySelectorAll('[data-window] [data-pane="explore"]')].map((e) => {
+    const shelf = e.querySelector(".song-shelf")!;
+    return [e.scrollTop, shelf.scrollLeft, shelf.scrollWidth - shelf.clientWidth];
+  }), async () => {
     const press = (s: string) => document.querySelector<HTMLElement>(`[data-window] ${s}`)!.click();
     press('[data-act="back"]');
     press('.side-nav [data-page="explore"]');
     const pane = document.querySelector<HTMLElement>('[data-window] [data-pane="explore"]')!;
     pane.style.height = "300px";
+    // Let the shelf fit its covers to the newly opened page before scrolling it.
+    for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame);
     pane.scrollTop = 90;
+    const shelf = pane.querySelector(".song-shelf")!;
+    shelf.scrollTo({ left: shelf.scrollWidth, behavior: "instant" });
     for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
   });
   expect(mid.inert).toBe(true);
-  expect(said).toEqual([90, 90]);
+  const edge = (said as number[][])[0][2];
+  expect(edge).toBeGreaterThan(0);
+  expect(said).toEqual([[90, edge, edge], [90, edge, edge]]);
 });
 
 test("what the app does while the theme switches is done in the still too, and where it moves it moves with it", async ({ page }) => {
