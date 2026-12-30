@@ -18,9 +18,11 @@ dev-cookies-file = []
 # AppImage update test (`scripts/rig/appimage/`). The app's feature of the same name. Never
 # on in a published build.
 update-test-server = []
+# Recorded and demo catalogues for tests and the performance harness.
+fixtures = []
 # Null audio output, a fake resolver hook and the relay's frames (a stand-in relay) for
 # offline integration tests (`tests/it/`).
-test-support = ["featherplay-audio/test-support", "featherplay-integrations/test-support"]
+test-support = ["fixtures", "featherplay-audio/test-support", "featherplay-integrations/test-support"]
 
 [dependencies]
 # The controller's sound (`controller`).

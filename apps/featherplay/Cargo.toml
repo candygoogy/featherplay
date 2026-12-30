@@ -13,7 +13,7 @@ publish = false
 probe = ["rune/tooling", "rune/png", "featherplay-controller/test-support", "featherplay-platform/perf", "dep:tempfile"]
 dev-cookies-file = ["featherplay-controller/dev-cookies-file"]
 update-test-server = ["featherplay-controller/update-test-server"]
-perf-harness = ["featherplay-platform/perf"]
+perf-harness = ["featherplay-controller/fixtures", "featherplay-platform/perf"]
 
 [dependencies]
 featherplay-audio = { path = "../../crates/audio" }
@@ -67,6 +67,7 @@ tray-icon.workspace = true
 windows = { workspace = true, features = ["Win32_UI_HiDpi"] }
 
 [dev-dependencies]
+featherplay-controller = { path = "../../crates/controller", features = ["fixtures"] }
 proptest.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
 

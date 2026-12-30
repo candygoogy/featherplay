@@ -23,6 +23,24 @@ use tokio::runtime::Handle;
 
 use crate::fixtures::Fixtures;
 
+#[cfg(feature = "fixtures")]
+type Offline = Arc<Fixtures>;
+
+// No offline source can be built in the player. Keep one set of match arms for
+// all builds and let the compiler discard the fixture readers and their data.
+#[cfg(not(feature = "fixtures"))]
+#[derive(Clone, Debug)]
+pub struct Offline(std::convert::Infallible);
+
+#[cfg(not(feature = "fixtures"))]
+impl std::ops::Deref for Offline {
+    type Target = Arc<Fixtures>;
+
+    fn deref(&self) -> &Self::Target {
+        match self.0 {}
+    }
+}
+
 /// A snapshot of the data source. Cheap to clone.
 #[derive(Clone, Debug)]
 pub enum Source {
@@ -34,7 +52,7 @@ pub enum Source {
     /// than Sign in. The controller reconnects (`controller/reconnect.rs`).
     Unreachable,
     Live(YtMusic),
-    Fixtures(Arc<Fixtures>),
+    Fixtures(Offline),
 }
 
 impl Source {
@@ -959,7 +977,7 @@ impl Catalog {
 
     pub fn fixtures(&self) -> Option<Arc<Fixtures>> {
         match self.session.read_or_recover().source.as_ref() {
-            Some(Source::Fixtures(f)) => Some(f.clone()),
+            Some(Source::Fixtures(f)) => Some(Arc::clone(f)),
             _ => None,
         }
     }
