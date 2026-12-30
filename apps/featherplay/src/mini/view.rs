@@ -129,6 +129,12 @@ impl Frame {
     ) -> El {
         let look = &self.look;
         let contents = if let Some(track) = &self.track {
+            let by = crate::controls::artists(track);
+            let ratings = if by.is_empty() {
+                self.layout.art[1] + self.layout.cover * 0.5
+            } else {
+                self.layout.ratings
+            };
             el().key("mini-song")
                 .absolute(0., 0.)
                 .size(self.layout.width, self.layout.deck)
@@ -138,11 +144,11 @@ impl Frame {
                         .view(look, self.layout, draw)
                         .absolute(self.layout.art[0], self.layout.art[1]),
                 )
-                .child(self.names(moves, at, track))
+                .child(self.names(moves, at, track, &by))
                 // Tab goes this way: what plays first, then what is about the song.
                 .children(self.buttons::<T>(moves, at))
                 .children(self.seek::<T>(look, moves, now))
-                .children(self.ratings::<T>(moves))
+                .children(self.ratings::<T>(moves, ratings))
         } else {
             let open = Say::new("mini-open", tr("Open featherplay"));
             col()
@@ -178,69 +184,73 @@ impl Frame {
             .children(self.tools::<T>(moves, at))
     }
 
-    fn names(&self, moves: &Moves, at: &At, track: &Track) -> El {
+    fn names(&self, moves: &Moves, at: &At, track: &Track, by: &str) -> El {
         let look = &self.look;
         let layout = self.layout;
         let [left, wide] = layout.beside;
-        let way = moves.followers.live(at, |at| [at.name, 0.]);
-        let group = el()
-            .key("mini-names")
-            .absolute(left, 0.)
-            .size(wide, self.layout.artist + 10.)
-            .live_offset(&way);
-        let title = col()
-            .absolute(0., 0.)
-            .size(wide, self.layout.title)
-            .justify_end();
+        let clear = layout.width - layout.edge - TOOL - left;
+        let beside = wide.min(clear - TOOL);
         let size = 16. + layout.fraction * 3.;
         let style = TextStyle::new(size, 700.)
             .family(Family::Named("Manrope"))
             .lh(17. + layout.fraction * 3.)
             .tracking(-0.012 * size);
+        // Centre the lines together in the space for the longest title.
+        // Without a credit, the ratings share the row with the title.
+        let gap = 6. * layout.fraction;
+        let lines = 2. * style.line_height;
+        let (wide, top, height) = if by.is_empty() {
+            (beside, layout.art[1], layout.cover)
+        } else {
+            (wide, layout.title - lines, lines + gap + 18.)
+        };
+        let way = moves.followers.live(at, |at| [at.name, 0.]);
+        let mut group = col()
+            .key("mini-names")
+            .absolute(left, top)
+            .w(wide)
+            // A rounded-up last line can grow down, clear of the window buttons.
+            .min_h(height)
+            .justify_center()
+            .gap(gap)
+            .live_offset(&way);
         let name = track.display_title();
         let name = plain(&name);
         // Balance only lines we can show. A third line would shorten the
         // second for the sake of words hidden behind the ellipsis.
         let (_, high) = rune::text::measure(&name, &[], style, Some(wide));
-        let width = if high > 2. * style.line_height + 0.5 {
+        let width = if high > lines + 0.5 {
             wide
         } else {
             small::balanced(&name, style, wide)
         };
         // Keep both lines in place while the volume rises over their ends.
-        let clear = self.layout.width - self.layout.edge - TOOL - left;
-        let title = if moves.volume.shown() && width > clear - 8. {
+        if moves.volume.shown() && width > clear - 8. {
             let edge = moves.followers.live(at, move |at| {
                 let amount = parts::opening::over(at.volume[0], [0.4, 0.72]);
                 let full = wide + TOOL;
-                [0., 0., full + (clear - full) * amount, layout.title]
+                [left, top, full + (clear - full) * amount, height]
             });
-            title.live_rect(&edge).clip_soft(0.).mask_fade_x(0., 0.12)
-        } else {
-            title
-        };
+            group = group.live_rect(&edge).clip_soft(0.).mask_fade_x(0., 0.12);
+        }
         let group = group.child(
-            title.child(
-                text(name.as_ref())
-                    .font(style)
-                    .color(look.ink)
-                    .w(width)
-                    .wrap_anywhere()
-                    .max_lines(2)
-                    .help_when_truncated(name.as_ref()),
-            ),
+            text(name.as_ref())
+                .font(style)
+                .color(look.ink)
+                .w(width)
+                .wrap_anywhere()
+                .max_lines(2)
+                .help_when_truncated(name.as_ref()),
         );
-        let by = crate::controls::artists(track);
         if by.is_empty() {
             return group;
         }
-        let by = plain(&by);
+        let by = plain(by);
         group.child(
             text(by.as_ref())
                 .font(font(13. + layout.fraction, 400.).lh(18.))
                 .color(look.ink2)
-                .absolute(0., layout.artist - 9.)
-                .w(wide.min(layout.width - layout.edge - 2. * TOOL - left))
+                .w(beside)
                 .truncate()
                 .help_when_truncated(by.as_ref()),
         )
@@ -287,12 +297,12 @@ impl Frame {
             ),
         ];
         let count = tools.len() - usize::from(self.track.is_none());
-        let inset = self.layout.inset;
+        let [right, top] = self.layout.inset;
         let width = 30. * count as f32;
-        let start = self.layout.width - inset - width;
+        let start = self.layout.width - right - width;
         let seen = moves.followers.live(at, |at| at.tools);
         let mut all = vec![
-            el().absolute(start, inset)
+            el().absolute(start, top)
                 .size(width, 30.)
                 .radius(15.)
                 .fill(look.ink.alpha(0.05))
@@ -324,6 +334,7 @@ impl Frame {
                     }
                 },
             )
+            .focus_ring(2., -2., look.ink)
             .on_press(move |m: &mut T, tx: &mut Tx| {
                 // A click that brings the window to the front and unpins it
                 // would leave it open with nothing to close it.
@@ -347,13 +358,13 @@ impl Frame {
                 tool
             };
             let x = start + (all.len() - 1) as f32 * 30.;
-            all.push(tool.absolute(x, inset));
+            all.push(tool.absolute(x, top));
         }
         all
     }
 
-    /// Like and Not for me, at the end of the artist's line.
-    fn ratings<T: Target>(&self, moves: &Moves) -> [El; 2] {
+    /// Like and Not for me, beside the names.
+    fn ratings<T: Target>(&self, moves: &Moves, middle: f32) -> [El; 2] {
         let look = &self.look;
         let inks = Inks::plain(look);
         let none = self.track.is_none().then(|| tr("Nothing playing"));
@@ -417,10 +428,7 @@ impl Frame {
         // The open volume lies over this one.
         let covered = moves.volume.covers("mini-dislike");
         let no = if covered { no.inert() } else { no };
-        let (top, end) = (
-            self.layout.ratings - TOOL * 0.5,
-            self.layout.width - self.layout.edge,
-        );
+        let (top, end) = (middle - TOOL * 0.5, self.layout.width - self.layout.edge);
         [
             rates(like, LikeStatus::Like).absolute(end - 2. * TOOL, top),
             rates(no, LikeStatus::Dislike).absolute(end - TOOL, top),
@@ -991,6 +999,52 @@ mod tests {
             rt.frame(0.);
             assert!(!rt.state.mini.pinned);
             assert_eq!(is_open(&rt.state), focused, "focused = {focused}");
+        }
+    }
+
+    #[test]
+    fn the_names_stay_centred_beside_the_cover_when_the_buttons_appear() {
+        let _scope = HeadlessScopeGuard::enter();
+        for large in [false, true] {
+            for name in ["Origami", "Watching Seabirds Soar (Harmony)"] {
+                for credit in [true, false] {
+                    let mut s = crate::probe::start("still-mini-player", true).unwrap();
+                    s.settings.mini_large = large;
+                    let track = s.player.as_mut().unwrap().current.as_mut().unwrap();
+                    track.title = name.into();
+                    if !credit {
+                        track.artists.clear();
+                    }
+                    let by = crate::controls::artists(track);
+                    let mut rt = runtime(s);
+                    let at = layout(&rt.state);
+                    let centre = at.art[1] + at.cover * 0.5;
+                    let bounds = |rt: &rune::Runtime<crate::State>| {
+                        let elements = rt.elements();
+                        let text = |value: &str| {
+                            elements
+                                .iter()
+                                .find(|e| e.text.as_deref() == Some(value))
+                                .unwrap()
+                                .rect
+                        };
+                        let title = text(name);
+                        let last = if credit { text(&by) } else { title };
+                        (title[1], last[1] + last[3])
+                    };
+                    let (top, bottom) = bounds(&rt);
+                    assert!(
+                        ((top + bottom) * 0.5 - centre).abs() <= 4.,
+                        "{name}, credit {credit}: {top} to {bottom}, cover centred at {centre}"
+                    );
+                    rt.pointer_move(30., 40.);
+                    frames(&mut rt, 30);
+                    assert!(rt.presented("mini-size-slot").unwrap().1 > 0.99);
+                    assert_eq!(bounds(&rt), (top, bottom));
+                    let [_, y, _, h] = rt.presented("mini-size").unwrap().0;
+                    assert!(top >= y + h);
+                }
+            }
         }
     }
 

@@ -322,12 +322,18 @@ pub(super) fn failure_width(s: &State, trouble: Trouble, room: f32) -> f32 {
     fitting(s, trouble, room).1
 }
 
-pub(super) fn failure(s: &State, inks: Inks, trouble: Trouble, room: f32) -> El {
-    let ([what, act], _) = fitting(s, trouble, room);
+pub(super) fn failure(s: &State, inks: Inks, trouble: Trouble, p: &Places, room: f32) -> El {
+    let ([what, act], width) = fitting(s, trouble, p.name);
+    // Bring the link closer before shortening the explanation.
+    let gap = if p.class == Class::Narrow {
+        GAP
+    } else {
+        (GAP + room - width).clamp(4., GAP)
+    };
     let say = Say::new("word-act", &act);
     // Let a long translation shorten the explanation before the action.
     let act = button::word(inks, &s.look, say, Type::Label, true)
-        .min_w(beside::wide(&act, Type::Label).min(room - GAP));
+        .min_w(beside::wide(&act, Type::Label).min(room - gap));
     let act = super::of_song(act, move |s, _| {
         s.send(match trouble {
             Trouble::Failed => Action::Toggle,
@@ -335,7 +341,7 @@ pub(super) fn failure(s: &State, inks: Inks, trouble: Trouble, room: f32) -> El 
         });
     });
     row()
-        .gap(GAP)
+        .gap(gap)
         .child(
             cut_label(s, parts::say(&what, Type::Time, inks.ink), &what)
                 .key("bar-error")

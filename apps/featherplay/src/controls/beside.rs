@@ -7,7 +7,7 @@ use std::cell::Cell;
 use featherplay_core::model::TrackId;
 use rune::{El, Tx, el};
 
-use super::bar::{Places, credit};
+use super::bar::{Places, TITLE_PAD, credit};
 use super::words::{self, Trouble, Word};
 use super::{Moves, artists};
 use crate::State;
@@ -66,7 +66,9 @@ impl Line {
         let mut spots = Vec::new();
         let narrow = Class::of(told.window) == Class::Narrow;
         if let Some(trouble) = told.trouble {
-            let lead = words::failure_width(s, trouble, room).min(room);
+            // Let the action use the title's end padding without moving Like.
+            let limit = if narrow { room } else { room + TITLE_PAD };
+            let lead = words::failure_width(s, trouble, room).min(limit);
             return Self { told, lead, spots };
         }
         // A status in place of the artist can take the whole second line.
@@ -120,7 +122,7 @@ impl Line {
         let under = if !narrow {
             beside(s, inks, p, self)
         } else if let Some(trouble) = self.told.trouble {
-            let failure = words::failure(s, inks, trouble, p.name).key("bar-trouble");
+            let failure = words::failure(s, inks, trouble, p, self.lead).key("bar-trouble");
             Some(answers(failure, s.wheel.reduced.get()))
         } else {
             loud = words.iter().position(|w| w.loud);
@@ -317,7 +319,7 @@ fn beside(s: &State, inks: Inks, p: &Places, line: &Line) -> Option<El> {
     let track = s.current()?;
     let base = el().key("bar-beside").size(line.end(), 24.);
     if let Some(trouble) = line.told.trouble {
-        let failure = words::failure(s, inks, trouble, p.name).w(line.lead);
+        let failure = words::failure(s, inks, trouble, p, line.lead).w(line.lead);
         let failure = answers(failure.key("bar-trouble"), s.wheel.reduced.get());
         return Some(base.child(failure));
     }

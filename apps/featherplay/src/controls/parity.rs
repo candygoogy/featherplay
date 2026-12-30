@@ -1318,13 +1318,9 @@ fn every_state_keeps_the_places_and_more_holds_the_rest() {
                     report(&mut rt, UiEvent::Player(stopped));
                     assert!(rt.find("word-act").is_some(), "{width}");
                     if width == 800. {
-                        // Inter is nine points too wide here, so the
-                        // explanation gives way to the action beside it.
                         let failed = super::words::Trouble::Failed;
                         let needed = super::words::failure_width(&rt.state, failed, 0.);
-                        let fits = needed <= super::bar::Places::new(width).name;
-                        assert!(fits || crate::ui::USE_INTER, "{needed}");
-                        assert_eq!(shows(&rt, "Couldn't play it."), fits);
+                        assert!(shows(&rt, "Couldn't play it."), "needs {needed} points");
                     }
                     assert!(
                         rt.elements().iter().any(|e| {
@@ -1401,7 +1397,7 @@ fn every_state_keeps_the_places_and_more_holds_the_rest() {
     }
     featherplay_core::i18n::select("pt-BR");
     rt.state.settings.tooltips = true;
-    rt.set_viewport((1040., 680.), 1.);
+    rt.set_viewport((800., 680.), 1.);
     let mut stopped = playing.clone();
     stopped.playing = false;
     // Give the song a title that still needs a tip over the full Portuguese error.
@@ -1415,6 +1411,9 @@ fn every_state_keeps_the_places_and_more_holds_the_rest() {
         },
     );
     report(&mut rt, UiEvent::Player(stopped));
+    assert!(shows(&rt, &rt.state.tr("Couldn't play it.")));
+    rt.set_viewport((1040., 680.), 1.);
+    rt.frame(0.);
     let needed =
         super::words::failure_width(&rt.state, super::words::Trouble::Failed, f32::INFINITY);
     let fits = |width| super::bar::Places::new(width).name >= needed;

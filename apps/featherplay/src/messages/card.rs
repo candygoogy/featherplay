@@ -30,6 +30,9 @@ const BUTTON: f32 = 32.;
 const TICK: f32 = 18.;
 /// Between two buttons, and from the words to the first one.
 const BETWEEN: f32 = 8.;
+/// Space on either side of a plain action. On a tight update card give
+/// this much back to each label before moving a button to another row.
+const PAD: f32 = 6.;
 const TO_ACTS: f32 = 20.;
 const TO_CLOSE: f32 = 10.;
 /// With less room than this for its words, a long message or a pair of buttons needs another row.
@@ -93,6 +96,8 @@ fn a_short_update_keeps_the_actions_below_the_highlight() {
     let [_, y, _, h] = lay.details.unwrap();
     assert!(h >= Type::SecondLine.style().line_height && y + h <= notes[1]);
     assert_eq!(notes[1], install[1]);
+    assert!(notes[2] >= wide(&message.acts[0].name, Type::Button.style()));
+    assert!(install[2] >= wide(&message.acts[1].name, Type::Button.style()) + 16.);
     assert!(notes[0] + notes[2] <= install[0]);
     assert!(install[0] + install[2] <= lay.size[0]);
 }
@@ -198,7 +203,9 @@ impl Lay {
         };
         let names = message.acts.iter();
         let acts: Vec<_> = names
-            .map(|act| wide(&act.name, Type::Button.style()) + if act.plain { 12. } else { 28. })
+            .map(|act| {
+                wide(&act.name, Type::Button.style()) + if act.plain { 2. * PAD } else { 28. }
+            })
             .collect();
         let gaps = BETWEEN * acts.len().saturating_sub(1) as f32;
         let beside = acts.iter().sum::<f32>() + gaps;
@@ -243,6 +250,19 @@ impl Lay {
         let mut places = Vec::new();
         if under {
             let reserve = if close_below { BUTTON + BETWEEN } else { 0. };
+            // Tighten the buttons first. Keep the usual margins whenever
+            // the two labels still fit beside each other.
+            let room = most - 2. * edge - 4. - reserve;
+            let trim = if update && beside > room {
+                2. * PAD
+            } else {
+                0.
+            };
+            let edge = if update && beside - trim * acts.len() as f32 > room {
+                4.
+            } else {
+                edge
+            };
             let margins = 2. * edge + 4. + reserve;
             let room = most - margins;
             size[0] = size[0].max((beside + margins).min(most));
@@ -254,7 +274,7 @@ impl Lay {
             let mut x = right;
             let mut rows = 0.;
             for (wide, act) in acts.iter().zip(&message.acts).rev() {
-                let wide = wide.min(room);
+                let wide = (wide - trim).min(room);
                 if x < right && x - wide < edge {
                     (x, rows) = (right, rows + BUTTON + BETWEEN);
                 }
@@ -534,6 +554,8 @@ impl Face<'_> {
             let say = Say::new(if self.last { last } else { act.key }, &act.name);
             let button = if act.plain {
                 button::words(Inks::plain(look), look, say, false)
+            } else if message.mark == Mark::Update {
+                button::pill(look, say, act.strong, None).px(14. - PAD)
             } else {
                 button::pill(look, say, act.strong, None)
             };

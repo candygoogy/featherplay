@@ -1440,8 +1440,7 @@ fn like(s: &State, say: Option<Say<'_>>, on: On, count: &str) -> El {
         .justify_start()
         .h(32.)
         .min_w(43.)
-        .pl(7.)
-        .pr(8.)
+        .px(7.)
         .gap(3.)
         .radius(16.)
         .child(thumb);

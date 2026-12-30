@@ -27,6 +27,8 @@ use crate::{Page, State, lyrics, rooms, search};
 pub(super) const TOOL: (f32, f32) = (36., 40.);
 /// Between the song's line and the time on either side of it.
 const BESIDE: f32 = 12.;
+/// Space after the song title, still inside its button.
+pub(super) const TITLE_PAD: f32 = 10.;
 
 /// Where everything stands, from the left and the top edge of the bar.
 #[derive(Clone, Copy)]
@@ -55,7 +57,7 @@ impl Places {
     /// In a window of this width.
     pub(super) fn new(window: f32) -> Self {
         // Ten points after the title inside the target and ten before the clock.
-        const CLEAR: f32 = 20.;
+        const CLEAR: f32 = TITLE_PAD + 10.;
         const INSETS: f32 = 94. + CLEAR;
         // Keep the short retry message and its button together.
         const LEAST: f32 = 144.;
@@ -835,7 +837,7 @@ fn song(
     let out = lit.and_then(|lit| lit.place.as_ref());
     // Measure at rest. The names move up to eight points on a skip and
     // towards the arrow as the cover leaves. Neither moves the target.
-    let right = text_x + room + 10.;
+    let right = text_x + room + TITLE_PAD;
     // In a narrow bar stop where the seek line's target starts.
     let (bottom, inset, corner) = if p.narrow() {
         (57., 5., 11.)
@@ -980,7 +982,10 @@ fn song(
             .w(room),
     ));
     let second = under.unwrap_or_else(|| credit(s, b.inks, track, room, true));
-    base.child(words.child(along(second.max_w(room).absolute(text_x, p.second()))))
+    let second = second
+        .max_w(room.max(line.end()))
+        .absolute(text_x, p.second());
+    base.child(words.child(along(second)))
 }
 
 /// Each credit keeps its own name and destination even when the line shortens.
