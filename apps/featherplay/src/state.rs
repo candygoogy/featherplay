@@ -892,6 +892,21 @@ impl State {
         self.lands().and_then(|t| t.duration).map(millis)
     }
 
+    #[cfg(any(
+        all(test, feature = "probe"),
+        not(any(feature = "probe", target_os = "linux"))
+    ))]
+    pub(crate) fn tray_position(&self) -> Duration {
+        let at = self.playing_clock().map_or(self.position_ms, |(_, ms)| ms);
+        Duration::from_millis(at)
+    }
+
+    /// The bar may be asleep when the tray asks for the song's position.
+    fn playing_clock(&self) -> Option<(&PlayerState, u64)> {
+        let p = self.player.as_deref()?;
+        (p.audible && p.playing && !p.loading).then(|| (p, clock(p, self.sampled.elapsed())))
+    }
+
     /// Where that one is now.
     pub fn landing_at(&self) -> u64 {
         self.crossing.as_ref().map_or_else(
@@ -1559,12 +1574,8 @@ impl State {
         }
         let mut clock_due = None;
         if (!hidden || secondary)
-            && let Some(p) = &self.player
-            && p.audible
-            && p.playing
-            && !p.loading
+            && let Some((p, next)) = self.playing_clock()
         {
-            let next = clock(p, self.sampled.elapsed());
             // The seek line and active syllable animate independently.
             // Wake for an actual lyric boundary or the bar's next second. The
             // mini player and the desktop lyrics run on by their own clocks.
@@ -2163,4 +2174,24 @@ fn a_crossfade_follows_the_frames_it_is_drawn_in() {
     rt.frame(0.6);
     assert_eq!(field(&rt), after);
     assert!(art::next_turn(&rt.state).is_none(), "left a wake behind");
+}
+
+#[cfg(all(test, feature = "probe"))]
+#[test]
+fn the_tray_reads_the_clock_even_while_the_window_sleeps() {
+    let mut s = crate::probe::start("still-home", true).unwrap();
+    s.hidden = true;
+    let mut player = s.player.clone().unwrap();
+    player.playing = true;
+    player.audible = true;
+    player.loading = false;
+    player.position = Duration::from_secs(8);
+    player.speed = 1.5;
+    s.event(UiEvent::Player(player.clone()));
+    s.sampled -= Duration::from_secs(10);
+    assert_eq!(s.tray_position().as_secs(), 23);
+    player.playing = false;
+    s.event(UiEvent::Player(player));
+    s.sampled -= Duration::from_secs(10);
+    assert_eq!(s.tray_position().as_secs(), 8);
 }

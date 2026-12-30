@@ -1,6 +1,4 @@
 use std::sync::atomic::Ordering;
-#[cfg(not(target_os = "linux"))]
-use std::time::Duration;
 
 use featherplay_controller::controller::{Action, SleepAction, TogetherAction};
 use featherplay_core::model::{LikeStatus, RepeatMode};
@@ -23,6 +21,8 @@ pub(super) fn order(s: &mut State, action: Action) -> bool {
 
 pub(super) fn handle(s: &mut State, event: TrayEvent, revision: u64) -> bool {
     use TrayChoice::*;
+    #[cfg(not(target_os = "linux"))]
+    let at = s.tray_position();
     let d = &mut s.desktop;
     let Some(c) = &mut d.controls else {
         return false;
@@ -30,8 +30,7 @@ pub(super) fn handle(s: &mut State, event: TrayEvent, revision: u64) -> bool {
     let choice = match event {
         TrayEvent::Hover => {
             #[cfg(not(target_os = "linux"))]
-            c.native
-                .hover(d.now.as_ref(), Duration::from_millis(s.position_ms));
+            c.native.hover(d.now.as_ref(), at);
             return false;
         }
         TrayEvent::Menu => {
