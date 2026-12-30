@@ -7,6 +7,7 @@
 
 use std::future::Future;
 use std::path::Path;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
@@ -33,7 +34,7 @@ pub async fn bring_in(
     dir: &Path,
     count: u32,
     tz: i16,
-    stop: &AtomicBool,
+    stop: &Arc<AtomicBool>,
     mut progress: impl FnMut(u32),
 ) -> Result<u32, String> {
     let from = dir.to_path_buf();
@@ -63,12 +64,13 @@ pub async fn bring_in(
             break;
         };
         let rows: Vec<PlayRecord> = page.listens.iter().map(|l| record(l, tz)).collect();
-        if stop.load(Ordering::Relaxed) {
+        let to = dir.to_path_buf();
+        let cancelled = stop.clone();
+        let added = rows.len() as u32;
+        if !off_worker(move || super::save_unless_stopped(&to, &rows, Some(&cancelled))).await? {
             break;
         }
-        brought += rows.len() as u32;
-        let to = dir.to_path_buf();
-        off_worker(move || super::save(&to, &rows)).await?;
+        brought += added;
         progress(brought);
         if page.listens.len() < count as usize {
             break;
@@ -181,7 +183,7 @@ mod tests {
             limit_first: true,
         };
         let mut said = Vec::new();
-        let stop = AtomicBool::new(false);
+        let stop = Arc::new(AtomicBool::new(false));
         let n = bring_in(&fake, &dir, 2, 60, &stop, |n| said.push(n))
             .await
             .expect("brought in");

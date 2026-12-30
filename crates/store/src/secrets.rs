@@ -26,6 +26,7 @@ static STORE: LazyLock<Result<(), String>> = LazyLock::new(|| {
 
 const SERVICE: &str = "featherplay";
 const CHUNK: usize = credentials::MAX_SECRET_BYTES;
+const MAX_CHUNKS: usize = 64;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SecretKey {
@@ -109,15 +110,23 @@ pub fn set_secret(k: SecretKey, v: &str) -> Result<(), StoreError> {
 /// Deletes the secret. Deleting a secret that isn't set is not an error.
 pub fn delete_secret(k: SecretKey) -> Result<(), StoreError> {
     if k == SecretKey::YtCookies {
-        return remove_login(|i| entry(k.name(), i)?.delete_credential());
+        #[cfg(windows)]
+        let chunks = credentials::chunks(k.name(), SERVICE)?;
+        #[cfg(not(windows))]
+        let chunks = Vec::new();
+        return remove_login(chunks, |i| entry(k.name(), i)?.delete_credential());
     }
     remove_from(k.name(), 0)
 }
 
-/// Same range as the uninstaller. A gap must not hide a later entry. Stop on a
-/// refusal so the head stays in place until the entire tail is gone.
-fn remove_login(mut delete: impl FnMut(usize) -> Result<(), Error>) -> Result<(), StoreError> {
-    for i in (0..64).rev() {
+/// Remove older, oversized tails first. A gap must not hide a later entry.
+/// Stop on a refusal so the head stays until the entire tail is gone.
+fn remove_login(
+    chunks: Vec<usize>,
+    mut delete: impl FnMut(usize) -> Result<(), Error>,
+) -> Result<(), StoreError> {
+    let legacy = chunks.into_iter().rev().filter(|&i| i >= MAX_CHUNKS);
+    for i in legacy.chain((0..MAX_CHUNKS).rev()) {
         match delete(i) {
             Ok(()) | Err(Error::NoEntry) => {}
             Err(e) => return Err(e.into()),
@@ -155,6 +164,8 @@ fn read(name: &str) -> Result<Option<String>, StoreError> {
 }
 
 fn write(name: &str, v: &str) -> Result<(), StoreError> {
+    #[cfg(windows)]
+    check_length(v.len())?;
     let bytes = v.as_bytes();
     let chunks: Vec<&[u8]> = if bytes.is_empty() {
         vec![bytes]
@@ -166,6 +177,15 @@ fn write(name: &str, v: &str) -> Result<(), StoreError> {
     }
     // Drop chunks left over from a longer previous value.
     remove_from(name, chunks.len())
+}
+
+#[cfg(any(windows, test))]
+fn check_length(bytes: usize) -> Result<(), StoreError> {
+    let limit = CHUNK * MAX_CHUNKS;
+    if bytes > limit {
+        return Err(Error::TooLong("secret".to_owned(), limit as u32).into());
+    }
+    Ok(())
 }
 
 /// Deletes chunk `first` and every chunk after it, stopping at the first missing one.
@@ -207,7 +227,7 @@ mod tests {
     fn a_login_is_removed_tail_first_even_across_a_gap() {
         let mut parts = [true, true, false, true];
         let remove = |refused: Option<usize>, parts: &mut [bool]| {
-            remove_login(|i| {
+            remove_login(Vec::new(), |i| {
                 if Some(i) == refused {
                     Err(Error::NoStorageAccess("locked".into()))
                 } else if parts.get_mut(i).is_some_and(std::mem::take) {
@@ -250,6 +270,25 @@ mod tests {
                 "raw bytes in {e:?}"
             );
         }
+    }
+
+    #[test]
+    fn old_login_tails_outside_the_write_limit_are_removed_first() {
+        let mut removed = Vec::new();
+        remove_login(vec![2, 64, 1031], |i| {
+            removed.push(i);
+            Err(Error::NoEntry)
+        })
+        .unwrap();
+        assert_eq!(
+            removed,
+            [1031, 64]
+                .into_iter()
+                .chain((0..64).rev())
+                .collect::<Vec<_>>()
+        );
+        assert!(check_length(CHUNK * 64).is_ok());
+        assert!(check_length(CHUNK * 64 + 1).is_err());
     }
 
     /// The uninstaller deletes the secrets by exact name, so it lists them all, under the

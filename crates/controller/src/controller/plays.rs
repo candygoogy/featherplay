@@ -35,8 +35,6 @@ pub(super) struct PlayLog {
     kept: Option<PlayRecord>,
     /// Bringing the ListenBrainz listens in: set to stop it.
     import: Option<Arc<AtomicBool>>,
-    /// The stats were cleared during an import: what it still brought in goes at its end.
-    clear_again: bool,
 }
 
 impl PlayLog {
@@ -46,7 +44,6 @@ impl PlayLog {
             from: None,
             kept: None,
             import: None,
-            clear_again: false,
         }
     }
 }
@@ -239,21 +236,6 @@ impl Controller {
     pub(super) fn past_listens_news(&mut self, p: PastListens) {
         if !matches!(p, PastListens::Going(..)) {
             self.play_log.import = None;
-            if std::mem::take(&mut self.play_log.clear_again) {
-                // Only remove brought-in rows written while the import was stopping; keep
-                // local plays heard after Clear stats ran.
-                let (tx, dir) = (self.tx.clone(), self.play_log.dir.clone());
-                crate::task::write_in_order(move || {
-                    let result = crate::stats::remove(&dir, Some(&|r| r.src.is_some()));
-                    if let Err(e) = &result {
-                        log!("clearing the listening stats failed: {}", e.kind());
-                    }
-                    let _ = tx.send(Msg::StatsCleared {
-                        from_settings: false,
-                        ok: result.is_ok(),
-                    });
-                });
-            }
         }
         (self.ui.events)(UiEvent::PastListens(p));
     }
@@ -262,7 +244,6 @@ impl Controller {
     pub(super) fn clear_stats(&mut self, from_settings: bool) {
         self.past_listens(false);
         self.forget_listens();
-        self.play_log.clear_again = self.play_log.import.is_some();
         let (tx, dir) = (self.tx.clone(), self.play_log.dir.clone());
         crate::task::write_in_order(move || {
             let result = crate::stats::remove(&dir, None);
@@ -703,14 +684,13 @@ mod tests {
         assert!(stop.load(Ordering::Relaxed));
         assert!(crate::task::writes_done(Duration::from_secs(5)).await);
 
-        // Before the import finishes stopping, a new local play and one late imported row land.
+        // A new local play lands, then the app closes before the import reports Done.
         let listen = listen_then_next(10, 100, 99).remove(0);
         c.listened(listen, true);
         assert!(crate::task::writes_done(Duration::from_secs(5)).await);
-        crate::stats::save(&dir, &[imported]).unwrap();
-
-        c.past_listens_news(PastListens::Done(1));
-        assert!(crate::task::writes_done(Duration::from_secs(5)).await);
+        drop(c);
+        // A fetched page was already queued on the blocking pool when Clear ran.
+        assert!(!crate::stats::save_unless_stopped(&dir, &[imported], Some(&stop)).unwrap());
 
         let rows = stats::load(&dir, 0, i64::MAX);
         assert_eq!(rows.len(), 1, "new local play must survive: {rows:?}");

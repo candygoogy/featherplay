@@ -16,6 +16,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use featherplay_core::model::{
     AlbumId, AlbumRef, ArtistId, ArtistRef, LikeStatus, Track, TrackId, VideoType,
@@ -791,7 +792,20 @@ pub fn brought_in(dir: &Path) -> (u32, Option<i64>) {
 
 /// Appends `rows` to the record, and to the cache when it's built.
 pub fn save(dir: &Path, rows: &[PlayRecord]) -> std::io::Result<()> {
+    save_unless_stopped(dir, rows, None).map(|_| ())
+}
+
+/// Test cancellation under the same lock as Clear. Either these rows are in the
+/// record when Clear runs, or the cancelled import leaves it alone.
+pub(crate) fn save_unless_stopped(
+    dir: &Path,
+    rows: &[PlayRecord],
+    stop: Option<&AtomicBool>,
+) -> std::io::Result<bool> {
     let shared = &mut *CACHE.lock_or_recover();
+    if stop.is_some_and(|s| s.load(Ordering::Relaxed)) {
+        return Ok(false);
+    }
     stats::append_all(dir, rows)?;
     shared.rev = shared.rev.wrapping_add(1);
     if let Some(c) = shared.cache.as_mut().filter(|c| c.dir == dir) {
@@ -814,7 +828,7 @@ pub fn save(dir: &Path, rows: &[PlayRecord]) -> std::io::Result<()> {
             }
         }
     }
-    Ok(())
+    Ok(true)
 }
 
 /// Appends `r`, a song just left, and drops the line kept while it played.
