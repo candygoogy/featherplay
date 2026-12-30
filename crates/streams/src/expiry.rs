@@ -52,5 +52,24 @@ fn percent_decode(s: &str) -> String {
             }
         }
     }
-    String::from_utf8_lossy(&out).into_owned()
+    String::from_utf8(out).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn query_values_are_percent_decoded_or_replaced() {
+        assert_eq!(
+            form_value("c=WEB%5FEMBEDDED_PLAYER&mime=audio%2Fmp4", "c").as_deref(),
+            Some("WEB_EMBEDDED_PLAYER")
+        );
+        assert_eq!(
+            form_value("mime=audio%2Fmp4", "mime").as_deref(),
+            Some("audio/mp4")
+        );
+        // A percent-escape that isn't UTF-8 becomes the replacement character.
+        assert_eq!(form_value("x=%FF", "x").as_deref(), Some("\u{FFFD}"));
+    }
 }

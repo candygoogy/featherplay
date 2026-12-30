@@ -113,14 +113,14 @@ impl AdaptiveFormat {
         let Some(track) = &self.audio_track else {
             return 2;
         };
-        let url = match (&self.url, &self.signature_cipher) {
-            (Some(u), _) => Some(u.clone()),
-            (None, Some(sc)) => form_value(sc, "url"),
-            (None, None) => None,
+        let tagged = |url: &str| {
+            query_param(url, "xtags").is_some_and(|x| x.split(':').any(|t| t == "acont=original"))
         };
-        let tagged = url
-            .and_then(|u| query_param(&u, "xtags"))
-            .is_some_and(|x| x.split(':').any(|t| t == "acont=original"));
+        let tagged = match (&self.url, &self.signature_cipher) {
+            (Some(u), _) => tagged(u),
+            (None, Some(sc)) => form_value(sc, "url").is_some_and(|u| tagged(&u)),
+            (None, None) => false,
+        };
         let named = track
             .display_name
             .as_deref()
