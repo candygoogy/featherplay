@@ -365,7 +365,7 @@ pub(super) fn song(s: &State, entry: Song, track: &Track, source: &Arc<Source>) 
                 Song::Upcoming(i, _) if editable => s.queue.making.aside(i, tool),
                 _ => tool,
             };
-            el().group_opacity(0., 1.).child(tool)
+            tool.group_opacity(0., 1.)
         });
         line = line.child(at(edge - 12. + TOOLS.1).children(shown));
     }
@@ -473,8 +473,7 @@ fn second(s: &State, raised: bool) -> Color {
 fn cover(s: &State, at: &str, track: &Track, playing: Option<&Seen>) -> El {
     let tool = !s.following();
     let sign = playing.map(|sign| sign.over(at, &s.look, COVER, 4., tool));
-    let image = s.cover(track, COVER).radius(4.);
-    let base = el().size(COVER, COVER).child(image).children(sign);
+    let base = s.cover(track, COVER).radius(4.).children(sign);
     if !tool {
         return base;
     }
@@ -536,14 +535,14 @@ fn details(
     };
     // Both widths are fixed, so the buttons never cause a layout of the list.
     info.child(text(col().w_full(), line).group_opacity(1., 0.))
-        .child(
+        .child(text(
             col()
                 .absolute(0., 0.)
                 .w_full()
                 .pr(covered)
-                .group_opacity(0., 1.)
-                .child(text(col().w_full(), line)),
-        )
+                .group_opacity(0., 1.),
+            line,
+        ))
 }
 
 /// A song leaving the list or travelling with the pointer.

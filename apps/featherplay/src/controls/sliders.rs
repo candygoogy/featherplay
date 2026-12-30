@@ -126,24 +126,40 @@ fn run(s: &mut State, tx: &Tx) {
 }
 
 /// Between views only the clock and the line move on.
-pub(super) fn poll(s: &mut State, tx: &mut Tx) {
+pub(super) fn poll(s: &mut State, tx: &mut Tx, clock_due: Option<f64>) {
     run(s, tx);
     if super::visible(s) {
         tick(s);
     }
+    // A step can fall just before a second or a lyric cue. Keep the first
+    // deadline and let its poll decide the next one, even without a line.
+    let step = next_step(s, tx);
+    s.controls.seek_due = step;
+    match (clock_due, step) {
+        (Some(a), Some(b)) => tx.wake_at_key(WAKE, a.min(b)),
+        (Some(at), None) | (None, Some(at)) => tx.wake_at_key(WAKE, at),
+        (None, None) => tx.cancel_wake(WAKE),
+    }
+}
+
+fn next_step(s: &State, tx: &Tx) -> Option<f64> {
     let end = duration(s);
     let playing = s.player.as_deref().filter(|p| {
         p.playing && p.audible && !p.loading && super::visible(s) && !s.controls.seek.held()
     });
     let ms = s.position_ms;
     let (Some(p), Some(end)) = (playing, end.filter(|end| ms < *end)) else {
-        if s.controls.seek_due.take().is_some() {
-            tx.cancel_wake(WAKE);
-        }
-        return;
+        return None;
     };
     let now = tx.clock();
     let width = s.controls.seek.width();
+    // A covered window still samples the line with the clock each second.
+    if !tx.window_visible() {
+        if width > 0. {
+            set_seek(s, ms as f32 / end as f32, width);
+        }
+        return None;
+    }
     // A poll can precede the very first layout of the line.
     let wait = if width > 0. {
         let pixels = width * tx.scale();
@@ -164,8 +180,7 @@ pub(super) fn poll(s: &mut State, tx: &mut Tx) {
         let at = ms as f32 / end as f32;
         set_seek(s, at, width);
     }
-    s.controls.seek_due = Some(due);
-    tx.wake_at_key(WAKE, due);
+    Some(due)
 }
 
 /// The clock runs on while the line is held. Only letting go changes playback,
@@ -781,7 +796,7 @@ mod tests {
         });
         spec.poll = Some(|s, _, tx| {
             s.position_ms = (tx.clock() * 1000.) as u64;
-            poll(s, tx);
+            poll(s, tx, None);
             false
         });
         let mut rt = App::new(spec)

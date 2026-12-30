@@ -973,8 +973,9 @@ Rune installed the wake callback. `State::event` gives the feature modules their
 and refreshes the window's playback snapshot.
 
 While an audible track is playing, `State::poll` advances the displayed position from
-the last sample and playback speed. It wakes for the bar's next second or the next line or
-word of lyrics. The mini player and the desktop lyrics are told a place and a speed once and
+the last sample and playback speed. One timer wakes for the first of the bar's next
+second, the next step of the seek line and the next lyric or chapter cue.
+The mini player and the desktop lyrics are told a place and a speed once and
 run on by clocks of their own (`ui/small.rs`), until the two differ by 40 ms. The bar's clock is a Rune
 `LiveText` (`controls/sliders.rs`), set again only when its second changes, so a second
 builds no view, except while the seek line has the focus or a screen reader reads the
@@ -983,8 +984,10 @@ for its own views, as the Discord card in Settings does each second. While other
 the window whole or it is minimised, Rune builds no view and draws at most one settled frame
 a second, so it shows the time at once when uncovered. Rune leaves live values out of that
 frame, so `renderer/covered.rs` gives what was just built its place first, and Up next and the
-sidebar move there at once. The bar's visualizer and the sign of
-the playing song stop waking until it shows (`Tx::window_visible`). Hiding or minimising the window asks
+sidebar move there at once. While the window is covered (`Tx::window_visible` is false),
+the seek line follows the clock without asking for more frames. The bar's visualizer and
+the sign of the playing song rest too. Hidden or minimised, the main clock rests unless
+a smaller window is showing. The tray reads the time on hover. Hiding or minimising asks
 the controller to trim memory. After 30 seconds either way the window's graphics go: Rune does
 that for a minimised window, `renderer/tray.rs` for one in the tray, and for the device that
 Rune keeps after the last small window closed. The covers go in the same moment

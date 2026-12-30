@@ -6,7 +6,7 @@ use featherplay_core::text::plain;
 use featherplay_core::{tr, trn};
 use featherplay_ytm::convert::podcast_playlist;
 use featherplay_ytm::{HomeItem, HomeShelf};
-use rune::{Align, Color, El, GrowthSpec, col, el, row};
+use rune::{Align, Color, El, GrowthSpec, VirtualFill, col, el, row};
 
 use super::{Tab, origin, rail::Rail};
 use crate::State;
@@ -191,6 +191,14 @@ pub(super) fn list(s: &State, width: f32, full: f32, sheet: bool) -> El {
     // Nothing may follow a growing list in its scroll viewport. Give the
     // continuation its own row so it travels with the last shelf.
     let count = s.home.shelf_count();
+    // On the way back from the song, mount the shelf just past the viewport
+    // with its neighbours. Otherwise it can cost a second layout in this frame.
+    let rise = s.scene.rise();
+    let fill = if s.home.tab == Tab::Feed && rise.moving() && !rise.open() {
+        VirtualFill::Eager
+    } else {
+        VirtualFill::Budgeted
+    };
     col()
         .key("home-shelves")
         .w_full()
@@ -223,6 +231,9 @@ pub(super) fn list(s: &State, width: f32, full: f32, sheet: bool) -> El {
                 }
             },
         )
+        // A shelf can replace "home-end" without changing the total row count.
+        .virtual_rows_version(count)
+        .virtual_fill(fill)
         .virtual_overscan(0.65, 0.25)
 }
 

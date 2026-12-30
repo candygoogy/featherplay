@@ -128,9 +128,8 @@ fn words_under_the_sheet_ask_for_no_frames() {
     assert!(wakes <= 110, "{wakes} wakes in 3 s under the sheet");
 }
 
-/// Covered or minimised, the window wakes for the clock and the seek line, not
-/// for the bars or the playing wave. Shown again, its clock is current at once
-/// and the bars go on.
+/// A covered window still follows whole seconds. Windows does not tell us
+/// when it comes back into view. The line and visualizer can both rest.
 #[test]
 fn a_window_out_of_sight_rests_its_motion() {
     let _scope = HeadlessScopeGuard::enter();
@@ -158,6 +157,48 @@ fn a_window_out_of_sight_rests_its_motion() {
         "the bars did not go on"
     );
     assert!(crate::controls::listens(&rt.state));
+}
+
+/// No motion or input to restart the line when the window comes back.
+#[test]
+fn the_clock_keeps_time_under_another_window_and_rests_in_the_tray() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut state = super::super::start("still-home", true).unwrap();
+    state.player.as_mut().unwrap().playing = false;
+    let mut rt = counting_window(state, (1280., 800.), true, 1.);
+    let started = start_playing(&mut rt, START_MS);
+    rt.set_live_visible(false);
+    rt.frame(0.);
+    // Run only when asked. Polling at 60 Hz would move the next deadline
+    // past the whole second just before its timer fired.
+    let start = rt.clock();
+    let from = rt.state.position_ms;
+    let mut covered = 0;
+    while let Some(at) = rt.wake_deadline().filter(|at| *at <= start + 3.) {
+        let wait = at - rt.clock();
+        assert!(wait > 0. && covered < 30);
+        set_song_ms(
+            &mut rt,
+            started,
+            from + ((at - start) * 1000.).round() as u64,
+        );
+        rt.frame(wait);
+        covered += 1;
+    }
+    assert_eq!(covered, 3);
+    assert_eq!(rt.state.position_ms / 1000, from / 1000 + 3);
+    rt.update(|s, _| s.desktop.hidden = true);
+    rt.frame(0.);
+    assert!(rt.wake_deadline().is_none());
+    rt.set_live_visible(true);
+    rt.update(|s, _| s.desktop.hidden = false);
+    set_song_ms(&mut rt, started, START_MS + 6_000);
+    rt.frame(STEP);
+    assert!(clock_current(&rt));
+    assert!(
+        rt.wake_deadline().is_some_and(|at| at < rt.clock() + 0.9),
+        "the seek line did not resume"
+    );
 }
 
 /// The Discord card in Settings tells the song's time, which builds no view by

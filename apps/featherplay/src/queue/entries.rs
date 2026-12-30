@@ -524,6 +524,28 @@ fn the_focus_returns_from_a_menu_to_its_song_and_delete_removes_that_one() {
 }
 
 #[test]
+fn a_press_does_not_pass_to_the_song_that_took_its_place() {
+    let mut d = Desk::new();
+    let was = d.ids();
+    let (x, y) = d.rt.find("upcoming-0").unwrap();
+    d.rt.pointer_down(x, y);
+    d.rt.update(|s, _| {
+        let ids = s.player.as_ref().unwrap().upcoming.ids();
+        let edit = QueueAction::Move {
+            rows: vec![ids[1]],
+            before: Some(ids[0]),
+        };
+        assert!(s.edit_queue(edit, s.source()));
+    });
+    d.answered();
+    assert_eq!(d.ids()[0], was[1]);
+    let asked = d.rt.state.queue.asked;
+    d.rt.pointer_up(x, y);
+    d.settle();
+    assert_eq!(d.rt.state.queue.asked, asked);
+}
+
+#[test]
 fn a_drag_moves_what_it_took_hold_of() {
     let mut d = Desk::new();
     d.pick(&[0, 1]);

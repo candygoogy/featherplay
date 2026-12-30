@@ -133,27 +133,27 @@ impl Wave {
 /// The three colours of a cover that differ most, as strong as the bar can
 /// take them, and the hue of all of it for an icon.
 fn hues(cells: &Cells, dark: bool) -> Hues {
-    let mut all: Vec<[f32; 2]> = cells.iter().map(|&[_, a, b]| [a, b]).collect();
-    let chroma = |c: &[f32; 2]| c[0].hypot(c[1]);
-    all.sort_by(|a, b| chroma(b).total_cmp(&chroma(a)));
+    let mut all = cells.map(|[_, a, b]| ([a, b], a.hypot(b)));
+    all.sort_by(|a, b| b.1.total_cmp(&a.1));
     // One odd cell does not speak for the cover.
-    let first = all[6];
-    let least = (chroma(&all[0]) * 0.3).max(0.02);
-    let mut picked = vec![first];
-    while picked.len() < 3 {
+    let first = all[6].0;
+    let least = (all[0].1 * 0.3).max(0.02);
+    let mut picked = [first; 3];
+    for i in 1..picked.len() {
         let apart = |c: &[f32; 2]| {
             let far = |p: &[f32; 2]| (c[0] - p[0]).hypot(c[1] - p[1]);
-            picked.iter().map(far).fold(f32::MAX, f32::min)
+            picked[..i].iter().map(far).fold(f32::MAX, f32::min)
         };
         let next = all
             .iter()
-            .filter(|c| chroma(c) > least)
-            .max_by(|a, b| apart(a).total_cmp(&apart(b)));
-        picked.push(next.copied().unwrap_or(first));
+            .filter(|(_, strength)| *strength > least)
+            .map(|(c, _)| (*c, apart(c)))
+            .max_by(|a, b| a.1.total_cmp(&b.1));
+        picked[i] = next.map_or(first, |(c, _)| c);
     }
     let (cap, gain) = if dark { (0.1, 0.85) } else { (0.065, 0.5) };
     let fit = |c: [f32; 2]| {
-        let own = chroma(&c);
+        let own = c[0].hypot(c[1]);
         let k = if own > 0.012 {
             (own * gain).min(cap) / own
         } else {
@@ -161,8 +161,20 @@ fn hues(cells: &Cells, dark: bool) -> Hues {
         };
         c.map(|v| v * k)
     };
-    let [a, b, c] = std::array::from_fn(|i| fit(picked[i]));
+    let [a, b, c] = picked.map(fit);
     [a, b, c, own(cells, dark)]
+}
+
+#[test]
+fn colours_of_equal_strength_keep_their_order_on_the_sleeve() {
+    let colours = [[0.125, 0.], [0., 0.125], [-0.125, 0.], [0., -0.125]];
+    let cells = std::array::from_fn(|i| {
+        let [a, b] = colours[i % colours.len()];
+        [0.5, a, b]
+    });
+    // The seventh cell, its opposite, then the last of the two equally far away.
+    let [a, b, c, _] = hues(&cells, true);
+    assert_eq!([a, b, c], [[-0.1, 0.], [0.1, 0.], [0., -0.1]]);
 }
 
 /// The hue of a whole cover, for Shuffle and Repeat.

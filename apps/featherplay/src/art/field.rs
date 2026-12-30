@@ -80,7 +80,7 @@ impl Sample {
         if self.of != Some(of) {
             self.image = pixels.with_rgba(|w, h, bytes| {
                 let image = image::ImageBuffer::<Rgba<u8>, _>::from_raw(w, h, bytes)?;
-                Some(small(&image))
+                Some(sleeve(&image))
             })??;
             self.of = Some(of);
         }
@@ -91,6 +91,55 @@ impl Sample {
 fn small(cover: &impl GenericImageView<Pixel = Rgba<u8>>) -> RgbaImage {
     let n = SIDE as u32;
     imageops::resize(cover, n, n, imageops::FilterType::Triangle)
+}
+
+/// The playing sleeve reaches the window thread at up to 1200 px. Use the
+/// same triangle weights on both axes and keep only one filtered row.
+/// Preserve the vertical-first order and round only after the second pass.
+fn sleeve(image: &image::ImageBuffer<Rgba<u8>, &[u8]>) -> RgbaImage {
+    let side = image.width() as usize;
+    if side <= SIDE || image.height() != image.width() {
+        return small(image);
+    }
+    let scale = side as f32 / SIDE as f32;
+    let mut weights = Vec::with_capacity(2 * (side + SIDE));
+    let spans: [_; SIDE] = std::array::from_fn(|i| {
+        let centre = (i as f32 + 0.5) * scale;
+        let start = (centre - scale).floor() as usize;
+        let end = side.min((centre + scale).ceil() as usize);
+        let at = weights.len();
+        weights.extend((start..end).map(|p| {
+            let distance = (p as f32 - (centre - 0.5)) / scale;
+            (1. - distance.abs()).max(0.)
+        }));
+        let sum = weights[at..].iter().sum::<f32>();
+        for weight in &mut weights[at..] {
+            *weight /= sum;
+        }
+        (start, at..weights.len())
+    });
+    let taps = spans.map(|(i, r)| (i, &weights[r]));
+    let mut out = RgbaImage::new(SIDE as u32, SIDE as u32);
+    let mut row = vec![[0.; 4]; side];
+    for (dest, &(y, vertical)) in out.rows_mut().zip(&taps) {
+        row.fill([0.; 4]);
+        let lines = image.as_raw()[y * side * 4..].chunks_exact(side * 4);
+        for (src, &weight) in lines.zip(vertical) {
+            for (sum, &value) in row.as_flattened_mut().iter_mut().zip(src) {
+                *sum += f32::from(value) * weight;
+            }
+        }
+        for (pixel, &(x, horizontal)) in dest.zip(&taps) {
+            let mut sum = [0.; 4];
+            for (src, &weight) in row[x..].iter().zip(horizontal) {
+                for c in 0..4 {
+                    sum[c] += src[c] * weight;
+                }
+            }
+            *pixel = Rgba(sum.map(byte));
+        }
+    }
+    out
 }
 
 fn lab(px: &[[f32; 3]]) -> Cells {
@@ -179,6 +228,21 @@ pub(super) fn fields_from(lab: &Cells) -> [Field; 2] {
             pixels: Pixels::from_rgba(n, n, bytes),
         }
     })
+}
+
+#[test]
+fn the_playing_sleeve_matches_a_triangle_resize_byte_for_byte() {
+    let mut sample = Sample::default();
+    let pixels = Pixels::default();
+    for (w, h) in [(25, 25), (120, 120), (226, 226), (448, 448), (44, 37)] {
+        let image = RgbaImage::from_fn(w, h, |x, y| {
+            Rgba([x as u8, y as u8, (x * y) as u8, (x ^ y) as u8])
+        });
+        let expected = small(&image);
+        pixels.set(w, h, image.into_raw());
+        sample.light(&pixels, true).unwrap();
+        assert_eq!(sample.image, expected, "{w} by {h}");
+    }
 }
 
 #[test]

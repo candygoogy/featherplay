@@ -1517,7 +1517,6 @@ impl State {
         // Poll may run for every pointer or visualizer frame. Keep just one
         // deadline for each clock, even while the frame rate varies.
         const CROSSING: rune::WakeKey = rune::WakeKey::new(u64::from_be_bytes(*b"crossing"));
-        const CLOCK: rune::WakeKey = rune::WakeKey::new(u64::from_be_bytes(*b"bar-time"));
         dirty |= preferences::announcement::poll(self, tx);
         dirty |= crate::messages::poll(self, tx);
         if self.held_tool.is_some() && self.held_tool.as_deref() != tx.focused() {
@@ -1558,6 +1557,7 @@ impl State {
         } else {
             tx.cancel_wake(CROSSING);
         }
+        let mut clock_due = None;
         if (!hidden || secondary)
             && let Some(p) = &self.player
             && p.audible
@@ -1596,16 +1596,11 @@ impl State {
             {
                 // Metadata can end before the audible stream. The next
                 // authoritative event restarts the clock.
-                tx.cancel_wake(CLOCK);
                 // The live seek timer stops here, even between whole seconds.
                 dirty |= self.position_ms != next;
             } else {
-                tx.wake_after_key(
-                    CLOCK,
-                    Duration::from_secs_f64(
-                        remaining / (1_000. * f64::from(p.speed.clamp(0.1, 4.0))),
-                    ),
-                );
+                clock_due =
+                    Some(tx.clock() + remaining / (1_000. * f64::from(p.speed.clamp(0.1, 4.0))));
             }
             // The bar's clock runs on without a view. One is built for a
             // line of lyrics, or each second while the seek line has the
@@ -1616,8 +1611,6 @@ impl State {
             dirty |= (second && told)
                 || (crossed && (side || chapters || (cfg!(feature = "probe") && secondary)));
             self.position_ms = next;
-        } else {
-            tx.cancel_wake(CLOCK);
         }
         if self.settings.discord_options.live_lyrics || self.lyrics.published.is_some() {
             lyrics::discord::publish(self);
@@ -1693,7 +1686,7 @@ impl State {
             dirty |= crate::quick::poll(self, tx);
             dirty |= lyrics::poll_desktop(self, tx);
         }
-        dirty |= controls::poll(self, tx);
+        dirty |= controls::poll(self, tx, clock_due);
         dirty |= crate::playing::poll(self, tx);
         dirty |= queue::poll_undo(self);
         crate::frosted::follow(self);

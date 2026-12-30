@@ -201,7 +201,7 @@ fn visible(s: &State) -> bool {
     !s.hidden && !crate::account::pending(s) && crate::lyrics::controls_visible(s)
 }
 
-pub(crate) fn poll(s: &mut State, tx: &mut rune::Tx) -> bool {
+pub(crate) fn poll(s: &mut State, tx: &mut rune::Tx, clock_due: Option<f64>) -> bool {
     // The controller acknowledges a toggle on a later poll. Rune normally
     // snaps changes on frames without input, including a media-key toggle.
     let flips = std::mem::take(&mut s.controls.morph_play) && visible(s);
@@ -218,7 +218,7 @@ pub(crate) fn poll(s: &mut State, tx: &mut rune::Tx) -> bool {
     let likes = like(s, (&*tx).into());
     now_playing::poll(s);
     words::poll(s, tx);
-    sliders::poll(s, tx);
+    sliders::poll(s, tx, clock_due);
     let dirty = visualizer::poll(s, tx) | sliders::poll_hint(s, tx) | volume::poll(s, tx);
     let dirty = dirty | beside::poll(s, tx);
     let shuffled = order::poll(s, tx);

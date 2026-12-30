@@ -177,7 +177,10 @@ fn up_next(s: &State, source: Arc<Source>, room: Room) -> El {
             // about a fifth of a viewport ready on either side while moving.
             .virtual_overscan(0.18, 0.02)
             .virtual_keep_mounted_up_to(keep)
-            .virtual_rows_version((coming, s.queue.revision, s.settings.autoplay, card(s)));
+            // Rune only checks the slot keys here. Even an insertion at the
+            // front adds a new slot at the end.
+            .virtual_rows_version(())
+            .virtual_rows_append_only();
         list = list.child(prepare::List::Upcoming.watch(rows));
         // A list that ends says what comes then.
         let player = s.player.as_deref();
