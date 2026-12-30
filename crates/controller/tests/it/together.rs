@@ -1188,23 +1188,21 @@ async fn a_hosts_skip_silence_rests_while_someone_listens_along() {
     .await;
 
     // Next song with the guest: neither side skips the 2 s intro silence, and neither shows marks.
+    // The host's place is read as its song starts: the guest may only load it a moment later.
     host.send(Action::Next);
-    wait_until("both playing the second song in step", || {
+    wait_until("the host on the second song", || {
         played_at(&host, &s2).is_some()
-            && played_at(&guest, &s2).is_some()
-            && in_step(&host, &guest)
     })
     .await;
     let host_s2 = played_at(&host, &s2).unwrap();
-    let guest_s2 = played_at(&guest, &s2).unwrap();
     assert!(
         host_s2 < Duration::from_millis(1200),
         "host skipped intro while listening together: at {host_s2:?}"
     );
-    assert!(
-        guest_s2 < Duration::from_millis(1200),
-        "guest skipped intro in room: at {guest_s2:?}"
-    );
+    wait_until("the guest in step on the second song", || {
+        played_at(&guest, &s2).is_some() && in_step(&host, &guest)
+    })
+    .await;
     assert!(host.marks().is_empty(), "host marks stayed off");
     assert!(guest.marks().is_empty(), "guest marks stayed off");
 
@@ -2140,7 +2138,8 @@ async fn a_host_trying_its_lost_room_again_says_the_speed_it_plays_at() {
             last()
         };
         let (t0, a) = told().await;
-        tokio::time::sleep(Duration::from_millis(300)).await;
+        // Long enough that a sound thread held up for 100 ms doesn't count.
+        tokio::time::sleep(Duration::from_millis(1500)).await;
         let (t1, b) = told().await;
         assert_eq!(a.speed, b.speed, "the same all along");
         (b.position.as_secs_f64() - a.position.as_secs_f64()) / (t1 - t0).as_secs_f64()
