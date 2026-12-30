@@ -41,6 +41,66 @@ pub(crate) fn page_sample(s: &mut State, kind: &str) {
 
 #[cfg(feature = "probe")]
 #[test]
+fn moving_the_cover_above_the_songs_preserves_the_scroll_offset() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    for (page, width, zoom) in [
+        ("search", 1100., 100),
+        ("artist", 1100., 100),
+        ("long-playlist", 1100., 100),
+        ("long-playlist", 1568., 150),
+    ] {
+        let mut s = crate::probe::start(&format!("still-{page}"), true).unwrap();
+        s.settings.zoom = zoom;
+        s.settings.queue_open = false;
+        s.settings.reduce_motion = featherplay_store::ReduceMotion::Off;
+        let row = if page == "long-playlist" {
+            "playlist-pick-12"
+        } else {
+            long_songs(&mut s);
+            "browse-row-0-12"
+        };
+        let list = crate::scene::list(&s);
+        let mut rt = crate::shell::app(s).headless_runtime((width, 980.), rune::Env::new(true, 1.));
+        for _ in 0..90 {
+            rt.step_headless(1. / 60.);
+        }
+        assert_eq!(rt.presented("browse-head").unwrap().1, 1.);
+        rt.update(|_, tx| tx.scroll_to_instant(list.clone(), 0., 530.));
+        for _ in 0..45 {
+            rt.step_headless(1. / 60.);
+        }
+        let ([_, start, ..], opacity) = rt.presented(row).unwrap();
+        assert_eq!(opacity, 1.);
+        // The extra header still moves the row down 136 to 141.5 points.
+        // The offset should survive even a reversal. Once the cover is
+        // beside the songs again, the row should be back at the same height.
+        for (frames, beside) in [(45, false), (45, true), (7, false), (45, true)] {
+            rt.update(|s, _| s.toggle_queue());
+            for frame in 0..frames {
+                rt.step_headless(1. / 60.);
+                let offset = rt.scroll_offset_f64(&list).unwrap().1;
+                assert!(
+                    (offset - 530.).abs() <= 1.,
+                    "{page} at {width}, frame {frame}, offset {offset}"
+                );
+                let y = rt.presented(row).unwrap().0[1];
+                assert!(
+                    (start - 1. ..=start + 142.5).contains(&y),
+                    "{page} at {width}, frame {frame}, y {y}"
+                );
+            }
+            if frames == 45 {
+                assert_eq!(rt.presented("browse-head").is_some(), beside);
+                if beside {
+                    assert!((rt.presented(row).unwrap().0[1] - start).abs() <= 1.);
+                }
+            }
+        }
+    }
+}
+
+#[cfg(feature = "probe")]
+#[test]
 fn waiting_covers_use_the_grid_width_even_beside_a_top_result() {
     let _scope = rune::tooling::HeadlessScopeGuard::enter();
     for kind in ["Albums", "Artists", "Playlists", "releases"] {

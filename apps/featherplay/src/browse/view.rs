@@ -206,13 +206,17 @@ pub(crate) fn view(
             let songs = results(s, list, &edges, None, cx.window_size().1);
             layout.beside(s, aside, songs, (list + edges.extra, gutter))
         }
-        head => results(
-            s,
-            width,
-            &shelf_edges(width, gutter),
-            head,
-            cx.window_size().1,
-        ),
+        head => {
+            let edges = shelf_edges(width, gutter);
+            let list = results(s, width, &edges, head, cx.window_size().1);
+            if detail {
+                // Keep the scroll view under the same row as in Layout::beside.
+                // Reparenting it would take a scrolled list back to the top.
+                row().w_full().grow(1.).min_h(0.).child(list.h_full())
+            } else {
+                list
+            }
+        }
     };
     page = page.child(if search || choice.is_some() {
         content

@@ -68,6 +68,8 @@ Under `apps/featherplay/src/`, start with these modules.
   Covers and their placeholders use the full grid width. Song lists,
   History and Stats limit their rows to `ui::size::SONG_COLUMN`.
   Collections measure the cover separately.
+  When a cover moves above a list, `browse::view` keeps the same parent
+  for the scroll view so the scroll offset survives the change.
   The space to the right still scrolls the list.
   Settings uses its own frame for the section list and form.
   The sidebar and the top row are one frame. `shell/sheet.rs` draws the page's ground on
