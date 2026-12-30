@@ -13,6 +13,7 @@ const script = () => `/_astro/${readdirSync(new URL("../dist/_astro/", import.me
 declare global {
   interface Window {
     scene?: Scene;
+    beforeDeviceCheck: AbortController;
     draws: number;
     told: string[];
     keep?: boolean;
@@ -309,6 +310,14 @@ for (const [renderer, software] of [["SwiftShader", true], ["Microsoft Basic Ren
     });
     const checked = new Promise<void>((done) => page.once("worker", (w) => w.once("close", () => done())));
     await page.addInitScript(() => {
+      // Input before the scene import finishes bypasses the device worker entirely.
+      // Keep this page idle until the check finishes, even if the pointer moves or
+      // the browser reports a scroll that left the page at the top.
+      window.beforeDeviceCheck = new AbortController();
+      const idle = (e: Event) => {
+        if (!scrollY) e.stopImmediatePropagation();
+      };
+      for (const type of ["pointermove", "scroll"]) addEventListener(type, idle, { signal: window.beforeDeviceCheck.signal });
       const get = HTMLCanvasElement.prototype.getContext as (this: HTMLCanvasElement, ...a: unknown[]) => unknown;
       window.draws = 0;
       HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...a: unknown[]) {
@@ -321,6 +330,7 @@ for (const [renderer, software] of [["SwiftShader", true], ["Microsoft Basic Ren
     if (software) await page.route("**/scene/cells.*", async (r) => (await held, r.continue()));
     await page.goto("/");
     await checked;
+    await page.evaluate(() => window.beforeDeviceCheck.abort());
     const own = page.locator("[data-opening] canvas");
     if (software) {
       expect(await page.evaluate(() => window.draws)).toBe(0);
