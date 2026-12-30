@@ -316,3 +316,24 @@ pub fn plain_scroll(id: &str) -> El {
             stick_bottom: false,
         })
 }
+
+#[cfg(test)]
+#[test]
+fn color_emoji_rasterize_in_default_build() {
+    use rune::text::{FontConfig, TextSystem};
+    let mut ts = TextSystem::with_config(FontConfig::new().fonts(FONTS));
+    let mut quads = Vec::new();
+    ts.glyphs(
+        "🔔 🎧 🔥",
+        tokens::Type::Text.style(),
+        1.,
+        [0., 0.],
+        &mut quads,
+    );
+    let color_quads = quads.iter().filter(|q| q.color != 0).count();
+    assert!(
+        color_quads >= 3,
+        "expected colour emoji quads (CBDT/sbix/COLR), got {color_quads} of {} quads",
+        quads.len()
+    );
+}

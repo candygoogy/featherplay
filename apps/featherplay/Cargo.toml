@@ -54,14 +54,14 @@ rune-window = { git = "https://github.com/anomalyco/rune", rev = "cf16c6a1109477
 
 # Windows leaves out the compiler for shaders written at runtime (0.6 MB): the app has none, and
 # Rune's own are all in the exe as bytecode. Elsewhere that hasn't been tried.
+# `png` decodes PNG-encoded colour emoji bitmap strikes (`CBDT` in Noto Color Emoji on Linux and
+# `sbix` in Apple Color Emoji on macOS; Windows' Segoe UI Emoji uses vector `COLR`), and on Linux
+# also decodes the embedded app icon for `rune::set_app_icon` (`xdg-toplevel-icon-v1` / `_NET_WM_ICON`).
 [target.'cfg(not(windows))'.dependencies]
-rune = { git = "https://github.com/anomalyco/rune", rev = "cf16c6a1109477a8efe848cc8884134ba3d01334", default-features = false, features = ["wgsl-compiler"] }
+rune = { git = "https://github.com/anomalyco/rune", rev = "cf16c6a1109477a8efe848cc8884134ba3d01334", default-features = false, features = ["wgsl-compiler", "png"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 libc.workspace = true
-# `png` decodes the embedded app icon for `rune::set_app_icon` (Wayland
-# `xdg-toplevel-icon-v1` and X11 `_NET_WM_ICON`).
-rune = { git = "https://github.com/anomalyco/rune", rev = "cf16c6a1109477a8efe848cc8884134ba3d01334", default-features = false, features = ["png"] }
 
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
 tray-icon.workspace = true

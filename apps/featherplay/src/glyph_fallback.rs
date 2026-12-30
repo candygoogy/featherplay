@@ -122,6 +122,15 @@ fn titles_in_other_scripts_draw_no_notdef_boxes() {
         boxes, 0,
         "{boxes} glyphs drew as .notdef boxes in {missing:?}"
     );
+    // Colour emoji (e.g. Noto Color Emoji's PNG CBDT strikes on Linux) must rasterize
+    // colour glyphs rather than shaping to blank gaps when PNG decoding is missing.
+    let color_glyphs = (1u32..=16)
+        .take_while(|&i| core.text.color_glyph_opt(i).is_some())
+        .count();
+    assert!(
+        color_glyphs >= 4,
+        "expected at least 4 rasterized colour emoji glyphs, got {color_glyphs}"
+    );
     // System fallback faces should be mapped from disk, including the CJK collection.
     assert!(
         grew < 40 * 1024 * 1024,
