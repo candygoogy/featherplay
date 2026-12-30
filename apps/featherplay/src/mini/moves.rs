@@ -297,7 +297,9 @@ impl Moves {
             drive: Motion::default(),
             open: None,
             over: None,
-            due: 0.,
+            // The overlay has its own clock. Count from when the frame
+            // was sent, including time already spent in the queue.
+            due: (self.clock.since + frame.lyrics_delay) * 1000.,
             side: frame.side,
             reduced: frame.reduced,
             raised: 0.,

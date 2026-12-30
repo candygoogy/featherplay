@@ -1865,6 +1865,68 @@ fn answers_during_a_line_change_keep_the_sung_words_on_the_page_and_in_mini() {
 }
 
 #[test]
+fn cached_mini_lines_wait_only_for_a_quick_second_skip() {
+    use featherplay_controller::controller::UiEvent;
+    let _scope = HeadlessScopeGuard::enter();
+    for reduced in [false, true] {
+        let mut s = crate::probe::start("still-mini-player", true).unwrap();
+        s.settings.mini_lyrics = true;
+        sync(&mut s);
+        crate::probe::wait(&mut s, |s| Ok(ready(s))).unwrap();
+        let mut rt = crate::probe::mount(s, (1100., 800.));
+        rt.set_system_reduced_motion(reduced);
+        rt.frame(1.);
+        assert_eq!(rt.state.wheel.reduced.get(), reduced);
+        let skip = |rt: &mut Runtime<State>, text: &'static str| {
+            rt.update(move |s, _| {
+                let mut player = s.player.clone().unwrap();
+                let track = player.current.as_mut().unwrap();
+                track.id.0 = format!("cached-{text}");
+                let mut request = s.lyrics.request.clone().unwrap();
+                request.id = track.id.clone();
+                let sheet = timed_sheet(&[(text, 0, 4_000)]);
+                s.lyrics.cache.push_back((request, sheet));
+                player.position = Duration::from_secs(1);
+                s.event(UiEvent::Player(player));
+                sync(s);
+                assert!(ready(s));
+                assert_eq!(s.lyrics.lines()[0].text, text);
+            });
+            rt.frame(0.);
+        };
+        let ink = |rt: &Runtime<State>, name: &str| {
+            rt.elements()
+                .into_iter()
+                .filter(|e| {
+                    e.path.contains("mini-player")
+                        && e.text.as_deref() == Some(name)
+                        && e.label.is_none()
+                })
+                .map(|e| e.opacity * e.layer_opacity)
+                .fold(0., f32::max)
+        };
+        skip(&mut rt, "Harbour");
+        let mut faded = false;
+        for _ in 0..10 {
+            rt.frame(0.01);
+            faded |= (0.01..0.99).contains(&ink(&rt, "Harbour"));
+        }
+        assert!(faded, "cut to cached words, reduced {reduced}");
+        assert!(ink(&rt, "Harbour") > 0.);
+        rt.frame(0.09);
+        skip(&mut rt, "North");
+        rt.frame(0.10);
+        assert_eq!(ink(&rt, "North"), 0., "quick skip, reduced {reduced}");
+        rt.frame(0.05);
+        rt.frame(0.06);
+        assert!(ink(&rt, "North") > 0.);
+        rt.frame(0.6);
+        assert_eq!(ink(&rt, "North"), 1.);
+        assert_eq!(ink(&rt, "Harbour"), 0.);
+    }
+}
+
+#[test]
 fn the_mini_player_glows_when_the_page_does() {
     let _scope = HeadlessScopeGuard::enter();
     let s = crate::probe::start("still-lyrics", true).unwrap();

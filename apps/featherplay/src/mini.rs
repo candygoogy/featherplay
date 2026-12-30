@@ -341,6 +341,8 @@ struct Frame {
     volume: (f32, bool),
     /// Where the song came from: 1 from the right, -1 from the left.
     side: f32,
+    /// Time left until the words can enter after a quick second skip.
+    lyrics_delay: f64,
     pinned: bool,
     offered: bool,
     stage: Option<MiniLines>,
@@ -388,6 +390,7 @@ impl Frame {
             why_order: controls::why_order(s),
             volume: controls::volume_shows(s),
             side: s.controls.names.from,
+            lyrics_delay: (s.controls.names.due - s.clock).max(0.),
             pinned: s.mini.pinned,
             offered: s.settings.lyrics && !crate::browse::listening::episode(s),
             stage: wants_lyrics(s).then(|| MiniLines::new(s)),
