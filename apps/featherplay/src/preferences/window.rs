@@ -688,14 +688,14 @@ pub(super) fn zoom(f: &Form<'_>, e: &Entry) -> Row {
         Settings::ZOOMS.last().is_some_and(|&z| z > now),
     ];
     let steps = f.steps(
-        &e.label(f.s),
+        e,
         &said,
         value,
         [/* tr */ "Zoom out", /* tr */ "Zoom in"],
         goes,
         step,
     );
-    let mut row = Row::new([]).safe(format!("pref-{}-less", e.label(f.s)));
+    let mut row = Row::new([]).safe(format!("pref-{}-less", e.name));
     if now != Settings::ZOOM {
         let reset = f.word("pref-reset-Zoom", &f.tr("Reset"), |s: &mut State| {
             save(s, Change::Zoom(Settings::ZOOM));

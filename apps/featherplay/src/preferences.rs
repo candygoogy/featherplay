@@ -190,6 +190,7 @@ impl Open {
                 Self::LastfmKeys | Self::ProxyLogin => self.same(s),
                 Self::ClearStats => !crate::stats::busy(s),
                 Self::Forget => crate::home::can_forget(s),
+                Self::Blocked => !s.filters.artists.is_empty(),
                 _ => true,
             }
     }

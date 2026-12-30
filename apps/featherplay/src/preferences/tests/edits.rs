@@ -245,6 +245,49 @@ fn unblocking_an_artist_returns_to_the_list_button() {
 }
 
 #[test]
+fn unblocking_the_last_artist_closes_the_list_and_keeps_focus() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut rt = window(|s| {
+        s.filters.artists = vec![ArtistRef {
+            id: None,
+            name: "One".into(),
+        }];
+    });
+    let mut actions = rt.state.transport.capture_actions();
+    let (tab, entry) = table::find("Blocked artists").unwrap();
+    rt.update(|s, _| page::land(s, tab, entry));
+    settle(&mut rt);
+    press(&mut rt, Key::Enter);
+    press(&mut rt, Key::Tab);
+    press(&mut rt, Key::Enter);
+    let unblocked = std::iter::from_fn(|| actions.try_recv().ok()).find_map(|a| match a {
+        Action::BlockArtist(artist, false) => Some(artist),
+        _ => None,
+    });
+    let artist = unblocked.expect("no request to unblock the last artist");
+    let mut filters = rt.state.filters.clone();
+    assert!(filters.unblock(&artist));
+    assert!(filters.artists.is_empty());
+    rt.state
+        .post()
+        .send(move |s| s.event(UiEvent::Filters(filters)));
+    settle(&mut rt);
+    assert!(
+        rt.state.preferences.open.is_none(),
+        "Open::Blocked should close once no blocked artists remain"
+    );
+    assert!(
+        rt.presented_focus_key().is_some(),
+        "keyboard focus should not be dropped when the last blocked artist is removed"
+    );
+    finds(&mut rt, "nothing like it");
+    assert!(
+        rt.find(&row("Blocked artists")).is_none(),
+        "empty Blocked artists row should not stay pinned in Settings search"
+    );
+}
+
+#[test]
 fn a_value_that_is_typed_stays_until_it_is_saved_or_taken_back() {
     let _scope = HeadlessScopeGuard::enter();
     let mut rt = window(connected);

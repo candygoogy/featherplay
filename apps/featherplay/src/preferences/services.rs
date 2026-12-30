@@ -597,7 +597,7 @@ fn minutes(f: &Form<'_>, e: &Entry) -> Row {
     let line = typed.remove(0).align(Align::Center);
     let value = row().gap(8.).center_y().child(line).children(typed);
     let steps = f.steps(
-        "Minutes",
+        e,
         &now.to_string(),
         value,
         [/* tr */ "Shorter", /* tr */ "Longer"],

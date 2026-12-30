@@ -433,6 +433,14 @@ pub(super) fn turn(s: &mut State, open: Open) {
 pub(super) fn shut(s: &mut State, tx: &mut Tx) {
     if let Some(open) = s.preferences.open {
         end(s);
+        if open == Open::Blocked && s.filters.artists.is_empty() {
+            if s.preferences.counts.get().is_some() {
+                tx.focus_when_shown("preferences-search", tx.focus_visible());
+            } else {
+                super::frame::to_ways(s, tx, tx.focus_visible());
+            }
+            return;
+        }
         let from = if open == Open::Token && super::services::has_token(s) {
             "pref-brainz-change".to_owned()
         } else {

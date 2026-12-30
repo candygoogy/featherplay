@@ -8175,6 +8175,10 @@ msgstr ""
 msgid "Nothing is playing, so a sample song stands in."
 msgstr "Nada está tocando, então uma música de exemplo aparece no lugar."
 
+#: src/preferences/startup_apps.rs:124
+msgid "Couldn't change whether featherplay starts when you sign in."
+msgstr "Não foi possível alterar se o featherplay inicia ao entrar."
+
 #: src/preferences/startup_apps.rs:115
 msgid "Couldn't change the app menu entry."
 msgstr "Não foi possível alterar a entrada no menu de aplicativos."

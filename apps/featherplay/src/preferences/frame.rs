@@ -409,7 +409,7 @@ pub(super) fn reveal(list: &'static str, at: String, through: Option<&str>, tx: 
 }
 
 /// The keyboard goes to the open section in the list, or to what opens it.
-fn to_ways(s: &State, tx: &mut Tx, ring: bool) {
+pub(super) fn to_ways(s: &State, tx: &mut Tx, ring: bool) {
     let to = if beside(s) {
         tab_key(s.preferences.tab)
     } else {

@@ -66,10 +66,10 @@ pub(super) fn refresh(s: &mut State) {
     };
     let post = s.post();
     task::blocking_detached(&s.transport.runtime, move || {
-        let mut failed = false;
+        let mut login_failed = false;
         let login = Autostart::for_user().ok().map(|app| {
             if let Some(on) = wanted.login {
-                failed = if on {
+                login_failed = if on {
                     launch_path().and_then(|path| app.enable(&path))
                 } else {
                     app.disable()
@@ -79,8 +79,12 @@ pub(super) fn refresh(s: &mut State) {
             app.state().on()
         });
         if wanted.login.is_some() && login.is_none() {
-            failed = true;
+            login_failed = true;
         }
+        #[cfg(target_os = "linux")]
+        let mut menu_failed = false;
+        #[cfg(not(target_os = "linux"))]
+        let menu_failed = false;
         #[cfg(target_os = "linux")]
         let menu = featherplay_platform::installer::running_appimage().and_then(|(image, dir)| {
             use featherplay_platform::app_menu::{AppMenu, State};
@@ -88,7 +92,7 @@ pub(super) fn refresh(s: &mut State) {
             if let Some(on) = wanted.menu
                 && !matches!(menu.state(&image), State::ByOtherApp(_))
             {
-                failed |= if on {
+                menu_failed = if on {
                     menu.add(&image, &dir)
                 } else {
                     menu.remove()
@@ -99,7 +103,7 @@ pub(super) fn refresh(s: &mut State) {
         });
         #[cfg(target_os = "linux")]
         if wanted.menu.is_some() && menu.is_none() {
-            failed = true;
+            menu_failed = true;
         }
         post.send(move |s: &mut State| {
             let entries = &mut s.preferences.startup_apps;
@@ -111,11 +115,23 @@ pub(super) fn refresh(s: &mut State) {
             if entries.ends(wanted) {
                 refresh(s);
             }
-            if failed {
-                s.notice(s.tr("Couldn't change the app menu entry."));
+            if let Some(message) = failure_notice(login_failed, menu_failed) {
+                s.notice(s.tr(message));
             }
         });
     });
+}
+
+fn failure_notice(login_failed: bool, menu_failed: bool) -> Option<&'static str> {
+    if login_failed {
+        Some(
+            /* tr */ "Couldn't change whether featherplay starts when you sign in.",
+        )
+    } else if menu_failed {
+        Some(/* tr */ "Couldn't change the app menu entry.")
+    } else {
+        None
+    }
 }
 
 /// Whether it starts with the desktop, once the desktop has said so.
@@ -191,4 +207,22 @@ fn what_is_asked_for_during_a_change_is_done_after_it() {
     }
     #[cfg(not(target_os = "linux"))]
     assert!(!entries.ends(second));
+}
+
+#[cfg(test)]
+#[test]
+fn failure_notice_names_the_entry_that_failed() {
+    assert_eq!(failure_notice(false, false), None);
+    assert_eq!(
+        failure_notice(false, true),
+        Some("Couldn't change the app menu entry.")
+    );
+    assert_eq!(
+        failure_notice(true, false),
+        Some("Couldn't change whether featherplay starts when you sign in.")
+    );
+    assert_eq!(
+        failure_notice(true, true),
+        Some("Couldn't change whether featherplay starts when you sign in.")
+    );
 }

@@ -21,9 +21,9 @@ use super::{State, about, rows};
 use crate::Page;
 use crate::ui::look::{Look, laid};
 use crate::ui::motion::speed;
-use crate::ui::parts::button::pill;
+use crate::ui::parts::button::{self, pill};
 use crate::ui::parts::{self, Glyph, Say, target};
-use crate::ui::tokens::Type;
+use crate::ui::tokens::{Type, space};
 
 pub(super) const LIST: &str = "preferences-scroll";
 pub(super) const FILTERED: &str = "preferences-scroll-search";
@@ -707,15 +707,14 @@ fn needs(f: &Form<'_>, of: &str, first: &'static str) -> El {
     let said = needed(f.s, first);
     let key = format!("pref-needs-{of}");
     let look = f.look;
-    let action = target(look, Say::new(&key, &said), false)
-        .radius(6.)
+    button::quiet(look, Say::new(&key, &said))
         .min_h(26.)
         .min_w(0.)
         .justify_start()
-        .gap(4.)
-        .mx(-6.)
-        .px(6.)
-        .hover_fill(look.hover)
+        .ml(-space::ROW_REACH)
+        .mr(-button::ARROW_END)
+        .pr(button::ARROW_END)
+        .hover_group()
         .child(
             text(&said)
                 .font(Type::Button.style())
@@ -723,9 +722,7 @@ fn needs(f: &Form<'_>, of: &str, first: &'static str) -> El {
                 .wrap()
                 .shrink()
                 .min_w(0.),
-        );
-    parts::felt(action, 0.97)
-        .hover_group()
+        )
         .role("link")
         .child(
             Glyph::ArrowUp

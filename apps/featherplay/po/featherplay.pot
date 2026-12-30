@@ -5647,16 +5647,16 @@ msgstr ""
 msgid "Blocked artists"
 msgstr ""
 
-#: src/preferences.rs:161 src/preferences/filter.rs:125 src/preferences/filter.rs:126 src/preferences/filter.rs:199 src/preferences/rows.rs:53 src/preferences/rows.rs:369 src/preferences/table.rs:593 src/preferences/table.rs:598 src/preferences/table.rs:836 src/preferences/tests.rs:783 src/preferences/tests/each.rs:75 src/preferences/tests/moves.rs:181 src/preferences/tests/ways.rs:319
-msgid "Quick search from anywhere"
+#: src/preferences.rs:379
+msgid "That shortcut can't be used. Choose another."
 msgstr ""
 
 #: src/preferences.rs:163 src/preferences/rows.rs:35 src/preferences/table.rs:453 src/preferences/tests/each.rs:138 src/preferences/tests/fits.rs:145 src/preferences/tests/fits.rs:361 src/preferences/tests/fits.rs:372
 msgid "Theme"
 msgstr ""
 
-#: src/preferences.rs:379
-msgid "That shortcut can't be used. Choose another."
+#: src/preferences.rs:161 src/preferences/filter.rs:125 src/preferences/filter.rs:126 src/preferences/filter.rs:199 src/preferences/rows.rs:53 src/preferences/rows.rs:369 src/preferences/table.rs:593 src/preferences/table.rs:598 src/preferences/table.rs:836 src/preferences/tests.rs:783 src/preferences/tests/each.rs:75 src/preferences/tests/moves.rs:181 src/preferences/tests/ways.rs:319
+msgid "Quick search from anywhere"
 msgstr ""
 
 #: src/preferences/about.rs:23 src/preferences/update.rs:301
@@ -6291,14 +6291,6 @@ msgstr ""
 
 #: src/preferences/page.rs:752
 msgid "Show it in {}"
-msgstr ""
-
-#: src/preferences/page.rs:972 src/preferences/table.rs:328
-msgid "What's sent"
-msgstr ""
-
-#: src/preferences/page.rs:979 src/rooms/page.rs:506
-msgid "More about {}"
 msgstr ""
 
 #: src/preferences/page.rs:1117
@@ -7115,16 +7107,16 @@ msgstr ""
 msgid "Couldn't copy the token."
 msgstr ""
 
-#: src/preferences/services.rs:774
-msgid "Not available on Wayland."
-msgstr ""
-
 #: src/preferences/services.rs:772
 msgid "**Wayland** doesn't let apps hear keys pressed in other apps.\n**Add a shortcut** in your desktop's keyboard settings instead, with this command:"
 msgstr ""
 
 #: src/preferences/services.rs:774
 msgid "**Wayland** leaves where windows sit, and what stays on top, to your desktop, so featherplay can't keep a strip above other apps, put it in one place or let clicks through it.\n**In an X11 session** it works."
+msgstr ""
+
+#: src/preferences/services.rs:774
+msgid "Not available on Wayland."
 msgstr ""
 
 #: src/preferences/services.rs:805 src/preferences/tests.rs:795
@@ -7189,6 +7181,10 @@ msgstr ""
 
 #: src/preferences/services/card.rs:275
 msgid "Nothing is playing, so a sample song stands in."
+msgstr ""
+
+#: src/preferences/startup_apps.rs:128 src/preferences/startup_apps.rs:222 src/preferences/startup_apps.rs:226
+msgid "Couldn't change whether featherplay starts when you sign in."
 msgstr ""
 
 #: src/preferences/startup_apps.rs:115
@@ -7473,6 +7469,10 @@ msgstr ""
 
 #: src/preferences/table.rs:324
 msgid "Last.fm and ListenBrainz"
+msgstr ""
+
+#: src/preferences/page.rs:972 src/preferences/table.rs:328
+msgid "What's sent"
 msgstr ""
 
 #: src/preferences/table.rs:330
@@ -8134,6 +8134,10 @@ msgstr ""
 msgid "Drawing with the processor · {}"
 msgstr ""
 
+#: src/queue/comments/view.rs:704
+msgid "Show more"
+msgstr ""
+
 #: src/probe/interactions.rs:200 src/queue/picks.rs:455 src/queue/song.rs:452
 msgid "Remove from queue"
 msgstr ""
@@ -8142,12 +8146,20 @@ msgstr ""
 msgid "Search suggestions"
 msgstr ""
 
-#: src/queue/comments/compose.rs:163
-msgid "Signing in or out clears comment drafts. A pending comment may still be posted. Choose again to continue."
+#: src/queue/comments/compose.rs:910
+msgid "Reply to {}"
 msgstr ""
 
-#: src/queue/comments/compose.rs:506 src/queue/comments/compose.rs:1063 src/queue/comments/compose/question.rs:133
-msgid "Sending…"
+#: src/queue/comments/compose.rs:911 src/queue/comments/compose.rs:2319
+msgid "Edit comment"
+msgstr ""
+
+#: src/queue/comments/compose.rs:915 src/queue/comments/compose.rs:2317 src/queue/comments/view.rs:215 src/queue/comments/view.rs:236
+msgid "Comment"
+msgstr ""
+
+#: src/queue/comments/compose.rs:163
+msgid "Signing in or out clears comment drafts. A pending comment may still be posted. Choose again to continue."
 msgstr ""
 
 #: src/queue/comments/compose.rs:586
@@ -8206,28 +8218,16 @@ msgstr ""
 msgid "Draft"
 msgstr ""
 
-#: src/queue/comments/compose.rs:987
-msgid "Play {} again to send this draft."
-msgstr ""
-
 #: src/queue/comments/compose.rs:741 src/queue/comments/compose.rs:912
 msgid "Add a comment"
 msgstr ""
 
+#: src/queue/comments/compose.rs:987
+msgid "Play {} again to send this draft."
+msgstr ""
+
 #: src/queue/comments/compose.rs:888
 msgid "Posting publicly as {}"
-msgstr ""
-
-#: src/queue/comments/compose.rs:910
-msgid "Reply to {}"
-msgstr ""
-
-#: src/queue/comments/compose.rs:911 src/queue/comments/compose.rs:2319
-msgid "Edit comment"
-msgstr ""
-
-#: src/queue/comments/compose.rs:915 src/queue/comments/compose.rs:2317 src/queue/comments/view.rs:215 src/queue/comments/view.rs:236
-msgid "Comment"
 msgstr ""
 
 #: src/queue/comments/compose.rs:997
@@ -8258,6 +8258,10 @@ msgstr ""
 msgid "Post"
 msgstr ""
 
+#: src/queue/comments/compose.rs:506 src/queue/comments/compose.rs:1063 src/queue/comments/compose/question.rs:133
+msgid "Sending…"
+msgstr ""
+
 #: src/queue/comments/compose.rs:1123
 msgid "Remove dislike"
 msgstr ""
@@ -8272,6 +8276,10 @@ msgstr ""
 
 #: src/queue/comments/compose.rs:1808 src/queue/comments/compose/question.rs:163
 msgid "Delete this comment and its replies?"
+msgstr ""
+
+#: src/queue/comments/view.rs:136
+msgid "No comments yet."
 msgstr ""
 
 #: src/queue/comments/compose/question.rs:153
@@ -8292,6 +8300,10 @@ msgstr ""
 
 #: src/queue/comments/compose/question.rs:187
 msgid "Discard"
+msgstr ""
+
+#: src/queue/comments/view.rs:736
+msgid "1 reply"
 msgstr ""
 
 #: src/queue/comments/view.rs:50
@@ -8320,10 +8332,6 @@ msgstr ""
 
 #: src/queue/comments/view.rs:131
 msgid "Earlier comments"
-msgstr ""
-
-#: src/queue/comments/view.rs:136
-msgid "No comments yet."
 msgstr ""
 
 #: src/queue/comments/view.rs:215 src/queue/comments/view.rs:236 src/queue/comments/view.rs:500 src/queue/tabs.rs:17
@@ -8367,16 +8375,8 @@ msgstr ""
 msgid "Show less"
 msgstr ""
 
-#: src/queue/comments/view.rs:704
-msgid "Show more"
-msgstr ""
-
 #: src/queue/comments/view.rs:734
 msgid "Hide replies"
-msgstr ""
-
-#: src/queue/comments/view.rs:736
-msgid "1 reply"
 msgstr ""
 
 #: src/queue/comments/view.rs:738
@@ -8781,6 +8781,10 @@ msgstr ""
 
 #: src/rooms/page.rs:478
 msgid "Can't hear this song in their country. Back at the next one."
+msgstr ""
+
+#: src/preferences/page.rs:979 src/rooms/page.rs:506
+msgid "More about {}"
 msgstr ""
 
 #: src/rooms/page.rs:538

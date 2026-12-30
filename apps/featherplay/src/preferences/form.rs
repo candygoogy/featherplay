@@ -522,7 +522,7 @@ impl<'a> Form<'a> {
     /// Less, the value, more. `ends` says whether each of the two still goes on.
     pub(super) fn steps(
         &self,
-        name: &str,
+        e: &Entry,
         said: &str,
         value: El,
         names: [&'static str; 2],
@@ -530,7 +530,7 @@ impl<'a> Form<'a> {
         act: fn(&mut State, i32),
     ) -> El {
         let step = |i: usize| {
-            let key = format!("pref-{name}-{}", if i == 0 { "less" } else { "more" });
+            let key = format!("pref-{}-{}", e.name, if i == 0 { "less" } else { "more" });
             let label = self.tr(names[i]);
             let goes = goes[i] && self.needs.is_none();
             let can = match self.needs {
@@ -557,7 +557,7 @@ impl<'a> Form<'a> {
         };
         row()
             .role("group")
-            .label(name)
+            .label(e.label(self.s))
             .gap(2.)
             .center_y()
             .child(step(0))

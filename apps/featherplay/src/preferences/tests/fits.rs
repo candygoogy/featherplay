@@ -58,6 +58,47 @@ fn repeated_zoom_steps_stay_on_the_button_as_reset_comes_and_goes() {
 }
 
 #[test]
+fn stepper_groups_translate_labels_and_keep_stable_keys() {
+    use rune::rune_a11y::Role;
+
+    let _scope = HeadlessScopeGuard::enter();
+    let mut rt = window(|s| {
+        s.settings.language = "pt-BR".into();
+        crate::i18n::Language::new(&s.settings);
+        s.settings.discord = true;
+        s.settings.discord_options.clear_on_pause = true;
+        s.preferences.tab = Tab::Discord;
+    });
+    assert!(rt.find("pref-Minutes-less").is_some());
+    assert!(rt.find("pref-Minutes-more").is_some());
+    let tree = rt.accessibility_tree();
+    assert!(
+        tree.nodes
+            .iter()
+            .any(|(_, n)| n.role() == Role::Group && n.label() == Some("Minutos")),
+        "Discord Minutes stepper group should use the translated label"
+    );
+
+    rt.update(|s, _| {
+        s.settings.language = "qps-ploc".into();
+        crate::i18n::Language::new(&s.settings);
+        s.preferences.tab = Tab::Look;
+    });
+    settle(&mut rt);
+    assert!(
+        rt.find("pref-Zoom-less").is_some() && rt.find("pref-Zoom-more").is_some(),
+        "Zoom stepper button keys should not depend on the UI language"
+    );
+    let tree = rt.accessibility_tree();
+    assert!(
+        tree.nodes
+            .iter()
+            .any(|(_, n)| n.role() == Role::Group && n.label() == Some("[Zoom]")),
+        "Zoom stepper group should use the translated label"
+    );
+}
+
+#[test]
 fn zooming_out_near_the_heading_keeps_the_pressed_button_in_view() {
     let _scope = HeadlessScopeGuard::enter();
     let mut rt = small(100, |s| s.preferences.tab = Tab::Look);
