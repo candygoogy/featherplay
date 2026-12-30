@@ -464,7 +464,7 @@ rest** again to continue with that visibility.
   with what you added to the queue. Until you turn it off, a radio adds no more songs and
   Autoplay waits. **Repeat this song** stays on the one that plays.
   If YouTube refuses that song, press **Next** to play another one.
-- For lyrics, press the quotation marks in the player bar, **Lyrics** at the top of the
+- For lyrics, press the speech bubble in the player bar, **Lyrics** at the top of the
   song's page or `Ctrl+L`.
   Press it again to hide all the lines on the page. Point at **Lyrics** to see
   why there are none. **More** (⋯) has pictures of the page's views, such as
