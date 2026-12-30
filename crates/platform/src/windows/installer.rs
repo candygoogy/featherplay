@@ -12,7 +12,7 @@ mod repair;
 pub use cleanup::{UninstallError, close_installed, uninstall};
 pub use repair::{registered_elsewhere, repair};
 
-const STAGE: &str = "F2D85B2D-D1BB-4404-AA87-B6D35D0F5283.new";
+const STAGE: &str = "F2D85B2DD1BB4404.new";
 const PAYLOAD: [&str; 4] = [
     "featherplay.exe",
     "featherplay-cleanup.exe",

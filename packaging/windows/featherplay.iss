@@ -25,7 +25,7 @@
 #ifdef CredService
   #error This installer cannot redirect sign-out. Use only a disposable Windows account for tests.
 #endif
-#define StageName "F2D85B2D-D1BB-4404-AA87-B6D35D0F5283.new"
+#define StageName "F2D85B2DD1BB4404.new"
 #define PlayerHash GetSHA256OfFile(ExeFile)
 #define HelperHash GetSHA256OfFile(CleanupFile)
 #define PlayerBytes FileSize(ExeFile)

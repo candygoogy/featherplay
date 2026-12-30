@@ -176,6 +176,9 @@ mod tests {
             protocol(&player)[3].2,
             format!(r#""{}" "%1""#, player.display())
         );
+        let script = include_str!("../../../../../packaging/windows/featherplay.iss");
+        assert!(script.contains(&format!("#define StageName \"{STAGE}\"")));
+        assert!(STAGE.len() <= "featherplay-cleanup.exe".len());
         fs::write(dir.join(STAGE), "stage").unwrap();
         let neighbours = [
             "featherplay.new",
