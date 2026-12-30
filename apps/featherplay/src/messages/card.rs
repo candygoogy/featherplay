@@ -66,6 +66,35 @@ fn a_narrow_card_keeps_the_playlist_name_above_open_and_undo() {
     assert!(lay.close[0] + BUTTON <= lay.size[0]);
 }
 
+#[cfg(feature = "probe")]
+#[test]
+fn a_short_update_keeps_the_actions_below_the_highlight() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let message = Message::of(
+        "O featherplay 0.14.1 está pronto para instalar",
+        "A".repeat(80),
+    )
+    .update()
+    .whole()
+    .close("notice-later", |_| {})
+    .button("notice-notes", "Novidades", false, |_| {})
+    .aside()
+    .button("notice-update", "Reinicie para atualizar", true, |_| {});
+    let size = (320., 313.33334);
+    let room = Room::new(size, Some(crate::controls::outer(size)), 0.);
+    let lay = Lay::in_room(&message, room, 0.);
+    let [notes, install] = lay.acts.as_slice() else {
+        panic!("both actions")
+    };
+    assert!(lay.lines[0] >= 2. * title(&message).line_height);
+    assert!(lay.size[1] <= room.foot - crate::chrome::HEIGHT - ABOVE);
+    let [_, y, _, h] = lay.details.unwrap();
+    assert!(h >= Type::SecondLine.style().line_height && y + h <= notes[1]);
+    assert_eq!(notes[1], install[1]);
+    assert!(notes[0] + notes[2] <= install[0]);
+    assert!(install[0] + install[2] <= lay.size[0]);
+}
+
 fn title(message: &Message) -> TextStyle {
     match message.mark {
         Mark::Update => Type::PanelHead.style(),
@@ -80,6 +109,17 @@ fn wide(value: &str, style: TextStyle) -> f32 {
 fn high(value: &str, style: TextStyle, room: f32, limit: usize) -> f32 {
     let tall = rune::text::measure(value, &[], style, Some(room)).1.ceil();
     tall.min(style.line_height * limit as f32)
+}
+
+fn detail_height(message: &Message, value: &str, room: f32, limit: usize) -> f32 {
+    let style = Type::SecondLine.style();
+    if message.mark == Mark::Update {
+        let wrap = rune::text::RichLayoutOptions::new().wrap_anywhere();
+        return rune::text::measure_with(value, &[], style, Some(room), wrap)
+            .1
+            .ceil();
+    }
+    high(value, style, room, limit)
 }
 
 impl Lay {
@@ -103,7 +143,7 @@ impl Lay {
             .filter(|_| message.acts.last().is_some_and(|act| !act.plain))
             .map_or(lay.size[0] - left, |[x, _, w]| x + w);
         let width = right - left;
-        let natural = high(detail, Type::SecondLine.style(), width, usize::MAX);
+        let natural = detail_height(message, detail, width, usize::MAX);
         let foot = lay.size[1] - lay.words[1] - first - second;
         let line = Type::SecondLine.style().line_height;
         let lines = ((available - top - foot) / line).floor().max(1.);
@@ -142,8 +182,18 @@ impl Lay {
                 close: [0.; 2],
             };
         }
-        let (edge, side) = if update { (14., 48.) } else { (8., COVER) };
-        let from = edge + side + OUT[message.covers.len().saturating_sub(1)] + 12.;
+        // At the smallest zoomed widths the app name is already in the
+        // heading. Give the release and its explanation the tile's space.
+        let (edge, side) = if update {
+            (14., if most < 320. { 0. } else { 48. })
+        } else {
+            (8., COVER)
+        };
+        let from = if side == 0. {
+            edge + 4.
+        } else {
+            edge + side + OUT[message.covers.len().saturating_sub(1)] + 12.
+        };
         let names = message.acts.iter();
         let acts: Vec<_> = names
             .map(|act| wide(&act.name, Type::Button.style()) + if act.plain { 12. } else { 28. })
@@ -174,7 +224,7 @@ impl Lay {
             // The sentence gets three lines. Give the explanation up to two
             // and let a long name use what is left.
             let most = if message.whole { usize::MAX } else { 2 };
-            let event = event.map_or(0., |event| high(event, second, words, most));
+            let event = event.map_or(0., |event| detail_height(message, event, words, most));
             let left = if message.whole {
                 most
             } else {
@@ -327,6 +377,9 @@ impl Face<'_> {
         let message = &self.scene.message;
         let [x, y, side] = self.lay.cover;
         let mut base = el().absolute(x, y).size(side, side).a11y_hidden();
+        if side == 0. {
+            return base;
+        }
         if message.small() {
             base = base.child(message.glyph.el(side, look.ink));
         } else if message.mark == Mark::Update {
@@ -420,6 +473,11 @@ impl Face<'_> {
         let [first, second] = self.lay.lines;
         let line = |part, value: &str, style: TextStyle, ink, top, high: f32| {
             let line = text(value).font(style).color(ink).w_full();
+            let line = if message.mark == Mark::Update {
+                line.wrap_anywhere()
+            } else {
+                line
+            };
             let lines = (high / style.line_height).ceil() as usize;
             let line = if lines > 1 {
                 line.max_lines(lines)
@@ -449,7 +507,7 @@ impl Face<'_> {
                 let detail = crate::ui::plain_scroll(key)
                     .absolute(left, top)
                     .size(width, height)
-                    .scroll_fade(rune::ScrollFade::strength(12.))
+                    .scroll_fade(rune::ScrollFade::strength((height / 6.).min(12.)))
                     .child(
                         text(event)
                             .font(style)
@@ -487,7 +545,11 @@ impl Face<'_> {
         }
         if let Some(key) = message.close {
             let [x, y] = self.lay.close;
-            let name = self.s.tr("Close");
+            let name = self.s.tr(if message.mark == Mark::Update {
+                "Later"
+            } else {
+                "Close"
+            });
             let say = Say::new(if self.last { "said-close" } else { key }, &name);
             let (spot, never) = (button::Spot::Head, button::On::Never);
             let button = button::round(look, Inks::plain(look), spot, say, Glyph::Close, never)
@@ -497,7 +559,14 @@ impl Face<'_> {
             } else {
                 button.on_aimed_press(aim, move |s: &mut State, _| close(s, id))
             };
-            all.push((button.absolute(x, y), true));
+            // A recalled update starts on its safe action. Tab then reaches
+            // the release notes and the installer in reading order.
+            let at = if message.mark == Mark::Update {
+                0
+            } else {
+                all.len()
+            };
+            all.insert(at, (button.absolute(x, y), true));
         }
         let place = |(button, right): (El, bool)| {
             let button = row().absolute(0., 0.).size(0., 0.).child(button);

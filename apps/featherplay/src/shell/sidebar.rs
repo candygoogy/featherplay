@@ -11,7 +11,7 @@ use rune::{Color, El, Live, Tx, WakeKey, col, el, row};
 
 use crate::ui::motion::{self, Followers, Swell, Tick, speed};
 use crate::ui::parts::navigation::{self as nav, HIGH, NAME, WORD};
-use crate::ui::parts::{Glyph, Inks, Say, button, felt, say, target};
+use crate::ui::parts::{Glyph, Inks, Say, button, opening, say};
 use crate::ui::size::Class;
 use crate::ui::tokens::Type;
 use crate::ui::{self, Icon};
@@ -32,12 +32,13 @@ const ACCOUNT_HIGH: f32 = 48.;
 const FOOT: f32 = BREAK + HIGH + ACCOUNT_HIGH + 8.;
 
 /// Where each movement is: from the full width to the rail, the drawer from
-/// outside the window, and its scrim.
+/// outside the window, its scrim and the space for Update.
 #[derive(Clone, Copy, Default, PartialEq)]
 pub(crate) struct At {
     fold: f32,
     drawer: f32,
     shade: f32,
+    offer: f32,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -45,6 +46,7 @@ struct Motion {
     edge: Swell,
     drawer: Swell,
     shade: Swell,
+    offer: Swell,
 }
 
 /// What a view depends on besides where things are, as in `scene`: which way
@@ -142,6 +144,7 @@ impl Sidebar {
             },
             drawer: motion.drawer.value(),
             shade: motion.shade.value(),
+            offer: motion.offer.value(),
         }
     }
 
@@ -223,23 +226,32 @@ pub(crate) fn poll(s: &State, tx: &mut Tx) -> bool {
     }
     let (fold, drawer) = side.target(s);
     let moves = motion.moving() || motion.edge.open() != fold || motion.shade.open() != drawer;
-    if !moves && !side.coupled.get() {
+    let update = preferences::announcement::later(s);
+    if !moves && !side.coupled.get() && !motion.offer.moving() && motion.offer.open() == update {
         return false;
     }
-    if s.hidden || !tx.window_visible() {
+    let hidden = s.hidden || !tx.window_visible();
+    let leaving = !update && motion.offer.value() > 0.;
+    motion.offer.step(
+        update,
+        speed::MOVE,
+        (&*tx).into(),
+        !hidden && !s.wheel.reduced.get(),
+    );
+    if hidden {
         motion.jump(fold, drawer);
     } else {
         let over = side.forced.get() && (drawer || motion.shade.value() > 0.);
         motion.update((fold, drawer, over), (&*tx).into(), s.wheel.reduced.get());
     }
     side.motion.set(Some(motion));
-    if motion.moving() {
+    if motion.moving() || motion.offer.moving() {
         tx.wake_after(Duration::ZERO);
     }
     let at = side.at(s);
     side.inline.at(&at);
     side.overlay.at(&at);
-    side.marks(s) != side.marks.get()
+    side.marks(s) != side.marks.get() || leaving && !motion.offer.moving()
 }
 
 /// It is laid out for where it comes to rest.
@@ -341,6 +353,9 @@ impl Layout {
         let mut motion = side.motion.get().unwrap_or_default();
         if resized || hidden || side.motion.get().is_none() {
             motion.jump(fold, drawer);
+            motion
+                .offer
+                .step(preferences::announcement::later(s), 0., Tick::NONE, false);
             side.motion.set(Some(motion));
         }
         let overlay =
@@ -884,13 +899,13 @@ fn navigation(
     // Use the taller layout to choose the scroller. Folding must not move
     // a focused row into a different list.
     let head = home::sidebar_head(s, fold);
-    let update = crate::preferences::announcement::later(s);
-    let room = height - foot - top - links - BREAK - HIGH - FOOT;
-    let room = if update && !fold.labelled() {
-        room - 32.
-    } else {
-        room
-    };
+    let update = preferences::announcement::later(s);
+    let extra = if update { HIGH } else { 0. };
+    let available = height - foot - top - FOOT;
+    // Keep at least one full link above Update at 150%, without shifting
+    // the first link when the offer comes or goes.
+    let short = available < 2. * HIGH;
+    let room = available - extra - links - BREAK - HIGH;
     let tight = room < 2. * HIGH + if s.signed_in { HEAD } else { 0. };
     let rows = SidebarRows::new(fold);
     let link = |&(key, name, icon, page): &(&str, &'static str, Icon, Page)| {
@@ -916,7 +931,7 @@ fn navigation(
         .key("sidebar-panel")
         .h(height)
         .px(12.)
-        .pt(top)
+        .pt(if short { top - TOP } else { top })
         .pb(8. + foot)
         .items_start()
         .clip_rounded(0.)
@@ -926,7 +941,11 @@ fn navigation(
         // Its end can fall between two links, where nothing would show that it goes on.
         ui::scroll("sidebar-pages")
             .w_full()
-            .scroll_fade(rune::ScrollFade::strength(24.).linear().full_at(1.))
+            .scroll_fade(
+                rune::ScrollFade::strength(if short { 6. } else { 24. })
+                    .linear()
+                    .full_at(1.),
+            )
             .scroll_margin(24.)
     } else {
         col()
@@ -957,8 +976,22 @@ fn navigation(
             .child(line)
             .a11y_hidden()
     };
-    let settings = ("settings", "Settings", Icon::Settings, Page::Settings);
-    let mut settings = link(&settings);
+    let settings = link(&("settings", "Settings", Icon::Settings, Page::Settings));
+    let offer = (update || fold.now.offer > 0.).then(|| {
+        let name = s.tr("Update");
+        let arrow = Glyph::ArrowUp.el(20., look.ink2).group_color(look.ink);
+        let show = rows.named(
+            s,
+            Say::new("sidebar-update", &name),
+            icon_of(fold, arrow),
+            false,
+        );
+        if update {
+            show.on_press(preferences::announcement::again)
+        } else {
+            show.inert().a11y_hidden()
+        }
+    });
     let account = account(s, fold, &rows, library == Page::Account);
     let space = if head.is_some() { HEAD } else { 0. };
     top = top
@@ -986,32 +1019,17 @@ fn navigation(
             .child(lists);
         base.child(top).child(slot)
     };
-    if update {
-        let name = s.tr("Update");
-        let mut open = felt(target(look, Say::new("sidebar-update", &name), true), 1.)
-            .h(32.)
-            .radius(16.)
-            .fill(look.tone)
-            .hover_fill(look.tone_hover)
-            .on_press(crate::preferences::announcement::again);
-        if fold.labelled() {
-            open = open.px(10.).child(say(&name, Type::Button, look.ink));
-        } else {
-            open = open.w(NAME).child(Glyph::Up.el(18., look.ink)).help(&name);
-        }
-        settings = if fold.labelled() {
-            row()
-                .w(fold.row())
-                .h(HIGH)
-                .center_y()
-                .gap(4.)
-                .child(settings.shrink().min_w(0.))
-                .child(open)
-        } else {
-            col().w(fold.row()).child(open).child(settings)
-        };
-    }
-    base.child(split()).child(settings).child(account)
+    // Let the gap reach the letters before the ink comes in.
+    let place = col()
+        .clip_y()
+        .shrink_by(0.)
+        .children(offer)
+        .live_height(&fold.follow(|at| HIGH * at.offer))
+        .live_opacity(&fold.follow(|at| opening::over(at.offer, [0.7, 0.99])));
+    base.child(if short { split().h(6.) } else { split() })
+        .child(place)
+        .child(settings)
+        .child(account)
 }
 
 #[cfg(all(test, feature = "probe"))]

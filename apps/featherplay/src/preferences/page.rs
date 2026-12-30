@@ -834,9 +834,15 @@ fn setting_row(
     let controls = (!of.controls.is_empty()).then(|| {
         let holds = row().key("pref-holds");
         let holds = if turns { holds.mount_whole() } else { holds };
+        // Keep the release notes and the action together. At fractional
+        // scales wrapping the pair can cost a line even on a wide page.
+        let holds = if e.name == "Updates" && f.col >= 240. {
+            holds
+        } else {
+            holds.flex_wrap()
+        };
         holds
             .shrink()
-            .flex_wrap()
             .min_w(0.)
             .min_h(30.)
             .center_y()

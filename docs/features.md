@@ -740,6 +740,8 @@ All off until you turn them on, except Match song volumes.
   **Restart to update**. A copy from the Linux `.deb`, `.rpm` or `.pisi` downloads the newer package
   and offers **Install update**, which opens it in your desktop's installer while featherplay
   keeps playing. If there's no installer, featherplay shows the `apt`, `dnf`, `zypper` or `pisi` command to copy.
+  Choose **What's new** to read the release notes. To wait, close the update card with **×**.
+  Choose **Update** above **Settings** in the sidebar to bring the card back.
 - **Draw with** (Settings > General) lets you choose **Graphics card** (the
   default) or **Processor** while music plays. The setting names the one that
   draws the window. Without a graphics card, the player uses the processor.

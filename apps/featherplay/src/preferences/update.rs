@@ -333,12 +333,6 @@ pub(super) fn downloads() -> bool {
     updates::status().kind.downloads()
 }
 
-fn release(f: &Form<'_>, key: &str, label: &'static str, notes: bool) -> El {
-    f.pill(key, &f.tr(label), move |s: &mut State| {
-        open_release(s, notes);
-    })
-}
-
 /// What is known about a newer version, and what can be done with it.
 pub(super) fn row(f: &Form<'_>) -> Row {
     let s = f.s;
@@ -393,13 +387,6 @@ pub(super) fn row(f: &Form<'_>) -> Row {
         Banner::DownloadFailed => format!("{out}. {}", f.tr("The download didn't finish.")),
         _ => out,
     });
-    if !matches!(
-        banner,
-        Banner::None | Banner::Unverified | Banner::Starting | Banner::CannotInstall
-    ) {
-        row.controls
-            .push(release(f, "pref-release-notes", "What's new", true));
-    }
     match banner {
         Banner::Ready | Banner::InstallFailed | Banner::Install | Banner::Handed => {
             if banner == Banner::Handed
@@ -428,9 +415,19 @@ pub(super) fn row(f: &Form<'_>) -> Row {
         Banner::Scoop => row = row.under([show_command(f, "scoop update featherplay")]),
         Banner::Get | Banner::CannotInstall | Banner::Unverified => {
             row.controls
-                .push(release(f, "pref-release", "Get it", false));
+                .push(f.pill("pref-release", &f.tr("Get it"), |s| open_release(s, false)));
         }
         _ => {}
+    }
+    if !matches!(
+        banner,
+        Banner::None | Banner::Unverified | Banner::Starting | Banner::CannotInstall
+    ) {
+        let notes = f.word("pref-release-notes", &f.tr("What's new"), |s| {
+            open_release(s, true)
+        });
+        let gap = if row.controls.is_empty() { 0. } else { 6. };
+        row.controls.insert(0, notes.role("link").mr(gap));
     }
     row
 }

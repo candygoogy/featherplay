@@ -474,8 +474,7 @@ pub(crate) struct Messages {
     said: Option<Id>,
     /// A card waits for the pointer until then.
     rests: Option<f64>,
-    /// Where the pointer was as it pressed a button of the last card. It rests there for
-    /// nothing else, and what comes of the press is said at once.
+    /// Where the pointer asked for a card or pressed one of its buttons.
     pressed: Option<[f32; 2]>,
     /// Its buttons took the place of others and wait until then.
     turns: Option<f64>,
@@ -539,6 +538,11 @@ impl Messages {
 }
 
 impl State {
+    /// A card the listener asked for can appear under the pointer at once.
+    pub(crate) fn requested_card(&mut self) {
+        self.messages.pressed = Some(self.wheel.at.get());
+    }
+
     /// Says it on the card, now or once what is there has gone.
     pub(crate) fn tell(&mut self, message: impl Into<Message>) {
         let message = Rc::new(message.into());
@@ -712,7 +716,7 @@ fn press(s: &mut State, id: Id, which: usize) {
     let Some(act) = message.acts.get(which) else {
         return;
     };
-    s.messages.pressed = Some(s.wheel.at.get());
+    s.requested_card();
     if let (Id::Own(number), false) = (id, act.aside) {
         s.messages.remove(|told| told.id == number);
     }
@@ -721,7 +725,7 @@ fn press(s: &mut State, id: Id, which: usize) {
 
 fn close(s: &mut State, id: Id) {
     let Some(message) = on(s, id) else { return };
-    s.messages.pressed = Some(s.wheel.at.get());
+    s.requested_card();
     match (id, &message.on_close) {
         (Id::Own(number), _) => drop(s.messages.remove(|told| told.id == number)),
         (_, Some(act)) => act(s),
@@ -826,13 +830,23 @@ fn focus(s: &mut State, tx: &mut Tx) {
         Some(key) => within && !now.is_some_and(|now| now.message.has(key)),
     };
     if lost {
-        let to = m.from.clone().unwrap_or_else(|| "play".into());
-        tx.return_focus(to, tx.focus_visible());
         (m.inside, m.held[1]) = (false, false);
+        match m.from.as_deref() {
+            Some("sidebar-update") if tx.focus_visible() && s.page != crate::Page::Settings => {
+                let narrow = s.class() == crate::ui::size::Class::Narrow;
+                tx.focus_when_shown(if narrow { "sidebar" } else { "sidebar-update" }, true);
+            }
+            from => tx.return_focus(from.unwrap_or("play"), tx.focus_visible()),
+        }
         return;
     }
+    // The Update row goes away a frame before its card takes focus.
+    // Ignore the temporary focus on the next row during that handover.
+    let opening = !m.inside
+        && m.from.as_deref() == Some("sidebar-update")
+        && now.is_some_and(|scene| matches!(scene.id, Id::Update(_)));
     m.inside = within;
-    if !within && focused != m.from.as_deref() && tx.focus_visible() {
+    if !within && !opening && focused != m.from.as_deref() && tx.focus_visible() {
         m.from = focused.map(str::to_owned);
     }
 }

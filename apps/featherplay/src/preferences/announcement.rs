@@ -87,12 +87,16 @@ pub(crate) fn later(s: &State) -> bool {
     s.preferences.announcement.later
 }
 
-pub(crate) fn again(s: &mut State) {
+pub(crate) fn again(s: &mut State, tx: &mut Tx) {
     let news = &mut s.preferences.announcement;
     if news.later {
         news.later = false;
         news.visible = true;
+        s.requested_card();
         crate::shell::close_sidebar(s);
+        if tx.press_point().is_none() {
+            tx.focus_when_shown("notice-later", true);
+        }
     }
 }
 
@@ -182,7 +186,7 @@ pub(crate) fn message(s: &State) -> Option<Message> {
         Some(line) => Message::of(heading, tr!("New: {}", line)),
         None => Message::line(heading),
     };
-    let mut message = message.update().close("dismiss-notice", defer);
+    let mut message = message.update().whole().close("notice-later", defer);
     if !matches!(banner, Banner::Unverified | Banner::CannotInstall) {
         let notes = release.clone();
         let act = move |s: &mut State| press(s, &notes, banner, true);
@@ -191,7 +195,6 @@ pub(crate) fn message(s: &State) -> Option<Message> {
     }
     let release = release.clone();
     let act = move |s: &mut State| press(s, &release, banner, false);
-    let message = message.button("notice-later", s.tr("Later"), false, defer);
     Some(message.button("notice-update", s.tr(label), true, act))
 }
 
@@ -222,6 +225,7 @@ fn an_update_waits_for_a_pause_and_can_be_called_back() {
     rt.update(|s, _| s.confirm_close = false);
     rt.frame(0.);
     assert!(rt.find("notice-later").is_some());
+    assert!(rt.find("dismiss-notice").is_none());
     rt.click("notice-later");
     rt.update(|s, _| offer(s, release, false));
     rt.frame(60.);
@@ -229,8 +233,81 @@ fn an_update_waits_for_a_pause_and_can_be_called_back() {
     rt.click("sidebar-update");
     assert!(rt.find("notice-later").is_some());
     assert!(rt.find("sidebar-update").is_none());
-    rt.click("dismiss-notice");
+    rt.click("notice-later");
     rt.frame(0.);
     assert!(rt.find("notice-later").is_none());
     assert!(rt.find("sidebar-update").is_some());
+    rt.update(|_, tx| tx.focus("sidebar-update", true));
+    rt.frame(0.);
+    crate::probe::press(&mut rt, rune::Key::Enter);
+    rt.step_headless(0.3);
+    assert_eq!(rt.presented_focus_key(), Some("notice-later"));
+    for key in ["notice-notes", "notice-update"] {
+        crate::probe::press(&mut rt, rune::Key::Tab);
+        assert_eq!(rt.presented_focus_key(), Some(key));
+    }
+}
+
+#[cfg(all(test, feature = "probe"))]
+#[test]
+fn a_deferred_update_keeps_the_foot_in_place() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    for size in [(1100., 760.), (900., 470.), (320., 313.33334)] {
+        let s = crate::probe::start("still-home-returning", true).unwrap();
+        let mut rt = crate::probe::reduced(s, size);
+        let drawer = size.0 < 800.;
+        if drawer {
+            rt.click("sidebar");
+            rt.step_headless(0.25);
+        }
+        let settings @ [x, y, w, h] = rt.presented("settings").unwrap().0;
+        let account = rt.presented("account").unwrap().0;
+        let top = drawer.then(|| rt.presented("sidebar-pages").unwrap().0[1]);
+        let release = Release {
+            version: "99.0.0".into(),
+            url: updates::SITE.to_owned(),
+            highlight: Some("A".repeat(80)),
+            assets: vec![],
+        };
+        rt.update(|s, _| offer(s, release, true));
+        rt.step_headless(0.25);
+        for (key, rect) in [
+            ("settings", settings),
+            ("account", account),
+            ("sidebar-update", [x, y - h, w, h]),
+        ] {
+            let actual = rt.presented(key).unwrap().0;
+            assert!(
+                actual
+                    .into_iter()
+                    .zip(rect)
+                    .all(|(a, b)| (a - b).abs() < 0.01),
+                "{key} at {actual:?}, expected {rect:?}"
+            );
+        }
+        if let Some(top) = top {
+            let [_, start, _, room] = rt.presented("sidebar-pages").unwrap().0;
+            assert_eq!(start, top);
+            assert!(room >= h);
+        }
+        // The drawer can leave the pointer directly over the card it requested.
+        rt.click("sidebar-update");
+        rt.step_headless(0.35);
+        assert!(rt.find("notice-later").is_some());
+        rt.click("notice-later");
+        rt.step_headless(0.25);
+        if drawer {
+            rt.click("sidebar");
+            rt.step_headless(0.25);
+        }
+        rt.update(|_, tx| tx.focus("sidebar-update", true));
+        rt.frame(0.);
+        crate::probe::press(&mut rt, rune::Key::Enter);
+        rt.step_headless(0.25);
+        assert_eq!(rt.presented_focus_key(), Some("notice-later"));
+        crate::probe::press(&mut rt, rune::Key::Enter);
+        rt.step_headless(0.25);
+        let back = if drawer { "sidebar" } else { "sidebar-update" };
+        assert_eq!(rt.presented_focus_key(), Some(back));
+    }
 }
