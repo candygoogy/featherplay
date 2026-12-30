@@ -162,7 +162,7 @@ main account or pasting a session from another browser.
   You can also [show a song on Discord or scrobble](docs/features.md#keep-track-and-share)
   to Last.fm, ListenBrainz or both.
 
-[Shape the sound](docs/features.md#shape-the-sound) with a five-band equalizer,
+[Shape the sound](docs/features.md#shape-the-sound) with headphone tuning, a five-band equalizer,
 crossfade and playback speed controls. **Play on** sends the music to a DLNA speaker,
 TV or AV receiver with the equalizer still on.
 
@@ -313,6 +313,9 @@ The music and lyrics are free to share under the following licences.
   [opus-decoder](https://github.com/TadeuszWolfGang/Rusopus) decode the audio, and
   [rodio](https://github.com/RustAudio/rodio) and [cpal](https://github.com/RustAudio/cpal)
   play it.
+- [OPRA](https://github.com/opra-project/OPRA) (including oratory1990, AutoEQ and
+  Rtings/AutoEQ) for offline headphone correction data under
+  [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 - [LRCLIB](https://lrclib.net) and [Unison](https://unison.betterlyrics.org) (from
   [Better Lyrics](https://github.com/better-lyrics/better-lyrics)) for lyrics,
   [SponsorBlock](https://sponsor.ajay.app) for the segments it skips, and
