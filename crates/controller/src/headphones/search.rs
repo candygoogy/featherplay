@@ -77,10 +77,12 @@ impl Ranked {
 struct TopFive {
     items: [Ranked; MAX_RESULTS],
     len: usize,
+    more: bool,
 }
 
 impl TopFive {
     fn push(&mut self, cand: Ranked) {
+        self.more |= self.len == MAX_RESULTS;
         let k = cand.key();
         if self.len == MAX_RESULTS && k >= self.items[MAX_RESULTS - 1].key() {
             return;
@@ -206,16 +208,19 @@ fn exact_number_miss(cat: &HeadphoneCatalogue, rec: &ModelRec, digits: &[&str]) 
 }
 
 /// Searches `cat` for `query`, returning at most [`MAX_RESULTS`] (5) models.
-pub(super) fn search(cat: &HeadphoneCatalogue, query: &str) -> Vec<ModelHit> {
+pub(super) fn search(cat: &HeadphoneCatalogue, query: &str) -> (Vec<ModelHit>, bool) {
     let q = fold(query);
     if q.is_empty() {
+        if !query.trim().is_empty() {
+            return (Vec::new(), false);
+        }
         let mut out = Vec::with_capacity(MAX_RESULTS);
         for wanted in FEATURED {
             if let Some(idx) = cat.models.iter().position(|r| cat.folded_full(r) == wanted) {
                 out.push(cat.model_hit(idx));
             }
         }
-        return out;
+        return (out, false);
     }
 
     let q_bytes = q.as_bytes();
@@ -287,7 +292,10 @@ pub(super) fn search(cat: &HeadphoneCatalogue, query: &str) -> Vec<ModelHit> {
     }
 
     let chosen = if clean.len > 0 { clean } else { fuzzy };
-    chosen.indices().map(|i| cat.model_hit(i)).collect()
+    (
+        chosen.indices().map(|i| cat.model_hit(i)).collect(),
+        chosen.more,
+    )
 }
 
 /// True when at most one token fails to match `full` cleanly and that single token matches a
@@ -381,7 +389,10 @@ mod tests {
         );
 
         // Empty query returns the 5 featured picks.
-        let featured = cat.search("");
+        let (featured, more) = cat.search_with_limit("");
+        assert!(!more);
+        assert!(cat.search_with_limit("Sony").1);
+        assert!(!cat.search_with_limit("DT900").1);
         assert_eq!(featured.len(), MAX_RESULTS);
         assert_eq!(featured[0].display_name, "Beyerdynamic DT 900 Pro X");
 

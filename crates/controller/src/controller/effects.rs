@@ -43,6 +43,7 @@ impl Controller {
                 self.silences = None;
                 self.push_marks();
                 self.stop_ahead();
+                self.clear_loaded();
                 self.audio.load_live(id.clone(), self.resolver.station(id));
             }
             Effect::Load { id, start } => {
@@ -59,7 +60,7 @@ impl Controller {
                 self.crossfade = None;
                 self.track_loaded(&id, &src.url);
                 self.audio.load_track(src.clone(), start, self.audio_kind());
-                self.loaded(src, false);
+                self.loaded(id, src, false);
             }
             Effect::Crossfade { id, fade } => {
                 let Some(src) = self.source(&id) else {
@@ -74,7 +75,7 @@ impl Controller {
                 self.track_loaded(&id, &src.url);
                 self.audio
                     .crossfade_to_track(src.clone(), fade, self.audio_kind());
-                self.loaded(src, false);
+                self.loaded(id, src, false);
             }
             Effect::FadeOut(fade) => self.audio.fade_out(fade),
             Effect::Preload(id) => {
@@ -96,10 +97,10 @@ impl Controller {
                 if let Some(src) = self.streams.get(&id).map(super::source) {
                     log!("joined {} with no gap", id.0);
                     self.track_loaded(&id, &src.url);
-                    self.loaded(src, true);
+                    self.loaded(id, src, true);
                 } else {
                     log!("joined {} with no gap, its stream no longer kept", id.0);
-                    self.joined_unknown();
+                    self.clear_loaded();
                 }
             }
             Effect::Play => {

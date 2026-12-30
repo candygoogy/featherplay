@@ -178,7 +178,7 @@ pub(super) struct Streams {
     /// Songs YouTube refuses, when, and what it said, newest last (`refuse`).
     refused: VecDeque<(TrackId, SystemTime, String)>,
     /// The stream loaded last.
-    loaded: Option<StreamSource>,
+    loaded: Option<(TrackId, StreamSource)>,
     /// Whether `loaded` actually started producing sound (`AudioEvent::Started` or `Joined`).
     loaded_heard: bool,
     /// The tracks whose refused preload was resolved again lately (`again_after_refusal`).
@@ -257,9 +257,12 @@ pub(super) enum Want {
 }
 
 impl Streams {
-    /// Loudness (dB above YouTube's reference level) of the currently loaded stream, if known.
-    pub(super) fn current_loudness_db(&self) -> Option<f32> {
-        self.loaded.as_ref().and_then(|s| s.loudness_db)
+    /// The engine may still have the previous song while a new one resolves.
+    pub(super) fn loaded_for(&self, id: &TrackId) -> Option<&StreamSource> {
+        self.loaded
+            .as_ref()
+            .filter(|(loaded, _)| loaded == id)
+            .map(|(_, src)| src)
     }
 
     /// The stream last resolved for `id`, fresh or not.
@@ -348,9 +351,14 @@ impl Streams {
 
     /// Only a song that sounded is worth prefetching for Previous. Loading
     /// the same stream again (Repeat One or a seek) preserves that flag.
-    fn replace_loaded(&mut self, src: StreamSource, heard: bool) -> Option<(StreamSource, bool)> {
+    fn replace_loaded(
+        &mut self,
+        id: TrackId,
+        src: StreamSource,
+        heard: bool,
+    ) -> Option<(StreamSource, bool)> {
         let was_heard = std::mem::replace(&mut self.loaded_heard, heard);
-        let prev = self.loaded.replace(src)?;
+        let (_, prev) = self.loaded.replace((id, src))?;
         if self.is_loaded(&prev.url) {
             self.loaded_heard |= was_heard;
             return None;
@@ -417,7 +425,7 @@ impl Streams {
         }
         self.health_epoch = epoch;
         let usable = self.usable.clone();
-        let loaded = self.loaded.as_ref().map(|l| l.url.as_str());
+        let loaded = self.loaded.as_ref().map(|(_, l)| l.url.as_str());
         let mut gone = Vec::new();
         self.cache.retain(|(id, s)| {
             let stays = loaded == Some(s.url.as_str()) || (usable.0)(&s.url);
@@ -635,9 +643,9 @@ impl Streams {
     }
 
     /// Whether `url` is the stream loaded last, the one the engine plays: as far as is
-    /// known (a join on a stream no longer kept leaves it unknown, `joined_unknown`).
+    /// known (a join on a stream no longer kept leaves it unknown, `clear_loaded`).
     fn is_loaded(&self, url: &str) -> bool {
-        self.loaded.as_ref().is_none_or(|l| l.url == url)
+        self.loaded.as_ref().is_none_or(|(_, l)| l.url == url)
     }
 
     /// Whether `id`'s resolve ahead was the playing track's (`again_while_playing`); it's
@@ -662,7 +670,7 @@ impl Streams {
     /// fetching its head for Previous would hit the same server again.
     pub(super) fn forget_loaded(&mut self) {
         self.loaded_heard = false;
-        if let Some(stream) = self.loaded.take() {
+        if let Some((_, stream)) = self.loaded.take() {
             self.forget_url(&stream.url);
         }
     }
@@ -768,9 +776,9 @@ impl Controller {
     /// One from a client turned off was kept only to play on (`Streams::sweep`): it goes now,
     /// and the player's spare with it (told on the next message, as this runs among the
     /// player's effects).
-    pub(super) fn loaded(&mut self, src: StreamSource, heard: bool) {
+    pub(super) fn loaded(&mut self, id: TrackId, src: StreamSource, heard: bool) {
         self.streams.again_while_playing = None;
-        let Some((prev, was_heard)) = self.streams.replace_loaded(src, heard) else {
+        let Some((prev, was_heard)) = self.streams.replace_loaded(id, src, heard) else {
             return;
         };
         if self.streams.usable(&prev.url) {
@@ -871,9 +879,8 @@ impl Controller {
         loaded
     }
 
-    /// The engine joined on a track whose stream is no longer kept: what it plays isn't
-    /// known here, so a refusal it tells is taken as the current track's.
-    pub(super) fn joined_unknown(&mut self) {
+    /// The engine switched to a station or joined a song whose stream is no longer cached.
+    pub(super) fn clear_loaded(&mut self) {
         self.streams.loaded = None;
         self.streams.loaded_heard = false;
         self.streams.again_while_playing = None;
@@ -1284,7 +1291,10 @@ mod tests {
         ] {
             s.done(&id(x), Some(&from_client(x, client)), &[]);
         }
-        s.loaded = Some(super::super::source(&from_client("playing", "VISIONOS")));
+        s.loaded = Some((
+            id("playing"),
+            super::super::source(&from_client("playing", "VISIONOS")),
+        ));
         s.take_changed();
         without_visionos(&mut s);
         assert_eq!(s.readiness(&id("next"), now), Readiness::Unresolved);
@@ -1358,7 +1368,7 @@ mod tests {
         );
         s.done(&id("left"), Some(&left), &[]);
         s.done(&id("b"), Some(&playing), &[]);
-        s.loaded = Some(super::super::source(&playing));
+        s.loaded = Some((id("b"), super::super::source(&playing)));
         let current = || Some(id("b"));
         assert_eq!(
             s.whose_refusal(&left.url, current()),
@@ -1693,11 +1703,20 @@ mod tests {
             ..StreamSource::default()
         };
         let mut s = Streams::default();
-        assert_eq!(s.replace_loaded(src("a"), false), None);
+        assert_eq!(s.replace_loaded(id("a"), src("a"), false), None);
         s.mark_heard();
-        assert_eq!(s.replace_loaded(src("a"), false), None);
-        assert_eq!(s.replace_loaded(src("b"), false), Some((src("a"), true)));
-        assert_eq!(s.replace_loaded(src("c"), true), Some((src("b"), false)));
-        assert_eq!(s.replace_loaded(src("d"), false), Some((src("c"), true)));
+        assert_eq!(s.replace_loaded(id("a"), src("a"), false), None);
+        assert_eq!(
+            s.replace_loaded(id("b"), src("b"), false),
+            Some((src("a"), true))
+        );
+        assert_eq!(
+            s.replace_loaded(id("c"), src("c"), true),
+            Some((src("b"), false))
+        );
+        assert_eq!(
+            s.replace_loaded(id("d"), src("d"), false),
+            Some((src("c"), true))
+        );
     }
 }

@@ -285,13 +285,8 @@ pub(crate) fn page_key(s: &mut State, e: &KeyEvent, tx: &mut Tx) -> bool {
     if !e.mods.is_empty() || tx.text_focused() {
         return false;
     }
-    let list = list_key(s);
-    match e.key {
-        Key::Home => tx.scroll_to_instant(list, 0., 0.),
-        Key::End => tx.scroll_to_bottom_instant(list),
-        Key::PageUp => tx.scroll_page(list, -1),
-        Key::PageDown => tx.scroll_page(list, 1),
-        _ => return false,
+    if !parts::menu::page_key(list_key(s), e, tx) {
+        return false;
     }
     s.wheel.stop();
     interrupt(s);
@@ -317,8 +312,17 @@ fn arrive(s: &mut State, tab: Option<Tab>, tx: &mut Tx) {
     if here(Tab::General) || here(Tab::Network) {
         super::system::ask(s);
     }
+    // The model or output name may be the first hit. Request the answer
+    // when the results mount, but only enumerate devices for a visible row.
+    if tab.is_none() {
+        super::headphones::refresh(s);
+    }
     if tab == Some(Tab::Sound) && fresh(s, Tab::Sound) {
-        super::playback::refresh(s);
+        if s.preferences.counts.get().is_some() {
+            super::playback::scan(s);
+        } else {
+            super::playback::refresh(s);
+        }
         quiet = false;
     }
     if [Tab::Scrobbling, Tab::Discord, Tab::Network]
@@ -1088,7 +1092,9 @@ fn find(f: &Form<'_>, section: &'static Section, needle: &Query) -> Rows {
                 Match::Section
             } else if needle.matches(&[&label]) {
                 Match::Label
-            } else if hit(e, &label, &name) {
+            } else if (e.name == super::headphones::MODEL && s.preferences.keep_model)
+                || hit(e, &label, &name)
+            {
                 Match::Other
             } else if super::editor::edits(s, e.name) {
                 Match::Editing

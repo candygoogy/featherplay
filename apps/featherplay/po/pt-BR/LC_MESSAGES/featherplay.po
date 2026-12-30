@@ -13030,3 +13030,35 @@ msgstr "Procurar {} nesta conta. As playlists que faltam não aparecerão."
 #: src/preferences/file.rs:170
 msgid "Include playlist folders in this file"
 msgstr "Incluir pastas de playlists neste arquivo"
+
+#: src/preferences/headphones.rs
+msgid "Unnamed output"
+msgstr "Saída sem nome"
+
+#: src/preferences/headphones.rs
+msgid "You’ve saved models for {} outputs. To use this one, forget a model on another output."
+msgstr "Você já salvou modelos para {} saídas. Para usar esta, esqueça o modelo de outra saída."
+
+#: src/preferences/headphones.rs
+msgid "Switch to Original"
+msgstr "Mudar para Original"
+
+#: src/preferences/headphones.rs
+msgid "Switch to Tuned"
+msgstr "Mudar para Ajustado"
+
+#: src/preferences/headphones/path.rs
+msgid "Source"
+msgstr "Fonte"
+
+#: src/preferences/headphones/picker.rs
+msgid "Top 5 matches · Add a model number"
+msgstr "5 melhores resultados · Digite o número do modelo"
+
+#: src/preferences/headphones/path.rs
+msgid "Not known yet"
+msgstr "Ainda não se sabe"
+
+#: src/preferences/headphones.rs
+msgid "A newer version saved your headphone settings. You can’t change them here."
+msgstr "Uma versão mais recente salvou os ajustes dos seus fones de ouvido. Não é possível alterá-los aqui."

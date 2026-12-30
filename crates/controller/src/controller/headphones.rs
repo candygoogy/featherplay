@@ -20,9 +20,9 @@ use super::speakers::SpeakerOutput;
 use super::{Controller, UiEvent};
 use crate::headphones::{HeadphoneCatalogue, ResolvedCurve};
 
-/// Actions the Settings interface sends to manage headphone tuning and the Sound path view.
+/// Changes that belong to one local output.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum HeadphoneAction {
+pub enum HeadphoneEdit {
     /// Chooses a headphone model (default curve when `curve_id` is `None`) or a specific
     /// curve on that model for the currently active local output.
     Choose {
@@ -39,6 +39,13 @@ pub enum HeadphoneAction {
     /// Session-only Original (`true`, loudness-matched flat) vs Tuned (`false`) comparison.
     /// Never saved to disk.
     SetCompare(bool),
+}
+
+/// Actions the Settings interface sends to manage headphone tuning and the Sound path view.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum HeadphoneAction {
+    /// The local output displayed when the edit was made.
+    Edit { output: String, edit: HeadphoneEdit },
     /// Re-checks the system default local output (catches Linux sound-server default switches)
     /// and emits the current `UiEvent::Headphones`.
     RefreshOutput,
@@ -94,6 +101,10 @@ impl HeadphoneSelection {
 pub struct HeadphoneState {
     pub output: ActiveOutput,
     pub selection: Option<HeadphoneSelection>,
+    /// This output needs a new slot and all the saved slots are in use.
+    pub at_limit: bool,
+    /// A later version saved the choices. This version cannot edit them.
+    pub newer_file: bool,
 }
 
 /// Read-only view of all seven stages of the active sound path (Song, Headphones, Equalizer,
@@ -141,8 +152,7 @@ pub enum SoundPathHeadphones {
 #[derive(Clone, Debug, PartialEq)]
 pub struct SoundPathLoudness {
     pub match_volumes: bool,
-    /// Negative dB attenuation applied by "Match song volumes" when the current track is
-    /// louder than YouTube's reference level, or `None` when off / not attenuating.
+    /// Attenuation in dB. Zero when no reduction is needed, absent when off or unknown.
     pub song_gain_db: Option<f32>,
     pub compressor: Loudness,
 }
@@ -279,6 +289,8 @@ impl Headphones {
             return HeadphoneState {
                 output: ActiveOutput::NetworkSpeaker,
                 selection: None,
+                at_limit: false,
+                newer_file: self.profiles.newer_file(),
             };
         }
         let selection = self.active_output.local_key().and_then(|key| {
@@ -316,7 +328,11 @@ impl Headphones {
         });
         HeadphoneState {
             output: self.active_output.clone(),
+            at_limit: selection.is_none()
+                && self.active_output.local_key().is_some()
+                && self.profiles.outputs.len() >= featherplay_store::headphones::MAX_OUTPUTS,
             selection,
+            newer_file: self.profiles.newer_file(),
         }
     }
 }
@@ -343,15 +359,29 @@ impl Controller {
     /// Handles a [`HeadphoneAction`] from the interface.
     pub(super) fn headphone_action(&mut self, action: HeadphoneAction) {
         match action {
-            HeadphoneAction::Choose {
-                vendor,
-                model,
-                curve_id,
-            } => self.headphone_choose(vendor, model, curve_id),
-            HeadphoneAction::Forget => self.headphone_forget(),
-            HeadphoneAction::SetStrength(strength) => self.headphone_strength(strength),
-            HeadphoneAction::SetEnabled(enabled) => self.headphone_enabled(enabled),
-            HeadphoneAction::SetCompare(compare) => self.headphone_compare(compare),
+            HeadphoneAction::Edit { output, edit } => {
+                if self.headphones.profiles.newer_file()
+                    || self.speakers.active()
+                    || self.headphones.active_output.local_key() != Some(&output)
+                    || self.audio.active_output().local_key() != Some(&output)
+                {
+                    self.push_headphones();
+                    return;
+                }
+                match edit {
+                    HeadphoneEdit::Choose {
+                        vendor,
+                        model,
+                        curve_id,
+                    } => self.headphone_choose(output, vendor, model, curve_id),
+                    HeadphoneEdit::Forget => self.headphone_forget(output),
+                    HeadphoneEdit::SetStrength(strength) => {
+                        self.headphone_strength(output, strength)
+                    }
+                    HeadphoneEdit::SetEnabled(enabled) => self.headphone_enabled(output, enabled),
+                    HeadphoneEdit::SetCompare(compare) => self.headphone_compare(output, compare),
+                }
+            }
             HeadphoneAction::RefreshOutput => {
                 self.audio.refresh_output();
                 self.push_headphones();
@@ -369,17 +399,13 @@ impl Controller {
         }
     }
 
-    fn current_local_output_key(&self) -> Option<String> {
-        if self.speakers.active() {
-            return None;
-        }
-        self.headphones.active_output.local_key().map(str::to_owned)
-    }
-
-    fn headphone_choose(&mut self, vendor: String, model: String, curve_id: Option<String>) {
-        let Some(key) = self.current_local_output_key() else {
-            return;
-        };
+    fn headphone_choose(
+        &mut self,
+        key: String,
+        vendor: String,
+        model: String,
+        curve_id: Option<String>,
+    ) {
         let Some(cat) = self.headphones.open_catalogue() else {
             self.push_headphones();
             return;
@@ -421,10 +447,7 @@ impl Controller {
         self.push_headphones();
     }
 
-    fn headphone_forget(&mut self) {
-        let Some(key) = self.current_local_output_key() else {
-            return;
-        };
+    fn headphone_forget(&mut self, key: String) {
         self.headphones.comparing = false;
         self.headphones.resolved.remove(&key);
         let removed = self.headphones.profiles.remove(&key);
@@ -435,10 +458,7 @@ impl Controller {
         self.push_headphones();
     }
 
-    fn headphone_strength(&mut self, strength: u8) {
-        let Some(key) = self.current_local_output_key() else {
-            return;
-        };
+    fn headphone_strength(&mut self, key: String, strength: u8) {
         let strength = strength.min(100);
         let Some(saved) = self.headphones.profiles.outputs.get_mut(&key) else {
             return;
@@ -455,10 +475,7 @@ impl Controller {
         self.push_headphones();
     }
 
-    fn headphone_enabled(&mut self, enabled: bool) {
-        let Some(key) = self.current_local_output_key() else {
-            return;
-        };
+    fn headphone_enabled(&mut self, key: String, enabled: bool) {
         let Some(saved) = self.headphones.profiles.outputs.get_mut(&key) else {
             return;
         };
@@ -474,10 +491,7 @@ impl Controller {
         self.push_headphones();
     }
 
-    fn headphone_compare(&mut self, compare: bool) {
-        let Some(key) = self.current_local_output_key() else {
-            return;
-        };
+    fn headphone_compare(&mut self, key: String, compare: bool) {
         let Some(saved) = self.headphones.profiles.get(&key) else {
             return;
         };
@@ -520,9 +534,17 @@ impl Controller {
     /// Builds a read-only snapshot of the current seven-stage sound path.
     pub fn sound_path(&self) -> SoundPath {
         let on_speaker = self.speakers.active();
-        let song = self.player.queue().current().map(|t| SoundPathSong {
+        let current = self.player.queue().current();
+        let loaded = current
+            .filter(|t| !t.is_live())
+            .and_then(|t| self.streams.loaded_for(&self.player.play_id(t)));
+        let song = current.map(|t| SoundPathSong {
             title: t.title.clone(),
-            sample_rate_hz: self.audio.track_sample_rate(),
+            sample_rate_hz: if t.is_live() {
+                self.audio.track_sample_rate(None)
+            } else {
+                loaded.and_then(|src| self.audio.track_sample_rate(Some(&src.url)))
+            },
         });
         let hp_state = self.headphones.state(on_speaker);
         let headphones = if on_speaker || matches!(hp_state.output, ActiveOutput::NetworkSpeaker) {
@@ -554,16 +576,13 @@ impl Controller {
         };
         let equalizer = self.settings.equalizer;
         let equalizer_bands = equalizer.bands(self.settings.equalizer_bands);
-        let song_gain_db = if self.settings.match_volumes {
-            self.streams
-                .current_loudness_db()
-                .filter(|&db| db.is_finite() && db > 0.0)
-                .map(|db| -db)
-        } else {
-            None
-        };
+        let match_volumes = self.settings.match_volumes && current.is_some_and(|t| !t.is_live());
+        let song_gain_db = loaded
+            .and_then(|src| src.loudness_db)
+            .filter(|db| match_volumes && db.is_finite())
+            .map(|db| (-db).min(0.0));
         let loudness = SoundPathLoudness {
-            match_volumes: self.settings.match_volumes,
+            match_volumes,
             song_gain_db,
             compressor: self.settings.loudness,
         };

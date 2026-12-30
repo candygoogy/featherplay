@@ -140,6 +140,7 @@ fn local(action: &mut Action) -> bool {
         | Action::Playlist(_)
         | Action::PlaylistFrom(..)
         | Action::Headphones(_)
+        | Action::HeadphoneCatalogue(_)
         | Action::TrimMemory
         | Action::Quit => true,
     }

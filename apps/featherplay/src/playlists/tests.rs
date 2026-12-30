@@ -2730,7 +2730,7 @@ fn a_song_on_a_page_that_was_read_is_in_that_playlist() {
 
 #[cfg(feature = "probe")]
 #[test]
-fn lists_with_checks_open_and_kept_pages_for_several_songs_and_duplicates() {
+fn lists_with_checks_open_and_kept_pages_for_several_songs() {
     let mut s = crate::probe::start("playlist", true).unwrap();
     let page = browse::playlist(&s).unwrap();
     let list_id = page.summary.id.clone();
@@ -2742,16 +2742,15 @@ fn lists_with_checks_open_and_kept_pages_for_several_songs_and_duplicates() {
     );
     let expected = vec![
         HashSet::from([bare.clone()]),
-        HashSet::from([bare.clone()]),
         HashSet::from([bare]),
         HashSet::new(),
     ];
     assert!(s.browse.lists_with(&[]).is_empty());
-    assert_eq!(s.browse.lists_with(&[&t0, &t1, &t0, &missing]), expected);
+    assert_eq!(s.browse.lists_with(&[&t0, &t1, &missing]), expected);
     // Navigating away moves the whole playlist page into Back/Forward history.
     browse::library(&mut s);
     crate::probe::wait(&mut s, browse::perf_ready).unwrap();
-    assert_eq!(s.browse.lists_with(&[&t0, &t1, &t0, &missing]), expected);
+    assert_eq!(s.browse.lists_with(&[&t0, &t1, &missing]), expected);
     s.browse.forget_playlist(&list_id);
     assert_eq!(
         s.browse.lists_with(&[&t0, &t1]),

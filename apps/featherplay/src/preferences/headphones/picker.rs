@@ -5,13 +5,14 @@ use std::sync::Arc;
 use featherplay_controller::headphones::{CurveInfo, HeadphoneCatalogue, ModelHit};
 use featherplay_controller::task;
 use featherplay_core::{tr, trn};
-use rune::{El, FocusGroupAxis, Key, KeyEvent, TextEdit, Tx, col, el, row, text};
+use rune::{Align, El, FocusGroupAxis, Key, KeyEvent, TextEdit, Tx, col, el, row, text};
 
 use super::{
     BUTTON, Edit, Form, MODEL, State, close_dropdown, open_dropdown, panel, selected, send,
 };
 use crate::search::{SearchBox, search_box};
 use crate::ui::motion;
+use crate::ui::parts::pop::Aimed as _;
 use crate::ui::parts::{self, Glyph, Say, felt, menu, target};
 use crate::ui::tokens::Type;
 
@@ -37,6 +38,7 @@ pub(in crate::preferences) struct Picker {
     failed: bool,
     edit: TextEdit,
     hits: Vec<ModelHit>,
+    capped: bool,
     at: usize,
     curves: Vec<CurveInfo>,
 }
@@ -84,16 +86,26 @@ pub(super) fn show(s: &mut State, tx: &mut Tx) {
 
 fn choose(s: &mut State, edit: Edit) {
     if s.preferences.dropdown == Some(MODEL) && s.preferences.sound.picker.is_some() {
+        if matches!(edit, Edit::Forget) && s.preferences.counts.get().is_some() {
+            s.preferences.keep_model = true;
+        }
+        let open = s.preferences.sound.picker.as_ref();
+        let catalogue = open.and_then(|p| p.catalogue.clone());
         send(s, edit);
+        if let Some(catalogue) = catalogue {
+            s.send(featherplay_controller::controller::Action::HeadphoneCatalogue(catalogue));
+        }
         close_dropdown(s);
     }
 }
 
+fn result(s: &State, i: usize) -> Option<&ModelHit> {
+    let picker = s.preferences.sound.picker.as_ref()?;
+    picker.hits.get(i).filter(|_| picker.page == Page::Search)
+}
+
 fn pick(s: &mut State, i: usize) {
-    if let Some(picker) = &s.preferences.sound.picker
-        && picker.page == Page::Search
-        && let Some(hit) = picker.hits.get(i)
-    {
+    if let Some(hit) = result(s, i) {
         choose(
             s,
             Edit::Choose {
@@ -176,7 +188,7 @@ impl Picker {
     fn search(&mut self) {
         self.at = 0;
         if let Some(cat) = &self.catalogue {
-            self.hits = cat.search(&self.edit.text);
+            (self.hits, self.capped) = cat.search_with_limit(&self.edit.text);
         }
     }
 
@@ -192,10 +204,10 @@ impl Picker {
         let wide = f.page.clamp(220., 396.);
         let label = f.tr("Headphones");
         let body = panel("headphone-picker", &label, BUTTON, wide, f.s);
-        let page = match (&self.page, selected(f.s)) {
-            (Page::Saved, Some(choice)) => self.saved(f, choice),
-            (Page::Curves, Some(choice)) => self.alternatives(f, choice),
-            _ => self.find(f, wide),
+        let (key, page) = match (&self.page, selected(f.s)) {
+            (Page::Saved, Some(choice)) => ("headphone-summary", self.saved(f, choice)),
+            (Page::Curves, Some(choice)) => ("headphone-options", self.alternatives(f, choice)),
+            _ => ("headphone-results", self.find(f, wide)),
         };
         let link = felt(
             target(f.look, Say::new("headphone-opra", "OPRA"), true),
@@ -218,16 +230,28 @@ impl Picker {
         )
         .help(OPRA)
         .on_press(|s: &mut State| super::super::open_link(s, OPRA));
-        let total = self
+        let note = self
             .catalogue
             .as_ref()
             .filter(|_| self.page == Page::Search)
-            .map(|cat| {
-                let models = tr!("{} models", crate::stats::count(cat.model_count() as u64));
-                parts::say(&models, Type::SecondLine, f.look.ink2)
+            .and_then(|cat| {
+                let text = if self.edit.text.trim().is_empty() {
+                    tr!("{} models", crate::stats::count(cat.model_count() as u64))
+                } else if self.capped {
+                    tr!("Top 5 matches · Add a model number").to_owned()
+                } else {
+                    return None;
+                };
+                Some(
+                    parts::words(&text, Type::SecondLine, f.look.ink2)
+                        .align(Align::End)
+                        .grow(1.)
+                        .flex_basis(0.)
+                        .shrink()
+                        .min_w(0.),
+                )
             });
-        // Keep the credit and count on one line even at the largest zoom.
-        let source = if wide < 340. && total.is_some() {
+        let source = if note.is_some() && (self.capped || wide < 340.) {
             link
         } else {
             row()
@@ -249,14 +273,20 @@ impl Picker {
             .w_full()
             .px(6.)
             .gap(6.)
-            .flex_wrap()
-            .justify_between()
             .center_y()
             .child(source)
-            .children(total);
-        body.child(motion::pane(page.shrink().min_h(0.), f.still))
+            .children(note);
+        // The footer belongs to the new list. If it travels independently
+        // from the old height, the credit crosses the incoming rows.
+        let contents = col()
+            .key(key)
+            .w_full()
+            .shrink()
+            .min_h(0.)
+            .child(page.shrink().min_h(0.))
             .child(el().h(1.).mx(6.).my(5.).fill(f.look.hair))
-            .child(footer)
+            .child(footer);
+        body.child(motion::answers(contents, f.still))
     }
 
     fn find(&self, f: &Form<'_>, wide: f32) -> El {
@@ -268,7 +298,7 @@ impl Picker {
             .as_deref()
             .map(|state| &state.output)
         {
-            Some(super::ActiveOutput::Local { name, .. }) if !name.is_empty() => name.as_str(),
+            Some(super::ActiveOutput::Local { name, .. }) => super::output_name(name),
             _ => tr!("Output device"),
         };
         let label = tr!("Search by brand or model");
@@ -324,7 +354,10 @@ impl Picker {
                 .child(Glyph::Headphones.el(18., f.look.ink2))
                 .child(title(f, &hit.display_name))
                 .children(current.then(|| Glyph::Check.el(18., f.look.ink)))
-                .on_press(move |s: &mut State| pick(s, i));
+                .on_aimed_press(
+                    move |s| result(s, i).map(|hit| hit.id),
+                    move |s, _| pick(s, i),
+                );
             if i == self.at {
                 item = item.fill(f.look.tone_hover);
                 if let Some(edge) = f.look.edge {
@@ -439,12 +472,17 @@ impl Picker {
         for (i, curve) in self.curves.iter().enumerate() {
             let key = format!("headphone-curve-{i}");
             let on = curve.curve_id == choice.curve_id;
-            let name = if curve.recommended {
+            let credit = if curve.recommended {
                 join(&curve.author, tr!("Recommended"))
             } else {
                 curve.author.clone()
             };
-            let details = variant(&self.curves, i);
+            let measurement = variant(&self.curves, i);
+            let (name, details) = if measurement.is_empty() {
+                (credit, measurement)
+            } else {
+                (measurement, credit)
+            };
             let mut item = entry(f, &key, &name)
                 .description(&details)
                 .role("option")
@@ -516,7 +554,7 @@ fn two_lines(f: &Form<'_>, name: &str, detail: &str) -> El {
         .flex_basis(0.)
         .gap(2.)
         .child(parts::words(name, Type::RowTitle, f.look.ink).wrap_anywhere())
-        .child(f.note(detail).wrap_anywhere())
+        .children((!detail.is_empty()).then(|| f.note(detail).wrap_anywhere()))
 }
 
 fn join(a: &str, b: &str) -> String {
@@ -561,5 +599,49 @@ fn variant(curves: &[CurveInfo], index: usize) -> String {
         )
     } else {
         label
+    }
+}
+
+#[cfg(all(test, feature = "probe"))]
+mod tests {
+    use super::*;
+    use featherplay_audio::ActiveOutput;
+    use featherplay_controller::controller::{HeadphoneState, UiEvent};
+
+    #[test]
+    fn choosing_a_model_keeps_the_catalogue_loaded_until_the_action_is_consumed() {
+        let mut s = crate::probe::start("still-settings", true).unwrap();
+        let mut rx = s.transport.capture_actions();
+        s.event(UiEvent::Headphones(Box::new(HeadphoneState {
+            output: ActiveOutput::Local {
+                key: "usb".into(),
+                name: "USB DAC".into(),
+                sample_rate: 48000,
+                fallback: false,
+            },
+            selection: None,
+            at_limit: false,
+            newer_file: false,
+        })));
+        let cat = HeadphoneCatalogue::open_blocking().unwrap();
+        let mut picker = Box::<Picker>::default();
+        picker.catalogue = Some(cat);
+        picker.search();
+        s.preferences.dropdown = Some(MODEL);
+        s.preferences.sound.picker = Some(picker);
+        assert!(HeadphoneCatalogue::is_loaded());
+
+        pick(&mut s, 0);
+        assert!(s.preferences.sound.picker.is_none());
+        assert!(
+            HeadphoneCatalogue::is_loaded(),
+            "catalogue dropped before the queued Choose action reached the controller"
+        );
+
+        while rx.try_recv().is_ok() {}
+        assert!(
+            !HeadphoneCatalogue::is_loaded(),
+            "catalogue must be released once the queued actions are consumed"
+        );
     }
 }

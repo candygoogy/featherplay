@@ -103,6 +103,7 @@ impl Desk {
                         | Action::Prefetch { .. }
                         | Action::WakeOutput
                         | Action::TrimMemory
+                        | Action::HeadphoneCatalogue(_)
                         | Action::Account(_)
                         | Action::Speakers(_)
                         | Action::SetVolume { .. }

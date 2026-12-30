@@ -6,6 +6,8 @@
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::io::Read;
+#[cfg(any(test, feature = "test-support"))]
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 
 use featherplay_audio::{
@@ -35,6 +37,9 @@ const MAX_STRING_BYTES: usize = 4096;
 /// Shared weak slot so concurrent opens reuse one inflated catalogue and dropping the last
 /// `Arc<HeadphoneCatalogue>` frees all memory immediately.
 static LIVE: Mutex<Weak<HeadphoneCatalogue>> = Mutex::new(Weak::new());
+
+#[cfg(any(test, feature = "test-support"))]
+static UNPACKS: AtomicUsize = AtomicUsize::new(0);
 
 /// Opaque index of a headphone model within an open [`HeadphoneCatalogue`]. Never persisted
 /// to disk (indices shift across catalogue updates); persist `(vendor, model, curve_id)`.
@@ -71,7 +76,6 @@ pub struct ModelHit {
     pub display_name: String,
     pub subtype: HeadphoneSubtype,
     pub curve_count: usize,
-    pub default_curve_id: String,
 }
 
 /// Display metadata for one EQ curve of a model (default curve is at index 0 with
@@ -177,6 +181,14 @@ pub struct HeadphoneCatalogue {
     bands: Vec<BandRec>,
 }
 
+impl fmt::Debug for HeadphoneCatalogue {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("HeadphoneCatalogue")
+            .field("models", &self.models.len())
+            .finish()
+    }
+}
+
 impl HeadphoneCatalogue {
     /// Opens the embedded catalogue on a blocking worker thread (never on the UI thread).
     /// Shares one live instance while anyone holds an `Arc`; returns `None` if damaged.
@@ -216,8 +228,17 @@ impl HeadphoneCatalogue {
         LIVE.lock_or_recover().strong_count() > 0
     }
 
+    /// How many times the embedded catalogue has been inflated in this process.
+    #[cfg(any(test, feature = "test-support"))]
+    #[doc(hidden)]
+    pub fn unpack_count() -> usize {
+        UNPACKS.load(Ordering::Relaxed)
+    }
+
     /// Raw DEFLATE has no checksum. Verify this release against pack.py's output_sha256.
     fn from_deflated(comp: &[u8]) -> Result<Self, CatalogueError> {
+        #[cfg(any(test, feature = "test-support"))]
+        UNPACKS.fetch_add(1, Ordering::Relaxed);
         let mut raw = Vec::new();
         let mut decoder = DeflateDecoder::new(comp).take(MAX_UNCOMPRESSED as u64 + 1);
         decoder
@@ -547,13 +568,12 @@ impl HeadphoneCatalogue {
     /// Searches models, returning at most [`super::MAX_RESULTS`] (5) hits.
     /// An empty query returns the five featured models.
     pub fn search(&self, query: &str) -> Vec<ModelHit> {
-        search::search(self, query)
+        self.search_with_limit(query).0
     }
 
-    /// Returns the summary of `id`, if valid.
-    pub fn model(&self, id: ModelId) -> Option<ModelHit> {
-        let idx = id.0 as usize;
-        (idx < self.models.len()).then(|| self.model_hit(idx))
+    /// As in [Self::search], with a flag for matches beyond the last result.
+    pub fn search_with_limit(&self, query: &str) -> (Vec<ModelHit>, bool) {
+        search::search(self, query)
     }
 
     /// Returns all EQ curves for `id` in priority order (index 0 is recommended).
@@ -600,29 +620,6 @@ impl HeadphoneCatalogue {
         for offset in 0..len {
             let c = &self.curves[start + offset];
             if self.curve_id(v, m, c) == curve_id {
-                return Some(self.resolved_curve(idx, offset));
-            }
-        }
-        None
-    }
-
-    /// Resolves a curve by `model_id` and `curve_id` (`None` picks the default curve).
-    pub fn resolve_model_curve(
-        &self,
-        model_id: ModelId,
-        curve_id: Option<&str>,
-    ) -> Option<ResolvedCurve> {
-        let idx = model_id.0 as usize;
-        let rec = self.models.get(idx)?;
-        let Some(wanted) = curve_id else {
-            return Some(self.resolved_curve(idx, 0));
-        };
-        let v = self.vendor_name(rec);
-        let m = self.model_name(rec);
-        let start = rec.curves_start as usize;
-        let len = usize::from(rec.curves_len);
-        for offset in 0..len {
-            if self.curve_id(v, m, &self.curves[start + offset]) == wanted {
                 return Some(self.resolved_curve(idx, offset));
             }
         }
@@ -715,7 +712,6 @@ impl HeadphoneCatalogue {
         let rec = &self.models[idx];
         let vendor = self.vendor_name(rec);
         let model = self.model_name(rec);
-        let default_curve = &self.curves[rec.curves_start as usize];
         ModelHit {
             id: ModelId(idx as u32),
             vendor: vendor.to_owned(),
@@ -723,7 +719,6 @@ impl HeadphoneCatalogue {
             display_name: format!("{vendor} {model}"),
             subtype: rec.subtype,
             curve_count: usize::from(rec.curves_len),
-            default_curve_id: self.curve_id(vendor, model, default_curve),
         }
     }
 

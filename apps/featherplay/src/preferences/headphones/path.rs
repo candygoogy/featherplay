@@ -1,4 +1,4 @@
-//! The meter is armed for the lifetime of the popup. Each read consumes the
+//! The meter is armed while the popup is visible. Each read consumes the
 //! peak since the previous read, including between two window frames.
 use featherplay_audio::LimiterReading;
 use featherplay_controller::controller::{
@@ -8,7 +8,7 @@ use featherplay_core::tr;
 use featherplay_store::{Equalizer, Loudness};
 use rune::{Align, El, HasPopup, Tx, WakeKey, el, row as line};
 
-use super::{Edit, Entry, Form, Row, State, open_dropdown, panel, send};
+use super::{Action, Entry, Form, HeadphoneAction, Row, State, open_dropdown, panel};
 use crate::ui::parts::{self, Glyph, Say, felt, target};
 use crate::ui::tokens::Type;
 use crate::ui::{figures, motion};
@@ -20,14 +20,21 @@ const INTERVAL: f64 = 0.75;
 
 pub(super) struct Watch {
     pub snapshot: Option<Box<SoundPath>>,
-    next: f64,
+    pub next: Option<f64>,
+}
+
+fn pause(s: &mut State, tx: &mut Tx) {
+    if let Some(watch) = &mut s.preferences.sound.watch
+        && watch.next.take().is_some()
+    {
+        tx.cancel_wake(WAKE);
+        s.send(Action::Headphones(HeadphoneAction::WatchSoundPath(false)));
+    }
 }
 
 fn stop(s: &mut State, tx: &mut Tx) {
-    if s.preferences.sound.watch.take().is_some() {
-        tx.cancel_wake(WAKE);
-        send(s, Edit::WatchSoundPath(false));
-    }
+    pause(s, tx);
+    s.preferences.sound.watch = None;
 }
 
 pub(super) fn poll(s: &mut State, tx: &mut Tx) {
@@ -37,19 +44,28 @@ pub(super) fn poll(s: &mut State, tx: &mut Tx) {
     if s.preferences.dropdown != Some(NAME) {
         return stop(s, tx);
     }
-    if tx.clock() >= watch.next {
-        watch.next = tx.clock() + INTERVAL;
-        tx.wake_at_key(WAKE, watch.next);
-        send(s, Edit::RequestSoundPath);
+    if !tx.window_visible() {
+        return pause(s, tx);
+    }
+    if watch.next.is_some_and(|at| tx.clock() < at) {
+        return;
+    }
+    let next = tx.clock() + INTERVAL;
+    tx.wake_at_key(WAKE, next);
+    if watch.next.replace(next).is_some() {
+        s.send(Action::Headphones(HeadphoneAction::RequestSoundPath));
+    } else {
+        // Enabling the meter also returns the first fresh reading.
+        s.send(Action::Headphones(HeadphoneAction::WatchSoundPath(true)));
     }
 }
 
 fn open(s: &mut State, tx: &mut Tx) {
-    if send(s, Edit::WatchSoundPath(true)) {
+    if s.send(Action::Headphones(HeadphoneAction::WatchSoundPath(true))) {
         let next = tx.clock() + INTERVAL;
         s.preferences.sound.watch = Some(Box::new(Watch {
             snapshot: None,
-            next,
+            next: Some(next),
         }));
         tx.wake_at_key(WAKE, next);
         open_dropdown(s, NAME, tx);
@@ -84,19 +100,14 @@ fn link(s: &State, width: f32, text: &str) -> El {
     if !shown {
         return button;
     }
-    let body = panel(
-        "sound-path",
-        tr!("Sound path"),
-        BUTTON,
-        width.clamp(220., 376.),
-        s,
-    )
-    .on_unmount(|s: &mut State, tx| {
-        if s.preferences.dropdown != Some(NAME) {
-            stop(s, tx);
-        }
-        tx.live_only();
-    });
+    let wide = width.clamp(220., 376.);
+    let body =
+        panel("sound-path", tr!("Sound path"), BUTTON, wide, s).on_unmount(|s: &mut State, tx| {
+            if s.preferences.dropdown != Some(NAME) {
+                stop(s, tx);
+            }
+            tx.live_only();
+        });
     let mut list = crate::ui::low_scroll("sound-steps")
         .w_full()
         .px(8.)
@@ -104,6 +115,7 @@ fn link(s: &State, width: f32, text: &str) -> El {
         .focusable(true)
         .autofocus()
         .no_focus_ring()
+        .on_key(|_: &mut State, e, tx| parts::menu::page_key("sound-steps", e, tx))
         .child(parts::words(tr!("Sound path"), Type::SettingTitle, look.ink).mb(12.));
     if let Some(path) = s
         .preferences
@@ -112,7 +124,7 @@ fn link(s: &State, width: f32, text: &str) -> El {
         .as_ref()
         .and_then(|w| w.snapshot.as_ref())
     {
-        for (i, (glyph, name, value)) in steps(path).into_iter().enumerate() {
+        for (i, (glyph, name, value)) in steps(path, wide).into_iter().enumerate() {
             let peaks = i == 5 && matches!(path.limiter, LimiterReading::Reducing { .. });
             let style = if peaks {
                 Type::Button
@@ -179,36 +191,57 @@ pub(super) fn db(gain: f32) -> String {
     decimal(format!("{gain:.1}\u{a0}dB"))
 }
 
-fn rate(name: &str, hz: Option<u32>) -> String {
-    match hz.filter(|&hz| hz > 0) {
-        Some(hz) => format!("{name} · {} kHz", decimal((hz as f64 / 1000.).to_string())),
-        None => name.to_owned(),
+fn detail(name: &str, value: &str, room: f32) -> String {
+    if name.trim().is_empty() {
+        return value.to_owned();
+    }
+    let line = format!("{name} · {value}");
+    if figures::wide(&line, Type::SecondLine) <= room {
+        line
+    } else {
+        format!("{name}\n{value}")
     }
 }
 
-fn steps(path: &SoundPath) -> [(Glyph, &'static str, String); 7] {
+fn rate(name: &str, hz: Option<u32>, room: f32) -> String {
+    match hz.filter(|&hz| hz > 0) {
+        Some(hz) => detail(
+            name,
+            &format!("{}\u{a0}kHz", decimal((hz as f64 / 1000.).to_string())),
+            room,
+        ),
+        None => detail(name, tr!("Not known yet"), room),
+    }
+}
+
+fn steps(path: &SoundPath, wide: f32) -> [(Glyph, &'static str, String); 7] {
+    // Panel and list insets, the icon, two gaps and the translated label.
+    let room =
+        |label| wide - 32. - 20. - 20. - parts::slots::wide(label, Type::RowTitle.style(), 0.);
+    let source = tr!("Source");
+    let headphones = tr!("Headphones");
+    let device_label = tr!("Device");
     let song = path.song.as_ref().map_or_else(
         || tr!("Nothing playing").to_owned(),
-        |song| rate(&song.title, song.sample_rate_hz),
+        |song| rate(&song.title, song.sample_rate_hz, room(source)),
     );
+    let model = |name: &str, value: &str| detail(name, value, room(headphones));
     let phones = match &path.headphones {
         Phones::Active {
             display_name,
             strength,
             effective_preamp_db,
         } => {
-            let mut name = format!("{display_name} · {strength}%");
+            let mut value = format!("{strength}%");
             if let Some(gain) = effective_preamp_db {
-                name.push_str(&format!("\u{a0}·\u{a0}{}", db(*gain)));
+                value.push_str(&format!("\u{a0}·\u{a0}{}", db(*gain)));
             }
-            name
+            model(display_name, &value)
         }
-        Phones::Comparing { display_name, .. } => format!("{display_name} · {}", tr!("Original")),
-        Phones::ZeroStrength { display_name } => format!("{display_name} · 0%"),
+        Phones::Comparing { display_name, .. } => model(display_name, tr!("Original")),
+        Phones::ZeroStrength { display_name } => model(display_name, "0%"),
         Phones::Disabled => tr!("Off").to_owned(),
-        Phones::MissingCurve { display_name } => {
-            format!("{display_name} · {}", tr!("No correction"))
-        }
+        Phones::MissingCurve { display_name } => model(display_name, tr!("No correction")),
         Phones::UnavailableOnNetworkSpeaker => tr!("Network speaker").to_owned(),
         Phones::None => tr!("No correction").to_owned(),
     };
@@ -222,10 +255,11 @@ fn steps(path: &SoundPath) -> [(Glyph, &'static str, String); 7] {
     let loud = &path.loudness;
     let mut loudness = Vec::new();
     if loud.match_volumes {
-        loudness.push(
-            loud.song_gain_db
-                .map_or_else(|| tr!("Matched").to_owned(), db),
-        );
+        loudness.push(match loud.song_gain_db {
+            Some(0.0) => tr!("Matched").to_owned(),
+            Some(gain) => db(gain),
+            None => tr!("Not known yet").to_owned(),
+        });
     }
     if loud.compressor != Loudness::Off {
         let amount = if loud.compressor == Loudness::Light {
@@ -249,20 +283,21 @@ fn steps(path: &SoundPath) -> [(Glyph, &'static str, String); 7] {
             sample_rate_hz,
             fallback,
         } => {
-            let device = rate(name, Some(*sample_rate_hz));
-            if *fallback {
-                tr!("Fallback · {}", device)
+            let name = super::output_name(name);
+            let device = if *fallback {
+                tr!("Fallback · {}", name)
             } else {
-                device
-            }
+                name.to_owned()
+            };
+            rate(&device, Some(*sample_rate_hz), room(device_label))
         }
         Device::NetworkSpeaker { name } if name.is_empty() => tr!("Network speaker").to_owned(),
         Device::NetworkSpeaker { name } => name.clone(),
         Device::None => tr!("No output").to_owned(),
     };
     [
-        (Glyph::Note, tr!("Song"), song),
-        (Glyph::Headphones, tr!("Headphones"), phones),
+        (Glyph::Note, source, song),
+        (Glyph::Headphones, headphones, phones),
         (Glyph::Settings, tr!("Equalizer"), eq.to_owned()),
         (Glyph::Lines, tr!("Loudness"), loudness.join(" · ")),
         (
@@ -271,6 +306,6 @@ fn steps(path: &SoundPath) -> [(Glyph, &'static str, String); 7] {
             format!("{}%", path.volume_percent),
         ),
         (Glyph::Stats, tr!("Limiter"), limiter),
-        (Glyph::Speaker, tr!("Device"), device),
+        (Glyph::Speaker, device_label, device),
     ]
 }

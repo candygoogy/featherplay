@@ -77,9 +77,9 @@ impl Browse {
         }
     }
 
-    /// For each of `songs`, the playlists (by their bare ids) that show it on a page that was
-    /// read whole and lately: the open one, and those that Back and Forward keep. An edit forgets
-    /// its page.
+    /// For each distinct track in `songs`, the playlists (by their bare ids) that show it on a
+    /// page that was read whole and lately: the open one, and those that Back and Forward keep.
+    /// An edit forgets its page. Callers pass distinct track ids.
     pub(crate) fn lists_with(
         &self,
         songs: &[&featherplay_core::model::TrackId],
@@ -89,13 +89,9 @@ impl Browse {
             return found;
         }
         let mut slots = HashMap::with_capacity(songs.len());
-        let mut dups = Vec::new();
         for (i, &song) in songs.iter().enumerate() {
-            if let Some(&first) = slots.get(song) {
-                dups.push((i, first));
-            } else {
-                slots.insert(song, i);
-            }
+            let prev = slots.insert(song, i);
+            debug_assert!(prev.is_none(), "lists_with expects distinct track ids");
         }
         let pages = &self.ahead;
         let whole = self.task.is_none() && self.error.is_none() && !self.content.partial;
@@ -123,9 +119,6 @@ impl Browse {
                     }
                 }
             }
-        }
-        for (dup, first) in dups {
-            found[dup] = found[first].clone();
         }
         found
     }

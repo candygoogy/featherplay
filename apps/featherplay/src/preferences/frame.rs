@@ -361,7 +361,7 @@ pub(super) fn show_fields(s: &mut State, tx: &mut Tx) {
 /// Keep the focus between the pinned section title and the player. When
 /// the focused row is too tall for the space, show its beginning.
 pub(super) fn clear_of_bar(list: &'static str, tx: &mut Tx) {
-    if !tx.focus_within(list) {
+    if !tx.focus_within(list) || tx.has_key_context(parts::float::POPUP) {
         return;
     }
     if let Some(at) = tx.focused() {

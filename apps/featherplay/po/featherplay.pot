@@ -1119,6 +1119,14 @@ msgstr ""
 msgid "Top songs"
 msgstr ""
 
+#: src/browse/ahead.rs:246
+msgid "Checking who owns this playlist…"
+msgstr ""
+
+#: src/browse/view/removal.rs:161 src/home/shortcuts/sidebar.rs:1445
+msgid "Open this playlist to check who owns it."
+msgstr ""
+
 #: src/browse/data.rs:109 src/browse/tests.rs:2422 src/browse/view.rs:1048 src/browse/view.rs:1062 src/browse/view.rs:1074 src/browse/view.rs:1086
 msgid "More from YouTube"
 msgstr ""
@@ -1369,6 +1377,10 @@ msgstr ""
 
 #: src/browse/tests.rs:2528 src/browse/view/found.rs:41 src/preferences/frame.rs:127
 msgid "Search results"
+msgstr ""
+
+#: src/home/band.rs:994 src/home/quiet.rs:258 src/imports.rs:655 src/imports/files.rs:265 src/imports/library.rs:51 src/imports/tests.rs:1689 src/messages/card.rs:56 src/playlists.rs:691 src/playlists/copy/tests.rs:482 src/playlists/tests.rs:1358 src/preferences/rows.rs:136 src/preferences/rows.rs:262 src/preferences/rows.rs:393 src/preferences/tests/file.rs:54 src/probe/gallery/parts.rs:651 src/queue/comments/view.rs:892 src/quick/view.rs:691 src/quick/view.rs:812 src/quick/view.rs:843 src/quick/view.rs:868 src/search/view.rs:833
+msgid "Open"
 msgstr ""
 
 #: src/browse/view.rs:341 src/browse/view/library.rs:1002 src/browse/view/library.rs:1157 src/browse/view/sort.rs:133 src/browse/view/sort.rs:192 src/queue/comments/view.rs:389
@@ -1767,6 +1779,10 @@ msgstr ""
 msgid "Card size"
 msgstr ""
 
+#: src/browse/view/library.rs:1067 src/browse/view/library/folders.rs:354 src/home/shortcuts/sidebar.rs:991
+msgid "Folder options"
+msgstr ""
+
 #: src/browse/view/library.rs:1079 src/imports/library.rs:143
 msgid "Create or import"
 msgstr ""
@@ -1902,6 +1918,24 @@ msgstr ""
 #: src/browse/view/library.rs:2259 src/browse/view/library.rs:2345
 msgid "Last added album"
 msgstr ""
+
+#: src/browse/view/library/folders.rs:279 src/folders/interface.rs:379 src/folders/interface.rs:428
+msgid "Add playlists"
+msgstr ""
+
+#: src/browse/view/library/folders.rs:282
+msgid "Drag a playlist here or choose one from Library."
+msgstr ""
+
+#: src/browse/view/library/folders.rs:286 src/browse/view/library/folders.rs:340
+msgid "Empty folder"
+msgstr ""
+
+#: src/browse/view/library/folders.rs:342
+msgid "{n} playlist"
+msgid_plural "{n} playlists"
+msgstr[0] ""
+msgstr[1] ""
 
 #: src/browse/view/picks.rs:102
 msgid "Nothing selected"
@@ -2075,6 +2109,10 @@ msgstr ""
 
 #: src/controls/bar.rs:508 src/i18n.rs:174 src/i18n/labels.rs:78 src/menus.rs:865 src/mini/view.rs:464 src/preferences/editor.rs:785 src/probe/gallery/parts.rs:391
 msgid "Space"
+msgstr ""
+
+#: src/queue/panel.rs:232
+msgid "Nothing up next"
 msgstr ""
 
 #: src/controls/bar.rs:537 src/controls/more.rs:192 src/mini/view.rs:496
@@ -2471,12 +2509,60 @@ msgstr ""
 msgid "{} min left"
 msgstr ""
 
+#: src/folders.rs:75
+msgid "This sign-in wasn’t saved. Folders last until featherplay closes."
+msgstr ""
+
 #: src/folders.rs:96
 msgid "Couldn't save playlist folders."
 msgstr ""
 
+#: src/folders.rs:131
+msgid "A newer version saved your playlist folders. They’re read-only here."
+msgstr ""
+
+#: src/folders.rs:392
+msgid "Deleted folder {}. Your playlists stay in Library."
+msgstr ""
+
+#: src/folders.rs:409
+msgid "Moved {} to {}"
+msgid_plural "Moved {} to {}"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/folders.rs:451
+msgid "Removed {} from {}"
+msgid_plural "Removed {} from {}"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/folders.rs:457
+msgid "Removed {} from their folders"
+msgstr ""
+
 #: src/folders.rs:482
 msgid "Playlist folders loaded"
+msgstr ""
+
+#: src/stats/format.rs:144
+msgid "Sunday"
+msgstr ""
+
+#: src/folders/interface.rs:377 src/home/shortcuts/sidebar.rs:313 src/home/shortcuts/sidebar.rs:313 src/home/shortcuts/sidebar.rs:314 src/home/shortcuts/sidebar.rs:314 src/home/shortcuts/sidebar.rs:662 src/home/shortcuts/sidebar.rs:663 src/menus/aside/tests.rs:385
+msgid "New"
+msgstr ""
+
+#: src/lyrics/menu.rs:743 src/menus/tests.rs:570 src/preferences/announcement.rs:194 src/stats/page.rs:210
+msgid "Later"
+msgstr ""
+
+#: src/home/shortcuts/drops.rs:897 src/home/shortcuts/drops.rs:909 src/playlists/sheet.rs:35
+msgid "Private"
+msgstr ""
+
+#: src/home/band.rs:1424 src/home/band.rs:1428 src/home/band.rs:1433
+msgid "Music"
 msgstr ""
 
 #: src/folders.rs:826 src/home/shortcuts/sidebar.rs:1178 src/home/view.rs:433 src/home/view.rs:442 src/menus.rs:757 src/messages.rs:600 src/probe/gallery/parts.rs:763
@@ -2485,6 +2571,74 @@ msgstr ""
 
 #: src/folders.rs:838 src/queue.rs:447
 msgid "Queue cleared"
+msgstr ""
+
+#: src/folders/interface.rs:67
+msgid "Enter a folder name."
+msgstr ""
+
+#: src/playlists/sheet.rs:482
+msgid "At most {} characters"
+msgstr ""
+
+#: src/folders/interface.rs:69
+msgid "There isn’t room for more playlist folders."
+msgstr ""
+
+#: src/folders/interface.rs:178
+msgid "Folder name"
+msgstr ""
+
+#: src/playlists/sheet.rs:466 src/probe/gallery/parts.rs:852 src/ui.rs:124
+msgid "Name"
+msgstr ""
+
+#: src/playlists/sheet.rs:290 src/preferences/editor.rs:625 src/preferences/form.rs:589 src/preferences/tests/edits.rs:440 src/preferences/tests/file.rs:41 src/queue/comments/compose.rs:1059 src/queue/panel.rs:524 src/rooms/page.rs:1166
+msgid "Save"
+msgstr ""
+
+#: src/folders/interface.rs:308 src/folders/interface.rs:380
+msgid "Move to folder"
+msgstr ""
+
+#: src/folders/interface.rs:311
+msgid "Add to folder"
+msgstr ""
+
+#: src/folders/interface.rs:323
+msgid "Move {} to folder"
+msgstr ""
+
+#: src/folders/interface.rs:324
+msgid "Add {} to folder"
+msgstr ""
+
+#: src/folders/interface.rs:400 src/home/shortcuts/sidebar.rs:670 src/imports/library.rs:135
+msgid "New folder"
+msgstr ""
+
+#: src/folders/interface.rs:420
+msgid "Rename folder"
+msgstr ""
+
+#: src/folders/interface.rs:439
+msgid "Delete folder"
+msgstr ""
+
+#: src/folders/interface.rs:440
+msgid "Your playlists stay in Library."
+msgstr ""
+
+#: src/folders/interface.rs:465 src/home/shortcuts/sidebar.rs:776
+msgid "Take out of folder"
+msgstr ""
+
+#: src/i18n/labels.rs:60 src/menus/song.rs:109 src/playlists/dialog.rs:133 src/queue/picks.rs:454
+msgid "Move down"
+msgstr ""
+
+#: src/i18n/labels.rs:59 src/menus/song.rs:101 src/playlists/dialog.rs:130 src/queue/picks.rs:453
+msgid "Move up"
 msgstr ""
 
 #: src/frosted.rs:695 src/frosted.rs:714 src/frosted.rs:825 src/i18n/labels.rs:51 src/messages/tests.rs:134 src/messages/tests.rs:179 src/messages/tests.rs:345 src/messages/tests.rs:419 src/messages/tests.rs:445 src/probe/switches.rs:390 src/queue/entries.rs:759 src/queue/entries.rs:765 src/state.rs:2088 src/state.rs:2109
@@ -2541,20 +2695,12 @@ msgstr ""
 msgid "Open playlist"
 msgstr ""
 
-#: src/home/band.rs:994 src/home/quiet.rs:258 src/imports.rs:655 src/imports/files.rs:265 src/imports/library.rs:51 src/imports/tests.rs:1689 src/messages/card.rs:56 src/playlists.rs:691 src/playlists/copy/tests.rs:482 src/playlists/tests.rs:1358 src/preferences/rows.rs:136 src/preferences/rows.rs:262 src/preferences/rows.rs:393 src/preferences/tests/file.rs:54 src/probe/gallery/parts.rs:651 src/queue/comments/view.rs:892 src/quick/view.rs:691 src/quick/view.rs:812 src/quick/view.rs:843 src/quick/view.rs:868 src/search/view.rs:833
-msgid "Open"
-msgstr ""
-
 #: src/home/band.rs:1156 src/stats/tops.rs:99
 msgid "Show all {}"
 msgstr ""
 
 #: src/home/band.rs:1209
 msgid "More like this"
-msgstr ""
-
-#: src/home/band.rs:1424 src/home/band.rs:1428 src/home/band.rs:1433
-msgid "Music"
 msgstr ""
 
 #: src/home/charts.rs:33 src/home/shelves.rs:448 src/home/shelves.rs:449 src/stats/tops.rs:391
@@ -2691,10 +2837,6 @@ msgstr[1] ""
 msgid "Unpinned"
 msgstr ""
 
-#: src/home/shortcuts/drops.rs:897 src/home/shortcuts/drops.rs:909 src/playlists/sheet.rs:35
-msgid "Private"
-msgstr ""
-
 #: src/home/shortcuts/sidebar.rs:399
 msgid "Show the whole library"
 msgstr ""
@@ -2727,20 +2869,32 @@ msgstr ""
 msgid "Pin a playlist or an album and it shows up here."
 msgstr ""
 
-#: src/home/shortcuts/sidebar.rs:823
-msgid "{}, pinned"
+#: src/home/shortcuts/sidebar.rs:859
+msgid "Drop a playlist here"
 msgstr ""
 
-#: src/home/shortcuts/sidebar.rs:965 src/menus/card.rs:112
-msgid "Artist menu"
+#: src/home/shortcuts/sidebar.rs:823
+msgid "{}, pinned"
 msgstr ""
 
 #: src/home/shortcuts/sidebar.rs:966 src/menus/card.rs:113 src/playlists.rs:838 src/playlists/dialog.rs:35
 msgid "Playlist menu"
 msgstr ""
 
+#: src/home/shortcuts/sidebar.rs:965 src/menus/card.rs:112
+msgid "Artist menu"
+msgstr ""
+
 #: src/home/shortcuts/sidebar.rs:1065 src/menus/card.rs:179 src/menus/card.rs:206 src/playlists/dialog.rs:152
 msgid "Copy to a new playlist…"
+msgstr ""
+
+#: src/home/shortcuts/sidebar.rs:1441
+msgid "Reopen the menu to see the current options."
+msgstr ""
+
+#: src/home/shortcuts/sidebar.rs:1447
+msgid "Waiting for your library to refresh."
 msgstr ""
 
 #: src/home/shortcuts/sidebar.rs:1133 src/playlists/dialog.rs:170 src/playlists/dialog.rs:1058
@@ -2993,14 +3147,6 @@ msgstr ""
 
 #: src/i18n/labels.rs:58
 msgid "Context menu"
-msgstr ""
-
-#: src/i18n/labels.rs:59 src/menus/song.rs:101 src/playlists/dialog.rs:130 src/queue/picks.rs:453
-msgid "Move up"
-msgstr ""
-
-#: src/i18n/labels.rs:60 src/menus/song.rs:109 src/playlists/dialog.rs:133 src/queue/picks.rs:454
-msgid "Move down"
 msgstr ""
 
 #: src/i18n/labels.rs:61
@@ -4641,6 +4787,10 @@ msgstr ""
 msgid "English"
 msgstr ""
 
+#: src/lyrics/lookup.rs:2037 src/lyrics/lookup.rs:2052 src/lyrics/lookup.rs:2195 src/lyrics/lookup.rs:2221 src/lyrics/lookup.rs:2252 src/lyrics/motion.rs:902 src/preferences/headphones/path.rs:205
+msgid "Source"
+msgstr ""
+
 #: src/lyrics/menu.rs:85 src/lyrics/menu.rs:456 src/lyrics/menu.rs:465
 msgid "Full screen"
 msgstr ""
@@ -4769,10 +4919,6 @@ msgstr ""
 msgid "Lines half a second sooner"
 msgstr ""
 
-#: src/lyrics/menu.rs:743 src/menus/tests.rs:570 src/preferences/announcement.rs:194 src/stats/page.rs:210
-msgid "Later"
-msgstr ""
-
 #: src/lyrics/menu.rs:744
 msgid "Lines half a second later"
 msgstr ""
@@ -4791,6 +4937,10 @@ msgstr ""
 
 #: src/lyrics/menu.rs:783 src/lyrics/options.rs:267
 msgid "Choose other lyrics"
+msgstr ""
+
+#: src/lyrics/page/back.rs:88
+msgid "Back to the line"
 msgstr ""
 
 #: src/lyrics/mount.rs:273 src/lyrics/view.rs:97
@@ -4851,10 +5001,6 @@ msgstr ""
 
 #: src/lyrics/options.rs:438
 msgid "In use"
-msgstr ""
-
-#: src/lyrics/page/back.rs:88
-msgid "Back to the line"
 msgstr ""
 
 #: src/lyrics/page/view.rs:383 src/lyrics/view.rs:511
@@ -4963,10 +5109,6 @@ msgstr ""
 
 #: src/lyrics/strip/live.rs:269
 msgid "Desktop lyrics are unavailable on this desktop."
-msgstr ""
-
-#: src/lyrics/view.rs:37 src/preferences/table.rs:399
-msgid "Synced lyrics"
 msgstr ""
 
 #: src/lyrics/view.rs:77
@@ -5539,10 +5681,6 @@ msgstr ""
 msgid "Public"
 msgstr ""
 
-#: src/playlists/sheet.rs:290 src/preferences/editor.rs:625 src/preferences/form.rs:589 src/preferences/tests/edits.rs:440 src/preferences/tests/file.rs:41 src/queue/comments/compose.rs:1059 src/queue/panel.rs:524 src/rooms/page.rs:1166
-msgid "Save"
-msgstr ""
-
 #: src/playlists/sheet.rs:294
 msgid "Rename"
 msgstr ""
@@ -5571,16 +5709,8 @@ msgid_plural "Starts with {n} songs"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/playlists/sheet.rs:466 src/probe/gallery/parts.rs:852 src/ui.rs:124
-msgid "Name"
-msgstr ""
-
 #: src/playlists/sheet.rs:467 src/probe/gallery/parts.rs:853
 msgid "Playlist name"
-msgstr ""
-
-#: src/playlists/sheet.rs:482
-msgid "At most {} characters"
 msgstr ""
 
 #: src/playlists/sheet.rs:483
@@ -6003,6 +6133,24 @@ msgstr ""
 msgid "Equalizer"
 msgstr ""
 
+#: src/preferences/file.rs:100
+msgid "No new folders."
+msgstr ""
+
+#: src/preferences/file.rs:102
+msgid "Create {n} folder."
+msgid_plural "Create {n} folders."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/preferences/file.rs:121
+msgid "Found {} of {} in this account’s library."
+msgstr ""
+
+#: src/preferences/file.rs:126
+msgid "Look for {} in this account. Missing playlists won’t appear."
+msgstr ""
+
 #: src/preferences/file.rs:68
 msgid "Apply"
 msgstr ""
@@ -6023,6 +6171,10 @@ msgstr ""
 msgid "Load from file…"
 msgstr ""
 
+#: src/preferences/file.rs:170
+msgid "Include playlist folders in this file"
+msgstr ""
+
 #: src/preferences/file.rs:102
 msgid "Save settings"
 msgstr ""
@@ -6041,6 +6193,14 @@ msgstr ""
 
 #: src/preferences/file.rs:151
 msgid "Settings saved"
+msgstr ""
+
+#: src/preferences/file.rs:226
+msgid "Settings saved with playlist folders"
+msgstr ""
+
+#: src/preferences/file.rs:234
+msgid "The file would exceed 64 KB. Leave folders out to save it."
 msgstr ""
 
 #: src/preferences/file.rs:154
@@ -6165,12 +6325,20 @@ msgstr ""
 msgid "Discord will show different text with your live lyrics."
 msgstr ""
 
+#: src/preferences/file.rs:439 src/preferences/file.rs:527
+msgid "Couldn't load playlist folders for this account. Nothing changed."
+msgstr ""
+
 #: src/preferences/file.rs:334 src/preferences/file.rs:416
 msgid "This settings file has shortcuts that can't be used or conflict."
 msgstr ""
 
 #: src/preferences/file.rs:354 src/preferences/file.rs:437 src/preferences/tests/file.rs:63
 msgid "Settings already match"
+msgstr ""
+
+#: src/preferences/file.rs:458
+msgid "No new folders or playlists."
 msgstr ""
 
 #: src/preferences/file.rs:363
@@ -6205,12 +6373,20 @@ msgstr ""
 msgid "The drawing choice wasn't saved."
 msgstr ""
 
+#: src/preferences/file.rs:812
+msgid "Playlist folders couldn't be added."
+msgstr ""
+
 #: src/preferences/file.rs:683 src/preferences/file.rs:831
 msgid "Other settings loaded. The drawing choice wasn't saved."
 msgstr ""
 
 #: src/preferences/file.rs:686 src/preferences/file.rs:806
 msgid "Settings loaded"
+msgstr ""
+
+#: src/preferences/file.rs:845
+msgid "Settings restored. More recent folder edits were kept."
 msgstr ""
 
 #: src/preferences/file.rs:708
@@ -6277,6 +6453,10 @@ msgstr ""
 msgid "Tuned for your headphones"
 msgstr ""
 
+#: src/preferences/headphones.rs:132
+msgid "Unnamed output"
+msgstr ""
+
 #: src/preferences/headphones.rs:109
 msgid "Not connected. Using {}."
 msgstr ""
@@ -6287,6 +6467,10 @@ msgstr ""
 
 #: src/preferences/headphones.rs:142
 msgid "Choose model"
+msgstr ""
+
+#: src/preferences/headphones.rs:232
+msgid "A newer version saved your headphone settings. You can’t change them here."
 msgstr ""
 
 #: src/preferences/headphones.rs:152
@@ -6307,6 +6491,10 @@ msgstr ""
 
 #: src/preferences/headphones.rs:159
 msgid "Start playback to choose a model."
+msgstr ""
+
+#: src/preferences/headphones.rs:201
+msgid "You’ve saved models for {} outputs. To use this one, forget a model on another output."
 msgstr ""
 
 #: src/preferences/headphones.rs:166
@@ -6341,6 +6529,14 @@ msgstr ""
 msgid "No correction at 0%."
 msgstr ""
 
+#: src/preferences/headphones.rs:429
+msgid "Switch to Original"
+msgstr ""
+
+#: src/preferences/headphones.rs:431
+msgid "Switch to Tuned"
+msgstr ""
+
 #: src/preferences/headphones/path.rs:16 src/preferences/headphones/path.rs:67 src/preferences/headphones/path.rs:73 src/preferences/headphones/path.rs:89 src/preferences/headphones/path.rs:107 src/preferences/page.rs:398 src/preferences/page.rs:531 src/preferences/rows.rs:31 src/preferences/table.rs:212 src/preferences/tests/each.rs:170
 msgid "Sound path"
 msgstr ""
@@ -6348,6 +6544,18 @@ msgstr ""
 #: src/preferences/headphones/path.rs:174
 msgctxt "decimal separator"
 msgid "."
+msgstr ""
+
+#: src/preferences/headphones/path.rs:213 src/preferences/headphones/path.rs:261
+msgid "Not known yet"
+msgstr ""
+
+#: src/preferences/headphones/path.rs:265 src/preferences/headphones/picker.rs:193 src/preferences/headphones/picker.rs:297 src/probe/in_place.rs:136 src/probe/in_place.rs:141
+msgid "Headphones"
+msgstr ""
+
+#: src/preferences/headphones/path.rs:274
+msgid "Device"
 msgstr ""
 
 #: src/preferences/headphones/path.rs:210 src/preferences/headphones/path.rs:213
@@ -6390,10 +6598,6 @@ msgstr ""
 msgid "No output"
 msgstr ""
 
-#: src/preferences/headphones/path.rs:265 src/preferences/headphones/picker.rs:193 src/preferences/headphones/picker.rs:297 src/probe/in_place.rs:136 src/probe/in_place.rs:141
-msgid "Headphones"
-msgstr ""
-
 #: src/preferences/headphones/path.rs:267
 msgid "Loudness"
 msgstr ""
@@ -6402,12 +6606,12 @@ msgstr ""
 msgid "Limiter"
 msgstr ""
 
-#: src/preferences/headphones/path.rs:274
-msgid "Device"
-msgstr ""
-
 #: src/preferences/headphones/picker.rs:226
 msgid "{} models"
+msgstr ""
+
+#: src/preferences/headphones/picker.rs:233
+msgid "Top 5 matches · Add a model number"
 msgstr ""
 
 #: src/preferences/headphones/picker.rs:239
@@ -7734,6 +7938,10 @@ msgstr ""
 msgid "Lets friends open the song in their browser."
 msgstr ""
 
+#: src/lyrics/view.rs:37 src/preferences/table.rs:399
+msgid "Synced lyrics"
+msgstr ""
+
 #: src/preferences/table.rs:401
 msgid "Shows the current line on your profile. Try it here with Discord status off. Fast lines may be skipped."
 msgstr ""
@@ -7892,6 +8100,10 @@ msgstr ""
 
 #: src/preferences/table.rs:528
 msgid "Includes service choices and shortcuts. Sign-ins and passwords stay on this PC."
+msgstr ""
+
+#: src/preferences/table.rs:518
+msgid "**Playlist folders** stay on this PC, separate for each account. A playlist can be in one folder. Deleting the folder keeps its playlists.\n**When saving,** you can include folder names and playlist IDs. Anyone with the file can read them.\n**Loading a file** adds folders without moving your playlists or changing YouTube Music."
 msgstr ""
 
 #: src/preferences/table.rs:531
@@ -8604,10 +8816,6 @@ msgstr ""
 
 #: src/queue/entries.rs:947 src/queue/panel.rs:721
 msgid "Added by you"
-msgstr ""
-
-#: src/queue/panel.rs:232
-msgid "Nothing up next"
 msgstr ""
 
 #: src/queue/panel.rs:247
@@ -9513,10 +9721,6 @@ msgstr ""
 msgid "Saturday"
 msgstr ""
 
-#: src/stats/format.rs:144
-msgid "Sunday"
-msgstr ""
-
 #: src/stats/format.rs:150
 msgctxt "weekday"
 msgid "Mon"
@@ -9839,176 +10043,4 @@ msgstr ""
 
 #: src/ui/times.rs:54
 msgid "{} h {} min left"
-msgstr ""
-
-#: src/folders.rs:75
-msgid "This sign-in wasn’t saved. Folders last until featherplay closes."
-msgstr ""
-
-#: src/browse/view/library.rs:1067 src/browse/view/library/folders.rs:354 src/home/shortcuts/sidebar.rs:991
-msgid "Folder options"
-msgstr ""
-
-#: src/browse/view/library/folders.rs:279 src/folders/interface.rs:379 src/folders/interface.rs:428
-msgid "Add playlists"
-msgstr ""
-
-#: src/browse/view/library/folders.rs:282
-msgid "Drag a playlist here or choose one from Library."
-msgstr ""
-
-#: src/browse/view/library/folders.rs:286 src/browse/view/library/folders.rs:340
-msgid "Empty folder"
-msgstr ""
-
-#: src/browse/view/library/folders.rs:342
-msgid "{n} playlist"
-msgid_plural "{n} playlists"
-msgstr[0] ""
-msgstr[1] ""
-
-#: src/folders.rs:131
-msgid "A newer version saved your playlist folders. They’re read-only here."
-msgstr ""
-
-#: src/folders/interface.rs:67
-msgid "Enter a folder name."
-msgstr ""
-
-#: src/folders/interface.rs:69
-msgid "There isn’t room for more playlist folders."
-msgstr ""
-
-#: src/folders/interface.rs:178
-msgid "Folder name"
-msgstr ""
-
-#: src/folders/interface.rs:308 src/folders/interface.rs:380
-msgid "Move to folder"
-msgstr ""
-
-#: src/folders/interface.rs:311
-msgid "Add to folder"
-msgstr ""
-
-#: src/folders/interface.rs:377 src/home/shortcuts/sidebar.rs:313 src/home/shortcuts/sidebar.rs:313 src/home/shortcuts/sidebar.rs:314 src/home/shortcuts/sidebar.rs:314 src/home/shortcuts/sidebar.rs:662 src/home/shortcuts/sidebar.rs:663 src/menus/aside/tests.rs:385
-msgid "New"
-msgstr ""
-
-#: src/folders/interface.rs:400 src/home/shortcuts/sidebar.rs:670 src/imports/library.rs:135
-msgid "New folder"
-msgstr ""
-
-#: src/folders/interface.rs:420
-msgid "Rename folder"
-msgstr ""
-
-#: src/folders/interface.rs:439
-msgid "Delete folder"
-msgstr ""
-
-#: src/folders/interface.rs:440
-msgid "Your playlists stay in Library."
-msgstr ""
-
-#: src/folders/interface.rs:465 src/home/shortcuts/sidebar.rs:776
-msgid "Take out of folder"
-msgstr ""
-
-#: src/home/shortcuts/sidebar.rs:859
-msgid "Drop a playlist here"
-msgstr ""
-
-#: src/preferences/file.rs:226
-msgid "Settings saved with playlist folders"
-msgstr ""
-
-#: src/preferences/file.rs:234
-msgid "The file would exceed 64 KB. Leave folders out to save it."
-msgstr ""
-
-#: src/preferences/file.rs:439 src/preferences/file.rs:527
-msgid "Couldn't load playlist folders for this account. Nothing changed."
-msgstr ""
-
-#: src/preferences/file.rs:458
-msgid "No new folders or playlists."
-msgstr ""
-
-#: src/preferences/file.rs:812
-msgid "Playlist folders couldn't be added."
-msgstr ""
-
-#: src/preferences/file.rs:845
-msgid "Settings restored. More recent folder edits were kept."
-msgstr ""
-
-#: src/preferences/table.rs:518
-msgid "**Playlist folders** stay on this PC, separate for each account. A playlist can be in one folder. Deleting the folder keeps its playlists.\n**When saving,** you can include folder names and playlist IDs. Anyone with the file can read them.\n**Loading a file** adds folders without moving your playlists or changing YouTube Music."
-msgstr ""
-
-#: src/browse/view/removal.rs:161 src/home/shortcuts/sidebar.rs:1445
-msgid "Open this playlist to check who owns it."
-msgstr ""
-
-#: src/home/shortcuts/sidebar.rs:1441
-msgid "Reopen the menu to see the current options."
-msgstr ""
-
-#: src/home/shortcuts/sidebar.rs:1447
-msgid "Waiting for your library to refresh."
-msgstr ""
-
-#: src/browse/ahead.rs:246
-msgid "Checking who owns this playlist…"
-msgstr ""
-
-#: src/folders.rs:392
-msgid "Deleted folder {}. Your playlists stay in Library."
-msgstr ""
-
-#: src/folders.rs:409
-msgid "Moved {} to {}"
-msgid_plural "Moved {} to {}"
-msgstr[0] ""
-msgstr[1] ""
-
-#: src/folders.rs:451
-msgid "Removed {} from {}"
-msgid_plural "Removed {} from {}"
-msgstr[0] ""
-msgstr[1] ""
-
-#: src/folders.rs:457
-msgid "Removed {} from their folders"
-msgstr ""
-
-#: src/folders/interface.rs:323
-msgid "Move {} to folder"
-msgstr ""
-
-#: src/folders/interface.rs:324
-msgid "Add {} to folder"
-msgstr ""
-
-#: src/preferences/file.rs:100
-msgid "No new folders."
-msgstr ""
-
-#: src/preferences/file.rs:102
-msgid "Create {n} folder."
-msgid_plural "Create {n} folders."
-msgstr[0] ""
-msgstr[1] ""
-
-#: src/preferences/file.rs:121
-msgid "Found {} of {} in this account’s library."
-msgstr ""
-
-#: src/preferences/file.rs:126
-msgid "Look for {} in this account. Missing playlists won’t appear."
-msgstr ""
-
-#: src/preferences/file.rs:170
-msgid "Include playlist folders in this file"
 msgstr ""

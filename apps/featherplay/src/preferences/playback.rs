@@ -52,11 +52,12 @@ pub(super) fn output(f: &Form<'_>, e: &Entry) -> Row {
         head: Some(f.tr("This PC")),
         ..Answer::new(Output::Pc(None), f.tr("System default"))
     }];
-    answers.extend(
-        devices
-            .iter()
-            .map(|d| Answer::new(Output::Pc(Some(d.id.clone())), d.name.clone())),
-    );
+    answers.extend(devices.iter().map(|d| {
+        Answer::new(
+            Output::Pc(Some(d.id.clone())),
+            super::headphones::output_name(&d.name).to_owned(),
+        )
+    }));
     let gone = selected.filter(|id| !devices.iter().any(|d| d.id == *id));
     if let Some(id) = gone {
         answers.push(Answer {

@@ -865,7 +865,11 @@ impl Engine {
                 self.settle(seq);
             }
         }
-        self.status.lock_or_recover().current = Some(voice.shared.clone());
+        {
+            let mut status = self.status.lock_or_recover();
+            status.load_seq = seq;
+            status.current = Some(voice.shared.clone());
+        }
         self.current = Some(voice);
         self.attach_current();
         self.tell_silences();

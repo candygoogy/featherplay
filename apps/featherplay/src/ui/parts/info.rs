@@ -125,7 +125,7 @@ impl Info {
                 if leave {
                     s.info = None;
                 }
-                leave
+                leave || menu::page_key("info-text", event, tx)
             })
             .gap(9.)
             .children(self.text.lines().map(paragraph))

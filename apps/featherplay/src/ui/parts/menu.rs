@@ -13,6 +13,22 @@ pub(crate) const WIDTH: f32 = 240.;
 /// A panel with a head, such as the sleep timer.
 pub(crate) const PANEL: f32 = 296.;
 
+/// Rune lets page keys pass a short scroller. A card has to keep them
+/// even when all of its text already fits.
+pub(crate) fn page_key(list: &str, event: &rune::KeyEvent, tx: &mut rune::Tx) -> bool {
+    if event.mods.cmd || event.mods.alt || event.mods.ctrl || event.mods.logo {
+        return false;
+    }
+    match event.key {
+        rune::Key::Home => tx.scroll_to_instant(list, 0., 0.),
+        rune::Key::End => tx.scroll_to_bottom_instant(list),
+        rune::Key::PageUp => tx.scroll_page(list, -1),
+        rune::Key::PageDown => tx.scroll_page(list, 1),
+        _ => return false,
+    }
+    true
+}
+
 /// The surface. The caller hangs it on its button, and `focus_return` there
 /// gives the keyboard back to it.
 pub(crate) fn menu(look: &Look, key: &str, label: &str, trigger: &str, wide: f32) -> El {

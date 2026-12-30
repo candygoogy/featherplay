@@ -10,9 +10,13 @@ use crate::ui::tokens::{floating, radius, space};
 #[cfg(feature = "probe")]
 use rune::LiveRegion;
 
+/// A popup belongs to its trigger in the focus tree, but scrolls above
+/// the player bar, independently of the page that holds the trigger.
+pub(crate) const POPUP: &str = "Popup";
+
 /// A surface over the page, with its edge and its shadow.
 pub(crate) fn surface(look: &Look, corner: f32) -> El {
-    look.menu(col().radius(corner).hit())
+    look.menu(col().radius(corner).hit()).key_context(POPUP)
 }
 
 /// A dialog takes the highest solid colour, including with glass disabled.

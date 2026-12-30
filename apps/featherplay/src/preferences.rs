@@ -86,6 +86,8 @@ pub(crate) struct Preferences {
     first: Cell<Option<&'static str>>,
     /// Either row that uses the current output is in the page or its results.
     output_shown: Cell<bool>,
+    /// Keep a search result in place after forgetting the matching model.
+    keep_model: bool,
     drafts: editor::Drafts,
     file: file::Transfer,
     open: Option<Open>,
@@ -242,6 +244,7 @@ impl Preferences {
     /// Another part of the page. What is only open to be read or answered
     /// closes, and what is typed stays.
     fn look_away(&mut self) {
+        self.keep_model = false;
         self.opening_fields = false;
         if self.open.is_some_and(|open| open.fields().is_empty()) {
             self.open = None;

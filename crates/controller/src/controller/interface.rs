@@ -186,6 +186,8 @@ pub enum Action {
     Together(super::TogetherAction),
     /// Headphone correction per output and the read-only Sound path view.
     Headphones(super::HeadphoneAction),
+    /// Keeps an already inflated headphone catalogue alive until the preceding choice runs.
+    HeadphoneCatalogue(Arc<crate::headphones::HeadphoneCatalogue>),
     /// Quit, as the tray's Quit does. It comes after the actions sent before it (a setting
     /// the close dialog saved), so it travels on this channel rather than as a `UiCommand`.
     Quit,

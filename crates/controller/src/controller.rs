@@ -75,7 +75,7 @@ pub use account::{
 };
 pub use aside::Aside;
 pub use headphones::{
-    HeadphoneAction, HeadphoneSelection, HeadphoneState, HeadphoneStatus, SoundPath,
+    HeadphoneAction, HeadphoneEdit, HeadphoneSelection, HeadphoneState, HeadphoneStatus, SoundPath,
     SoundPathDevice, SoundPathHeadphones, SoundPathLoudness, SoundPathSong,
 };
 pub use interface::{
@@ -860,6 +860,7 @@ impl Controller {
             Action::Reconnect => self.reconnect(),
             Action::Together(a) => self.together_action(a),
             Action::Headphones(a) => self.headphone_action(a),
+            Action::HeadphoneCatalogue(_) => {}
             Action::Prefetch { id, track } => match track {
                 Some(t) => {
                     self.look_up_song_version(&t);

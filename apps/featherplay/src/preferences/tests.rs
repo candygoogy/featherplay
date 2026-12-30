@@ -371,7 +371,7 @@ fn a_section_keeps_its_place_through_others_and_a_search() {
 fn the_keyboard_goes_through_sections_then_rows_and_answers_choose_with_the_arrows() {
     let _scope = HeadlessScopeGuard::enter();
     let mut rt = sized(1440., |s| s.settings.loudness = Loudness::Off);
-    let _actions = rt.state.transport.capture_actions();
+    let (_actions, _events) = headphones::scripted_output(&mut rt.state);
     let first = format!("preferences-tab-{}", Tab::Playback as usize);
     rt.update(|_, tx| tx.focus(first, true));
     settle(&mut rt);

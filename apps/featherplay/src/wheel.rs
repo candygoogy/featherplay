@@ -478,7 +478,10 @@ fn clear_of_bar(s: &mut State, tx: &mut Tx) -> bool {
         s.wheel.card_room = 0.;
     }
     // A page that comes back is scrolled to where it was left.
-    if !tx.focus_visible() || s.scene.returns() {
+    if !tx.focus_visible()
+        || s.scene.returns()
+        || tx.has_key_context(crate::ui::parts::float::POPUP)
+    {
         return s.wheel.card_room != had;
     }
     // Rune finds it by its keys alone, without the places between them.

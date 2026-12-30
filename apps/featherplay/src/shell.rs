@@ -137,6 +137,15 @@ fn playback_space(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
 
 pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
     s.scene.touched.set(true);
+    // The focused list or card has had first refusal. A link or button
+    // beside it must not page the window through a short popup.
+    if matches!(
+        event.key,
+        Key::Home | Key::End | Key::PageUp | Key::PageDown
+    ) && tx.has_key_context(parts::float::POPUP)
+    {
+        return true;
+    }
     // Let the dialog take page keys and Space, even over Settings.
     if s.info.is_some() {
         return false;

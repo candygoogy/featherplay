@@ -9,20 +9,46 @@ use std::time::{Duration, Instant};
 use featherplay_audio::{ActiveOutput, AudioEngine, HeadphoneCorrection, HeadphoneMode, RemoteOut};
 use featherplay_controller::catalog::Catalog;
 use featherplay_controller::controller::{
-    AccountAction, Action, Change, Controller, HeadphoneAction, HeadphoneState, HeadphoneStatus,
-    ResolveFuture, SoundPath, SoundPathDevice, SoundPathHeadphones, TestResolver, UiEvent, UiLink,
+    AccountAction, Action, Change, Controller, HeadphoneAction, HeadphoneEdit, HeadphoneState,
+    HeadphoneStatus, ResolveFuture, SoundPath, SoundPathDevice, SoundPathHeadphones, TestResolver,
+    UiEvent, UiLink,
 };
 use featherplay_controller::headphones::HeadphoneCatalogue;
 use featherplay_core::model::TrackId;
 use featherplay_store::{Paths, Settings};
-use featherplay_streams::ResolveError;
+use featherplay_streams::{ResolvedStream, Via};
 use tokio::sync::mpsc;
 
-struct NoopResolver;
+struct Resolver;
 
-impl TestResolver for NoopResolver {
-    fn resolve(&self, _id: &TrackId) -> ResolveFuture<'_> {
-        Box::pin(async { Err(ResolveError::Unavailable("test".into())) })
+impl TestResolver for Resolver {
+    fn resolve(&self, id: &TrackId) -> ResolveFuture<'_> {
+        if id.0 != "a" {
+            return Box::pin(std::future::pending());
+        }
+        let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../audio/tests/fixtures/silence-ends.m4a");
+        Box::pin(async move {
+            Ok(ResolvedStream {
+                url: format!(
+                    "file:///{}",
+                    file.to_string_lossy()
+                        .replace('\\', "/")
+                        .trim_start_matches('/')
+                ),
+                mime: "audio/mp4".into(),
+                itag: 140,
+                bitrate_kbps: 128,
+                content_length: None,
+                expires_at: std::time::SystemTime::now() + Duration::from_secs(3600),
+                duration: Some(Duration::from_secs(6)),
+                available_at: None,
+                video_title: None,
+                first_tag: None,
+                loudness_db: Some(6.0),
+                via: Via::NativeTv,
+            })
+        })
     }
     fn refused(&self, _id: &TrackId, _url: &str, _at_byte: u64) {}
     fn usable(&self, _url: &str) -> bool {
@@ -41,6 +67,15 @@ struct Running {
 }
 
 impl Running {
+    fn edit(&self, output: &str, edit: HeadphoneEdit) {
+        self.actions
+            .send(Action::Headphones(HeadphoneAction::Edit {
+                output: output.into(),
+                edit,
+            }))
+            .unwrap();
+    }
+
     fn quit(self) {
         self.actions.send(Action::Quit).unwrap();
         self.thread.join().unwrap();
@@ -83,7 +118,7 @@ async fn start_controller(
         paths,
         link,
         settings,
-        Arc::new(NoopResolver),
+        Arc::new(Resolver),
         test_outputs,
         catalogue_override,
     )
@@ -157,6 +192,230 @@ where
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_full_list_only_blocks_outputs_without_a_saved_model() {
+    use featherplay_store::{HeadphoneProfiles, SavedHeadphoneProfile, headphones::MAX_OUTPUTS};
+
+    let home = crate::test_home("headphones-limit");
+    let paths = Paths::from_home(&home);
+    let mut profiles = HeadphoneProfiles::empty(&paths);
+    for i in 0..MAX_OUTPUTS {
+        assert!(profiles.set(
+            format!("dac-{i}"),
+            SavedHeadphoneProfile {
+                vendor: "Beyerdynamic".into(),
+                model: "DT 900 Pro X".into(),
+                author: "AutoEQ".into(),
+                details: String::new(),
+                curve_id: "saved".into(),
+                strength: 75,
+                enabled: true,
+            }
+        ));
+    }
+    profiles.save().unwrap();
+    let new = ("new", "New output");
+    let run = start_controller(
+        paths.clone(),
+        Settings::default(),
+        new,
+        vec![new, ("dac-0", "USB DAC")],
+        None,
+    )
+    .await;
+    let fresh = wait_hp(&run.hp_states, "new", |s| {
+        s.output.local_key() == Some("new")
+    })
+    .await;
+    assert!(fresh.at_limit);
+    run.actions
+        .send(Action::Account(AccountAction::Set(Change::OutputDevice(
+            Some("dac-0".into()),
+        ))))
+        .unwrap();
+    let saved = wait_hp(&run.hp_states, "saved", |s| {
+        s.output.local_key() == Some("dac-0")
+    })
+    .await;
+    assert!(!saved.at_limit);
+    assert_eq!(saved.selection.unwrap().strength, 75);
+    run.quit();
+    assert_eq!(HeadphoneProfiles::load(&paths).outputs, profiles.outputs);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn delayed_headphone_edits_leave_the_next_output_alone() {
+    let home = crate::test_home("headphone-edit");
+    let paths = Paths::from_home(&home);
+    let settings = Settings {
+        scrobbling: false,
+        output_device: Some("A".into()),
+        ..Settings::default()
+    };
+    let run = start_controller(
+        paths.clone(),
+        settings,
+        ("A", "DAC"),
+        vec![("A", "DAC"), ("B", "Second")],
+        None,
+    )
+    .await;
+    let choose = || HeadphoneEdit::Choose {
+        vendor: "Beyerdynamic".into(),
+        model: "DT 900 Pro X".into(),
+        curve_id: None,
+    };
+    let switch = |key: &str| {
+        run.actions
+            .send(Action::Account(AccountAction::Set(Change::OutputDevice(
+                Some(key.into()),
+            ))))
+            .unwrap()
+    };
+    for key in ["A", "B"] {
+        if key == "B" {
+            switch(key);
+        }
+        wait_hp(&run.hp_states, key, |s| s.output.local_key() == Some(key)).await;
+        run.edit(key, choose());
+        wait_hp(&run.hp_states, key, |s| {
+            s.output.local_key() == Some(key) && s.selection.is_some()
+        })
+        .await;
+    }
+    switch("A");
+    let displayed = wait_hp(&run.hp_states, "A", |s| s.output.local_key() == Some("A")).await;
+    let delayed = [
+        HeadphoneEdit::SetStrength(42),
+        HeadphoneEdit::SetCompare(true),
+        HeadphoneEdit::SetEnabled(false),
+        HeadphoneEdit::Choose {
+            vendor: "Sennheiser".into(),
+            model: "HD 600".into(),
+            curve_id: None,
+        },
+        HeadphoneEdit::Forget,
+    ];
+    switch("B");
+    let active = wait_hp(&run.hp_states, "B", |s| s.output.local_key() == Some("B")).await;
+    run.hp_states.lock().unwrap().clear();
+    for edit in delayed {
+        run.edit(displayed.output.local_key().unwrap(), edit);
+    }
+    run.actions
+        .send(Action::Headphones(HeadphoneAction::RequestSoundPath))
+        .unwrap();
+    wait_path(&run.paths_seen, "after delayed actions", |_| true).await;
+    {
+        let states = run.hp_states.lock().unwrap();
+        assert!(!states.is_empty());
+        assert!(states.iter().all(|s| *s == active));
+    }
+    run.quit();
+    let saved = featherplay_store::HeadphoneProfiles::load(&paths);
+    assert!(saved.get("A").is_some() && saved.get("B").is_some());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn newer_headphone_settings_are_read_only_even_for_a_queued_edit() {
+    let home = crate::test_home("headphone-newer");
+    let paths = Paths::from_home(&home);
+    std::fs::create_dir_all(&paths.config).unwrap();
+    let file = paths.config.join("headphones.json");
+    let future = r#"{"version":2,"outputs":["untouched"]}"#;
+    std::fs::write(&file, future).unwrap();
+    let run = start_controller(
+        paths,
+        Settings {
+            scrobbling: false,
+            ..Settings::default()
+        },
+        ("A", "DAC"),
+        vec![("A", "DAC")],
+        None,
+    )
+    .await;
+    let active = wait_hp(&run.hp_states, "A", |s| s.output.local_key() == Some("A")).await;
+    assert!(active.newer_file && active.selection.is_none());
+    run.hp_states.lock().unwrap().clear();
+    run.edit(
+        "A",
+        HeadphoneEdit::Choose {
+            vendor: "Sennheiser".into(),
+            model: "HD 600".into(),
+            curve_id: None,
+        },
+    );
+    let after = wait_hp(&run.hp_states, "rejected edit", |_| true).await;
+    assert_eq!(after, active);
+    run.quit();
+    assert_eq!(std::fs::read_to_string(file).unwrap(), future);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn sound_path_never_borrows_a_previous_songs_figures() {
+    let home = crate::test_home("headphone-path");
+    let settings = Settings {
+        match_volumes: true,
+        autoplay: false,
+        scrobbling: false,
+        local_api: false,
+        play_history: false,
+        amuse: false,
+        check_for_updates: false,
+        keep_listening_stats: false,
+        sponsorblock: false,
+        discord: false,
+        lyrics: false,
+        find_speakers: false,
+        ..Settings::default()
+    };
+    let run = start_controller(
+        Paths::from_home(&home),
+        settings,
+        ("A", "DAC"),
+        vec![("A", "DAC")],
+        None,
+    )
+    .await;
+    let request = || {
+        run.actions
+            .send(Action::Headphones(HeadphoneAction::RequestSoundPath))
+            .unwrap();
+    };
+    let mut figures = Vec::new();
+    for id in ["a", "b", "live"] {
+        let mut t = super::midstream_refusal::track(id);
+        if id == "live" {
+            t.video_type = featherplay_core::model::VideoType::Live;
+            t.duration = None;
+        }
+        let title = t.title.clone();
+        run.actions
+            .send(Action::Play {
+                tracks: vec![t],
+                start: 0,
+                radio: false,
+            })
+            .unwrap();
+        request();
+        let p = wait_path(&run.paths_seen, id, |p| {
+            if id == "a" && p.song.as_ref().is_none_or(|s| s.sample_rate_hz.is_none()) {
+                request();
+                return false;
+            }
+            p.song.as_ref().is_some_and(|s| s.title == title)
+        })
+        .await;
+        figures.push((p.song.unwrap().sample_rate_hz, p.loudness.song_gain_db));
+    }
+    run.quit();
+    assert_eq!(
+        figures,
+        [(Some(44100), Some(-6.0)), (None, None), (None, None)]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn per_output_choices_survive_switching_fallback_restart_and_detect_removed_curve() {
     let home = crate::test_home("headphones-e2e");
     let paths = Paths::from_home(&home);
@@ -192,13 +451,14 @@ async fn per_output_choices_survive_switching_fallback_restart_and_detect_remove
     );
 
     // Choose Beyerdynamic DT 900 Pro X (default curve), set strength to 75%, then enter Compare.
-    run1.actions
-        .send(Action::Headphones(HeadphoneAction::Choose {
+    run1.edit(
+        "dac-1",
+        HeadphoneEdit::Choose {
             vendor: "Beyerdynamic".into(),
             model: "DT 900 Pro X".into(),
             curve_id: None,
-        }))
-        .unwrap();
+        },
+    );
     let chosen = wait_hp(&run1.hp_states, "chosen DT 900 Pro X", |s| {
         s.selection
             .as_ref()
@@ -214,21 +474,15 @@ async fn per_output_choices_survive_switching_fallback_restart_and_detect_remove
     let saved_curve_id = sel.curve_id.clone();
 
     // At 0% strength, Compare must rest (cannot activate).
-    run1.actions
-        .send(Action::Headphones(HeadphoneAction::SetStrength(0)))
-        .unwrap();
+    run1.edit("dac-1", HeadphoneEdit::SetStrength(0));
     wait_hp(&run1.hp_states, "zero strength", |s| {
         s.selection
             .as_ref()
             .is_some_and(|sel| sel.strength == 0 && sel.status == HeadphoneStatus::ZeroStrength)
     })
     .await;
-    run1.actions
-        .send(Action::Headphones(HeadphoneAction::SetCompare(true)))
-        .unwrap();
-    run1.actions
-        .send(Action::Headphones(HeadphoneAction::SetStrength(75)))
-        .unwrap();
+    run1.edit("dac-1", HeadphoneEdit::SetCompare(true));
+    run1.edit("dac-1", HeadphoneEdit::SetStrength(75));
     let at_75 = wait_hp(&run1.hp_states, "strength 75", |s| {
         s.selection.as_ref().is_some_and(|sel| sel.strength == 75)
     })
@@ -238,9 +492,7 @@ async fn per_output_choices_survive_switching_fallback_restart_and_detect_remove
         HeadphoneStatus::Active
     );
 
-    run1.actions
-        .send(Action::Headphones(HeadphoneAction::SetCompare(true)))
-        .unwrap();
+    run1.edit("dac-1", HeadphoneEdit::SetCompare(true));
     wait_hp(&run1.hp_states, "comparing", |s| {
         s.selection
             .as_ref()
@@ -300,9 +552,7 @@ async fn per_output_choices_survive_switching_fallback_restart_and_detect_remove
     assert_eq!(back_sel.status, HeadphoneStatus::Active);
 
     // Re-enter Compare right before quit to prove Compare is NEVER saved as off.
-    run1.actions
-        .send(Action::Headphones(HeadphoneAction::SetCompare(true)))
-        .unwrap();
+    run1.edit("dac-1", HeadphoneEdit::SetCompare(true));
     wait_hp(&run1.hp_states, "compare before quit", |s| {
         s.selection.as_ref().is_some_and(|sel| sel.comparing)
     })
@@ -343,9 +593,7 @@ async fn per_output_choices_survive_switching_fallback_restart_and_detect_remove
     ));
 
     // Persistent off toggle survives restart (unlike Compare).
-    run2.actions
-        .send(Action::Headphones(HeadphoneAction::SetEnabled(false)))
-        .unwrap();
+    run2.edit("dac-1", HeadphoneEdit::SetEnabled(false));
     wait_hp(&run2.hp_states, "disabled", |s| {
         s.selection
             .as_ref()
@@ -371,10 +619,7 @@ async fn per_output_choices_survive_switching_fallback_restart_and_detect_remove
         HeadphoneStatus::Disabled
     );
     // Re-enable for the remaining checks.
-    run2b
-        .actions
-        .send(Action::Headphones(HeadphoneAction::SetEnabled(true)))
-        .unwrap();
+    run2b.edit("dac-1", HeadphoneEdit::SetEnabled(true));
     wait_hp(&run2b.hp_states, "re-enabled", |s| {
         s.selection
             .as_ref()
@@ -438,9 +683,7 @@ async fn per_output_choices_survive_switching_fallback_restart_and_detect_remove
     assert_eq!(msel.status, HeadphoneStatus::MissingCurve);
 
     // Forget removes the saved choice and deletes headphones.json when empty.
-    run4.actions
-        .send(Action::Headphones(HeadphoneAction::Forget))
-        .unwrap();
+    run4.edit("dac-1", HeadphoneEdit::Forget);
     wait_hp(&run4.hp_states, "forgotten", |s| s.selection.is_none()).await;
     run4.quit();
     assert!(
@@ -578,6 +821,68 @@ async fn audio_engine_applies_right_curve_immediately_on_device_change_unplug_an
         .await;
         assert_eq!(engine.active_headphone_correction(), expected);
     }
+}
+
+#[tokio::test]
+async fn choose_with_carried_catalogue_unpacks_once_and_releases_after() {
+    let home = crate::test_home("hp-b3-single-unpack");
+    let paths = Paths::from_home(&home);
+    let run = start_controller(
+        paths,
+        Settings {
+            scrobbling: false,
+            autoplay: false,
+            ..Settings::default()
+        },
+        ("dac-1", "USB DAC"),
+        vec![("dac-1", "USB DAC")],
+        None,
+    )
+    .await;
+
+    wait_hp(&run.hp_states, "initial dac-1", |s| {
+        s.output.local_key() == Some("dac-1")
+    })
+    .await;
+    assert!(!HeadphoneCatalogue::is_loaded());
+
+    // Open once (as the picker does), then queue Choose followed by the catalogue hold.
+    let cat = HeadphoneCatalogue::open_blocking().expect("open");
+    let unpacks = HeadphoneCatalogue::unpack_count();
+    run.edit(
+        "dac-1",
+        HeadphoneEdit::Choose {
+            vendor: "Beyerdynamic".into(),
+            model: "DT 900 Pro X".into(),
+            curve_id: None,
+        },
+    );
+    run.actions.send(Action::HeadphoneCatalogue(cat)).unwrap();
+
+    wait_hp(&run.hp_states, "chosen DT 900 Pro X", |s| {
+        s.selection
+            .as_ref()
+            .is_some_and(|sel| sel.model == "DT 900 Pro X" && sel.status == HeadphoneStatus::Active)
+    })
+    .await;
+    assert_eq!(
+        HeadphoneCatalogue::unpack_count(),
+        unpacks,
+        "controller must reuse the carried catalogue without unpacking a second time"
+    );
+
+    // Wait for the trailing HeadphoneCatalogue action to be popped and dropped.
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while HeadphoneCatalogue::is_loaded() && Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert!(
+        !HeadphoneCatalogue::is_loaded(),
+        "catalogue must be released after the choice completes"
+    );
+
+    run.quit();
+    let _ = std::fs::remove_dir_all(&home);
 }
 
 #[test]

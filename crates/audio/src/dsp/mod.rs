@@ -1366,99 +1366,63 @@ mod tests {
             let settled_on = run_settled(on);
             let settled_other = run_settled(other);
             let settled_cmp = run_settled(cmp);
+            let switch_at = frames * 2;
+            let warm = (rate as usize * HEADPHONE_WARM_MS) / 1000;
 
             // 1. Compare -> On: filters stay warm during Compare, so 5 ms crossfade matches
             //    the ideal crossfade of two settled chains well under -50 dB.
-            let c_cmp = Arc::new(Controls::new());
-            c_cmp.bus.set_headphone_correction(Some(cmp));
-            let mut bus_cmp = Bus::new(c_cmp.clone(), 2, rate);
-            let mut actual_cmp = vec![0f32; tone.len()];
-            let mut src = from(tone.iter().copied());
-            let switch_at = frames * 2;
-            for chunk in actual_cmp[..switch_at].chunks_mut(cb) {
-                bus_cmp.fill(&mut src, chunk);
+            // 2. Off -> On and 3. On (curve A) -> On (curve B): cold bands warm up first.
+            let cases = [
+                ("Compare->On", Some(cmp), on, 0, &settled_cmp, &settled_on),
+                ("Off->On", None, on, warm, &tone, &settled_on),
+                (
+                    "On(A)->On(B)",
+                    Some(on),
+                    other,
+                    warm,
+                    &settled_on,
+                    &settled_other,
+                ),
+            ];
+            let mut off_to_on = None;
+            for (label, start, target, delay, before, after) in cases {
+                let c = Arc::new(Controls::new());
+                if let Some(corr) = start {
+                    c.bus.set_headphone_correction(Some(corr));
+                }
+                let mut bus = Bus::new(c.clone(), 2, rate);
+                let mut actual = vec![0f32; tone.len()];
+                let mut src = from(tone.iter().copied());
+                for chunk in actual[..switch_at].chunks_mut(cb) {
+                    bus.fill(&mut src, chunk);
+                }
+                c.bus.set_headphone_correction(Some(target));
+                for chunk in actual[switch_at..].chunks_mut(cb) {
+                    bus.fill(&mut src, chunk);
+                }
+                let mut peak = 0.0f32;
+                for f in 0..frames {
+                    let w = if f < delay {
+                        0.0
+                    } else {
+                        ((f - delay + 1) as f32 / FADE_FRAMES as f32).min(1.0)
+                    };
+                    let idx = switch_at + 2 * f;
+                    let ideal = before[idx] + (after[idx] - before[idx]) * w;
+                    peak = peak.max((actual[idx] - ideal).abs());
+                }
+                let err_db = 20.0 * (peak / amp).max(1e-12).log10();
+                assert!(
+                    err_db < -50.0,
+                    "rate {rate} {label} error {err_db:.2} dB >= -50 dB"
+                );
+                if start.is_none() {
+                    off_to_on = Some((c, bus));
+                }
             }
-            c_cmp.bus.set_headphone_correction(Some(on));
-            for chunk in actual_cmp[switch_at..].chunks_mut(cb) {
-                bus_cmp.fill(&mut src, chunk);
-            }
-            let mut peak_cmp = 0.0f32;
-            for f in 0..frames {
-                let w = ((f + 1) as f32 / FADE_FRAMES as f32).min(1.0);
-                let idx = switch_at + 2 * f;
-                let ideal = settled_cmp[idx] + (settled_on[idx] - settled_cmp[idx]) * w;
-                peak_cmp = peak_cmp.max((actual_cmp[idx] - ideal).abs());
-            }
-            let err_cmp_db = 20.0 * (peak_cmp / amp).max(1e-12).log10();
-            assert!(
-                err_cmp_db < -50.0,
-                "rate {rate} Compare->On error {err_cmp_db:.2} dB >= -50 dB"
-            );
-
-            // 2. Off -> On: silent warmup settles the bass filters before the 5 ms crossfade.
-            let c_off = Arc::new(Controls::new());
-            let mut bus_off = Bus::new(c_off.clone(), 2, rate);
-            let mut actual_off = vec![0f32; tone.len()];
-            let mut src = from(tone.iter().copied());
-            for chunk in actual_off[..switch_at].chunks_mut(cb) {
-                bus_off.fill(&mut src, chunk);
-            }
-            c_off.bus.set_headphone_correction(Some(on));
-            for chunk in actual_off[switch_at..].chunks_mut(cb) {
-                bus_off.fill(&mut src, chunk);
-            }
-            let warm = (rate as usize * HEADPHONE_WARM_MS) / 1000;
-            let mut peak_off = 0.0f32;
-            for f in 0..frames {
-                let w = if f < warm {
-                    0.0
-                } else {
-                    ((f - warm + 1) as f32 / FADE_FRAMES as f32).min(1.0)
-                };
-                let idx = switch_at + 2 * f;
-                let ideal = tone[idx] + (settled_on[idx] - tone[idx]) * w;
-                peak_off = peak_off.max((actual_off[idx] - ideal).abs());
-            }
-            let err_off_db = 20.0 * (peak_off / amp).max(1e-12).log10();
-            assert!(
-                err_off_db < -50.0,
-                "rate {rate} Off->On error {err_off_db:.2} dB >= -50 dB"
-            );
-
-            // 3. On (curve A) -> On (curve B): new model's cold bands warm up before fading.
-            let c_ab = Arc::new(Controls::new());
-            c_ab.bus.set_headphone_correction(Some(on));
-            let mut bus_ab = Bus::new(c_ab.clone(), 2, rate);
-            let mut actual_ab = vec![0f32; tone.len()];
-            let mut src = from(tone.iter().copied());
-            for chunk in actual_ab[..switch_at].chunks_mut(cb) {
-                bus_ab.fill(&mut src, chunk);
-            }
-            c_ab.bus.set_headphone_correction(Some(other));
-            for chunk in actual_ab[switch_at..].chunks_mut(cb) {
-                bus_ab.fill(&mut src, chunk);
-            }
-            let mut peak_ab = 0.0f32;
-            for f in 0..frames {
-                let w = if f < warm {
-                    0.0
-                } else {
-                    ((f - warm + 1) as f32 / FADE_FRAMES as f32).min(1.0)
-                };
-                let idx = switch_at + 2 * f;
-                let ideal = settled_on[idx] + (settled_other[idx] - settled_on[idx]) * w;
-                peak_ab = peak_ab.max((actual_ab[idx] - ideal).abs());
-            }
-            let err_ab_db = 20.0 * (peak_ab / amp).max(1e-12).log10();
-            assert!(
-                err_ab_db < -50.0,
-                "rate {rate} On(A)->On(B) error {err_ab_db:.2} dB >= -50 dB"
-            );
-            println!(
-                "bass switch @ {rate} Hz: Compare->On {err_cmp_db:.2} dB, Off->On {err_off_db:.2} dB, On(A)->On(B) {err_ab_db:.2} dB"
-            );
 
             // 4. On -> Off: once the 5 ms fade finishes, Off is bit-identical and costs nothing.
+            let (c_off, mut bus_off) = off_to_on.unwrap();
             c_off.bus.set_headphone_correction(None);
             let mut fade_out = vec![0f32; FADE_FRAMES * 2];
             bus_off.fill(from(tone[..FADE_FRAMES * 2].iter().copied()), &mut fade_out);

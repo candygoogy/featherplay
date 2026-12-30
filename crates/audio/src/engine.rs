@@ -200,6 +200,8 @@ pub(crate) const STAYS: &str = "Stays";
 struct Status {
     current: Option<Arc<VoiceShared>>,
     live: Option<(TrackId, crate::voice::LiveCursor)>,
+    /// The load installed in `current`, possibly behind the controller's request.
+    load_seq: u64,
     /// What the controller most recently asked to follow the current song.
     requested_join: Option<Arc<str>>,
     /// The preloaded voice, if any. For tests.
@@ -694,13 +696,17 @@ impl AudioEngine {
         self.send(Msg::RefreshOutput);
     }
 
-    /// Decoded sample rate of the current track in Hz, once known.
-    pub fn track_sample_rate(&self) -> Option<u32> {
-        self.status
-            .lock_or_recover()
-            .current
-            .as_ref()
-            .and_then(|v| v.sample_rate())
+    /// Only report the format of the requested load. A gapless join can also
+    /// replace the voice before the controller receives its event.
+    pub fn track_sample_rate(&self, song_url: Option<&str>) -> Option<u32> {
+        let status = self.status.lock_or_recover();
+        let voice = status.current.as_ref()?;
+        if status.load_seq != self.requested_load.load(Ordering::SeqCst)
+            || song_url != (!voice.station).then_some(voice.url.as_str())
+        {
+            return None;
+        }
+        voice.sample_rate()
     }
 
     /// Turns live limiter peak-reduction metering on or off. Off, the audio thread skips it.
