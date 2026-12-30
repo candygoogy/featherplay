@@ -338,10 +338,12 @@ impl Scene {
         self.song_there() && !(alone.open() && !alone.moving())
     }
 
-    /// Only the narrow sheet goes at once with the page it lay on. In a
-    /// medium window the sidebar follows it, even through a second Back.
-    pub(crate) fn close_sheet(&self) {
-        if self.class() == Class::Narrow {
+    /// Up next goes at once with the page it lay on in a narrow window, and in
+    /// a medium one when the song comes or goes. Between two pages there, the
+    /// sidebar follows it, even through a second Back.
+    pub(crate) fn close_sheet(&self, song: bool) {
+        let class = self.class();
+        if class == Class::Narrow || song && class == Class::Medium {
             let mut slides = self.slides.get();
             slides.next.jump(false);
             self.slides.set(slides);

@@ -557,7 +557,7 @@ impl State {
     fn uncover(&mut self) {
         self.dismiss_overlays();
         self.wheel.stop();
-        self.scene.close_sheet();
+        self.scene.close_sheet(true);
         let page = self.library();
         lyrics::entering(self, page);
         self.show(page);
@@ -643,7 +643,8 @@ impl State {
         self.dismiss_overlays();
         self.wheel.stop();
         if self.page != page {
-            self.scene.close_sheet();
+            self.scene
+                .close_sheet(self.page.is_stage() || page.is_stage());
         }
         lyrics::entering(self, page);
         art::forget_failed(self);
