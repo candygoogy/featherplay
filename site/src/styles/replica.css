@@ -2731,17 +2731,25 @@
      cover has a 16 px gap at its side, the large one 20 px underneath. Switch
      anchors only while transparent, including when a press reverses the glide. */
   .replica .np-text {
-    --share: var(--np-rest);
-    --beside: round(up, var(--share) - .85, 1);
-    --under: calc(var(--share) * (1 - var(--beside)));
-    --along: calc((1 - var(--share)) * var(--beside));
+    --np-share: var(--np-rest);
+    --np-beside: round(up, var(--np-share) - .85, 1);
+    --np-raised: var(--np-beside);
+    --np-edge: calc(var(--np-size) * (1 - var(--np-share)) + 68px * var(--np-share));
     translate:
-      calc((var(--np-size) + 16px) * var(--along) - 84px * var(--under))
-      calc(88px * var(--under) - (var(--np-size) + 20px) * var(--along));
-    opacity: max(0, 1 - var(--share) * 1.4, (var(--share) - .9) * 10);
+      calc((var(--np-edge) + 16px) * var(--np-beside) - 84px * var(--np-share))
+      calc(88px * var(--np-share) - (var(--np-edge) + 20px) * var(--np-raised));
+    opacity: max(0, 1 - var(--np-share) * 1.4, (var(--np-share) - .9) * 10);
+  }
+  /* The phone tour promises a whole picture at each step. Keep the name
+     legible throughout by sliding it clear of the right edge before it rises. */
+  .replica[data-transport="external"] .np-text {
+    --np-across: clamp(0, (var(--np-share) - .4) / .4, 1);
+    --np-beside: calc(var(--np-across) * var(--np-across) * (3 - 2 * var(--np-across)));
+    --np-raised: clamp(0, (var(--np-share) - .8) / .2, 1);
+    opacity: 1;
   }
   .replica[data-view="lyrics"][data-has-lyrics="true"] .np-text {
-    --share: calc(1 - var(--np-rest));
+    --np-share: calc(1 - var(--np-rest));
     flex: 1;
     min-width: 0;
     margin-top: 0;
