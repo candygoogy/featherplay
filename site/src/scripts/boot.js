@@ -1,8 +1,8 @@
 // Base.astro loads this blocking script verbatim before first paint.
 (() => {
   const root = document.documentElement;
-  const app = root.hasAttribute("data-app");
   const data = root.dataset;
+  const app = "app" in data;
   const ua = navigator.userAgent;
   const is = (query) => matchMedia(query).matches;
   let t;
@@ -46,19 +46,26 @@
     if (app && (back || (linked && !/^(?:song-player|journey-)/.test(hash)))) {
       data.waitBelow = "";
       const go = () => {
-        if (back) return scrollTo({ top: left, behavior: "instant" });
+        if (back) return scrollTo(0, left);
         try {
           const to = document.getElementById(decodeURIComponent(hash));
           // (A phone has put a question, and its sheet, in place itself: below/index.ts.)
-          if (!to.closest(".faq-group") || !is("(width < 761px)")) to.scrollIntoView({ behavior: "instant" });
+          if (!to.closest(".faq-group") || !is("(width < 761px)")) to.scrollIntoView();
         } catch (e) {}
       };
       const land = () => {
         go();
         delete data.waitBelow;
-        if (back) requestAnimationFrame(go);
+        if (back) {
+          // Firefox can anchor to fallback text and shift the saved position when the font
+          // arrives. Pause anchoring through that layout without delaying the page.
+          data.restoring = "";
+          afterPaint(go);
+          document.fonts.ready.then(() => afterPaint(() => delete data.restoring));
+        }
       };
-      addEventListener("DOMContentLoaded", () => below.then(() => afterPaint(land)));
+      // WebKit can withhold the first animation frame until the font arrives.
+      addEventListener("DOMContentLoaded", () => below.then(() => webkit ? land() : afterPaint(land)));
     }
     // WebKit can shift the scroll position when deferred sections gain their real heights.
     const webkit = /AppleWebKit/.test(ua) && !/Chrome|Chromium|Edg|OPR/.test(ua);
@@ -130,20 +137,20 @@
     data.story = "";
   else data.shapes = "";
   const checkStory = () => {
-    if ("journey" in data && !root.hasAttribute("data-journey-live")) {
+    if ("journey" in data && !("journeyLive" in data)) {
       hold();
       delete data.journey;
     }
     const win = document.querySelector("[data-window]");
     const first = document.querySelector("[data-first]");
     const ran = (!win || win.classList.contains("placed")) && (!first || first.hasAttribute("data-shown"));
-    if (!win || !ran || !root.hasAttribute("data-story-live")) delete data.story;
+    if (!win || !ran || !("storyLive" in data)) delete data.story;
     if (!ran) {
       root.classList.remove("js", "split");
       delete data.shapes;
     }
   };
   // (The desktop's own script comes after the page's: home.ts says when.)
-  const whenStarted = () => (root.hasAttribute("data-starting") ? addEventListener("started", checkStory, { once: true }) : checkStory());
-  addEventListener("load", () => afterPaint(() => setTimeout(whenStarted, 0)));
+  const whenStarted = () => ("starting" in data ? addEventListener("started", checkStory, { once: true }) : checkStory());
+  addEventListener("load", () => afterPaint(() => setTimeout(whenStarted)));
 })();

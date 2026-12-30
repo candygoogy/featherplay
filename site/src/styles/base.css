@@ -324,6 +324,9 @@ main:focus {
 :root[data-app] :where(main[data-split] > :not([data-opening]), main[data-split] ~ footer, main[data-split] ~ dialog) {
   animation: var(--below-anim, below-ready 0s 12s both);
 }
+:root[data-restoring] {
+  overflow-anchor: none;
+}
 :root[data-app][data-wait-below] body {
   visibility: hidden;
   animation: body-ready 0s 12s forwards;
