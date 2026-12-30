@@ -154,8 +154,9 @@ export const faqGroups: FaqGroup[] = [
         q: "How do I uninstall it?",
         a: [
           "**Installed:** uninstall it from *Settings > Apps*. That removes everything featherplay keeps: settings, cache, the helpers, the sign-in window’s data, its entries in Credential Manager and its entry for starting when you sign in.",
-          "**Portable:** turn off *Start when you sign in to Windows* in *Settings > General* if it’s on, quit featherplay and run featherplay --unregister in its folder. Then delete the exe and its two folders, %APPDATA%\\featherplay and %LOCALAPPDATA%\\featherplay, and remove the Windows Credentials whose names end in .featherplay in Credential Manager.",
-          "**Linux:** turn off *Show in the app menu* and *Start when you log in* if they’re on, then remove the package (sudo apt remove featherplay, sudo dnf remove featherplay, sudo zypper remove featherplay or sudo pisi rm featherplay), delete the AppImage, or remove the unpacked .tar.gz and what you installed from it in ~/.local. Delete ~/.config/featherplay, ~/.cache/featherplay and ~/.local/state/featherplay, then remove the items whose names end in @featherplay from your keyring.",
+          "**Portable, with featherplay also installed:** quit it and delete only the exe. The installed copy uses the same folders and saved sign-in.",
+          "**Portable on its own:** turn off *Start when you sign in to Windows* in *Settings > General* if it’s on, quit featherplay and run featherplay --unregister in its folder. Then delete the exe and its two folders, %APPDATA%\\featherplay and %LOCALAPPDATA%\\featherplay, and remove the Windows Credentials whose names end in .featherplay in Credential Manager.",
+          "**Linux:** turn off *Show in the app menu* and *Start when you log in* if they’re on, then remove the package (sudo apt remove featherplay, sudo dnf remove featherplay, sudo zypper remove featherplay or sudo pisi rm featherplay), delete the AppImage, or remove the unpacked .tar.gz and what you installed from it in ~/.local. If no other copy of featherplay stays, delete ~/.config/featherplay, ~/.cache/featherplay and ~/.local/state/featherplay, then remove the items whose names end in @featherplay from your keyring.",
         ],
       },
       {
