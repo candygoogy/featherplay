@@ -529,39 +529,55 @@ test("a second press of Lyrics carries the cover through the turn", async ({ pag
   }
 });
 
-test("in a narrow window the title changes sides without crossing the cover", async ({ page }) => {
-  await page.setViewportSize({ width: 480, height: 844 });
-  await ready(page);
-  const r = replica(page);
-  const frames = await r.evaluate(async (el) => {
-    const cover = el.querySelector(".np-cover")!;
-    const title = el.querySelector(".np-text")!;
-    const lyrics = el.querySelector(".lyrics")!;
-    const press = async (label: string, view: string) => {
-      const buttons = document.querySelectorAll<HTMLLabelElement>("#after-app label");
-      [...buttons].find((item) => item.innerText === label)!.click();
-      while (el.dataset.view !== view) await new Promise(requestAnimationFrame);
-    };
-    const sample = (ms: number) => {
-      for (const part of [cover, title, lyrics]) {
-        for (const move of part.getAnimations()) {
-          move.pause();
-          move.currentTime = ms;
+for (const width of [480, 780]) {
+  test(`in a narrow window the title changes sides without crossing the cover at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    const tour = width === 480;
+    if (!tour) await page.emulateMedia({ reducedMotion: "reduce" });
+    await ready(page);
+    const r = replica(page);
+    if (!tour) {
+      await r.locator('[data-act="maximise"]').click();
+      await wake(page);
+      await r.locator(".lyrics-pill").click();
+      await expect(r).toHaveAttribute("data-view", "now");
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+    }
+    const { halfway, turn, after } = await r.evaluate(async (el, tour) => {
+      const cover = el.querySelector(".np-cover")!;
+      const title = el.querySelector(".np-text")!;
+      const lyrics = el.querySelector(".lyrics")!;
+      const press = async (label: string, view: string) => {
+        if (tour) {
+          const buttons = document.querySelectorAll<HTMLLabelElement>("#after-app label");
+          [...buttons].find((item) => item.innerText === label)!.click();
+        } else el.querySelector<HTMLButtonElement>(".lyrics-pill")!.click();
+        while (el.dataset.view !== view) await new Promise(requestAnimationFrame);
+      };
+      const sample = (ms: number) => {
+        for (const part of [cover, title, lyrics]) {
+          for (const move of part.getAnimations()) {
+            move.pause();
+            move.currentTime = ms;
+          }
         }
-      }
-      const a = cover.getBoundingClientRect(), b = title.getBoundingClientRect();
-      return { width: a.width, gap: Math.max(b.left - a.right, b.top - a.bottom), opacity: Number(getComputedStyle(title).opacity) };
-    };
-    await press("Lyrics", "lyrics");
-    const halfway = sample(1000 / 15);
-    await press("Player", "now");
-    return { halfway, turn: sample(0), after: [16, 33, 50, 100, 200, 333].map(sample) };
+        const a = cover.getBoundingClientRect(), b = title.getBoundingClientRect();
+        return { width: a.width, gap: Math.max(b.left - a.right, b.top - a.bottom), opacity: Number(getComputedStyle(title).opacity) };
+      };
+      await press("Lyrics", "lyrics");
+      const halfway = sample(1000 / 15);
+      await press("Player", "now");
+      return { halfway, turn: sample(0), after: [16, 33, 50, 100, 200, 333].map(sample) };
+    }, tour);
+    expect(halfway.opacity).toBeGreaterThan(0);
+    if (tour) expect(halfway.opacity).toBe(1);
+    else expect(halfway.opacity).toBeLessThan(1);
+    expect(halfway.gap).toBeGreaterThan(0);
+    expect(turn.width).toBeCloseTo(halfway.width, 0);
+    expect(turn.opacity).toBeCloseTo(halfway.opacity, 2);
+    for (const frame of after) {
+      expect(frame.gap).toBeGreaterThan(0);
+      if (tour) expect(frame.opacity).toBe(1);
+    }
   });
-  const { halfway, turn, after } = frames;
-  expect(halfway.opacity).toBeGreaterThan(0);
-  expect(halfway.opacity).toBeLessThan(1);
-  expect(halfway.gap).toBeGreaterThan(0);
-  expect(turn.width).toBeCloseTo(halfway.width, 0);
-  expect(turn.opacity).toBeCloseTo(halfway.opacity, 2);
-  for (const frame of after) expect(frame.gap).toBeGreaterThan(0);
-});
+}
