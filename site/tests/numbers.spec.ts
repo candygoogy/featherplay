@@ -164,18 +164,18 @@ test("the sizes are weighed like with like, installed against installed, and dra
   const ours = weigh.locator('[data-scale="featherplay"]');
   const pear = weigh.locator('[data-scale="pear"]');
   await expect(weigh.locator(".weigh-h")).toHaveText("Installed");
-  await expect(ours).toContainText("about 49 MB");
+  await expect(ours).toContainText("about 50 MB");
   await expect(pear).toContainText("Pear Desktop");
   await expect(pear).toContainText("396 MB");
   await expect(weigh).toContainText("uninstaller");
   await expect(weigh).not.toContainText("Visual C++ runtime");
-  await expect(leaves(page)).toContainText("The installed estimate is for 0.12.0.");
+  await expect(leaves(page)).toContainText(`the installed estimate are for featherplay ${release.version}.`);
   await expect(weigh).toContainText("licence notices");
-  await expect(weigh).toContainText("about 12% of the space");
+  await expect(weigh).toContainText("about 13% of the space");
   // featherplay's bar is its installed size against Pear's whole bar.
   await weigh.scrollIntoViewIfNeeded();
   const [a, b] = await Promise.all([ours, pear].map((r) => r.locator(".fill").evaluate((f) => f.getBoundingClientRect().width)));
-  const installed = 46_164_480 + 4_427_264 + 1_067 + 374_087;
+  const installed = release.portable!.bytes! + 4_427_264 + 1_067 + 380_498;
   expect(a / b).toBeCloseTo(installed / installFolders.pear.bytes, 2);
   // The exe in its own window, its size as Explorer shows it.
   await expect(leaves(page).locator(".ours")).toContainText("featherplay.exe");

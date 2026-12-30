@@ -255,7 +255,7 @@ export const installFolders = {
       exeBytes: release.portable?.bytes ?? 0,
       uninstallerBytes: 4_427_264,
       // LICENSE and THIRD_PARTY.md ship as text files beside the installed exe.
-      noticeBytes: 1_067 + 374_087,
+      noticeBytes: 1_067 + 380_498,
       source: "installer.md",
     },
   },
