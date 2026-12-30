@@ -630,13 +630,18 @@ export function createPlayer(songs: Song[], options: PlayerOptions = {}): Player
   return player;
 }
 
-/** How long until something the clock shows can change at `ms` into `song`: the next lyric
- *  line, the next whole second or the song's end, and 250 ms at most (to keep to the sound). */
+// Line-timed lyrics start moving before the voice (lyrics/page/plan.rs).
+const liftMs = (index: number) => index ? 200 : 440;
+
+/** Wake for the next lift, sung line, whole second or song end, and at least
+ *  every 250 ms to keep to the sound. */
 export function nextEventDelay(song: Song, ms: number, nudgeMs = 0): number {
   let d = Math.min(250, 1000 - (Math.floor(ms) % 1000), song.durationMs - ms);
-  for (const l of song.lyrics) {
-    if (l.atMs + nudgeMs > ms) {
-      d = Math.min(d, l.atMs + nudgeMs - ms);
+  for (let i = 0; i < song.lyrics.length; i++) {
+    const until = song.lyrics[i].atMs + nudgeMs - ms;
+    if (until > 0) {
+      const lift = until - liftMs(i);
+      d = Math.min(d, lift > 0 ? lift : until);
       break;
     }
   }
@@ -644,10 +649,10 @@ export function nextEventDelay(song: Song, ms: number, nudgeMs = 0): number {
 }
 
 /** The line being sung at `ms`, or -1 before the first (and for songs without lyrics). */
-export function currentLineIndex(song: Song, ms: number): number {
+export function currentLineIndex(song: Song, ms: number, reading = false): number {
   let index = -1;
   for (let i = 0; i < song.lyrics.length; i++) {
-    if (song.lyrics[i].atMs <= ms) index = i;
+    if (song.lyrics[i].atMs <= ms + (reading ? liftMs(i) : 0)) index = i;
     else break;
   }
   return index;
@@ -662,9 +667,12 @@ export function nudgeOf(s: Pick<PlayerState, "song" | "nudges">): number {
 }
 
 /** The line being sung now, with the song's timing as the visitor moved it. */
-export function lineNow(s: Pick<PlayerState, "song" | "nudges" | "positionMs">): number {
-  return s.song ? currentLineIndex(s.song, s.positionMs - nudgeOf(s)) : -1;
+export function lineNow(s: Pick<PlayerState, "song" | "nudges" | "positionMs">, reading = false): number {
+  return s.song ? currentLineIndex(s.song, s.positionMs - nudgeOf(s), reading) : -1;
 }
+
+/** The strip and the timestamps in the player's other views stay on the voice. */
+export const readingLine = (s: PlayerState) => lineNow(s, true);
 
 /** The line under a song's lyrics: where they come from, as the app's credit line says it. */
 export function lyricsSource(song: Song): string {

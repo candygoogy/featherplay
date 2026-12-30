@@ -7,7 +7,7 @@ import {
   createPlayer,
   formatTime,
   isNowView,
-  lineNow,
+  readingLine,
   lyricsSource,
   moving,
   songsLeft,
@@ -51,7 +51,7 @@ const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** The song's lines, and under them where they come from (as the app's lyrics view ends). */
 function linesWithSource(song: Song): HTMLLIElement[] {
-  const items = lineItems(song, { className: "line" });
+  const items = lineItems(song, "line");
   if (!items.length) return [];
   const source = document.createElement("li");
   source.className = "source";
@@ -60,29 +60,20 @@ function linesWithSource(song: Song): HTMLLIElement[] {
 }
 
 /** A song row as the app's SongRow draws it, cloned from the Up next list's own markup. */
-function songRow(template: HTMLElement | null, song: Song, current: boolean, playing: boolean): HTMLElement {
-  const row = (template?.cloneNode(true) as HTMLElement | undefined) ?? document.createElement("button");
+function songRow(template: HTMLElement, song: Song, current: boolean, playing: boolean): HTMLElement {
+  const row = template.cloneNode(true) as HTMLElement;
   row.dataset.play = song.id;
   row.dataset.row = song.id;
-  row.removeAttribute("aria-label");
-  if (current) row.setAttribute("aria-current", "true");
-  else row.removeAttribute("aria-current");
+  row.ariaCurrent = current ? "true" : null;
   // Its own verb, not the template's: the current song's row pauses it while it plays.
-  const verb = row.querySelector("[data-row-verb]");
-  if (verb) verb.textContent = current && playing ? "Pause " : "Play ";
-  const img = row.querySelector("img");
-  if (img) {
-    img.src = song.cover;
-    img.loading = "eager";
-  }
-  const t = row.querySelector(".t");
-  const a = row.querySelector(".a");
-  const d = row.querySelector(".dur");
-  const al = row.querySelector(".row-album");
-  if (t) t.textContent = song.title;
-  if (a) a.textContent = song.artist;
-  if (d) d.textContent = formatTime(song.durationMs);
-  if (al) al.textContent = song.album?.title ?? "";
+  $(row, "[data-row-verb]")!.textContent = current && playing ? "Pause " : "Play ";
+  const img = row.querySelector("img")!;
+  img.src = song.cover;
+  img.loading = "eager";
+  $(row, ".t")!.textContent = song.title;
+  $(row, ".a")!.textContent = song.artist;
+  $(row, ".dur")!.textContent = formatTime(song.durationMs);
+  $(row, ".row-album")!.textContent = song.album?.title ?? "";
   return row;
 }
 
@@ -151,9 +142,9 @@ function bindReplica(root: HTMLElement, player: Player) {
   };
   // The sidebar's toggle (sidebar_toggle.slint) folds the sidebar to its icon rail and back, the
   // page gliding with its edge while data-side-slide is set (replica.css); at once with reduced
-  // motion. Under wide-min (1100 px), where the rail is the window's, it opens the full sidebar
-  // over the page instead (data-side-over), which a page picked or a click elsewhere closes.
-  const forcedRail = () => under(1100);
+  // motion. Where the app folds it to leave space for the page (shell/sidebar.rs),
+  // the toggle opens a drawer instead. Up next needs 400 px beside a 568 px page.
+  const forcedRail = () => under(root.dataset.queueOpen === "true" ? 1200 : 1040);
   let slideEnd = 0;
   const slide = () => {
     clearTimeout(slideEnd);
@@ -164,7 +155,10 @@ function bindReplica(root: HTMLElement, player: Player) {
     }
   };
   const labelToggle = () => {
-    const folded = forcedRail() ? root.dataset.sideOver !== "true" : root.dataset.rail === "true";
+    const forced = forcedRail();
+    root.toggleAttribute("data-forced", forced);
+    if (!forced) delete root.dataset.sideOver;
+    const folded = forced ? root.dataset.sideOver !== "true" : root.dataset.rail === "true";
     setAll(root, '[data-act="sidebar"]', (el) => el.setAttribute("aria-label", folded ? "Expand sidebar" : "Collapse sidebar"));
   };
   const toggleSidebar = () => {
@@ -180,7 +174,6 @@ function bindReplica(root: HTMLElement, player: Player) {
     labelToggle();
   };
   const resized = () => {
-    if (!forcedRail()) delete root.dataset.sideOver;
     labelToggle();
     if (narrow() !== compact) {
       compact = !compact;
@@ -192,8 +185,8 @@ function bindReplica(root: HTMLElement, player: Player) {
   root.addEventListener("fp-resized", resized);
   const lines = $<HTMLOListElement>(root, "[data-lines]")!;
   // The side panel's Lyrics tab: the same lines on a card, following the song on their own.
-  const sideLines = $<HTMLOListElement>(root, "[data-side-lines]");
-  const sidePanel = $(root, "[data-side-lyrics]");
+  const sideLines = $<HTMLOListElement>(root, "[data-side-lines]")!;
+  const sidePanel = $(root, "[data-side-lyrics]")!;
   const seek = $<HTMLInputElement>(root, "[data-seek]")!;
   const seekLine = $(root, "[data-seek-line]");
   const seekTip = $(root, "[data-seek-tip]");
@@ -248,9 +241,31 @@ function bindReplica(root: HTMLElement, player: Player) {
   new ResizeObserver(([entry]) => {
     searchInput.placeholder = entry.contentRect.width >= 248 ? hint : "Search";
   }).observe(searchInput);
+  // Fit whole covers below 1200 px (ui/size.rs, fit_covers). Add a column
+  // before the spare space would stretch a cover by more than 24 px.
+  setAll(root, ".song-shelf", (rail) => {
+    const head = rail.previousElementSibling!;
+    const [left, right] = $$<HTMLButtonElement>(head, "button");
+    const stride = rail.closest(".home") ? 188 : 212; // cover plus the 20 px gap
+    let turn = 0;
+    const update = () => {
+      left.disabled = rail.scrollLeft < 1;
+      right.disabled = rail.scrollWidth - rail.clientWidth - rail.scrollLeft < 1;
+    };
+    rail.addEventListener("scroll", update);
+    new ResizeObserver(([entry]) => {
+      const span = entry.contentRect.width + 20;
+      const count = under(1200) ? Math.max(Math.round(span / stride), Math.ceil(span / (stride + 24))) : 0;
+      rail.style.setProperty("--step", `${count ? span / count : stride}px`);
+      turn = count ? span : Math.floor(span / stride) * stride;
+      update();
+    }).observe(head);
+    left.onclick = () => rail.scrollBy(-turn, 0);
+    right.onclick = () => rail.scrollBy(turn, 0);
+  });
   const volume = $<HTMLInputElement>(root, "[data-volume]");
   const volumeWrap = $(root, "[data-volume-wrap]");
-  const rowTemplate = $(root, ".queue [data-row]");
+  const rowTemplate = $(root, ".queue [data-row]")!;
   const toast = $(root, "[data-toast]");
   const toastText = $(root, "[data-toast-text]");
   const npCover = $(root, ".np-cover");
@@ -290,21 +305,18 @@ function bindReplica(root: HTMLElement, player: Player) {
   } = {};
 
   // The lines follow the song; the wheel or a finger over them moves them for a while.
-  const lyricsPanel = $(root, "[data-lyrics]");
-  const follower = lyricsPanel ? followLyrics(lyricsPanel, lines) : null;
-  const sideFollower = sidePanel && sideLines ? followLyrics(sidePanel, sideLines) : null;
+  const lyricsPanel = $(root, "[data-lyrics]")!;
+  const follower = followLyrics(lyricsPanel, lines);
+  const sideFollower = followLyrics(sidePanel, sideLines);
   // The window resized (the page's desktop lays the app out for its size): the lines wrap
   // anew, so the one being sung is placed again at once, as the app's do.
-  if (lyricsPanel) {
+  {
     let seen = "";
     new ResizeObserver(() => {
       const size = `${lyricsPanel.clientWidth}x${lyricsPanel.clientHeight}`;
       if (!lyricsPanel.clientWidth || size === seen) return;
       seen = size;
-      const song = player.state.song;
-      if (!song) return;
-      const i = lineNow(player.state);
-      follower?.follow(i >= 0 ? ((lines.children[i] as HTMLElement | undefined) ?? null) : null, true);
+      follower.follow(readingLine(player.state), true);
       last.sideShown = false;
     }).observe(lyricsPanel);
   }
@@ -314,8 +326,7 @@ function bindReplica(root: HTMLElement, player: Player) {
   // layout (lyrics off, another page shown) holds nothing back: its lines stay current for
   // when it shows.
   let lyricsAway = false;
-  const lyricBoxes = [lyricsPanel, sidePanel].filter((b): b is HTMLElement => !!b);
-  if (lyricBoxes.length) {
+  {
     const seen = new Set<Element>();
     const off = new Set<Element>();
     const io = new IntersectionObserver((es) => {
@@ -333,7 +344,7 @@ function bindReplica(root: HTMLElement, player: Player) {
       instant = true;
       render(player.state);
     });
-    const watch = () => lyricBoxes.forEach((b) => (io.unobserve(b), io.observe(b)));
+    const watch = () => [lyricsPanel, sidePanel].forEach((b) => (io.unobserve(b), io.observe(b)));
     watch();
     // Asked again once its section is laid out (above): until then they have no box.
     document.addEventListener("released", (e) => (e as CustomEvent<Element>).detail.contains(root) && watch());
@@ -409,8 +420,8 @@ function bindReplica(root: HTMLElement, player: Player) {
       tipped.addEventListener("pointerleave", () => delete tipped.dataset.dismissed, { once: true });
     }
     if (target.matches(".line")) {
-      follower?.release();
-      sideFollower?.release();
+      follower.release();
+      sideFollower.release();
       player.seek(Number(target.dataset.at));
       // Keyboard activation plays from here. A pointer can still seek while paused.
       if (!e.detail && target.matches(":focus-visible") && !player.state.playing) player.resume();
@@ -443,7 +454,6 @@ function bindReplica(root: HTMLElement, player: Player) {
     const s = player.state;
     const act = target.dataset.act ?? "";
     const simple: Record<string, () => void> = {
-      home: () => player.show("home"),
       back: player.back,
       sidebar: () => {
         if (sheetOpener) setSheet(null);
@@ -559,11 +569,6 @@ function bindReplica(root: HTMLElement, player: Player) {
   };
 
   let instant = true; // the first placement doesn't glide in
-  function glide(index: number) {
-    const li = index >= 0 ? (lines.children[index] as HTMLElement | undefined) : undefined;
-    follower?.follow(li ?? null, instant);
-    instant = false;
-  }
 
   const fill = (list: HTMLElement | null, ids: string[], current: string | null) => {
     if (!list) return;
@@ -679,7 +684,7 @@ function bindReplica(root: HTMLElement, player: Player) {
       );
       // Replacing a focused row or lyric would drop the keyboard back onto the page.
       const related = $(root, "[data-related-list]");
-      if (related?.contains(document.activeElement) || sideLines?.contains(document.activeElement)) focusQueueTab();
+      if (related?.contains(document.activeElement) || sideLines.contains(document.activeElement)) focusQueueTab();
       fill(related, player.related().map((r) => r.id), song.id);
       seek.max = String(song.durationMs);
       // Reuse server-rendered lines on the initial mount when they already match this song.
@@ -688,12 +693,11 @@ function bindReplica(root: HTMLElement, player: Player) {
       }
       root.dataset.song = song.id;
       last.sideSong = undefined;
-      sideFollower?.release();
+      sideFollower.release();
       last.sideShown = false; // placed at once on the new lines once they show
-      follower?.release();
-      // Back to the top for the new lines, then the first placement on them is instant (set
-      // after, as glide() spends it).
-      glide(-1);
+      follower.release();
+      // Start at the top until the new song's first placement.
+      follower.follow(-1, true);
       instant = true;
       last.line = undefined;
       last.second = undefined;
@@ -749,12 +753,14 @@ function bindReplica(root: HTMLElement, player: Player) {
         seek.setAttribute("aria-valuetext", `${at} of ${formatTime(song.durationMs)}`);
         last.second = second;
       }
-      const line = lineNow(s);
+      const line = readingLine(s);
       // Out of view the lines wait (each mark is a colour fade, each glide a move).
       if (line !== last.line && !root.hasAttribute("data-away") && !lyricsAway) {
-        markLines(lines, ".line", line);
-        if (sideLines && last.sideSong === song.id) markLines(sideLines, ".line", line);
-        if (view === "lyrics") glide(line);
+        markLines(lines, line);
+        if (view === "lyrics") {
+          follower.follow(line, instant);
+          instant = false;
+        }
         last.line = line;
       }
       const liked = s.liked.includes(song.id);
@@ -796,6 +802,7 @@ function bindReplica(root: HTMLElement, player: Player) {
 
     if (s.queueOpen !== last.queueOpen || s.sideOpen !== last.sideOpen) {
       root.dataset.queueOpen = String(!compact && s.queueOpen);
+      labelToggle();
       root.dataset.sideOpen = String(s.sideOpen);
       // Driven from outside, the sheet goes by the player's state alone.
       const sheet = compact && (outside ? s.queueOpen && !isNowView(view) : !!sheetOpener);
@@ -858,19 +865,18 @@ function bindReplica(root: HTMLElement, player: Player) {
     // The panel is narrower over a page than beside Now playing, so the lines re-wrap there:
     // a move between the two places them again too.
     const onNow = isNowView(view);
-    const sideShown = !!sideFollower && hasLyrics && tab === "lyrics" && !s.minimised && !queuePanel.hidden;
-    if (sideShown && song && sideLines) {
+    const sideShown = hasLyrics && tab === "lyrics" && !s.minimised && !queuePanel.hidden;
+    if (sideShown && song) {
       if (last.sideSong !== song.id) {
         sideLines.replaceChildren(...linesWithSource(song));
         last.sideSong = song.id;
         last.sideLine = undefined;
       }
-      const line = lineNow(s);
+      const line = readingLine(s);
       const fresh = !last.sideShown || onNow !== last.sideOnNow;
       if (fresh || line !== last.sideLine) {
-        markLines(sideLines, ".line", line);
-        const li = line >= 0 ? (sideLines.children[line] as HTMLElement | undefined) : undefined;
-        sideFollower!.follow(li ?? null, fresh);
+        markLines(sideLines, line);
+        sideFollower.follow(line, fresh);
         last.sideLine = line;
       }
     }

@@ -24,12 +24,11 @@ import { onFrame } from "./lines";
 import { lineKeys } from "./lyric-lines";
 
 export type LyricsFollow = {
-  /** The line being sung (its list item, or null for none yet): the list moves to keep it a
+  /** The line being sung (its index, or -1 for none yet): the list moves to keep it a
    *  third of the way down. */
-  follow(line: HTMLElement | null, instant?: boolean): void;
+  follow(index: number, instant?: boolean): void;
   /** Back to following at once (a click on a line, a new song). */
   release(): void;
-  readonly following: boolean;
 };
 
 const HOLD_MS = 5000;
@@ -79,7 +78,8 @@ export function followLyrics(panel: HTMLElement, list: HTMLElement, free = () =>
   // below is half the panel, as the app's). The follow keeps to the same range.
   const range = () => Math.max(0, list.offsetHeight - panel.clientHeight);
   /** Where the song wants the list for this line (layout pixels, unscaled). */
-  const offsetFor = (line: HTMLElement | null) => {
+  const offsetFor = (index: number) => {
+    const line = list.children[index] as HTMLElement | undefined;
     if (!line) return 0;
     // The line's top from the list's own top: offsetTop counts from the list when it's
     // positioned, else from the same ancestor as the list's.
@@ -93,7 +93,25 @@ export function followLyrics(panel: HTMLElement, list: HTMLElement, free = () =>
     return h ? panel.getBoundingClientRect().height / h || 1 : 1;
   };
 
-  const apply = (y: number, glide: boolean) => {
+  const side = panel.hasAttribute("data-side-lyrics");
+  let jump: Animation | undefined;
+  const apply = (y: number, glide: boolean, height: number) => {
+    jump?.cancel();
+    const distance = y - shown;
+    // A long seek in the panel lands at once. On the page the words
+    // disappear for the cut and arrive from just 56 px away.
+    if (glide && Math.abs(distance) >= height * (side ? 1 : .6)) {
+      glide = false;
+      if (!side && !reduce.matches) {
+        const transform = list.style.transform;
+        jump = list.animate([
+          { transform, opacity: 1 },
+          { transform, opacity: 0, offset: .22 },
+          { transform: `translateY(${56 * Math.sign(distance) - y}px)`, opacity: 0, offset: .22, easing: "ease-out" },
+          { opacity: 1 },
+        ], 410);
+      }
+    }
     shown = y;
     list.style.transition = glide ? "" : "none";
     list.style.transform = `translateY(${-y}px)`;
@@ -135,7 +153,7 @@ export function followLyrics(panel: HTMLElement, list: HTMLElement, free = () =>
     if (following || list.querySelector(":focus-visible")) return;
     following = true;
     list.removeAttribute("data-held");
-    apply(target, true);
+    apply(target, true, panel.clientHeight);
   };
 
   /** Moves the list by `dy` of its own pixels at once; false when it's already at that end. */
@@ -144,7 +162,7 @@ export function followLyrics(panel: HTMLElement, list: HTMLElement, free = () =>
     const from = onScreen();
     const next = Math.min(range(), Math.max(0, from + dy));
     if (Math.abs(next - from) < 0.5) return false;
-    apply(next, false);
+    apply(next, false, 0);
     holdFollow();
     return true;
   };
@@ -168,9 +186,7 @@ export function followLyrics(panel: HTMLElement, list: HTMLElement, free = () =>
     const next = Math.min(range(), Math.max(0, from + dy));
     if (Math.abs(next - from) < 0.5) return false;
     if (!frame) {
-      shown = onScreen();
-      list.style.transition = "none";
-      list.style.transform = `translateY(${-shown}px)`;
+      apply(onScreen(), false, 0);
       last = performance.now();
       frame = requestAnimationFrame(step);
     }
@@ -243,20 +259,19 @@ export function followLyrics(panel: HTMLElement, list: HTMLElement, free = () =>
   });
 
   return {
-    follow(line, instant = false) {
+    follow(index, instant = false) {
       // On the next frame, with every other view's (below): reads first, then writes.
       queued.set(list, () => {
-        const y = offsetFor(line);
+        const y = offsetFor(index);
+        const height = panel.clientHeight;
         return () => {
           target = y;
-          if (following) apply(target, !instant);
+          if (following) apply(target, !instant, height);
+          if (instant) list.toggleAttribute("data-placed", true);
         };
       });
       if (!queuedFrame) queuedFrame = onFrame(flushFollows);
     },
     release,
-    get following() {
-      return following;
-    },
   };
 }

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPlayer, currentLineIndex, formatTime, lineNow, lyricsSource, nextEventDelay } from "../../src/demo/player";
+import { createPlayer, currentLineIndex, formatTime, lineNow, lyricsSource, nextEventDelay, readingLine } from "../../src/demo/player";
 import { timingLabel } from "../../src/demo/lyric-options";
 import { showStep, stepOf } from "../../src/scripts/below/outside";
 import { set } from "../../src/sets/free/songs";
@@ -517,6 +517,15 @@ describe("the app's controls in the store", () => {
 
 describe("the clock wakes only when something can change", () => {
   const song = { ...songs[0], lyrics: [{ atMs: 61_600, line: "One line" }, { atMs: 65_590, line: "The next" }] };
+  it("wakes for the first lift and later lifts without moving the spoken cues", () => {
+    const { state } = createPlayer(songs, frames());
+    for (const [i, lift] of [61_160, 65_390].entries()) {
+      expect(nextEventDelay(song, lift - 40)).toBe(40);
+      expect(readingLine({ ...state, song, positionMs: lift - 1 })).toBe(i - 1);
+      expect(readingLine({ ...state, song, positionMs: lift })).toBe(i);
+      expect(lineNow({ ...state, song, positionMs: lift })).toBe(i - 1);
+    }
+  });
   it("at the next lyric line, when it comes before the next second", () => {
     expect(nextEventDelay(song, 65_500)).toBe(90);
   });
