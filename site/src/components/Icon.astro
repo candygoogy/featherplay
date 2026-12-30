@@ -1,5 +1,5 @@
 ---
-import { filled, icons, type IconName } from "../demo/icons";
+import { filled, icons, iconViewBox, type IconName } from "../demo/icons";
 
 interface Props {
   name: IconName;
@@ -12,7 +12,7 @@ const solid = filled.has(name);
 
 <svg
   class={className}
-  viewBox={name === "lyrics" ? "0 0 20 20" : "0 0 24 24"}
+  viewBox={iconViewBox(name)}
   width={size}
   height={size}
   aria-hidden="true"

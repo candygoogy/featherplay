@@ -1,7 +1,9 @@
+import { icons } from "../demo/icons";
+
 // The home page's five sections as the bar names them (Bar.astro), and the 404's queue of
 // where to go (pages/404.astro): each its anchor, its word, its section's own title, its icon.
-/** One stroke of an icon; `part` the one that moves (src/scripts/moves.ts), `len` drawn on. */
-export type IconPart = { d: string; part?: string; len?: boolean };
+/** One stroke of an icon; `part` the one that moves (src/scripts/moves.ts). */
+export type IconPart = { d: string; part?: string };
 /** `tip` the bar's tooltip (the section's own title); `about` what is there, in a few words
  *  (the 404's queue, under the name). */
 export type Section = { id: string; label: string; tip: string; about: string; parts: IconPart[] };
@@ -37,12 +39,7 @@ export const sections: Section[] = [
     label: "Lyrics",
     tip: "Lyrics, up close",
     about: "Synced lines you can click",
-    parts: [
-      { d: "M12 3.5 a3 3 0 0 0 -3 3 V11.5 a3 3 0 0 0 6 0 V6.5 a3 3 0 0 0 -3 -3 Z", part: "capsule" },
-      { d: "M6 11 A6 6 0 0 0 18 11 M12 17 V20.5" },
-      { d: "M17.516 2.572 C 18.772 4.068, 19.365 6.01, 19.161 7.953", part: "arc", len: true },
-      { d: "M6.484 2.572 C 5.228 4.068, 4.635 6.01, 4.839 7.953", part: "arc", len: true },
-    ],
+    parts: [{ d: icons.lyrics, part: "quotes" }],
   },
   {
     id: "kept",

@@ -563,6 +563,10 @@ test.describe("on a phone", () => {
     await expect(fly).toBeVisible();
     await expect(part).toHaveAttribute("aria-expanded", "true");
     await expect(fly.locator('[aria-current="true"]')).toHaveAttribute("data-sec", "lyrics");
+    // The desktop link, phone indicator and menu use the same quotes as Show lyrics.
+    const quotes = await page.locator(".lo-row:has(#lo-show) svg path").getAttribute("d");
+    const icons = bar(page).locator('[data-sec="lyrics"] svg, svg[data-for="lyrics"]');
+    expect(await icons.locator("path").evaluateAll((paths) => paths.map((p) => p.getAttribute("d")))).toEqual([quotes, quotes, quotes]);
     await fly.getByRole("link", { name: /Questions/ }).tap();
     await expect(fly).toBeHidden();
     await expect.poll(() => page.evaluate(() => Math.abs(document.getElementById("questions")!.getBoundingClientRect().top) < 120)).toBe(true);
