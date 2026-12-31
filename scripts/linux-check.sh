@@ -5,8 +5,8 @@
 #   scripts/linux-check.sh
 #
 # It needs the target's standard library (`rustup target add x86_64-unknown-linux-gnu`, which
-# a Linux toolchain has already). A quick check before a push; CI's `linux` job runs clippy
-# and the tests on Ubuntu (.github/workflows/ci.yml).
+# a Linux toolchain has already). A quick check before a push; CI's Linux jobs run clippy
+# and the tests on Ubuntu (.github/workflows/app-tests.yml).
 set -euo pipefail
 
 cd "$(dirname "$0")/.."

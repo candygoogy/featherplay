@@ -18,18 +18,6 @@ concurrency:
   group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-env:
-  CARGO_TERM_COLOR: always
-  # The probe workspace run also exercises these feature-independent unit tests.
-  # Keep both configurations complete on manual and weekly runs.
-  NATIVE_TESTS: >-
-    ${{ (github.event_name == 'push' || github.event_name == 'pull_request')
-        && 'not test(/^(queue|playlists|controls::sliders|mini::view|stats::format)::tests::/)'
-        || 'all()' }}
-  # The build keys (LASTFM_API_KEY, LASTFM_API_SECRET, DISCORD_CLIENT_ID) are read with
-  # `option_env!`, so CI builds and tests without them: Last.fm falls back to the user's own
-  # key, Discord status shows as unavailable. Only release.yml compiles them in.
-
 jobs:
   # Bans, licences and crate sources, as deny.toml sets them: they change only with the
   # code, so they hold on every run. Its own job, on Linux (the action is a container), so
@@ -112,6 +100,9 @@ jobs:
           with open(os.environ["GITHUB_OUTPUT"], "a") as out:
               print("desktop=" + ("true" if kind == "desktop" else "false"), file=out)
 
+      - name: Test this workflow's scripts
+        run: python3 -m unittest discover -s .github/scripts
+
       - name: No local paths or plan references
         shell: bash
         run: |
@@ -120,274 +111,70 @@ jobs:
             exit 1
           fi
 
-  # Keep all required job names, including both Linux matrix entries, on
-  # lightweight runs. A job-level if would run before matrix expansion.
-  check:
+  # The app's tests on each system (app-tests.yml has the jobs). Linux and macOS run them
+  # without the 4K probes, which Windows x64 runs.
+  windows-x64:
     needs: paths
-    runs-on: ${{ needs.paths.outputs.desktop == 'false' && 'ubuntu-latest' || 'windows-latest' }}
-    timeout-minutes: 60
-    steps:
-      - name: Desktop unchanged
-        if: needs.paths.outputs.desktop == 'false'
-        shell: bash
-        run: echo "Only the site or documentation changed."
-
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: needs.paths.outputs.desktop != 'false'
-        with:
-          persist-credentials: false
-
-      # Installs the toolchain and components named in rust-toolchain.toml.
-      - name: Rust toolchain
-        if: needs.paths.outputs.desktop != 'false'
-        shell: bash
-        run: |
-          rustup toolchain install
-          rustup show active-toolchain
-          cargo --version
-
-      # Only main's runs save the build cache: pull requests restore main's, and saving their
-      # own (several GB a run) would push main's out of the repository's cache space.
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        if: needs.paths.outputs.desktop != 'false'
-        with:
-          cache-bin: "false"
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-
-      - name: Format
-        if: needs.paths.outputs.desktop != 'false'
-        run: cargo fmt --all --check
-
-      - name: Clippy
-        if: needs.paths.outputs.desktop != 'false'
-        run: cargo clippy --workspace --all-targets -- -D warnings
-
-      # The default app includes the GPU renderer and the CPU fallback. The probe
-      # and desktop harness use separate entry points and need their own checks.
-      - name: Clippy (offscreen probe)
-        if: needs.paths.outputs.desktop != 'false'
-        run: cargo clippy --locked -p featherplay --features probe --all-targets -- -D warnings
-
-      - name: Clippy (desktop harness)
-        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-        run: cargo clippy --locked -p featherplay --features perf-harness,update-test-server --all-targets -- -D warnings
-
-      - uses: taiki-e/install-action@1919c4a95903d2c33e4a221102edca87309fc14b # v2.89.0
-        if: needs.paths.outputs.desktop != 'false'
-        with:
-          tool: nextest
-
-      - name: Test
-        if: needs.paths.outputs.desktop != 'false'
-        shell: bash
-        run: |
-          export FEATHERPLAY_HOME="$RUNNER_TEMP/featherplay-home"
-          mkdir -p "$FEATHERPLAY_HOME"
-          # The default workspace profile runs the serial 4K checks here too.
-          failed=0
-          cargo nextest run -p featherplay --no-fail-fast -E "$NATIVE_TESTS" || failed=1
-          # The runner has no graphics card for the glass tests.
-          cargo nextest run --workspace --features featherplay/probe --no-fail-fast \
-            -E 'not (package(featherplay) & test(/^probe::glass::gpu::/))' || failed=1
-          cargo test --workspace --doc || failed=1
-          exit $failed
-
-  # Both Linux architectures run the headless tests. Windows x64 runs the 4K probes.
-  linux:
+    if: needs.paths.outputs.desktop != 'false'
+    uses: ./.github/workflows/app-tests.yml
+    with:
+      system: windows-x64
+  linux-x64:
     needs: paths
-    strategy:
-      fail-fast: false
-      matrix:
-        runner: [ubuntu-latest, ubuntu-24.04-arm]
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
-    steps:
-      - name: Desktop unchanged
-        if: needs.paths.outputs.desktop == 'false'
-        shell: bash
-        run: echo "Only the site or documentation changed."
-
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: needs.paths.outputs.desktop != 'false'
-        with:
-          persist-credentials: false
-
-      # Perl and diff are on the runner; --check doesn't need gettext.
-      - name: Translation template
-        if: needs.paths.outputs.desktop != 'false'
-        run: bash apps/featherplay/po/update.sh --check
-
-      # Rune loads the keyboard and display libraries at runtime. Tests also
-      # need a session bus and Noto fonts for the glyph fallback checks.
-      - name: System packages
-        if: needs.paths.outputs.desktop != 'false'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            pkg-config clang libfontconfig1-dev libfreetype-dev libasound2-dev libdbus-1-dev \
-            libxkbcommon0 libxkbcommon-x11-0 libwayland-client0 libxcb1 libx11-6 \
-            dbus fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji
-
-      # Installs the toolchain and components named in rust-toolchain.toml, native to the
-      # runner: fails if rustc's host isn't the machine's architecture.
-      - name: Rust toolchain
-        if: needs.paths.outputs.desktop != 'false'
-        shell: bash
-        run: |
-          rustup toolchain install
-          rustup show active-toolchain
-          cargo --version
-          host=$(rustc -vV | sed -n 's/^host: //p')
-          if [ "$host" != "$(uname -m)-unknown-linux-gnu" ]; then
-            echo "::error::rustc's host is '$host' on a $(uname -m) runner"
-            exit 1
-          fi
-
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        if: needs.paths.outputs.desktop != 'false'
-        with:
-          cache-bin: "false"
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-
-      - name: Clippy
-        if: needs.paths.outputs.desktop != 'false'
-        run: cargo clippy --workspace --all-targets -- -D warnings
-
-      - uses: taiki-e/install-action@1919c4a95903d2c33e4a221102edca87309fc14b # v2.89.0
-        if: needs.paths.outputs.desktop != 'false'
-        with:
-          tool: nextest
-
-      # Save the probe images and run the tests on their own session bus.
-      - name: Test
-        if: needs.paths.outputs.desktop != 'false'
-        shell: bash
-        run: |
-          export FEATHERPLAY_HOME="$RUNNER_TEMP/featherplay-home"
-          export FEATHERPLAY_TEST_SHOTS="$RUNNER_TEMP/test-shots"
-          mkdir -p "$FEATHERPLAY_HOME" "$FEATHERPLAY_TEST_SHOTS"
-          failed=0
-          dbus-run-session -- cargo nextest run -p featherplay --no-fail-fast --profile ci -E "$NATIVE_TESTS" || failed=1
-          dbus-run-session -- cargo nextest run --workspace --features featherplay/probe --no-fail-fast --profile ci || failed=1
-          dbus-run-session -- cargo test --workspace --doc || failed=1
-          exit $failed
-
-      - name: Test images
-        if: ${{ !cancelled() && needs.paths.outputs.desktop != 'false' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: test-shots-${{ matrix.runner }}
-          path: ${{ runner.temp }}/test-shots
-          if-no-files-found: warn
-          retention-days: 14
-
-  # The ARM64 build, natively on windows-11-arm: weekly and when run by hand, so an ARM64
-  # break shows before a release (release.yml tests ARM64 too). Not on every push, where it
-  # would be a second full build. Windows x64 runs the serial 4K probes.
-  arm64:
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: windows-11-arm
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      # The ARM64 host toolchain, so nothing runs under x64 emulation.
-      - name: Rust toolchain
-        shell: bash
-        run: |
-          rustup set default-host aarch64-pc-windows-msvc
-          rustup toolchain install
-          rustup show active-toolchain
-          host=$(rustc -vV | sed -n 's/^host: //p')
-          if [ "$host" != aarch64-pc-windows-msvc ]; then
-            echo "::error::rustc's host is '$host', not aarch64-pc-windows-msvc"
-            exit 1
-          fi
-
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          cache-bin: "false"
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-
-      - name: Clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings
-
-      - uses: taiki-e/install-action@1919c4a95903d2c33e4a221102edca87309fc14b # v2.89.0
-        with:
-          tool: nextest
-
-      - name: Test
-        shell: bash
-        run: |
-          export FEATHERPLAY_HOME="$RUNNER_TEMP/featherplay-home"
-          mkdir -p "$FEATHERPLAY_HOME"
-          failed=0
-          cargo nextest run -p featherplay --no-fail-fast --profile ci || failed=1
-          cargo nextest run --workspace --features featherplay/probe --no-fail-fast --profile ci || failed=1
-          cargo test --workspace --doc || failed=1
-          exit $failed
-
-  # Run the experimental macOS build and probe tests natively on Apple silicon.
+    if: needs.paths.outputs.desktop != 'false'
+    uses: ./.github/workflows/app-tests.yml
+    with:
+      system: linux-x64
+  linux-arm64:
+    needs: paths
+    if: needs.paths.outputs.desktop != 'false'
+    uses: ./.github/workflows/app-tests.yml
+    with:
+      system: linux-arm64
+  # Experimental, on Apple silicon.
   macos:
     needs: paths
     if: needs.paths.outputs.desktop != 'false'
-    runs-on: macos-15
-    timeout-minutes: 90
+    uses: ./.github/workflows/app-tests.yml
+    with:
+      system: macos
+  # Weekly and when run by hand, so an ARM64 break shows before a release (release.yml
+  # tests ARM64 too). Not on every push, where it would be a second full build.
+  windows-arm64:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    uses: ./.github/workflows/app-tests.yml
+    with:
+      system: windows-arm64
+
+  # The names `main` requires. Each stands for all of one system's jobs and passes without
+  # them only when `paths` finished and found nothing that needs them. `always()`, because a
+  # skipped required check counts as passed.
+  required:
+    name: ${{ matrix.name }}
+    needs: [paths, windows-x64, linux-x64, linux-arm64]
+    if: always()
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: check, tests: windows-x64 }
+          - { name: linux (ubuntu-latest), tests: linux-x64 }
+          - { name: linux (ubuntu-24.04-arm), tests: linux-arm64 }
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      # The toolchain rust-toolchain.toml names, native to the runner.
-      - name: Rust toolchain
+      - name: Result of ${{ matrix.tests }}
         shell: bash
+        env:
+          PATHS: ${{ needs.paths.result }}
+          DESKTOP: ${{ needs.paths.outputs.desktop }}
+          TESTS: ${{ needs[matrix.tests].result }}
         run: |
-          rustup toolchain install
-          rustup show active-toolchain
-          cargo --version
-          host=$(rustc -vV | sed -n 's/^host: //p')
-          if [ "$host" != aarch64-apple-darwin ]; then
-            echo "::error::rustc's host is '$host', not aarch64-apple-darwin"
-            exit 1
-          fi
-
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          cache-bin: "false"
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-
-      - name: Clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings
-
-      - uses: taiki-e/install-action@1919c4a95903d2c33e4a221102edca87309fc14b # v2.89.0
-        with:
-          tool: nextest
-
-      - name: Test
-        shell: bash
-        run: |
-          export FEATHERPLAY_HOME="$RUNNER_TEMP/featherplay-home"
-          export FEATHERPLAY_TEST_SHOTS="$RUNNER_TEMP/test-shots"
-          mkdir -p "$FEATHERPLAY_HOME" "$FEATHERPLAY_TEST_SHOTS"
-          cargo run --locked -p featherplay --features probe -- --page home --size 1100x760 \
-            --theme dark --settle --snap "$FEATHERPLAY_TEST_SHOTS/home.png"
-          test -s "$FEATHERPLAY_TEST_SHOTS/home.png"
-          failed=0
-          cargo nextest run -p featherplay --profile ci --no-fail-fast -E "$NATIVE_TESTS" || failed=1
-          cargo nextest run --workspace --features featherplay/probe --profile ci --no-fail-fast || failed=1
-          cargo test --workspace --doc || failed=1
-          exit $failed
-
-      - name: Test images
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: test-shots-macos
-          path: ${{ runner.temp }}/test-shots
-          if-no-files-found: warn
-          retention-days: 14
+          echo "paths: $PATHS, desktop: $DESKTOP, ${{ matrix.tests }}: $TESTS"
+          case "$PATHS $DESKTOP $TESTS" in
+            "success true success" | "success false skipped") ;;
+            *) echo "::error::${{ matrix.tests }} did not pass"; exit 1 ;;
+          esac
 
   # Run all three Linux rigs for desktop changes. linux-rig-appimage.yml owns its own weekly
   # schedule with the full distribution matrix and summary report, so skip it on CI's schedule.

@@ -22,7 +22,7 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  # The desktop session. One run per architecture, each native, as ci.yml's `linux` job.
+  # The desktop session. One run per architecture, each native, as CI's Linux tests.
   # aarch64 has no Google Chrome build: the browser test runs with what the runner has, and
   # live.sh says so when that's none.
   desktop:
@@ -37,7 +37,7 @@ jobs:
         with:
           persist-credentials: false
 
-      # Build: the headers ci.yml's `linux` job lists. The session: D-Bus, gnome-keyring and
+      # Build: the headers actions/app-setup lists. The session: D-Bus, gnome-keyring and
       # secret-tool, gdbus, python3-dbus and GLib for the stand-ins and the checks, PulseAudio and
       # ALSA's pulse plugin for a null sink. The displays: Xvfb (with xdpyinfo, xdotool and
       # ImageMagick's import), sway and grim, weston. Mesa provides software Vulkan.
@@ -72,7 +72,7 @@ jobs:
             exit 1
           fi
 
-      # As in ci.yml: only main's runs save the cache.
+      # As in actions/app-setup: only main's runs save the cache.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}

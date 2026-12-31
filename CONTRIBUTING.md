@@ -181,7 +181,7 @@ commands build it, with nothing else to install. Without `FEATHERPLAY_HOME`, set
 `~/Library/Application Support/featherplay`, the cache in `~/Library/Caches/featherplay`
 and the log in `~/Library/Logs/featherplay`. There's no app bundle or release yet: run the
 binary from `target/`. `docs/macos.md` lists what macOS does its own way. Use
-`--profile ci` for both nextest commands below, as CI's `macos` job does.
+`--profile ci` for both nextest commands below, as CI does on macOS.
 
 Without a Mac, run the **macOS look** workflow by hand (Actions › macOS look › Run workflow,
 or `gh workflow run macos-look.yml`). It uses the probe to draw the main pages in
@@ -222,6 +222,14 @@ failure opens an issue instead of failing the run.
 
 On pushes and pull requests, CI uses the changed paths to decide whether to build the
 desktop app. Run both nextest commands above when testing the player locally.
+
+`.github/workflows/app-tests.yml` holds the tests of one system. CI calls it for each
+system and Release for the ones it ships, so both run the same. CI tests x64 Linux on
+Ubuntu 26.04, a release on 24.04. One machine runs the lints,
+the first nextest run and the doc tests, while others share the workspace run
+(`--partition slice:k/n`; the `part` list there sets how many). A last job compares what
+they ran with the full list and fails on a test that was left out or ran twice. The checks
+`main` requires (`check` and the two `linux` ones) each stand for all jobs of their system.
 
 The Windows x64 checks include two headless probes at 3840×2160 with 150 % scaling.
 They check that a paused view stops drawing and that a long queue mounts only nearby

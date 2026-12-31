@@ -1,0 +1,200 @@
+name: App tests
+
+# Every test and lint of the app on one system. ci.yml calls this for each system, and
+# release.yml for the ones it ships, so both run the same tests.
+#
+#   checks   lints, translations, the app's own tests with native startup, and doc tests
+#   part     the workspace with the offline player (`probe`), shared between several machines
+#   every    fails unless the parts together ran each of those tests exactly once
+#
+# A caller must accept only `success`: a part that failed, was cancelled or timed out makes
+# the call's result something else.
+on:
+  workflow_call:
+    inputs:
+      system:
+        description: windows-x64, windows-arm64, linux-x64, linux-x64-24.04, linux-arm64 or macos
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  SYSTEM: ${{ inputs.system }}
+  # The build keys (LASTFM_API_KEY, LASTFM_API_SECRET, DISCORD_CLIENT_ID) are read with
+  # `option_env!`, so tests build without them: Last.fm falls back to the user's own
+  # key, Discord status shows as unavailable. Only release.yml's builds compile them in.
+
+jobs:
+  checks:
+    runs-on: ${{ fromJSON('{"windows-x64":"windows-2025","windows-arm64":"windows-11-arm","linux-x64":"ubuntu-26.04","linux-x64-24.04":"ubuntu-24.04","linux-arm64":"ubuntu-24.04-arm","macos":"macos-15"}')[inputs.system] }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/app-setup
+        id: setup
+        with:
+          save-cache: "true"
+
+      - name: Format
+        if: inputs.system == 'windows-x64'
+        run: cargo fmt --all --check
+
+      # Perl and diff are on the runner; --check doesn't need gettext.
+      - name: Translation template
+        if: runner.os == 'Linux'
+        run: bash apps/featherplay/po/update.sh --check
+
+      - name: Clippy
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+
+      # The default app includes the GPU renderer and the CPU fallback. The probe
+      # and desktop harness use separate entry points and need their own checks.
+      - name: Clippy (offscreen probe)
+        if: inputs.system == 'windows-x64'
+        run: cargo clippy --locked -p featherplay --features probe --all-targets -- -D warnings
+
+      - name: Clippy (desktop harness)
+        if: inputs.system == 'windows-x64' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        run: cargo clippy --locked -p featherplay --features perf-harness,update-test-server --all-targets -- -D warnings
+
+      # The probe excludes the native startup and desktop modules, which this covers.
+      - name: Test
+        shell: bash
+        env:
+          FEATHERPLAY_HOME: ${{ runner.temp }}/featherplay-home
+        run: |
+          mkdir -p "$FEATHERPLAY_HOME"
+          session=()
+          profile=ci
+          case "$SYSTEM" in
+            windows-x64) profile=default ;;
+            linux-*) session=(dbus-run-session --) ;;
+          esac
+          failed=0
+          "${session[@]}" cargo nextest run --locked -p featherplay --no-fail-fast --profile "$profile" || failed=1
+          "${session[@]}" cargo test --locked --workspace --doc || failed=1
+          exit $failed
+
+      - name: Home page picture
+        if: inputs.system == 'macos'
+        shell: bash
+        env:
+          FEATHERPLAY_HOME: ${{ runner.temp }}/featherplay-home
+        run: |
+          mkdir -p "$RUNNER_TEMP/test-shots"
+          cargo run --locked -p featherplay --features probe -- --page home --size 1100x760 \
+            --theme dark --settle --snap "$RUNNER_TEMP/test-shots/home.png"
+          test -s "$RUNNER_TEMP/test-shots/home.png"
+
+      - name: Test images
+        if: ${{ !cancelled() && inputs.system == 'macos' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-shots-${{ inputs.system }}
+          path: ${{ runner.temp }}/test-shots
+          if-no-files-found: warn
+          overwrite: true
+          retention-days: 14
+
+      # The parts restore this job's cache, so it must hold what they build as well.
+      - name: Build the parts' tests for the cache
+        if: github.ref == 'refs/heads/main' && steps.setup.outputs.cache-hit != 'true'
+        run: cargo nextest run --locked --no-run --workspace --features featherplay/probe
+
+  part:
+    strategy:
+      fail-fast: false
+      matrix:
+        # The one place that says how many machines share the tests. nextest deals them out
+        # in turn, so each gets its share of the slow ones.
+        part: ${{ fromJSON('{"windows-x64":[1,2,3],"windows-arm64":[1,2,3],"linux-x64":[1,2],"linux-x64-24.04":[1,2],"linux-arm64":[1,2],"macos":[1,2]}')[inputs.system] }}
+    runs-on: ${{ fromJSON('{"windows-x64":"windows-2025","windows-arm64":"windows-11-arm","linux-x64":"ubuntu-26.04","linux-x64-24.04":"ubuntu-24.04","linux-arm64":"ubuntu-24.04-arm","macos":"macos-15"}')[inputs.system] }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/app-setup
+
+      - name: Test
+        shell: bash
+        env:
+          FEATHERPLAY_HOME: ${{ runner.temp }}/featherplay-home
+          FEATHERPLAY_TEST_SHOTS: ${{ runner.temp }}/test-shots
+          PART: ${{ matrix.part }}
+          PARTS: ${{ strategy.job-total }}
+        run: |
+          mkdir -p "$FEATHERPLAY_HOME" "$FEATHERPLAY_TEST_SHOTS"
+          session=()
+          tests=(--locked --workspace --features featherplay/probe)
+          case "$SYSTEM" in
+            # The default profile runs the serial 4K checks here too. The runner has no
+            # graphics card for the glass tests.
+            windows-x64) tests+=(-E 'not (package(featherplay) & test(/^probe::glass::gpu::/))') ;;
+            linux-*) session=(dbus-run-session --); tests+=(--profile ci) ;;
+            *) tests+=(--profile ci) ;;
+          esac
+          "${session[@]}" cargo nextest run "${tests[@]}" --no-fail-fast --partition "slice:$PART/$PARTS"
+          if [ "$PART" = 1 ]; then
+            cargo nextest list "${tests[@]}" --message-format json > target/nextest/all.json
+          fi
+
+      # A rerun of one part replaces its own list and keeps the others'.
+      - name: What ran
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ran-${{ inputs.system }}-${{ matrix.part }}
+          path: |
+            target/nextest/*/junit.xml
+            target/nextest/all.json
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
+      # Only the Linux glyph test writes one, in whichever part it runs.
+      - name: Test images
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-shots-${{ inputs.system }}-${{ matrix.part }}
+          path: ${{ runner.temp }}/test-shots
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 14
+
+  # Runs whatever became of the others: a skipped part would otherwise leave the call's result
+  # at `success`.
+  every:
+    needs: [checks, part]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed
+        env:
+          RESULTS: ${{ needs.checks.result }} ${{ needs.part.result }}
+        run: |
+          if [ "$RESULTS" != "success success" ]; then
+            echo "::error::checks and parts: $RESULTS"
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: ran-${{ inputs.system }}-*
+          path: ran
+
+      - name: Every test ran once
+        run: python3 .github/scripts/every_test_ran.py ran

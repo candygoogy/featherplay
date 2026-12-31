@@ -1,0 +1,64 @@
+name: Set up the app's build
+description: >-
+  What compiling and testing the app needs on every system: Linux's packages, the toolchain,
+  main's build cache and nextest. app-tests.yml and ci.yml's cache job use it.
+
+inputs:
+  save-cache:
+    description: Save the build cache afterwards. Only for a job that built all the others build.
+    default: "false"
+
+outputs:
+  cache-hit:
+    description: "'true' when the cache was complete, so there is nothing new to save."
+    value: ${{ steps.cache.outputs.cache-hit }}
+
+runs:
+  using: composite
+  steps:
+    # Rune loads the keyboard and display libraries at runtime. Tests also
+    # need a session bus and Noto fonts for the glyph fallback checks.
+    - name: System packages
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends \
+          pkg-config clang libfontconfig1-dev libfreetype-dev libasound2-dev libdbus-1-dev \
+          libxkbcommon0 libxkbcommon-x11-0 libwayland-client0 libxcb1 libx11-6 libxcursor1 libxi6 \
+          dbus fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji
+
+    # Installs the toolchain and components named in rust-toolchain.toml. Fails if rustc's host
+    # isn't the machine's own, so nothing is built or tested under emulation.
+    - name: Rust toolchain
+      shell: bash
+      run: |
+        case "$RUNNER_OS-$RUNNER_ARCH" in
+          Windows-X64) want=x86_64-pc-windows-msvc ;;
+          Windows-ARM64) want=aarch64-pc-windows-msvc; rustup set default-host "$want" ;;
+          Linux-X64) want=x86_64-unknown-linux-gnu ;;
+          Linux-ARM64) want=aarch64-unknown-linux-gnu ;;
+          macOS-ARM64) want=aarch64-apple-darwin ;;
+          *) echo "::error::no toolchain set for $RUNNER_OS-$RUNNER_ARCH"; exit 1 ;;
+        esac
+        rustup toolchain install
+        rustup show active-toolchain
+        cargo --version
+        host=$(rustc -vV | sed -n 's/^host: //p')
+        if [ "$host" != "$want" ]; then
+          echo "::error::rustc's host is '$host', not $want"
+          exit 1
+        fi
+
+    # Only main's runs save the build cache: pull requests restore main's, and saving their
+    # own (several GB a run) would push main's out of the repository's cache space.
+    - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      id: cache
+      with:
+        shared-key: app-tests
+        cache-bin: "false"
+        save-if: ${{ inputs.save-cache == 'true' && github.ref == 'refs/heads/main' }}
+
+    - uses: taiki-e/install-action@1919c4a95903d2c33e4a221102edca87309fc14b # v2.89.0
+      with:
+        tool: nextest

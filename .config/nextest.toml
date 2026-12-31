@@ -21,6 +21,11 @@ threads-required = 'num-test-threads'
 filter = 'package(featherplay) & test(/^probe::glass::gpu::/)'
 test-group = 'glass'
 
+# CI splits the tests over several machines and checks from these lists that every one ran
+# (`.github/scripts/every_test_ran.py`). It's in `target/nextest/<profile>/`.
+[profile.default.junit]
+path = "junit.xml"
+
 # The default profile includes both sets. Use this profile to run only functional tests.
 # The glass tests fail without a hardware GPU, which hosted runners do not have.
 [profile.ci]

@@ -27,7 +27,7 @@ updates:
   # Every action is pinned to a commit SHA with its version in a comment; Dependabot updates
   # both.
   - package-ecosystem: github-actions
-    directory: /
+    directories: ["/", "/.github/actions/*"]
     schedule:
       interval: weekly
       day: monday
