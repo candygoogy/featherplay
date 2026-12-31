@@ -1042,6 +1042,11 @@ export function bindJourney(player: Player): void {
   for (const type of ["keydown", "click"]) addEventListener(type, stopWarm, { capture: true });
   resize();
   if (!live) return;
+  // On a slow start this runs before the browser has gone to the link's place.
+  if (location.hash.startsWith("#journey-") && !again && !scrollY) {
+    document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: "instant" });
+    follow();
+  }
   if (location.hash === "#song-player" && !again) toPlayer();
   arrive();
   near.observe(stage);
