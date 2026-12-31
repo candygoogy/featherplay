@@ -468,13 +468,18 @@ rest** again to continue with that visibility.
   **Cover and words**. With the focus on a picture, `Left` and `Right` switch views. `Up` and `Down` return
   to the other menu items.
   Synced lyrics from LRCLIB or YouTube Music follow the song. Click a line to jump to it.
+  In the side panel, the next line can start moving before it's sung. Quick replies
+  stay together when they fit. Each line lights up at its own time.
   When matching LRCLIB versions differ only in how some Japanese or Korean lines
   are written, featherplay prefers the original script even with **Word by word** off.
   If the lines race by in a few seconds or run past the end of the song, featherplay
   looks for better timing. If it finds none, you can still read the words.
   When the singing stops, the last line goes dim and the lyrics stay at the end.
-  Scroll to read ahead, then choose **Back to the line** to follow the song again. Turn off
-  **Show lyrics** to stop lyric lookups. For remixes, live recordings and sped-up versions,
+  Scroll to read ahead. If you open those lyrics on the song's page, you keep your
+  place. If a better version arrives, the corrected lines fade in while the line
+  you're reading stays in place. Choose **Back to the line** to follow the song
+  again. The side panel returns to the song five seconds after you stop scrolling.
+  Turn off **Show lyrics** to stop lyric lookups. For remixes, live recordings and sped-up versions,
   featherplay checks LRCLIB's timing against the original, and for slowed and sped-up versions
   YouTube Music's too. If only the original's timing is available, you can still read the words
   or use **Sync by tapping**.
@@ -500,9 +505,9 @@ rest** again to continue with that visibility.
   to bring the others into focus. High contrast turns these effects off on the song's
   page and in the side panel. Your choice returns when you turn high contrast off.
 - **Translate** adds a translation under each line. **Romanize** adds Latin letters for
-  lyrics in another script. Both are off by default. Turn them on with the buttons on the
-  song's page or in Settings > Lyrics. In a narrow window, look in **More** if the
-  buttons don't fit beside **Lyrics**. You can set **Translation language** before you turn
+  lyrics in another script. Both are off by default. Open the lyrics on the song's
+  page to find the buttons beside **Lyrics**. If the window is too narrow, look
+  in **More**. Both are also in Settings > Lyrics. You can set **Translation language** before you turn
   on Translate. With both on, the pronunciation sits just under the sung words and the
   translation comes last. Both follow your **Text size** on the song page.
   Desktop lyrics shows them under the current line too.

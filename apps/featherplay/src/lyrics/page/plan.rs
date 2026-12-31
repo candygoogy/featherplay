@@ -3,9 +3,9 @@
 //! All times are milliseconds of listening: the song's own, divided by its speed.
 
 /// A usual travel, and one after two lines that were read together.
-pub(super) const TRAVEL: f64 = 440.;
+pub(in crate::lyrics) const TRAVEL: f64 = 440.;
 const PAIR: f64 = 540.;
-const LEAST: f64 = 300.;
+pub(in crate::lyrics) const LEAST: f64 = 300.;
 /// How much of the line before may still be sung as the page leaves it.
 const TAIL: f64 = 160.;
 /// How long before its stamp a line without timed words is reached for.
@@ -16,7 +16,7 @@ const CALM: f64 = 900.;
 const OVER: f64 = 400.;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum What {
+pub(in crate::lyrics) enum What {
     Line(usize),
     Gap(usize),
 }
@@ -30,7 +30,7 @@ pub(super) struct Item {
 }
 
 #[derive(Clone, Copy, Debug)]
-pub(super) struct Stop {
+pub(in crate::lyrics) struct Stop {
     pub what: What,
     /// When it lights up and when it stops being the one that is sung.
     pub enter: f64,

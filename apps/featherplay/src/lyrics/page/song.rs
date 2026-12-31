@@ -158,31 +158,24 @@ impl Pause {
     }
 }
 
-/// One song's words. Give a new one with the same `key` when only the timing or
-/// the added lines change: the page then stays where it is.
-pub(crate) struct Words {
-    pub(super) key: String,
-    pub(super) verses: Vec<Verse>,
-    pub(super) gaps: Vec<Pause>,
-    /// When the last line goes out, if no break does it.
-    out: f64,
-    pub(super) timed: bool,
-    pub(super) by_word: bool,
-    pub(super) language: Option<&'static str>,
-    pub(super) foot: bool,
+/// A line on the song clock. Measuring and wrapping belong to each view.
+struct Cue {
+    line: usize,
+    start: f64,
+    end: Option<f64>,
+    parts: Vec<Piece>,
 }
 
-impl Words {
-    /// `length` is the song's own.
-    pub(crate) fn new(
-        key: &str,
-        lines: &[Line],
-        parts: &[Vec<Part>],
-        timing: Timing,
-        length: Option<Duration>,
-    ) -> Self {
+struct Timed {
+    verses: Vec<Cue>,
+    gaps: Vec<Pause>,
+    out: f64,
+}
+
+impl Timed {
+    fn new(lines: &[Line], parts: &[Vec<Part>], timing: Timing, length: Option<Duration>) -> Self {
         let ms = |t| timing.to_song(t).as_secs_f64() * 1000.;
-        let mut verses: Vec<Verse> = Vec::with_capacity(lines.len());
+        let mut verses: Vec<Cue> = Vec::with_capacity(lines.len());
         for (i, line) in lines.iter().enumerate() {
             let text = line.text.trim();
             let start = ms(line.start);
@@ -210,11 +203,15 @@ impl Words {
                 })
                 .collect();
             let end = voiced(start, &pieces, lines.get(i + 1).map(|next| ms(next.start)));
-            verses.push(Verse::new(i, text, start, end, pieces, true));
+            verses.push(Cue {
+                line: i,
+                start,
+                end,
+                parts: pieces,
+            });
         }
-        let mut words = Self::of(key, verses);
-        words.timed = true;
-        words.by_word = words.verses.iter().any(|v| !v.parts.is_empty());
+        let mut gaps = Vec::new();
+        let mut out = f64::INFINITY;
         let gap = |from: f64, end: f64, before| {
             (end - from >= GAP).then_some(Pause {
                 start: if from > 0. { from + AFTER } else { 0. },
@@ -223,21 +220,82 @@ impl Words {
             })
         };
         let mut free = 0_f64;
-        for (i, verse) in words.verses.iter().enumerate() {
-            words.gaps.extend(gap(free, verse.start, Some(i)));
+        for (i, verse) in verses.iter().enumerate() {
+            gaps.extend(gap(free, verse.start, Some(i)));
             // A guess never reaches past the next line. Only words may, if their
             // ends are known.
-            let next = words.verses.get(i + 1).map_or(f64::INFINITY, |v| v.start);
+            let next = verses.get(i + 1).map_or(f64::INFINITY, |v| v.start);
             let guess = (verse.start + SUNG).min(next);
             free = free.max(verse.end.unwrap_or(guess));
         }
-        if !words.verses.is_empty() {
+        if !verses.is_empty() {
             let length = length.map(|length| length.as_secs_f64() * 1000.);
-            words
-                .gaps
-                .extend(length.and_then(|end| gap(free, end, None)));
-            words.out = free + AFTER;
+            gaps.extend(length.and_then(|end| gap(free, end, None)));
+            out = free + AFTER;
         }
+        Self { verses, gaps, out }
+    }
+}
+
+/// The side list includes blanks and addresses lines by their source index.
+/// The page drops blanks and counts only the verses it laid out.
+pub(in crate::lyrics) fn side_plan(
+    lines: &[Line],
+    parts: &[Vec<Part>],
+    timing: Timing,
+    length: Option<Duration>,
+    speed: f64,
+    voice: impl FnMut(usize) -> bool,
+) -> Vec<Stop> {
+    let timed = Timed::new(lines, parts, timing, length);
+    let cues = timed
+        .verses
+        .iter()
+        .map(|v| (v.line, v.start, v.end.filter(|_| !v.parts.is_empty())));
+    schedule(cues, &timed.gaps, timed.out, speed, voice)
+}
+
+/// One song's words. Give a new one with the same `key` when only the timing or
+/// the added lines change: the page then stays where it is.
+pub(crate) struct Words {
+    pub(super) key: String,
+    pub(super) verses: Vec<Verse>,
+    pub(super) gaps: Vec<Pause>,
+    /// When the last line goes out, if no break does it.
+    out: f64,
+    pub(super) timed: bool,
+    pub(super) language: Option<&'static str>,
+    pub(super) foot: bool,
+}
+
+impl Words {
+    /// `length` is the song's own.
+    pub(crate) fn new(
+        key: &str,
+        lines: &[Line],
+        parts: &[Vec<Part>],
+        timing: Timing,
+        length: Option<Duration>,
+    ) -> Self {
+        let timed = Timed::new(lines, parts, timing, length);
+        let verses = timed
+            .verses
+            .into_iter()
+            .map(|v| {
+                Verse::new(
+                    v.line,
+                    lines[v.line].text.trim(),
+                    v.start,
+                    v.end,
+                    v.parts,
+                    true,
+                )
+            })
+            .collect();
+        let mut words = Self::of(key, verses);
+        words.timed = true;
+        words.gaps = timed.gaps;
+        words.out = timed.out;
         words
     }
 
@@ -267,7 +325,6 @@ impl Words {
             gaps: Vec::new(),
             out: f64::INFINITY,
             timed: false,
-            by_word: false,
             language,
             foot: false,
         }
@@ -313,35 +370,49 @@ impl Words {
         if !self.timed {
             return Vec::new();
         }
-        let mut items = Vec::with_capacity(self.verses.len() + self.gaps.len());
-        for (i, verse) in self.verses.iter().enumerate() {
-            if let Some(gap) = self.gap_before(i) {
-                items.push(Item {
-                    what: What::Gap(gap),
-                    start: self.gaps[gap].start / speed,
-                    end: None,
-                });
-            }
-            items.push(Item {
-                what: What::Line(i),
-                start: verse.start / speed,
-                end: (verse.end.filter(|_| !verse.parts.is_empty())).map(|end| end / speed),
-            });
-        }
-        items.extend(self.outro().map(|gap| Item {
-            what: What::Gap(gap),
-            start: self.gaps[gap].start / speed,
-            end: None,
-        }));
-        let mut stops = plan(&items, self.by_word);
-        if let Some(last) = stops.last_mut() {
-            last.leave = last.leave.min(match last.what {
-                What::Line(_) => self.out / speed,
-                What::Gap(_) => f64::INFINITY,
-            });
-        }
-        stops
+        let cues = self
+            .verses
+            .iter()
+            .enumerate()
+            .map(|(i, v)| (i, v.start, v.end.filter(|_| !v.parts.is_empty())));
+        schedule(cues, &self.gaps, self.out, speed, |_| true)
     }
+}
+
+fn schedule(
+    cues: impl ExactSizeIterator<Item = (usize, f64, Option<f64>)>,
+    gaps: &[Pause],
+    out: f64,
+    speed: f64,
+    mut voice: impl FnMut(usize) -> bool,
+) -> Vec<Stop> {
+    let mut items = Vec::with_capacity(cues.len() + gaps.len());
+    let mut pauses = gaps.iter().enumerate().peekable();
+    let gap = |(i, pause): (usize, &Pause)| Item {
+        what: What::Gap(i),
+        start: pause.start / speed,
+        end: None,
+    };
+    for (i, (line, start, end)) in cues.enumerate() {
+        items.extend(pauses.next_if(|(_, p)| p.before == Some(i)).map(gap));
+        if !voice(line) {
+            continue;
+        }
+        items.push(Item {
+            what: What::Line(line),
+            start: start / speed,
+            end: end.map(|end| end / speed),
+        });
+    }
+    items.extend(pauses.map(gap));
+    let by_word = items.iter().any(|item| item.end.is_some());
+    let mut stops = plan(&items, by_word);
+    if let Some(last) = stops.last_mut()
+        && matches!(last.what, What::Line(_))
+    {
+        last.leave = last.leave.min(out / speed);
+    }
+    stops
 }
 
 /// When the voice ends by the words' own times. A last word that is held through

@@ -135,6 +135,53 @@ fn words_still_advance_when_the_theme_leaves_only_one_ink() {
 }
 
 #[test]
+fn a_sung_word_starts_on_its_reading_edge_in_the_side_panel() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut rt = syllable_runtime();
+    for (first, next, right) in [
+        ("الشاطئ", "نور", true),
+        ("מגדל", "האור", true),
+        ("12", "ميناء", false),
+        ("Crossing", "הים", false),
+    ] {
+        rt.update(|s, _| {
+            s.lyrics
+                .show(timed_sheet(&[(first, 0, 1000), (next, 1400, 2300)]), true);
+            s.position_ms = 0;
+        });
+        rt.frame(0.);
+        rt.settle_all();
+        rt.frame(0.);
+        let mut lit = |ms| {
+            rt.update(|s, _| s.position_ms = ms);
+            rt.frame(0.);
+            let px = rt.capture_subtree_pixels("lyric-0").unwrap();
+            let width = px.size().0 as usize;
+            let mut xs = Vec::new();
+            for (i, p) in px.rgba().as_chunks::<4>().0.iter().enumerate() {
+                if p[0] > 235 && p[1] > 235 && p[2] > 235 && p[3] > 128 {
+                    xs.push(i % width);
+                }
+            }
+            xs
+        };
+        assert!(lit(0).is_empty());
+        let early = lit(450);
+        let full = lit(1000);
+        assert!(
+            early.len() > 2 && early.len() < full.len(),
+            "{first}: {early:?}, {full:?}"
+        );
+        let middle = |xs: &[usize]| xs.iter().sum::<usize>() as f32 / xs.len() as f32;
+        let (a, b) = (middle(&early), middle(&full));
+        assert!(if right { a > b } else { a < b }, "{first}: {a} to {b}");
+        assert_eq!(lit(1399), full);
+        assert!(lit(2150).len() > full.len(), "{next}");
+        assert_eq!(lit(450), early);
+    }
+}
+
+#[test]
 fn a_syllable_sweeps_in_the_lyrics() {
     let _scope = HeadlessScopeGuard::enter();
     let mut rt = syllable_runtime();
@@ -547,6 +594,312 @@ fn side_lyrics_leave_the_cover_alone_and_can_open_large() {
     rt.click("bar-lyrics");
     arrive(&mut rt);
     assert!(rt.find("now-line").is_none() && !on_side(&rt.state));
+}
+
+#[test]
+fn a_better_answer_keeps_the_line_being_read_and_only_fades_the_correction() {
+    use featherplay_store::ReduceMotion;
+    let _scope = HeadlessScopeGuard::enter();
+    for (side, plain, reduced) in [
+        (true, false, false),
+        (false, false, false),
+        (true, true, false),
+        (false, true, false),
+        (true, true, true),
+        (false, true, true),
+        (true, false, true),
+        (false, false, true),
+    ] {
+        let start = if side {
+            "still-library"
+        } else {
+            "still-lyrics"
+        };
+        let mut s = crate::probe::start(start, true).unwrap();
+        s.settings.nowplaying_side_open = false;
+        s.settings.queue_open = side;
+        s.settings.reduce_motion = if reduced {
+            ReduceMotion::On
+        } else {
+            ReduceMotion::Off
+        };
+        s.settings.lyrics_effects = false;
+        if side {
+            crate::queue::preview_lyrics(&mut s);
+        }
+        let mut rt = with_lines(s, (1100., 800.));
+        rt.update(move |s, _| {
+            s.player.as_mut().unwrap().playing = false;
+            motion::long_lines(s);
+            s.position_ms = 11_000;
+            if plain {
+                let mut sheet = Sheet::default();
+                sheet.plain = (0..60).map(|i| format!("Verse {i}")).collect();
+                s.lyrics.show(sheet.into(), true);
+            }
+        });
+        arrive(&mut rt);
+        let list = if side { "lyrics-lines" } else { "lyrics-page" };
+        let (x, y) = rt.find(list).unwrap();
+        rt.wheel(x, y, if plain { -700. } else { -320. });
+        arrive(&mut rt);
+        let mark = if side {
+            rt.state.lyrics.follow.bookmark()
+        } else {
+            rt.state.lyrics.mount.bookmark()
+        }
+        .unwrap();
+        let line = mark.line;
+        let here = format!("Verse {line}");
+        let other = format!("Verse {}", line + 1);
+        let seen = |rt: &Runtime<State>, name: &str| {
+            rt.elements()
+                .into_iter()
+                // Rune reports a text role's accessible label as text too.
+                // Measure the letters inside that persistent target.
+                .filter(|e| {
+                    e.path.contains(list) && e.label.is_none() && e.text.as_deref() == Some(name)
+                })
+                .map(|e| (e.opacity * e.layer_opacity, e.rect[1]))
+                .max_by(|a, b| a.0.total_cmp(&b.0))
+                .unwrap_or_default()
+        };
+        let (_, before) = seen(&rt, &here);
+        assert!(before > 0.);
+        let sheet = rt.state.lyrics.sheet.as_ref().unwrap();
+        let mut answer = sheet.as_ref().clone();
+        if plain {
+            answer.plain[line - 1] = "A longer line about a boat on the water ".repeat(3);
+            answer.plain[line + 1] = "The open sea".into();
+        } else {
+            answer.lines[line - 1].text = "A longer line about a boat on the water ".repeat(3);
+            answer.lines[line + 1].text = "The open sea".into();
+        }
+        rt.state
+            .post()
+            .send(move |s: &mut State| s.lyrics.show(answer.into(), true));
+        let mut arriving = 0;
+        let mut leaving = 0;
+        for frame in 0..54 {
+            rt.frame(1. / 120.);
+            let (ink, top) = seen(&rt, &here);
+            assert!(
+                ink > 0.99 && (before - top).abs() < 1.,
+                "{side} {plain} {frame} {line}: {before} to {top}, ink {ink}"
+            );
+            let previous = seen(&rt, &other).0;
+            let next = seen(&rt, "The open sea").0;
+            assert!(
+                previous.min(next) < 0.1,
+                "{side} {plain} {reduced} {frame}: {previous} and {next}"
+            );
+            leaving += i32::from((0.01..0.99).contains(&previous));
+            arriving += i32::from((0.01..0.99).contains(&next));
+        }
+        assert!(
+            leaving >= 3 && arriving >= 4,
+            "{side} {plain} {reduced}: {leaving} out, {arriving} in"
+        );
+        assert_eq!(seen(&rt, &other).0, 0.);
+        assert_eq!(seen(&rt, "The open sea").0, 1.);
+        if plain {
+            continue;
+        }
+        // Insert a line above the reader and leave the other lines alone.
+        rt.state.post().send(move |s: &mut State| {
+            let mut answer = s.lyrics.sheet.as_ref().unwrap().as_ref().clone();
+            let at = answer.lines[line - 2].start - Duration::from_millis(250);
+            answer.lines.insert(
+                line - 2,
+                Line {
+                    start: at,
+                    text: "The next train".into(),
+                },
+            );
+            s.lyrics.show(answer.into(), true);
+        });
+        for _ in 0..30 {
+            rt.frame(1. / 120.);
+            let (ink, y) = seen(&rt, &here);
+            assert!(ink == 1. && (y - before).abs() < 1., "{ink} {y} {before}");
+        }
+        // Same printed words, other cue times: no new entrance.
+        rt.state.post().send(move |s: &mut State| {
+            let mut answer = s.lyrics.sheet.as_ref().unwrap().as_ref().clone();
+            for row in &mut answer.lines {
+                row.start += Duration::from_millis(60);
+            }
+            s.lyrics.show(answer.into(), true);
+        });
+        for _ in 0..24 {
+            rt.frame(1. / 120.);
+            let (ink, y) = seen(&rt, &here);
+            assert!(ink == 1. && (y - before).abs() < 1., "{ink} {y} {before}");
+        }
+        // With two rows the line scales around a lower point. The outgoing
+        // letters still belong on the first row until the new ones take over.
+        if !side && !reduced {
+            let (_, top) = seen(&rt, &here);
+            rt.state.post().send(move |s: &mut State| {
+                let mut answer = s.lyrics.sheet.as_ref().unwrap().as_ref().clone();
+                answer.lines[line + 1].text =
+                    "The small boat by the headland, turning in the sunlight".into();
+                s.lyrics.show(answer.into(), true);
+            });
+            let mut steps = 0;
+            for _ in 0..15 {
+                rt.frame(1. / 120.);
+                let (ink, y) = seen(&rt, &here);
+                if ink > 0.05 {
+                    assert!((top - y).abs() < 0.03, "{top} to {y} at {ink}");
+                    steps += 1;
+                }
+            }
+            assert!(steps > 2);
+        }
+    }
+}
+
+#[test]
+fn only_the_same_sheet_can_carry_a_manual_line_to_the_page_and_back() {
+    use featherplay_store::ReduceMotion;
+    let _scope = HeadlessScopeGuard::enter();
+    for (reduced, replace, plain) in [
+        (false, false, false),
+        (true, false, false),
+        (false, true, false),
+        (false, false, true),
+        (true, false, true),
+    ] {
+        let mut s = crate::probe::start("still-library", true).unwrap();
+        s.settings.nowplaying_side_open = false;
+        s.settings.queue_open = true;
+        s.settings.reduce_motion = if reduced {
+            ReduceMotion::On
+        } else {
+            ReduceMotion::Off
+        };
+        s.player.as_mut().unwrap().playing = false;
+        crate::queue::preview_lyrics(&mut s);
+        let mut rt = with_lines(s, (1100., 800.));
+        rt.update(move |s, _| {
+            if plain {
+                let mut sheet = Sheet::default();
+                sheet.plain = (0..60).map(|i| format!("Verse {i}")).collect();
+                install(s, sheet.into(), true);
+            } else {
+                motion::long_lines(s);
+            }
+            s.position_ms = 11_000;
+        });
+        arrive(&mut rt);
+        let list = "lyrics-lines";
+        let (x, y) = rt.find(list).unwrap();
+        rt.wheel(x, y, if plain { -780. } else { -270. });
+        arrive(&mut rt);
+        assert_eq!(rt.find("lyrics-follow").is_some(), !plain);
+        let mark = |rt: &Runtime<State>| {
+            let [_, y, _, h] = rt.presented(list).unwrap().0;
+            let rows = rt.elements().into_iter().filter_map(|e| {
+                if !e.path.contains("/lyrics-lines/")
+                    || e.exiting
+                    || e.opacity * e.layer_opacity <= 0.
+                {
+                    return None;
+                }
+                let t = e.text?.strip_prefix("Verse ")?.parse::<usize>().ok()?;
+                Some((t, e.rect[1] - y - h / 3.))
+            });
+            rows.min_by(|a, b| a.1.abs().total_cmp(&b.1.abs())).unwrap()
+        };
+        let (line, dy) = mark(&rt);
+        let snapshot = |rt: &Runtime<State>| {
+            (
+                rt.presented(list),
+                rt.scroll_offset_f64(list),
+                rt.state.lyrics.follow.bookmark(),
+            )
+        };
+        let before = snapshot(&rt);
+        assert!(line >= 14);
+        rt.state.post().send(move |s: &mut State| {
+            toggle(s);
+            if replace {
+                // In the same poll, another source wins the lookup.
+                turned(s);
+            }
+        });
+        arrive(&mut rt);
+        assert!(on_page(&rt.state));
+        assert_eq!(rt.find("lyrics-page-back").is_some(), !replace && !plain);
+        if replace {
+            continue;
+        }
+        let place = page_place(&rt.state).unwrap();
+        let name = format!("Verse {line}");
+        // A plain line also has an accessible label around the text and
+        // its vertical padding. Compare the drawn text in both places.
+        let at = rt
+            .elements()
+            .into_iter()
+            .find(|e| {
+                e.key.is_none()
+                    && e.path.contains("/lyrics-page/")
+                    && e.text.as_ref() == Some(&name)
+            })
+            .unwrap();
+        let now = at.rect[1] - place.y - place.h * place.hold;
+        assert!((now - dy).abs() < 1., "line {line}: {dy} to {now}");
+        rt.frame(6.);
+        assert_eq!(
+            rt.find("lyrics-page-back").is_some(),
+            !plain,
+            "page resumed on a timer"
+        );
+        let large = rt.state.lyrics.mount.bookmark();
+        rt.state.post().send(State::back);
+        arrive(&mut rt);
+        // The panel can start its own entrance after the song has left.
+        for _ in 0..45 {
+            if rt.presented(list).is_some_and(|(_, ink)| ink == 1.) {
+                break;
+            }
+            rt.frame(1. / 60.);
+        }
+        assert_eq!(rt.presented(list).unwrap().1, 1.);
+        assert_eq!(rt.find("lyrics-follow").is_some(), !plain);
+        let (back, offset) = mark(&rt);
+        let after = snapshot(&rt);
+        assert!(
+            back == line && (offset - dy).abs() < 1.,
+            "line {line} at {dy} to {back} at {offset}, {before:?} via {large:?} to {after:?}, reduced {reduced}, plain {plain}"
+        );
+        rt.frame(5.1);
+        arrive(&mut rt);
+        assert!(rt.find("lyrics-follow").is_none());
+
+        // Reopening the preferred page also works from the song on
+        // the bar and its keyboard shortcut.
+        if !plain {
+            let (x, y) = rt.find(list).unwrap();
+            rt.wheel(x, y, -430.);
+            arrive(&mut rt);
+            let (line, offset) = mark(&rt);
+            assert_ne!(line, back, "must have left the page's old line");
+            assert!(rt.find("lyrics-follow").is_some());
+            if reduced {
+                rt.click("bar-current");
+            } else {
+                press(&mut rt, Key::Text("f".into()));
+            }
+            arrive(&mut rt);
+            assert!(on_page(&rt.state));
+            assert!(rt.find("lyrics-page-back").is_some(), "resumed the voice");
+            let via = rt.state.lyrics.mount.bookmark().unwrap();
+            assert_eq!(via.line, line);
+            assert!((via.offset - offset).abs() < 1.);
+        }
+    }
 }
 
 #[test]
@@ -1237,26 +1590,23 @@ fn a_miss_gives_the_page_to_the_cover_and_a_press_looks_again() {
 }
 
 #[test]
-fn up_next_takes_the_tools_for_the_words_away_in_its_own_time() {
+fn up_next_takes_the_language_controls_away_without_moving_more() {
     let _scope = HeadlessScopeGuard::enter();
     let mut s = crate::probe::start("still-lyrics", true).unwrap();
     s.settings.nowplaying_side_open = false;
+    s.settings.reduce_motion = featherplay_store::ReduceMotion::Off;
     let mut rt = with_lines(s, (1100., 760.));
     arrive(&mut rt);
-    let long = |rt: &Runtime<State>| rt.presented("now-tools").unwrap().0[2];
-    let card = |rt: &Runtime<State>| rt.state.scene.card().value();
-    let full = long(&rt);
-    let place = |rt: &Runtime<State>| {
-        let own = rt.presented("lyrics-translation-toggle")?.0[0];
-        Some(own - rt.presented("now-tools")?.0[0])
+    let button = "lyrics-translation-toggle";
+    let at = rt.presented(button).unwrap().0;
+    let group = |rt: &Runtime<State>| {
+        let [x, y, w, h] = rt.presented("now-tools").unwrap().0;
+        ["lyrics-immersive", "lyrics-menu"].map(|key| {
+            let [a, b, ..] = rt.presented(key).unwrap().0;
+            [a - x, b - y, w, h]
+        })
     };
-    let stands = place(&rt).unwrap();
-    rt.click("queue");
-    arrive(&mut rt);
-    let short = long(&rt);
-    assert!(short < full && rt.find("lyrics-translation-toggle").is_none());
-
-    // `click` lands whatever moves before it presses.
+    let before = group(&rt);
     let turn = |rt: &mut Runtime<State>| {
         let [x, y, w, h] = rt.presented("queue").unwrap().0;
         let (x, y) = (x + w * 0.5, y + h * 0.5);
@@ -1264,33 +1614,47 @@ fn up_next_takes_the_tools_for_the_words_away_in_its_own_time() {
         rt.pointer_down(x, y);
         rt.pointer_up(x, y);
     };
-    // They keep to its way, back out, and turned round before they are there. It
-    // draws the frame that sets it off again, so they are one ahead.
-    let mut last = short;
+    let ink = |rt: &Runtime<State>| {
+        let node = rt
+            .elements()
+            .into_iter()
+            .find(|e| e.key.as_deref() == Some(button))?;
+        assert_eq!(node.rect, at);
+        Some(node.opacity)
+    };
+    turn(&mut rt);
+    rt.frame(0.);
+    let mut last = ink(&rt).unwrap();
+    assert!(last > 0.9);
+    for _ in 0..40 {
+        rt.frame(1. / 60.);
+        assert_eq!(group(&rt), before);
+        let now = ink(&rt).unwrap_or_default();
+        assert!(now <= last && last - now < 0.6, "exit {last} to {now}");
+        last = now;
+    }
+    assert!(ink(&rt).is_none());
+    assert!(rt.find(button).is_none());
+
+    // Turn the card twice while it is moving, and let it go back.
     for n in 0..60 {
         if [0, 3, 6].contains(&n) {
             turn(&mut rt);
         }
         rt.frame(1. / 60.);
-        let due = full - (full - short) * card(&rt);
-        if n > 0 {
-            let off = last - due;
-            assert!(off.abs() < 0.02 * (full - short), "{n}: {off} from {due}");
-        }
-        last = long(&rt);
-        let moved = place(&rt).map_or(0., |at| at - stands);
-        assert!(moved.abs() < 0.1, "{n}: the button moved by {moved}");
+        assert_eq!(group(&rt), before, "at {n}");
+        let now = ink(&rt).unwrap_or_default();
+        assert!((now - last).abs() < 0.6, "at {n}: {last} to {now}");
+        last = now;
     }
-    assert_eq!((last, card(&rt)), (full, 0.));
+    assert_eq!((last, rt.state.scene.card().value()), (1., 0.));
 
-    // Words that come while it leaves widen it from where it is.
+    // An answer while the card leaves comes to the very same place.
     let sheet = rt.state.lyrics.sheet.clone().unwrap();
     rt.state.post().send(|s: &mut State| s.lyrics.sheet = None);
     rt.click("queue");
     arrive(&mut rt);
-    assert_eq!(long(&rt), short);
     turn(&mut rt);
-    let mut last = short;
     for n in 0..60 {
         if n == 3 {
             let sheet = sheet.clone();
@@ -1299,11 +1663,10 @@ fn up_next_takes_the_tools_for_the_words_away_in_its_own_time() {
                 .send(move |s: &mut State| s.lyrics.show(sheet, true));
         }
         rt.frame(1. / 60.);
-        let step = long(&rt) - last;
-        assert!((0. ..0.35 * (full - short)).contains(&step), "{n}: {step}");
-        last = long(&rt);
+        assert_eq!(group(&rt), before);
+        let _ = ink(&rt);
     }
-    assert_eq!(last, full);
+    assert_eq!(ink(&rt), Some(1.));
     let views = rt.stats.commits;
     arrive(&mut rt);
     assert_eq!(rt.stats.commits, views, "it goes on drawing");
@@ -2006,6 +2369,222 @@ fn crossed(rt: &Runtime<State>) -> Option<String> {
 }
 
 #[test]
+fn closing_the_lyrics_keeps_only_the_ink_until_it_has_faded() {
+    use featherplay_store::ReduceMotion;
+    let _scope = HeadlessScopeGuard::enter();
+    for (width, hz, reduced) in [
+        (480., 60, false),
+        (1100., 240, false),
+        (1100., 60, true),
+        (480., 240, true),
+    ] {
+        let mut s = crate::probe::start("still-lyrics", true).unwrap();
+        s.settings.nowplaying_side_open = false;
+        s.settings.reduce_motion = if reduced {
+            ReduceMotion::On
+        } else {
+            ReduceMotion::Off
+        };
+        s.player.as_mut().unwrap().playing = false;
+        let mut rt = with_lines(s, (width, 760.));
+        rt.update(|s, _| preview_words(s, "scripts"));
+        arrive(&mut rt);
+        let frame = 1. / f64::from(hz);
+        let line = inks(&rt)
+            .into_iter()
+            .max_by(|a, b| a.1.total_cmp(&b.1))
+            .unwrap()
+            .0;
+        let opacity = |rt: &Runtime<State>| inks(rt).get(&line).copied().unwrap_or_default();
+        let start = opacity(&rt);
+        assert!(start > 0.9);
+        let rect = rt.presented(&line).unwrap().0;
+        let cover = rt.presented("now-cover").unwrap().0;
+        for reverse in [true, false] {
+            rt.state.post().send(toggle);
+            rt.frame(0.);
+            let mut last = opacity(&rt);
+            assert!(
+                (last - start).abs() < 0.001,
+                "first frame at {width} lost the words"
+            );
+            let mut fades = 0;
+            for step in 0..hz / 3 {
+                let tree = rt.accessibility_tree();
+                let ids = tree.nodes.iter().filter_map(|(_, node)| node.author_id());
+                let mut ids = ids.filter(|id| {
+                    id.starts_with("lyrics-page-")
+                        || id.ends_with("ization-toggle")
+                        || *id == "lyrics-translation-toggle"
+                });
+                assert_eq!(ids.next(), None, "outgoing action at {step}");
+                let rows = rt
+                    .elements()
+                    .into_iter()
+                    .filter(|e| e.key.as_deref() == Some(&line));
+                for row in rows {
+                    assert!(row.inert || row.exiting, "pressable at {step}");
+                    assert_eq!([row.rect[2], row.rect[3]], [rect[2], rect[3]]);
+                }
+                if reduced && last > 0. {
+                    assert_eq!(rt.presented("now-cover").unwrap().0, cover);
+                }
+                rt.frame(frame);
+                let next = opacity(&rt);
+                assert!(next <= last + 0.001, "{step}: {last} to {next}");
+                if next > 0. && next < last {
+                    fades += 1;
+                }
+                last = next;
+                if reverse && step + 1 == hz / 20 {
+                    break;
+                }
+            }
+            if reverse {
+                assert!(last > 0.1 && last < start - 0.1);
+                rt.state.post().send(toggle);
+                rt.frame(0.);
+                assert!(
+                    (last - opacity(&rt)).abs() < 0.001,
+                    "jump on reversal at {width}px and {hz}Hz, {line} from {last} to {} with {:?}",
+                    opacity(&rt),
+                    rt.state.scene.words().ink()
+                );
+                arrive(&mut rt);
+                assert!((start - opacity(&rt)).abs() < 0.001);
+            } else {
+                assert!(fades >= hz / 10, "{fades} fading frames at {hz} Hz");
+                assert!(line_key(&rt).is_none());
+                assert!(rt.find("lyrics-translation-toggle").is_none());
+                assert!(rt.find("lyrics-romanization-toggle").is_none());
+            }
+        }
+    }
+}
+
+#[test]
+fn turning_as_the_words_appear_keeps_the_line_still() {
+    let _scope = HeadlessScopeGuard::enter();
+    let size = (480., 720.);
+    for hz in [60, 240] {
+        let mut s = crate::probe::start("still-lyrics", true).unwrap();
+        s.settings.nowplaying_side_open = false;
+        s.settings.reduce_motion = featherplay_store::ReduceMotion::Off;
+        s.player.as_mut().unwrap().playing = false;
+        let mut rt = with_lines(s, size);
+        let press = |rt: &mut Runtime<State>| {
+            rt.state.post().send(toggle);
+            rt.frame(0.);
+        };
+        press(&mut rt);
+        arrive(&mut rt);
+        press(&mut rt);
+        let frame = 1. / f64::from(hz);
+        for _ in 0..hz / 6 {
+            rt.frame(frame);
+        }
+        let (line, ink) = inks(&rt)
+            .into_iter()
+            .find(|(key, _)| {
+                let [_, y, _, h] = rt.presented(key).unwrap().0;
+                (y..y + h).contains(&(size.1 / 2.))
+            })
+            .unwrap();
+        assert!(
+            (0.1..0.9).contains(&ink),
+            "expected a fading line, got {ink}"
+        );
+        let top = rt.presented(&line).unwrap().0[1];
+        let side = rt.presented("now-cover").unwrap().0[2];
+        press(&mut rt);
+        // For the first 50 ms the shrinking cover still has room to travel.
+        // The words under it must not jump onto its moving edge.
+        for step in 0..=hz / 20 {
+            if step > 0 {
+                rt.frame(frame);
+            }
+            let y = rt.presented(&line).unwrap().0[1];
+            assert!((y - top).abs() < 1., "{hz} Hz, step {step}: {top} to {y}");
+        }
+        assert!(rt.presented("now-cover").unwrap().0[2] < side);
+    }
+}
+
+#[test]
+fn the_first_frame_of_lyrics_keeps_the_full_cover() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut s = crate::probe::start("still-now-playing", true).unwrap();
+    s.settings.nowplaying_side_open = false;
+    s.settings.reduce_motion = featherplay_store::ReduceMotion::Off;
+    let mut rt = with_lines(s, (480., 720.));
+    arrive(&mut rt);
+    let shown = rt.presented("now-cover").unwrap().0;
+    assert!(shown[2] > 300.);
+    let fill = |rt: &Runtime<State>| {
+        rt.elements()
+            .into_iter()
+            .find(|e| e.key.as_deref() == Some("song-lyrics") && !e.exiting)
+            .unwrap()
+            .fill
+    };
+    let off = fill(&rt);
+    rt.state.post().send(toggle);
+    rt.frame(0.);
+    assert_eq!(rt.presented("now-cover").unwrap().0, shown);
+    // Compare against the picture before the live scale is applied.
+    let core = rt.core();
+    let i = core.presented_index("now-cover").unwrap();
+    let image = core.scene.presented(core.tree.nodes[i].id).unwrap();
+    assert!(image.rect.w >= shown[2]);
+    // The label reverses its contrast as soon as the button is selected.
+    let on = fill(&rt);
+    assert_ne!(on, off);
+    arrive(&mut rt);
+    assert_eq!(on, fill(&rt));
+    assert!(rt.presented("now-cover").unwrap().0[2] < 100.);
+}
+
+#[test]
+fn languages_stand_beside_lyrics_and_more_keeps_its_place() {
+    let _scope = HeadlessScopeGuard::enter();
+    for width in [480., 1100., 2560.] {
+        let mut s = crate::probe::start("still-now-playing", true).unwrap();
+        s.settings.nowplaying_side_open = false;
+        let mut rt = with_lines(s, (width, 760.));
+        rt.update(|s, _| preview_words(s, "original"));
+        arrive(&mut rt);
+        let switch = "song-lyrics";
+        let [translate, romanize] = ["lyrics-translation-toggle", "lyrics-romanization-toggle"];
+        let more = "lyrics-menu";
+        let before = rt.presented(more).unwrap().0;
+        let lyrics = rt.presented(switch).unwrap().0;
+        assert!(rt.find(translate).is_none() && rt.find(romanize).is_none());
+        rt.click(switch);
+        arrive(&mut rt);
+        let [a, b, c] = [switch, translate, romanize].map(|key| rt.presented(key).unwrap().0);
+        assert_eq!(a, lyrics);
+        assert!(a[0] + a[2] <= b[0] && b[0] + b[2] <= c[0]);
+        for r in [b, c] {
+            assert_eq!(r[1] + r[3] / 2., a[1] + a[3] / 2.);
+        }
+        let open = rt.presented(more).unwrap().0;
+        if width < 800. {
+            assert_eq!(open, before);
+            assert!(c[0] + c[2] <= open[0]);
+        } else {
+            assert!(open[1] > rt.presented("now-title").unwrap().0[1]);
+        }
+        let tools = rt.presented("now-tools").unwrap().0;
+        for key in [translate, romanize] {
+            rt.click(key);
+            arrive(&mut rt);
+            assert_eq!(rt.presented(more).unwrap().0, open);
+            assert_eq!(rt.presented("now-tools").unwrap().0, tools);
+        }
+    }
+}
+
+#[test]
 fn nothing_lies_over_the_cover_or_its_title_on_the_way() {
     let _scope = HeadlessScopeGuard::enter();
     let mut found = Vec::new();
@@ -2596,4 +3175,142 @@ fn what_was_opened_for_a_line_acts_on_no_other_song() {
     rt.update(|s, _| reset(s));
     rt.frame(0.01);
     assert_eq!(sheet.strong_count(), 0, "the words of the last account");
+}
+
+const LOOKS: [&str; 3] = ["lyrics-look-both", "lyrics-look-alone", "lyrics-look-cover"];
+
+fn more_open(size: (f32, f32)) -> Runtime<State> {
+    let mut s = crate::probe::start("still-lyrics", true).unwrap();
+    s.settings.nowplaying_side_open = false;
+    s.settings.reduce_motion = featherplay_store::ReduceMotion::Off;
+    s.settings.lyrics_lrclib = true;
+    sync(&mut s);
+    let mut rt = with_lines(s, size);
+    arrive(&mut rt);
+    rt.click("lyrics-menu");
+    arrive(&mut rt);
+    rt
+}
+
+/// The menu and every row in it, where they are drawn. Only the line under the
+/// chosen layout goes with that.
+fn more_rows(all: &[rune::ElementInfo]) -> Vec<(String, [f32; 4])> {
+    let of_menu = |mut i: usize| loop {
+        if all[i].key.as_deref() == Some("lyrics-settings") {
+            return true;
+        }
+        match all[i].parent {
+            Some(up) => i = up,
+            None => return false,
+        }
+    };
+    let key = |i: usize| all[i].key.clone().filter(|key| key != "tab-line");
+    let seen = |i: usize| all[i].rect[2] > 0. && of_menu(i);
+    let rows = (0..all.len()).filter(|&i| seen(i));
+    rows.filter_map(|i| Some((key(i)?, all[i].rect))).collect()
+}
+
+#[test]
+fn more_stays_where_it_opened_in_a_narrow_window() {
+    more_stays((480., 760.));
+}
+
+#[test]
+fn more_stays_where_it_opened_beside_the_words() {
+    more_stays((1100., 760.));
+}
+
+#[test]
+fn more_stays_where_it_opened_in_a_large_window() {
+    more_stays((2560., 1440.));
+}
+
+/// Whichever layout is tried, by the pointer and by keys.
+fn more_stays(size: (f32, f32)) {
+    let _scope = HeadlessScopeGuard::enter();
+    for keys in [false, true] {
+        let mut rt = more_open(size);
+        let opened = more_rows(&rt.elements());
+        assert!(opened.iter().any(|(key, _)| key == "now-menu"));
+        if keys {
+            press(&mut rt, Key::Home);
+        }
+        // Every layout from every other one.
+        for (at, to) in [(0, 1), (1, 2), (2, 1), (1, 0), (0, 2), (2, 0)] {
+            let look = LOOKS[to];
+            if !keys {
+                rt.click(look);
+            } else {
+                let (way, steps) = if to > at {
+                    (Key::Right, to - at)
+                } else {
+                    (Key::Left, at - to)
+                };
+                for _ in 0..steps {
+                    crate::probe::tap(&mut rt, way.clone());
+                }
+            }
+            // The first frames one by one, then on to the end.
+            for n in 0..12 {
+                rt.frame(if n < 8 { 1. / 60. } else { 0.1 });
+                let of = format!("{look} at {size:?}, by keys {keys}, frame {n}");
+                let all = rt.elements();
+                assert_eq!(more_rows(&all), opened, "{of}");
+                let ring = all.iter().find(|e| e.focused && e.focus_visible);
+                let ring = ring.and_then(|e| e.key.as_deref());
+                assert_eq!(ring, keys.then_some(look), "{of}");
+            }
+            let s = &rt.state;
+            let now = [showing(s) && !karaoke(s), karaoke(s), !showing(s)];
+            assert!(now[to], "{look}");
+        }
+        // It closes where it opened, and the focus goes to where More is now.
+        if keys {
+            press(&mut rt, Key::Right);
+        } else {
+            rt.click("lyrics-look-alone");
+        }
+        press(&mut rt, Key::Escape);
+        arrive(&mut rt);
+        assert!(rt.find("lyrics-settings").is_none());
+        assert_eq!(rt.presented_focus_key(), Some("lyrics-menu"));
+        // The next one opens at the button again.
+        rt.click("lyrics-menu");
+        arrive(&mut rt);
+        let [x, y, w, h] = rt.presented("lyrics-menu").unwrap().0;
+        let [left, top, wide, _] = rt.presented("lyrics-settings").unwrap().0;
+        assert!((top - (y + h + 8.)).abs() < 1., "{top} under {y} + {h}");
+        assert!(left < x + w && left + wide > x);
+    }
+}
+
+#[test]
+fn more_stays_in_a_window_that_changes_size() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut rt = more_open((2560., 1440.));
+    for (size, look) in [
+        ((1100., 760.), LOOKS[1]),
+        ((480., 600.), LOOKS[2]),
+        ((1568., 480.), LOOKS[0]),
+        ((2560., 1440.), LOOKS[1]),
+    ] {
+        // As the last layout left it, and once another one is tried.
+        for look in [None, Some(look)] {
+            match look {
+                Some(look) => rt.click(look),
+                None => rt.set_viewport(size, 1.),
+            }
+            let mut was = None;
+            for n in 0..12 {
+                rt.frame(if n < 8 { 1. / 60. } else { 0.1 });
+                let now = rt.presented("lyrics-settings").unwrap().0;
+                let [x, y, w, h] = now;
+                assert!(
+                    x >= 0. && y >= 0. && x + w <= size.0 && y + h <= size.1,
+                    "{now:?} in {size:?}, {look:?}, frame {n}"
+                );
+                assert_eq!(*was.get_or_insert(now), now, "{size:?}, {look:?}, {n}");
+            }
+        }
+    }
 }

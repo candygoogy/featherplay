@@ -173,6 +173,18 @@ pub(super) struct Block {
     pub translated: Option<Rows>,
 }
 
+impl Block {
+    // Scale around the original text. Adding a translation below it must
+    // not change the point the text grows from.
+    pub fn pivot(&self) -> f32 {
+        if self.words.list.is_empty() {
+            self.h * 0.5
+        } else {
+            (self.words.y + self.words.end()) * 0.5
+        }
+    }
+}
+
 /// Every row of a song in one place.
 #[derive(Debug)]
 pub(super) struct Layout {

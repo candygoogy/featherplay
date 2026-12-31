@@ -30,9 +30,11 @@ mod view;
 mod word;
 
 pub(crate) use place::Place;
+pub(super) use plan::{LEAST, Stop, TRAVEL, What};
 pub(crate) use song::Words;
 pub(crate) use song::additions;
-pub(super) use song::release;
+pub(super) use song::{release, side_plan};
+pub(super) use travel::Trips;
 
 pub(super) fn addition_pace(reduced: bool) -> f32 {
     if reduced { speed::MARK } else { speed::MOVE }
@@ -258,11 +260,157 @@ impl<S> Clone for Host<S> {
 
 impl<S> Copy for Host<S> {}
 
+/// A reader's place in this sheet. The original, not one of its additions,
+/// stands this far above or below the usual reading line.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Bookmark {
+    pub line: usize,
+    pub offset: f32,
+}
+
+impl Bookmark {
+    /// Prefer the same words after inserted lines. At a repeated chorus use
+    /// the nearest occurrence. A rewritten line keeps its place by number.
+    pub(super) fn after<'a>(
+        self,
+        text: &str,
+        lines: impl Iterator<Item = (usize, &'a str)>,
+    ) -> Option<Self> {
+        let (line, _) = lines
+            .filter(|(_, s)| !s.trim().is_empty())
+            .min_by_key(|(i, s)| (s.trim() != text.trim(), i.abs_diff(self.line)))?;
+        Some(Self { line, ..self })
+    }
+}
+
+/// A correction only replaces the printed groups that changed. Their targets,
+/// focus and layout belong to the lines outside those groups.
+#[derive(Default)]
+pub(super) struct Wording {
+    revision: u32,
+    lines: Vec<u32>,
+    pending: bool,
+    arriving: bool,
+}
+
+impl Wording {
+    pub(super) fn revise<'a, 'b>(
+        &mut self,
+        old: impl ExactSizeIterator<Item = &'a str> + DoubleEndedIterator + Clone,
+        new: impl ExactSizeIterator<Item = &'b str> + DoubleEndedIterator + Clone,
+    ) {
+        // An insertion shifts the following lines without rewriting them.
+        let tail = if old.len() == new.len() {
+            0
+        } else {
+            old.clone()
+                .rev()
+                .zip(new.clone().rev())
+                .take_while(|(a, b)| a == b)
+                .count()
+        };
+        self.revision = self.revision.wrapping_add(1);
+        self.lines.resize(new.len(), 0);
+        let through = new.len() - tail;
+        for (i, (a, b)) in old.zip(new).take(through).enumerate() {
+            if a != b {
+                self.lines[i] = self.revision;
+                self.pending = true;
+            }
+        }
+    }
+
+    /// Only the first commit can replace a mounted line. A later scroll can
+    /// bring the same words back into view without an entrance.
+    pub(super) fn step(&mut self, shown: bool, tx: &mut Tx) {
+        self.arriving = std::mem::take(&mut self.pending) && shown && tx.window_visible();
+        if self.arriving {
+            // An answer arrives without a press. Keep the outgoing ink too
+            // when the rest of the layout lands under Reduce motion.
+            tx.animated();
+        }
+    }
+
+    pub(super) fn draw(
+        &self,
+        parent: El,
+        group: El,
+        (i, row): (usize, usize),
+        reduced: bool,
+    ) -> El {
+        let revision = self.lines.get(i).copied().unwrap_or_default();
+        let group = group.key(format!("lyrics-copy-{i}-{row}-{revision}"));
+        let corrected = self.arriving && revision == self.revision;
+        crate::ui::motion::phrase(parent, group, corrected, reduced)
+    }
+}
+
+/// While additions leave, keep what was drawn and just the latest answer.
+struct Removing {
+    next: Body,
+    extras: [bool; 2],
+    /// For each disappearing reading or meaning, its last drawn opacity.
+    from: Vec<[Option<f32>; 2]>,
+    left: Motion,
+}
+
+impl Removing {
+    fn new(layer: &Layer, next: &Body, extras: [bool; 2], tick: Tick) -> Option<Self> {
+        let (old, new) = layer.body.words().zip(next.words())?;
+        if old.key != new.key || old.timed != new.timed || !old.same_lines(new) {
+            return None;
+        }
+        let set = layer.sets.last()?;
+        let mut from = Vec::new();
+        for (n, block) in set.layout.blocks.iter().enumerate() {
+            let Kind::Line(i) = block.kind else { continue };
+            let verse = &new.verses[i];
+            let has = [verse.romanized.is_some(), verse.translated.is_some()];
+            let had = [block.romanized.is_some(), block.translated.is_some()];
+            for k in 0..2 {
+                if had[k] && !(extras[k] && has[k]) {
+                    if from.is_empty() {
+                        from.resize(old.verses.len(), [None; 2]);
+                    }
+                    from[i][k] = Some(set.lives[n].added[k].get());
+                }
+            }
+        }
+        if from.is_empty() {
+            return None;
+        }
+        let mut left = Motion::paced(speed::TOUCH, speed::TOUCH);
+        left.jump(true);
+        left.step(false, tick);
+        Some(Self {
+            next: next.clone(),
+            extras,
+            from,
+            left,
+        })
+    }
+
+    fn draw(&self, layer: &Layer) {
+        for set in &layer.sets {
+            for (block, lives) in set.layout.blocks.iter().zip(&set.lives) {
+                if let Kind::Line(i) = block.kind {
+                    for (live, from) in lives.added.iter().zip(self.from[i]) {
+                        if let Some(from) = from {
+                            live.set(from * self.left.value());
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// The words, wherever they are shown.
 pub(crate) struct Page {
     body: Option<Body>,
     layer: Option<Layer>,
     leaving: Option<Layer>,
+    removing: Option<Removing>,
     inks: Option<Inks>,
     seen: bool,
     armed: bool,
@@ -276,6 +424,7 @@ pub(crate) struct Page {
     ids: u32,
     /// The reader has gone somewhere else, how far, and when they last moved.
     away: Option<Away>,
+    bookmark: Option<Bookmark>,
     /// They asked for the line that is sung.
     asked: bool,
     back: Back,
@@ -289,13 +438,13 @@ pub(crate) struct Page {
     reading: Motion,
     glow: Motion,
     toned: bool,
+    position_ms: f64,
     /// The line that Tab reaches.
     stop: Option<usize>,
     /// Nothing moves but the light in the rows that are sung.
     still: bool,
-    /// Follow every value at all times, to compare with.
-    #[cfg(test)]
-    live: bool,
+    /// While a parent moves, keep the same bindings until it rests.
+    pub(super) live: bool,
 }
 
 impl Default for Page {
@@ -304,6 +453,7 @@ impl Default for Page {
             body: None,
             layer: None,
             leaving: None,
+            removing: None,
             inks: None,
             seen: false,
             armed: false,
@@ -315,6 +465,7 @@ impl Default for Page {
             own: Motion::default(),
             ids: 0,
             away: None,
+            bookmark: None,
             asked: false,
             back: Back::default(),
             pair: Motion::paced(speed::MARK, speed::MARK),
@@ -323,9 +474,9 @@ impl Default for Page {
             reading: Motion::paced(speed::MARK, speed::MARK),
             glow: Motion::paced(speed::MARK, speed::MARK),
             toned: false,
+            position_ms: 0.,
             stop: None,
             still: false,
-            #[cfg(test)]
             live: false,
         }
     }
@@ -378,9 +529,73 @@ impl Page {
         self.away.is_none()
     }
 
+    /// A manual position can be handed to the other view of this sheet.
+    pub(super) fn bookmark(&self) -> Option<Bookmark> {
+        if self.asked || !self.seen {
+            return None;
+        }
+        let layer = self.layer.as_ref()?;
+        let words = layer.body.words()?;
+        let set = layer.sets.last()?;
+        if self.follows() && (words.timed || set.y == 0.) {
+            return None;
+        }
+        set.built
+            .clone()
+            .filter_map(|n| {
+                let Kind::Line(i) = set.layout.blocks[n].kind else {
+                    return None;
+                };
+                let lives = &set.lives[n];
+                let top = set.top(n, lives.scale.get()) + lives.aside.get()[1];
+                Some(Bookmark {
+                    line: words.verses[i].line,
+                    offset: top - set.place.h * set.place.hold,
+                })
+            })
+            .min_by(|a, b| a.offset.abs().total_cmp(&b.offset.abs()))
+    }
+
+    pub(super) fn read_from(&mut self, mark: Bookmark) {
+        self.bookmark = Some(mark);
+        self.asked = false;
+    }
+
     /// Go back to the line that is sung.
     pub(crate) fn follow(&mut self) {
         self.asked = true;
+    }
+
+    /// Hold the old rows until their ink has gone. A reversal relays the same
+    /// words from their last opacity, just as a new answer does.
+    fn removing(&mut self, extras: [bool; 2], tick: Tick, fresh: bool) -> bool {
+        if let Some(mut out) = self.removing.take() {
+            if !fresh && self.body.is_none() && out.extras == extras {
+                out.left.step(false, tick);
+                if out.left.moving() {
+                    self.removing = Some(out);
+                    return false;
+                }
+                self.body = Some(out.next);
+                return true;
+            }
+            self.body.get_or_insert(out.next);
+        }
+        if !fresh
+            && (self.body.is_some() || self.extras != extras)
+            && let Some(layer) = &self.layer
+            && let Some(out) = Removing::new(
+                layer,
+                self.body.as_ref().unwrap_or(&layer.body),
+                extras,
+                tick,
+            )
+        {
+            self.removing = Some(out);
+            self.body = None;
+            return true;
+        }
+        false
     }
 
     /// Move everything to where it belongs now. Whether the view changed.
@@ -398,6 +613,12 @@ impl Page {
         let inks = *stage.inks;
         dirty |= self.inks.replace(inks) != Some(inks);
         let extras = [stage.romanized, stage.translated];
+        dirty |= self.removing(extras, tick, fresh);
+        let extras = if self.removing.is_some() {
+            self.extras
+        } else {
+            extras
+        };
         let mut relaid = std::mem::replace(&mut self.extras, extras) != extras;
         relaid |= std::mem::replace(&mut self.speed, stage.speed) != stage.speed;
         dirty |= std::mem::replace(&mut self.reduced, stage.reduced) != stage.reduced;
@@ -418,10 +639,29 @@ impl Page {
             let same = self.layer.as_ref().is_some_and(|l| {
                 // A plain sheet starts with its note, even halfway through a song.
                 l.body.key() == body.key()
+                    && std::mem::discriminant(&l.body) == std::mem::discriminant(&body)
                     && l.body.words().map(|w| w.timed) == body.words().map(|w| w.timed)
             });
+            let reading = same.then(|| self.bookmark()).flatten();
             if same && let Some(layer) = &mut self.layer {
                 let old = std::mem::replace(&mut layer.body, body);
+                if !fresh
+                    && let Some((a, b)) = old.words().zip(layer.body.words())
+                    && !a.same_lines(b)
+                {
+                    layer.wording.revise(
+                        a.verses.iter().map(|v| v.words.text.as_str()),
+                        b.verses.iter().map(|v| v.words.text.as_str()),
+                    );
+                    if let Some(mark) = reading
+                        && let Some(row) = a.verses.iter().find(|v| v.line == mark.line)
+                    {
+                        self.bookmark = mark.after(
+                            &row.words.text,
+                            b.verses.iter().map(|v| (v.line, v.words.text.as_str())),
+                        );
+                    }
+                }
                 layer.plan = layer.plan(stage.speed);
                 layer.relay(&old, stage, extras, self.away.is_some(), clock);
             } else {
@@ -430,7 +670,8 @@ impl Page {
                 let last = self.layer.take().filter(|_| !fresh);
                 let other = last.as_ref().is_some_and(|l| l.body.key() != body.key());
                 let mut layer = Layer::new(body, stage.speed, clock);
-                if last.is_some() {
+                // The lookup bars have their own grace period.
+                if last.is_some() && !matches!(layer.body, Body::Looking(_)) {
                     layer.come(if other { stage.side } else { 0. }, stage.due.max(clock));
                 }
                 // Words that nobody has seen yet leave the ones before to go.
@@ -456,6 +697,8 @@ impl Page {
         let Some(layer) = &mut self.layer else {
             return dirty;
         };
+
+        layer.wording.step(true, tx);
 
         // Where the words lie.
         let here = layer.sets.last().map(|s| s.place);
@@ -499,6 +742,25 @@ impl Page {
         let row = stage.act != Act::Tap && layer.follow_row(now, stage.speed);
 
         // Where the page stands.
+        if let Some(mark) = self.bookmark.take()
+            && !stage.pair
+            && let Some(words) = layer.body.words()
+            && let Some(i) = words.verses.iter().position(|v| v.line == mark.line)
+            && let Some(n) = layer
+                .sets
+                .last()
+                .and_then(|set| set.layout.find(Kind::Line(i)))
+        {
+            let scale = Layer::scale(layer.emphasis(i, clock), stage.reduced || !words.timed);
+            let set = layer.sets.last_mut().unwrap();
+            let top = set.top(n, scale) + set.lives[n].aside.get()[1];
+            let by = top - set.place.h * set.place.hold - mark.offset;
+            let end = f64::from(set.layout.end(set.place.h));
+            set.jump((set.y + f64::from(by)).clamp(0., end));
+            set.sent = None;
+            self.away = words.timed.then(Away::default);
+            dirty = true;
+        }
         let mut resumed = std::mem::take(&mut self.asked);
         if resumed {
             self.away = None;
@@ -553,10 +815,14 @@ impl Page {
         self.glow.follow(stage.playing, tick, !fresh);
         let turns = self.reading.moving() || self.glow.moving() || self.pair.moving();
         let (sings, turned) = layer.sing(stage);
+        // A seek within a paused word changes its glow too. Moving the
+        // clip alone leaves the halo from the previous position.
+        let sought = !stage.running && now != self.position_ms;
+        self.position_ms = now;
         let visible = stage.running && (follows || layer.in_sight());
         let sings = sings.filter(|_| visible);
         frames |= riding || turns;
-        if dirty || riding || turns || turned || sings.is_some() || self.toned {
+        if dirty || riding || turns || turned || sought || sings.is_some() || self.toned {
             let glow = word::PAUSED + (1. - word::PAUSED) * self.glow.value();
             let shares = [self.reading.value(), self.pair.value(), glow];
             layer.tone(&inks, stage, clock, shares);
@@ -570,13 +836,15 @@ impl Page {
             frames |= layer.pass(stage, clock, self.pair.value());
             layer.fade(stage, clock);
         }
+        if let Some(out) = &self.removing {
+            out.draw(layer);
+            frames = true;
+        }
         self.back.fade(layer, stage);
         let due = layer.due.filter(|&at| at > clock);
         frames |= layer.turn.is_some();
         // The view binds the lines anew, before the first of them moves.
-        let still = !frames && stage.open.is_none() && stage.over.is_none();
-        #[cfg(test)]
-        let still = still && !self.live;
+        let still = !self.live && !frames && stage.open.is_none() && stage.over.is_none();
         dirty |= std::mem::replace(&mut self.still, still) != still;
         let next = if stage.running {
             layer.next(stage, visible)
@@ -604,7 +872,8 @@ impl Page {
         dirty
     }
 
-    fn rest(&mut self, tx: &mut Tx) {
+    /// Keep the last drawing during an exit. Only its owner needs a wake.
+    pub(super) fn rest(&mut self, tx: &mut Tx) {
         if std::mem::take(&mut self.armed) {
             tx.cancel_wake(WAKE);
         }
@@ -615,6 +884,9 @@ impl Page {
         self.rest(tx);
         if std::mem::take(&mut self.seen) {
             self.leaving = None;
+            if let Some(out) = self.removing.take() {
+                self.body.get_or_insert(out.next);
+            }
             // A covered page is still the reader's. Only the gesture has ended.
             if let Some(away) = &mut self.away {
                 away.resume = None;

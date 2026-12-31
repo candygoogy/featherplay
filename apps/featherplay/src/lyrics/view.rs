@@ -14,10 +14,11 @@ use super::{
 use crate::{
     State,
     ui::{
-        Icon, hit, icon_button,
+        hit,
         look::Look,
+        motion::ink,
         muted,
-        parts::{Can, Say, button, list, pop::Aimed as _},
+        parts::{Can, Glyph, Inks, Say, button, list, pop::Aimed as _},
         scroll,
     },
 };
@@ -31,12 +32,13 @@ fn quiet(s: &State, value: &str) -> El {
 }
 
 fn follow(s: &State) -> El {
-    icon_button(
-        &s.theme,
-        "lyrics-follow",
-        &s.tr("Synced lyrics"),
-        Icon::Lyrics,
-        false,
+    button::round(
+        &s.look,
+        Inks::lit(&s.look),
+        button::Spot::Row,
+        Say::new("lyrics-follow", tr!("Back to the line")),
+        Glyph::Lyrics,
+        button::On::Never,
     )
     .on_press(|s: &mut State| s.lyrics.follow.resume())
 }
@@ -102,11 +104,9 @@ fn with_indicator(s: &State, parent: El) -> El {
     };
     let mut slot = row().key("lyrics-status-slot").center_y().h(36.).px(INSET);
     if l.lines().is_empty() || l.loading.is_none() {
-        slot = slot.child(
-            quiet(s, &s.tr(label))
-                .key("lyrics-status")
-                .help(s.theme.tooltip(&s.tr(why))),
-        );
+        slot = slot.child(ink(quiet(s, &s.tr(label))
+            .key("lyrics-status")
+            .help(s.theme.tooltip(&s.tr(why)))));
     }
     parent.child(slot)
 }
@@ -137,15 +137,13 @@ fn content(s: &State, cx: &mut Cx<State>, mut page: El, size: f32) -> El {
                 s.tr("Synced lyrics are unavailable right now. Showing plain lyrics instead.");
             quiet(s, &s.tr("Synced unavailable")).help(why)
         };
-        page = page.child(
-            row()
-                .key("lyrics-error")
-                .px(INSET)
-                .gap(8.)
-                .center_y()
-                .child(label.grow(1.).min_w(0.).wrap())
-                .child(again(s, |look, say| button::pill(look, say, false, None))),
-        );
+        page = page.child(ink(row()
+            .key("lyrics-error")
+            .px(INSET)
+            .gap(8.)
+            .center_y()
+            .child(label.grow(1.).min_w(0.).wrap())
+            .child(again(s, |look, say| button::pill(look, say, false, None)))));
     }
     let lines = l.lines();
     if lines.is_empty() && sheet.plain.is_empty() {
@@ -192,7 +190,7 @@ fn content(s: &State, cx: &mut Cx<State>, mut page: El, size: f32) -> El {
         ],
     );
     let list = if lines.is_empty() {
-        scroll(LIST)
+        motion::track(s, cx, scroll(LIST), None)
     } else {
         // The outer lines dissolve into the panel as they leave the viewport.
         let list = crate::ui::plain_scroll(LIST).scroll_edge_fade(24.);
@@ -209,7 +207,10 @@ fn content(s: &State, cx: &mut Cx<State>, mut page: El, size: f32) -> El {
         crate::queue::in_list(s, LIST, rows)
     });
     page = page.child(list.w_full().child(rows));
-    let resume = l.follow.paused() && !lines.is_empty();
+    // Reserve the footer on the first layout back. Otherwise the line is
+    // placed for a taller viewport, then the button changes its anchor.
+    let back = l.panel.side.is_some_and(|(of, _)| of == l.of);
+    let resume = !lines.is_empty() && (back || l.follow.paused());
     let fixed_credit = lines.is_empty() && (!sheet.credit.is_empty() || sheet.by.is_some());
     if fixed_credit || resume {
         let mut footer = row()
@@ -282,14 +283,11 @@ fn lyric_rows(
             )
         };
         if !reduced {
-            item = l
-                .follow
-                .row(col().w_full().child(l.follow.placed(item, i)), i, anchor);
+            item = col().w_full().child(l.follow.placed(item, i));
         }
         list = list.child(item);
     }
-    // The source is the entry after the last line. Give it the same
-    // stagger so it doesn't run into the lines as the song ends.
+    // Keep the source in the same list, just below the last line.
     if !sheet.credit.is_empty() || sheet.by.is_some() || l.tapped || !l.timing.is_identity() {
         let row = row()
             .key("lyrics-sources")
@@ -299,11 +297,7 @@ fn lyric_rows(
             .gap(6.)
             .flex_wrap();
         let sources = credits(s, sheet, row, ink.ink2);
-        list = list.child(if reduced {
-            sources
-        } else {
-            l.follow.row(sources, lines.len(), anchor)
-        });
+        list = list.child(sources);
     }
     list
 }
@@ -324,7 +318,7 @@ fn status(s: &State) -> El {
             .px(INSET)
             .child(quiet(s, &message).wrap());
         return if s.current().is_some() {
-            crate::ui::motion::waiting(line)
+            crate::ui::motion::placeholder(line, false)
         } else {
             line
         };
@@ -358,7 +352,7 @@ fn status(s: &State) -> El {
         &s.tr(why),
         actions,
     ));
-    crate::queue::in_list(s, "lyrics-empty", list)
+    ink(crate::queue::in_list(s, "lyrics-empty", list))
 }
 
 pub(super) fn status_text(s: &State) -> &'static str {
@@ -513,7 +507,8 @@ fn lyric(
         Act::Seek => Some("Plays from this line"),
         Act::Nothing => None,
     };
-    let label = super::page::line_name(value, shown);
+    let named = [0, 1].map(|k| shown[k].filter(|_| !l.follow.leaving(index, k)));
+    let label = super::page::line_name(value, named);
     let line = if anchor == Some(index) {
         col()
             .key(format!("lyric-{index}-words"))
@@ -547,7 +542,8 @@ fn lyric(
             ),
         None => el().key(key).role("text").label(label).radius(8.),
     };
-    let mut item = item.w_full().px(INSET).py(7.).child(group);
+    let item = item.w_full().px(INSET).py(motion::ROW_PAD);
+    let mut item = l.follow.wording.draw(item, group, (index, 0), reduced);
     if current {
         item = item.a11y_selected(true).fill(look.tone);
     }
@@ -570,7 +566,15 @@ fn decorated(
     index: usize,
     colours: [Color; 2],
 ) -> El {
-    let mut group = col().grow(1.).min_w(0.).gap(2.).child(line.w_full());
+    let group = col().grow(1.).min_w(0.).gap(2.);
+    let mut group = if s.lyrics.lines().is_empty() {
+        s.lyrics
+            .follow
+            .wording
+            .draw(group, line.w_full(), (index, 0), s.wheel.reduced.get())
+    } else {
+        group.child(line.w_full())
+    };
     for (k, ((value, style), colour)) in shown
         .into_iter()
         .zip(super::page::additions(size, true))

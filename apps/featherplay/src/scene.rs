@@ -293,7 +293,7 @@ impl Scene {
     }
 
     /// The same for its words, and for Up next beside them.
-    pub(crate) fn words(&self) -> Motion {
+    pub(crate) fn words(&self) -> Words {
         self.slides.get().words
     }
 
@@ -417,6 +417,100 @@ impl Spot {
     }
 }
 
+/// Only the free space beside the words moves straight away on the return to
+/// the cover. The rest starts later, while the words are fading.
+#[derive(Clone, Copy)]
+pub(crate) struct Words {
+    room: Motion,
+    edge: [Motion; 2],
+    /// Positive for the words, negative for the cover.
+    from: f32,
+    /// The small cover lifts off stationary lines, even on a turn.
+    uncover: bool,
+    still: bool,
+}
+
+impl Default for Words {
+    fn default() -> Self {
+        let reveal = Motion::paced(speed::REVEAL, speed::REVEAL);
+        Self {
+            room: reveal,
+            edge: [reveal; 2],
+            from: -1.,
+            uncover: false,
+            still: false,
+        }
+    }
+}
+
+impl Words {
+    pub(crate) fn open(self) -> bool {
+        self.room.open()
+    }
+
+    pub(crate) fn moving(self) -> bool {
+        self.room.moving() || self.edge.iter().any(|m| m.moving())
+    }
+
+    pub(crate) fn uncovering(self) -> bool {
+        self.uncover
+    }
+
+    pub(crate) fn ink(self) -> f32 {
+        self.room.exchange(self.from)
+    }
+
+    pub(crate) fn value(self) -> f32 {
+        if self.still {
+            f32::from(self.ink() > 0.)
+        } else {
+            self.room.value()
+        }
+    }
+
+    fn crossing(self) -> f32 {
+        if self.still {
+            self.value()
+        } else {
+            (self.edge[0].value() + self.edge[1].value()) * 0.5
+        }
+    }
+
+    fn jump(&mut self, open: bool) {
+        self.room.jump(open);
+        for edge in &mut self.edge {
+            edge.jump(open);
+        }
+    }
+
+    fn follow(&mut self, open: bool, tick: Tick, travel: bool, reduced: bool) {
+        if !travel {
+            self.jump(open);
+            return;
+        }
+        if open != self.open() {
+            self.from = self.ink();
+            // While the line is visible, keep it on the same side of the mask.
+            if !self.moving() || self.from <= 0. {
+                self.uncover = open;
+            }
+        }
+        self.still = reduced;
+        self.room.step(open, tick);
+        for (edge, rate) in self.edge.iter_mut().zip([speed::CLOSE, speed::MARK]) {
+            if !open && self.from > 0. {
+                // Only a visible line needs time to fade. At phase 6.63835
+                // each edge is 99% there, arriving with Reveal.
+                let wait = 6.63835 * (1. / speed::REVEAL - 1. / rate);
+                edge.after(open, tick, f64::from(wait), rate);
+            } else {
+                // No wait to make up. Carry the turn at Reveal's pace.
+                edge.step(open, tick);
+            }
+        }
+    }
+}
+
 /// One movement for each thing that moves on its own.
 #[derive(Clone, Copy)]
 struct Slides {
@@ -425,7 +519,7 @@ struct Slides {
     /// From beside the library to the whole window.
     whole: Motion,
     /// From the cover to the lyrics, and to Up next.
-    words: Motion,
+    words: Words,
     list: Motion,
     /// The room the library makes for Up next, and the song.
     side: Motion,
@@ -447,6 +541,8 @@ pub(crate) struct At {
     pub rise: f32,
     pub whole: f32,
     pub words: f32,
+    pub cross: f32,
+    pub ink: f32,
     pub list: f32,
     pub side: f32,
     pub card: f32,
@@ -470,7 +566,7 @@ impl Default for Slides {
         Self {
             rise: Motion::paced(speed::EXPAND, speed::REVEAL),
             whole: plain,
-            words: glide,
+            words: Words::default(),
             list: plain,
             side: opening::pace(),
             card: opening::pace(),
@@ -484,7 +580,7 @@ impl Default for Slides {
 
 /// What a view depends on besides where things are: which way each movement
 /// goes, whether it has arrived, and whether the library keeps clear.
-type Marks = ([(bool, bool); 9], bool);
+type Marks = ([(bool, bool); 9], bool, bool);
 
 /// From 0 to 1 without a corner at either end.
 pub(crate) fn smooth(t: f32) -> f32 {
@@ -499,22 +595,26 @@ pub(crate) fn seen(k: f32, stays: bool) -> f32 {
 }
 
 impl Slides {
-    fn marks(self) -> Marks {
+    fn goals(self) -> [(bool, bool); 9] {
         let of = |m: Motion| (m.open(), m.moving());
-        (
-            [
-                of(self.rise),
-                of(self.whole),
-                of(self.words),
-                of(self.list),
-                of(self.side),
-                of(self.card),
-                (self.next.open(), self.next.moving()),
-                of(self.alone),
-                of(self.veil),
-            ],
-            self.clear,
-        )
+        [
+            of(self.rise),
+            of(self.whole),
+            (self.words.open(), self.words.moving()),
+            of(self.list),
+            of(self.side),
+            of(self.card),
+            (self.next.open(), self.next.moving()),
+            of(self.alone),
+            of(self.veil),
+        ]
+    }
+
+    fn marks(self, layout: Layout) -> Marks {
+        // Only a narrow title changes its measure as the words come in.
+        // On the way out all sizes release the page at the end of its fade.
+        let swaps = layout.class == Class::Narrow || !self.words.open();
+        (self.goals(), self.clear, swaps && self.words.ink() > 0.)
     }
 
     fn at(self) -> At {
@@ -522,6 +622,8 @@ impl Slides {
             rise: self.rise.value(),
             whole: self.whole.value(),
             words: self.words.value(),
+            cross: self.words.crossing(),
+            ink: self.words.ink(),
             list: self.list.value(),
             side: self.side.value(),
             card: self.card.value(),
@@ -534,11 +636,13 @@ impl Slides {
     /// The same once everything has come to rest.
     fn end(self) -> At {
         let [rise, whole, words, list, side, card, next, alone, veil] =
-            self.marks().0.map(|(open, _)| f32::from(open));
+            self.goals().map(|(open, _)| f32::from(open));
         At {
             rise,
             whole,
             words,
+            cross: words,
+            ink: 2. * words - 1.,
             list,
             side,
             card,
@@ -567,7 +671,8 @@ impl Slides {
             docks && s.queue_open_on(true)
         };
         // The song's own ways are the same in full screen.
-        let own = !snap && !s.hidden && !layout.reduced;
+        let visible = !snap && !s.hidden;
+        let own = visible && !layout.reduced;
         let snap = snap || layout.immersive || s.hidden;
         let travel = !snap && !layout.reduced;
         if up {
@@ -581,19 +686,17 @@ impl Slides {
             };
             self.whole
                 .follow(place == Place::Whole, tick, travel && !gone);
-            self.words.follow(words, tick, own && !gone);
+            self.words
+                .follow(words, tick, visible && !gone, layout.reduced);
             self.list
                 .follow(s.scene.view == View::UpNext, tick, travel && !gone);
             self.alone.follow(lyrics::karaoke(s), tick, own && !gone);
         } else {
             // On its way down the song stays as it is, apart from what was
             // already moving, so opening it again finds it there.
-            for slide in [
-                &mut self.whole,
-                &mut self.words,
-                &mut self.list,
-                &mut self.alone,
-            ] {
+            self.words
+                .follow(self.words.open(), tick, !snap, layout.reduced);
+            for slide in [&mut self.whole, &mut self.list, &mut self.alone] {
                 slide.follow(slide.open(), tick, travel);
             }
         }
@@ -635,7 +738,7 @@ impl Slides {
     }
 
     fn moving(self) -> bool {
-        self.marks().0.iter().any(|&(_, moving)| moving)
+        self.goals().iter().any(|&(_, moving)| moving)
     }
 }
 
@@ -684,7 +787,7 @@ pub(crate) fn poll(s: &mut State, tx: &mut Tx) -> bool {
     if slides.at() != was {
         s.scene.followers.at(&slides.at());
     }
-    slides.marks() != s.scene.marks.get()
+    slides.marks(layout) != s.scene.marks.get()
 }
 
 fn focus(tx: &Tx) -> Option<Focus> {
@@ -948,7 +1051,7 @@ impl Frame {
                 s.post().send(lyrics::sync);
             }
         }
-        s.scene.marks.set(slides.marks());
+        s.scene.marks.set(slides.marks(layout));
         s.scene.followers.clear();
         Self {
             layout,
@@ -1035,7 +1138,7 @@ impl Frame {
         self.slides.veil.moving()
     }
 
-    pub(crate) fn lyrics(&self) -> Motion {
+    pub(crate) fn lyrics(&self) -> Words {
         self.slides.words
     }
 

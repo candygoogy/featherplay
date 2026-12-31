@@ -1,6 +1,6 @@
 //! The session preference and what is currently drawable are separate.
 //! A lookup that finds no lines leaves the cover on stage and the side tab usable.
-use super::{Page, State};
+use super::{Of, Page, State, page::Bookmark};
 
 #[derive(Default)]
 pub(super) struct Panel {
@@ -8,8 +8,19 @@ pub(super) struct Panel {
     hold: bool,
     /// The Lyrics button opened the song from the library, and goes back there.
     way_back: bool,
+    /// Only an explicit move from the side can carry a reading back there.
+    from_side: Option<Of>,
+    pub(super) large: Option<(Of, Bookmark)>,
+    pub(super) side: Option<(Of, Bookmark)>,
     /// The pointer or the keyboard is on the Lyrics button, which shows a line.
     peek: bool,
+}
+
+impl Panel {
+    fn carry(&mut self, of: Of, mark: Option<Bookmark>) {
+        self.from_side = Some(of);
+        self.large = mark.map(|m| (of, m));
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -65,9 +76,24 @@ pub(crate) fn destination(s: &State) -> Page {
 
 pub(crate) fn entering(s: &mut State, next: Page) {
     if s.page != next {
-        s.lyrics.panel.way_back = false;
+        // F and the song on the bar can reopen the preferred page too.
+        let side = next == Page::Lyrics && super::on_side(s);
+        let l = &mut s.lyrics;
+        l.panel.way_back = false;
+        l.panel.large = None;
+        l.panel.side = None;
+        if l.panel.from_side.take() == Some(l.of)
+            && s.page == Page::Lyrics
+            && !next.is_stage()
+            && let Some(mark) = l.mount.bookmark()
+        {
+            l.panel.side = Some((l.of, mark));
+        }
         if next == Page::Lyrics {
-            s.lyrics.panel.hold = !s.page.is_stage();
+            l.panel.hold = !s.page.is_stage();
+            if side {
+                l.panel.carry(l.of, l.follow.bookmark());
+            }
         }
     }
     if next.is_stage() {
@@ -111,12 +137,16 @@ pub(crate) fn toggle(s: &mut State) {
         Match::Missing if s.page.is_stage() => {}
         Match::Looking if s.page == Page::Lyrics => s.navigate(Page::NowPlaying),
         state => {
-            // Move the side tab's words onto the page. Otherwise its hidden
-            // selection would bring them straight back when the page closes.
-            if s.page.is_stage() && super::on_side(s) {
+            // A card or sheet can close before entering() sees the side tab.
+            let closing = (s.page.is_stage() || s.queue_sheet_open()) && super::on_side(s);
+            let reading = closing.then(|| (s.lyrics.of, s.lyrics.follow.bookmark()));
+            if closing && s.page.is_stage() {
                 s.toggle_queue();
             }
             s.navigate(Page::Lyrics);
+            if let Some((of, mark)) = reading {
+                s.lyrics.panel.carry(of, mark);
+            }
             if state == Match::Failed {
                 s.lyrics.panel.hold = false;
                 super::reload(s);
@@ -175,6 +205,9 @@ pub(crate) fn sung(s: &State) -> Option<String> {
 /// Only keep the skeleton open across a lookup if it replaces visible lines.
 pub(crate) fn poll_panel(s: &mut State) {
     s.lyrics.panel.hold = showing(s);
+    if s.lyrics.panel.side.is_some() && !super::on_side(s) {
+        s.lyrics.panel.side = None;
+    }
 }
 
 /// Why there are no lyrics.

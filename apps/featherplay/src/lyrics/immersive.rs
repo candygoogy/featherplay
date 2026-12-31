@@ -29,6 +29,16 @@ pub(crate) fn controls_visible(s: &State) -> bool {
     !immersive(s) || s.lyrics.controls != Controls::Hidden
 }
 
+/// The three groups share the idle deadline. Outside full screen their
+/// parent already takes them with it.
+pub(crate) fn controls_ink(s: &State, group: El) -> El {
+    if immersive(s) {
+        crate::ui::motion::ink(group)
+    } else {
+        group
+    }
+}
+
 /// How many changes to or from full screen are asked for and not over. Turns run
 /// in the middle of one, as Windows tells of each of its steps.
 #[cfg(all(windows, not(feature = "probe")))]
@@ -110,7 +120,13 @@ pub(crate) fn poll_immersive(s: &mut State, tx: &mut Tx) -> bool {
         _ if matches!(before, Controls::Until(_)) => tx.cancel_wake(IDLE),
         _ => {}
     }
-    (before == Controls::Hidden) != (s.lyrics.controls == Controls::Hidden)
+    let changed = (before == Controls::Hidden) != (s.lyrics.controls == Controls::Hidden);
+    if changed {
+        // The idle deadline fires without input. Give its exit the same
+        // transition as a wake by pointer or keyboard.
+        tx.animated();
+    }
+    changed
 }
 
 fn reveal(s: &mut State, tx: &mut Tx) {
@@ -486,9 +502,114 @@ mod tests {
     }
 
     #[test]
+    fn idle_fades_the_controls_and_one_tap_only_wakes_them() {
+        use featherplay_store::ReduceMotion;
+        let _scope = HeadlessScopeGuard::enter();
+        for motion in [ReduceMotion::Off, ReduceMotion::On] {
+            let mut s = crate::probe::start("still-lyrics", true).unwrap();
+            s.settings.reduce_motion = motion;
+            s.lyrics.native_full.set(Some(false));
+            crate::lyrics::motion::long_sheet(&mut s);
+            let mut rt = crate::probe::mount(s, (1280., 800.));
+            press(&mut rt, Key::Function(11));
+            assert_eq!(rt.take_full_screen_request(), Some(Set(true)));
+            rt.set_full_screen(true);
+            rt.frame(2.94);
+            const GROUP: [&str; 3] = ["song-back", "now-tools", "player-bar"];
+            let ink = |rt: &Runtime<State>| {
+                let all = rt.elements();
+                GROUP.map(|key| {
+                    all.iter()
+                        .filter(|e| e.key.as_deref() == Some(key))
+                        .map(|e| e.opacity * e.layer_opacity)
+                        .sum::<f32>()
+                })
+            };
+            assert_eq!(ink(&rt), [1.; 3]);
+            let (x, y) = rt.find("player-bar").unwrap();
+            for _ in 0..15 {
+                rt.frame(1. / 120.);
+                if !controls_visible(&rt.state) {
+                    break;
+                }
+            }
+            for waking in [false, true] {
+                if waking {
+                    let before = rt.state.position_ms;
+                    rt.pointer_down(x, y);
+                    rt.pointer_up(x, y);
+                    rt.frame(0.);
+                    assert_eq!(rt.state.position_ms, before);
+                    assert!(controls_visible(&rt.state));
+                } else {
+                    assert!(rt.find("lyrics-reveal").is_some());
+                    assert!(rt.find("player-bar").is_none());
+                }
+                let mut last = ink(&rt);
+                let mut steps = [0; 3];
+                for _ in 0..42 {
+                    rt.frame(1. / 120.);
+                    let now = ink(&rt);
+                    for i in 0..3 {
+                        let delta = if waking {
+                            now[i] - last[i]
+                        } else {
+                            last[i] - now[i]
+                        };
+                        assert!(delta >= -0.001, "{GROUP:?} {last:?} to {now:?}");
+                        steps[i] += usize::from(delta > 0.001 && now[i] > 0. && now[i] < 1.);
+                    }
+                    last = now;
+                }
+                assert!(steps.iter().all(|n| *n >= 4), "{waking} {steps:?} {last:?}");
+                assert_eq!(last, [f32::from(waking); 3]);
+            }
+            // Reverse the exit while the old controls are still visible.
+            rt.frame(2.59);
+            for _ in 0..15 {
+                rt.frame(1. / 120.);
+                if !controls_visible(&rt.state) {
+                    break;
+                }
+            }
+            // The host gives fades a different duration under Reduce motion.
+            for _ in 0..15 {
+                rt.frame(1. / 120.);
+                if ink(&rt)[0] <= 0.6 {
+                    break;
+                }
+            }
+            let before = ink(&rt);
+            assert!(
+                before.iter().all(|v| (0.05..0.95).contains(v)),
+                "{before:?}"
+            );
+            crate::probe::tap(&mut rt, Key::Tab);
+            rt.frame(0.);
+            let turned = ink(&rt);
+            assert_eq!(rt.presented_focus_key(), Some(FULL));
+            for i in 0..3 {
+                assert!(
+                    (before[i] - turned[i]).abs() < 0.02,
+                    "{before:?} to {turned:?}"
+                );
+            }
+            for _ in 0..48 {
+                rt.frame(1. / 120.);
+                assert!(ink(&rt).iter().all(|&v| v <= 1.));
+            }
+            assert_eq!(ink(&rt), [1.; 3]);
+        }
+    }
+
+    #[test]
     fn idle_hides_controls_and_pointer_or_tab_recovers_them() {
         let _scope = HeadlessScopeGuard::enter();
-        let mut rt = stage((1280., 800.));
+        // This test supplies its own player state. A late reply to the
+        // live fixture's startup seek can otherwise pause the visualizer.
+        let mut s = crate::probe::start("still-lyrics", true).unwrap();
+        crate::lyrics::motion::long_sheet(&mut s);
+        let mut rt = crate::probe::mount(s, (1280., 800.));
         rt.update(|s, _| {
             s.settings.bar_visualizer = featherplay_store::BarVisualizer::Blocks;
             s.settings.reduce_motion = featherplay_store::ReduceMotion::Off;

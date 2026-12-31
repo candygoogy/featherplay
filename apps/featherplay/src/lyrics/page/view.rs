@@ -108,7 +108,7 @@ impl Page {
             frame.inert().a11y_hidden()
         };
         let Some(words) = layer.body.words() else {
-            return frame.child(self.notice(look, host, layer, &p));
+            return frame.child(self.notice(look, host, layer, &p, current));
         };
         let mut body = col().w(p.w).h(set.layout.total);
         let filled = |v: &&song::Verse| !v.words.text.is_empty();
@@ -234,7 +234,10 @@ impl Page {
         let middle = set.place.middle;
         let mut group = el()
             .size(width, block.h)
-            .origin(if middle { 0.5 } else { f32::from(right) }, 0.5)
+            .origin(
+                if middle { 0.5 } else { f32::from(right) },
+                block.pivot() / block.h,
+            )
             .live_scale(&lives.scale);
         // One row in all its strengths: sharp, and twice out of focus.
         let left = |wide: f32, right: bool| match (middle, right) {
@@ -279,51 +282,61 @@ impl Page {
                 line = line.child(run.halo(letters.clone(), rows.height, halo));
             }
             line = unsharp(line, &letters, 1.);
-            line = line.child(word::own(
-                own,
-                rows.size,
-                size,
-                right,
-                (!bind.fixed).then_some(&lives.rest[r]),
-            ));
             if let Some(run) = run {
-                line = line.child(run.view(letters, rows.height, [inks.voice, inks.ahead]));
-            } else if on && words.timed && crate::ui::look::underline_lyrics(inks.voice, inks.ahead)
-            {
-                line = line.child(word::under(size[0], size[1], inks.voice));
-            }
-            group = group.child(line);
-        }
-        let added = |rows: &Option<Rows>,
-                     flow: &Option<song::Flow>,
-                     face: fn(f32) -> rune::TextStyle,
-                     alpha: f32,
-                     (live, there): (&Live<rune::Color>, &Live<f32>)| {
-            let (Some(rows), Some(flow)) = (rows, flow) else {
-                return Vec::new();
-            };
-            let rtl = song::Script::of(&flow.text) == song::Script::Right;
-            let row = |(r, range): (usize, &std::ops::Range<usize>)| {
-                let size = [rows.wide[r], rows.height];
-                let letters = word::row(&flow.text[range.clone()], face(rows.size), size, rtl);
-                let letters = letters.a11y_hidden();
-                let line = el()
-                    .absolute(left(size[0], right), rows.y + rows.height * r as f32)
-                    .size(size[0], size[1]);
-                let own = bind.color(letters.clone().color(inks.softer), live);
-                let line = unsharp(line, &letters, alpha).child(bind.opacity(own, &lives.focus[0]));
-                // Only while it comes.
-                if there.get() < 1. {
-                    line.live_opacity(there)
-                } else {
-                    line
+                line = run.paint(line, own, letters, rows.height, [inks.voice, inks.ahead]);
+            } else {
+                line = line.child(word::own(
+                    own,
+                    rows.size,
+                    size,
+                    right,
+                    (!bind.fixed).then_some(&lives.rest[r]),
+                ));
+                if on && words.timed && crate::ui::look::underline_lyrics(inks.voice, inks.ahead) {
+                    line = line.child(word::under(size[0], size[1], inks.voice));
                 }
+            }
+            // The outgoing row and its replacement must share the pivot
+            // even when one wraps across more lines than the other.
+            group = layer.wording.draw(group, line, (i, r), self.reduced);
+        }
+        let leaving = self
+            .removing
+            .as_ref()
+            .and_then(|out| out.from.get(i))
+            .copied()
+            .unwrap_or_default();
+        let added =
+            |rows: &Option<Rows>,
+             flow: &Option<song::Flow>,
+             face: fn(f32) -> rune::TextStyle,
+             alpha: f32,
+             (live, there, going): (&Live<rune::Color>, &Live<f32>, bool)| {
+                let (Some(rows), Some(flow)) = (rows, flow) else {
+                    return Vec::new();
+                };
+                let rtl = song::Script::of(&flow.text) == song::Script::Right;
+                let row = |(r, range): (usize, &std::ops::Range<usize>)| {
+                    let size = [rows.wide[r], rows.height];
+                    let letters = word::row(&flow.text[range.clone()], face(rows.size), size, rtl);
+                    let letters = letters.a11y_hidden();
+                    let line = el()
+                        .absolute(left(size[0], right), rows.y + rows.height * r as f32)
+                        .size(size[0], size[1]);
+                    let own = bind.color(letters.clone().color(inks.softer), live);
+                    let line =
+                        unsharp(line, &letters, alpha).child(bind.opacity(own, &lives.focus[0]));
+                    if going || there.get() < 1. {
+                        line.live_opacity(there)
+                    } else {
+                        line
+                    }
+                };
+                rows.list.iter().enumerate().map(row).collect()
             };
-            rows.list.iter().enumerate().map(row).collect()
-        };
         let ([first, second], [latin, other]) = (&lives.second, &lives.added);
-        let latin = (first, latin);
-        let other = (second, other);
+        let latin = (first, latin, leaving[0].is_some());
+        let other = (second, other, leaving[1].is_some());
         let latin = added(
             &block.romanized,
             &verse.romanized,
@@ -338,10 +351,20 @@ impl Page {
             0.86,
             other,
         );
-        for row in latin.into_iter().chain(other) {
-            group = group.child(row);
+        group = group.children(latin);
+        for row in other {
+            group = group.child(match &lives.meaning {
+                Some((_, at)) => bind.offset(row, at),
+                None => row,
+            });
         }
-        let label = super::line_name(&verse.words.text, super::layer::added(&layer.body, block));
+        let mut shown = super::layer::added(&layer.body, block);
+        for (row, going) in shown.iter_mut().zip(leaving) {
+            if going.is_some() {
+                *row = None;
+            }
+        }
+        let label = super::line_name(&verse.words.text, shown);
         if !words.timed {
             return el().role("text").label(label).child(group);
         }
@@ -367,8 +390,8 @@ impl Page {
                 if let Some(asked) = (host.page)(s).asked(i, [at.x, at.y]) {
                     (host.menu)(s, asked);
                 }
-            })
-            .child(group);
+            });
+        let line = line.child(group);
         if on {
             line.current(rune::Current::True)
         } else {
@@ -470,7 +493,14 @@ impl Page {
     }
 
     /// What stands where there are no words.
-    fn notice<S: 'static>(&self, look: &Look, host: Host<S>, layer: &Layer, p: &Place) -> El {
+    fn notice<S: 'static>(
+        &self,
+        look: &Look,
+        host: Host<S>,
+        layer: &Layer,
+        p: &Place,
+        current: bool,
+    ) -> El {
         use featherplay_core::tr;
         let width = p.inner();
         // Level with the cover beside it.
@@ -516,6 +546,22 @@ impl Page {
                 .color(look.light.ink),
         );
         if let Some(more) = more {
+            // The outgoing notice retains its ink, including the pill. Only
+            // the new one can take a retry or the focus waiting for it.
+            let retry = button::pill(
+                look,
+                Say::new("lyrics-page-retry", tr!("Try again")),
+                false,
+                None,
+            );
+            let retry = if current {
+                retry.on_press(move |s: &mut S, tx: &mut Tx| {
+                    (host.retry)(s, tx);
+                    tx.focus_when_shown("lyrics-page-retry", tx.focus_visible());
+                })
+            } else {
+                retry.key("lyrics-page-past-retry")
+            };
             notice = notice
                 .child(
                     text(more)
@@ -524,20 +570,7 @@ impl Page {
                         .wrap()
                         .max_w(290.),
                 )
-                .child(
-                    button::pill(
-                        look,
-                        Say::new("lyrics-page-retry", tr!("Try again")),
-                        false,
-                        None,
-                    )
-                    .mt(9.)
-                    .on_press(move |s: &mut S, tx: &mut Tx| {
-                        (host.retry)(s, tx);
-                        // It goes meanwhile. The focus is here again if it comes back.
-                        tx.focus_when_shown("lyrics-page-retry", tx.focus_visible());
-                    }),
-                );
+                .child(retry.mt(9.));
         }
         notice
     }

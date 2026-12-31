@@ -66,8 +66,6 @@ pub(crate) struct Song {
     full: Cell<bool>,
     resized: Cell<bool>,
     graphics: Cell<bool>,
-    /// The row of buttons under the title.
-    tools: motion::Long,
 }
 
 /// A drag checks drops against the indices of the last paint. Leave any
@@ -401,8 +399,8 @@ fn under_next(s: &State) -> Option<Words> {
 /// them on its own way.
 pub(crate) fn rests(s: &State) -> bool {
     let at = &s.scene;
-    let ways = [at.rise(), at.words(), at.card(), at.alone()];
-    words(s) == Words::Shown && !ways.iter().any(|way| way.moving())
+    let ways = [at.rise(), at.card(), at.alone()];
+    words(s) == Words::Shown && !at.words().moving() && !ways.iter().any(|way| way.moving())
 }
 
 /// How opaque this line was drawn, by the lyrics' own count.
@@ -420,7 +418,7 @@ fn taken(s: &State, window: [f32; 2], ways: [Motion; 2]) -> bool {
 /// How much of the words is there while they come or go.
 fn come(at: &At, taken: bool) -> f32 {
     let under = if taken { at.card * (1. - at.alone) } else { 0. };
-    smooth((at.words * (1. - under) - 0.4) / 0.37)
+    at.ink.max(0.) * smooth((1. - under - 0.4) / 0.37)
 }
 
 /// Move the light and the words. Whether the view changed.
@@ -460,16 +458,23 @@ pub(crate) fn poll(s: &mut State, tx: &mut Tx) -> bool {
         at.words = lyrics::page_place(s).unwrap_or(at.words);
     }
     // Nothing moves them while Up next lies still over them.
-    let goes = [words, rise, s.scene.alone()];
+    let goes = [rise, s.scene.alone()];
     let seen = matches!(self::words(s), Words::Shown | Words::Behind)
         || s.scene.next_moves()
+        || words.moving()
         || goes.iter().any(|way| way.moving());
-    let ways = [words, rise, card, s.scene.alone()];
-    let over = ways.iter().any(|way| way.moving()).then(|| {
+    // The departing page keeps its last lines. Only the opening page needs
+    // to work out which ones are under the cover.
+    let uncover = measures[1].small
+        && words.open()
+        && words.moving()
+        && words.uncovering()
+        && !s.wheel.reduced.get();
+    let over = (uncover || card.moving() || goes.iter().any(|way| way.moving())).then(|| {
         let now = s.scene.at();
         passing(&self::measures(s, window), from, &now)
     });
-    let at = (!crate::browse::listening::episode(s) && seen && (words.open() || words.moving()))
+    let at = (!crate::browse::listening::episode(s) && seen && (words.open() || words.ink() > 0.))
         .then_some((&at, card, open, over));
     lyrics::poll_page(s, tx, at) || dirty
 }
@@ -478,21 +483,47 @@ fn mix(from: f32, to: f32, k: f32) -> f32 {
     from + (to - from) * k
 }
 
+/// First the gap between the cover and the words. The cover crosses the
+/// words' own space only as their last ink goes.
+fn share(m: &[[Measures; 2]; 2], at: &At) -> f32 {
+    if at.words == at.cross {
+        return at.words;
+    }
+    // Up next may be moving at the same time. Interpolate both layouts.
+    let gap = [0, 1].map(|card| {
+        let [cover, both] = m.map(|pair| pair[card]);
+        let edge = |p: &Measures| p.cover[usize::from(both.small)] + p.cover[2];
+        let distance = edge(&cover) - edge(&both);
+        let room = if both.small {
+            both.words.y - 4.
+        } else {
+            both.words.x + both.words.pads[0] - 16.
+        };
+        ((room - edge(&both)) / distance.max(1.)).clamp(0., 1.)
+    });
+    let gap = mix(gap[0], gap[1], at.card);
+    mix(at.cross, at.words, gap)
+}
+
 /// One measure, for one position of the movements.
 fn over(m: &[[Measures; 2]; 2], at: &At, f: impl Fn(&Measures) -> f32) -> f32 {
     let of = |m: &[Measures; 2]| mix(f(&m[0]), f(&m[1]), at.card);
-    mix(of(&m[0]), of(&m[1]), at.words)
+    mix(of(&m[0]), of(&m[1]), share(m, at))
 }
 
 /// The cover's place and its title's, for one position of the movements.
 fn pose(m: &[[Measures; 2]; 2], at: &At) -> ([f32; 3], [f32; 2]) {
     let over = |f: fn(&Measures) -> f32| over(m, at, f);
+    // Keep the compact title beside the small cover while it leaves. Centre
+    // the larger sleeve only on the last part of the return.
+    let x = if m[1][0].small {
+        let x = |n: usize| mix(m[n][0].cover[0], m[n][1].cover[0], at.card);
+        mix(x(1), x(0), smooth(1. - share(m, at) / 0.4))
+    } else {
+        over(|m| m.cover[0])
+    };
     (
-        [
-            over(|m| m.cover[0]),
-            over(|m| m.cover[1]),
-            over(|m| m.cover[2]),
-        ],
+        [x, over(|m| m.cover[1]), over(|m| m.cover[2])],
         [over(|m| m.title[0]), over(|m| m.title[1])],
     )
 }
@@ -525,7 +556,7 @@ fn flown(m: &[[Measures; 2]; 2], slot: [f32; 3], at: &At) -> [f32; 3] {
 
 /// Where the title stands by the cover: under it, or beside a small one.
 fn beside(m: &[[Measures; 2]; 2], [x, y, side]: [f32; 3], at: &At) -> [f32; 2] {
-    if m[1][0].small && at.words > 0.5 {
+    if m[1][0].small && at.ink > 0. {
         [x + side + 16., y + 8.]
     } else {
         [x, y + side + 20.]
@@ -540,10 +571,10 @@ fn named(m: &[[Measures; 2]; 2], at: &At, flies: bool) -> f32 {
     } else {
         1.
     };
-    out * match at.words {
-        _ if !m[1][0].small => 1.,
-        k if k > 0.5 => smooth((k - 0.6) / 0.3),
-        k => 1. - smooth(k / 0.35),
+    if m[1][0].small {
+        out * at.ink.abs()
+    } else {
+        out
     }
 }
 
@@ -553,17 +584,12 @@ fn passing(m: &[[Measures; 2]; 2], slot: [f32; 3], at: &At) -> Over {
     let cover = flown(m, slot, at);
     let [x, y, side] = cover;
     let [left, top] = beside(m, cover, at);
-    let k = at.words;
-    let now = &m[usize::from(k > 0.5)][usize::from(at.card > 0.5)];
+    let now = &m[usize::from(at.ink > 0.)][usize::from(at.card > 0.5)];
     let high = if now.small { 60. } else { 120. };
     let tools = if now.below { ABOVE + BUTTONS } else { 0. };
     let out = at.out();
     // Before it is seen, so that no line goes at once.
-    let there = match k {
-        _ if !m[1][0].small => 1.,
-        k if k > 0.5 => smooth((k - 0.5) / 0.1),
-        k => 1. - smooth((k - 0.35) / 0.15),
-    };
+    let there = if m[1][0].small { at.ink.abs() } else { 1. };
     Over {
         cover: [x, y, side, side],
         title: [left, top, now.title[2], high + tools],
@@ -599,8 +625,15 @@ pub(crate) fn lit(s: &State, f: &Frame) -> controls::Lit {
 fn cover(s: &State, f: &Frame, m: &[[Measures; 2]; 2]) -> El {
     let (end, _) = pose(m, &f.end());
     let [x, y, side] = end;
-    // One that goes where it is left out shrinks on its way.
-    let side = if side > 0. { side } else { 68. };
+    // Keep the large image until it has shrunk. Enlarging the thumbnail
+    // would blur the cover as soon as Lyrics is pressed.
+    let side = if f.lyrics().moving() {
+        side.max(m[0][0].cover[2])
+    } else if side > 0. {
+        side
+    } else {
+        68.
+    };
     let look = &s.look;
     let corner = tokens::radius::cover(side);
     let sleeve = controls::playing_cover(s, s.current(), side, corner);
@@ -643,6 +676,9 @@ fn cover(s: &State, f: &Frame, m: &[[Measures; 2]; 2]) -> El {
     let slot = controls::cover_slot(f.size);
     let m = *m;
     let (at, of) = (m, m);
+    if s.wheel.reduced.get() && f.lyrics().moving() {
+        cover = cover.live_opacity(&f.follow(|at| at.ink.abs()));
+    }
     cover
         .live_offset(&f.follow(move |now| {
             let [left, top, _] = flown(&at, slot, now);
@@ -877,57 +913,28 @@ fn tool_inks(s: &State) -> parts::Inks {
     )
 }
 
-/// A resize has no intermediate positions. Only a hand opening or closing the
-/// panel should move the buttons across the new page.
-pub(crate) fn still_tools(s: &State) -> bool {
-    s.song.resized.get() || s.wheel.reduced.get()
-}
-
-/// The page's buttons in a row, `pad` from its ends, and how long it will be. Those
-/// for the words come with them, and leave as Up next takes their place, in its time.
-fn line_of(s: &State, f: &Frame, row: El, header: Option<f32>) -> (El, f32) {
-    let under = header.is_none();
-    let pad = if under { 4. } else { 0. };
-    let stand = lyrics::Stand {
-        under,
-        small: !under && f.size.0 < 800.,
-        slots: header.map(|space| (space / BUTTONS) as usize),
-        cover: !s.scene.words().open(),
-        taken: f.card().open() && wanted(s) && under_next(s) == Some(Words::Hidden),
-    };
-    let [words, page] = lyrics::tools(s, stand, tool_inks(s));
-    let long = (words.len() + page.len()) as f32 * BUTTONS + 2. * pad;
-    // They keep their place, and the others go with the end of the row.
-    let words = words.into_iter().enumerate();
-    let words = words.map(|(i, el)| el.absolute(pad + i as f32 * BUTTONS, 0.));
-    let row = row
+/// Page controls keep their places while the language controls come and go.
+fn tools(s: &State, page: Vec<El>, below: bool) -> El {
+    let count = page.len();
+    let pad = if below { 4. } else { 0. };
+    let mut group = row()
         .key("now-tools")
-        .h(BUTTONS)
+        .size(count as f32 * BUTTONS + 2. * pad, BUTTONS)
         .px(pad)
-        .justify_end()
-        .mount_whole()
-        .children(words)
         .children(page);
-    let still = still_tools(s);
-    (
-        motion::spans(row, &s.song.tools, long, Some(f.card()), still),
-        long,
-    )
-}
-
-/// The buttons under the title, as one capsule.
-fn tools(s: &State, f: &Frame) -> El {
-    let t = &s.theme;
-    let tone = match t.dark {
-        _ if t.high_contrast || t.system || t.themed => s.look.tone,
-        true => Color::WHITE.alpha(0.07),
-        false => Color::WHITE.alpha(0.42),
-    };
-    let mut capsule = row().radius(BUTTONS * 0.5).fill(tone);
-    if let Some(edge) = s.look.edge {
-        capsule = capsule.border(1., edge);
+    if below {
+        let t = &s.theme;
+        let tone = match t.dark {
+            _ if t.high_contrast || t.system || t.themed => s.look.tone,
+            true => Color::WHITE.alpha(0.07),
+            false => Color::WHITE.alpha(0.42),
+        };
+        group = group.radius(BUTTONS * 0.5).fill(tone).mt(ABOVE);
+        if let Some(edge) = s.look.edge {
+            group = group.border(1., edge);
+        }
     }
-    line_of(s, f, capsule, None).0.mt(ABOVE)
+    group
 }
 
 /// The cover and even the row of tools travel when the words open. Keep the
@@ -964,7 +971,10 @@ fn lyrics_switch(s: &State, name: &str, glyph: Option<Glyph>, pill: bool, width:
     let can = reason.as_deref().map_or(parts::Can::Yes, parts::Can::No);
     let say = Say::new("song-lyrics", name).can(can);
     let base = if pill {
+        // The label and its ground exchange colours. Like a selected tab,
+        // switch both at once so the word never disappears into its ground.
         button::pill(&s.look, say, on, glyph)
+            .motion(rune::Spring::NONE)
             .size(width, 36.)
             .radius(18.)
             .checked(on)
@@ -996,9 +1006,10 @@ fn lyrics_switch(s: &State, name: &str, glyph: Option<Glyph>, pill: bool, width:
     }
 }
 
-/// The way back at the left, and beside it what can be done with the words
-/// when that has no place under the title.
-fn head(s: &State, f: &Frame, margins: (f32, f32), m: &Measures) -> El {
+/// Back and the language controls stay in the header. Return the page
+/// controls separately when there's room to put them under the title, and the
+/// menu that is open.
+fn head(s: &State, f: &Frame, margins: (f32, f32), m: &Measures) -> [Option<El>; 3] {
     let small = f.size.0 < 800.;
     let inks = tool_inks(s);
     let button = |key: &str, name: &str, hint: &str, glyph, on| {
@@ -1014,51 +1025,78 @@ fn head(s: &State, f: &Frame, margins: (f32, f32), m: &Measures) -> El {
     let back = button("song-back", &name, "Esc", glyph, On::Never)
         .absolute(left, 8.)
         .on_press(State::back);
-    // Reserve More, the room and a gap to the caption before measuring Lyrics.
+    // Reserve room, the fixed buttons and a gap to the caption before measuring
+    // Lyrics. No arrival or removal of a language moves any of these targets.
     let right = f.size.0 - margins.1 - 2.;
     let room_width = if s.rooms.view.is_some() { 40. } else { 0. };
-    let fixed = if lyrics::immersive(s) { 2. } else { 1. };
-    let available = right - left - 44. - room_width - 4. - fixed * BUTTONS;
+    let full = s.settings.lyrics && (!small || lyrics::immersive(s));
+    let fixed = if m.below {
+        0.
+    } else if full {
+        2.
+    } else {
+        1.
+    };
+    let edge = right - fixed * BUTTONS;
+    let available = edge - left - 44. - room_width - 4.;
     let (lyrics, width) = if crate::browse::listening::episode(s) {
         (el(), 0.)
     } else {
         lyrics_button(s, small, available)
     };
     let lyrics = lyrics.absolute(left + 44., 8.);
-    let end = 44. + width;
-    // In a room, its page is one press away.
+    let end = left + 44. + width;
+    let space = available - width;
+    let stand = lyrics::Stand {
+        under: m.below,
+        full,
+        slots: (space / BUTTONS) as usize,
+        shown: f.lyrics().open()
+            && !(f.card().open() && wanted(s) && under_next(s) == Some(Words::Hidden)),
+        resized: s.song.resized.get(),
+    };
+    let ([languages, page], menu) = lyrics::tools(s, stand, inks);
+    let span = languages.len() as f32 * BUTTONS;
+    // A 44-point target gives its 36-point circle four points on each side.
+    let gap = (space - span).clamp(0., 4.) + 4.;
+    let mut hits = vec![(left, end - left)];
+    if span > 0. {
+        hits.push((end + gap, span));
+    }
+    let languages = languages
+        .into_iter()
+        .enumerate()
+        .map(|(i, el)| el.absolute(end + gap + i as f32 * BUTTONS, 4.));
     let room = s.rooms.view.is_some().then(|| {
+        // Leave the pair's place free on Cover, even before a lookup finishes.
+        let x = end + 4. + space.clamp(0., 2. * BUTTONS + 8.);
+        hits.push((x, room_width));
         let name = crate::rooms::label(s);
         button("song-room", &name, "", Glyph::People, On::Tone)
-            .absolute(left + end + 4., 8.)
+            .absolute(x, 8.)
             .on_press(crate::rooms::details)
     });
-    let lead = end + room_width;
-    let mut hits = vec![(left, lead)];
-    let beside = (!m.below).then(|| {
-        let edge = left + lead;
-        let line = el()
-            .absolute(-10., 13.)
-            .size(1., 18.)
-            .fill(s.look.light.rail);
-        let (buttons, long) = line_of(s, f, row(), Some(right - edge - 4.));
-        // A room and both language tools can leave no space for a divider.
-        let divided = edge + 20. + long <= right;
-        let from = edge + if divided { 20. } else { 4. };
-        hits.push((from, long));
-        buttons.absolute(from, 4.).children(divided.then_some(line))
-    });
+    let page = tools(s, page, m.below);
+    let (beside, below) = if m.below {
+        (None, Some(page))
+    } else {
+        hits.push((edge, right - edge));
+        (Some(page.absolute(edge, 4.)), None)
+    };
     if s.page.is_stage() {
         chrome::hits(s, &hits);
     }
-    row()
+    let head = row()
+        .key("now-head")
         .w_full()
         .h(chrome::HEIGHT)
         .window_drag()
         .child(back)
         .child(lyrics)
+        .children(languages)
         .children(room)
-        .children(beside)
+        .children(beside);
+    [Some(head), below, menu]
 }
 
 /// Its light, its head, and the cover, the title and the words.
@@ -1080,12 +1118,17 @@ pub(crate) fn view(
     let m = measures(s, [w, h]);
     let end = f.end();
     let now = m[usize::from(end.words > 0.5)][usize::from(end.card > 0.5)];
-    // Without words the cover has the page, and nothing of them is left on it.
+    let episode = crate::browse::listening::episode(s);
+    let compact = m[1][0].small;
+    // Outgoing words still own their old measure. The new one, for the
+    // cover alone, has no place for words.
+    let leaving =
+        !episode && !f.lyrics().open() && f.lyrics().ink() > 0. && lyrics::page_place(s).is_some();
     let gives = f.card().moving() || f.alone().moving();
-    let shown = (f.lyrics().open() || f.lyrics().moving()) && (!now.hidden || gives);
+    let shown = leaving || f.lyrics().open() && (!now.hidden || gives);
     let words = if !shown {
         el()
-    } else if crate::browse::listening::episode(s) {
+    } else if episode {
         let place = now.words;
         let width = (place.w - place.pads[0] - place.pads[1] + 20.).clamp(0., 560.);
         let left = place.x + (place.w - width + place.pads[0] - place.pads[1]) * 0.5;
@@ -1114,8 +1157,8 @@ pub(crate) fn view(
     } else {
         lyrics::page_view(s)
     };
-    let words = if shown && now.hidden {
-        words.inert()
+    let words = if leaving || shown && now.hidden {
+        words.inert().a11y_hidden()
     } else {
         words
     };
@@ -1129,7 +1172,32 @@ pub(crate) fn view(
             y + side
         };
         let words = words.live_opacity(&f.follow(move |at| come(at, taken)));
-        if now.small {
+        if !episode
+            && f.lyrics().moving()
+            && !(compact && f.lyrics().uncovering())
+            && !s.wheel.reduced.get()
+            && let Some(place) = lyrics::page_place(s)
+        {
+            // Use one clearance on the way in, out and on a turn. In
+            // particular, don't switch to a different mask on the first
+            // frame of a reversal.
+            let clear = move |at: &At| {
+                let [x, y, side] = flown(&m, slot, at);
+                if compact {
+                    [0., (y + side + 8. - place.y).max(0.)]
+                } else {
+                    [(x + side + 16. - place.x - place.pads[0]).max(0.), 0.]
+                }
+            };
+            let words = words.live_offset(&f.follow(clear));
+            if compact {
+                layer().h(place.y + place.h).clip_y().child(words)
+            } else {
+                words
+            }
+        } else if compact && !s.wheel.reduced.get() {
+            // On a turn the destination is already the cover alone. Keep
+            // the same mask on the lines that are still fading beneath it.
             layer()
                 .inert()
                 .clip_fade(0., 32., 0., 0.)
@@ -1141,14 +1209,25 @@ pub(crate) fn view(
     } else {
         words
     };
+    let [head, tools, menu] = if lyrics::controls_visible(s) {
+        head(s, f, margins, &now)
+    } else {
+        [None, None, None]
+    };
+    let head = head.map(|head| lyrics::controls_ink(s, head.absolute(0., 0.)));
+    let tools = tools.map(|group| lyrics::controls_ink(s, group));
     let mut flight = None;
     let mut room = layer().key("now-stage");
     if let Some(inks) = s.song.inks()
         && (f.alone().moving() || !f.alone().open())
     {
         let (_, [x, y]) = pose(&m, &end);
-        let names = title(s, cx, &now, inks).live_offset(&s.controls.names.at[1]);
-        let tools = (now.below && lyrics::controls_visible(s)).then(|| tools(s, f));
+        let title_at = if compact && f.lyrics().moving() {
+            &m[usize::from(f.lyrics().ink() > 0.)][usize::from(end.card > 0.5)]
+        } else {
+            &now
+        };
+        let names = title(s, cx, title_at, inks).live_offset(&s.controls.names.at[1]);
         let mut block = col()
             .absolute(x, y)
             .items_start()
@@ -1158,12 +1237,16 @@ pub(crate) fn view(
             // It keeps to the cover.
             let slot = controls::cover_slot(f.size);
             let flies = flies(f);
+            let dim = !compact && s.wheel.reduced.get();
             block = block
                 .live_offset(&f.follow(move |at| {
                     let [left, top] = beside(&m, flown(&m, slot, at), at);
                     [left - x, top - y]
                 }))
-                .live_opacity(&f.follow(move |at| named(&m, at, flies)));
+                .live_opacity(&f.follow(move |at| {
+                    let ink = named(&m, at, flies);
+                    if dim { ink * at.ink.abs() } else { ink }
+                }));
         }
         if flies(f) {
             let mut cover = cover(s, f, &m);
@@ -1178,7 +1261,7 @@ pub(crate) fn view(
         room = room.child(block.key("now-song"));
     }
     room = room.child(words);
-    if let Some(menu) = lyrics::line_menu(s) {
+    if let Some(menu) = menu.or_else(|| lyrics::line_menu(s)) {
         room = room.portal("home-popup", menu);
     }
     let [middle, foot, wide] = now.strip;
@@ -1200,7 +1283,7 @@ pub(crate) fn view(
     }
     crate::scene::Song {
         light,
-        head: lyrics::controls_visible(s).then(|| head(s, f, margins, &now).absolute(0., 0.)),
+        head,
         room,
         flight,
     }

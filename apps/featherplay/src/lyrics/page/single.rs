@@ -17,7 +17,7 @@ use crate::ui::font;
 use crate::ui::motion::{Followers, Swell, Tick, speed};
 use crate::ui::small::balanced;
 
-const WAKE: WakeKey = WakeKey::new(u64::from_be_bytes(*b"one-line"));
+pub(in crate::lyrics) const WAKE: WakeKey = WakeKey::new(u64::from_be_bytes(*b"one-line"));
 /// Around the words: above, below and at the sides.
 const ABOVE: f32 = 14.;
 const BELOW: f32 = 12.;
@@ -848,14 +848,14 @@ impl Single {
                 .clone()
                 .color(inks[1])
                 .live_text_color(&scene.inks[r]);
-            let mut line = el()
+            let line = el()
                 .absolute((self.width - size[0]) / 2., rows.height * r as f32)
-                .size(size[0], size[1])
-                .child(word::own(own, rows.size, size, right, Some(&scene.rest[r])));
+                .size(size[0], size[1]);
             if let Some(run) = scene.runs.iter().find(|run| run.row == r) {
-                line = line.child(run.view(letters, rows.height, [inks[0], inks[1]]));
+                run.paint(line, own, letters, rows.height, [inks[0], inks[1]])
+            } else {
+                line.child(word::own(own, rows.size, size, right, Some(&scene.rest[r])))
             }
-            line
         });
         let mut lead = lead.children(lines);
         for (index, added) in scene.added.iter().enumerate() {

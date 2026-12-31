@@ -44,6 +44,12 @@ struct Edge {
 pub(super) struct Run {
     pub line: usize,
     pub row: usize,
+    bands: Vec<Band>,
+}
+
+/// One direction within the shaped row. Normally its whole width.
+struct Band {
+    clip: Option<[f32; 2]>,
     /// None in a line without timed words, which is lit as a whole.
     edges: Vec<Edge>,
     em: f32,
@@ -77,56 +83,92 @@ pub(super) fn light(
     for (n, range) in rows.list.iter().enumerate() {
         let source = &verse.words.text[range.clone()];
         let long = rune::text::advance(source, style);
-        let x = |byte: usize| {
-            rune::text::measure_byte_x_with(source, byte - range.start, style, Default::default())
+        let direction = if from_right {
+            rune::Direction::Rtl
+        } else {
+            rune::Direction::of(source).unwrap_or_default()
         };
-        let mut edges: Vec<Edge> = Vec::new();
+        let row = super::super::sweep::Carets::new(source, style, direction);
+        let width = rows.wide[n];
+        let band = |from_right, rest| Band {
+            edges: Vec::new(),
+            clip: None,
+            em: rows.size,
+            width,
+            from_right,
+            done: Cell::new(verse.parts.is_empty()),
+            lit: Live::new(0.),
+            front: Live::new(0.),
+            stop: Live::new(0.),
+            rest,
+            alpha: Live::new(0.),
+            reach: Live::new(1.),
+            glow: Live::new(0.),
+            marks: Cell::new(false),
+        };
+        let mut bands = vec![band(from_right, base[n].clone())];
         for part in &verse.parts {
-            let (a, b) = (
-                part.bytes.start.max(range.start),
-                part.bytes.end.min(range.end),
-            );
+            let a = part.bytes.start.max(range.start);
+            let b = part.bytes.end.min(range.end);
             if a >= b {
                 continue;
             }
-            let end = if b == range.end { long } else { x(b) };
-            let (from, to) = if from_right {
-                let end = if b == range.end { 0. } else { x(b) };
-                (long - x(a).max(end), long - x(a).min(end))
-            } else {
-                (x(a), end)
-            };
+            let x = row.x(a - range.start);
+            let y = row.x(b - range.start);
+            let right = if x == y { from_right } else { x > y };
+            let current = bands.last_mut().unwrap();
+            if current.edges.is_empty() {
+                current.from_right = right;
+            } else if current.from_right != right {
+                bands.push(band(right, Live::new(1.)));
+            }
+            let (from, to) = if right { (long - x, long - y) } else { (x, y) };
             // A phrase over two rows gives each its share of the time.
             let count = part.bytes.len() as f64;
             let at = |byte: usize| {
                 part.start + (part.end - part.start) * (byte - part.bytes.start) as f64 / count
             };
-            edges.push(Edge {
+            bands.last_mut().unwrap().edges.push(Edge {
                 left: from.max(0.),
                 right: to.max(from),
                 start: at(a),
                 end: at(b),
             });
         }
-        if edges.is_empty() && !verse.parts.is_empty() {
+        if bands[0].edges.is_empty() && !verse.parts.is_empty() {
             continue;
+        }
+        if bands.len() > 1 {
+            // The space between two directions belongs half to each. Neither
+            // clip can reach through the other, even before its first word.
+            let mut start = if from_right { width } else { 0. };
+            for i in 0..bands.len() {
+                let end = match bands.get(i + 1) {
+                    None => {
+                        if from_right {
+                            0.
+                        } else {
+                            width
+                        }
+                    }
+                    Some(next) => {
+                        let [a, b] = bands[i].bounds(long);
+                        let [c, d] = next.bounds(long);
+                        if from_right {
+                            (a + d) * 0.5
+                        } else {
+                            (b + c) * 0.5
+                        }
+                    }
+                };
+                bands[i].clip = Some([start.min(end), start.max(end)]);
+                start = end;
+            }
         }
         runs.push(Run {
             line,
             row: n,
-            done: Cell::new(edges.is_empty()),
-            edges,
-            em: rows.size,
-            width: rows.wide[n],
-            from_right,
-            lit: Live::new(0.),
-            front: Live::new(0.),
-            stop: Live::new(0.),
-            rest: base[n].clone(),
-            alpha: Live::new(0.),
-            reach: Live::new(1.),
-            glow: Live::new(0.),
-            marks: Cell::new(false),
+            bands,
         });
     }
     runs
@@ -134,12 +176,113 @@ pub(super) fn light(
 
 impl Run {
     pub fn begun(&self, now: f64) -> bool {
-        self.edges.first().is_some_and(|edge| edge.start <= now)
+        self.bands[0]
+            .edges
+            .first()
+            .is_some_and(|edge| edge.start <= now)
     }
 
-    /// Whether the row has been sung to its end.
     pub fn done(&self) -> bool {
-        self.done.get()
+        self.bands.iter().all(|b| b.done.get())
+    }
+
+    pub fn step(&self, now: f64, reduced: bool) -> (Option<f64>, bool) {
+        let mut changed = false;
+        let due = self
+            .bands
+            .iter()
+            .filter_map(|b| {
+                let (due, turned) = b.step(now, reduced);
+                changed |= turned;
+                due
+            })
+            .reduce(f64::min);
+        (due, changed)
+    }
+
+    pub fn held(&self, now: f64) -> f32 {
+        self.bands.iter().map(|b| b.held(now)).fold(0., f32::max)
+    }
+
+    pub fn shine(&self, now: f64, held: f32, share: f32) {
+        for band in &self.bands {
+            band.shine(now, held, share);
+        }
+    }
+
+    pub fn next(&self, now: f64) -> Option<f64> {
+        self.bands
+            .iter()
+            .filter_map(|b| b.next(now))
+            .reduce(f64::min)
+    }
+
+    fn parts(&self, mut line: El, h: f32, halo: bool, draw: impl Fn(El, &Band) -> El) -> El {
+        for band in &self.bands {
+            let Some([left, right]) = band.clip else {
+                return draw(line, band);
+            };
+            // The ink stops in the space between the words. Two glows
+            // meet across that space without a hard edge on either side.
+            let (left, right, mask) = if halo {
+                let fade = band.em * SOFT;
+                let room = band.em * ROOM;
+                let x = left - if left == 0. { room } else { fade };
+                let end = right + if right == band.width { room } else { fade };
+                (x, end, el().clip_fade_x_linear(2. * fade, 2. * fade))
+            } else {
+                (left, right, el().clip_x())
+            };
+            let content = el().absolute(-left, 0.).size(band.width, h);
+            line = line.child(
+                mask.absolute(left, 0.)
+                    .size(right - left, h)
+                    .child(draw(content, band)),
+            );
+        }
+        line
+    }
+
+    pub fn halo(&self, letters: El, height: f32, inks: [Color; 2]) -> El {
+        if self.bands.len() == 1 {
+            return self.bands[0].halo(letters, height, inks);
+        }
+        let line = el().absolute(0., 0.).size(self.bands[0].width, height);
+        self.parts(line, height, true, |row, b| {
+            row.child(b.halo(letters.clone(), height, inks))
+        })
+    }
+
+    pub fn paint(&self, line: El, base: El, letters: El, h: f32, inks: [Color; 2]) -> El {
+        if let [band] = &self.bands[..] {
+            return band.paint(line, base, letters, h, inks);
+        }
+        self.parts(line, h, false, |row, b| {
+            b.paint(row, base.clone(), letters.clone(), h, inks)
+        })
+    }
+}
+
+impl Band {
+    fn bounds(&self, long: f32) -> [f32; 2] {
+        let start = self.edges[0].left;
+        let end = self.edges.last().unwrap().right;
+        if self.from_right {
+            [long - end, long - start]
+        } else {
+            [start, end]
+        }
+    }
+
+    fn paint(&self, row: El, base: El, letters: El, h: f32, inks: [Color; 2]) -> El {
+        row.child(own(
+            base,
+            self.em,
+            [self.width, h],
+            self.from_right,
+            Some(&self.rest),
+        ))
+        .child(self.view(letters, h, inks))
     }
 
     /// Draw the row at `now`. How much later in the song it looks different, if
@@ -149,7 +292,7 @@ impl Run {
         let turned = self.done.replace(done) != done;
         if done || now < self.edges[0].start {
             // The row takes the ink then, but it has no line of its own.
-            let stays = done && self.marks.get();
+            let stays = done && (self.marks.get() || self.clip.is_some());
             let lit = if stays {
                 self.width + SOFT * self.em
             } else {

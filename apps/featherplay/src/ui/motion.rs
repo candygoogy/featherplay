@@ -350,6 +350,47 @@ pub(crate) fn seen(open: f32, row: (usize, usize), share: [f32; 2]) -> f32 {
     ((own - from) / (to - from)).clamp(0., 1.)
 }
 
+/// A control or a short notice that comes and goes in place. Its children
+/// take the same opacity and stop receiving input together on the way out.
+pub(crate) fn ink(el: El) -> El {
+    shown(
+        "ink",
+        el,
+        Transition::opacity(),
+        TURN,
+        Spring::from_omega_zeta(speed::TOUCH, 1.),
+    )
+    .enter_in_instant()
+}
+
+/// Only a correction brings a line in. Virtualized rows are already in place.
+/// The replacement asks the outgoing words to leave, so a change of song
+/// never fades a previous correction over the new song.
+pub(crate) fn phrase(parent: El, words: El, corrected: bool, reduced: bool) -> El {
+    let words = named("phrase", words).frame_motion(Anim::INSTANT);
+    if !corrected {
+        return parent.child(words);
+    }
+    // At four time constants the old strokes are down to 9% opacity.
+    // The correction can start here without a double image or a blank beat.
+    let words = words
+        .transition(Transition::opacity())
+        .transition_motion(TURN, Anim::INSTANT)
+        .enter_in_instant()
+        .enter_delay(4. / speed::TOUCH);
+    // Rune reduces springs to a 180 ms fade that would still be legible
+    // over the new words. A shorter tween keeps its length.
+    let exit: Anim = if reduced {
+        REDUCED_FAST.into()
+    } else {
+        Spring::from_omega_zeta(speed::TOUCH, 1.).into()
+    };
+    parent
+        .child_exit(Transition::opacity())
+        .child_exit_motion(exit)
+        .child(words)
+}
+
 /// An answer in the place of the last one: that one is gone, and the ink of
 /// this one arrives.
 pub(crate) fn answers(el: El, reduced: bool) -> El {
@@ -789,9 +830,12 @@ impl Motion {
         }
     }
 
+    fn pace(self, open: bool) -> f32 {
+        self.pace.map_or(PACE, |p| p[usize::from(!open)])
+    }
+
     fn spring(self) -> Spring {
-        let pace = self.pace.map_or(PACE, |p| p[usize::from(!self.open())]);
-        Spring::from_omega_zeta(pace, 1.)
+        Spring::from_omega_zeta(self.pace(self.open()), 1.)
     }
 
     pub fn value(self) -> f32 {
@@ -821,6 +865,12 @@ impl Motion {
     /// Go towards an end. A new one is taken up from the value and the speed
     /// that were last drawn, and this frame draws them again.
     pub fn step(&mut self, open: bool, tick: Tick) {
+        self.after(open, tick, 0., self.pace(open));
+    }
+
+    /// Keep heading for the old end during the delay, then turn at the
+    /// given pace. A frame can spend part of its time on each spring.
+    pub fn after(&mut self, open: bool, tick: Tick, delay: f64, pace: f32) {
         let Tick { now, frame } = tick;
         if self.open() != open {
             self.target = f32::from(open);
@@ -848,14 +898,48 @@ impl Motion {
                 dt = dt.min((FIRST - self.spent).max(0.));
             }
         }
+        if self.spent < delay && self.value != f32::from(!open) {
+            let before = Spring::from_omega_zeta(self.pace(!open), 1.);
+            let dt = dt.min(delay - self.spent);
+            (self.value, self.speed) =
+                before.sample(self.value, self.speed, f32::from(!open), dt as f32);
+        }
         self.spent += dt;
-        let spring = self.spring();
+        let spent = self.spent - delay;
+        if spent <= 0. {
+            return;
+        }
+        let dt = dt.min(spent);
+        let spring = Spring::from_omega_zeta(pace, 1.);
         (self.value, self.speed) = spring.sample(self.value, self.speed, self.target, dt as f32);
         let near =
             (self.value - self.target).abs() < NEAR && self.speed.abs() < NEAR * spring.omega();
-        if near || self.spent >= REST / f64::from(spring.omega()) {
+        if near || spent >= REST / f64::from(spring.omega()) {
             self.jump(open);
         }
+    }
+
+    /// Exchange two labels at zero opacity. The sign names the visible label.
+    /// Two Touch springs in series leave the first one readable a little
+    /// longer, still ending at Touch's rest time. Mark brings the other in.
+    pub fn exchange(self, from: f32) -> f32 {
+        let goal = if self.open() { 1. } else { -1. };
+        if !self.moving() {
+            return goal;
+        }
+        let mut seconds = self.spent as f32;
+        let mut start = from;
+        if start * goal < 0. {
+            let z = seconds * speed::TOUCH;
+            if z < REST as f32 {
+                let left = |u: f32| (1. + u + u * u * (0.5 + u / 6.)) * (-u).exp();
+                let rest = left(REST as f32);
+                return start * (left(z) - rest) / (1. - rest);
+            }
+            seconds -= REST as f32 / speed::TOUCH;
+            start = 0.;
+        }
+        TURN.sample(start, 0., goal, seconds).0
     }
 
     /// Stay where it was last drawn. The next step goes on from there, at the

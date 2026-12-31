@@ -2,6 +2,33 @@ use super::*;
 use crate::ui::light::{Cells, SIDE};
 use crate::ui::look::Look as Colours;
 
+#[test]
+fn the_cover_keeps_moving_when_up_next_crosses_halfway() {
+    for w in [800., 1100., 1568., 2560.] {
+        let measures = [Look::Cover, Look::Both].map(|look| {
+            [false, true].map(|card| {
+                Measures::new(Room {
+                    window: [w, 800.],
+                    look,
+                    letters: featherplay_store::LyricsSize::Medium,
+                    full: false,
+                    card,
+                })
+            })
+        });
+        let mut at = crate::scene::Scene::default().at();
+        at.words = 0.3;
+        at.cross = 0.8;
+        let [before, after] = [0.5, 0.50001].map(|card| {
+            at.card = card;
+            pose(&measures, &at).0
+        });
+        for (start, end) in before.into_iter().zip(after) {
+            assert!((end - start).abs() < 0.1, "at {w}: {start} to {end}");
+        }
+    }
+}
+
 /// The inks on a white, a black, a grey and a very colourful cover.
 #[test]
 fn every_ink_can_be_read_on_every_cover() {
@@ -383,6 +410,8 @@ fn the_song_and_its_controls_stay_clear_of_up_next() {
             "song-back",
             "song-lyrics",
             "song-room",
+            "lyrics-translation-toggle",
+            "lyrics-romanization-toggle",
             "caption",
             "now-tools",
             "now-cover",
@@ -459,38 +488,43 @@ fn the_song_and_its_controls_stay_clear_of_up_next() {
             }
         }
         if rt.state.page == crate::Page::Lyrics {
-            rt.update(|s, _| {
-                s.settings.language = "pt-BR".into();
-                crate::i18n::Language::new(&s.settings);
-            });
-            for scale in [1., 1.5, 2.] {
-                rt.set_viewport((480., 400.), scale);
-                rt.step_headless(0.1);
-                // Leave four points after the room and two before the caption.
-                // Both languages must fit alongside More or move into it together.
-                let [x, _, room, _] = rt.presented("song-room").unwrap().0;
-                let caption = rt.presented("caption").map_or(0., |(r, _)| r[2]);
-                let boundary = x + room + 4. + 3. * BUTTONS + 2. + caption;
-                for w in [480., 420., 360., boundary, boundary - 1.] {
-                    rt.set_viewport((w, 400.), scale);
+            for language in ["pt-BR", "qps-ploc"] {
+                if language == "qps-ploc" && !cfg!(debug_assertions) {
+                    continue;
+                }
+                rt.update(move |s, _| {
+                    s.settings.language = language.into();
+                    crate::i18n::Language::new(&s.settings);
+                });
+                for scale in [1., 1.5, 2.] {
+                    rt.set_viewport((480., 400.), scale);
                     rt.step_headless(0.1);
-                    check(&rt, (w, 400.), false, &format!("pt-BR {w} at {scale}"));
-                    let languages = ["lyrics-translation-toggle", "lyrics-romanization-toggle"];
-                    for key in languages {
-                        assert_eq!(
-                            rt.find(key).is_some(),
-                            w >= boundary,
-                            "{key} in header at {w}"
-                        );
-                    }
-                    if w < boundary {
-                        rt.click("lyrics-menu");
+                    // Both languages fit before the room and More or go into More
+                    // together. Four points after Lyrics, two before the caption.
+                    let [x, _, width, _] = rt.presented("song-lyrics").unwrap().0;
+                    let caption = rt.presented("caption").map_or(0., |(r, _)| r[2]);
+                    let boundary = x + width + 4. + 3. * BUTTONS + 40. + 2. + caption;
+                    for w in [480., 420., 360., boundary, boundary - 1.] {
+                        rt.set_viewport((w, 400.), scale);
                         rt.step_headless(0.1);
+                        check(&rt, (w, 400.), false, &format!("{language} {w} at {scale}"));
+                        let languages = ["lyrics-translation-toggle", "lyrics-romanization-toggle"];
                         for key in languages {
-                            assert!(rt.find(key).is_some(), "missing {key} in More at {w}");
+                            assert_eq!(
+                                rt.find(key).is_some(),
+                                w >= boundary,
+                                "{key} in header at {w}"
+                            );
                         }
-                        rt.click("lyrics-menu");
-                        rt.step_headless(0.1);
+                        if w < boundary {
+                            rt.click("lyrics-menu");
+                            rt.step_headless(0.1);
+                            for key in languages {
+                                assert!(rt.find(key).is_some(), "missing {key} in More at {w}");
+                            }
+                            rt.click("lyrics-menu");
+                            rt.step_headless(0.1);
+                        }
                     }
                 }
             }

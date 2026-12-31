@@ -44,7 +44,9 @@ impl Travel {
         if u >= 1. {
             return [self.to, 0., 0.];
         }
-        if u <= 0. {
+        // Two turns can land on the same frame. At zero the new curve
+        // already carries the previous speed and acceleration.
+        if u < 0. {
             return [self.curve[0], 0., 0.];
         }
         let [x, b, c, d, e, f] = self.curve;
@@ -58,7 +60,7 @@ impl Travel {
 
 /// The page on its way.
 #[derive(Clone, Copy, Debug, Default)]
-pub(super) struct Trips(Option<Travel>);
+pub(in crate::lyrics) struct Trips(Option<Travel>);
 
 impl Trips {
     pub fn clear(&mut self) {
@@ -90,4 +92,19 @@ impl Trips {
     pub fn place(&self, now: f64) -> Option<f64> {
         self.0.map(|t| t.at(now)[0])
     }
+}
+
+#[test]
+fn a_seek_and_its_new_layout_can_turn_twice_on_the_same_frame() {
+    let mut trips = Trips::default();
+    trips.go(0., 300., 960., 730.);
+    let before = trips.0.unwrap().at(180.);
+    trips.go(180., 200., before[0], 830.);
+    trips.go(180., 440., before[0], 960.);
+    let turned = trips.0.unwrap();
+    for (was, now) in before.into_iter().zip(turned.at(180.)) {
+        assert!((now - was).abs() < 1e-8, "{was} became {now}");
+    }
+    assert!(turned.at(181.)[0] < before[0]);
+    assert_eq!(turned.at(620.), [960., 0., 0.]);
 }

@@ -34,6 +34,8 @@ pub(super) struct Host {
     sleeve: art::Overlay,
     tone: Option<Toned>,
     moves: Moves,
+    // The native overlay keeps the last frame until its window is hidden.
+    frame: Option<Frame>,
     /// How wide the screen is, as the view last found it.
     wide: std::cell::Cell<Option<f32>>,
 }
@@ -636,28 +638,50 @@ impl Target for State {
 #[cfg(feature = "probe")]
 pub(crate) fn poll_desktop(s: &mut State, tx: &mut Tx) -> bool {
     let open = super::desktop_visible(s);
-    if !open && !s.lyrics.strip.moves.shown() {
-        return false;
+    if open {
+        take_tone(s);
+        let frame = previewed(s);
+        s.lyrics.strip.moves.clock = frame.clock(tx.clock());
+        s.lyrics.strip.frame = Some(frame);
     }
-    take_tone(s);
-    let frame = previewed(s);
-    let moves = &mut s.lyrics.strip.moves;
-    moves.clock = frame.clock(tx.clock());
-    moves.poll(&frame, open, tx)
+    let strip = &mut s.lyrics.strip;
+    let Some(frame) = &strip.frame else {
+        return false;
+    };
+    let dirty = strip.moves.poll(frame, open, tx);
+    if !open && !strip.moves.shown() {
+        strip.frame = None;
+        strip.moves = Moves::default();
+        tx.cancel_wake(TOLD);
+        tx.cancel_wake(super::page::single::WAKE);
+        return true;
+    }
+    dirty
 }
 
 #[cfg(feature = "probe")]
 fn previewed(s: &State) -> Frame {
     let wide = s.lyrics.strip.wide.get().unwrap_or(f32::INFINITY);
-    Frame::new(s, None, fits(wide, crate::appearance::zoom(s)).1)
+    Frame::new(
+        s,
+        s.lyrics.strip.frame.as_ref(),
+        fits(wide, crate::appearance::zoom(s)).1,
+    )
 }
 
 /// On a desk this wide, in its own points.
 #[cfg(feature = "probe")]
 pub(crate) fn desktop(s: &State, wide: f32) -> El {
     let wide = wide * crate::appearance::zoom(s);
-    s.lyrics.strip.wide.set(Some(wide));
-    previewed(s).render::<State>(&s.lyrics.strip.moves)
+    let strip = &s.lyrics.strip;
+    strip.wide.set(Some(wide));
+    if super::desktop_visible(s) {
+        previewed(s).render::<State>(&strip.moves)
+    } else {
+        strip.frame.as_ref().map_or_else(el, |frame| {
+            frame.render::<State>(&strip.moves).inert().a11y_hidden()
+        })
+    }
 }
 
 #[cfg(all(test, feature = "probe"))]
@@ -834,6 +858,43 @@ mod tests {
         assert!(rt.find("strip-lock").is_none());
         assert_eq!(rt.wake_deadline(), None);
         assert!(!rt.frame(1. / 60.));
+    }
+
+    #[test]
+    fn closing_keeps_the_last_frame_until_the_strip_is_gone() {
+        let _scope = HeadlessScopeGuard::enter();
+        for reduced in [ReduceMotion::Off, ReduceMotion::On] {
+            let mut rt = runtime(&["The pier", "Late crossing"], reduced);
+            rest(&mut rt);
+            let strip = |rt: &Runtime<State>| {
+                rt.elements()
+                    .into_iter()
+                    .find(|e| e.key.as_deref() == Some("desktop-strip"))
+            };
+            let width = strip(&rt).unwrap().rect[2];
+            rt.update(|s, _| apply(s, Command::Close));
+            let (mut steps, mut last) = (0, 1.);
+            for _ in 0..60 {
+                rt.frame(1. / 120.);
+                if let Some(panel) = strip(&rt) {
+                    assert_eq!(panel.rect[2], width);
+                    assert!(says(&rt, "The pier") && !says(&rt, "Finding lyrics…"));
+                    let ink = panel.opacity * panel.layer_opacity;
+                    assert!(ink <= last);
+                    steps += usize::from(ink < last);
+                    last = ink;
+                }
+            }
+            assert!(steps > 4 && strip(&rt).is_none());
+            assert_eq!(rt.wake_deadline(), None);
+            rt.update(|s, _| edit_desktop(s, |d| d.on = true));
+            for _ in 0..60 {
+                rt.frame(1. / 120.);
+                assert!(!says(&rt, "Finding lyrics…"));
+            }
+            assert_eq!(strip(&rt).unwrap().rect[2], width);
+            assert!(says(&rt, "The pier"));
+        }
     }
 
     #[test]

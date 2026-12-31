@@ -1045,7 +1045,7 @@ fn window(s: &State, cx: &mut Cx<State>) -> El {
         tools: bar.then(|| controls::popup(s, cx)).flatten(),
         bar: bar.then(|| {
             let lit = scene.song_shown().then(|| crate::song::lit(s, &scene));
-            controls::bar(s, cx, lit)
+            lyrics::controls_ink(s, controls::bar(s, cx, lit))
         }),
     };
     // Keep the editor under the same parent as its sheet opens and closes.

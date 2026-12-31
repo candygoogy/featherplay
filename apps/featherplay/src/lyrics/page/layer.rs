@@ -181,6 +181,9 @@ pub(super) struct Lives {
     shift: f32,
     from: [f32; 2],
     pub added: [Live<f32>; 2],
+    /// The translation can change places within a block when its reading
+    /// leaves or comes back. Keep the offset only for rows that move.
+    pub meaning: Option<(f32, Live<[f32; 2]>)>,
     /// Where the first row of its own words was drawn, while lines are timed.
     pub first: Live<[f32; 4]>,
 }
@@ -224,6 +227,7 @@ pub(super) struct Lit {
 /// One song in all its places.
 pub(super) struct Layer {
     pub body: Body,
+    pub wording: super::Wording,
     pub plan: Vec<Stop>,
     pub lit: Lit,
     /// The row being sung when a single original fills more than the page.
@@ -305,6 +309,7 @@ impl Set {
                 shift: 0.,
                 from: [1.; 2],
                 added: [0, 1].map(|_| Live::new(1.)),
+                meaning: None,
                 first: Live::new([0.; 4]),
             })
             .collect();
@@ -374,8 +379,8 @@ impl Set {
     /// How far down the first row of a block is drawn at this scale.
     pub fn top(&self, n: usize, scale: f32) -> f32 {
         let block = &self.layout.blocks[n];
-        let half = block.h * 0.5;
-        block.y + half + (block.words.y - half) * scale - self.y as f32
+        let pivot = block.pivot();
+        block.y + pivot + (block.words.y - pivot) * scale - self.y as f32
     }
 
     /// Other rows under the same lines. The one that is `sung` stays, and the
@@ -394,11 +399,7 @@ impl Set {
         let before = |kind: Kind| places.get(&kind).copied();
         let by = anchor.and_then(|kind| {
             let (o, n) = (before(kind)?, self.layout.find(kind)?);
-            Some(if sung.is_some() {
-                self.top(n, was[o].scale.get()) - tops[o]
-            } else {
-                self.layout.blocks[n].y - blocks[o].y
-            })
+            Some(self.top(n, was[o].scale.get()) - tops[o])
         });
         self.push(by.unwrap_or(0.));
         for n in 0..self.lives.len() {
@@ -410,6 +411,16 @@ impl Set {
             let (had, has) = (added(old, &blocks[o]), added(new, block));
             let lives = &mut self.lives[n];
             lives.shift = shift;
+            if had[1] == has[1]
+                && let Some((before, after)) =
+                    blocks[o].translated.as_ref().zip(block.translated.as_ref())
+            {
+                let left = was[o].meaning.as_ref().map_or(0., |(_, at)| at.get()[1]);
+                let by = left + before.y - after.y;
+                if by.abs() > 0.05 {
+                    lives.meaning = Some((by, Live::new([0., by])));
+                }
+            }
             for k in 0..2 {
                 if has[k].is_some() {
                     let same = had[k] == has[k];
@@ -483,6 +494,7 @@ impl Layer {
     pub fn new(body: Body, speed: f64, clock: f64) -> Self {
         let mut layer = Self {
             body,
+            wording: super::Wording::default(),
             plan: Vec::new(),
             lit: Lit::default(),
             before: Lit::default(),
@@ -550,8 +562,10 @@ impl Layer {
             for lives in &mut set.lives {
                 if stage.reduced {
                     lives.shift = 0.;
+                    lives.meaning = None;
                 }
-                settles |= lives.shift.abs() > 0.05 || lives.from != [1.; 2];
+                settles |=
+                    lives.shift.abs() > 0.05 || lives.from != [1.; 2] || lives.meaning.is_some();
             }
         }
         if settles {
@@ -902,11 +916,7 @@ impl Layer {
                     lives.second[1].set(inks.read);
                     continue;
                 }
-                let sung = self
-                    .voices
-                    .iter()
-                    .find(|v| v.0 == i)
-                    .map_or(0., |(_, light)| light.at(clock));
+                let sung = self.emphasis(i, clock);
                 let k = (i as f32 - r) * (1. - sung);
                 let [voice, ahead, meaning] = inks.line(k, sung, reading, paired);
                 let runs = || set.runs.iter().filter(|run| run.line == i);
@@ -934,9 +944,23 @@ impl Layer {
                 lives.focus[1].set(soft);
                 lives.focus[2].set(softer);
                 // Only ink moves with reduced motion.
-                let small = if stage.reduced { 1. } else { SMALL };
-                lives.scale.set(small + (1. - small) * sung);
+                lives.scale.set(Self::scale(sung, stage.reduced));
             }
+        }
+    }
+
+    pub fn emphasis(&self, i: usize, clock: f64) -> f32 {
+        self.voices
+            .iter()
+            .find(|v| v.0 == i)
+            .map_or(0., |(_, light)| light.at(clock))
+    }
+
+    pub fn scale(sung: f32, reduced: bool) -> f32 {
+        if reduced {
+            1.
+        } else {
+            SMALL + (1. - SMALL) * sung
         }
     }
 
@@ -1160,13 +1184,20 @@ impl Layer {
 
     pub fn unseen(&self) -> bool {
         self.comes.value() < COMES
+            || matches!(self.body, Body::Looking(_)) && self.bars.1.get() == 0.
     }
 
     /// Make room for another song's.
     pub fn quit(&mut self, reduced: bool, clock: f64) {
         self.comes = Trail::at(self.comes.value());
         self.due = None;
-        let pace = if reduced { speed::MARK } else { speed::MOVE };
+        let pace = if self.body.words().is_none() {
+            speed::TOUCH
+        } else if reduced {
+            speed::MARK
+        } else {
+            speed::MOVE
+        };
         self.goes.go(1., pace, clock / 1000.);
     }
 
@@ -1181,7 +1212,7 @@ impl Layer {
         let now = clock / 1000.;
         if self.due.is_some_and(|due| clock >= due) {
             self.due = None;
-            let pace = if stage.reduced {
+            let pace = if stage.reduced || self.body.words().is_none() {
                 speed::MARK
             } else {
                 speed::MOVE
@@ -1221,8 +1252,11 @@ impl Layer {
                     .set(seen * self.pair.share(block.kind, clock, paired));
                 lives.aside.set([aside, lives.shift * left]);
                 if !settled {
+                    if let Some((by, at)) = &lives.meaning {
+                        at.set([0., by * left]);
+                    }
                     for (live, from) in lives.added.iter().zip(lives.from) {
-                        live.set(1. - (1. - from) * left);
+                        live.set(from + (1. - from) * (1. - left));
                     }
                 }
             }
@@ -1242,7 +1276,7 @@ impl Layer {
     fn part(&self, stage: &Stage, p: &Place, y: f32) -> (f32, f32) {
         let (comes, goes) = (self.comes.value(), self.goes.value());
         let away = ((y - p.h * p.hold).abs() / (p.h * 0.55)).min(1.);
-        let (mut seen, mut aside) = if stage.reduced {
+        let (mut seen, mut aside) = if stage.reduced || self.body.words().is_none() {
             (comes * (1. - goes), 0.)
         } else {
             let late = comes - 0.3 * away;
@@ -1284,7 +1318,7 @@ impl Layer {
             };
             set.alpha.set(set.share.now * layer * dissolve);
         }
-        if matches!(self.body, Body::Looking(_)) {
+        if matches!(self.body, Body::Looking(_)) && self.goes.value() == 0. {
             let k = ((clock - self.bars.0 - 400.) / 300.).clamp(0., 1.);
             self.bars.1.set(k as f32);
         }

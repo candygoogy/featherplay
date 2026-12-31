@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use featherplay_core::sync::LockExt;
 use featherplay_lyrics::{Part, tap::Timing};
-use rune::{Align, Color, El, Live, Span, Tx, WakeKey, col, el, text};
+use rune::{Align, Color, Direction, El, Live, Span, Tx, WakeKey, col, el, text};
 
 use crate::{State, state::Wake};
 
@@ -23,11 +23,66 @@ struct Rows {
     masks: Vec<Mask>,
 }
 
+/// Carets in one shaped row, in the order the words are sung. Rune's primary
+/// caret at a change of script belongs to the surrounding paragraph. For a
+/// run going the other way, only its two outside carets exchange places.
+pub(super) struct Carets<'a> {
+    text: &'a str,
+    style: rune::TextStyle,
+    direction: Direction,
+    opposite: Vec<Range<usize>>,
+}
+
+impl<'a> Carets<'a> {
+    pub(super) fn new(text: &'a str, style: rune::TextStyle, direction: Direction) -> Self {
+        let mut opposite = Vec::new();
+        if direction.is_rtl() || !text.is_ascii() {
+            let mut rest = text;
+            let mut run: Option<Range<usize>> = None;
+            while !rest.is_empty() {
+                rest = rest.trim_start();
+                let start = text.len() - rest.len();
+                let end = rest.find(char::is_whitespace).unwrap_or(rest.len());
+                let (word, more) = rest.split_at(end);
+                rest = more;
+                let other = match Direction::of(word) {
+                    Some(dir) => dir != direction,
+                    None => direction.is_rtl() && word.chars().any(char::is_numeric),
+                };
+                if other {
+                    run.get_or_insert(start..start).end = start + end;
+                } else if let Some(span) = run.take() {
+                    opposite.push(span);
+                }
+            }
+            opposite.extend(run);
+        }
+        Self {
+            text,
+            style,
+            direction,
+            opposite,
+        }
+    }
+
+    pub(super) fn x(&self, byte: usize) -> f32 {
+        let i = self.opposite.partition_point(|span| span.end < byte);
+        let at = match self.opposite.get(i) {
+            Some(span) if byte == span.start => span.end,
+            Some(span) if byte == span.end => span.start,
+            _ => byte,
+        };
+        let options = rune::text::RichLayoutOptions::default().direction(self.direction);
+        rune::text::measure_byte_x_with(self.text, at, self.style, options)
+    }
+}
+
 struct Edge {
     start: Duration,
     end: Duration,
-    left: f32,
-    right: f32,
+    // The two carets in singing order. A word can run either way.
+    from: f32,
+    to: f32,
 }
 
 struct Piece {
@@ -57,26 +112,29 @@ impl Piece {
 
 struct Mask {
     edges: Vec<Edge>,
-    clip: Live<[f32; 4]>,
+    fill: Live<f32>,
     visible: Arc<AtomicBool>,
 }
 
 impl Mask {
+    fn bounds(&self) -> (f32, f32) {
+        (self.edges[0].from, self.edges.last().unwrap().to)
+    }
+
     fn sample(&self, position: Duration) -> Option<Duration> {
         let n = self.edges.partition_point(|edge| edge.end <= position);
-        let mut rect = self.clip.get();
+        let (from, to) = self.bounds();
         let x = if let Some(edge) = self.edges.get(n)
             && edge.start <= position
         {
             let fraction = (position - edge.start).div_duration_f32(edge.end - edge.start);
-            edge.left + (edge.right - edge.left) * fraction
+            edge.from + (edge.to - edge.from) * fraction
         } else if n > 0 {
-            self.edges[n - 1].right
+            self.edges[n - 1].to
         } else {
-            rect[0]
+            from
         };
-        rect[2] = x - rect[0];
-        self.clip.set(rect);
+        self.fill.set((x - from) / (to - from));
         self.edges
             .get(n)
             .map(|edge| edge.start.saturating_sub(position))
@@ -149,22 +207,21 @@ impl Sweep {
         let revision = rows.revision;
         let masks = &mut rows.masks;
         let mut ranges = ranges.peekable();
+        let direction = Direction::of(value).unwrap_or_default();
         for row in rune::text::measure_line_metrics(value, style, Some(width)) {
             let bytes = row.range;
             let source = &value[bytes.clone()];
+            // The caret is relative to the shaped row. Its ink is aligned in
+            // the entire panel, at the right edge for an Arabic paragraph.
             let origin = if spec.align == Align::Center {
                 (width - rune::text::advance(source.trim_end(), style)) * 0.5
+            } else if direction.is_rtl() {
+                width - rune::text::advance(source, style)
             } else {
                 0.
             };
-            let x = |byte: usize| {
-                rune::text::measure_byte_x_with(
-                    source,
-                    byte - bytes.start,
-                    style,
-                    Default::default(),
-                )
-            };
+            let carets = Carets::new(source, style, direction);
+            let x = |byte: usize| origin + carets.x(byte - bytes.start);
             let first = masks.len();
             let visible = Arc::new(AtomicBool::new(false));
             while let Some(piece) = ranges.peek_mut() {
@@ -174,26 +231,25 @@ impl Sweep {
                 let a = piece.bytes.start.max(bytes.start);
                 let b = piece.bytes.end.min(bytes.end);
                 if a < b {
-                    let left = x(a);
-                    let right = x(b);
-                    let (left, right) = (left.min(right), left.max(right));
                     let edge = Edge {
                         start: piece.start,
                         end: piece.through(value, b),
-                        left: origin + left,
-                        right: origin + right,
+                        from: x(a),
+                        to: x(b),
                     };
-                    // Simultaneously sung parts need separate masks.
+                    // Simultaneous words and changes of direction need their
+                    // own clips. Spaces between consecutive words do not.
                     if masks.len() > first
                         && let Some(mask) = masks.last_mut()
                         && let Some(prev) = mask.edges.last()
                         && prev.end <= edge.start
-                        && prev.right <= edge.left
+                        && (prev.from < prev.to && prev.to <= edge.from && edge.from < edge.to
+                            || prev.from > prev.to && prev.to >= edge.from && edge.from > edge.to)
                     {
                         mask.edges.push(edge);
-                    } else {
+                    } else if edge.from != edge.to {
                         masks.push(Mask {
-                            clip: Live::new([edge.left, 0., 0., row.line_height]),
+                            fill: Live::new(0.),
                             edges: vec![edge],
                             visible: visible.clone(),
                         });
@@ -220,19 +276,26 @@ impl Sweep {
                     tx.live_only();
                 });
             // Share the whole shaped line to preserve kerning and joins.
-            let mut letters = text(source).font(style).color(ink).w(width);
+            let mut letters = text(source)
+                .font(style)
+                .color(ink)
+                .dir(direction)
+                .align(spec.align)
+                .w(width);
             if underline {
                 letters = letters.spans(vec![Span::new(0, source.len()).underline(ink)]);
             }
             for mask in &masks[first..] {
                 mask.sample(position);
-                let [left, _, _, h] = mask.clip.get();
+                let (from, to) = mask.bounds();
+                let left = from.min(to);
                 overlay = overlay.child(
                     el().absolute(left, 0.)
-                        .size((width - left).max(0.), h)
+                        .size((to - from).abs(), row.line_height)
                         .clip_x()
-                        .live_rect(&mask.clip)
-                        .child(letters.clone().absolute(origin - left, 0.)),
+                        .origin(f32::from(from > to), 0.5)
+                        .live_w_frac(&mask.fill)
+                        .child(letters.clone().absolute(-left, 0.)),
                 );
             }
             layer = layer.child(overlay);

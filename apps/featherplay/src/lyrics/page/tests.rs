@@ -438,6 +438,111 @@ fn added_rows_come_softly_and_the_line_that_is_sung_stays() {
 }
 
 #[test]
+fn the_reading_leaves_before_its_space_and_can_return_halfway() {
+    let _scope = HeadlessScopeGuard::enter();
+    for reduced in [false, true] {
+        let mut rt = open("harbour-both-10000-ro-tr-paused");
+        rt.update(move |s, _| s.reduced = reduced);
+        run(&mut rt, 0.6);
+        let lead = rt.state.page.layer.as_ref().unwrap().lit.lead.unwrap();
+        let [voice, next] = [lead, lead + 1].map(|i| drawn(&rt, i));
+        let ink = |rt: &Runtime<Preview>| {
+            let set = &rt.state.page.layer.as_ref().unwrap().sets[0];
+            let n = set.layout.find(Kind::Line(lead)).unwrap();
+            set.layout.blocks[n]
+                .romanized
+                .as_ref()
+                .map(|_| set.lives[n].added[0].get())
+        };
+        assert_eq!(ink(&rt), Some(1.));
+        for reverse in [true, false] {
+            rt.update(|s, _| s.extras = [false, true]);
+            rt.frame(0.);
+            let mut last = ink(&rt).expect("the reading was cut");
+            assert_eq!(last, 1.);
+            for _ in 0..3 {
+                rt.frame(1. / 60.);
+                let seen = ink(&rt).unwrap();
+                assert!(seen > 0. && seen < last, "{last} to {seen}");
+                assert!((drawn(&rt, lead + 1) - next).abs() < 0.1);
+                last = seen;
+            }
+            if reverse {
+                rt.update(|s, _| s.extras = [true, true]);
+                rt.frame(0.);
+                assert_eq!(ink(&rt), Some(last));
+            }
+            let meaning = |rt: &Runtime<Preview>| {
+                let words = rt.state.page.layer.as_ref().unwrap().body.words().unwrap();
+                let text = &words.verses[lead].translated.as_ref().unwrap().text;
+                rt.elements()
+                    .into_iter()
+                    .find(|e| {
+                        e.text
+                            .as_deref()
+                            .is_some_and(|s| !s.is_empty() && text.starts_with(s))
+                    })
+                    .unwrap()
+                    .rect[1]
+            };
+            let mut last = meaning(&rt);
+            for _ in 0..45 {
+                rt.frame(1. / 60.);
+                assert!((drawn(&rt, lead) - voice).abs() < 0.1);
+                let top = meaning(&rt);
+                assert!(
+                    reduced || (top - last).abs() < 6.,
+                    "meaning {last} to {top}"
+                );
+                last = top;
+            }
+            assert_eq!(ink(&rt), reverse.then_some(1.));
+            assert_eq!(drawn(&rt, lead + 1) < next - 10., !reverse);
+            assert_eq!(rt.wake_deadline(), None);
+        }
+    }
+}
+
+#[test]
+fn the_latest_reading_wins_even_during_a_resize() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut rt = open("harbour-both-10000-ro-tr-paused");
+    run(&mut rt, 0.6);
+    let lead = rt.state.page.layer.as_ref().unwrap().lit.lead.unwrap();
+    let ink = |rt: &Runtime<Preview>| {
+        let set = rt.state.page.layer.as_ref().unwrap().sets.last().unwrap();
+        let n = set.layout.find(Kind::Line(lead)).unwrap();
+        set.lives[n].added[0].get()
+    };
+    rt.update(|s, _| s.extras = [false, true]);
+    rt.frame(0.);
+    for answer in ["A far shore", "The harbour"] {
+        rt.frame(1. / 30.);
+        let last = ink(&rt);
+        assert!(last > 0. && last < 1.);
+        rt.set_viewport((480., 720.), 1.5);
+        rt.update(move |s, _| {
+            s.size = [480., 720.];
+            s.letters = featherplay_store::LyricsSize::Large;
+            let Body::Words(words) = body("harbour", false) else {
+                unreachable!()
+            };
+            let extra = vec![Some(answer.to_owned()); words.verses.last().unwrap().line + 1];
+            let words = Rc::into_inner(words).unwrap().with_added(&[], &extra);
+            s.page.show(Body::Words(Rc::new(words)));
+        });
+        rt.frame(0.);
+        assert_eq!(ink(&rt), last);
+    }
+    run(&mut rt, 0.8);
+    let layer = rt.state.page.layer.as_ref().unwrap();
+    let verse = &layer.body.words().unwrap().verses[lead];
+    assert!(verse.romanized.is_none());
+    assert_eq!(verse.translated.as_ref().unwrap().text, "The harbour");
+    assert_eq!(rt.wake_deadline(), None);
+}
+
+#[test]
 fn a_last_word_without_an_end_leaves_the_break_its_dots() {
     let sec = Duration::from_secs;
     let lines = [1, 31].map(|at| Line {
@@ -467,6 +572,122 @@ fn a_last_word_without_an_end_leaves_the_break_its_dots() {
         assert_eq!(found, gaps);
         let leaves = words.plan(1.)[0].leave;
         assert_eq!(leaves < 10_000., held == 31, "{leaves}");
+    }
+}
+
+#[test]
+fn one_request_can_pass_from_waiting_to_a_notice_and_back_without_a_cut() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut rt = open("looking-both-0-paused");
+    let show = |rt: &mut Runtime<Preview>, body| {
+        rt.update(move |s, _| s.page.show(body));
+        rt.frame(0.);
+    };
+    let level = |layer: &Layer| {
+        let opacity = layer.sets[0].alpha.get();
+        if matches!(layer.body, Body::Looking(_)) {
+            opacity * layer.bars.1.get()
+        } else {
+            opacity
+        }
+    };
+    let current = |rt: &Runtime<Preview>| level(rt.state.page.layer.as_ref().unwrap());
+    show(&mut rt, Body::Looking("same".into()));
+    run(&mut rt, 0.35);
+    assert_eq!(current(&rt), 0.);
+    run(&mut rt, 0.2);
+    assert!((0.3..0.7).contains(&current(&rt)));
+    run(&mut rt, 0.3);
+    assert_eq!(current(&rt), 1.);
+    for body in [
+        Body::Down("same".into()),
+        Body::Failed("same".into()),
+        Body::Looking("same".into()),
+        Body::Missing("same".into(), "No lyrics for this song"),
+    ] {
+        let waiting = matches!(body, Body::Looking(_));
+        show(&mut rt, body);
+        assert_eq!(current(&rt), 0.);
+        let (mut out, mut entering) = (0, 0);
+        let (mut old, mut new) = (1., 0.);
+        for frame in 1..=96 {
+            rt.frame(1. / 120.);
+            let left = rt.state.page.leaving.as_ref().map_or(0., level);
+            let ink = current(&rt);
+            assert!(left <= old && ink >= new);
+            if waiting && frame <= 47 {
+                assert_eq!(ink, 0.);
+                assert!(rt.find("lyrics-page-retry").is_none());
+            }
+            out += usize::from((0.01..0.99).contains(&left));
+            entering += usize::from((0.01..0.99).contains(&ink));
+            (old, new) = (left, ink);
+        }
+        assert!(out >= 3 && entering >= 4, "{out}, {entering}");
+        assert_eq!((old, new), (0., 1.));
+        assert!(rt.state.page.leaving.is_none());
+        assert!(!rt.state.page.armed);
+    }
+}
+
+#[test]
+fn mixed_directions_light_only_the_spoken_word_from_its_own_edge() {
+    let _scope = HeadlessScopeGuard::enter();
+    for (first, rest, right) in [
+        ("Crossing", "הים", false),
+        ("לילה", "by the sea", true),
+        ("12", "ميناء", false),
+        ("ننطلق", "من الميناء", true),
+    ] {
+        let text = format!("{first} {rest}");
+        let line = Line {
+            start: Duration::ZERO,
+            text: text.clone(),
+        };
+        let parts = preview::parts(0, 3600, &text);
+        let start = parts[0].end.as_secs_f64() * 1000.;
+        let mut rt = open("quick-both-0-paused");
+        rt.update(move |s, _| {
+            let words = Words::new("mixed", &[line], &[parts], Timing::default(), None);
+            s.page.show(Body::Words(words.into()));
+        });
+        run(&mut rt, 0.6);
+        let id = rt.state.page.layer.as_ref().unwrap().sets[0].id;
+        let key = format!("lyrics-page-{id}-line-0");
+        let mut white = |ms| {
+            rt.update(|s, _| s.position = ms);
+            // After a seek let the line's emphasis settle at this exact
+            // song time, so the two visits have the same halo.
+            run(&mut rt, 0.6);
+            let px = rt.capture_subtree_pixels(&key).unwrap();
+            let width = px.size().0 as usize;
+            px.rgba()
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .enumerate()
+                .filter(|(_, c)| c[0] > 235 && c[1] > 235 && c[2] > 235 && c[3] > 128)
+                .map(|(i, _)| i % width)
+                .collect::<Vec<_>>()
+        };
+        let initial = white(0.);
+        let early = white(start * 0.5);
+        let first_only = white(start - 1.);
+        let all = white(3601.);
+        assert!(
+            initial.is_empty(),
+            "{text}: {} pixels lit early",
+            initial.len()
+        );
+        let counts = [early.len(), first_only.len(), all.len()];
+        assert!(
+            counts[0] > 0 && counts[0] < counts[1] && counts[1] < counts[2],
+            "{text} {counts:?}"
+        );
+        let mean = |xs: &[usize]| xs.iter().sum::<usize>() as f32 / xs.len() as f32;
+        let (a, b) = (mean(&early), mean(&first_only));
+        assert!(if right { a > b } else { a < b }, "{text}: {a} to {b}");
+        assert_eq!(white(start * 0.5), early, "{text} after seeking back");
     }
 }
 
@@ -843,6 +1064,7 @@ fn reading_ahead_survives_added_rows_and_the_song_catching_up() {
     );
     rt.update(|s, _| s.position = 6000.);
     run(&mut rt, 0.6);
+    let original = drawn(&rt, 10);
     rt.update(|s, _| {
         let Body::Words(words) = body("quick", false) else {
             unreachable!()
@@ -852,11 +1074,20 @@ fn reading_ahead_survives_added_rows_and_the_song_catching_up() {
         s.page.show(Body::Words(Rc::new(words)));
         s.extras = [true; 2];
     });
-    run(&mut rt, 0.6);
-    assert!((top(&rt, 10) - at).abs() <= 1.);
-    rt.update(|s, _| s.extras = [false; 2]);
-    run(&mut rt, 0.6);
-    assert!((top(&rt, 10) - at).abs() <= 1.);
+    for turn in [false, true] {
+        if turn {
+            rt.update(|s, _| s.extras = [false; 2]);
+        }
+        for step in 0..36 {
+            rt.frame(1. / 60.);
+            let now = drawn(&rt, 10);
+            assert!(
+                (now - original).abs() < 0.1,
+                "read line shifted from {original} to {now} at {step}"
+            );
+        }
+        assert!((top(&rt, 10) - at).abs() <= 1.);
+    }
     rt.update(|s, _| s.position = 17_600.);
     run(&mut rt, 0.6);
     assert!(!rt.state.page.follows());

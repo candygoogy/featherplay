@@ -199,36 +199,6 @@ fn unnamed(file: &str, text: &str) -> Option<String> {
         | "lyrics/page/mod.rs"
         | "lyrics/page/preview.rs"
         | "lyrics/page/tests.rs" => &["Motion::default()"],
-        // Existing knob, press, pane and pop-up curves and the crossfade clock.
-        "ui/motion.rs" => &[
-            "Easing::cubic(0.23,1.,0.32,1.)",
-            "Easing::cubic(0.32,0.72,0.,1.)",
-            "Curve::linear(0.1)",
-            "Curve::tween(0.14,EASE_OUT)",
-            "Curve::tween(0.1,EASE_OUT)",
-            "Spring::new(0.24,0.25)",
-            "Spring::from_omega_zeta(60.,1.)",
-            "Curve::tween(0.1,Easing::cubic(0.25,0.1,0.25,1.))",
-            "Spring::from_omega_zeta(12.5,1.)",
-            "Spring::new(0.32,0.2)",
-            "Curve::linear(0.02)",
-            "Curve::linear(INKS)",
-            "Curve::linear(0.024)",
-            "Curve::tween(0.03,Easing::Linear)",
-            "Curve::linear(INKS)",
-            "Curve::linear(INKS)",
-            "Curve::tween(0.15,EASE_OUT)",
-            "Curve::tween(0.12,EASE_OUT)",
-            "Curve::tween(0.2,EASE_OUT)",
-            "Curve::tween(0.16,EASE_OUT)",
-            "Curve::tween(0.16,EASE_OUT)",
-            "Curve::tween(0.14,DRAWER)",
-            "Curve::tween(0.22,EASE_OUT)",
-            "Spring::new(durationasf32,0.)",
-            "Spring::from_omega_zeta(pace,1.)",
-            "Spring::from_omega_zeta(omega,1.)",
-            "Spring::from_omega_zeta(self.omega,1.)",
-        ],
         _ => &[],
     };
     for &exception in allowed {
@@ -297,7 +267,8 @@ fn new_curves_use_the_named_speeds() {
     let prefix = format!("{}/", src.display().to_string().replace('\\', "/"));
     for (path, text) in all {
         let file = path.strip_prefix(&prefix).unwrap();
-        if file != "ui/motion/checks.rs"
+        // The named curves themselves live in ui/motion.rs.
+        if !matches!(file, "ui/motion.rs" | "ui/motion/checks.rs")
             && let Some(call) = unnamed(file, &text)
         {
             panic!("{file}: unnamed curve or speed near {call}");

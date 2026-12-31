@@ -61,6 +61,8 @@ Under `apps/featherplay/src/`, start with these modules.
   results load. Artist releases keep sort order in its own group beside the filters.
   The pictures in the lyrics menu form a horizontal group inside a vertical one.
   `lyrics/menu.rs` returns the focus to the selected picture from either end of the list.
+  The menu belongs to the page, not to its button, which every layout puts somewhere else.
+  It keeps the place where it opened until the window changes size.
   Only form answers share a sliding ground in `ui/parts/slots.rs`.
   `stage::Column` starts each music page one `Class::inset` from the sidebar.
   Covers can use the full width. Song lists, History and Stats limit their rows
@@ -306,9 +308,20 @@ Under `apps/featherplay/src/`, start with these modules.
   something moves, as Rune paints what follows one again in every frame.
   `song::words` is the one answer to whether the lines can be seen on that page. Tapping,
   translation, what wakes the player and the bar's button all ask it.
-  `lyrics/view.rs`, `motion.rs` and `sweep.rs` draw only the lines in the side panel.
+  `lyrics/view.rs`, `motion.rs` and `sweep.rs` draw the lines in the side panel.
   The page and side panel both use `lyrics::effects`. The side panel includes that
   result in its memo key so a change of contrast or renderer updates the current line.
+  The side panel shares the page's listening-time plan and `Trips` but measures
+  its own rows. `motion::track` reads the next words during layout. `poll_follow`
+  wakes at departure and scrolls the whole list. The playback clock still picks
+  the active line and drives its word mask. `sweep::Carets` measures the shaped
+  row for both views. The clips change direction with the words.
+  When the same song gets a new answer, `Wording` changes the keys of the
+  corrected groups inside their existing targets. Timing alone keeps every key.
+  When the lyrics close, `scene::Words` keeps the last page visible without input
+  while its text fades. A reading or translation keeps its space until it fades too.
+  On an explicit move between panel and page, `panel` hands the source line and
+  its distance from the reading position to the same sheet in the other layout.
   The side panel follows the last sung line even after a blank cue or the end of
   the last verse puts its light out. With no end time, the page, strip and panel
   allow six seconds for that verse and another 800 ms before it goes dim.

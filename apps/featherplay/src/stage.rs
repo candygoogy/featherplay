@@ -195,8 +195,14 @@ pub(crate) fn next(s: &State, cx: &mut Cx<State>, f: &Frame) -> Option<El> {
     let layout = f.layout;
     let shapes = Shapes::new(s, f.size, layout.class);
     let compact = layout.compact;
-    // How far it is from the panel to the card.
-    let turn = move |at: &At| if compact { 1. } else { at.rise };
+    // The song holds still while it dissolves. Lay out the returning
+    // lyrics for the panel straight away so its reading line stays put.
+    let panel = layout.reduced && !s.page.is_stage() && crate::lyrics::on_side(s);
+    let turn = move |at: &At| match (compact, panel) {
+        (true, _) => 1.,
+        (_, true) => 0.,
+        _ => at.rise,
+    };
     let end = turn(&f.end());
     let rect = move |at: &At| {
         let shape = between(shapes.panel.0, shapes.card.0, turn(at));
@@ -233,7 +239,7 @@ pub(crate) fn next(s: &State, cx: &mut Cx<State>, f: &Frame) -> Option<El> {
     let place = move |at: &At| -> [f32; 2] {
         let (from, to, k) = (shapes.panel, shapes.card, turn(at));
         let ([left, _, now, _], [whole_left, _, whole, _]) = (rect(at), between(from.0, to.0, k));
-        slide.set([if compact { 0. } else { wider * (at.rise - end) }, 0.]);
+        slide.set([wider * (k - end), 0.]);
         parts.fit(now, whole, NAMES);
         let [x, y] = std::array::from_fn(|i| from.1[i] + (to.1[i] - from.1[i]) * k);
         [x + left - whole_left, y]

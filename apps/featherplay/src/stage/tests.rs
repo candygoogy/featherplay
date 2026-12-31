@@ -168,7 +168,17 @@ impl Rig {
     }
 
     fn wait(&mut self, mut spent: f64) {
+        let deadline = Instant::now() + Duration::from_secs(20);
         while spent < self.journey.rest() + FRAME {
+            // Opening the song asks for its large cover again. The decoder
+            // runs in real time. Keep the stage clock still until it answers
+            // so the cover's own fade cannot start just as the stage rests.
+            if !art::perf_ready(&self.rt.state) {
+                assert!(Instant::now() < deadline, "a cover never came");
+                std::thread::park_timeout(Duration::from_millis(1));
+                self.rt.step_headless(0.);
+                continue;
+            }
             self.rt.step_headless(FRAME);
             spent += FRAME;
         }

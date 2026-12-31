@@ -62,6 +62,10 @@ impl Mount {
         self.made = None;
     }
 
+    pub(super) fn bookmark(&self) -> Option<super::page::Bookmark> {
+        self.page.bookmark()
+    }
+
     /// What the lines on the page belong to.
     fn of(&self) -> Of {
         self.made.as_ref().map_or_else(Of::default, |made| made.of)
@@ -115,6 +119,12 @@ pub(crate) fn poll_page(
         s.lyrics.mount.page.sleep(tx);
         return ended;
     };
+    if !s.scene.words().open() {
+        // Keep the last measure and ink, even if a translation arrives while
+        // the page is leaving. A reversal can pick up from this drawing.
+        s.lyrics.mount.page.rest(tx);
+        return ended;
+    }
     let made = Made {
         of: s.lyrics.of,
         song: s.current().map(|t| t.id.clone()),
@@ -162,6 +172,14 @@ pub(crate) fn poll_page(
         speed: player.map_or(1., |p| f64::from(p.speed.clamp(0.1, 4.))),
         act: super::act(s),
     };
+    if let Some((of, mark)) = s.lyrics.panel.large.take()
+        && of == s.lyrics.of
+    {
+        s.lyrics.mount.page.read_from(mark);
+    }
+    // A compact opening masks individual lines. The wider one moves the
+    // whole column, but both can leave the bindings alone until they rest.
+    s.lyrics.mount.page.live = s.scene.words().moving();
     s.lyrics.mount.page.poll(&stage, tx) || ended
 }
 
@@ -207,6 +225,9 @@ pub(super) fn follow(s: &mut State) {
 }
 
 pub(crate) fn page_view(s: &State) -> El {
+    if !s.scene.words().open() && !stands(s, s.lyrics.mount.of()) {
+        return el();
+    }
     let host = Host {
         page: |s: &mut State| &mut s.lyrics.mount.page,
         press: |s, goal, _, tx| {

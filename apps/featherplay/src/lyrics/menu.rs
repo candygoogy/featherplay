@@ -1,7 +1,6 @@
-//! What the page can do with its words: two buttons for the lines under them,
-//! full screen, and a menu for the rest. They stand in a row under the song's
-//! title, or beside Back where there is no room for one. The strip that times them and the
-//! search for others open from there.
+//! Translate and pronunciation stand beside Lyrics. Full screen and More
+//! stand under the title where they fit. In narrow windows the language
+//! controls move into More together, alongside timing and lyrics search.
 use featherplay_controller::controller::Change;
 use featherplay_core::tr;
 use featherplay_store::LyricsSize;
@@ -37,41 +36,45 @@ impl Default for Drawn {
 pub(crate) struct Stand {
     /// Under the song's title, not beside Back.
     pub under: bool,
-    pub small: bool,
-    /// How many buttons fit beside Back. Under the title they all fit.
-    pub slots: Option<usize>,
-    /// The cover has the page to itself.
-    pub cover: bool,
-    /// Up next has the place of the words.
-    pub taken: bool,
+    pub full: bool,
+    /// Language controls that fit beside Lyrics.
+    pub slots: usize,
+    pub shown: bool,
+    pub resized: bool,
 }
 
-/// The page's buttons: what changes the words, and what changes the page.
-pub(crate) fn tools(s: &State, stand: Stand, inks: Inks) -> [Vec<El>; 2] {
+/// Where More was as its menu opened, in a window of this size. Another layout
+/// moves the button, and the menu stays.
+#[derive(Clone, Copy)]
+pub(super) struct Hangs {
+    window: (f32, f32),
+    from: [f32; 4],
+    side: Side,
+}
+
+/// The page's buttons: what changes the words, and what changes the page. The
+/// menu of More belongs to the page, as every layout has its own place for the button.
+pub(crate) fn tools(s: &State, stand: Stand, inks: Inks) -> ([Vec<El>; 2], Option<El>) {
     let button = |key: &str, name: &str, hint: &str, glyph, on| {
         let say = Say::new(key, name).hint(hint);
         round(&s.look, inks, Spot::Song, say, glyph, on).help_side(Side::Bottom)
     };
     let l = &s.lyrics;
-    // These come with the words, once the others have made room.
-    let comes = |button| motion::seat(button, true, crate::song::still_tools(s));
+    // Their places are free. They need no wait for a neighbour to move.
+    let comes = |button| motion::seat(button, true, stand.resized).enter_delay(0.);
     let mut own = Vec::new();
     let words = l
         .sheet
         .as_ref()
         .is_some_and(|sheet| !sheet.lines.is_empty() || !sheet.plain.is_empty());
-    let full = s.settings.lyrics && (!stand.small || super::immersive(s));
-    let roman = l.non_latin && !stand.cover;
-    // On Cover, Translate sets the preference for when the words open.
-    // Waiting for the lookup would move Full screen and More under the pointer.
-    let languages = (words || stand.cover && s.current().is_some())
+    let roman = l.non_latin;
+    let languages = stand.shown
+        && words
         && s.settings.lyrics
-        && !stand.taken
         && s.live().is_none()
         && !crate::browse::listening::episode(s);
     // Keep the language pair together. More and full screen keep their places.
-    let needed = 2 + usize::from(roman) + usize::from(full);
-    let overflow = languages && stand.slots.is_some_and(|slots| slots < needed);
+    let overflow = languages && stand.slots < 1 + usize::from(roman);
     if languages && !overflow {
         own.push(comes(language_control(s, true, Some(inks))));
         if roman {
@@ -79,7 +82,7 @@ pub(crate) fn tools(s: &State, stand: Stand, inks: Inks) -> [Vec<El>; 2] {
         }
     }
     let mut out = Vec::new();
-    if full {
+    if stand.full {
         let (name, glyph) = if super::immersive(s) {
             (/* tr */ "Exit full screen", Glyph::NotFull)
         } else {
@@ -97,17 +100,12 @@ pub(crate) fn tools(s: &State, stand: Stand, inks: Inks) -> [Vec<El>; 2] {
         .expanded(open)
         .on_press(|s: &mut State| {
             s.lyrics.asked = None;
+            s.lyrics.hangs = None;
             s.lyrics.menu = !s.lyrics.menu;
         });
-    out.push(if open {
-        more.portal(
-            "home-popup",
-            panel(s, stand.under, overflow.then_some(roman)),
-        )
-    } else {
-        more
-    });
-    [own, out]
+    out.push(more);
+    let menu = open.then(|| panel(s, stand.under, overflow.then_some(roman)));
+    ([own, out], menu)
 }
 
 /// The button and its row in More always say and do the same thing. A request
@@ -648,13 +646,32 @@ fn panel(s: &State, above: bool, languages: Option<bool>) -> El {
             true
         });
     }
+    let window = rune::memo::window_size().unwrap_or_default();
+    let base = match l.hangs.filter(|hangs| hangs.window == window) {
+        Some(Hangs { from: at, side, .. }) => base
+            .anchored_rect_fit(at, side, Align::Start, 8.)
+            .anchored_scope(TRIGGER),
+        None => base.anchored_fit(from, side, Align::Start, 8.),
+    };
+    // Mounted with the menu, and again in a window of another size.
+    let hangs = el()
+        .key(format!("lyrics-menu-in-{}-{}", window.0, window.1))
+        .absolute(0., 0.)
+        .size(0., 0.)
+        .on_mount(move |_: &mut State, tx| {
+            tx.live_only();
+            tx.read_layout(from, move |s: &mut State, at, tx| {
+                tx.live_only();
+                s.lyrics.hangs = at.map(|from| Hangs { window, from, side });
+            });
+        });
     // Keep half the menu's inset inside the scroll area so the ring
     // around a picture stays clear of the clip at the top and sides.
     let base = base
         .padding(4.)
         .modal(true, |s: &mut State| s.post().send(close))
         .modal_wheel_outside(true)
-        .anchored_fit(from, side, Align::Start, 8.)
+        .child(hangs)
         .child(menu::guarded(
             col()
                 .key("lyrics-settings-rows")

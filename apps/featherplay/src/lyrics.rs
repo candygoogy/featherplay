@@ -52,7 +52,9 @@ mod view;
 
 #[cfg(all(windows, not(feature = "probe")))]
 pub(crate) use immersive::full_screen_changes;
-pub(crate) use immersive::{controls_visible, immersive_key, immersive_surface, poll_immersive};
+pub(crate) use immersive::{
+    controls_ink, controls_visible, immersive_key, immersive_surface, poll_immersive,
+};
 pub(crate) use motion::{poll_follow, wheel};
 #[cfg(all(windows, not(feature = "probe")))]
 pub(crate) use strip::{attach, retry};
@@ -179,6 +181,7 @@ pub(crate) struct Lyrics {
     controls: immersive::Controls,
     karaoke: bool,
     menu: bool,
+    hangs: Option<menu::Hangs>,
     /// The line whose own menu it is.
     asked: Option<(Of, page::Asked)>,
     /// The strip that times the words is open, and where it was drawn.
@@ -192,6 +195,22 @@ pub(crate) struct Lyrics {
     strip: strip::Host,
     pub(crate) published: Option<discord::Published>,
     pub(crate) quiet_reply: bool,
+}
+
+/// The line numbers on the side include empty rows in a plain sheet.
+fn printed(sheet: &Sheet) -> impl ExactSizeIterator<Item = &str> + DoubleEndedIterator + Clone {
+    let count = if sheet.lines.is_empty() {
+        sheet.plain.len()
+    } else {
+        sheet.lines.len()
+    };
+    (0..count).map(|i| {
+        if sheet.lines.is_empty() {
+            sheet.plain[i].as_str()
+        } else {
+            sheet.lines[i].text.as_str()
+        }
+    })
 }
 
 impl Lyrics {
@@ -333,6 +352,16 @@ impl Lyrics {
             });
             if !same {
                 self.turn_over();
+                if let Some(old) = &self.sheet
+                    && old.lines.is_empty() == sheet.lines.is_empty()
+                {
+                    let (before, after) = (printed(old), printed(&sheet));
+                    let read = self.follow.bookmark().and_then(|mark| {
+                        mark.after(before.clone().nth(mark.line)?, after.clone().enumerate())
+                    });
+                    self.follow.wording.revise(before, after);
+                    self.panel.side = read.map(|m| (self.of, m));
+                }
             }
             // Inspect the script once per answer, outside the playback tick.
             let mut native = sheet
