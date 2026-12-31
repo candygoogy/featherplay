@@ -76,6 +76,13 @@ function shows(el: Element): boolean {
 }
 
 type Clip = { left: number; top: number; right: number; bottom: number };
+/** What two boxes share. */
+const shared = (a: Clip, b: Clip): Clip => ({
+  left: Math.max(a.left, b.left),
+  top: Math.max(a.top, b.top),
+  right: Math.min(a.right, b.right),
+  bottom: Math.min(a.bottom, b.bottom),
+});
 /** What an element and its ancestors leave of its text on screen (overflow other than visible clips),
  *  or null where nothing clips it. Cached per ancestor for one drawing. */
 function clipOf(up: Element | null, cache: Map<Element, Clip | null>): Clip | null {
@@ -90,9 +97,7 @@ function clipOf(up: Element | null, cache: Map<Element, Clip | null>): Clip | nu
     clip = { left: 0, top: 0, right: 0, bottom: 0 };
   } else if (cs.overflowX !== "visible" || cs.overflowY !== "visible") {
     const r = up.getBoundingClientRect();
-    clip = outer
-      ? { left: Math.max(r.left, outer.left), top: Math.max(r.top, outer.top), right: Math.min(r.right, outer.right), bottom: Math.min(r.bottom, outer.bottom) }
-      : { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+    clip = outer ? shared(r, outer) : r;
   }
   cache.set(up, clip);
   return clip;
@@ -162,12 +167,8 @@ function lineBoxes(sel: Selection, kept: Kept): Box[] {
         const h = Math.min(r.height, lh * scale);
         const mid = (r.top + r.bottom) / 2;
         const b = { left: r.left, top: mid - h / 2, right: r.right, bottom: mid + h / 2, light: ink.light };
-        const c = clip;
-        if (c) {
-          b.left = Math.max(b.left, c.left);
-          b.right = Math.min(b.right, c.right);
-          b.top = Math.max(b.top, c.top);
-          b.bottom = Math.min(b.bottom, c.bottom);
+        if (clip) {
+          Object.assign(b, shared(b, clip));
           // Mostly clipped away: not drawn at all (a sliver at the window's edge reads as a mark).
           if (b.right - b.left < 2 || b.bottom - b.top < h * 0.5) continue;
         }
@@ -222,10 +223,11 @@ function drawSelection(): () => void {
     frame = 0;
     const sel = document.getSelection();
     const field = isField(document.activeElement);
-    const all = !sel || sel.isCollapsed || field ? [] : mergeLines(lineBoxes(sel, kept)).slice(0, MAX);
+    const some = sel && !sel.isCollapsed;
+    const all = !some || field ? [] : mergeLines(lineBoxes(sel, kept)).slice(0, MAX);
     // A restore sends one placechange at the start of the glide. Follow
     // selected text until the animation lands, including its last frame.
-    if (win && !win.inert && sel && !sel.isCollapsed && sel.containsNode(win, true)
+    if (win && !win.inert && some && sel.containsNode(win, true)
       && win.getAnimations().some(a => a.playState === "running")) schedule();
     const x0 = scrollX;
     const y0 = scrollY;
@@ -235,7 +237,7 @@ function drawSelection(): () => void {
       // Gone: the pieces fade out together, then leave.
       if (!boxes.length) {
         // Clipped text has already left the screen. Fade only on deselection.
-        if (sel && !sel.isCollapsed) layer.replaceChildren();
+        if (some) layer.replaceChildren();
         else if (pieces.length) layer.dataset.out = "true";
         return;
       }

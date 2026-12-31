@@ -22,7 +22,6 @@ export function bindShelf(shelf: HTMLElement, player: Player): void {
   };
   let box: DOMRect | null = null;
   const over = (x: number, y: number) => !!box && x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
-  const play = (id: string) => player.play(id);
 
   // The one playing.
   let shown = "";
@@ -33,8 +32,7 @@ export function bindShelf(shelf: HTMLElement, player: Player): void {
     for (const el of sleeves) {
       const on = el.dataset.sleeve === id;
       el.toggleAttribute("data-current", on);
-      if (on) el.setAttribute("aria-current", "true");
-      else el.removeAttribute("aria-current");
+      el.ariaCurrent = on ? "true" : null;
     }
   });
 
@@ -107,7 +105,7 @@ export function bindShelf(shelf: HTMLElement, player: Player): void {
       const ms = reduced() ? 1 : drop ? 300 : 320;
       let to: string;
       if (drop) {
-        play(id);
+        player.play(id);
         const r = win()!.getBoundingClientRect();
         to = `translate(${r.left + r.width * 0.12}px, ${r.top + r.height * 0.3}px) scale(0.35)`;
       } else {
@@ -127,7 +125,7 @@ export function bindShelf(shelf: HTMLElement, player: Player): void {
     // Not the click that ends a carry, and not the second click of a double-click (the first
     // has started the song).
     el.addEventListener("click", (e) => {
-      if (e.detail === 0 || (!carried && e.detail < 2)) play(id);
+      if (e.detail === 0 || (!carried && e.detail < 2)) player.play(id);
       carried = false;
     });
   }

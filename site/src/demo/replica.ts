@@ -370,15 +370,13 @@ function bindReplica(root: HTMLElement, player: Player) {
     const tab = (e.target as HTMLElement).closest<HTMLElement>('[role="tab"]');
     if (!tab) return;
     const tabs = $$(tab.parentElement!, '[role="tab"]:not([hidden])');
-    let index = tabs.indexOf(tab);
-    if (e.key === "Home") index = 0;
-    else if (e.key === "End") index = tabs.length - 1;
-    else if (e.key === "ArrowLeft") index = (index + tabs.length - 1) % tabs.length;
-    else if (e.key === "ArrowRight") index = (index + 1) % tabs.length;
-    else return;
+    const i = tabs.indexOf(tab);
+    const to = ({ Home: 0, End: -1, ArrowLeft: i - 1, ArrowRight: (i + 1) % tabs.length } as Record<string, number>)[e.key];
+    if (to === undefined) return;
     e.preventDefault();
-    tabs[index].focus();
-    tabs[index].click();
+    const next = tabs.at(to)!;
+    next.focus();
+    next.click();
   });
 
   root.addEventListener("click", (e) => {
@@ -550,8 +548,7 @@ function bindReplica(root: HTMLElement, player: Player) {
     const at = [...list.children].indexOf(document.activeElement!);
     list.replaceChildren(
       ...ids
-        .map((id) => songs.find((s) => s.id === id))
-        .filter((s): s is Song => !!s)
+        .flatMap((id) => songs.filter((s) => s.id === id))
         .map((s) => songRow(rowTemplate, s, s.id === current, player.state.playing)),
     );
     if (at >= 0) ((list.children[at] ?? list.lastElementChild ?? $(root, ".play")) as HTMLElement).focus();

@@ -114,6 +114,8 @@ const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const tf = (f: Frame, off: { x: number; y: number }) =>
   `translate(${(f.x - off.x).toFixed(2)}px, ${(f.y - off.y).toFixed(2)}px) scale(${f.s.toFixed(5)})`;
 
+const mid = (f: Frame) => ({ x: f.x + (f.w * f.s) / 2, y: f.y + (f.h * f.s) / 2 });
+
 let ready: (w: WindowController) => void;
 /** The page's window, once it is bound (the story waits for it). */
 export const whenWindow = new Promise<WindowController>((r) => (ready = r));
@@ -233,18 +235,18 @@ export function bindWindow(el: HTMLElement, player: Player): WindowController {
   const current = (): Frame => {
     if (!el.getAnimations().length) return shown;
     const cs = getComputedStyle(el);
-    const m = new DOMMatrixReadOnly(cs.transform === "none" ? undefined : cs.transform);
+    const m = new DOMMatrixReadOnly(cs.transform);
     return { ...shown, x: m.e + slotOff.x, y: m.f + slotOff.y, s: m.a, o: Number(cs.opacity) };
   };
-  /** Glides from where the window is drawn now to `to`, then rests there. */
-  const glide = (to: Frame, ms: number) => {
-    const from = current();
+  /** Glides to `to` from where the window is drawn now, or from `from`, then rests there. */
+  const glide = (to: Frame, ms: number, from = current(), between: Keyframe[] = []) => {
     stop();
     draw(to);
     if (reduced() || ms <= 0) return;
     motion = el.animate(
       [
         { transform: tf(from, slotOff), opacity: from.o },
+        ...between,
         { transform: tf(to, slotOff), opacity: to.o },
       ],
       { duration: ms, easing: EASE_WINDOW },
@@ -262,7 +264,6 @@ export function bindWindow(el: HTMLElement, player: Player): WindowController {
     // From wherever it is drawn now (a press in the middle of the other way turns it round).
     const a = toTray || from.o > 0.02 ? from : tray;
     const b = toTray ? tray : rest;
-    const mid = (f: Frame) => ({ x: f.x + (f.w * f.s) / 2, y: f.y + (f.h * f.s) / 2 });
     const [ca, cb] = [mid(a), mid(b)];
     const N = 18;
     const frames: Keyframe[] = [];
@@ -318,7 +319,7 @@ export function bindWindow(el: HTMLElement, player: Player): WindowController {
     const to = shown;
     motion = el.animate(
       [
-        { transform: `translate(${(from.x - slotOff.x).toFixed(2)}px, ${(from.y - slotOff.y).toFixed(2)}px) scale(${((from.w * from.s) / to.w).toFixed(5)}, ${((from.h * from.s) / to.h).toFixed(5)})` },
+        { transform: `${tf(from, slotOff)} scale(${from.w / to.w}, ${from.h / to.h})` },
         { transform: tf(to, slotOff) },
       ],
       { duration: ms, easing: EASE_WINDOW },
@@ -572,7 +573,8 @@ export function bindWindow(el: HTMLElement, player: Player): WindowController {
     }
     if (which === "moved" && !goneWritten && goneAt) {
       // The note's place (over the shortcut in the middle), clear of the window as drawn now.
-      const [x, y] = [goneAt.x + (goneAt.w * goneAt.s) / 2, goneAt.y + (goneAt.h * goneAt.s) / 2 - 40];
+      const c = mid(goneAt);
+      const [x, y] = [c.x, c.y - 40];
       const f = shown;
       if (x < f.x || x > f.x + f.w * f.s || y < f.y || y > f.y + f.h * f.s) writeGone("moved", 120);
     }
@@ -627,36 +629,13 @@ export function bindWindow(el: HTMLElement, player: Player): WindowController {
   });
   /** Opened by its shortcut: out of the icon in the middle of the desk's box, growing to its
    *  size and place, in sight from the first moment. */
-  const openFrom = (to: Frame, from0: Frame) => {
-    stop();
-    draw(to);
-    if (reduced()) return;
-    const k = 0.18;
-    const c = { x: from0.x + (from0.w * from0.s) / 2, y: from0.y + (from0.h * from0.s) / 2 };
-    const from = { ...to, s: to.s * k, x: c.x - (to.w * to.s * k) / 2, y: c.y - (to.h * to.s * k) / 2 };
-    motion = el.animate(
-      [
-        { transform: tf(from, slotOff), opacity: 0 },
-        { opacity: 1, offset: 0.25 },
-        { transform: tf(to, slotOff), opacity: 1 },
-      ],
-      { duration: SHORTCUT_MS, easing: EASE_WINDOW },
-    );
+  const openFrom = (to: Frame, desk: Frame) => {
+    const s = to.s * 0.18;
+    const c = mid(desk);
+    glide(to, SHORTCUT_MS, { ...to, s, o: 0, x: c.x - (to.w * s) / 2, y: c.y - (to.h * s) / 2 }, [{ opacity: 1, offset: 0.25 }]);
   };
   /** Opened again after a close: as the app opens, from 0.9 by its top right (the tray's side). */
-  const open = (to: Frame) => {
-    stop();
-    draw(to);
-    if (reduced()) return;
-    const from = { ...to, s: to.s * 0.9, x: to.x + to.w * to.s * 0.1 };
-    motion = el.animate(
-      [
-        { transform: tf(from, slotOff), opacity: 0 },
-        { transform: tf(to, slotOff), opacity: 1 },
-      ],
-      { duration: OPEN_MS, easing: EASE_WINDOW },
-    );
-  };
+  const open = (to: Frame) => glide(to, OPEN_MS, { ...to, s: to.s * 0.9, o: 0, x: to.x + to.w * to.s * 0.1 });
   player.subscribe((s) => setMinimised(s.minimised));
 
   // ---- Close: the app asks, then what was chosen; remembered for the visit if asked to ----
@@ -680,16 +659,15 @@ export function bindWindow(el: HTMLElement, player: Player): WindowController {
   function placeDialog() {
     if (!dialog) return;
     const p = pinRect();
-    const f = shown;
-    const cx = p.left + f.x + (f.w * f.s) / 2;
-    const cy = p.top + f.y + (f.h * f.s) / 2;
+    const { x, y } = mid(shown);
+    const cx = p.left + x;
+    const cy = p.top + y;
     const w = dialog.offsetWidth;
     const h = dialog.offsetHeight;
     const vw = document.documentElement.clientWidth;
     dialog.style.left = `${Math.round(Math.min(Math.max(8, cx - w / 2), vw - w - 8))}px`;
     dialog.style.top = `${Math.round(Math.min(Math.max(8, cy - h / 2), innerHeight - h - 8))}px`;
   }
-  const closeButton = () => replica.querySelector<HTMLElement>('[data-act="close"]');
   function askClose() {
     if (remembered) return closeAs(remembered);
     if (!dialog) return closeAs("tray");
@@ -723,7 +701,7 @@ export function bindWindow(el: HTMLElement, player: Player): WindowController {
     closeAs(choice);
   });
   dialog?.addEventListener("close", () => {
-    if (!minimised && (document.activeElement === document.body || !document.activeElement)) closeButton()?.focus();
+    if (!minimised && (document.activeElement === document.body || !document.activeElement)) replica.querySelector<HTMLElement>('[data-act="close"]')?.focus();
   });
 
   // ---- The caption buttons (replica.ts sends maximise and close; minimise is the store's) ----
