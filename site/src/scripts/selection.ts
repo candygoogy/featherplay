@@ -270,7 +270,13 @@ function drawSelection(): () => void {
     if (kept.ranges.length || layers.some((l) => l.children.length)) onSelection();
   };
 
+  // The theme's change is a fade: an ink read during it can be on the wrong side.
+  const faded = ({ target }: Event) => {
+    if ([...kept.ink.keys()].some((el) => (target as Node).contains(el))) redraw();
+  };
+
   document.addEventListener("selectionchange", onSelection);
+  addEventListener("transitionend", faded);
   addEventListener("scroll", onScroll, { passive: true });
   for (const ev of REDRAW) addEventListener(ev, redraw, { passive: true });
   // The visitor may already have selected text before changing their preferences.
@@ -279,6 +285,7 @@ function drawSelection(): () => void {
     cancelAnimationFrame(frame);
     document.removeEventListener("selectionchange", onSelection);
     removeEventListener("scroll", onScroll);
+    removeEventListener("transitionend", faded);
     for (const ev of REDRAW) removeEventListener(ev, redraw);
     root.classList.remove("sel-drawn");
     for (const l of layers) l.remove();
