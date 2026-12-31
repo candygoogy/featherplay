@@ -1,0 +1,64 @@
+name: Restore the build cache
+description: >-
+  main's compiled dependencies, with the vendored crates and Rune among them. Needs the
+  toolchain.
+
+# GitHub keeps 10 GB of caches for the whole repository and drops the least used beyond that,
+# so only what every pull request waits for has one: the app's tests, the desktop rig and the
+# release AppImages, beside the website's packages, about 8.5 GB. Check the sum before adding
+# another:
+#   gh cache list --limit 100
+
+inputs:
+  name:
+    description: >-
+      Jobs with the same name on the same runner image share a cache. Rename it when a
+      [profile] in Cargo.toml changes, which the cache doesn't notice.
+    required: true
+  save:
+    description: Save it afterwards. Only for a job that built all the others with this name build.
+    default: "false"
+
+outputs:
+  cache-hit:
+    description: "'true' when the cache was complete, so there is nothing new to save."
+    value: ${{ steps.cache.outputs.cache-hit }}
+
+runs:
+  using: composite
+  steps:
+    # rust-cache keeps nothing built from inside the repository, and cargo rebuilds what depends
+    # on it: with rune-gpu in vendor/, most of Rune every time. So build the vendored crates
+    # from a copy beside the repository. The folder is named after their content, so a change
+    # to them is a new crate to cargo, and the fixed file times can't hide it.
+    - name: Vendored crates beside the repository
+      id: vendored
+      shell: bash
+      run: |
+        content=$(git rev-parse HEAD:vendor)
+        mkdir -p "../vendored/$content" ../.cargo
+        # tar stops at the end mark, before the padding. What is left has to be read too, or
+        # git fails on the closed pipe.
+        git archive "$content" | { tar -x -C "../vendored/$content" && cat > /dev/null; }
+        find ../vendored -exec touch -t 202001010000 {} +
+        awk '/^\[/ { patch = /^\[patch/ } patch' Cargo.toml |
+          sed "s#\"vendor/#\"vendored/$content/#" > ../.cargo/config.toml
+        cat ../.cargo/config.toml
+        # rust-cache reads only manifests and configuration for its key. This one puts the
+        # vendored crates in it: a change to them saves a new cache and starts from the last.
+        mkdir -p vendor/.cargo
+        echo "# $content" > vendor/.cargo/config.toml
+        # The image's name (ubuntu26, win25, macos15), which its key lacks.
+        echo "image=${ImageOS:?}" >> "$GITHUB_OUTPUT"
+
+    # Only main's runs save: pull requests restore main's, and saving their own (several GB a
+    # run) would push main's out.
+    - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      id: cache
+      # The cache is named after every CARGO_ and RUST_ variable: the same for all jobs.
+      env:
+        CARGO_TERM_COLOR: always
+      with:
+        shared-key: ${{ inputs.name }}-${{ steps.vendored.outputs.image }}
+        cache-bin: "false"
+        save-if: ${{ inputs.save == 'true' && github.ref == 'refs/heads/main' }}

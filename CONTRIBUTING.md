@@ -234,6 +234,9 @@ the first nextest run and the doc tests, while others share the workspace run
 they ran with the full list and fails on a test that was left out or ran twice. The checks
 `main` requires (`check` and the two `linux` ones) each stand for all jobs of their system.
 
+Build caches share the 10 GB GitHub gives a repository. `.github/actions/build-cache`
+says which jobs have one. A cache that doesn't fit pushes out one that pull requests wait for.
+
 After a merge, `main` often holds exactly what the pull request tested. CI, Site and Release
 then skip those tests (`.github/scripts/already_tested.py`): only for the same files, tested
 completely by a run of this repository in the last day. Pull requests, weekly and manual

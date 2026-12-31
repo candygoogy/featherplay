@@ -1,17 +1,8 @@
 name: Set up the app's build
 description: >-
-  What compiling and testing the app needs on every system: Linux's packages, the toolchain,
-  main's build cache and nextest. app-tests.yml and ci.yml's cache job use it.
-
-inputs:
-  save-cache:
-    description: Save the build cache afterwards. Only for a job that built all the others build.
-    default: "false"
-
-outputs:
-  cache-hit:
-    description: "'true' when the cache was complete, so there is nothing new to save."
-    value: ${{ steps.cache.outputs.cache-hit }}
+  What compiling and testing the app needs on every system: Linux's packages, the toolchain
+  and nextest. app-tests.yml and ci.yml's cache job use it. They restore the build cache
+  themselves: GitHub forgets whether to save it when one action calls another for it.
 
 runs:
   using: composite
@@ -49,15 +40,6 @@ runs:
           echo "::error::rustc's host is '$host', not $want"
           exit 1
         fi
-
-    # Only main's runs save the build cache: pull requests restore main's, and saving their
-    # own (several GB a run) would push main's out of the repository's cache space.
-    - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      id: cache
-      with:
-        shared-key: app-tests
-        cache-bin: "false"
-        save-if: ${{ inputs.save-cache == 'true' && github.ref == 'refs/heads/main' }}
 
     - uses: taiki-e/install-action@1919c4a95903d2c33e4a221102edca87309fc14b # v2.89.0
       with:

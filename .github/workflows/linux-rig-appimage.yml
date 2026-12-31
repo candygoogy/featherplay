@@ -101,10 +101,10 @@ jobs:
             exit 1
           fi
 
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: ./.github/actions/build-cache
         with:
-          key: release-${{ matrix.arch }}
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          name: release-appimage
+          save: "true"
 
       - name: Build
         run: cargo build --release --locked -p featherplay
@@ -162,11 +162,6 @@ jobs:
         run: |
           rustup toolchain install
           rustup show active-toolchain
-
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          key: test-${{ matrix.arch }}
-          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       # The older copy, at the crate's version.
       - name: Build the older copy

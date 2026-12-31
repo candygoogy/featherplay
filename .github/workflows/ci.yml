@@ -227,12 +227,15 @@ jobs:
           persist-credentials: false
 
       - uses: ./.github/actions/app-setup
-        id: setup
+
+      - uses: ./.github/actions/build-cache
+        id: cache
         with:
-          save-cache: "true"
+          name: app-tests
+          save: "true"
 
       - name: Build what the tests build
-        if: steps.setup.outputs.cache-hit != 'true'
+        if: steps.cache.outputs.cache-hit != 'true'
         shell: bash
         run: |
           cargo clippy --locked --workspace --all-targets

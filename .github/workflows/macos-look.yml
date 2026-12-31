@@ -42,10 +42,6 @@ jobs:
           rustup toolchain install
           rustup show active-toolchain
 
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          save-if: false
-
       - name: Build the offscreen probe
         run: cargo build --release --locked -p featherplay --features probe
 

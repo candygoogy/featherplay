@@ -37,9 +37,12 @@ jobs:
           persist-credentials: false
 
       - uses: ./.github/actions/app-setup
-        id: setup
+
+      - uses: ./.github/actions/build-cache
+        id: cache
         with:
-          save-cache: "true"
+          name: app-tests
+          save: ${{ inputs.system != 'windows-arm64' }}
 
       - name: Format
         if: inputs.system == 'windows-x64'
@@ -104,7 +107,7 @@ jobs:
 
       # The parts restore this job's cache, so it must hold what they build as well.
       - name: Build the parts' tests for the cache
-        if: github.ref == 'refs/heads/main' && steps.setup.outputs.cache-hit != 'true'
+        if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
         run: cargo nextest run --locked --no-run --workspace --features featherplay/probe
 
   part:
@@ -122,6 +125,10 @@ jobs:
           persist-credentials: false
 
       - uses: ./.github/actions/app-setup
+
+      - uses: ./.github/actions/build-cache
+        with:
+          name: app-tests
 
       - name: Test
         shell: bash
