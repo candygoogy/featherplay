@@ -443,6 +443,8 @@ pub(crate) struct Page {
     stop: Option<usize>,
     /// Nothing moves but the light in the rows that are sung.
     still: bool,
+    /// Its own drawing changed and nothing around it, so it can be drawn alone.
+    redraw: bool,
     /// While a parent moves, keep the same bindings until it rests.
     pub(super) live: bool,
 }
@@ -477,6 +479,7 @@ impl Default for Page {
             position_ms: 0.,
             stop: None,
             still: false,
+            redraw: false,
             live: false,
         }
     }
@@ -509,6 +512,11 @@ impl Page {
     pub(crate) fn place(&self) -> Option<Place> {
         let layer = self.layer.as_ref().filter(|_| self.seen)?;
         layer.sets.last().map(|set| set.place)
+    }
+
+    #[cfg(all(test, feature = "probe"))]
+    pub(crate) fn list(&self) -> Option<String> {
+        Some(self.layer.as_ref()?.sets.last()?.key.clone())
     }
 
     /// How opaque a line was drawn, by the lyrics' own count.
@@ -731,12 +739,12 @@ impl Page {
 
         // What is sung.
         let (relit, moved_on) = layer.light(now / stage.speed);
-        dirty |= relit;
-        if dirty || jump {
+        let mut own = relit;
+        if dirty || own || jump {
             layer.follow(stage, clock, jump);
         }
         let (riding, faded) = layer.ride(clock);
-        if dirty || faded {
+        if dirty || own || faded {
             layer.kindle();
         }
         let row = stage.act != Act::Tap && layer.follow_row(now, stage.speed);
@@ -781,13 +789,13 @@ impl Page {
         let follows = self.away.is_none();
         let moved = moved_on || resumed || row;
         layer.stays &= !moved && !jump && !timing;
-        if follows && (moved || dirty) && !layer.stays {
+        if follows && (moved || dirty || own) && !layer.stays {
             let still = !stage.running && !moved && !layer.settles();
             layer.go(stage, clock, jump || still);
         }
-        dirty |= faded;
+        own |= faded;
         let mut frames = layer.step(stage, clock, tx);
-        dirty |= layer.reach();
+        own |= layer.reach();
 
         // The way back to the line.
         let timed = layer.body.words().is_some_and(|w| w.timed);
@@ -822,7 +830,7 @@ impl Page {
         let visible = stage.running && (follows || layer.in_sight());
         let sings = sings.filter(|_| visible);
         frames |= riding || turns;
-        if dirty || riding || turns || turned || sought || sings.is_some() || self.toned {
+        if dirty || own || riding || turns || turned || sought || sings.is_some() || self.toned {
             let glow = word::PAUSED + (1. - word::PAUSED) * self.glow.value();
             let shares = [self.reading.value(), self.pair.value(), glow];
             layer.tone(&inks, stage, clock, shares);
@@ -845,7 +853,7 @@ impl Page {
         frames |= layer.turn.is_some();
         // The view binds the lines anew, before the first of them moves.
         let still = !self.live && !frames && stage.open.is_none() && stage.over.is_none();
-        dirty |= std::mem::replace(&mut self.still, still) != still;
+        own |= std::mem::replace(&mut self.still, still) != still;
         let next = if stage.running {
             layer.next(stage, visible)
         } else {
@@ -869,7 +877,13 @@ impl Page {
             }
             None => self.rest(tx),
         }
-        dirty
+        self.redraw = own && !dirty;
+        dirty || own
+    }
+
+    /// Whether the last poll changed only what the page itself draws.
+    pub(super) fn redraws_alone(&mut self) -> bool {
+        std::mem::take(&mut self.redraw)
     }
 
     /// Keep the last drawing during an exit. Only its owner needs a wake.

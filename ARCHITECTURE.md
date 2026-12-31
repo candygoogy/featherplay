@@ -353,6 +353,9 @@ Under `apps/featherplay/src/`, start with these modules.
   wakes at departure and scrolls the whole list. The playback clock still picks
   the active line and drives its word mask. `sweep::Carets` measures the shaped
   row for both views. The clips change direction with the words.
+  The page is a `RetainedRegion`. When a poll changes only its own lines (more of
+  them near the edge, or the next one lit), Rune builds the page alone. Whatever
+  the rest of the window reads has to go through a whole view.
   When the same song gets a new answer, `Wording` changes the keys of the
   corrected groups inside their existing targets. Timing alone keeps every key.
   When the lyrics close, `scene::Words` keeps the last page visible without input

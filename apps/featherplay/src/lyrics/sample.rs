@@ -68,6 +68,36 @@ const SAMPLE: &[(&str, &str, &str)] = &[
     ),
 ];
 
+/// The same lines again and again, numbered so that none is shaped twice: a song of `count`
+/// lines, two seconds each, sung word by word, with a reading and a translation.
+pub(super) fn long(s: &mut State, count: usize) {
+    let mut sheet = Sheet::default();
+    s.lyrics.renew();
+    s.lyrics.cache.clear();
+    let line = |i: usize| (SAMPLE[i % SAMPLE.len()], i + 1);
+    for i in 0..count {
+        let ((text, ..), n) = line(i);
+        let start = i as u64 * 2_000;
+        let text = format!("{text} {n}");
+        sheet.words.push(page::preview::parts(start, 1900, &text));
+        sheet.lines.push(Line {
+            start: Duration::from_millis(start),
+            text,
+        });
+    }
+    s.settings.lyrics_romanization = true;
+    s.settings.lyrics_translation = true;
+    s.settings.lyrics_translation_target = "en".into();
+    s.settings.lyrics_effects = true;
+    install(s, sheet.into(), true);
+    let say = |i: usize, latin: bool| {
+        let ((_, reading, meaning), n) = line(i);
+        Some(format!("{} {n}", if latin { reading } else { meaning }))
+    };
+    lookup::answer(s, None, |i| say(i, true));
+    lookup::answer(s, Some("en"), |i| say(i, false));
+}
+
 pub(super) fn show(s: &mut State, kind: &str) {
     let mut sheet = Sheet::default();
     s.lyrics.renew();

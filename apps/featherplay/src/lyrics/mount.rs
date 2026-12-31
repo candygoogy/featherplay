@@ -5,7 +5,7 @@ use std::time::Duration;
 use featherplay_core::model::TrackId;
 use featherplay_core::tr;
 use featherplay_lyrics::tap::Timing;
-use rune::{El, Key, Tx, el, row};
+use rune::{Cx, El, Key, RetainedRegion, Tx, el, row};
 
 use super::lookup::{self, Sheet};
 use super::page::{Body, Goal, Host, Over, Page, Place, Stage, Words};
@@ -51,6 +51,8 @@ impl PartialEq for Made {
 #[derive(Default)]
 pub(super) struct Mount {
     page: Page,
+    /// Its lines change without a new view of all around them.
+    region: RetainedRegion,
     made: Option<Made>,
     /// Lines could be seen with what is added to them.
     added: bool,
@@ -180,7 +182,13 @@ pub(crate) fn poll_page(
     // A compact opening masks individual lines. The wider one moves the
     // whole column, but both can leave the bindings alone until they rest.
     s.lyrics.mount.page.live = s.scene.words().moving();
-    s.lyrics.mount.page.poll(&stage, tx) || ended
+    let mount = &mut s.lyrics.mount;
+    let dirty = mount.page.poll(&stage, tx);
+    if mount.page.redraws_alone() && !ended && mount.region.is_mounted() {
+        tx.invalidate_region(mount.region.token());
+        return false;
+    }
+    dirty || ended
 }
 
 /// What the strip that times the words takes, as high as it was drawn, with the
@@ -214,6 +222,12 @@ pub(crate) fn page_place(s: &State) -> Option<Place> {
     s.lyrics.mount.page.place()
 }
 
+/// The list the words on the page scroll in.
+#[cfg(all(test, feature = "probe"))]
+pub(crate) fn page_list(s: &State) -> String {
+    s.lyrics.mount.page.list().expect("no words on the page")
+}
+
 /// The wheel turned over a list, which may be the page's.
 pub(super) fn wheel(s: &mut State, list: &str, tx: &mut Tx) {
     s.lyrics.mount.page.wheel(list, tx);
@@ -228,6 +242,12 @@ pub(crate) fn page_view(s: &State) -> El {
     if !s.scene.words().open() && !stands(s, s.lyrics.mount.of()) {
         return el();
     }
+    let region = &s.lyrics.mount.region;
+    let page = region.view("now-words-slot", |s: &State, _: &mut Cx<State>| drawn(s));
+    page.absolute(0., 0.).w_full().h_full()
+}
+
+fn drawn(s: &State) -> El {
     let host = Host {
         page: |s: &mut State| &mut s.lyrics.mount.page,
         press: |s, goal, _, tx| {

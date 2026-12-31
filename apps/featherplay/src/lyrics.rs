@@ -35,6 +35,8 @@ mod panel;
 #[cfg(all(test, feature = "probe"))]
 pub(crate) use menu::open_song_menu;
 pub(crate) use menu::{Stand, chooser, line_menu, timing, to_clipboard, tools};
+#[cfg(all(test, feature = "probe"))]
+pub(crate) use mount::page_list;
 pub(crate) use mount::{page_opacity, page_place, page_view, poll_page};
 #[cfg(all(test, feature = "probe"))]
 pub(crate) use options::open as choose;
@@ -575,6 +577,7 @@ pub(crate) fn preview_words(s: &mut State, kind: &str) {
             return sample::show(s, kind);
         }
         "timed" => return time_words(s),
+        "long" => return sample::long(s, 120),
         "looking" => return s.lyrics.sheet = None,
         "plain" => sheet.plain = lines,
         "failed" => sheet.failed = true,
