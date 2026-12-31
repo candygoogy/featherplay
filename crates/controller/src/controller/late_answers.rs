@@ -43,6 +43,7 @@ struct Fake {
     hold: Mutex<Option<(Call, SecretKey)>>,
     /// What the store answers with an error.
     refused: Mutex<Vec<(Call, SecretKey)>>,
+    store_ready: Mutex<Option<oneshot::Receiver<bool>>>,
     opened: Mutex<usize>,
     reads: Mutex<usize>,
     /// Simulate a store becoming unavailable after the first read of this slot.
@@ -71,6 +72,12 @@ impl Fake {
 
     fn refuse(&self, calls: &[(Call, SecretKey)]) {
         *self.refused.lock().unwrap() = calls.to_vec();
+    }
+
+    fn watch_store(&self) -> oneshot::Sender<bool> {
+        let (tx, rx) = oneshot::channel();
+        *self.store_ready.lock().unwrap() = Some(rx);
+        tx
     }
 
     fn allowed(&self, call: Call, key: SecretKey) -> Result<(), String> {
@@ -103,6 +110,16 @@ impl Fake {
 impl Outside for Fake {
     fn has_store(&self) -> bool {
         self.allowed(Call::Open, YT).is_ok()
+    }
+
+    fn wait_for_store(&self) -> Answer<'_, bool> {
+        let rx = self.store_ready.lock().unwrap().take();
+        Box::pin(async move {
+            match rx {
+                Some(rx) => rx.await.unwrap_or(false),
+                None => std::future::pending().await,
+            }
+        })
     }
 
     fn check_session<'a>(&'a self, header: &'a str) -> Answer<'a, Result<YtMusic, ApiError>> {
@@ -229,6 +246,7 @@ impl Rig {
             secrets: Mutex::default(),
             hold: Mutex::default(),
             refused: Mutex::default(),
+            store_ready: Mutex::default(),
             opened: Mutex::default(),
             reads: Mutex::default(),
             read_once: Mutex::default(),
@@ -307,7 +325,9 @@ impl Rig {
     }
 
     fn next_login(&self) -> Option<String> {
-        account::read_login(&self.c.paths, self.fake, false).map(|(header, _)| header)
+        account::read_login(&self.c.paths, self.fake, false)
+            .found()
+            .map(|(header, _)| header)
     }
 
     fn removal(&self) -> Option<(Option<u64>, bool)> {
@@ -454,6 +474,7 @@ impl Rig {
             .c
             .account
             .start_login(catalog, &self.c.paths, false)
+            .found()
             .unwrap();
         assert!(stored);
         catalog.set(if online {
@@ -1871,4 +1892,179 @@ async fn flush_after_lookup(unreadable: bool) {
     );
     r.settle().await;
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "[]");
+}
+
+#[tokio::test]
+async fn the_keyring_arrives_before_the_first_api_token_reply() {
+    for regenerate in [false, true] {
+        let mut r = Rig::new("late-keyring-token").await;
+        let key = SecretKey::LocalApiToken;
+        r.fake.put(key, Some(OLD));
+        r.fake.refuse(&[(Call::Open, key)]);
+        r.c.start_local_api();
+        // The worker has answered, but the controller has yet to handle it.
+        r.c.local_api.secret_done().await;
+        let reply = r.c.rx.try_recv().unwrap();
+        assert!(matches!(reply, Msg::LocalApiToken(_, Some((_, false)))));
+        r.fake.refuse(&[]);
+        r.c.keyring_appeared(true);
+        let expected = if regenerate {
+            r.act(AccountAction::LocalApiRegenerate);
+            let fresh = r.api_token();
+            assert_ne!(fresh, OLD);
+            fresh
+        } else {
+            OLD.to_owned()
+        };
+        r.c.message(reply);
+        r.c.local_api.secret_done().await;
+        r.settle().await;
+        assert_eq!(r.api_token(), expected);
+        assert_eq!(r.fake.has(key), Some(expected));
+    }
+}
+
+#[tokio::test]
+async fn a_late_keyring_restores_the_saved_sign_in_and_local_api_token() {
+    let mut r = Rig::new("late-keyring-restore").await;
+    r.fake.put(YT, Some("SAPISID=SAVED"));
+    r.fake.put(SecretKey::LocalApiToken, Some(OLD));
+    r.fake
+        .refuse(&[(Call::Open, YT), (Call::Open, SecretKey::LocalApiToken)]);
+
+    assert!(matches!(
+        r.c.account.start_login(&r.c.ui.catalog, &r.c.paths, false),
+        account::SavedLogin::Unreadable
+    ));
+    r.c.account.late_login = true;
+    r.c.start_local_api();
+    r.settle().await;
+    assert_ne!(r.api_token(), OLD);
+    assert_eq!(r.fake.has(SecretKey::LocalApiToken).as_deref(), Some(OLD));
+
+    let appear = r.fake.watch_store();
+    r.c.late_keyring = Some(keyring::LateKeyring::with_window(
+        r.fake,
+        Duration::from_secs(5),
+    ));
+    r.fake.refuse(&[]);
+    appear.send(true).unwrap();
+
+    let arrived = keyring::arrived(&mut r.c.late_keyring).await;
+    assert!(arrived);
+    r.c.keyring_appeared(arrived);
+    r.settle().await;
+
+    assert!(r.c.late_keyring.is_none());
+    assert_eq!(
+        r.c.api.as_ref().and_then(YtMusic::cookie_header).as_deref(),
+        Some("SAPISID=SAVED")
+    );
+    assert!(
+        r.events
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|e| matches!(e, UiEvent::Account { signed_in: true }))
+    );
+    assert_eq!(r.api_token(), OLD);
+}
+
+#[tokio::test]
+async fn when_no_keyring_ever_appears_the_watch_stops_and_later_sign_in_saves() {
+    let mut r = Rig::new("late-keyring-timeout").await;
+    r.fake.put(YT, Some("SAPISID=SAVED"));
+    r.fake.refuse(&[(Call::Open, YT)]);
+    r.c.account.late_login = true;
+    r.c.late_keyring = Some(keyring::LateKeyring::with_window(
+        r.fake,
+        Duration::from_millis(40),
+    ));
+
+    let arrived = keyring::arrived(&mut r.c.late_keyring).await;
+    assert!(!arrived);
+    r.c.keyring_appeared(arrived);
+    r.settle().await;
+
+    assert!(r.c.late_keyring.is_none());
+    assert!(r.c.api.is_none());
+    assert_eq!(r.fake.has(YT).as_deref(), Some("SAPISID=SAVED"));
+
+    // The keyring arrives much later; signing in by hand now saves it.
+    r.fake.refuse(&[]);
+    r.events.lock().unwrap().clear();
+    r.sign_in("SAPISID=MANUAL").await;
+    assert_eq!(r.fake.has(YT).as_deref(), Some("SAPISID=MANUAL"));
+    assert!(
+        !r.events
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|e| matches!(e, UiEvent::SignInNotSaved))
+    );
+}
+
+#[tokio::test]
+async fn a_manual_sign_in_or_sign_out_wins_over_a_late_keyring() {
+    let mut r = Rig::new("late-keyring-manual-in").await;
+    r.fake.put(YT, Some("SAPISID=OLD"));
+    r.c.account.late_login = true;
+    r.fake.hold(Call::Get, YT);
+    r.c.keyring_appeared(true);
+    let began = r.asked().await;
+
+    r.begin_login("SAPISID=MANUAL");
+    drop(began);
+    r.login_checked().await;
+    r.settle().await;
+    assert_eq!(
+        r.c.api.as_ref().and_then(YtMusic::cookie_header).as_deref(),
+        Some("SAPISID=MANUAL")
+    );
+    assert_eq!(r.fake.has(YT).as_deref(), Some("SAPISID=MANUAL"));
+
+    let mut r = Rig::new("late-keyring-manual-out").await;
+    r.fake.put(YT, Some("SAPISID=OLD"));
+    r.c.account.late_login = true;
+    r.sign_out().await;
+    r.c.keyring_appeared(true);
+    r.settle().await;
+    assert!(r.c.api.is_none());
+}
+
+#[tokio::test]
+async fn an_unreadable_store_leaves_the_saved_login_and_session_alone() {
+    let mut r = Rig::new("unreadable-store").await;
+    r.fake.put(YT, Some("SAPISID=SAVED"));
+    let profile = r.c.paths.cache.join("webview2");
+    std::fs::create_dir_all(&profile).unwrap();
+    std::fs::write(profile.join("Cookies"), b"x").unwrap();
+    r.fake.refuse(&[(Call::Get, YT)]);
+
+    assert!(matches!(
+        account::read_login(&r.c.paths, r.fake, false),
+        account::SavedLogin::Unreadable
+    ));
+    assert!(profile.exists(), "unreadable store must not clear profile");
+
+    // During an offline reconnect, an unreadable store stays unreachable instead of signing out.
+    r.fake.refuse(&[]);
+    r.sign_in("SAPISID=SAVED").await;
+    r.c.resumed = true;
+    r.c.refreshed(Err(ApiError::Network("offline".into())));
+    assert!(r.c.unreachable.is_some());
+    r.events.lock().unwrap().clear();
+    r.fake.refuse(&[(Call::Get, YT)]);
+
+    r.c.reconnect();
+    r.settle().await;
+    assert!(r.c.unreachable.is_some());
+    assert!(
+        !r.events
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|e| matches!(e, UiEvent::Account { signed_in: false }))
+    );
+    assert_eq!(r.fake.has(YT).as_deref(), Some("SAPISID=SAVED"));
 }

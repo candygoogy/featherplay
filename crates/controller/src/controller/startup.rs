@@ -172,19 +172,25 @@ impl Controller {
         let mut initial = Vec::new();
         let mut unreachable = None;
         let mut resumed = false;
-        let account = account::AccountState::default();
+        let mut account = account::AccountState::default();
         let settings_file = super::session_file::SettingsFile::settings(paths.clone());
         let headphone_file = super::session_file::HeadphoneFile::headphones(paths.clone());
+        let had_store = opts.fixture_stream.is_some() || account.outside.has_store();
         let session = account.start_login(&ui.catalog, &paths, opts.fixture_stream.is_some());
+        account.late_login = matches!(session, account::SavedLogin::Unreadable);
         // A dev cookie file can belong to a different account on every start.
-        let persistent = !matches!(session, Some((_, false)));
+        let persistent = !matches!(session, account::SavedLogin::Found(_, false));
         let episode_file = super::session_file::EpisodeFile::episodes(paths.clone(), persistent);
         let api = match session {
-            None => {
+            account::SavedLogin::None => {
                 log!("no cookies: signed out");
                 None
             }
-            Some((cookies, stored)) => {
+            account::SavedLogin::Unreadable => {
+                log!("credential store unavailable at startup: starting signed out");
+                None
+            }
+            account::SavedLogin::Found(cookies, stored) => {
                 let identity = account::saved_identity(&settings);
                 let (result, at_once) =
                     reconnect::stored_session(&cookies, &identity, &paths).await;
@@ -294,6 +300,15 @@ impl Controller {
         let health = resolver.clone();
         streams.set_usable(move |url| health.usable(url));
 
+        let needs_store = account.late_login
+            || (settings.scrobbling && (settings.lastfm_enabled || settings.listenbrainz_enabled))
+            || (settings.use_saved_proxy_auth
+                && !settings.proxy.is_empty()
+                && !featherplay_proxy::custom().is_some_and(|p| p.has_auth()))
+            || settings.local_api;
+        let late_keyring = (!had_store && needs_store)
+            .then(|| super::keyring::LateKeyring::start(account.outside));
+
         Ok(Controller {
             player,
             api,
@@ -344,6 +359,7 @@ impl Controller {
             playing_from,
             playlist_rows: Default::default(),
             account,
+            late_keyring,
             unreachable,
             recovery: None,
             resumed,
@@ -466,6 +482,7 @@ impl Controller {
             playing_from: Default::default(),
             playlist_rows: Default::default(),
             account: Default::default(),
+            late_keyring: None,
             unreachable: None,
             recovery: None,
             resumed: false,
@@ -522,9 +539,9 @@ impl account::AccountState {
         catalog: &Catalog,
         paths: &Paths,
         fixtures: bool,
-    ) -> Option<(String, bool)> {
+    ) -> account::SavedLogin {
         let session = account::read_login(paths, self.outside, fixtures);
-        if let Some((header, true)) = &session {
+        if let account::SavedLogin::Found(header, true) = &session {
             catalog.restore_library(Some(crate::catalog::login_cache(paths, header)));
         }
         session
@@ -541,21 +558,30 @@ const COOKIES_FILE_ALLOWED: bool = cfg!(any(debug_assertions, feature = "dev-coo
 /// The cookie header: from the credential store, or `FEATHERPLAY_COOKIES_FILE` in a dev
 /// build. Its contents are never logged.
 /// The flag is true only for the OS store. Dev headers stay in memory.
-pub(super) fn cookie_header(read: impl FnOnce() -> Option<String>) -> Option<(String, bool)> {
+pub(super) fn cookie_header(
+    read: impl FnOnce() -> Result<Option<String>, String>,
+) -> account::SavedLogin {
     if let Some(path) = std::env::var_os(COOKIES_FILE_VAR).filter(|v| !v.is_empty()) {
         if !COOKIES_FILE_ALLOWED {
             log!("{COOKIES_FILE_VAR} is ignored: this is a release build");
         } else {
             match std::fs::read_to_string(&path) {
                 Ok(text) if !text.trim().is_empty() => {
-                    return Some((text.trim().to_string(), false));
+                    return account::SavedLogin::Found(text.trim().to_string(), false);
                 }
                 Ok(_) => log!("{COOKIES_FILE_VAR} is empty"),
                 Err(e) => log!("can't read {COOKIES_FILE_VAR}: {}", e.kind()),
             }
         }
     }
-    read().map(|header| (header, true))
+    match read() {
+        Ok(Some(header)) => account::SavedLogin::Found(header, true),
+        Ok(None) => account::SavedLogin::None,
+        Err(e) => {
+            log!("reading the saved sign-in failed: {e}");
+            account::SavedLogin::Unreadable
+        }
+    }
 }
 
 pub(super) fn apply_startup_proxy_with(

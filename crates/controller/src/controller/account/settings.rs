@@ -631,6 +631,25 @@ impl Controller {
         self.route_changed();
     }
 
+    /// Restores saved proxy credentials once a late-starting keyring appears, if the
+    /// configured proxy still expects them and the user hasn't edited it meanwhile.
+    pub(super) fn restore_late_proxy(&mut self) -> bool {
+        if !self.settings.use_saved_proxy_auth
+            || self.settings.proxy.is_empty()
+            || featherplay_proxy::custom().is_some_and(|p| p.has_auth())
+            || self.proxy_saves.pending()
+        {
+            return false;
+        }
+        let outside = self.account.outside;
+        self.proxy_saves.submit(move || {
+            Ok(outside
+                .get(SecretKey::ProxyAuth)
+                .map_or(ProxySaved::NoLogin, ProxySaved::Found))
+        });
+        true
+    }
+
     pub(crate) fn proxy_saved(&mut self, result: Result<ProxySaved, ()>) {
         match result {
             Ok(ProxySaved::Login) => {
@@ -649,6 +668,9 @@ impl Controller {
             Err(()) => (self.ui.events)(UiEvent::ToastError(tr!(
                 "Couldn't save your proxy credentials. They last until featherplay closes."
             ))),
+        }
+        if std::mem::take(&mut self.account.late_login_after_proxy) {
+            self.start_late_login();
         }
     }
 }

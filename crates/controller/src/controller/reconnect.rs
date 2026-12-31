@@ -202,13 +202,19 @@ impl Controller {
             let login =
                 crate::task::blocking(move || account::read_login(&paths, outside, fixtures))
                     .await
-                    .unwrap_or_default();
+                    .unwrap_or(account::SavedLogin::Unreadable);
             let result = match login {
-                Some((cookies, stored)) => {
+                account::SavedLogin::Found(cookies, stored) => {
                     let result = YtMusic::connect(&cookies, &identity).await;
                     Some((result, stored.then_some(account::Cookies(cookies))))
                 }
-                None => None,
+                account::SavedLogin::None => None,
+                // Keep the session unreachable rather than signing out when the store is
+                // unavailable or locked.
+                account::SavedLogin::Unreadable => Some((
+                    Err(ApiError::Network("credential store unavailable".into())),
+                    None,
+                )),
             };
             let _ = tx.send(Msg::Reconnected(result));
         });

@@ -46,16 +46,27 @@ pub struct LocalApiNotice {
     pub amuse: LocalApiStatus,
 }
 
+#[derive(Default)]
+enum TokenRead {
+    #[default]
+    Idle,
+    Pending,
+    /// The store appeared before the controller received the answer.
+    RetryIfUnsaved,
+}
+
 /// The controller's side of the server.
 #[derive(Default)]
 pub(super) struct ApiServer {
     server: Option<LocalApi>,
     /// Read or made on the first start, kept for the run.
     token: Option<Token>,
+    /// The token could not be read from or saved to the credential store yet.
+    token_unsaved: bool,
     secret: Attempts,
     /// The token is being read from the credential store, off the loop (a Linux keyring
     /// may ask to be unlocked first); the start follows its answer.
-    reading: bool,
+    reading: TokenRead,
     failed: Option<String>,
     amuse: Option<Amuse>,
     amuse_failed: Option<String>,
@@ -82,13 +93,8 @@ impl Controller {
             return;
         };
         let Some(token) = self.local_api.token.clone() else {
-            if !std::mem::replace(&mut self.local_api.reading, true) {
-                let attempt = self.local_api.secret.begin();
-                let (tx, outside) = (self.tx.clone(), self.account.outside);
-                self.local_api.secret.run(move || {
-                    let token = stored_or_new_token(outside);
-                    let _ = tx.send(Msg::LocalApiToken(attempt, token));
-                });
+            if matches!(self.local_api.reading, TokenRead::Idle) {
+                self.read_local_api_token(None);
             }
             return;
         };
@@ -164,17 +170,45 @@ impl Controller {
         self.report_local_api();
     }
 
+    /// Re-reads the token when a late credential store appears, unless the user regenerated
+    /// one by hand. Keeps the in-memory token if the store has none.
+    pub(super) fn reload_local_api_token(&mut self) {
+        if !matches!(self.local_api.reading, TokenRead::Idle) {
+            self.local_api.reading = TokenRead::RetryIfUnsaved;
+        } else if self.local_api.token_unsaved {
+            self.read_local_api_token(self.local_api.token.clone());
+        }
+    }
+
+    fn read_local_api_token(&mut self, fallback: Option<Token>) {
+        self.local_api.reading = TokenRead::Pending;
+        let attempt = self.local_api.secret.begin();
+        let (tx, outside) = (self.tx.clone(), self.account.outside);
+        self.local_api.secret.run(move || {
+            let token = stored_or_new_token(outside, fallback);
+            let _ = tx.send(Msg::LocalApiToken(attempt, token));
+        });
+    }
+
     /// The token read or made off the loop: the server starts with it, if still on.
-    pub(super) fn local_api_token(&mut self, attempt: &Attempt, token: Option<Token>) {
+    pub(super) fn local_api_token(&mut self, attempt: &Attempt, token: Option<(Token, bool)>) {
         // Replaced while it was read.
         if !attempt.is_current() {
             return;
         }
-        self.local_api.reading = false;
+        let read = std::mem::take(&mut self.local_api.reading);
+        if matches!(read, TokenRead::RetryIfUnsaved) && !matches!(token, Some((_, true))) {
+            // Don't start the server with a temporary token in between.
+            self.read_local_api_token(token.map(|(token, _)| token));
+            return;
+        }
         match token {
-            Some(token) => {
+            Some((token, saved)) => {
+                let changed =
+                    self.local_api.token.as_ref().map(Token::as_str) != Some(token.as_str());
+                self.local_api.token_unsaved = !saved;
                 self.local_api.token = Some(token);
-                if self.settings.local_api {
+                if self.settings.local_api && (changed || self.local_api.server.is_none()) {
                     self.start_local_api();
                 } else {
                     self.report_local_api();
@@ -199,7 +233,8 @@ impl Controller {
         };
         let attempt = self.local_api.secret.begin();
         // A read still on its way is of the old token.
-        self.local_api.reading = false;
+        self.local_api.reading = TokenRead::Idle;
+        self.local_api.token_unsaved = false;
         // Off the loop: a Linux keyring may ask to be unlocked first. The token serves this
         // run either way.
         let (stored, latest) = (token.clone(), attempt.clone());
@@ -287,23 +322,41 @@ impl Controller {
     }
 }
 
-/// The token in Credential Manager, or a new one stored there. A new token that can't be
-/// stored still serves this run.
-fn stored_or_new_token(outside: &dyn Outside) -> Option<Token> {
-    if let Some(t) = outside.get(SecretKey::LocalApiToken).and_then(Token::new) {
-        return Some(t);
-    }
-    let token = match Token::generate() {
-        Ok(t) => t,
+/// The token in Credential Manager, or a new one stored there. When the store can't be read,
+/// returns an in-memory token without writing so a saved token is never overwritten.
+/// The bool is true when the returned token is in the store.
+fn stored_or_new_token(outside: &dyn Outside, fallback: Option<Token>) -> Option<(Token, bool)> {
+    let readable = match outside.read(SecretKey::LocalApiToken) {
+        Ok(Some(t)) => {
+            if let Some(t) = Token::new(t) {
+                return Some((t, true));
+            }
+            true
+        }
+        Ok(None) => true,
         Err(e) => {
-            log!("local API: making a token failed: {e}");
-            return None;
+            log!("local API: reading the saved token failed: {e}");
+            false
         }
     };
+    let token = match fallback {
+        Some(t) => t,
+        None => match Token::generate() {
+            Ok(t) => t,
+            Err(e) => {
+                log!("local API: making a token failed: {e}");
+                return None;
+            }
+        },
+    };
+    if !readable {
+        return Some((token, false));
+    }
     if let Err(e) = outside.set(SecretKey::LocalApiToken, token.as_str()) {
         log!("local API: saving the token failed: {e}");
+        return Some((token, false));
     }
-    Some(token)
+    Some((token, true))
 }
 
 /// A server's state for Settings: running on `port`, or failed while its switch is on.

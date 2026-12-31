@@ -1277,10 +1277,16 @@ value. Sign-out also finds older chunks beyond that limit or after a gap. Entrie
 
 On Linux they're kept by the Secret Service (GNOME Keyring, KWallet) in the default
 collection, split the same way (`crates/platform/src/linux/credentials.rs`,
-`zbus-secret-service-keyring-store`). The service is asked once per run; with none on the
-session bus, `supports(Feature::SecretStorage)` is false, every secret is refused, and a
-sign-in lasts for that run only: the sign-in page and Settings say so, and so does a toast
-after a sign-in. Nothing is ever written to a plain file instead. Some GNOME Keyrings answer
+`zbus-secret-service-keyring-store`). A working connection is kept for the run, while a
+failure is retried on later calls (with a single in-flight worker while a silent service
+stays hung past the 5 s open bound). When no Secret Service is on the session bus at
+startup, the controller watches `NameOwnerChanged` for `org.freedesktop.secrets` for 60 s
+(`keyring::LateKeyring`) and restores saved logins automatically if one appears before
+the user acts, then drops the watch so idle runs never wake. While no service answers,
+`supports(Feature::SecretStorage)` is false, every secret is refused without treating an
+unreadable store as empty, and a sign-in lasts for that run only: the sign-in page and
+Settings say so, and so does a toast after a sign-in. Nothing is ever written to a plain
+file instead. Some GNOME Keyrings answer
 the store's search with an item that no longer exists; the store is wrapped
 (`linux/credentials/stale.rs`) so a write there makes the item anew in the default
 collection (`CreateItem`, replacing, with the store's label and attributes), a read or delete

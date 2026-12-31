@@ -24,6 +24,11 @@ pub fn store() -> Result<Arc<CredentialStore>, Error> {
     Ok(windows_native_keyring_store::Store::new()?)
 }
 
+/// Credential Manager is always present on Windows.
+pub async fn wait_for_service() -> Result<(), crate::Unsupported> {
+    Err(crate::Unsupported(crate::Feature::SecretStorage))
+}
+
 /// Older writers could go past the current limit. Ask only for targets
 /// starting with this key's chunk prefix. Never inspect a credential blob.
 pub fn chunks(name: &str, service: &str) -> Result<Vec<usize>, Error> {

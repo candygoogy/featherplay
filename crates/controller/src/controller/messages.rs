@@ -85,10 +85,11 @@ pub(super) enum Msg {
         from_settings: bool,
         ok: bool,
     },
-    /// The local API's token, read from the credential store or made (`None`: neither).
+    /// The local API's token, read from the credential store or made (`None`: neither), and
+    /// whether it is stored.
     LocalApiToken(
         super::attempts::Attempt,
-        Option<featherplay_integrations::local_api::Token>,
+        Option<(featherplay_integrations::local_api::Token, bool)>,
     ),
     /// The store refused a regenerated token; whether the old one is still in it.
     LocalApiTokenUnsaved(super::attempts::Attempt, bool),

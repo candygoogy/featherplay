@@ -4,9 +4,46 @@
 use std::collections::VecDeque;
 use std::future::Future;
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::pin::Pin;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use featherplay_core::sync::LockExt;
+
+use super::outside::Outside;
+
+/// How long after startup to watch for a late-starting Secret Service on the session bus.
+const WATCH_WINDOW: Duration = Duration::from_secs(60);
+
+/// Waits once for the OS credential store to appear after startup, within [`WATCH_WINDOW`].
+/// Dropping it (timeout, arrival, or quit) drops the D-Bus subscription and connection.
+pub(super) struct LateKeyring {
+    until: tokio::time::Instant,
+    watch: Pin<Box<dyn Future<Output = bool> + Send>>,
+}
+
+impl LateKeyring {
+    pub(super) fn start(outside: &'static dyn Outside) -> Self {
+        Self::with_window(outside, WATCH_WINDOW)
+    }
+
+    pub(super) fn with_window(outside: &'static dyn Outside, window: Duration) -> Self {
+        Self {
+            until: tokio::time::Instant::now() + window,
+            watch: outside.wait_for_store(),
+        }
+    }
+}
+
+/// Keep the same watch across turns of the controller's select loop.
+pub(super) async fn arrived(watch: &mut Option<LateKeyring>) -> bool {
+    let Some(w) = watch else {
+        return std::future::pending().await;
+    };
+    tokio::time::timeout_at(w.until, &mut w.watch)
+        .await
+        .unwrap_or(false)
+}
 
 type Job = Box<dyn FnOnce() + Send>;
 

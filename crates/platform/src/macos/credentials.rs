@@ -48,6 +48,11 @@ pub fn available() -> bool {
     opened().is_ok()
 }
 
+/// The login keychain is not a late-starting session bus service.
+pub async fn wait_for_service() -> Result<(), crate::Unsupported> {
+    Err(crate::Unsupported(crate::Feature::SecretStorage))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

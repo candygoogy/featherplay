@@ -975,6 +975,14 @@ impl Scrobblers {
         self.lastfm.is_some() || self.listenbrainz.is_some()
     }
 
+    pub fn connected(&self, service: Service) -> bool {
+        let slot = match service {
+            Service::Lastfm => &self.lastfm,
+            Service::ListenBrainz => &self.listenbrainz,
+        };
+        slot.as_ref().is_some_and(|s| s.client.is_some())
+    }
+
     /// Whether either enabled service has scrobbles waiting in its offline queue to retry.
     pub fn has_pending(&self) -> bool {
         self.senders()

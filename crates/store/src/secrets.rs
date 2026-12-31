@@ -7,22 +7,34 @@
 //! under the entry `<key>`, later ones under `<key>#1`, `<key>#2`, and so on. A value that
 //! fits in one chunk is a single entry named `<key>`. Linux splits the same way.
 //!
-//! Without a store, reads and writes fail. `get_secret` treats a failed read as missing.
-//! The app keeps a sign-in for the run only, and says so.
+//! Without a store, reads and writes fail and retry on later calls. `get_secret` treats a
+//! failed read as missing; callers that decide whether to overwrite or sign out use
+//! [`read_secret`] instead. The app keeps a sign-in for the run only, and says so.
 
 use std::collections::HashMap;
 use std::fmt;
-use std::sync::LazyLock;
+use std::sync::{Mutex, OnceLock};
 
 use featherplay_platform::credentials;
 use keyring_core::{Entry, Error};
 
-/// Makes the OS's store the default, once, on first use: what the `keyring` crate's
-/// `Entry::store_status` does on Windows. Without one, why (for the errors that follow).
-static STORE: LazyLock<Result<(), String>> = LazyLock::new(|| {
-    keyring_core::set_default_store(credentials::store().map_err(|e| e.to_string())?);
+/// Makes the OS's store the default once it opens: what the `keyring` crate's
+/// `Entry::store_status` does on Windows. A failure is never kept so a keyring that starts
+/// late is picked up on the next call.
+fn ensure_store() -> Result<(), Error> {
+    static INSTALLED: OnceLock<()> = OnceLock::new();
+    if INSTALLED.get().is_some() {
+        return Ok(());
+    }
+    static INIT: Mutex<()> = Mutex::new(());
+    let _guard = INIT.lock().unwrap_or_else(|e| e.into_inner());
+    if INSTALLED.get().is_some() {
+        return Ok(());
+    }
+    keyring_core::set_default_store(credentials::store()?);
+    let _ = INSTALLED.set(());
     Ok(())
-});
+}
 
 const SERVICE: &str = "featherplay";
 const CHUNK: usize = credentials::MAX_SECRET_BYTES;
@@ -169,9 +181,7 @@ fn remove_login(
 }
 
 fn entry(name: &str, chunk: usize) -> Result<Entry, Error> {
-    if let Err(why) = &*STORE {
-        return Err(Error::NoStorageAccess(why.clone().into()));
-    }
+    ensure_store()?;
     let modifiers: HashMap<&str, &str> = credentials::MODIFIERS.iter().copied().collect();
     if chunk == 0 {
         Entry::new_with_modifiers(SERVICE, name, &modifiers)

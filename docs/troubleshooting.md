@@ -87,7 +87,27 @@ names the addresses outside Google's own ranges that YouTube's servers resolve t
   YouTube Music. A refused request alone doesn't mean your session expired.
 - **"featherplay couldn't save your sign-in" on Linux.** The session lasts until
   featherplay quits. Check that GNOME Keyring, KWallet or another Secret Service is
-  running, then sign in again.
+  running, then sign in again. On KDE Plasma (especially on Arch-based distributions),
+  KWallet ships without an `org.freedesktop.secrets` D-Bus service file, so nothing
+  starts it on demand: check that KDE Wallet and its Secret Service API are enabled in
+  System Settings, and install `kwallet-pam` (with a Blowfish wallet matching your login
+  password) so it starts and unlocks at login. Without `kwallet-pam`, you can let D-Bus
+  start it on demand. Create the folder if it isn't there:
+
+  ```sh
+  mkdir -p ~/.local/share/dbus-1/services
+  ```
+
+  In it, save a file named `org.freedesktop.secrets.service` with all three of these lines:
+
+  ```ini
+  [D-BUS Service]
+  Name=org.freedesktop.secrets
+  Exec=/usr/bin/ksecretd
+  ```
+
+  If `/usr/bin/ksecretd` doesn't exist, as on older Plasma 6, use `/usr/bin/kwalletd6`.
+  Then log out of the desktop and back in, and sign in to featherplay again.
 
 ## A show saved on YouTube is missing
 

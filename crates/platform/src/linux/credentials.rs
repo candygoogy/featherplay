@@ -5,8 +5,10 @@
 //! login; a locked one makes the service ask for its password itself. Any program running as
 //! this user can read them, as on Windows.
 //!
-//! The service is reached once, on first use, and the answer kept for the run: with no
-//! session bus, or no answer from the Secret Service on it, [`store`] is an error that says so, every secret
+//! A working store is kept for the run, while a failure is never kept: if the desktop's
+//! keyring starts after featherplay, later calls reach it and [`wait_for_service`] reports
+//! when `org.freedesktop.secrets` gains an owner on the session bus. With no session bus, or
+//! no answer from the Secret Service on it, [`store`] is an error that says so, every secret
 //! is refused, and the app keeps a sign-in for this run only (in memory: nothing is ever
 //! written to a plain file). [`available`] is that answer, and
 //! `supports(Feature::SecretStorage)` reads it.
@@ -16,11 +18,22 @@
 
 mod stale;
 
-use std::sync::{Arc, OnceLock, mpsc};
+use std::future::poll_fn;
+use std::pin::pin;
+use std::sync::{Arc, Mutex, OnceLock, Weak, mpsc};
+use std::task::{Poll, Waker};
 use std::time::Duration;
 
+use featherplay_core::sync::LockExt;
 use keyring_core::{CredentialStore, Error};
+use zbus::export::futures_core::Stream;
 use zbus_secret_service_keyring_store::Store;
+
+use crate::{Feature, Unsupported};
+
+const DBUS: &str = "org.freedesktop.DBus";
+const DBUS_PATH: &str = "/org/freedesktop/DBus";
+const SECRETS_NAME: &str = "org.freedesktop.secrets";
 
 /// The modifiers every entry is made with: none (items get the store's label,
 /// `keyring:{user}@{service}`, and go in the default collection).
@@ -29,6 +42,49 @@ pub const MODIFIERS: &[(&str, &str)] = &[];
 /// The most bytes one entry's secret holds. Windows' limit, so a value splits the same way
 /// on every OS.
 pub const MAX_SECRET_BYTES: usize = 2560;
+
+/// Some while a worker is opening the store. A silent service must neither
+/// start a second worker nor keep the controller alive after its watch ends.
+static CONNECTING: Mutex<Option<Vec<Weak<Waker>>>> = Mutex::new(None);
+
+struct Connecting;
+
+impl Connecting {
+    fn start() -> Result<Self, String> {
+        let mut active = CONNECTING.lock_or_recover();
+        if active.is_some() {
+            return Err("Secret Service didn't answer in time".to_owned());
+        }
+        *active = Some(Vec::new());
+        Ok(Self)
+    }
+}
+
+impl Drop for Connecting {
+    fn drop(&mut self) {
+        let waiting = CONNECTING.lock_or_recover().take().unwrap_or_default();
+        for wake in waiting.into_iter().filter_map(|w| w.upgrade()) {
+            wake.wake_by_ref();
+        }
+    }
+}
+
+/// Register under the same lock as completion. If we had to wait, the
+/// owner we saw on the bus may have changed, so check it again.
+async fn waited_for_worker() -> bool {
+    let mut wake = None;
+    poll_fn(|cx| {
+        let mut active = CONNECTING.lock_or_recover();
+        let Some(waiting) = active.as_mut() else {
+            return Poll::Ready(wake.is_some());
+        };
+        let current = wake.insert(Arc::new(cx.waker().clone()));
+        waiting.retain(|w| w.strong_count() > 0);
+        waiting.push(Arc::downgrade(current));
+        Poll::Pending
+    })
+    .await
+}
 
 /// The store opens its own D-Bus connection without our session bus's method timeout.
 /// Only bound the initial session negotiation. Looking up an item or writing one can
@@ -41,28 +97,53 @@ fn connect<T: Send + 'static>(
     std::thread::Builder::new()
         .name("featherplay-keyring-open".into())
         .spawn(move || {
-            let _ = tx.send(open().map_err(|e| no_service(&e)));
+            let result = open().map_err(|e| no_service(&e));
+            let _ = tx.send(result);
         })
         .map_err(|e| format!("couldn't start Secret Service connection: {e}"))?;
-    // A late answer is dropped. Only the caller can install the store, and the OnceLock
-    // below limits even a permanently silent service to one worker for the whole run.
+    // A late answer is dropped. Only the caller can install the store.
     rx.recv_timeout(timeout).map_err(|e| match e {
         mpsc::RecvTimeoutError::Timeout => "Secret Service didn't answer in time".to_owned(),
         mpsc::RecvTimeoutError::Disconnected => "Secret Service connection interrupted".to_owned(),
     })?
 }
 
-/// The Secret Service, reached on first use; or why it couldn't be.
-fn opened() -> &'static Result<Arc<CredentialStore>, String> {
-    static STORE: OnceLock<Result<Arc<CredentialStore>, String>> = OnceLock::new();
-    STORE.get_or_init(|| {
-        let store =
-            connect(Duration::from_secs(5), Store::new).inspect_err(|why| log::warn!("{why}"))?;
-        Ok(Arc::new(stale::Store::new(
-            store,
-            Arc::new(stale::ServiceCreate::default()),
-        )))
-    })
+/// The Secret Service, cached once reached; failures are retried on later calls unless a
+/// previous silent-service worker is still stuck.
+fn opened() -> Result<Arc<CredentialStore>, String> {
+    static STORE: OnceLock<Arc<CredentialStore>> = OnceLock::new();
+    if let Some(store) = STORE.get() {
+        return Ok(store.clone());
+    }
+    static OPEN: Mutex<Option<String>> = Mutex::new(None);
+    let mut last_error = OPEN.lock_or_recover();
+    if let Some(store) = STORE.get() {
+        return Ok(store.clone());
+    }
+    let worker = Connecting::start()?;
+    match connect(Duration::from_secs(5), move || {
+        let _worker = worker;
+        Store::new()
+    }) {
+        Ok(store) => {
+            if last_error.take().is_some() {
+                log::info!("Secret Service connected");
+            }
+            let wrapped: Arc<CredentialStore> = Arc::new(stale::Store::new(
+                store,
+                Arc::new(stale::ServiceCreate::default()),
+            ));
+            let _ = STORE.set(wrapped.clone());
+            Ok(wrapped)
+        }
+        Err(why) => {
+            if last_error.as_deref() != Some(why.as_str()) {
+                log::warn!("{why}");
+                *last_error = Some(why.clone());
+            }
+            Err(why)
+        }
+    }
 }
 
 /// What the log and Copy diagnostics say when there's no store: the service's own error,
@@ -74,15 +155,51 @@ fn no_service(e: &Error) -> String {
 /// The OS's credential store, the Secret Service, to make `keyring-core`'s default; an
 /// error with the reason when there's none.
 pub fn store() -> Result<Arc<CredentialStore>, Error> {
-    match opened() {
-        Ok(store) => Ok(store.clone()),
-        Err(why) => Err(Error::NoStorageAccess(why.clone().into())),
-    }
+    opened().map_err(|why| Error::NoStorageAccess(why.into()))
 }
 
 /// A Secret Service answered on the session bus: secrets are kept across runs.
 pub fn available() -> bool {
     opened().is_ok()
+}
+
+/// Waits for an owner of `org.freedesktop.secrets` and a free connection attempt.
+/// Dropping the future drops the signal stream and its private bus connection.
+pub async fn wait_for_service() -> Result<(), Unsupported> {
+    match watch_service().await {
+        Ok(true) => Ok(()),
+        Ok(false) => Err(Unsupported(Feature::SecretStorage)),
+        Err(e) => {
+            log::warn!("watching for a Secret Service: {e}");
+            Err(Unsupported(Feature::SecretStorage))
+        }
+    }
+}
+
+async fn watch_service() -> zbus::Result<bool> {
+    let bus = zbus::connection::Builder::session()
+        .method_timeout(Duration::from_secs(5))
+        .build()
+        .await?;
+    let dbus = zbus::Proxy::new(&bus, DBUS, DBUS_PATH, DBUS).await?;
+    // Subscribe before checking NameHasOwner so a service starting right after startup's
+    // probe cannot slip between the probe and the match rule.
+    let mut changes = pin!(
+        dbus.receive_signal_with_args("NameOwnerChanged", &[(0, SECRETS_NAME)])
+            .await?
+    );
+    loop {
+        let owned: bool = dbus.call("NameHasOwner", &(SECRETS_NAME,)).await?;
+        if owned {
+            // A slow owner need never change its name. The controller's
+            // startup deadline bounds this wait even if it never answers.
+            if !waited_for_worker().await {
+                return Ok(true);
+            }
+        } else if poll_fn(|cx| changes.as_mut().poll_next(cx)).await.is_none() {
+            return Ok(false);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -228,3 +345,6 @@ mod tests {
         assert!(e.to_string().contains("no Secret Service"), "{e}");
     }
 }
+
+#[cfg(test)]
+mod service_tests;

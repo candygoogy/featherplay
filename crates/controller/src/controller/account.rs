@@ -52,7 +52,7 @@ use featherplay_ytm::{ApiError, Identity, YtMusic};
 
 pub use settings::Change;
 pub(super) use settings::{ProxySaves, login_for};
-pub(super) use sign_in::{read_login, saved_identity};
+pub(super) use sign_in::{SavedLogin, read_login, saved_identity};
 
 use super::attempts::{Attempt, Attempts};
 use super::keyring::KeyringWork;
@@ -194,6 +194,11 @@ pub(super) enum AccountMsg {
         u64,
         Result<(YtMusic, bool, featherplay_store::LibraryCache), ApiError>,
     ),
+    /// A saved sign-in restored after a late-starting credential store appeared.
+    LateLogin(
+        u64,
+        Option<(Result<YtMusic, ApiError>, bool, Option<Cookies>)>,
+    ),
     /// Which sign-out, whether it was marked, and whether deletion failed.
     LoginChecked(u64, bool, bool),
     /// Whether the account switcher still lists the saved identity the session started as.
@@ -254,6 +259,11 @@ pub(super) struct AccountState {
     /// While checking or storing a replacement, keep the old session's
     /// answers only in case the new login is refused.
     signing_in: Option<Vec<SessionAnswer>>,
+    /// Startup couldn't read the credential store, so a late-arriving one may restore the
+    /// saved sign-in unless the user acts first.
+    pub(super) late_login: bool,
+    /// Wait for the late proxy auth lookup before restoring the saved sign-in.
+    pub(super) late_login_after_proxy: bool,
     lastfm: Attempts,
     connecting: Option<Connecting>,
     brainz: Attempts,
@@ -428,6 +438,7 @@ impl Controller {
                 (self.ui.events)(UiEvent::Account { signed_in: true });
                 self.input(Input::SignedIn);
             }
+            AccountMsg::LateLogin(id, reply) => self.apply_late_login(id, reply),
             AccountMsg::LoginChecked(id, marked, left) => {
                 if self.account.login_id() == id && (left || marked) {
                     self.login_left(left.then_some(id), marked);
@@ -639,6 +650,38 @@ impl Controller {
                 };
                 self.lastfm_event(status, Some(why));
             }
+        }
+    }
+
+    /// The startup watch for a late-starting Secret Service ended: either the service
+    /// appeared on the session bus or the watch window expired.
+    pub(super) fn keyring_appeared(&mut self, appeared: bool) {
+        self.late_keyring = None;
+        if !appeared {
+            self.account.late_login = false;
+            self.account.late_login_after_proxy = false;
+            return;
+        }
+        log!("credential store appeared; checking saved logins");
+        if self.settings.scrobbling {
+            if self.settings.lastfm_enabled
+                && !self.scrobblers.connected(Service::Lastfm)
+                && self.account.connecting.is_none()
+            {
+                self.restart_scrobbler(Service::Lastfm);
+            }
+            if self.settings.listenbrainz_enabled
+                && !self.scrobblers.connected(Service::ListenBrainz)
+                && !self.account.checking
+            {
+                self.restart_scrobbler(Service::ListenBrainz);
+            }
+        }
+        self.reload_local_api_token();
+        if self.restore_late_proxy() {
+            self.account.late_login_after_proxy = self.account.late_login;
+        } else {
+            self.start_late_login();
         }
     }
 

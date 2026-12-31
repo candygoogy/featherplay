@@ -90,9 +90,10 @@ pub fn supports(feature: Feature) -> bool {
     }
 }
 
-/// Whether this build's OS has `feature`. On Linux some depend on the desktop, asked on first
-/// use: the secret store when a Secret Service answers on the session bus, notifications when
-/// a notification server does, the media controls (MPRIS) when there's a session bus at all;
+/// Whether this build's OS has `feature`. On Linux some depend on the desktop: the secret
+/// store when a Secret Service answers on the session bus (retried until one does),
+/// notifications when a notification server does, the media controls (MPRIS) when there's a
+/// session bus at all;
 /// the tray while the desktop's tray (a StatusNotifierWatcher) shows the app's icon, so it's
 /// false until `tray::Tray::new` has put one there, and false again if the watcher goes;
 /// placing the mini player, global hotkeys and desktop lyrics only in an X11 session (Wayland allows

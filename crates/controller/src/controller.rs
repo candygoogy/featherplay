@@ -191,6 +191,8 @@ pub struct Controller {
     playlist_rows: queue::PlaylistRows,
     /// Sign-in and Last.fm state.
     account: account::AccountState,
+    /// Startup watch for a late-starting Secret Service; dropped after the window or arrival.
+    late_keyring: Option<keyring::LateKeyring>,
     /// The stored session couldn't connect (network or parse failure): the reconnects.
     unreachable: Option<reconnect::Reconnect>,
     /// One system network change can bring back a song that stopped by itself.
@@ -464,6 +466,9 @@ impl Controller {
                     self.scrobblers.flush();
                 }
                 result = self.proxy_saves.finish(), if self.proxy_saves.pending() => self.proxy_saved(result),
+                appeared = keyring::arrived(&mut self.late_keyring), if self.late_keyring.is_some() => {
+                    self.keyring_appeared(appeared);
+                }
                 _ = tokio::time::sleep_until(reconnect_at), if reconnect_due.is_some() => {
                     self.reconnect();
                 }

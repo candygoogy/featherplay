@@ -44,21 +44,42 @@ fn clear_requested(path: &std::path::Path) -> io::Result<bool> {
     }
 }
 
+/// What reading the saved YouTube Music login found.
+pub(in crate::controller) enum SavedLogin {
+    /// A cookie header; the bool is true when it came from the OS credential store
+    /// (false for `FEATHERPLAY_COOKIES_FILE` in dev builds).
+    Found(String, bool),
+    /// Signed out (marker present, fixtures mode, or nothing stored in the keyring).
+    None,
+    /// The credential store couldn't be read (missing, locked, or errored).
+    Unreadable,
+}
+
+impl SavedLogin {
+    #[cfg(test)]
+    pub(in crate::controller) fn found(self) -> Option<(String, bool)> {
+        match self {
+            Self::Found(header, stored) => Some((header, stored)),
+            Self::None | Self::Unreadable => None,
+        }
+    }
+}
+
 pub(in crate::controller) fn read_login(
     paths: &Paths,
     outside: &dyn Outside,
     fixtures: bool,
-) -> Option<(String, bool)> {
+) -> SavedLogin {
     if fixtures {
-        return None;
+        return SavedLogin::None;
     }
     let login = match marker(paths).symlink_metadata() {
         Err(e) if e.kind() == io::ErrorKind::NotFound => {
-            cookie_header(|| with_store(|| outside.get(SecretKey::YtCookies)))
+            cookie_header(|| with_store(|| outside.read(SecretKey::YtCookies)))
         }
-        _ => None,
+        _ => SavedLogin::None,
     };
-    if login.is_none() {
+    if matches!(login, SavedLogin::None) {
         remove_browser_profile(paths);
     }
     login
@@ -87,6 +108,9 @@ impl Controller {
     }
 
     pub(super) fn sign_in(&mut self, cookies: Cookies) {
+        // The user's own sign-in wins over a late-arriving keyring.
+        self.account.late_login = false;
+        self.account.late_login_after_proxy = false;
         if self.account.signing_in.is_some() {
             return;
         }
@@ -221,6 +245,8 @@ impl Controller {
 
     pub(super) fn sign_out(&mut self) {
         log!("signing out");
+        self.account.late_login = false;
+        self.account.late_login_after_proxy = false;
         self.account.signing_in = None;
         self.delete_login(None);
         self.ui
@@ -272,6 +298,104 @@ impl Controller {
             let left = removed.is_err() && outside.has_store();
             let _ = tx.send(Msg::Account(AccountMsg::LoginChecked(id, marked, left)));
         });
+    }
+
+    /// Reads the saved login once a late-starting Secret Service appears on the bus.
+    pub(super) fn start_late_login(&mut self) {
+        if !self.account.late_login
+            || self.api.is_some()
+            || self.unreachable.is_some()
+            || self.account.signing_in.is_some()
+        {
+            self.account.late_login = false;
+            return;
+        }
+        let id = self.account.login_id();
+        let paths = self.paths.clone();
+        let outside = self.account.outside;
+        let fixtures = self.fixture_stream.is_some();
+        let identity = saved_identity(&self.settings);
+        let tx = self.tx.clone();
+        crate::task::spawn_detached(async move {
+            let read_paths = paths.clone();
+            let login = crate::task::blocking(move || read_login(&read_paths, outside, fixtures))
+                .await
+                .unwrap_or(SavedLogin::Unreadable);
+            let reply = match login {
+                SavedLogin::Found(cookies, stored) => {
+                    let (result, resumed) =
+                        outside.resume_session(&cookies, &identity, &paths).await;
+                    Some((result, resumed, stored.then_some(Cookies(cookies))))
+                }
+                SavedLogin::None | SavedLogin::Unreadable => None,
+            };
+            let _ = tx.send(Msg::Account(AccountMsg::LateLogin(id, reply)));
+        });
+    }
+
+    pub(super) fn apply_late_login(
+        &mut self,
+        id: u64,
+        reply: Option<(Result<YtMusic, ApiError>, bool, Option<Cookies>)>,
+    ) {
+        if !self.account.late_login
+            || self.account.login_id() != id
+            || self.api.is_some()
+            || self.unreachable.is_some()
+            || self.account.signing_in.is_some()
+        {
+            return;
+        }
+        self.account.late_login = false;
+        let Some((result, at_once, header)) = reply else {
+            return;
+        };
+        let stored = header.is_some();
+        if let Some(header) = &header {
+            self.ui
+                .catalog
+                .restore_library(Some(crate::catalog::login_cache(&self.paths, &header.0)));
+        }
+        match super::super::reconnect::outcome(result) {
+            super::super::reconnect::Outcome::Live(api) => {
+                let api = *api;
+                self.resumed = at_once;
+                if self.resumed {
+                    log!("late keyring: signed in with the kept client version");
+                } else {
+                    log!("late keyring: signed in");
+                }
+                if let Some(header) = &header {
+                    self.account.save_renewals(&header.0, &api);
+                }
+                if stored != self.session_file.persistent() {
+                    self.ui
+                        .episode_cleanup(self.episode_file.set_login(stored, &mut self.player));
+                }
+                self.session_file.set_login(Some(&api), stored);
+                self.api = Some(api.clone());
+                self.sync_episode_owner();
+                self.ui.catalog.set(Source::Live(api));
+                self.plays_asked += 1;
+                self.song_versions.clear_missing();
+                self.together_fill_again();
+                (self.ui.events)(UiEvent::Account { signed_in: true });
+                self.input(Input::SignedIn);
+                self.check_identity();
+                self.refresh_session();
+            }
+            super::super::reconnect::Outcome::Expired => {
+                self.input(Input::AuthExpired);
+            }
+            super::super::reconnect::Outcome::Unreachable => {
+                self.unreachable = Some(super::super::reconnect::Reconnect::after_failure(
+                    std::time::Instant::now(),
+                ));
+                self.ui.catalog.set(Source::Unreachable);
+                (self.ui.events)(UiEvent::Account { signed_in: true });
+                (self.ui.events)(UiEvent::Unreachable);
+            }
+        }
     }
 
     pub(super) fn login_left(&self, retry: Option<u64>, marked: bool) {
