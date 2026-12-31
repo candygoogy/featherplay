@@ -1184,6 +1184,9 @@ async fn a_hosts_skip_silence_rests_while_someone_listens_along() {
     // ahead of playback and queues another intro skip before the guest joins.
     host.send(Action::Toggle);
     wait_until("host paused before seeking", || !plays(&host)).await;
+    // The sound fades out a moment longer: a seek meanwhile would play into the intro, and skip
+    // it, before anyone joined.
+    tokio::time::sleep(Duration::from_millis(200)).await;
     host.send(Action::SeekTo(Duration::ZERO));
     wait_until("host paused at the start", || {
         host.state()
