@@ -47,22 +47,23 @@
 
 ## Download
 
-Windows is the main platform. For **Windows 10 or 11 on x64**, choose the installer
-or run the portable version from any folder.
+Windows is the main platform. For **Windows 10 or 11 on x64**, use the installer
+or winget, or run the portable version from any folder.
 
 - **[Installer](https://github.com/candygoogy/featherplay/releases/download/v0.14.0/featherplay-setup-0.14.0.exe)** (recommended) · `featherplay-setup-0.14.0.exe` · 16.35 MB<br>
   Installs for you without an admin prompt. Adds featherplay to the Start menu and
   Settings > Apps. Updates download in the background. Choose **Restart to update**
   when you're ready.
+- **winget** · `winget install candygoogy.featherplay`<br>
+  Installs the same app from a terminal, on x64 or ARM64.
 - **[Portable exe](https://github.com/candygoogy/featherplay/releases/latest/download/featherplay.exe)** · `featherplay.exe` · 45.11 MB<br>
   Needs no installation and tells you when there's an update.
 
 On **Windows ARM64**, including Snapdragon laptops, choose a file with `arm64`
 in its name from the [latest release](https://github.com/candygoogy/featherplay/releases/latest).
 
-<!-- TODO(release): once the manifests in packaging/ are accepted, show
-     `winget install candygoogy.featherplay` and `scoop bucket add extras` +
-     `scoop install featherplay` here. -->
+<!-- TODO(release): once the manifest in packaging/scoop is accepted, show
+     `scoop bucket add extras` + `scoop install featherplay` here. -->
 
 [All files and checksums](https://github.com/candygoogy/featherplay/releases/latest) ·
 [Linux (experimental)](#linux-experimental) ·
