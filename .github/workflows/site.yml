@@ -4,8 +4,11 @@ name: Site
 # tests against the built files, on Astro's preview server and on Cloudflare's runtime
 # (wrangler dev, local only). Only a tested build from main can go live.
 
+# A branch is tested once, through its pull request. Without one, start this by hand:
+#   gh workflow run site.yml --ref <branch>
 on:
   push:
+    branches: [main]
     paths: ["site/**", "crates/streams/src/sidecars.rs", ".github/workflows/site.yml", ".github/scripts/every_test_ran.py"]
   pull_request:
     paths: ["site/**", "crates/streams/src/sidecars.rs", ".github/workflows/site.yml", ".github/scripts/every_test_ran.py"]

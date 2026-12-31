@@ -93,6 +93,8 @@ Keep the release profile and size limits intact.
 Commit as `chore: release X.Y.Z`, push `main`, and wait for CI to pass on that commit.
 The manifest and lock file changes trigger the Windows debug probe ceilings. Check all
 three Linux rigs in `.github/workflows/` as well.
+If the release changes the site, a branch without a pull request doesn't start Site by itself:
+run `gh workflow run site.yml --ref <release-branch>` and check it before tagging.
 
 - `linux-rig.yml` drives native windows with `perf-harness`. Check the X11 and Wayland
   runs, including MPRIS, X11 tray actions, second launch, notifications, the Wayland
@@ -297,7 +299,9 @@ and checks them as the app does: a valid signature by either built-in key, for
 nothing is published: sign the draft (step 4) and run it again. Never publish an unsigned
 release: no installed copy would update to it.
 
-Now push the README and site commit from step 4.
+Now push the README and site commit from step 4. If it goes out on a branch before it reaches
+`main`, Site tests it through its pull request. Without one, start it by hand:
+`gh workflow run site.yml --ref <branch>`.
 
 ## 6. winget and Scoop
 
