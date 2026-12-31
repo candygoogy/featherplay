@@ -231,7 +231,7 @@ jobs:
       - uses: ./.github/actions/build-cache
         id: cache
         with:
-          name: app-tests
+          name: app-tests-o2
           save: "true"
 
       - name: Build what the tests build

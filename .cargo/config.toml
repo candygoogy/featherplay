@@ -1,15 +1,18 @@
 [alias]
-# Reuse the dev target directory and dependency builds on small machines.
+# For small machines. Both leave the dependencies unoptimised, unlike a normal dev build:
+# compiling them with one job would take far longer. They share their builds with each other.
 build-light = [
     "build", "--locked", "-p", "featherplay", "-j1",
     "--config", "profile.dev.incremental=false",
     "--config", "profile.dev.debug=0",
+    "--config", 'profile.dev.package."*".opt-level=0',
 ]
 # nextest has separate limits for compiler jobs and running tests.
 test-light = [
     "nextest", "run", "--locked", "--workspace", "--features", "featherplay/probe", "--build-jobs", "1", "--test-threads", "2",
     "--config", "profile.dev.incremental=false",
     "--config", "profile.dev.debug=0",
+    "--config", 'profile.dev.package."*".opt-level=0',
 ]
 
 # The C runtime is linked into the exe on Windows, so featherplay needs none installed, and none

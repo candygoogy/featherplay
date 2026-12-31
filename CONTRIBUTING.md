@@ -56,6 +56,8 @@ cargo build --locked -p featherplay
 cargo build --release --locked -p featherplay
 ```
 
+A development build optimises the dependencies, though not featherplay's own code: the first one
+takes a few minutes longer for it, and the window tests a third of the time.
 Both build the native player with GPU rendering and a CPU fallback. Cargo fetches Rune
 from the Git revision pinned in `apps/featherplay/Cargo.toml`. Keep the manifest and
 `Cargo.lock` together if you update the pin.
@@ -71,10 +73,10 @@ cargo build-light
 ```
 
 This builds the native player in `target/debug` with one Cargo job, no incremental
-cache and no debug information. It keeps debug assertions. The first build can take longer,
+cache, no debug information and no optimised dependencies. It keeps debug assertions. The first build can take longer,
 and editing a source file can mean recompiling the whole crate. Use the regular build for
 source line numbers and quicker UI edits. Both commands use the same target directory, so
-switching between them can leave two versions of some crates there.
+switching between them leaves two versions of the dependencies there.
 
 We measured two clean builds per platform on a development snapshot of the Rune
 port with Rust 1.100.0. Dependencies were already downloaded.

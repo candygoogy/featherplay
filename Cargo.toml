@@ -168,8 +168,13 @@ rune-gpu = { path = "vendor/rune-gpu" }
 # get none.
 [profile.dev]
 debug = "line-tables-only"
+# The window tests draw on the CPU, nearly all of it in Rune and its crates: with those optimised
+# the suite takes a third of the time. A first build takes two to three times longer, a rebuild
+# after an edit the same. Not level 1: Rune found rustc miscompiling at it on aarch64. CI's build
+# cache doesn't notice a change here, so rename `app-tests-o2` in .github with it.
 [profile.dev.package."*"]
 debug = false
+opt-level = 2
 # QuickJS is C, built with its package's opt-level. Unoptimised, a debug build would take
 # several times longer to preprocess a new player and to load one for each song.
 [profile.dev.package.rquickjs-sys]

@@ -41,7 +41,7 @@ jobs:
       - uses: ./.github/actions/build-cache
         id: cache
         with:
-          name: app-tests
+          name: app-tests-o2
           save: ${{ inputs.system != 'windows-arm64' }}
 
       - name: Format
@@ -128,7 +128,7 @@ jobs:
 
       - uses: ./.github/actions/build-cache
         with:
-          name: app-tests
+          name: app-tests-o2
 
       - name: Test
         shell: bash

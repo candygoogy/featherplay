@@ -76,7 +76,7 @@ jobs:
       # they use a newer one, so this job saves its own, which a release's tests restore too.
       - uses: ./.github/actions/build-cache
         with:
-          name: app-tests
+          name: app-tests-o2
           save: ${{ matrix.runner == 'ubuntu-24.04' }}
 
       - uses: taiki-e/install-action@1919c4a95903d2c33e4a221102edca87309fc14b # v2.89.0
