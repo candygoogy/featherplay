@@ -32,18 +32,6 @@ const Answer = picture ? "span" : "button";
       </p>
     </div>
   </div>
-  {picture ? (
-    <p class="remember"><span class="mark"></span>Remember my choice</p>
-  ) : (
-    <label class="remember" title="You can change this later in Settings > General.">
-      <input type="checkbox" checked data-closer-remember aria-describedby="closer-note" />
-      Remember my choice
-    </label>
-    <span id="closer-note" class="visually-hidden">
-      <span class="saved">You can change this later in Settings &gt; General.</span>
-      <span class="once">featherplay will ask again next time.</span>
-    </span>
-  )}
   <div class="answers">
     <Answer class="answer" data-closer-do={picture ? undefined : "close"}>Close featherplay</Answer>
     <Answer class="answer solid" data-closer-do={picture ? undefined : "tray"}>
@@ -51,6 +39,16 @@ const Answer = picture ? "span" : "button";
       {!picture && <span class="if-off">Hide in tray</span>}
     </Answer>
   </div>
+  {picture ? (
+    <p class="remember">Remember my choice<span class="mark"></span></p>
+  ) : (
+    <label class="remember">
+      Remember my choice
+      <input type="checkbox" role="switch" checked data-closer-remember />
+    </label>
+    <span id="closer-saved" hidden>You can change this later in Settings &gt; General.</span>
+    <span id="closer-once" hidden>featherplay will ask again next time.</span>
+  )}
 </div>
 
 <style>
@@ -93,12 +91,18 @@ const Answer = picture ? "span" : "button";
     font-weight: 600;
   }
   .remember {
+    --reach: 6px;
+    --switch-width: 42px;
+    --knob-width: 22px;
+    --knob-inset: 3px;
+    --far: calc(var(--switch-width) - var(--knob-width) - var(--knob-inset));
+    --give: 0px;
     display: flex;
     align-items: center;
-    gap: 10px;
-    width: fit-content;
-    padding: 8px;
-    margin: 16px -8px -8px;
+    justify-content: space-between;
+    gap: var(--s2);
+    padding: var(--reach) var(--s2);
+    margin: calc(var(--s4) - var(--reach)) calc(-1 * var(--s2)) calc(-1 * var(--reach));
     color: var(--ink2);
     border-radius: 10px;
     transition: color var(--t-hover), background-color var(--t-hover);
@@ -106,56 +110,52 @@ const Answer = picture ? "span" : "button";
   label {
     cursor: pointer;
   }
-  label:has(:checked) + #closer-note .once,
-  label:not(:has(:checked)) + #closer-note .saved {
-    display: none;
-  }
   label:hover {
     color: var(--text);
     background: var(--hover);
   }
+  label:has(:focus-visible) {
+    outline: 2px solid var(--text);
+    outline-offset: -2px;
+  }
+  input:focus-visible {
+    outline: none;
+  }
   input, .mark {
+    position: relative;
     flex: none;
     appearance: none;
-    display: grid;
-    place-items: center;
-    width: 18px;
-    height: 18px;
+    width: var(--switch-width);
+    height: 24px;
     margin: 0;
     border: 0;
-    border-radius: 5px;
-    box-shadow: inset 0 0 0 1.5px currentColor;
+    border-radius: var(--r-pill);
+    box-shadow: inset 0 0 0 1px var(--ink2);
     cursor: inherit;
-    background: transparent;
-    transition: background-color var(--t-hover), box-shadow var(--t-hover);
+    background: var(--tonal);
+  }
+  input::before, .mark::before {
+    content: "";
+    position: absolute;
+    inset: var(--knob-inset) calc(var(--far) - var(--give)) var(--knob-inset) var(--knob-inset);
+    border-radius: inherit;
+    background: linear-gradient(white, light-dark(#f4f4f3, #d3d3d2));
+    box-shadow: 0 1px 2px #0004, 0 0 0 1px #0002;
   }
   input:checked, .mark {
-    background: var(--solid);
-    color: var(--on-solid);
+    background: linear-gradient(light-dark(#0e0e0e, #e9e9e8), light-dark(#262624, #fbfbfa));
     box-shadow: none;
   }
   input:checked::before, .mark::before {
-    content: "";
-    width: 9px;
-    height: 5px;
-    margin-top: -2px;
-    border: solid currentColor;
-    border-width: 0 0 1.5px 1.5px;
-    rotate: -45deg;
-  }
-  @media (forced-colors: active) {
-    input {
-      appearance: auto;
-    }
-    input:checked::before {
-      content: none;
-    }
+    right: var(--knob-inset);
+    left: calc(var(--far) - var(--give));
+    background: linear-gradient(light-dark(white, #343437), light-dark(#ebebea, #1a1a1c));
   }
   .answers {
     display: flex;
     flex-wrap: wrap-reverse;
     gap: var(--s2);
-    margin-top: 14px;
+    margin-top: var(--s5);
   }
   .answer {
     display: grid;
@@ -180,8 +180,41 @@ const Answer = picture ? "span" : "button";
   button.solid:hover {
     background: var(--solid-hover);
   }
+  @media (forced-colors: active) {
+    .answer {
+      border: 1px solid ButtonText;
+    }
+    .solid, button.solid:hover {
+      forced-color-adjust: none;
+      background: ButtonText;
+      color: ButtonFace;
+      outline-color: ButtonText;
+    }
+    .remember input, .mark {
+      outline: 1px solid ButtonText;
+      outline-offset: -1px;
+    }
+    input::before, .mark::before {
+      forced-color-adjust: none;
+      background: ButtonText;
+      box-shadow: none;
+    }
+    input:checked, .mark {
+      forced-color-adjust: none;
+      background: Highlight;
+    }
+    input:checked::before, .mark::before {
+      background: HighlightText;
+    }
+  }
   @media (prefers-reduced-motion: no-preference) {
-    label:active, button:active {
+    input::before {
+      transition: left var(--t-fast) var(--ease-out), right var(--t-fast) var(--ease-out);
+    }
+    label:active {
+      --give: var(--s1);
+    }
+    button:active {
       scale: 0.97;
     }
   }
