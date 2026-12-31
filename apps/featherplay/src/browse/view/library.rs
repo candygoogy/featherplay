@@ -110,8 +110,10 @@ pub(crate) struct Shelf {
     kept: Rc<Cell<Option<(Bookmark, f32)>>>,
     /// Where it goes with the next frame, so that what is in sight stays.
     to: Cell<Option<f32>>,
-    /// What stands over the tools of a playlist.
-    pub(super) lead: Rc<Cell<f32>>,
+    /// What stands above the results, including the tools of a playlist.
+    lead: f32,
+    /// The visit and the side the cover last mounted on.
+    cover: Option<(u64, bool)>,
     /// Whether the kinds stand in a row, or behind one button.
     tabs: Cell<bool>,
     /// The card with the focus, and where it was when the focus came.
@@ -143,13 +145,26 @@ impl Shelf {
 }
 
 impl Shelf {
-    /// The tools stand under this head, however many lines its name has.
-    pub(super) fn under(&self, head: El, over: f32, gap: f32) -> El {
-        let lead = self.lead.clone();
-        head.on_layout_any(move |[_, _, _, high], tx| {
-            lead.set(over + high + gap);
-            tx.live_only();
-        })
+    /// The cover mounts under a different parent when it changes sides.
+    /// Record the move here because the view can run twice before it mounts.
+    pub(super) fn header(head: El, visit: u64, gap_below: Option<f32>) -> El {
+        head.key(format!("browse-cover-{visit}"))
+            .on_mount(move |s: &mut State, tx| {
+                let stacked = gap_below.is_some();
+                let shelf = &mut s.browse.shelf;
+                let previous = shelf.cover.replace((visit, stacked));
+                let top = shelf.top.get();
+                if previous == Some((visit, !stacked)) && top > 0. {
+                    // Place the results from the new layout, clamped to either end.
+                    tx.scroll_key_to("browse-results", shelf.lead - top);
+                }
+                tx.live_only();
+            })
+            .on_layout_tx(move |s: &mut State, [_, _, _, high], tx| {
+                // Only a stacked header takes space above the results.
+                s.browse.shelf.lead = s.class().lead() + gap_below.map_or(0., |gap| high + gap);
+                tx.live_only();
+            })
     }
 
     pub(super) fn follow(&self, page: El) -> El {
@@ -159,7 +174,7 @@ impl Shelf {
 
     /// The next list starts at its first row, and its tools don't move.
     pub(super) fn to_first(&self) {
-        self.to.set(Some(self.top.get().min(self.lead.get())));
+        self.to.set(Some(self.top.get().min(self.lead)));
     }
 
     /// Several answers can come before a frame.

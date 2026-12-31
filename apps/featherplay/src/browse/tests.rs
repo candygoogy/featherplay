@@ -41,7 +41,7 @@ pub(crate) fn page_sample(s: &mut State, kind: &str) {
 
 #[cfg(feature = "probe")]
 #[test]
-fn moving_the_cover_above_the_songs_preserves_the_scroll_offset() {
+fn moving_the_cover_above_the_songs_keeps_the_song_in_place() {
     let _scope = rune::tooling::HeadlessScopeGuard::enter();
     for (page, width, zoom) in [
         ("search", 1100., 100),
@@ -53,46 +53,53 @@ fn moving_the_cover_above_the_songs_preserves_the_scroll_offset() {
         s.settings.zoom = zoom;
         s.settings.queue_open = false;
         s.settings.reduce_motion = featherplay_store::ReduceMotion::Off;
-        let row = if page == "long-playlist" {
-            "playlist-pick-12"
+        let prefix = if page == "long-playlist" {
+            "playlist-pick-"
         } else {
             long_songs(&mut s);
-            "browse-row-0-12"
+            "browse-row-0-"
         };
+        let last = s.browse.content.groups[0].rows.len() - 1;
         let list = crate::scene::list(&s);
         let mut rt = crate::shell::app(s).headless_runtime((width, 980.), rune::Env::new(true, 1.));
         for _ in 0..90 {
             rt.step_headless(1. / 60.);
         }
         assert_eq!(rt.presented("browse-head").unwrap().1, 1.);
-        rt.update(|_, tx| tx.scroll_to_instant(list.clone(), 0., 530.));
-        for _ in 0..45 {
-            rt.step_headless(1. / 60.);
-        }
-        let ([_, start, ..], opacity) = rt.presented(row).unwrap();
-        assert_eq!(opacity, 1.);
-        // The extra header still moves the row down 136 to 141.5 points.
-        // The offset should survive even a reversal. Once the cover is
-        // beside the songs again, the row should be back at the same height.
-        for (frames, beside) in [(45, false), (45, true), (7, false), (45, true)] {
-            rt.update(|s, _| s.toggle_queue());
-            for frame in 0..frames {
+        for (at, index) in [(530., 12), (0., 0), (100_000., last)] {
+            let row = format!("{prefix}{index}");
+            rt.update(|s, tx| {
+                if index == last {
+                    // Finish the page with a song so the last one is in sight.
+                    s.browse.content.groups.truncate(1);
+                }
+                tx.scroll_to_instant(list.clone(), 0., at);
+            });
+            for _ in 0..45 {
                 rt.step_headless(1. / 60.);
-                let offset = rt.scroll_offset_f64(&list).unwrap().1;
-                assert!(
-                    (offset - 530.).abs() <= 1.,
-                    "{page} at {width}, frame {frame}, offset {offset}"
-                );
-                let y = rt.presented(row).unwrap().0[1];
-                assert!(
-                    (start - 1. ..=start + 142.5).contains(&y),
-                    "{page} at {width}, frame {frame}, y {y}"
-                );
             }
-            if frames == 45 {
-                assert_eq!(rt.presented("browse-head").is_some(), beside);
-                if beside {
-                    assert!((rt.presented(row).unwrap().0[1] - start).abs() <= 1.);
+            let ([_, start, ..], opacity) = rt.presented(&row).unwrap();
+            assert_eq!(opacity, 1.);
+            assert!(start >= crate::chrome::HEIGHT);
+            for (frames, beside) in [(45, false), (45, true), (7, false), (45, true)] {
+                rt.update(|s, _| s.toggle_queue());
+                for frame in 0..frames {
+                    rt.step_headless(1. / 60.);
+                    let delta = if at == 0. {
+                        // The top stays at the top so the whole cover shows.
+                        assert_eq!(rt.scroll_offset_f64(&list).unwrap().1, 0.);
+                        let y = rt.presented("header-cover").unwrap().0[1];
+                        (y - crate::chrome::HEIGHT - rt.state.class().lead()).abs()
+                    } else {
+                        (rt.presented(&row).unwrap().0[1] - start).abs()
+                    };
+                    assert!(
+                        delta <= 1.,
+                        "{page} at {width}, {at}, frame {frame}, moved {delta}"
+                    );
+                }
+                if frames == 45 {
+                    assert_eq!(rt.presented("browse-head").is_some(), beside);
                 }
             }
         }

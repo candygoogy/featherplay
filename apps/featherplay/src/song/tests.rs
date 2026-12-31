@@ -132,6 +132,24 @@ fn every_ink_can_be_read_on_every_cover() {
 
 #[cfg(feature = "probe")]
 #[test]
+fn the_two_line_title_under_the_cover_shares_the_words() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let mut s = crate::probe::start("still-now-playing", true).unwrap();
+    let name = "lofi hip hop radio 📚 beats to relax/study to";
+    s.player.as_mut().unwrap().current.as_mut().unwrap().title = name.into();
+    let rt = crate::probe::reduced(s, (1100., 800.));
+    let width = rt.presented("now-title").unwrap().0[2];
+    let lines = rune::text::measure_line_metrics(name, heading(22., 28.), Some(width));
+    assert_eq!(lines.len(), 2);
+    let last = &name[lines[1].range.clone()];
+    assert!(
+        last.split_whitespace().count() > 1,
+        "{last:?} alone at {width}"
+    );
+}
+
+#[cfg(feature = "probe")]
+#[test]
 fn the_next_songs_colours_take_their_time_over_the_last_ones() {
     use featherplay_controller::controller::UiEvent;
     use rune::{Env, Runtime, tooling::HeadlessScopeGuard};

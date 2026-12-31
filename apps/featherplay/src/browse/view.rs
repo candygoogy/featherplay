@@ -200,10 +200,11 @@ pub(crate) fn view(
                     }
                     false
                 })
-                .child(head);
+                .child(Shelf::header(head, b.visit, None));
             let list = layout.list;
             let edges = shelf_edges(list, layout.gap * 0.5);
             let songs = results(s, list, &edges, None, cx.window_size().1);
+            let songs = b.shelf.follow(songs);
             layout.beside(s, aside, songs, (list + edges.extra, gutter))
         }
         head => {
@@ -212,7 +213,11 @@ pub(crate) fn view(
             if detail {
                 // Keep the scroll view under the same row as in Layout::beside.
                 // Reparenting it would take a scrolled list back to the top.
-                row().w_full().grow(1.).min_h(0.).child(list.h_full())
+                row()
+                    .w_full()
+                    .grow(1.)
+                    .min_h(0.)
+                    .child(b.shelf.follow(list).h_full())
             } else {
                 list
             }
@@ -277,7 +282,7 @@ fn results(
         .gap(if collection { 16. } else { space::PAGE_GAP });
     if s.library() == Page::Search {
         if let Some(head) = head {
-            page = page.child(head);
+            page = page.child(Shelf::header(head, b.visit, Some(space::PAGE_GAP)));
         }
         if let Some((query, filter)) = &b.search
             && !matches!(link::parse(query), Some(Link::Track(_)))
@@ -290,7 +295,7 @@ fn results(
                 .gap(space::PAGE_GAP - size::STUCK)
                 .child(tabs.sticky_top(size::STUCK));
             let section = groups(section);
-            let page = page.child(section);
+            let page = page.child(section.key("browse-results"));
             // A filter changes the scroll view. Keep the outgoing answer
             // visible while the next one starts its own arrival.
             return if s.wheel.reduced.get() {
@@ -305,24 +310,15 @@ fn results(
             if super::playlist_rows(s).is_some() {
                 page = page.on_background_press(crate::playlists::clear_selection);
             }
-            let sortable = data.list_id().is_some() || super::showing_liked(s);
-            if let Some(mut head) = head {
-                if sortable {
-                    head = b.shelf.under(head, s.class().lead(), 16.);
-                }
-                page = page.child(head.mb(16.));
-            } else if sortable {
-                b.shelf.lead.set(s.class().lead());
+            if let Some(head) = head {
+                page = page.child(Shelf::header(head, b.visit, Some(16.)).mb(16.));
             }
             if let Some(notes) = &data.notes {
                 return page.child(episode::body(s, notes));
             }
             let waiting = b.loading() && b.tried.is_none() && empty_groups(s);
             let choice = liked::choice(s);
-            if sortable {
-                page = b.shelf.follow(page);
-            }
-            let mut section = col().w(width);
+            let mut section = col().key("browse-results").w(width);
             // Rune clips a section below its first child when that child
             // sticks. Keep the cover outside and fading rows after the tools.
             if let Some(choice) = &choice {
@@ -425,11 +421,12 @@ fn results(
                 .child(tabs().gap(20.).child(kinds).children(order))
                 .child(muted(t, &plain(&d.artist)));
         } else if let Some(head) = head {
+            let head = Shelf::header(head, b.visit, Some(space::PAGE_GAP + 10.));
             page = page.child(head.mb(10.));
         }
         if matches!(b.detail, Some(Detail::Artist(_))) {
             let waiting = b.loading() && b.tried.is_none() && empty_groups(s);
-            let mut songs = col().w_full().gap(space::PAGE_GAP);
+            let mut songs = col().key("browse-results").w_full().gap(space::PAGE_GAP);
             if waiting || b.shelf.coming.replacing() {
                 let rows = col()
                     .w_full()

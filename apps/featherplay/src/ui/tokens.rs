@@ -76,6 +76,7 @@ pub(crate) enum Type {
     /// The name of a collection below 1040.
     SmallTitle,
     SongTitle,
+    LongSongTitle,
     Section,
     /// The one line of an empty page.
     Empty,
@@ -109,6 +110,7 @@ impl Type {
             Self::PageTitle => title(28., height::PAGE_TITLE, -0.02),
             Self::SmallTitle => title(22., 27., -0.02),
             Self::SongTitle => title(26., 31., -0.02),
+            Self::LongSongTitle => title(17., 22., -0.01),
             Self::Section => title(18., 24., -0.01),
             Self::Empty => title(20., 26., -0.01),
             Self::PanelHead => title(15., 20., -0.01),

@@ -769,6 +769,15 @@ fn title(s: &State, cx: &mut Cx<State>, m: &Measures, inks: &Inks) -> El {
         .children(crate::radio::above_title(s, inks.quiet));
     if !label.trim().is_empty() {
         let copy = s.tr("Copy name and artist");
+        let style = heading(big.0, big.1);
+        // A title that needs an ellipsis should keep the whole width.
+        let width = if rows == 2
+            && rune::text::measure_line_metrics(&label, style, Some(wide)).len() == 2
+        {
+            ui::small::balanced(&label, style, wide)
+        } else {
+            wide
+        };
         block = block.child(
             parts::target(&s.look, Say::new("now-title", &label), false)
                 .radius(4.)
@@ -777,9 +786,9 @@ fn title(s: &State, cx: &mut Cx<State>, m: &Measures, inks: &Inks) -> El {
                 .description(&copy)
                 .child(
                     text(label.as_ref())
-                        .font(heading(big.0, big.1))
+                        .font(style)
                         .color(inks.name)
-                        .max_w(wide)
+                        .max_w(width)
                         .max_lines(rows)
                         .help_when_truncated(label.as_ref()),
                 )
