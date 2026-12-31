@@ -7,7 +7,7 @@ use featherplay_core::{
     model::{ArtistId, LikeStatus, Track},
     text::plain,
 };
-use featherplay_ytm::HomeItem;
+use featherplay_ytm::{ApiError, HomeItem};
 use rune::{Color, El, col, el, row};
 
 use super::{origin, shelves, shortcuts};
@@ -35,6 +35,12 @@ pub(super) fn holds_place(s: &State) -> bool {
         && s.current().is_none()
         && s.home.feed.shelves.is_empty()
         && (shortcuts::visible(s) || s.home.listening.is_some())
+}
+
+/// Why no pick came, when that is said in its place.
+pub(super) fn failed(s: &State) -> Option<&ApiError> {
+    let error = s.home.error.as_ref().or(s.home.tried.as_ref());
+    error.filter(|_| holds_place(s) && !super::first::shown(s))
 }
 
 /// Whether the first answer is awaited that brings the pick of an account. Who has
@@ -232,10 +238,21 @@ fn hero(s: &State, width: f32, narrowest: f32, queue: bool) -> Option<El> {
         208.
     };
     let awaited = awaits(s);
-    // The answer had no pick. It says so here, so that the shortcuts stay.
-    if holds_place(s) && !awaited {
-        let line = super::view::nothing(s, width);
-        return Some(col().size(width, size).justify_center().child(line));
+    // No pick came. It says why here, so that the shortcuts stay.
+    let error = failed(s);
+    if error.is_some() || (holds_place(s) && !awaited) {
+        let line = match error {
+            Some(error) => {
+                let page = super::view::trouble(s, error, width);
+                motion::answers(
+                    col().key("home-failed").w(width).child(page),
+                    s.wheel.reduced.get(),
+                )
+            }
+            None => super::view::nothing(s, width),
+        };
+        let place = col().w(width).min_h(size).justify_center();
+        return Some(place.child(line));
     }
 
     // Keep room for the three round controls even beside the open panel.

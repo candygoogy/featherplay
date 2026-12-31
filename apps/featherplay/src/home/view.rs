@@ -148,7 +148,12 @@ pub(crate) fn titled(s: &State) -> bool {
 
 pub(super) fn has_more(s: &State) -> bool {
     let home = &s.home;
-    (home.has_content() && (home.error.is_some() || home.tried.is_some()))
+    let failed = home.error.is_some() || home.tried.is_some();
+    // The place of the pick says it already.
+    if failed && band::failed(s).is_some() {
+        return false;
+    }
+    (home.has_content() && failed)
         || (home.tab == Tab::Feed && home.listening.is_some() && home.waiting())
         || (home.tab == Tab::Feed
             && home.feed.more.is_some()
@@ -241,6 +246,19 @@ fn tabs(s: &State, width: f32) -> El {
 
 /// The page did not come: what happened, and what can be opened all the same.
 fn failure(s: &State, error: &ApiError, width: f32) -> El {
+    let saved = (s.home.tab == Tab::Feed && matches!(error, ApiError::Network(_)))
+        .then(|| quiet::saved(s, width))
+        .flatten();
+    let page = col()
+        .key("home-failed")
+        .w(width)
+        .child(trouble(s, error, width))
+        .children(saved);
+    motion::answers(page, s.wheel.reduced.get())
+}
+
+/// What went wrong and the way out of it.
+pub(super) fn trouble(s: &State, error: &ApiError, width: f32) -> El {
     let history = s.library() == Page::History;
     let what = Trouble::of(error);
     let title = match error {
@@ -252,16 +270,7 @@ fn failure(s: &State, error: &ApiError, width: f32) -> El {
         .unwrap_or_else(|| quiet::again(s, "home-retry", s.home.loading(), retry));
     let line = what.line.map(|line| s.tr(line)).unwrap_or_default();
     let words = [&s.tr(title), line.as_str()];
-    let page = quiet::page(s, what.glyph, words, Some(act), width);
-    let saved = (s.home.tab == Tab::Feed && matches!(error, ApiError::Network(_)))
-        .then(|| quiet::saved(s, width))
-        .flatten();
-    let page = col()
-        .key("home-failed")
-        .w(width)
-        .child(page)
-        .children(saved);
-    motion::answers(page, s.wheel.reduced.get())
+    quiet::page(s, what.glyph, words, Some(act), width)
 }
 
 pub(super) fn nothing(s: &State, width: f32) -> El {
@@ -525,7 +534,7 @@ fn a_late_pick_does_not_move_shortcuts() {
 
 #[cfg(all(test, feature = "probe"))]
 #[test]
-fn local_episodes_keep_the_first_load_and_retry_below_the_shelf() {
+fn local_episodes_stay_while_the_first_load_fails_above_them() {
     let _scope = rune::tooling::HeadlessScopeGuard::enter();
     let mut s = crate::probe::start("listening-home", true).unwrap();
     s.settings.shortcuts = false;
@@ -550,7 +559,28 @@ fn local_episodes_keep_the_first_load_and_retry_below_the_shelf() {
     rt.frame(0.25);
     assert_eq!(rt.presented(&key).unwrap().0[1], y);
     assert!(rt.presented("loading-note").is_none());
-    assert!(rt.presented("home-retry").unwrap().0[1] >= y + h);
+    let [_, retry, _, high] = rt.presented("home-retry").unwrap().0;
+    assert!(retry + high <= y);
+    // Said once, with the shortcuts too, and while it is tried again.
+    for shortcuts in [false, true] {
+        rt.update(move |s, _| s.settings.shortcuts = shortcuts);
+        for tried in [false, true] {
+            rt.update(move |s, _| {
+                s.home.invalidate();
+                let lost = Some(ApiError::Network("offline".into()));
+                s.home.error = lost.clone().filter(|_| !tried);
+                s.home.tried = lost.filter(|_| tried);
+                if tried {
+                    let never = std::future::pending();
+                    s.home.task = Some(s.transport.runtime.spawn(never));
+                }
+            });
+            rt.frame(0.25);
+            let says = |words| quiet::tests::says(&rt, words);
+            assert_eq!(says("Can't reach the music service"), 1);
+            assert_eq!(says("No recommendations right now"), 0);
+        }
+    }
 }
 
 #[cfg(all(test, feature = "probe"))]

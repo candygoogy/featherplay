@@ -5822,3 +5822,27 @@ fn the_keyboard_stays_where_it_is_when_the_answer_takes_over() {
         }
     }
 }
+
+/// "Last added album" comes and goes above them.
+#[cfg(feature = "probe")]
+#[test]
+fn library_tools_keep_the_focus_in_a_narrow_window() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    for kind in ["all", "albums"] {
+        let mut s = crate::probe::start("library", true).unwrap();
+        page_sample(&mut s, kind);
+        let mut rt = still(s, (480., 760.));
+        let mut kept = None;
+        half_a_second(&mut rt);
+        for key in ["library-find", "browse-sort", "library-kinds"] {
+            rt.update(|s, _| preview_wait(s, &mut kept));
+            half_a_second(&mut rt);
+            rt.update(move |_, tx| tx.focus(key, true));
+            rt.frame(0.);
+            assert_eq!(rt.presented_focus_key(), Some(key), "{kind}: no {key}");
+            rt.update(|s, _| preview_wait(s, &mut kept));
+            half_a_second(&mut rt);
+            assert_eq!(rt.presented_focus_key(), Some(key), "{kind}");
+        }
+    }
+}

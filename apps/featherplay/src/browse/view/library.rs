@@ -929,7 +929,8 @@ pub(super) fn view(s: &State, width: f32, gutter: f32) -> El {
         .min_h(least)
         .child(tools(s, &m))
         .child(s.browse.shelf.coming.body(body(s, &m)));
-    let mut wide = row().w_full().items_start().child(left);
+    // The album's line can arrive above it. Its key keeps the focus in the tools.
+    let mut wide = row().key("library-wide").w_full().items_start().child(left);
     if m.aside > 0. && lead(s) {
         // It has no height of its own. Rune would keep a card with the focus
         // clear of all of it, although it is beside the cards.
