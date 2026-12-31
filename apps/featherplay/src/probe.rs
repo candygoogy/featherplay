@@ -680,6 +680,8 @@ pub(crate) mod journeys;
 #[cfg(test)]
 mod long_list;
 #[cfg(test)]
+mod long_pages;
+#[cfg(test)]
 mod motion;
 #[cfg(test)]
 mod presses;

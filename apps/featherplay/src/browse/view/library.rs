@@ -72,6 +72,7 @@ pub(crate) struct Room {
 }
 
 /// A card or song and its distance below the top of the viewport.
+#[derive(Clone)]
 pub(in crate::browse) struct Bookmark {
     at: At,
     id: String,
@@ -105,9 +106,10 @@ pub(crate) struct Shelf {
     longest: Cell<Option<usize>>,
     /// How far the page is scrolled.
     top: Rc<Cell<f32>>,
-    /// The last grid drawn and the offset it landed at, including any clamping.
-    measured: Rc<Cell<Option<(Measure, f32)>>>,
-    kept: Cell<Option<Bookmark>>,
+    /// The last grid drawn. A reply does not change its dimensions.
+    measured: Rc<Cell<Option<Measure>>>,
+    /// Original card and the offset expected after our own layout changes.
+    kept: Rc<Cell<Option<(Bookmark, f32)>>>,
     /// Where it goes with the next frame, so that what is in sight stays.
     to: Cell<Option<f32>>,
     /// What stands over the tools of a playlist.
@@ -189,6 +191,13 @@ pub(super) struct Measure {
     pub tall: f32,
 }
 
+/// Rows stand at a multiple of this height, in an `f32`. With any fraction, the
+/// rows that stay mounted land a rounding error away once the first row passes
+/// 1,024, 2,048 or 4,096 points, and Rune draws every card anew in that frame.
+fn row_step(height: f32) -> f32 {
+    (height * 64.).ceil() / 64.
+}
+
 impl Measure {
     pub(super) fn of(s: &State) -> Self {
         let no_albums = s.browse.content.all
@@ -213,7 +222,8 @@ impl Measure {
                 let width = (m.card + m.gap) * used as f32 - m.gap;
                 // Leave room for the tools beside the album.
                 m.grid = m.grid.min(width.max(960.));
-                m.cols = ((m.grid + m.gap) / (m.card + m.gap)).floor() as usize;
+                let fit = ((m.grid + m.gap) / (m.card + m.gap)).floor() as usize;
+                m.cols = fit.max(used);
             }
         }
         m
@@ -230,7 +240,6 @@ impl Measure {
         let (window, tall) = room.window;
         let narrow = class == Class::Narrow;
         let gut = if class == Class::Medium { 32. } else { 40. };
-        let fit = window < crate::ui::size::FIXED_SHELVES;
         let reserved = window - room.rail - room.right - 2. * class.inset();
         // Reserve Last added while albums load so a late reply never moves
         // the grid. If it cannot fit beside Up next, use the whole page.
@@ -262,8 +271,9 @@ impl Measure {
             _ => 124.,
         };
         let cols = ((grid + gap) / (want + gap)).round().max(2.);
+        // Keep the fraction at every width. Rounding down at 1200 can
+        // shorten the last row while the window is getting wider.
         let card = ((grid - gap * (cols - 1.)) / cols).max(1.);
-        let card = if fit { card } else { card.floor() };
         let list = size.is_none();
         Self {
             class,
@@ -277,7 +287,7 @@ impl Measure {
             down: if list {
                 height::SONG
             } else {
-                card + list::card_text(tab == Tab::Artists) + DOWN
+                row_step(card + list::card_text(tab == Tab::Artists) + DOWN)
             },
             tools: class.title_lead() + TITLE + if narrow && lead { LEAD } else { 0. },
             list,
@@ -568,37 +578,41 @@ pub(super) fn show(s: &State, at: At, tx: &mut Tx) {
     tx.focus_when_shown(key, true);
 }
 
-/// A scroll from any source counts only if it moved the page. A reply
-/// can move the same card to another row without changing its identity.
-fn take_bookmark(b: &Browse, now: &[Block]) -> Option<Bookmark> {
-    let shelf = &b.shelf;
-    let mut mark = shelf.kept.take()?;
-    if let Some((_, written)) = shelf.measured.get()
-        && (shelf.top.get() - written).abs() >= 0.1
-    {
-        return None;
-    }
-    mark.at = mark.locate(b, now)?;
-    Some(mark)
-}
-
-/// Use the same card and distance until the person scrolls. A smaller
-/// shelf may hide the card or leave less room under the tools for now.
+/// Keep the same card until the listener scrolls, even if a shorter shelf
+/// temporarily hides it. Reposition only when its row actually moved.
 fn reflow(s: &State, m: &Measure, now: &[Block]) -> Option<El> {
     let b = &s.browse;
     let shelf = &b.shelf;
-    let (old, _) = shelf.measured.get()?;
+    let old = shelf.measured.get()?;
     if old == *m {
         return None;
     }
-    let mark = take_bookmark(b, now).or_else(|| visible(s, &old).into_iter().next())?;
-    let (group, slot) = mark.at;
+    let mut mark = shelf
+        .kept
+        .take()
+        .map(|(mark, _)| mark)
+        .or_else(|| visible(s, &old).into_iter().next())?;
+    let Some((group, slot)) = mark.locate(b, now) else {
+        shelf.kept.set(Some((mark, shelf.next_top())));
+        return None;
+    };
+    mark.at = (group, slot);
     let block = now.iter().find(|block| block.group == group)?;
-    let key = folders::focus_key(b, (group, slot.min(block.shown - 1)))?;
-    let key = format!("{group}-{key}");
+    let at = (group, slot.min(block.shown - 1));
     let bottom = m.tall - crate::chrome::HEIGHT - m.class.foot();
-    let y = mark.y.min(bottom - m.card_height()).max(TOOLS);
-    shelf.kept.set(Some(mark));
+    // If even one whole card cannot fit, keep the visible part in place.
+    let last = bottom - m.card_height();
+    let y = if last >= TOOLS {
+        mark.y.min(last)
+    } else {
+        mark.y
+    };
+    let to = place(s, m, now, at) - y;
+    shelf.kept.set(Some((mark, to)));
+    if (to - shelf.next_top()).abs() < 0.1 {
+        return None;
+    }
+    let key = format!("{group}-{}", folders::focus_key(b, at)?);
     // Rune may build a layout more than once before drawing it.
     // Mount one scroll request for the layout that gets drawn.
     let name = format!("library-place-{}-{}-{}-{bottom}", m.cols, m.down, m.tools);
@@ -657,29 +671,34 @@ pub(in crate::browse) fn in_sight(s: &State) -> Vec<Bookmark> {
 
 /// After it, the first of these that is still there stays where it was.
 pub(in crate::browse) fn hold(s: &State, seen: &[Bookmark]) {
-    if seen.is_empty() {
+    let shelf = &s.browse.shelf;
+    let Some(mut mark) = shelf
+        .kept
+        .take()
+        .map(|(mark, _)| mark)
+        .or_else(|| seen.first().cloned())
+    else {
         return;
-    }
+    };
     let m = Measure::of(s);
     let now = blocks(s, &m);
-    let shelf = &s.browse.shelf;
-    // The bookmarked card may no longer be first across its row.
-    let kept = take_bookmark(&s.browse, &now);
-    let first = kept.as_ref().and_then(|mark| {
-        seen.iter()
-            .find(|item| item.at.0 == mark.at.0 && item.id == mark.id)
+    // Fall back to the first surviving neighbor for this reply only.
+    // The original card may return with the next batch.
+    let first = mark.locate(&s.browse, &now).map(|at| {
+        mark.at = at;
+        (at, mark.y)
     });
-    let moved = first.into_iter().chain(seen).find_map(|mark| {
-        let at = mark.locate(&s.browse, &now)?;
+    let others = seen
+        .iter()
+        .filter_map(|item| Some((item.locate(&s.browse, &now)?, item.y)));
+    let moved = first.into_iter().chain(others).find_map(|(at, y)| {
         let block = now.iter().find(|block| block.group == at.0)?;
-        (at.1 < block.shown).then(|| place(s, &m, &now, at) - mark.y)
+        (at.1 < block.shown).then(|| place(s, &m, &now, at) - y)
     });
-    shelf.kept.set(kept);
     if let Some(to) = moved.filter(|to| (to - shelf.next_top()).abs() >= 0.1) {
         shelf.to.set(Some(to));
-        // The reply itself is moving the page. Record where it lands.
-        shelf.measured.set(None);
     }
+    shelf.kept.set(Some((mark, shelf.next_top())));
 }
 
 /// Goes there in the frame that shows the new list.
@@ -845,6 +864,7 @@ pub(super) fn view(s: &State, width: f32, gutter: f32) -> El {
     let m = Measure::of(s);
     let top = s.browse.shelf.top.clone();
     let measured = b.shelf.measured.clone();
+    let kept = b.shelf.kept.clone();
     let name = s.tr("Library");
     let title = row().w_full().h(TITLE).items_start().child(
         say(&name, Type::PageTitle, look.ink)
@@ -861,9 +881,15 @@ pub(super) fn view(s: &State, width: f32, gutter: f32) -> El {
         // What is new comes in at the top, and is seen there.
         .scroll_anchor_off_top()
         .chain_scroll_offset(move |pos| {
-            top.set(pos.offset[1]);
-            if measured.get().is_none_or(|(last, _)| last != m) {
-                measured.set(Some((m, pos.offset[1])));
+            let previous = top.replace(pos.offset[1]);
+            let reflow = measured.replace(Some(m)) != Some(m);
+            if let Some((mark, to)) = kept.take() {
+                // Rune places the key at its actual drawn row, including grid
+                // rounding. A reply alone always requests an exact offset.
+                let by_key = reflow && (to - previous).abs() >= 0.1;
+                if by_key || (pos.offset[1] - to.clamp(0., pos.max[1])).abs() < 0.1 {
+                    kept.set(Some((mark, pos.offset[1])));
+                }
             }
         })
         .child(title)
@@ -2613,6 +2639,27 @@ mod tests {
                 });
             }
             assert_eq!(grid(&rt.state), initial);
+
+            // Playlists have no album beside them. Their grid changes
+            // column count, keeping the first whole row below the tools.
+            let s = crate::probe::start("still-folders", true).unwrap();
+            let mut rt = crate::browse::tests::still(s, (2560., 940.));
+            let [x, _, w, _] = rt.presented("library-tools").unwrap().0;
+            assert_eq!([x, w], [272., 2248.]);
+            let first = folders::focus_key(&rt.state.browse, (0, 0)).unwrap();
+            assert_eq!(rt.presented(&first).unwrap().0[0], x);
+            rt.update(|s, tx| tx.scroll_to_instant(crate::scene::list(s), 0., 530.));
+            rt.frame(0.);
+            let mark = &in_sight(&rt.state)[0];
+            let key = folders::focus_key(&rt.state.browse, mark.at).unwrap();
+            let y = rt.presented(&key).unwrap().0[1];
+            let cols = Measure::of(&rt.state).cols;
+            for open in [true, false] {
+                rt.update(|s, _| s.toggle_queue());
+                rt.frame(0.25);
+                assert_eq!(Measure::of(&rt.state).cols < cols, open);
+                assert!((rt.presented(&key).unwrap().0[1] - y).abs() < 0.1);
+            }
         }
     }
 

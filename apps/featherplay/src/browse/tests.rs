@@ -2760,6 +2760,142 @@ fn answer_refresh(s: &mut State, added: usize) {
 
 #[cfg(feature = "probe")]
 #[test]
+fn a_scroll_with_a_library_reply_is_kept_on_the_next_resize() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let mut rt = library_at("albums", true, 192, 1199., 2900.);
+    let page = crate::scene::list(&rt.state);
+    rt.set_viewport((1199., 761.), 1.);
+    for _ in 0..15 {
+        rt.frame(1. / 60.);
+    }
+    rt.update(|s, _| drop(s.hold_reply(refresh)));
+    for _ in 0..15 {
+        rt.frame(1. / 60.);
+    }
+    let Rows::Cards(items) = &rt.state.browse.content.groups[0].rows else {
+        panic!()
+    };
+    let mut items = items.clone();
+    let HomeItem::Album(mut a) = items[0].clone() else {
+        panic!()
+    };
+    a.id = AlbumId("new".into());
+    items.insert(0, HomeItem::Album(a));
+    rt.update(|s, _| replace_cards(s, items));
+    assert!(rt.accessibility_action(&page, rune::a11y::Action::ScrollDown, None));
+    for _ in 0..15 {
+        rt.frame(1. / 60.);
+    }
+    let at = rt.scroll_offset_f64(&page).unwrap().1;
+    assert!(at > 3500., "the scroll reached {at}");
+    rt.set_viewport((1199., 762.), 1.);
+    for _ in 0..15 {
+        rt.frame(1. / 60.);
+    }
+    let after = rt.scroll_offset_f64(&page).unwrap().1;
+    assert!((at - after).abs() < 0.1, "from {at} to {after}");
+}
+
+#[cfg(feature = "probe")]
+#[test]
+fn a_scroll_during_a_library_resize_reaches_the_next_page() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let mut rt = library_at("playlists", false, 192, 1199., 2900.);
+    let page = crate::scene::list(&rt.state);
+    rt.set_viewport((1199., 761.), 1.);
+    for _ in 0..15 {
+        rt.frame(1. / 60.);
+    }
+    assert!(rt.accessibility_action(&page, rune::a11y::Action::ScrollDown, None));
+    rt.set_viewport((1199., 762.), 1.);
+    for _ in 0..15 {
+        rt.frame(1. / 60.);
+    }
+    let at = rt.scroll_offset_f64(&page).unwrap().1;
+    assert!(at > 3500., "the scroll reached {at}");
+}
+
+#[cfg(feature = "probe")]
+fn replace_cards(s: &mut State, items: Vec<HomeItem>) {
+    let data = Content::single(Rows::Cards(items));
+    receive(s, s.browse.generation, s.source(), Update::Loaded(data));
+    receive(s, s.browse.generation, s.source(), Update::End(Ok(())));
+}
+
+#[cfg(feature = "probe")]
+#[test]
+fn an_album_stays_in_sight_when_a_reply_and_resize_arrive_together() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let mut rt = library_at("albums", false, 192, 1199., 2900.);
+    rt.set_viewport((1199., 761.), 1.);
+    rt.frame(0.25);
+    let card = "card-album-80";
+    let y = rt.presented(card).unwrap().0[1];
+    let Rows::Cards(items) = &rt.state.browse.content.groups[0].rows else {
+        panic!()
+    };
+    let changed = items[1..].to_vec();
+    rt.update(|s, _| drop(s.hold_reply(refresh)));
+    rt.frame(0.);
+    rt.update(|s, _| replace_cards(s, changed));
+    rt.set_viewport((808., 761.), 1.);
+    rt.frame(0.25);
+    let after = rt.presented(card).map(|p| p.0[1]);
+    assert!(
+        after.is_some_and(|at| (at - y).abs() < 0.1),
+        "from {y} to {after:?}"
+    );
+}
+
+#[cfg(feature = "probe")]
+#[test]
+fn a_playlist_returning_after_one_reply_recovers_its_row() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let mut rt = library_at("playlists", false, 192, 1199., 2900.);
+    let card = "card-list-84";
+    let y = rt.presented(card).unwrap().0[1];
+    let Rows::Cards(items) = &rt.state.browse.content.groups[0].rows else {
+        panic!()
+    };
+    let mut missing = items.clone();
+    missing.remove(84);
+    let back = items.clone();
+    rt.set_viewport((808., 760.), 1.);
+    rt.frame(0.25);
+    for items in [missing, back] {
+        rt.update(|s, _| drop(s.hold_reply(refresh)));
+        rt.frame(0.);
+        rt.update(|s, _| replace_cards(s, items));
+        rt.frame(0.25);
+    }
+    rt.set_viewport((1199., 760.), 1.);
+    rt.frame(0.25);
+    let after = rt.presented(card).unwrap().0[1];
+    assert!((after - y).abs() < 0.1, "from {y} to {after}");
+}
+
+#[cfg(feature = "probe")]
+#[test]
+fn a_short_library_keeps_the_first_row_when_no_card_fits() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let mut s = crate::probe::start("still-library", true).unwrap();
+    page_sample(&mut s, "playlists");
+    fill_library(&mut s, 192);
+    let mut rt = still(s, (1199., 360.));
+    rt.update(|s, tx| tx.scroll_to_instant(crate::scene::list(s), 0., 2900.));
+    rt.frame(0.25);
+    let card = "card-list-84";
+    let y = rt.presented(card).unwrap().0[1];
+    for width in [1200., 1199.] {
+        rt.set_viewport((width, 360.), 1.);
+        rt.frame(0.25);
+    }
+    let after = rt.presented(card).unwrap().0[1];
+    assert!((after - y).abs() < 0.1, "from {y} to {after}");
+}
+
+#[cfg(feature = "probe")]
+#[test]
 fn a_library_refresh_keeps_the_card_from_before_the_resize() {
     let _scope = rune::tooling::HeadlessScopeGuard::enter();
     for (kind, count, top, card, width, added) in [
@@ -3042,7 +3178,11 @@ fn the_first_whole_library_card_stays_put_across_column_changes() {
         assert!(y > 100.);
         rt.set_viewport((width + 1., 760.), 1.);
         rt.frame(0.);
-        assert!((rt.presented(after_end).unwrap().0[1] - y).abs() < 0.1);
+        let now = rt.presented(after_end).unwrap().0[1];
+        assert!(
+            (now - y).abs() < 0.1,
+            "{after_end} at {width}: {y} to {now}"
+        );
     }
 }
 

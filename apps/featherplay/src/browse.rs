@@ -834,7 +834,10 @@ pub(crate) fn perf_ready(s: &State) -> Result<bool, String> {
 }
 
 /// Script numbers are independent of the order of tabs in the window.
-#[cfg(all(feature = "perf-harness", not(feature = "probe")))]
+#[cfg(any(
+    all(feature = "perf-harness", not(feature = "probe")),
+    all(test, feature = "probe")
+))]
 pub(crate) fn perf_library(s: &mut State, index: usize) -> bool {
     s.browse.tab = match index {
         0 => Tab::Liked,
@@ -1130,6 +1133,25 @@ pub(crate) fn repeat_fixture(s: &mut State) -> Result<(), String> {
     s.browse.content.append(tracks, vec![], vec![], 0);
     s.browse.reorder();
     Ok(())
+}
+
+/// Enough cards of the open kind to scroll through.
+#[cfg(all(test, feature = "probe"))]
+pub(crate) fn repeat_cards(s: &mut State, count: usize) {
+    let Rows::Cards(items) = &mut s.browse.content.groups[0].rows else {
+        panic!("no cards");
+    };
+    let of = items.clone();
+    for (i, item) in of.iter().cycle().take(count).enumerate() {
+        let mut item = item.clone();
+        match &mut item {
+            HomeItem::Playlist(p) => p.id = PlaylistId(format!("PLmore{i}")),
+            HomeItem::Album(a) => a.id = featherplay_core::model::AlbumId(format!("MPREmore{i}")),
+            _ => continue,
+        }
+        items.push(item);
+    }
+    s.browse.reorder();
 }
 
 fn playlist_page(s: &State) -> Option<&PlaylistId> {

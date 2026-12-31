@@ -626,6 +626,16 @@ fn an_empty_then_partial_library_keeps_the_folder_and_its_unseen_members() {
     rt.frame(0.005);
     rt.frame(0.25);
     assert!(rt.find("empty-folder").is_some());
+    rt.set_viewport((2560., 940.), 1.);
+    rt.frame(0.25);
+    // Both drop targets start at the grid edge, including the empty state.
+    let [x, _, w, _] = rt.presented("library-tools").unwrap().0;
+    assert_eq!([x, w], [272., 2248.]);
+    assert_eq!(rt.presented("folder-path").unwrap().0[0], x);
+    let [left, _, span, _] = rt.presented("empty-folder").unwrap().0;
+    assert_eq!([left, span], [x, w]);
+    rt.set_viewport((480., 600.), 1.);
+    rt.frame(0.25);
     rt.update(move |s, _| {
         s.browse.content = data::Content::single(Rows::Cards(vec![one]));
         s.browse.content.partial = true;
@@ -653,6 +663,12 @@ fn a_folder_waiting_for_its_members_offers_the_library_retry() {
     assert!(rt.find("empty-folder").is_none());
     assert!(rt.find("browse-retry").is_some());
     assert!(rt.find("card-PLfolder0").is_some(), "keep the known rows");
+    rt.set_viewport((2560., 940.), 1.);
+    rt.frame(0.25);
+    assert_eq!(rt.presented("folder-path").unwrap().0[0], 272.);
+    assert_eq!(rt.presented("card-PLfolder0").unwrap().0[0], 272.);
+    rt.set_viewport((480., 600.), 1.);
+    rt.frame(0.25);
     rt.update(|s, _| {
         s.browse.content = data::Content::default();
         s.browse.reorder();
