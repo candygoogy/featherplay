@@ -75,6 +75,10 @@ msgstr ""
 msgid "Saving the token failed: {}"
 msgstr ""
 
+#: ../../crates/controller/src/controller/account.rs:1017
+msgid "The saved login and account don't match. Disconnect and try again."
+msgstr ""
+
 #: ../../crates/controller/src/controller/account.rs:1024
 msgid "ListenBrainz didn't accept that token. Copy it again from listenbrainz.org/settings."
 msgstr ""

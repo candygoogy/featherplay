@@ -459,7 +459,7 @@ impl Controller {
                 }
                 _ = flush.tick(), if flushing => {
                     for service in [Service::Lastfm, Service::ListenBrainz] {
-                        self.ask_scrobbler_user(service);
+                        self.retry_scrobbler(service);
                     }
                     self.scrobblers.flush();
                 }

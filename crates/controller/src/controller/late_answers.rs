@@ -45,6 +45,8 @@ struct Fake {
     refused: Mutex<Vec<(Call, SecretKey)>>,
     opened: Mutex<usize>,
     reads: Mutex<usize>,
+    /// Simulate a store becoming unavailable after the first read of this slot.
+    read_once: Mutex<Option<(SecretKey, bool)>>,
 }
 
 impl Fake {
@@ -117,6 +119,12 @@ impl Outside for Fake {
     fn read(&self, key: SecretKey) -> Result<Option<String>, String> {
         // What was there when the read began, however long it takes to come back.
         *self.reads.lock().unwrap() += 1;
+        if let Some((once, seen)) = self.read_once.lock().unwrap().as_mut()
+            && *once == key
+            && std::mem::replace(seen, true)
+        {
+            return Err("unavailable".into());
+        }
         let value = self.has(key);
         self.wait(Call::Get, key);
         self.allowed(Call::Get, key)?;
@@ -223,6 +231,7 @@ impl Rig {
             refused: Mutex::default(),
             opened: Mutex::default(),
             reads: Mutex::default(),
+            read_once: Mutex::default(),
         }));
         c.account.outside = fake;
         Rig {
@@ -1177,8 +1186,6 @@ async fn whoever_connects_sends_no_one_elses_scrobbles() {
         /// Whose it was is known: someone else.
         EndedOf(&'static str),
         Disconnected,
-        /// The store can't be read as the next one connects.
-        Unread,
         /// Last.fm only.
         KeyChanged,
         /// The store doesn't take whose it was.
@@ -1188,7 +1195,7 @@ async fn whoever_connects_sends_no_one_elses_scrobbles() {
         CancelledLate,
     }
     use Before::*;
-    let brainz = [Nobody, Ended, EndedOf("bob"), Disconnected, Unread];
+    let brainz = [Nobody, Ended, EndedOf("bob"), Disconnected];
     let lastfm = [KeyChanged, KeyChangedUnnoted, Cancelled, CancelledLate];
     let lastfm = brainz.into_iter().chain(lastfm);
     let cases = lastfm.map(|b| (Service::Lastfm, b));
@@ -1213,7 +1220,6 @@ async fn whoever_connects_sends_no_one_elses_scrobbles() {
         }
         match before {
             Nobody | Ended => {}
-            Unread => r.fake.refuse(&[(Call::Get, secret)]),
             EndedOf(user) => {
                 let user = Some(user.to_string());
                 let kept = Owner { user, since: None }.kept(Some("old"));
@@ -1260,7 +1266,7 @@ async fn whoever_connects_sends_no_one_elses_scrobbles() {
             r.checked().await.send(Ok("ada".into())).unwrap();
         }
         r.settle().await;
-        let kept = Owner::of(Some("session"), r.fake.has(owner)).unwrap();
+        let kept = Owner::of(Some("session"), r.fake.has(owner).as_deref()).unwrap();
         assert_eq!(kept.user.as_deref(), Some("ada"), "{what}");
         let left = std::fs::read_to_string(&path).unwrap();
         let stays = !matches!(before, Nobody | EndedOf(_) | Disconnected);
@@ -1268,6 +1274,282 @@ async fn whoever_connects_sends_no_one_elses_scrobbles() {
         assert_eq!(left == "[]", !stays, "{what}: {left}");
         assert_eq!(kept.since.is_none(), stays, "{what}");
     }
+}
+
+fn disconnect(service: Service) -> AccountAction {
+    match service {
+        Service::Lastfm => AccountAction::LastfmSignOut,
+        Service::ListenBrainz => AccountAction::ListenbrainzRemove,
+    }
+}
+
+/// One play waits in the service's queue, without a name.
+fn waiting_play(r: &Rig, service: Service) -> std::path::PathBuf {
+    let file = match service {
+        Service::Lastfm => "scrobble-queue.json",
+        Service::ListenBrainz => "listenbrainz-queue.json",
+    };
+    let path = r.c.paths.config.join(file);
+    std::fs::create_dir_all(&r.c.paths.config).unwrap();
+    let play = r#"[{"artist":"A","track":"T","album":null,"timestamp":100,"duration_s":null}]"#;
+    std::fs::write(&path, play).unwrap();
+    path
+}
+
+async fn replace_login(r: &mut Rig, service: Service) {
+    if service == Service::Lastfm {
+        r.fake.put(SecretKey::LastfmApiKey, Some("key"));
+        r.fake.put(SecretKey::LastfmApiSecret, Some("secret"));
+        r.approve_lastfm()
+            .await
+            .send(Ok(("new".into(), Some("bob".into()))))
+            .unwrap();
+    } else {
+        r.act(token("new"));
+        r.checked().await.send(Ok("bob".into())).unwrap();
+    }
+    r.settle().await;
+}
+
+#[tokio::test]
+async fn reconnect_after_a_partial_disconnect_starts_with_a_fresh_owner() {
+    for service in [Service::ListenBrainz, Service::Lastfm] {
+        let mut r = Rig::new("partial-disconnect").await;
+        let (secret, owner) = service.secrets();
+        let old = Owner {
+            user: Some("bob".into()),
+            since: Some(50),
+        };
+        r.fake.put(secret, Some("old"));
+        r.fake.put(owner, Some(&old.kept(Some("old"))));
+        let path = waiting_play(&r, service);
+        r.fake.refuse(&[(Call::Delete, owner)]);
+        r.act(disconnect(service));
+        r.settle().await;
+        assert_eq!(r.fake.has(secret), None);
+        assert!(r.fake.has(owner).is_some());
+        r.fake.refuse(&[]);
+        r.act(AccountAction::LastfmStatus);
+        r.settle().await;
+        assert_eq!(r.brainz(), Some(ListenBrainzStatus::SignedOut));
+        assert_eq!(r.lastfm(), Some(LastfmStatus::SignedOut));
+
+        // Settings offers Add token or Connect, even for the same person.
+        replace_login(&mut r, service).await;
+        assert_eq!(r.fake.has(secret).as_deref(), Some("new"), "{service:?}");
+        let next = Owner::of(Some("new"), r.fake.has(owner).as_deref()).unwrap();
+        assert_eq!(next.user, old.user);
+        assert!(next.since.unwrap() > 50);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "[]");
+    }
+}
+
+/// The store keeps the session or token: the page has to offer Disconnect again.
+#[tokio::test]
+async fn a_disconnect_the_store_refuses_can_be_tried_again() {
+    for service in [Service::ListenBrainz, Service::Lastfm] {
+        let connected = |r: &Rig| match service {
+            Service::ListenBrainz => r.brainz() == Some(ListenBrainzStatus::SignedIn),
+            Service::Lastfm => r.lastfm() == Some(LastfmStatus::SignedIn),
+        };
+        let mut r = Rig::new("refused-disconnect").await;
+        let (secret, owner) = service.secrets();
+        r.fake.put(secret, Some("old"));
+        r.fake.refuse(&[(Call::Delete, secret)]);
+        r.act(disconnect(service));
+        assert!(!connected(&r));
+        r.settle().await;
+        assert!(connected(&r), "{service:?}");
+        r.fake.refuse(&[]);
+        r.act(disconnect(service));
+        r.settle().await;
+        assert!(!connected(&r), "{service:?}");
+        assert_eq!((r.fake.has(secret), r.fake.has(owner)), (None, None));
+
+        // What was asked for since has the word.
+        r.fake.put(secret, Some("old"));
+        r.fake.refuse(&[(Call::Delete, secret)]);
+        r.act(disconnect(service));
+        r.fake.put(SecretKey::LastfmApiKey, Some("key"));
+        r.fake.put(SecretKey::LastfmApiSecret, Some("secret"));
+        r.act(match service {
+            Service::ListenBrainz => token("new"),
+            Service::Lastfm => AccountAction::LastfmConnect,
+        });
+        r.settle().await;
+        assert!(!connected(&r), "{service:?}");
+    }
+}
+
+/// A cancelled session that can't be deleted must not become a login without an owner,
+/// which the plays that wait would go to.
+#[tokio::test]
+async fn a_cancelled_session_that_stays_keeps_its_owner() {
+    let (secret, owner) = Service::Lastfm.secrets();
+    let mut r = Rig::new("cancelled-stays").await;
+    r.fake.put(SecretKey::LastfmApiKey, Some("key"));
+    r.fake.put(SecretKey::LastfmApiSecret, Some("secret"));
+    let path = waiting_play(&r, Service::Lastfm);
+    let answer = r.approve_lastfm().await;
+    r.fake.hold(Call::Set, secret);
+    answer
+        .send(Ok(("another".into(), Some("ada".into()))))
+        .unwrap();
+    let began = r.asked().await;
+    r.fake.refuse(&[(Call::Delete, secret)]);
+    r.act(AccountAction::LastfmCancel);
+    drop(began);
+    r.settle().await;
+    assert_eq!(r.fake.has(secret).as_deref(), Some("another"));
+    let kept = Owner::of(Some("another"), r.fake.has(owner).as_deref()).unwrap();
+    assert_eq!(kept.user.as_deref(), Some("ada"));
+    r.fake.refuse(&[]);
+    replace_login(&mut r, Service::Lastfm).await;
+    assert_eq!(r.fake.has(secret).as_deref(), Some("new"));
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "[]");
+}
+
+/// Its key changed, but the old session couldn't be deleted. The page offers Connect, and
+/// only what has a name can still go to that account.
+#[tokio::test]
+async fn a_session_left_by_a_key_change_can_be_replaced() {
+    let (secret, owner) = Service::Lastfm.secrets();
+    let mut r = Rig::new("key-change-stays").await;
+    r.fake.put(secret, Some("old"));
+    let old = Owner {
+        user: Some("bob".into()),
+        since: None,
+    };
+    r.fake.put(owner, Some(&old.kept(Some("old"))));
+    let path = waiting_play(&r, Service::Lastfm);
+    let nameless = std::fs::read_to_string(&path).unwrap();
+    let play = nameless.trim_matches(['[', ']']);
+    let of = |name: &str| play.replace('}', &format!(r#","account":"{name}"}}"#));
+    let all = format!("[{play},{},{}]", of("bob"), of("ada"));
+    std::fs::write(&path, all).unwrap();
+    r.fake.refuse(&[(Call::Delete, secret)]);
+    r.act(AccountAction::LastfmKeys(Some(ApiKeys {
+        key: "key".into(),
+        secret: "secret".into(),
+    })));
+    r.settle().await;
+    assert_eq!(r.lastfm(), Some(LastfmStatus::SignedOut));
+    r.fake.refuse(&[]);
+    replace_login(&mut r, Service::Lastfm).await;
+    assert_eq!(r.fake.has(secret).as_deref(), Some("new"));
+    let left = std::fs::read_to_string(&path).unwrap();
+    assert_eq!(left.matches("timestamp").count(), 1, "{left}");
+    assert!(left.contains(r#""account":"bob""#), "{left}");
+}
+
+#[tokio::test]
+async fn unreadable_login_stops_replacement_until_retry() {
+    for service in [Service::Lastfm, Service::ListenBrainz] {
+        let (secret, owner) = service.secrets();
+        for unavailable in [owner, secret] {
+            let mut r = Rig::new("unreadable-login").await;
+            let kept = Owner {
+                user: Some("ada".into()),
+                since: Some(50),
+            }
+            .kept(Some("old"));
+            r.fake.put(secret, Some("old"));
+            r.fake.put(owner, Some(&kept));
+            let file = if service == Service::Lastfm {
+                "scrobble-queue.json"
+            } else {
+                "listenbrainz-queue.json"
+            };
+            let path = r.c.paths.config.join(file);
+            std::fs::create_dir_all(&r.c.paths.config).unwrap();
+            let old =
+                r#"[{"artist":"A","track":"T","album":null,"timestamp":100,"duration_s":null}]"#;
+            std::fs::write(&path, old).unwrap();
+            r.fake.refuse(&[(Call::Get, unavailable)]);
+            replace_login(&mut r, service).await;
+            assert_eq!(r.fake.has(secret).as_deref(), Some("old"));
+            assert_eq!(r.fake.has(owner).as_ref(), Some(&kept));
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), old);
+            assert!(r.events.lock().unwrap().iter().any(|e| matches!(e,
+                UiEvent::AccountNotice(AccountEvent::Lastfm(_, Some(why)) | AccountEvent::ListenBrainz(_, Some(why))) if why.contains("refused")
+            )));
+            r.fake.refuse(&[]);
+            replace_login(&mut r, service).await;
+            assert_eq!(r.fake.has(secret).as_deref(), Some("new"));
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), "[]");
+        }
+    }
+}
+
+#[tokio::test]
+async fn failed_replacement_restores_the_exact_login_snapshot() {
+    for service in [Service::Lastfm, Service::ListenBrainz] {
+        let (secret, owner) = service.secrets();
+        // A non-canonical timestamp makes re-serializing the owner observable.
+        let record = format!("{}@0050 ada", crate::scrobbler::fingerprint("old"));
+        for (old, failure) in [
+            (Some(record.as_str()), Call::Set),
+            (None, Call::Set),
+            (Some(record.as_str()), Call::AfterSet),
+        ] {
+            let mut r = Rig::new("rollback-login").await;
+            r.fake.put(secret, Some("old"));
+            r.fake.put(owner, old);
+            *r.fake.read_once.lock().unwrap() = Some((owner, false));
+            r.fake.refuse(&[(failure, secret)]);
+            replace_login(&mut r, service).await;
+            assert_eq!(r.fake.has(secret).as_deref(), Some("old"));
+            assert_eq!(r.fake.has(owner).as_deref(), old);
+        }
+    }
+}
+
+#[tokio::test]
+async fn an_interrupted_replacement_is_never_an_unlabelled_login() {
+    let service = Service::ListenBrainz;
+    let (secret, owner) = service.secrets();
+    let mut r = Rig::new("incomplete-rollback").await;
+    r.fake.put(secret, Some("old"));
+    r.fake.hold(Call::Set, secret);
+    r.act(token("new"));
+    r.checked().await.send(Ok("bob".into())).unwrap();
+    let blocked = r.asked().await;
+    r.fake.refuse(&[(Call::Set, secret), (Call::Delete, owner)]);
+    drop(blocked);
+    r.settle().await;
+    let kept = r.fake.has(owner);
+    assert!(kept.is_some());
+    assert_eq!(r.fake.has(secret).as_deref(), Some("old"));
+    assert!(crate::scrobbler::connection_owner("old", r.fake.read(owner)).is_none());
+
+    // Failing to remove the token must not strip its owner either.
+    r.fake.refuse(&[(Call::Delete, secret)]);
+    r.act(AccountAction::ListenbrainzRemove);
+    r.settle().await;
+    assert_eq!(r.fake.has(owner), kept);
+    r.fake.refuse(&[]);
+    r.act(AccountAction::ListenbrainzRemove);
+    r.settle().await;
+    replace_login(&mut r, service).await;
+    assert_eq!(r.fake.has(secret).as_deref(), Some("new"));
+
+    // Conversely, if a new token sticks in an empty slot, never make
+    // it look like a legacy login by simply deleting the new owner.
+    let mut r = Rig::new("incomplete-rollback-empty").await;
+    r.fake
+        .refuse(&[(Call::AfterSet, secret), (Call::Delete, secret)]);
+    replace_login(&mut r, service).await;
+    assert_eq!(r.fake.has(secret).as_deref(), Some("new"));
+    assert!(crate::scrobbler::connection_owner("new", r.fake.read(owner)).is_none());
+
+    // The page says signed out, so all it offers is another token. That one works, and
+    // gets nothing that waited for a login nobody can name.
+    let path = waiting_play(&r, service);
+    r.fake.refuse(&[]);
+    replace_login(&mut r, service).await;
+    let next = crate::scrobbler::connection_owner("new", r.fake.read(owner)).unwrap();
+    assert_eq!(next.user.as_deref(), Some("bob"));
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "[]");
 }
 
 /// A room's song waits for the catalogue's word on it, and another account connects.
@@ -1492,6 +1774,15 @@ async fn refusing_to_keep_the_owner_never_stores_the_secret() {
 /// flushed right away without waiting for another live scrobble.
 #[tokio::test]
 async fn learning_a_scrobbler_user_flushes_waiting_named_scrobbles() {
+    flush_after_lookup(false).await;
+}
+
+#[tokio::test]
+async fn the_flush_timer_retries_only_the_same_login_and_waits_for_an_ack() {
+    flush_after_lookup(true).await;
+}
+
+async fn flush_after_lookup(unreadable: bool) {
     let mut r = Rig::new("scrobbler-user-flush").await;
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = listener.local_addr().unwrap();
@@ -1517,29 +1808,56 @@ async fn learning_a_scrobbler_user_flushes_waiting_named_scrobbles() {
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .as_secs();
-    std::fs::write(
-        &path,
-        format!(
-            r#"[{{"artist":"A","track":"T","album":null,"timestamp":{ts},"duration_s":200,"account":"ada"}}]"#
-        ),
-    )
-    .unwrap();
+    let account = if unreadable {
+        ""
+    } else {
+        r#","account":"ada""#
+    };
+    let saved = format!(
+        r#"[{{"artist":"A","track":"T","album":null,"timestamp":{ts},"duration_s":200{account}}}]"#
+    );
+    std::fs::write(&path, &saved).unwrap();
     r.c.settings.lastfm_enabled = true;
     let url = format!("http://{addr}/2.0/");
     let tx = r.c.tx.clone();
-    let id = r.c.scrobblers.connect_to_unknown(
+    let id = r.c.scrobblers.connect_with_owner(
         &r.c.paths,
         &url,
+        (!unreadable).then(Owner::default),
         Arc::new(move |sent| {
             let _ = tx.send(Msg::Scrobbled(sent));
         }),
     );
     assert!(!r.c.scrobblers.has_pending(), "still unsure of user name");
-    r.c.account_msg(account::AccountMsg::ScrobblerUser(
-        Service::Lastfm,
-        id,
-        Some("ada".into()),
-    ));
+    if unreadable {
+        let (secret, owner) = Service::Lastfm.secrets();
+        let kept = Owner {
+            user: Some("ada".into()),
+            since: Some(50),
+        }
+        .kept(Some("session"));
+        r.fake.put(secret, Some("session"));
+        r.fake.put(owner, Some(&kept));
+        r.fake.refuse(&[(Call::Get, owner)]);
+        r.c.retry_scrobbler(Service::Lastfm);
+        r.settle().await;
+        r.fake.refuse(&[]);
+        r.fake.put(secret, Some("replacement"));
+        r.c.retry_scrobbler(Service::Lastfm);
+        r.settle().await;
+        assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 0);
+        assert_eq!(r.fake.has(owner).as_ref(), Some(&kept));
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), saved);
+        r.fake.put(secret, Some("session"));
+        r.c.retry_scrobbler(Service::Lastfm);
+        r.settle().await;
+    } else {
+        r.c.account_msg(account::AccountMsg::ScrobblerUser(
+            Service::Lastfm,
+            id,
+            Some("ada".into()),
+        ));
+    }
     let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
     while hits.load(std::sync::atomic::Ordering::SeqCst) == 0
         && tokio::time::Instant::now() < deadline
@@ -1551,4 +1869,6 @@ async fn learning_a_scrobbler_user_flushes_waiting_named_scrobbles() {
         1,
         "learning the user must flush waiting named scrobbles immediately"
     );
+    r.settle().await;
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "[]");
 }

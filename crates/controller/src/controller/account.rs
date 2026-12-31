@@ -61,8 +61,8 @@ use super::{Controller, Msg, UiEvent};
 use crate::catalog::Source;
 use crate::presence::{self, Presence};
 use crate::scrobbler::{
-    Connection, KeyRefusal, KeySource, LastfmKeys, Owner, Service, build_keys, fingerprint,
-    key_refused_text, pick_keys,
+    Connection, KeyRefusal, KeySource, LastfmKeys, Owner, Service, build_keys, connection_owner,
+    fingerprint, key_refused_text, pick_keys,
 };
 
 /// A cookie header. Its `Debug` never shows the value.
@@ -210,10 +210,14 @@ pub(super) enum AccountMsg {
     /// `Ok(custom)`: the user's keys are now stored (`true`) or removed (`false`).
     LastfmKeysSaved(Attempt, Result<bool, String>),
     ListenbrainzSaved(Attempt, Result<Owner, String>),
+    /// The store wouldn't delete the session or token: that account is still connected.
+    LoginKept(Service, Attempt),
     /// `Err((message, keep_token))`.
     LastfmSession(Attempt, Result<Owner, (String, bool)>),
     /// Whose session or token the scrobbler with this id uses (`Scrobblers::ask_user`).
     ScrobblerUser(Service, u64, Option<String>),
+    /// A retry of the stored owner on the flush timer.
+    ScrobblerOwner(Service, u64, Option<Owner>),
     /// Last.fm refused the key with this fingerprint, from this source, while signing in.
     LastfmKeyRefused(Attempt, String, KeySource),
     /// Last.fm took the key with this fingerprint while signing in: off the refused list.
@@ -227,7 +231,7 @@ enum Connecting {
     Finishing(String, LastfmKeys, Before),
 }
 
-/// Whose login the one being stored takes the place of (`owner`), once that has begun.
+/// Whose login the one being stored takes the place of, once the snapshot is available.
 type Before = Arc<OnceLock<Option<Owner>>>;
 
 impl Connecting {
@@ -263,6 +267,13 @@ pub(super) struct AccountState {
 }
 
 impl AccountState {
+    fn secrets(&self, service: Service) -> &Attempts {
+        match service {
+            Service::Lastfm => &self.lastfm,
+            Service::ListenBrainz => &self.brainz,
+        }
+    }
+
     /// Ready once what was asked of the store for Last.fm and ListenBrainz is done.
     pub(super) fn secrets_done(&self) -> impl Future<Output = ()> + use<> {
         let (lastfm, brainz) = (self.lastfm.done(), self.brainz.done());
@@ -330,7 +341,7 @@ impl Controller {
                 self.settings.lastfm_enabled = false;
                 self.save_settings();
                 self.restart_scrobbler(Service::Lastfm);
-                self.forget_lastfm_session();
+                self.disconnect(Service::Lastfm);
                 self.lastfm_event(LastfmStatus::SignedOut, None);
             }
             AccountAction::LastfmKeys(keys) => self.lastfm_keys_changed(keys),
@@ -343,10 +354,7 @@ impl Controller {
                 self.settings.listenbrainz_enabled = false;
                 self.save_settings();
                 self.restart_scrobbler(Service::ListenBrainz);
-                let outside = self.account.outside;
-                self.account.brainz.run(move || {
-                    delete_login(outside, Service::ListenBrainz);
-                });
+                self.disconnect(Service::ListenBrainz);
                 self.listenbrainz_event(ListenBrainzStatus::SignedOut, None);
             }
         }
@@ -361,15 +369,17 @@ impl Controller {
                     self.ask_scrobbler_user(service);
                 }
             }
+            AccountMsg::ScrobblerOwner(service, id, owner) => {
+                if self.scrobblers.owner_read(service, id, owner) {
+                    self.scrobblers.flush_service(service);
+                    self.ask_scrobbler_user(service);
+                }
+            }
             AccountMsg::ScrobblerUser(service, id, user) => {
                 if let Some((login, owner)) = self.scrobblers.user_known(service, id, user) {
                     self.scrobblers.flush_service(service);
                     let outside = self.account.outside;
-                    let secrets = match service {
-                        Service::Lastfm => &self.account.lastfm,
-                        Service::ListenBrainz => &self.account.brainz,
-                    };
-                    secrets.run(move || {
+                    self.account.secrets(service).run(move || {
                         let secret = outside.get(service.secrets().0);
                         // Another may have been stored since.
                         if let Some(secret) = secret.filter(|s| fingerprint(s) == login) {
@@ -563,6 +573,19 @@ impl Controller {
                 };
                 self.listenbrainz_event(status, Some(why));
             }
+            AccountMsg::LoginKept(service, look) => {
+                if !look.is_current() {
+                    return;
+                }
+                let why = Some(tr!("Couldn't disconnect {}. Try again.", service.name()));
+                match service {
+                    Service::Lastfm => self.lastfm_event(LastfmStatus::SignedIn, why),
+                    Service::ListenBrainz => {
+                        self.account.listenbrainz = true;
+                        self.listenbrainz_event(ListenBrainzStatus::SignedIn, why);
+                    }
+                }
+            }
             AccountMsg::LastfmToken(attempt, _)
             | AccountMsg::LastfmSession(attempt, _)
             | AccountMsg::LastfmKeyRefused(attempt, ..)
@@ -642,6 +665,24 @@ impl Controller {
             worker.cancel_waiting();
         }
         self.refusal_notice();
+    }
+
+    /// Called only on the usual flush tick. A slow keyring cannot queue up reads.
+    pub(super) fn retry_scrobbler(&mut self, service: Service) {
+        let Some((id, login)) = self.scrobblers.retry_owner(service) else {
+            return self.ask_scrobbler_user(service);
+        };
+        let (outside, tx) = (self.account.outside, self.tx.clone());
+        self.account.secrets(service).run(move || {
+            let (secret, owner) = service.secrets();
+            let recovered = outside
+                .get(secret)
+                .filter(|s| fingerprint(s) == login)
+                .and_then(|s| connection_owner(&s, outside.read(owner)));
+            let _ = tx.send(Msg::Account(AccountMsg::ScrobblerOwner(
+                service, id, recovered,
+            )));
+        });
     }
 
     /// Asks `service` for its account's name, when it was connected before the name was kept.
@@ -801,8 +842,7 @@ impl Controller {
                 Ok((session, user)) => {
                     let stored = attempt.clone();
                     attempt.store(move || {
-                        let last = before.get_or_init(|| owner(outside, Service::Lastfm));
-                        let result = store_login(outside, Service::Lastfm, last, &session, user)
+                        let result = store_login(outside, Service::Lastfm, Some(&before), &session, user)
                             .map_err(|e| (tr!("Saving the session failed: {}", e), false));
                         let _ = tx.send(Msg::Account(AccountMsg::LastfmSession(stored, result)));
                     });
@@ -844,19 +884,24 @@ impl Controller {
         self.account.lastfm.end();
         if let Connecting::Finishing(_, _, before) = connecting {
             let outside = self.account.outside;
-            self.account.lastfm.run(move || {
-                keep_last_owner(outside, &before);
-                forget(outside, SecretKey::LastfmSession);
-            });
+            self.account
+                .lastfm
+                .run(move || end_session(outside, &before));
         }
         self.lastfm_event(LastfmStatus::SignedOut, None);
     }
 
-    fn forget_lastfm_session(&self) {
-        let outside = self.account.outside;
-        self.account
-            .lastfm
-            .run(move || delete_login(outside, Service::Lastfm));
+    /// Deletes `service`'s login, once the attempts at it have ended. The page hears when
+    /// the store keeps it, and offers Disconnect again.
+    fn disconnect(&self, service: Service) {
+        let (outside, tx) = (self.account.outside, self.tx.clone());
+        let secrets = self.account.secrets(service);
+        let look = secrets.look();
+        secrets.run(move || {
+            if !delete_login(outside, service) {
+                let _ = tx.send(Msg::Account(AccountMsg::LoginKept(service, look)));
+            }
+        });
     }
 
     fn lastfm_event(&self, status: LastfmStatus, message: Option<String>) {
@@ -888,11 +933,7 @@ impl Controller {
         self.account.lastfm.run(move || {
             let result = store_keys(outside, keys.as_ref()).map(|()| keys.is_some());
             // The session goes even when the keys stay: the page says signed out.
-            // It stays where that can't be noted, and what waits with it: it's of no use with
-            // another key.
-            if keep_last_owner(outside, &before) {
-                forget(outside, SecretKey::LastfmSession);
-            }
+            end_session(outside, &before);
             let _ = tx.send(Msg::Account(AccountMsg::LastfmKeysSaved(look, result)));
         });
     }
@@ -916,8 +957,7 @@ impl Controller {
             };
             let stored = attempt.clone();
             attempt.store(move || {
-                let last = owner(outside, Service::ListenBrainz);
-                let result = store_login(outside, Service::ListenBrainz, &last, &token, Some(user))
+                let result = store_login(outside, Service::ListenBrainz, None, &token, Some(user))
                     .map_err(|e| tr!("Saving the token failed: {}", e));
                 let _ = tx.send(Msg::Account(AccountMsg::ListenbrainzSaved(stored, result)));
             });
@@ -947,7 +987,7 @@ fn store_keys(outside: &dyn Outside, keys: Option<&ApiKeys>) -> Result<(), Strin
         Some(value) => outside.set(half, value),
         None => outside.delete(half),
     };
-    let old = outside.get(SecretKey::LastfmApiKey);
+    let old = outside.read(SecretKey::LastfmApiKey)?;
     put(SecretKey::LastfmApiKey, keys.map(|k| k.key.trim()))?;
     put(SecretKey::LastfmApiSecret, keys.map(|k| k.secret.trim())).inspect_err(|_| {
         if let Err(e) = put(SecretKey::LastfmApiKey, old.as_deref()) {
@@ -970,70 +1010,119 @@ fn keep_owner(
         .is_ok()
 }
 
-/// Whose session or token is stored, or was last (`Owner::of`); nobody known when the store
-/// can't be read. Blocks.
-fn owner(outside: &dyn Outside, service: Service) -> Option<Owner> {
-    let (secret, owner) = service.secrets();
-    match (outside.read(secret), outside.read(owner)) {
-        (Ok(secret), Ok(kept)) => Owner::of(secret.as_deref(), kept),
-        _ => Some(Owner::default()),
+/// Read both slots on the service's ordered worker before changing either one.
+/// Only the decoded owner leaves that worker (for a late Last.fm cancellation).
+struct Login {
+    secret: Option<String>,
+    kept: Option<String>,
+    owner: Option<Owner>,
+}
+
+impl Login {
+    fn read(outside: &dyn Outside, service: Service) -> Result<Self, String> {
+        let (secret, owner) = service.secrets();
+        let secret = outside.read(secret)?;
+        let kept = outside.read(owner)?;
+        // A record that isn't this secret's, as a disconnect or a replacement that failed
+        // halfway leaves it, is nobody's: the next login gets no play without a name.
+        let owner = Owner::of(secret.as_deref(), kept.as_deref());
+        Ok(Self {
+            secret,
+            kept,
+            owner,
+        })
     }
 }
 
-/// Stores `secret`, `user`'s session or token, in the place of `last`'s. Writes whose
-/// login it is first so a crash, refusal or concurrent read never sees a new secret
-/// without its owner. Blocks.
+/// Write the owner first. Even a store that reports failure after applying a
+/// write must get the original bytes back, including a genuinely empty slot.
 fn store_login(
     outside: &dyn Outside,
     service: Service,
-    last: &Option<Owner>,
+    before: Option<&Before>,
     secret: &str,
     user: Option<String>,
 ) -> Result<Owner, String> {
-    let next = Owner::next(last.clone(), user);
+    let old = Login::read(outside, service)?;
+    let last = old.owner;
+    if let Some(before) = before {
+        let _ = before.set(last.clone());
+    }
+    let next = Owner::next(last, user);
     let (secret_key, owner_key) = service.secrets();
-    let old_owner = outside.read(owner_key).ok().flatten();
-    outside.set(owner_key, &next.kept(Some(secret)))?;
-    outside
-        .set(secret_key, secret)
-        .inspect_err(|_| match old_owner.as_deref() {
-            Some(old) => {
-                if let Err(e) = outside.set(owner_key, old) {
-                    log!(
-                        "{}: putting whose login it is back failed: {e}",
-                        service.name()
-                    );
-                }
-            }
-            None => forget(outside, owner_key),
-        })?;
+    let restore = |key, value: Option<&str>| {
+        let result = match value {
+            Some(value) => outside.set(key, value),
+            None => outside.delete(key),
+        };
+        if result.is_err() {
+            log!("{}: could not restore the previous login", service.name());
+        }
+        result.is_ok()
+    };
+    if let Err(e) = outside.set(owner_key, &next.kept(Some(secret))) {
+        restore(owner_key, old.kept.as_deref());
+        return Err(e);
+    }
+    if let Err(e) = outside.set(secret_key, secret) {
+        let restored = restore(secret_key, old.secret.as_deref());
+        if !restored
+            && old.kept.is_none()
+            && !outside.read(secret_key).is_ok_and(|s| s == old.secret)
+        {
+            // The new secret may have stuck. Bind the empty slot to the old
+            // login so the new one cannot look like a legacy login.
+            restore(
+                owner_key,
+                Some(&Owner::default().kept(old.secret.as_deref())),
+            );
+        } else {
+            restore(owner_key, old.kept.as_deref());
+        }
+        return Err(e);
+    }
     Ok(next)
 }
 
-/// Before a Last.fm session goes that another is to follow (its key changed, or connecting
-/// was cancelled): keeps whose the login before was, for what waits to be sent. Whether that
-/// is in the store, or there is nothing to keep. Blocks.
-fn keep_last_owner(outside: &dyn Outside, before: &Before) -> bool {
-    match before.get_or_init(|| owner(outside, Service::Lastfm)) {
-        Some(last) => keep_owner(outside, Service::Lastfm, None, last),
+/// Deletes a Last.fm session that another is to follow (its key changed, or connecting was
+/// cancelled), and keeps whose the login before was, for what waits to be sent. Where that
+/// can't be noted the session stays, and what waits with it. Blocks.
+fn end_session(outside: &dyn Outside, before: &Before) {
+    let last = match before.get() {
+        Some(last) => last.clone(),
+        None => match Login::read(outside, Service::Lastfm) {
+            Ok(login) => login.owner,
+            Err(_) => return,
+        },
+    };
+    match last {
+        Some(last) => {
+            if keep_owner(outside, Service::Lastfm, None, &last) {
+                forget(outside, SecretKey::LastfmSession);
+            }
+        }
         None => {
-            forget(outside, SecretKey::LastfmUser);
-            true
+            delete_login(outside, Service::Lastfm);
         }
     }
 }
 
-/// The account was disconnected: removes the session or token, and whose it is. Blocks.
-fn delete_login(outside: &dyn Outside, service: Service) {
+/// Removes the session or token, then whose it is. Whether the first is gone: if it stays,
+/// its owner must stay with it, and an owner alone does no harm (`Login::read`). Blocks.
+fn delete_login(outside: &dyn Outside, service: Service) -> bool {
     let (secret, owner) = service.secrets();
-    forget(outside, secret);
-    forget(outside, owner);
+    let gone = forget(outside, secret);
+    if gone {
+        forget(outside, owner);
+    }
+    gone
 }
 
-fn forget(outside: &dyn Outside, key: SecretKey) {
-    if let Err(e) = outside.delete(key) {
-        log!("deleting a login failed: {e}");
-    }
+fn forget(outside: &dyn Outside, key: SecretKey) -> bool {
+    outside
+        .delete(key)
+        .inspect_err(|e| log!("deleting a login failed: {e}"))
+        .is_ok()
 }
 
 fn listenbrainz_error(e: &ListenBrainzError) -> String {

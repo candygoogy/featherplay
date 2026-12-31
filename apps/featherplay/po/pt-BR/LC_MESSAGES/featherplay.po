@@ -13062,3 +13062,7 @@ msgstr "Ainda não se sabe"
 #: src/preferences/headphones.rs
 msgid "A newer version saved your headphone settings. You can’t change them here."
 msgstr "Uma versão mais recente salvou os ajustes dos seus fones de ouvido. Não é possível alterá-los aqui."
+
+#: ../../crates/controller/src/controller/account.rs:1017
+msgid "The saved login and account don't match. Disconnect and try again."
+msgstr "Os dados de acesso salvos não correspondem à conta. Desconecte a conta e tente de novo."
