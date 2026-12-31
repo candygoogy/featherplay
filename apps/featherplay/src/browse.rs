@@ -2168,3 +2168,32 @@ impl Pick {
         }
     }
 }
+
+/// The first time takes the page's answer away, as if it were still awaited,
+/// and the next time brings it.
+#[cfg(feature = "probe")]
+pub(crate) fn preview_wait(s: &mut State, kept: &mut Option<Kept>) {
+    if let Some(Kept(content)) = kept.take() {
+        if let Some(task) = s.browse.task.take() {
+            task.abort();
+        }
+        for group in 0..content.groups.len().max(1) {
+            s.browse.shelf.coming.here(group, false);
+        }
+        s.browse.content = content;
+        s.browse.reorder();
+        return;
+    }
+    let all = s.browse.content.all;
+    let content = std::mem::take(&mut s.browse.content);
+    if all {
+        s.browse.kept.clear();
+        s.browse.content = s.browse.shelves();
+    }
+    s.browse.reorder();
+    s.browse.task = Some(s.transport.runtime.spawn(std::future::pending()));
+    *kept = Some(Kept(content));
+}
+
+#[cfg(feature = "probe")]
+pub(crate) struct Kept(Content);

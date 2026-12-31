@@ -16,7 +16,7 @@ use rune::tooling::{HeadlessScopeGuard, HeadlessStepper, HeadlessStepperConfig};
 use rune::{Key, KeyEvent, Mods};
 
 use super::gallery::join;
-use crate::{State, browse, lyrics, mini, playlists, preferences, quick, rooms, shell};
+use crate::{Page, State, browse, home, lyrics, mini, playlists, preferences, quick, rooms, shell};
 
 const FPS: f64 = 120.;
 
@@ -29,6 +29,8 @@ struct Film {
     /// What was pressed since the player hears nothing.
     asked: Option<tokio::sync::mpsc::UnboundedReceiver<Action>>,
     scale: f32,
+    /// The answers that the page waits for.
+    kept: (Option<browse::Kept>, Option<home::Kept>),
 }
 
 impl Film {
@@ -144,6 +146,16 @@ impl Film {
                     &mut self.stepper.runtime_mut().state,
                     rest,
                 )?;
+                self.change(|_| ());
+            }
+            // The page as it is before its first answer, then with it.
+            "waits" => {
+                let s = &mut self.stepper.runtime_mut().state;
+                if matches!(s.library(), Page::Library | Page::List | Page::Search) {
+                    browse::preview_wait(s, &mut self.kept.0);
+                } else {
+                    home::preview_wait(s, &mut self.kept.1);
+                }
                 self.change(|_| ());
             }
             "say" => {
@@ -616,6 +628,7 @@ pub(crate) fn film(file: &Path, script: &str) -> Result<(), String> {
         crop: None,
         asked: None,
         scale,
+        kept: (None, None),
     };
     if frosted {
         // Glass is only drawn on real hardware, and Windows may give another adapter.

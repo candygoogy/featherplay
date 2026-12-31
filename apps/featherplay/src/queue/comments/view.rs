@@ -104,6 +104,7 @@ fn retry_for(s: &State, read: &Read, reason: Failure) -> Option<El> {
 
 pub(in crate::queue) fn view(s: &State, room: Room) -> El {
     let d = &s.queue.comments;
+    let panel = room.width + 2. * room.margin;
     let mut list = scroll("comments-scroll")
         .w_full()
         .scroll_margin(room.end + 8.)
@@ -116,7 +117,10 @@ pub(in crate::queue) fn view(s: &State, room: Room) -> El {
         ));
     };
     if let Some(page) = &t.page {
-        list = list.child(motion::answers(head(s, t, page), s.wheel.reduced.get()));
+        list = list.child(motion::answers(
+            head(s, t, Some(page), panel),
+            s.wheel.reduced.get(),
+        ));
         if let Some((read, reason)) = &t.failed
             && !matches!(read, Read::Replies(_))
             && !crate::menus::comment_question(s).is_some_and(|q| q.defer_error())
@@ -149,7 +153,7 @@ pub(in crate::queue) fn view(s: &State, room: Room) -> El {
         let again = retry_for(s, &Read::First, *f);
         list = list.child(empty(s, &failure(s, *f), again));
     } else {
-        list = list.child(loading(s));
+        list = list.child(loading(s, t, panel));
     }
     list.child(
         el().key("comments-end")
@@ -159,35 +163,68 @@ pub(in crate::queue) fn view(s: &State, room: Room) -> El {
     )
 }
 
-fn loading(s: &State) -> El {
-    let bar = |w, h| list::bar(&s.look, w, h).shrink();
-    let rows = [110., 130., 104.].map(|width| {
-        col()
-            .w_full()
-            .gap(8.)
-            .py(14.)
-            .child(bar(width, 12.))
-            .child(bar(0., 12.).w_full())
-            .child(bar(220., 12.).max_w_full())
+const FACE: f32 = 32.;
+const GAP: f32 = 10.;
+const INSET: f32 = 8.;
+
+fn entry(reply: bool) -> El {
+    row()
+        .w_full()
+        .gap(GAP)
+        .padding(INSET)
+        .pl(if reply { INSET + FACE + GAP } else { INSET })
+}
+
+fn loading(s: &State, t: &Thread, width: f32) -> El {
+    let bar = |w, h| list::bar(&s.look, w, h).max_w_full();
+    // An unknown paragraph can wrap differently. Keep the first baseline and
+    // reserve a full line for actions, whatever the length of the estimate.
+    let rows = [
+        (82., 2, 112.),
+        (62., 4, 225.),
+        (74., 1, 198.),
+        (90., 2, 152.),
+    ]
+    .map(|(author, lines, end)| {
+        let text = col()
+            .grow(1.)
+            .min_w(0.)
+            .pt(11.)
+            .pb(43.)
+            .child(
+                row()
+                    .gap(6.)
+                    .child(bar(author, 10.))
+                    .child(bar(60., 10.).shrink()),
+            )
+            .child(
+                col()
+                    .w_full()
+                    .pt(18.)
+                    .gap(9.)
+                    .children((1..lines).map(|_| bar(0., 11.).w_full()))
+                    .child(bar(end, 11.)),
+            );
+        entry(false)
+            .child(bar(FACE, FACE).radius(FACE / 2.))
+            .child(text)
     });
-    let placeholder = motion::waiting(
+    let content = col()
+        .w_full()
+        .inert()
+        .a11y_hidden()
+        .child(head(s, t, None, width))
+        .children(rows);
+    motion::placeholder(
         col()
             .key("comments-loading")
             .role("status")
             .label(s.tr("Loading…"))
             .w_full()
-            .pl(50.)
-            .pr(8.)
-            .pt(12.)
-            .children(rows),
-    );
-    if s.wheel.reduced.get() {
-        placeholder
-    } else {
-        placeholder.transition_motion(motion::TURN, motion::FAST)
-    }
+            .child(content),
+        s.wheel.reduced.get(),
+    )
 }
-
 fn empty(s: &State, text: &str, action: Option<El>) -> El {
     let status = col()
         .key("comments-status")
@@ -334,96 +371,108 @@ fn total(t: &Thread, page: &Page, locale: &str) -> String {
     caption(&page.count, locale)
 }
 
-fn head(s: &State, t: &Thread, page: &Page) -> El {
+fn head(s: &State, t: &Thread, page: Option<&Page>, width: f32) -> El {
     let light = s.look.light;
-    let mut head = col().key("discussion-head").w_full().gap(8.).px(8.).py(12.);
-    let mut recording = None;
-    if let Some(track) = s.current() {
-        let kind = s.tr(match track.video_type {
-            VideoType::Episode => "Episode",
-            VideoType::MusicVideo | VideoType::UserVideo => "Video",
-            _ => "Song",
-        });
-        let name = track.display_title();
-        let title = if s.page.is_stage() {
-            kind.as_str()
+    let narrow = width < 390.;
+    let resting = |item: El| {
+        if page.is_some() {
+            item
         } else {
-            name.as_ref()
-        };
-        let mut line = row().w_full().center_y().gap(8.).child(
-            say(title, Type::RowTitle, light.ink)
-                .grow(1.)
-                .min_w(0.)
-                .help_when_truncated(format!("{kind} · {name}")),
-        );
-        let count = if t.reading.is_some() {
-            s.tr("Loading…")
-        } else {
-            total(t, page, featherplay_core::i18n::selected())
-        };
-        if !count.is_empty() {
-            line = line.child(
-                say(&count, Type::Label, light.ink2)
-                    .role("status")
-                    .min_w(0.)
-                    .shrink(),
-            );
+            item.opacity(0.68)
         }
-        if !s.page.is_stage() {
-            recording = Some(kind);
-        }
-        head = head.child(
-            line.child(
-                icon(
-                    s,
-                    Say::new("comments-refresh", &s.tr("Refresh")),
-                    Glyph::Refresh,
-                    On::Never,
-                )
-                .on_press(|s: &mut State| request(s, Read::Refresh)),
-            ),
-        );
-    }
-    if page.sorts.iter().any(Option::is_some) {
-        let mut controls = parts::choice::filters(row())
-            .label(s.tr("Sort by"))
-            .gap(6.)
-            .flex_wrap();
+    };
+    let mut line = row().w_full().center_y().gap(6.).h(32.);
+    if page.is_none_or(|p| p.sorts.iter().any(Option::is_some)) {
+        let mut controls = parts::choice::filters(row()).label(s.tr("Sort by")).gap(6.);
         for (i, key, label) in [
             (0, "comments-top", /* tr */ "Top"),
             (1, "comments-new", /* tr */ "Newest"),
         ] {
-            let showing = page.newest == (i == 1);
-            if !showing && page.sorts[i].is_none() {
+            let newest = i == 1;
+            let showing = page.is_some_and(|p| p.newest) == newest;
+            if !showing && page.is_some_and(|p| p.sorts[i].is_none()) {
                 continue;
             }
             // The choice moves with the press. A failed read moves it back.
             let selected = match t.reading {
-                Some(Read::Sort(newest)) => newest == (i == 1),
+                Some(Read::Sort(order)) => order == newest,
                 _ => showing,
             };
             let name = s.tr(label);
             let base = parts::target(&s.look, Say::new(key, &name), false)
-                .px(14.)
+                .px(if width < 326. {
+                    6.
+                } else if narrow {
+                    9.
+                } else {
+                    14.
+                })
                 .h(32.);
-            controls = controls.child(
-                tabs::filter(&s.look, base, &name, selected, s.wheel.reduced.get()).on_press(
-                    move |s: &mut State| {
-                        if !showing {
-                            request(s, Read::Sort(i == 1))
-                        }
-                    },
-                ),
-            );
+            let chip = tabs::filter(&s.look, base, &name, selected, s.wheel.reduced.get());
+            controls = controls.child(chip.on_press(move |s: &mut State| {
+                if !showing {
+                    request(s, Read::Sort(newest))
+                }
+            }));
         }
-        let mut line = row().w_full().center_y().gap(6.).child(controls);
-        if let Some(kind) = recording {
-            line = line
-                .child(el().grow(1.))
-                .child(say(&kind, Type::Label, light.ink2).min_w(0.).shrink());
-        }
-        head = head.child(line);
+        line = line.child(resting(controls));
     }
+    line = line.child(el().grow(1.));
+    if let Some(page) = page {
+        let count = total(t, page, featherplay_core::i18n::selected());
+        if let Some(track) = s.current() {
+            let kind = s.tr(match track.video_type {
+                VideoType::Episode => "Episode",
+                VideoType::MusicVideo | VideoType::UserVideo => "Video",
+                _ => "Song",
+            });
+            let recording = format!("{kind} · {}", track.display_title());
+            let short = count
+                .split_whitespace()
+                .next()
+                .filter(|n| n.starts_with(|c: char| c.is_ascii_digit()));
+            let label = if narrow {
+                short.unwrap_or(&count)
+            } else {
+                &count
+            };
+            if !label.is_empty() {
+                line = line.child(
+                    crate::ui::figures::label(label, Type::Label, light.ink2)
+                        .key("comments-count")
+                        .role("status")
+                        .label(&count)
+                        .description(&recording)
+                        .help(&recording)
+                        .focusable(true)
+                        .focus_ring(2., 4., light.ink)
+                        .min_w(0.)
+                        .shrink(),
+                );
+            }
+        }
+    } else {
+        line = line.child(list::bar(&s.look, if narrow { 24. } else { 82. }, 10.).shrink());
+    }
+    let refresh = icon(
+        s,
+        Say::new("comments-refresh", &s.tr("Refresh")),
+        Glyph::Refresh,
+        On::Never,
+    )
+    .busy(t.reading.is_some())
+    .on_press(|s: &mut State| request(s, Read::Refresh));
+    let mut head = col()
+        .key("discussion-head")
+        .w_full()
+        .gap(12.)
+        .px(INSET)
+        .pt(10.)
+        .pb(4.)
+        .child(line.child(resting(refresh)));
+    let Some(page) = page else {
+        return head.child(super::compose::rest(s, None));
+    };
     if s.rooms.view.is_some() && !crate::rooms::controls_hidden(s) {
         head = head.child(words(
             &s.tr(/* tr */ "Time links seek for everyone in the room."),
@@ -815,22 +864,15 @@ fn comment(s: &State, t: &Thread, page: &Page, n: usize, generation: u64) -> El 
             s.wheel.reduced.get(),
         ))
     }
-    let mut line = row()
-        .w_full()
-        .gap(10.)
-        .px(8.)
-        .py(8.)
-        .child(super::compose::wash(s, marked));
-    if reply {
-        line = line.pl(50.)
-    }
-    line.child(pictures::avatar(
-        s,
-        r.avatar.as_deref(),
-        &r.author,
-        if reply { 24. } else { 32. },
-    ))
-    .child(content)
+    entry(reply)
+        .child(super::compose::wash(s, marked))
+        .child(pictures::avatar(
+            s,
+            r.avatar.as_deref(),
+            &r.author,
+            if reply { 24. } else { FACE },
+        ))
+        .child(content)
 }
 
 fn can_seek(s: &State, t: &Thread, ms: u64) -> bool {

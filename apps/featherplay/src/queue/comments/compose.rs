@@ -738,47 +738,7 @@ pub(super) fn composer(s: &State, t: &Thread, page: &Page) -> El {
             ));
         }
         if !page.paused && page.forms.allows(Action::Post) {
-            let label = s.tr(/* tr */ "Add a comment");
-            let why = comment_hold(s).map(|id| s.tr(id));
-            let can = why.as_deref().map_or(Can::Yes, Can::No);
-            let text = parts::say(
-                why.as_deref().unwrap_or(&label),
-                Type::Text,
-                s.look.light.ink2,
-            )
-            .grow(1.);
-            let text = if why.is_some() {
-                text.key("comment-add-wait").role("status")
-            } else {
-                text.key("comment-add-label")
-            };
-            let add = parts::target(&s.look, Say::new("comment-add", &label).can(can), false)
-                .grow(1.)
-                .min_w(0.)
-                .h(36.)
-                .px(10.)
-                .radius(10.)
-                .fill(ground(s))
-                .child(motion::answers(text, s.wheel.reduced.get()));
-            let add = if let Some(why) = why {
-                add.help(why)
-            } else {
-                add.on_press(move |s: &mut State, tx: &mut Tx| {
-                    start(s, tx, generation, Action::Post, None)
-                })
-            };
-            row()
-                .key("comment-rest")
-                .w_full()
-                .gap(10.)
-                .center_y()
-                .child(super::pictures::avatar(
-                    s,
-                    actor.photo.as_deref(),
-                    &actor.name,
-                    32.,
-                ))
-                .child(add)
+            rest(s, Some(actor))
         } else {
             return panel;
         }
@@ -857,10 +817,58 @@ fn ground(s: &State) -> rune::Color {
     if s.look.edge.is_some() {
         s.look.field
     } else {
-        s.look.field.alpha(0.55)
+        s.look.tone
     }
 }
 
+pub(super) fn rest(s: &State, actor: Option<&Actor>) -> El {
+    let label = s.tr(/* tr */ "Add a comment");
+    let why = actor.and_then(|_| comment_hold(s)).map(|id| s.tr(id));
+    let can = why.as_deref().map_or(Can::Yes, Can::No);
+    let text = parts::say(
+        why.as_deref().unwrap_or(&label),
+        Type::Text,
+        s.look.light.ink2,
+    )
+    .grow(1.);
+    let text = if why.is_some() {
+        text.key("comment-add-wait").role("status")
+    } else {
+        text.key("comment-add-label")
+    };
+    let mut add = parts::target(&s.look, Say::new("comment-add", &label).can(can), false)
+        .grow(1.)
+        .min_w(0.)
+        .h(36.)
+        .px(10.)
+        .radius(10.)
+        .fill(ground(s))
+        .child(motion::answers(text, s.wheel.reduced.get()));
+    if let Some(edge) = s.look.edge {
+        add = add.border(1., edge);
+    }
+    let face = if let Some(actor) = actor {
+        let generation = s.queue.comments.generation;
+        add = if let Some(why) = why {
+            add.help(why)
+        } else {
+            add.on_press(move |s: &mut State, tx: &mut Tx| {
+                start(s, tx, generation, Action::Post, None)
+            })
+        };
+        super::pictures::avatar(s, actor.photo.as_deref(), &actor.name, 32.)
+    } else {
+        add = add.opacity(0.68);
+        parts::list::bar(&s.look, 32., 32.).radius(16.)
+    };
+    row()
+        .key("comment-rest")
+        .w_full()
+        .gap(10.)
+        .center_y()
+        .child(face)
+        .child(add)
+}
 pub(super) fn editor(s: &State, t: &Thread, page: &Page, at: Option<usize>) -> El {
     let c = &s.queue.comments.compose;
     let generation = s.queue.comments.generation;
@@ -1326,6 +1334,11 @@ pub(crate) fn moment(s: &mut State, state: &str) -> Result<(), String> {
     let t = d.thread.as_mut().ok_or("No discussion")?;
     if !matches!(&*t.source, Source::Fixtures(_)) {
         return Err("Not a fixture".into());
+    }
+    if state == "ready" && t.page.is_none() {
+        d.pending = None;
+        request(s, Read::First);
+        return Ok(());
     }
     let page = t.page.as_mut().ok_or("No comments page")?;
     match state {

@@ -366,6 +366,17 @@ pub(crate) fn waiting(el: El) -> El {
     answers(el, false).enter_delay(PATIENCE as f32)
 }
 
+/// Keep the same grace period as a status line. Leave from the opacity
+/// already reached so a fast answer never brings an unseen shape to life.
+pub(crate) fn placeholder(el: El, reduced: bool) -> El {
+    let place = waiting(el);
+    if reduced {
+        place
+    } else {
+        place.transition_motion(TURN, Spring::from_omega_zeta(speed::TOUCH, 1.))
+    }
+}
+
 /// One of several that stand together, told apart by its key. The others go to their
 /// new places as in a list, on from where they are. A new one comes once there is
 /// room for it, and one that goes fades where it was. `resized` is a new width,

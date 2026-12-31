@@ -25,7 +25,7 @@ use crate::ui::parts::{self, Glyph, Inks, Say};
 use crate::ui::times::length;
 use crate::ui::tokens::{Type, radius, space};
 
-const COVER: f32 = 36.;
+pub(super) const COVER: f32 = 36.;
 const GAP: f32 = 12.;
 pub(super) const TITLE_X: f32 = space::ROW_REACH + COVER + GAP;
 /// The buttons at a row's end: a side, the gap between two, and theirs to the

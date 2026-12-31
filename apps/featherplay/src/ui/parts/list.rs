@@ -554,7 +554,7 @@ pub(crate) fn empty(look: &Look, title: &str, line: &str, action: El) -> El {
 }
 
 pub(crate) fn bar(look: &Look, w: f32, h: f32) -> El {
-    let base = el().size(w, h).radius(5.).fill(look.still);
+    let base = el().size(w, h).radius(5.).fill(look.still).a11y_hidden();
     match look.edge {
         Some(edge) => base.border(1., edge),
         None => base,
@@ -565,7 +565,12 @@ pub(crate) fn bar(look: &Look, w: f32, h: f32) -> El {
 /// lengths, so a list does not look like a table.
 #[cfg(feature = "probe")]
 pub(crate) fn song_place(look: &Look, nth: usize) -> El {
-    row_place(look, nth, Some(width::ROW_COVER))
+    row_place(look, nth, Some(width::ROW_COVER), height::SONG)
+}
+
+/// Up next and Related use smaller covers and keep the reach inside the row.
+pub(crate) fn queue_place(look: &Look, nth: usize, side: f32, high: f32) -> El {
+    row_place(look, nth, Some(side), high).pr(12.)
 }
 
 pub(crate) fn collection_places(look: &Look, album: bool) -> El {
@@ -597,23 +602,25 @@ fn row_places(look: &Look, cover: Option<f32>) -> El {
         .w_full()
         .a11y_hidden()
         .inert()
-        .children((0..3).map(|i| row_place(look, i, cover).mx(-space::ROW_REACH)))
+        .children((0..3).map(|i| row_place(look, i, cover, height::SONG).mx(-space::ROW_REACH)))
 }
 
-fn row_place(look: &Look, nth: usize, cover: Option<f32>) -> El {
+fn row_place(look: &Look, nth: usize, cover: Option<f32>, high: f32) -> El {
     let long = [168., 132., 196., 150., 118.][nth % 5];
     let base = row().w_full().px(space::ROW_REACH).gap(12.).center_y();
     let base = if let Some(cover) = cover {
         let short = [96., 118., 84., 104., 72.][nth % 5];
-        base.h(height::SONG)
+        let side = cover.min(width::ROW_COVER);
+        base.h(high)
             .a11y_hidden()
-            .child(bar(look, cover, width::ROW_COVER).radius(radius::cover(width::ROW_COVER)))
+            .child(bar(look, cover, side).radius(radius::cover(side)))
             .child(
                 col()
                     .grow(1.)
+                    .min_w(0.)
                     .gap(8.)
-                    .child(bar(look, long, 11.))
-                    .child(bar(look, short, 9.)),
+                    .child(bar(look, long, 11.).max_w_full())
+                    .child(bar(look, short, 9.).max_w_full()),
             )
     } else {
         // Album rows start with a track number.

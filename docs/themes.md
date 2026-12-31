@@ -22,6 +22,9 @@ Built in and your own themes are by [babaruh](https://github.com/babaruh)
 **High contrast** is a switch under the themes. It is black and white, dark or light as
 Appearance says, with a yellow accent on dark and a deep blue one on light.
 
+While a list or discussion loads, the shapes that mark its rows let the background
+colour show through. High contrast adds an outline. Quick reads skip the shapes.
+
 The [built-in palettes](../apps/featherplay/src/ui/theme/palette.rs) adapt each theme's
 colours for readability. featherplay can adjust the accent's lightness for contrast.
 

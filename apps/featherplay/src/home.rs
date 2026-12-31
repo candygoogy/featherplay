@@ -936,6 +936,40 @@ pub(crate) fn with_moods(s: &mut State) {
     s.home.moods = s.transport.catalog.fixtures().unwrap().moods().unwrap();
 }
 
+/// The same as `browse::preview_wait`, for the pages that Home keeps.
+#[cfg(feature = "probe")]
+pub(crate) fn preview_wait(s: &mut State, kept: &mut Option<Kept>) {
+    let home = &mut s.home;
+    home.invalidate();
+    if let Some(answer) = kept.take() {
+        (home.feed, home.releases, home.releases_fetched) = answer.lists;
+        (home.moods, home.history, home.charts.data) = answer.others;
+        home.fetched = Some(Instant::now());
+        return;
+    }
+    *kept = Some(Kept {
+        lists: (
+            std::mem::take(&mut home.feed),
+            std::mem::take(&mut home.releases),
+            home.releases_fetched.take(),
+        ),
+        others: (
+            std::mem::take(&mut home.moods),
+            std::mem::take(&mut home.history),
+            home.charts.data.take(),
+        ),
+    });
+    (home.moods_read, home.history_read) = (false, false);
+    (home.cached_at, home.fetched) = (None, None);
+    home.task = Some(s.transport.runtime.spawn(std::future::pending()));
+}
+
+#[cfg(feature = "probe")]
+pub(crate) struct Kept {
+    lists: (HomeFeed, Vec<HomeShelf>, Option<Instant>),
+    others: (Vec<MoodSection>, History, Option<featherplay_ytm::Charts>),
+}
+
 /// Whether the page, the shortcuts and the sidebar have all they asked for.
 #[cfg(all(test, feature = "probe"))]
 pub(crate) fn settled(s: &State) -> bool {

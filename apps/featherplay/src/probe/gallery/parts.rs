@@ -1065,9 +1065,13 @@ pub(super) const ENTRIES: &[Entry] = &[
                     .children((0..4).map(|i| list::song_place(&s.look, i)))
             }),
             shown("cards", REST, "place:1".into(), |_| {
-                row()
-                    .gap(16.)
-                    .children((0..3).map(|_| list::card_place(&s.look, 136., Frame::Square)))
+                row().gap(16.).children(
+                    [Frame::Square, Frame::Round, Frame::Soft]
+                        .map(|frame| list::card_place(&s.look, 136., frame)),
+                )
+            }),
+            shown("album", REST, "place:2".into(), |_| {
+                col().w(440.).child(list::collection_places(&s.look, true))
             }),
         ]
     }),

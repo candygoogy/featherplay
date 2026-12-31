@@ -225,6 +225,8 @@ pub(in crate::browse) fn poll(s: &mut State, tx: &mut Tx) {
                     list.place.jump(false);
                 }
                 next = Some(next.map_or(due, |at| at.min(due)));
+            } else if reduced || still {
+                list.place.jump(true);
             } else {
                 moving |= list.place.arrive(tick);
             }
@@ -233,16 +235,16 @@ pub(in crate::browse) fn poll(s: &mut State, tx: &mut Tx) {
             if list.place.swell.value() > 0. {
                 list.place.swell.step(
                     false,
-                    speed::MARK,
+                    speed::TOUCH,
                     tick,
-                    !still && list.ink.swell.value() < 1.,
+                    !still && !reduced && list.ink.swell.value() < 1.,
                 );
                 list.place.live.set(list.place.swell.value());
                 moving |= list.place.swell.moving();
             }
         }
         if list.ink.swell.value() < 1. {
-            if still {
+            if still || reduced {
                 list.ink.jump(true);
             }
             moving |= list.ink.arrive(tick);

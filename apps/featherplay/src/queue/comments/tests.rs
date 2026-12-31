@@ -46,6 +46,55 @@ fn offline_comment_retry_wakes_the_account_and_reloads_when_connected() {
 }
 
 #[test]
+fn a_slow_read_reserves_the_editor_without_exposing_controls_or_moving_them() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let mut s = crate::probe::start("still-comments", true).unwrap();
+    s.settings.reduce_motion = featherplay_store::ReduceMotion::Off;
+    let mut rt = crate::probe::mount(s, (480., 760.));
+    crate::probe::ceilings::settle(&mut rt);
+    let keys = [
+        "comments-top",
+        "comments-new",
+        "comments-refresh",
+        "comment-add",
+    ];
+    let places = |rt: &rune::Runtime<State>| keys.map(|key| rt.presented(key).unwrap().0);
+    let ready = places(&rt);
+    rt.state
+        .post()
+        .send(|s| compose::moment(s, "loading").unwrap());
+    for _ in 0..8 {
+        rt.frame(1. / 60.);
+        assert!(
+            rt.presented("comments-loading")
+                .is_none_or(|(_, ink)| ink == 0.)
+        );
+    }
+    crate::probe::ceilings::settle(&mut rt);
+    assert_eq!(rt.presented("comments-loading").unwrap().1, 1.);
+    assert_eq!(places(&rt), ready);
+    assert!(
+        !rt.accessibility_tree()
+            .nodes
+            .iter()
+            .any(|(_, node)| { node.author_id().is_some_and(|id| keys.contains(&id)) })
+    );
+    rt.state
+        .post()
+        .send(|s| compose::moment(s, "ready").unwrap());
+    let end = Instant::now() + Duration::from_secs(3);
+    while !super::ready(&rt.state) || rt.presented("comments-loading").is_some() {
+        assert!(
+            Instant::now() < end,
+            "fixture did not replace the loading rows"
+        );
+        rt.frame(1. / 60.);
+    }
+    crate::probe::ceilings::settle(&mut rt);
+    assert_eq!(places(&rt), ready);
+}
+
+#[test]
 fn more_uses_the_popup_and_returns_to_the_named_author() {
     let _scope = rune::tooling::HeadlessScopeGuard::enter();
     let s = crate::probe::start("still-comments", true).unwrap();

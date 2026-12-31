@@ -1,7 +1,10 @@
 //! Visible avatars only. Up to 96 squares at 64px (1.5 MiB), no disk or account.
 use super::{Pending, State, current, task};
-use crate::ui::{parts::say, tokens::Type};
-use rune::{El, Pixels, el};
+use crate::ui::{
+    parts::{list, say},
+    tokens::Type,
+};
+use rune::{El, Pixels};
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
@@ -40,12 +43,7 @@ impl Pictures {
 }
 
 pub(super) fn avatar(s: &State, url: Option<&str>, name: &str, side: f32) -> El {
-    let tile = el()
-        .size(side, side)
-        .radius(side / 2.)
-        .fill(s.look.still)
-        .center()
-        .a11y_hidden();
+    let tile = list::bar(&s.look, side, side).radius(side / 2.).center();
     let fallback = || {
         say(
             &name

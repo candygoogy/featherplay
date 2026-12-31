@@ -78,7 +78,6 @@ pub(crate) fn view(
 ) -> El {
     let width = column.width;
     let b = &s.browse;
-    let t = &s.theme;
     let mut page = col().w_full().grow(1.).min_h(0.);
     if s.library() == Page::Library {
         return library::view(s, width, gutter);
@@ -113,19 +112,31 @@ pub(crate) fn view(
             || super::playlist_id(s).is_some()
             || !b.content.title.is_empty()
             || !b.content.groups.is_empty());
+    let placeholder = |cover| {
+        if artist {
+            let info = col()
+                .pt(5.)
+                .gap(12.)
+                .child(parts::list::bar(&s.look, 44., 10.))
+                .child(parts::list::bar(
+                    &s.look,
+                    (layout.text_width() * 0.8).min(216.),
+                    18.,
+                ));
+            layout.head(cover, b.shelf.coming.place(0, info), el().h(36.))
+        } else {
+            cover
+        }
+    };
     let head = detail.then(|| {
         if waiting && choice.is_none() && !search && !known {
-            let place = el()
-                .size(layout.side, layout.side)
-                .radius(corner)
-                .fill(t.raised)
-                .a11y_hidden();
+            let place = parts::list::bar(&s.look, layout.side, layout.side).radius(corner);
             let place = b.shelf.coming.place(0, place);
             let head = super::flight::head(s, place, layout.side);
             if super::playlist_id(s).is_some() {
                 layout.head(head, col(), crate::playlists::toolbar(s, 36.))
             } else {
-                head
+                placeholder(head)
             }
         } else if search {
             found::head(s, layout)
@@ -143,16 +154,11 @@ pub(crate) fn view(
                 b.shelf.coming.cards(0, head)
             };
             if b.shelf.coming.replacing() && b.flight.is_none() && choice.is_none() && !known {
-                let place = el()
-                    .size(layout.side, layout.side)
-                    .absolute(0., 0.)
-                    .radius(corner)
-                    .fill(t.raised)
-                    .a11y_hidden()
-                    .inert();
+                let place = parts::list::bar(&s.look, layout.side, layout.side).radius(corner);
+                let place = placeholder(b.shelf.coming.place(0, place));
                 col()
                     .w_full()
-                    .child(b.shelf.coming.place(0, place))
+                    .child(place.absolute(0., 0.).inert())
                     .child(head)
             } else {
                 head
@@ -381,6 +387,28 @@ fn results(s: &State, width: f32, gutter: f32, head: Option<El>, height: f32) ->
                 .child(muted(t, &plain(&d.artist)));
         } else if let Some(head) = head {
             page = page.child(head.mb(10.));
+        }
+        if matches!(b.detail, Some(Detail::Artist(_))) {
+            let waiting = b.loading() && b.tried.is_none() && empty_groups(s);
+            let mut songs = col().w_full().gap(space::PAGE_GAP);
+            if waiting || b.shelf.coming.replacing() {
+                let rows = col()
+                    .w_full()
+                    .gap(space::PAGE_GAP)
+                    .child(
+                        row()
+                            .h(36.)
+                            .center_y()
+                            .child(parts::list::bar(&s.look, 84., 14.)),
+                    )
+                    .child(parts::list::song_places(&s.look, false));
+                let rows = b.shelf.coming.place(0, rows);
+                if waiting {
+                    return page.child(rows.role("status").label(s.tr("Loading")));
+                }
+                songs = songs.child(rows.absolute(0., 0.).inert().a11y_hidden());
+            }
+            return page.child(groups(songs));
         }
     }
 

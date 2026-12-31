@@ -539,7 +539,6 @@ struct Base {
     notice: Color,
     bar: Color,
     no_cover: Color,
-    still: Color,
     inks: [Color; 3],
     solid: Color,
     on_solid: Color,
@@ -704,7 +703,12 @@ impl Look {
             dialog,
             bar: base.bar,
             no_cover: base.no_cover,
-            still: base.still,
+            // Let the surface, including any cover light, show through.
+            still: if dark {
+                Color::WHITE.alpha(0.07)
+            } else {
+                Color::BLACK.alpha(0.08)
+            },
             ink,
             ink2,
             ink3,
@@ -778,7 +782,6 @@ impl Base {
             notice: pick(0x303032, 0xffffff),
             bar: pick(0x1d1d1f, 0xf4f4f2),
             no_cover: pick(0x2f2f31, 0xe3e3e0),
-            still: pick(0x262628, 0xebebe8),
             inks: [
                 pick(0xf4f4f3, 0x161615),
                 // Both need 4.5:1 on a dialog, the second even on a toned row.
@@ -883,7 +886,6 @@ impl Base {
             notice,
             bar,
             no_cover: t.no_cover().unwrap_or(raised),
-            still: raised,
             inks: [ink, ink2, ink3],
             solid: t.solid,
             on_solid: if t.system {
@@ -983,6 +985,14 @@ mod tests {
     }
 
     fn check(look: &Look, high: bool, what: &str) {
+        let dark = contrast(Color::WHITE, look.ground) >= contrast(Color::BLACK, look.ground);
+        let paint = if dark {
+            Color::WHITE.alpha(0.07)
+        } else {
+            Color::BLACK.alpha(0.08)
+        };
+        assert_eq!(look.still, paint, "{what}");
+        assert_eq!(look.edge.is_some(), high, "{what}");
         let floor = if high { 7. } else { 4.5 };
         let surfaces = [
             look.ground,

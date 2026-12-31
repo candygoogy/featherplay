@@ -18,7 +18,7 @@ use super::song::{Song, song};
 use super::{Edit, Tab, drops, open_source, parts, picks, related, tab, travel};
 use crate::State;
 use crate::prepare;
-use crate::ui::motion::{answers, waiting};
+use crate::ui::motion::answers;
 use crate::ui::parts::button::words;
 use crate::ui::parts::choice::{Turn, switch};
 use crate::ui::parts::{Can, Inks, Say, button, felt, list, say, target};
@@ -289,8 +289,18 @@ fn more(s: &State) -> Option<El> {
             })),
         )
     } else {
-        waiting(status(s, &s.tr("Loading…"), None).key("queue-loading"))
+        loading(s, "queue-loading", 1)
     })
+}
+
+fn loading(s: &State, key: &str, count: usize) -> El {
+    let rows = col()
+        .key(key)
+        .w_full()
+        .role("status")
+        .label(s.tr("Loading…"))
+        .children((0..count).map(|i| list::queue_place(&s.look, i, super::song::COVER, ROW)));
+    motion::placeholder(rows, s.wheel.reduced.get())
 }
 
 /// One line in place of songs.
@@ -341,7 +351,7 @@ fn recommendations(s: &State, source: Arc<Source>, room: Room) -> El {
     content = content.child(part(s, &caption, None));
     let Some(tracks) = related::rows(s) else {
         return content.child(if related::loading(s) {
-            waiting(status(s, &s.tr("Loading…"), None).key("related-loading"))
+            loading(s, "related-loading", 3)
         } else {
             let again = s.tr("Try again");
             let again = button::pill(look, Say::new("related-retry", &again), false, None);
