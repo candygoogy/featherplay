@@ -66,6 +66,16 @@ fn settle(rt: &mut Runtime<State>) {
     }
 }
 
+/// The covers are read on other threads, and each brings a view when it lands.
+fn covers_landed(rt: &mut Runtime<State>) {
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while !crate::art::perf_ready(&rt.state) {
+        assert!(std::time::Instant::now() < until, "the covers never came");
+        std::thread::park_timeout(std::time::Duration::from_millis(2));
+        rt.frame(1. / 60.);
+    }
+}
+
 fn press(rt: &mut Runtime<State>, key: impl Into<KeyEvent>) {
     crate::probe::tap(rt, key);
     settle(rt);

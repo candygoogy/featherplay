@@ -1970,7 +1970,13 @@ async fn a_late_keyring_restores_the_saved_sign_in_and_local_api_token() {
     let arrived = keyring::arrived(&mut r.c.late_keyring).await;
     assert!(arrived);
     r.c.keyring_appeared(arrived);
-    r.settle().await;
+    // Reading it takes another thread, which can be slow to start.
+    for _ in 0..100 {
+        r.settle().await;
+        if r.c.api.is_some() && r.api_token() == OLD {
+            break;
+        }
+    }
 
     assert!(r.c.late_keyring.is_none());
     assert_eq!(

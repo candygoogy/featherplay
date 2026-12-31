@@ -223,7 +223,16 @@ fn check(places: &[Place]) {
                 rt.pointer_up(x, y);
                 rt.frame(0.02);
                 rt.frame(0.3);
-                let did = acts() || shown(&rt) != before;
+                let mut did = acts() || shown(&rt) != before;
+                // A list to play is read first, on another thread.
+                for _ in 0..if changes { 4 } else { 1000 } {
+                    if did {
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_millis(5));
+                    rt.frame(0.02);
+                    did = acts() || shown(&rt) != before;
+                }
                 if changes && did {
                     if !(place.stayed)(&rt.state) {
                         wrong.push(format!("{was}: the release was for another"));

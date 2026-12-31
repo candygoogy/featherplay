@@ -14,6 +14,8 @@ fn small(zoom: u8, set: impl FnOnce(&mut State)) -> Runtime<State> {
     s.settings.zoom = zoom;
     let mut rt = crate::browse::tests::window(s, (480., 600.));
     settle(&mut rt);
+    covers_landed(&mut rt);
+    settle(&mut rt);
     rt
 }
 

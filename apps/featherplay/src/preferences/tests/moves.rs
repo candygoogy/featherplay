@@ -71,6 +71,7 @@ fn moving(tab: Tab, set: impl FnOnce(&mut State)) -> Runtime<State> {
     for _ in 0..60 {
         rt.frame(FRAME);
     }
+    covers_landed(&mut rt);
     while rt.frame(FRAME) {}
     rt
 }

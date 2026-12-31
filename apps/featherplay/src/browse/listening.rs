@@ -378,6 +378,10 @@ mod tests {
         let notes = s.hold_reply(sync);
         let mut rt = still(s, (1100., 760.));
         rt.update(move |s, _| notes(s));
+        // In small steps a busy computer takes too long to draw the fade.
+        for _ in 0..4 {
+            rt.frame(0.25);
+        }
         wait_for(&mut rt, "visible chapter list", |rt| {
             rt.presented("playing-time-1")
                 .is_some_and(|(_, ink)| ink == 1.)
