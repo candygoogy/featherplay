@@ -373,9 +373,11 @@ test("while the window is away its shortcut lies where it stood and brings it ba
   await expect(win(page)).not.toHaveAttribute("data-minimised", /.*/);
   await expect(opens).not.toHaveAttribute("data-on", /.*/);
   await wake(page);
+  // It remembers the answer, so it closes without asking again.
   await caption(page, /^Close/).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Close featherplay" }).click();
   await expect(place).toBeVisible();
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await expect(place).toHaveAttribute("data-on", "closed");
   await showWindow(page, "Open featherplay");
   await expect(win(page)).not.toHaveAttribute("data-minimised", /.*/);
   await expect(opens).toHaveAttribute("data-on", "");
