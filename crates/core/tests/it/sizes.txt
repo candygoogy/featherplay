@@ -1,0 +1,339 @@
+# Code that is over the limits in sizes.rs beside this file, with its size in lines.
+# It may shrink but not grow. `UPDATE_SIZES=1 cargo nextest run -p featherplay-core sizes`
+# writes it. That never raises the total. Don't edit it by hand to let new code in.
+file 1599 apps/featherplay/src/art.rs
+file 1520 apps/featherplay/src/art/tests.rs
+file 2267 apps/featherplay/src/browse.rs
+file 2038 apps/featherplay/src/browse/rows.rs
+file 5848 apps/featherplay/src/browse/tests.rs
+file 2789 apps/featherplay/src/browse/view/library.rs
+file 2097 apps/featherplay/src/controls/parity.rs
+file 1695 apps/featherplay/src/home.rs
+file 1761 apps/featherplay/src/home/band.rs
+file 3245 apps/featherplay/src/home/shortcuts.rs
+file 1988 apps/featherplay/src/home/shortcuts/recent/tests.rs
+file 1567 apps/featherplay/src/home/shortcuts/sidebar.rs
+file 1704 apps/featherplay/src/imports/tests.rs
+file 2644 apps/featherplay/src/lyrics/lookup.rs
+file 1744 apps/featherplay/src/lyrics/motion.rs
+file 3376 apps/featherplay/src/lyrics/regressions.rs
+file 2867 apps/featherplay/src/playlists/tests.rs
+file 3127 apps/featherplay/src/queue/comments/compose.rs
+file 1523 apps/featherplay/src/rooms/page.rs
+file 1879 apps/featherplay/src/search/view.rs
+file 1608 apps/featherplay/src/shell/sidebar.rs
+file 2213 apps/featherplay/src/state.rs
+file 1620 apps/featherplay/src/ui/motion.rs
+file 1648 crates/audio/src/dsp/mod.rs
+file 1655 crates/audio/src/engine/thread.rs
+file 2522 crates/controller/src/controller.rs
+file 2093 crates/controller/src/controller/late_answers.rs
+file 1722 crates/controller/src/controller/streams.rs
+file 3111 crates/controller/src/controller/together.rs
+file 3347 crates/controller/src/presence.rs
+file 2343 crates/controller/src/scrobbler.rs
+file 1694 crates/controller/src/updates/install.rs
+file 2231 crates/controller/tests/it/together.rs
+file 2799 crates/core/src/player.rs
+file 3246 crates/core/tests/it/player.rs
+file 1820 crates/proxy/src/lib.rs
+file 1745 crates/store/src/settings.rs
+file 2214 crates/store/tests/it/store.rs
+file 1802 crates/streams/src/chain/tests.rs
+file 1738 crates/streams/src/native/request.rs
+file 1659 crates/ytm/src/api.rs
+file 2240 crates/ytm/src/convert/playlists.rs
+file 2807 crates/ytm/tests/it/convert.rs
+fn 107 apps/featherplay/src/account/live.rs follow
+fn 138 apps/featherplay/src/account/live/frame.rs open
+fn 103 apps/featherplay/src/account/live/frame.rs window
+fn 128 apps/featherplay/src/art.rs impl State::cropped_image
+fn 187 apps/featherplay/src/art/load/live.rs tests::repair_only_counts_when_a_downloaded_cover_fails_to_decode
+fn 127 apps/featherplay/src/browse.rs impl Pick::activate
+fn 387 apps/featherplay/src/browse.rs receive
+fn 109 apps/featherplay/src/browse.rs start
+fn 135 apps/featherplay/src/browse/listening.rs view
+fn 382 apps/featherplay/src/browse/podcasts.rs hidden_show_pages_continue_up_to_five_in_a_row
+fn 160 apps/featherplay/src/browse/podcasts.rs read_page
+fn 107 apps/featherplay/src/browse/rows.rs card
+fn 240 apps/featherplay/src/browse/rows.rs impl Song::view
+fn 120 apps/featherplay/src/browse/rows.rs list
+fn 217 apps/featherplay/src/browse/rows.rs page_song
+fn 141 apps/featherplay/src/browse/rows.rs shelf
+fn 126 apps/featherplay/src/browse/rows.rs tests::playlist_hover_reveals_tools_and_only_a_cover_hover_veils_the_art
+fn 101 apps/featherplay/src/browse/rows.rs tests::song_gestures
+fn 101 apps/featherplay/src/browse/saves.rs tests::an_album_that_is_taken_out_stays_out_of_every_list
+fn 175 apps/featherplay/src/browse/tests.rs find_marks_in_every_list_what_made_a_row_stay
+fn 106 apps/featherplay/src/browse/tests.rs videos_tab_fetches_youtube_only_when_open_dedups_and_drops_late_answers
+fn 110 apps/featherplay/src/browse/view.rs find
+fn 222 apps/featherplay/src/browse/view.rs groups
+fn 210 apps/featherplay/src/browse/view.rs results
+fn 192 apps/featherplay/src/browse/view.rs view
+fn 165 apps/featherplay/src/browse/view/artist.rs header
+fn 221 apps/featherplay/src/browse/view/collection.rs header
+fn 129 apps/featherplay/src/browse/view/found.rs head
+fn 116 apps/featherplay/src/browse/view/library.rs card
+fn 116 apps/featherplay/src/browse/view/library.rs grid
+fn 101 apps/featherplay/src/browse/view/library.rs line_of
+fn 120 apps/featherplay/src/browse/view/library.rs tests::the_shelf_keeps_its_columns_when_the_song_opens
+fn 153 apps/featherplay/src/browse/view/library.rs tools
+fn 138 apps/featherplay/src/browse/view/library/folders.rs tile
+fn 126 apps/featherplay/src/browse/view/removal.rs finish
+fn 206 apps/featherplay/src/chrome/windows.rs tests::a_scale_change_does_not_add_a_caption_to_the_window_or_its_minimum
+fn 152 apps/featherplay/src/chrome/windows.rs tests::a_scale_change_does_not_add_a_caption_to_the_window_or_its_minimum::impl ApplicationHandler for Check::resumed
+fn 171 apps/featherplay/src/controls/bar.rs song
+fn 131 apps/featherplay/src/controls/bar.rs transport
+fn 102 apps/featherplay/src/controls/cover.rs a_sleeve_slides_in_from_the_skip_once_its_picture_is_there
+fn 177 apps/featherplay/src/controls/more.rs view
+fn 105 apps/featherplay/src/controls/order.rs button
+fn 114 apps/featherplay/src/controls/panels.rs sleep
+fn 336 apps/featherplay/src/controls/parity.rs every_state_keeps_the_places_and_more_holds_the_rest
+fn 101 apps/featherplay/src/controls/parity.rs home_names_the_release_only_for_the_song_it_belongs_to
+fn 108 apps/featherplay/src/desktop/live/tray.rs handle
+fn 181 apps/featherplay/src/folders/interface.rs draw
+fn 103 apps/featherplay/src/frosted.rs tests::nothing_on_a_surface_stays_behind_or_comes_back_while_it_leaves
+fn 107 apps/featherplay/src/home.rs request
+fn 199 apps/featherplay/src/home/band.rs actions
+fn 124 apps/featherplay/src/home/band.rs details
+fn 426 apps/featherplay/src/home/band.rs hero
+fn 110 apps/featherplay/src/home/rail.rs impl Rail::view
+fn 189 apps/featherplay/src/home/rail.rs tests::home_wheel_and_arrows_move_the_cards_without_taking_vertical_scroll
+fn 249 apps/featherplay/src/home/shelves.rs card
+fn 106 apps/featherplay/src/home/shelves.rs heading
+fn 113 apps/featherplay/src/home/shelves.rs shelf
+fn 110 apps/featherplay/src/home/shortcuts.rs change_all
+fn 109 apps/featherplay/src/home/shortcuts.rs tile
+fn 115 apps/featherplay/src/home/shortcuts/menu.rs playlist_action
+fn 251 apps/featherplay/src/home/shortcuts/menu.rs view
+fn 106 apps/featherplay/src/home/shortcuts/recent/tests.rs told
+fn 104 apps/featherplay/src/home/shortcuts/sidebar.rs folder_row
+fn 252 apps/featherplay/src/home/shortcuts/sidebar.rs sidebar
+fn 223 apps/featherplay/src/home/shortcuts/sidebar.rs sidebar_item
+fn 118 apps/featherplay/src/home/view.rs page
+fn 116 apps/featherplay/src/i18n/labels.rs name
+fn 110 apps/featherplay/src/imports/guide.rs steps
+fn 249 apps/featherplay/src/imports/page.rs now
+fn 101 apps/featherplay/src/imports/page.rs others
+fn 290 apps/featherplay/src/imports/preview.rs preview
+fn 115 apps/featherplay/src/imports/row.rs answer
+fn 117 apps/featherplay/src/imports/row.rs view
+fn 134 apps/featherplay/src/imports/start.rs place
+fn 122 apps/featherplay/src/imports/write.rs ended
+fn 118 apps/featherplay/src/launch.rs player
+fn 142 apps/featherplay/src/lyrics.rs sync
+fn 138 apps/featherplay/src/lyrics/lookup.rs tests::translations_and_romanizations_come_and_stay_apart
+fn 106 apps/featherplay/src/lyrics/lookup.rs tests::word_by_word_off_still_uses_a_native_word_file_over_romanized_lines
+fn 260 apps/featherplay/src/lyrics/menu.rs panel
+fn 102 apps/featherplay/src/lyrics/motion.rs impl Reveal::prepare
+fn 119 apps/featherplay/src/lyrics/motion.rs track
+fn 155 apps/featherplay/src/lyrics/options.rs choices
+fn 121 apps/featherplay/src/lyrics/page/back.rs impl Back::view
+fn 273 apps/featherplay/src/lyrics/page/mod.rs impl Page::poll
+fn 134 apps/featherplay/src/lyrics/page/place.rs impl Layout::new
+fn 112 apps/featherplay/src/lyrics/page/tests.rs a_reader_goes_ahead_and_comes_back_with_a_line
+fn 103 apps/featherplay/src/lyrics/page/tests.rs original_reading_and_meaning_keep_their_order_and_room_when_wrapped
+fn 122 apps/featherplay/src/lyrics/page/tests.rs reading_ahead_survives_added_rows_and_the_song_catching_up
+fn 190 apps/featherplay/src/lyrics/page/view.rs impl Page::line
+fn 125 apps/featherplay/src/lyrics/page/view.rs impl Page::set
+fn 102 apps/featherplay/src/lyrics/page/word.rs light
+fn 162 apps/featherplay/src/lyrics/regressions.rs a_better_answer_keeps_the_line_being_read_and_only_fades_the_correction
+fn 107 apps/featherplay/src/lyrics/regressions.rs a_miss_gives_the_page_to_the_cover_and_a_press_looks_again
+fn 140 apps/featherplay/src/lyrics/regressions.rs only_the_same_sheet_can_carry_a_manual_line_to_the_page_and_back
+fn 112 apps/featherplay/src/lyrics/regressions.rs what_was_opened_for_a_line_acts_on_no_other_song
+fn 144 apps/featherplay/src/lyrics/sweep.rs impl Sweep::highlight
+fn 107 apps/featherplay/src/lyrics/view.rs content
+fn 146 apps/featherplay/src/menus/card.rs panel
+fn 111 apps/featherplay/src/menus/popup.rs panel
+fn 240 apps/featherplay/src/menus/song.rs actions
+fn 124 apps/featherplay/src/menus/tests.rs a_double_click_out_of_a_song_menu_or_back_into_it_acts_once
+fn 140 apps/featherplay/src/messages/card.rs impl Lay::new
+fn 112 apps/featherplay/src/mini/live.rs tick
+fn 149 apps/featherplay/src/mini/view.rs impl Frame::buttons
+fn 104 apps/featherplay/src/mini/view.rs impl Frame::tools
+fn 132 apps/featherplay/src/mini/volume.rs impl Frame::volume
+fn 101 apps/featherplay/src/playlists.rs preview
+fn 101 apps/featherplay/src/playlists/copy.rs ended
+fn 193 apps/featherplay/src/playlists/dialog.rs destinations
+fn 495 apps/featherplay/src/playlists/sheet.rs view
+fn 246 apps/featherplay/src/playlists/tests.rs sidebar_playlist_edits_confirm_the_current_library_target_without_opening_it
+fn 118 apps/featherplay/src/preferences/frame.rs sections
+fn 211 apps/featherplay/src/preferences/page.rs setting_row
+fn 106 apps/featherplay/src/preferences/page.rs view
+fn 339 apps/featherplay/src/preferences/rows.rs plain
+fn 188 apps/featherplay/src/preferences/services/card.rs view
+fn 114 apps/featherplay/src/preferences/tests.rs a_list_opens_with_its_chosen_entry_in_view
+fn 116 apps/featherplay/src/preferences/tests.rs a_setting_that_waits_for_another_one_says_so_and_leads_there
+fn 104 apps/featherplay/src/preferences/tests/each.rs every_setting_works_in_its_section_and_where_a_search_finds_it
+fn 108 apps/featherplay/src/preferences/tests/edits.rs a_value_that_is_typed_stays_until_it_is_saved_or_taken_back
+fn 312 apps/featherplay/src/probe.rs start
+fn 104 apps/featherplay/src/probe/ceilings/covered_library.rs measure_covered
+fn 335 apps/featherplay/src/probe/ceilings/covered_library.rs prove_covered_library_unreachable
+fn 122 apps/featherplay/src/probe/film.rs film
+fn 469 apps/featherplay/src/probe/film.rs impl Film::act
+fn 193 apps/featherplay/src/queue/comments.rs impl Thread::accept
+fn 106 apps/featherplay/src/queue/comments/compose.rs actions
+fn 120 apps/featherplay/src/queue/comments/compose.rs composer
+fn 296 apps/featherplay/src/queue/comments/compose.rs editor
+fn 118 apps/featherplay/src/queue/comments/compose.rs finish
+fn 146 apps/featherplay/src/queue/comments/compose/question.rs impl Question::panel
+fn 261 apps/featherplay/src/queue/comments/view.rs comment
+fn 118 apps/featherplay/src/queue/comments/view.rs head
+fn 107 apps/featherplay/src/queue/panel.rs up_next
+fn 213 apps/featherplay/src/queue/song.rs song
+fn 168 apps/featherplay/src/queue/tuning.rs choices
+fn 101 apps/featherplay/src/quick.rs tests::guest_quick_search_opens_items_with_a_page_and_hides_open_on_songs
+fn 108 apps/featherplay/src/quick/live.rs pressed
+fn 255 apps/featherplay/src/quick/view.rs render
+fn 121 apps/featherplay/src/renderer/desktop.rs run
+fn 119 apps/featherplay/src/search/view.rs a_key_redraws_only_the_field_and_its_open_suggestions
+fn 120 apps/featherplay/src/search/view.rs both_searches_fit_their_hints_without_moving_the_editor
+fn 144 apps/featherplay/src/search/view.rs entries
+fn 122 apps/featherplay/src/search/view.rs search_box
+fn 117 apps/featherplay/src/search/view.rs typing_resets_enter_and_the_shortcut_plays_the_top_result
+fn 180 apps/featherplay/src/shell.rs dispatch_key
+fn 151 apps/featherplay/src/shell.rs library
+fn 197 apps/featherplay/src/shell.rs window
+fn 180 apps/featherplay/src/shell/sheet.rs every_page_begins_as_far_below_the_edge
+fn 101 apps/featherplay/src/shell/sidebar.rs a_fold_keeps_its_labels_rows_and_place
+fn 117 apps/featherplay/src/shell/sidebar.rs impl Layout::new
+fn 171 apps/featherplay/src/shell/sidebar.rs navigation
+fn 111 apps/featherplay/src/shell/sidebar.rs navigation_and_saved_music_share_the_same_columns_and_close_up_in_the_rail
+fn 105 apps/featherplay/src/song.rs title
+fn 188 apps/featherplay/src/song.rs view
+fn 110 apps/featherplay/src/song/ground.rs impl Light::paint
+fn 198 apps/featherplay/src/song/measure.rs impl Measures::new
+fn 112 apps/featherplay/src/song/tests.rs the_next_songs_colours_take_their_time_over_the_last_ones
+fn 154 apps/featherplay/src/song/tests.rs the_song_and_its_controls_stay_clear_of_up_next
+fn 112 apps/featherplay/src/stage.rs next
+fn 120 apps/featherplay/src/state.rs impl State::new
+fn 249 apps/featherplay/src/state.rs impl State::poll
+fn 131 apps/featherplay/src/stats/page.rs choosing_a_period_keeps_focus_and_refreshes_in_place
+fn 109 apps/featherplay/src/transport.rs impl Transport::launch
+fn 202 apps/featherplay/src/ui/look.rs impl Look::build
+fn 122 apps/featherplay/src/ui/parts/choice.rs the_names_stand_still_while_the_knob_goes_gives_and_is_dragged
+fn 249 apps/featherplay/src/ui/parts/dropdown.rs impl Flight::paint
+fn 159 apps/featherplay/src/ui/parts/dropdown.rs impl Sheet < '_ >::show
+fn 108 apps/featherplay/src/ui/parts/list.rs card
+fn 191 apps/featherplay/src/ui/parts/list.rs song_with
+fn 104 apps/featherplay/src/ui/parts/rows/tests.rs stands
+fn 127 apps/featherplay/src/ui/parts/slide.rs impl Slide::draw
+fn 206 apps/featherplay/src/ui/parts/slide.rs slide
+fn 130 crates/audio/src/decoder.rs impl Decoder::open
+fn 189 crates/audio/src/download.rs run
+fn 111 crates/audio/src/download.rs tests::a_stream_must_deliver_more_than_the_first_byte_in_time
+fn 118 crates/audio/src/dsp/mod.rs tests::bass_switch_compare_to_on_and_off_to_on_stay_under_minus_50_db_error
+fn 384 crates/audio/src/engine/thread.rs impl Engine::handle
+fn 120 crates/audio/src/engine/thread.rs seek_before_end
+fn 105 crates/audio/src/scope.rs tests::a_bar_rises_at_once_and_falls_at_its_pace_to_rest
+fn 107 crates/audio/src/silence.rs tests::scan_matches_reference_across_partial_feeds_and_rates
+fn 137 crates/audio/src/stream_tests.rs answer
+fn 123 crates/audio/src/stream_tests/engine.rs engine_starts_a_track_fetched_ahead_without_waiting
+fn 109 crates/audio/src/timing.rs timing
+fn 145 crates/audio/src/timing.rs timing_start
+fn 203 crates/audio/src/voice/decode.rs decode
+fn 193 crates/audio/src/voice/live.rs listen
+fn 132 crates/audio/src/voice/source.rs impl RingSource::read
+fn 309 crates/controller/src/controller.rs impl Controller::action
+fn 198 crates/controller/src/controller.rs impl Controller::run_here
+fn 282 crates/controller/src/controller/account.rs impl Controller::account_msg
+fn 117 crates/controller/src/controller/account/settings.rs impl Change::apply
+fn 138 crates/controller/src/controller/account/settings.rs impl Controller::changed
+fn 104 crates/controller/src/controller/account/settings.rs tests::proxy_credentials_stay_with_their_host_when_either_save_fails
+fn 176 crates/controller/src/controller/account/sign_in.rs tests::account_ratings_survive_reconnect_but_not_an_identity_or_login_change
+fn 182 crates/controller/src/controller/effects.rs impl Controller::effect
+fn 540 crates/controller/src/controller/messages.rs impl Controller::message
+fn 142 crates/controller/src/controller/queue.rs impl Controller::queue_action
+fn 106 crates/controller/src/controller/sleep.rs tests::episode_sleep_follows_seeks_fades_and_cancels_when_another_entry_plays
+fn 111 crates/controller/src/controller/startup.rs impl Controller::start_for_test_with_headphones
+fn 286 crates/controller/src/controller/startup.rs impl Controller::start_here
+fn 108 crates/controller/src/controller/streams/saved.rs tests::resolved_addresses_reach_saved_cache_within_five_minutes_while_idle
+fn 202 crates/controller/src/controller/together.rs impl Controller::together_follow
+fn 191 crates/controller/src/controller/together.rs impl Controller::together_message
+fn 106 crates/controller/src/controller/together.rs tests::a_guest_loads_seeks_and_matches_play
+fn 243 crates/controller/src/headphones/catalogue.rs impl HeadphoneCatalogue::from_raw
+fn 151 crates/controller/src/playlist_import/matching.rs judge
+fn 170 crates/controller/src/presence.rs impl < C : Connect > Worker < C >::handle
+fn 290 crates/controller/src/presence.rs impl < C : Connect > Worker < C >::sync_once
+fn 115 crates/controller/src/scrobbler.rs tests::waiting_scrobbles_go_to_the_account_that_heard_them
+fn 194 crates/controller/src/updates.rs run_here
+fn 143 crates/controller/src/updates/tests.rs the_banner_says_where_the_update_is
+fn 129 crates/controller/tests/it/headphones.rs audio_engine_applies_right_curve_immediately_on_device_change_unplug_and_remote
+fn 275 crates/controller/tests/it/headphones.rs per_output_choices_survive_switching_fallback_restart_and_detect_removed_curve
+fn 103 crates/controller/tests/it/live.rs live_stream_starts_fast_and_seeks_cold
+fn 142 crates/controller/tests/it/midstream_refusal.rs midstream_refusal_resumes_where_sound_stopped_and_drops_ahead_streams
+fn 142 crates/controller/tests/it/timing.rs timing_click
+fn 173 crates/controller/tests/it/together.rs a_guest_follows_the_host_through_a_room
+fn 205 crates/controller/tests/it/together.rs a_hosts_skip_silence_rests_while_someone_listens_along
+fn 137 crates/controller/tests/it/together.rs a_hosts_speed_and_crossfade_rest_while_someone_listens_along
+fn 129 crates/controller/tests/it/together.rs session
+fn 408 crates/core/src/player.rs impl Player::handle
+fn 147 crates/core/tests/it/crossfade.rs the_end_of_a_song_fades_into_the_next_one
+fn 143 crates/core/tests/it/player.rs next_and_the_end_pass_over_disliked_tracks
+fn 142 crates/core/tests/it/player.rs repeat_all_waits_for_a_loading_show_page_before_wrapping
+fn 101 crates/core/tests/it/queue.rs entries_and_promises_survive_any_edits
+fn 118 crates/core/tests/it/queue.rs undo_leaves_what_there_would_be_without_the_edit
+fn 102 crates/core/tests/it/queue.rs undo_takes_back_the_last_edit_or_nothing
+fn 102 crates/integrations/tests/it/local_api.rs the_gate_answers_over_http
+fn 150 crates/lyrics/src/lrclib.rs tests::best_match_prefers_native_script_over_a_closer_romanized_record
+fn 112 crates/lyrics/src/lrclib.rs tests::stray_letter_or_partial_romanization_does_not_beat_a_more_native_sheet
+fn 103 crates/lyrics/src/words.rs tests::ttml_preserves_sung_text_drops_non_sung_roles_and_keeps_invariants
+fn 138 crates/lyrics/tests/it/lrclib.rs unknown_length_or_plain_search_respects_exact_length_and_script
+fn 121 crates/platform/src/common/browsers.rs tests::pick_offers_the_one_used_last_then_the_default_then_the_first_that_works
+fn 133 crates/platform/src/common/browsers/live/linux.rs live_browser_signs_in_plainly_then_is_read_from_disk
+fn 102 crates/platform/src/linux/tray.rs tests::the_item_registers_lists_its_menu_and_hears_the_desktop
+fn 126 crates/platform/src/macos/browsers.rs spawn_disclaimed
+fn 240 crates/platform/src/windows/webview.rs create_webview
+fn 256 crates/platform/src/windows/window/title_bar.rs title_proc
+fn 106 crates/speakers/src/lib.rs live::live_renderer_plays_pauses_and_plays_again
+fn 109 crates/store/src/portable/tests.rs different
+fn 112 crates/store/src/portable/tests.rs fresh_home_gets_only_portable_settings_and_undo_survives_restart
+fn 105 crates/store/src/settings.rs impl Default for Settings::default
+fn 127 crates/store/src/stats.rs tests::visit_index_and_visit_range_handle_boundaries_long_lines_and_corruption
+fn 137 crates/store/tests/it/store.rs a_bad_value_takes_its_keys_default_and_the_rest_loads
+fn 148 crates/store/tests/it/store.rs each_choice_is_spelled_the_same_in_the_file
+fn 155 crates/store/tests/it/store.rs every_setting_changed
+fn 114 crates/store/tests/it/store.rs files_another_program_holds_are_waited_for_then_left_alone
+fn 106 crates/store/tests/it/store.rs session_roundtrip
+fn 129 crates/store/tests/it/store.rs settings_defaults_when_missing
+fn 138 crates/streams/src/chain.rs impl Chain::run
+fn 109 crates/streams/src/chain/tests.rs the_steps_run_in_order_until_one_answers
+fn 122 crates/streams/src/native/request.rs parse_player_response
+fn 125 crates/streams/src/native/request.rs proptests::arb_format
+fn 136 crates/streams/src/native/request.rs proptests::oracle_parse_player_response
+fn 105 crates/streams/src/native/request.rs proptests::oracle_preroll_gate
+fn 142 crates/streams/src/native/request.rs proptests::parse_player_response_ignores_unknown_keys_and_key_order
+fn 101 crates/streams/src/ytdlp.rs proptests::arb_ytdlp_entries
+fn 152 crates/ytm/examples/comments.rs run
+fn 127 crates/ytm/src/convert/account.rs accounts
+fn 174 crates/ytm/src/convert/account.rs tests::accounts_and_whose_never_panic_and_never_attribute_to_another_account
+fn 134 crates/ytm/src/convert/album_artist.rs album
+fn 124 crates/ytm/src/convert/album_artist.rs artist
+fn 107 crates/ytm/src/convert/comments/body.rs read
+fn 103 crates/ytm/src/convert/comments/forms.rs forms
+fn 127 crates/ytm/src/convert/episode.rs format_notes
+fn 143 crates/ytm/src/convert/playlists.rs impl PlaylistPaging::read_rows
+fn 107 crates/ytm/src/convert/playlists.rs listed_song
+fn 143 crates/ytm/src/convert/playlists.rs tests::episode_paging_stops_on_empty_duplicate_or_looping_continuations
+fn 109 crates/ytm/src/convert/playlists.rs tests::single_pass_paging_and_lookup_edge_cases
+fn 102 crates/ytm/tests/it/convert.rs assert_home_shelves
+repeat 22 apps/featherplay/src/quick.rs
+repeat 22 apps/featherplay/src/search.rs
+repeat 44 crates/controller/src/controller/startup.rs
+repeat 20 crates/controller/src/lib.rs
+repeat 30 crates/platform/src/linux/browsers.rs
+repeat 38 crates/platform/src/linux/clipboard.rs
+repeat 103 crates/platform/src/linux/installer.rs
+repeat 49 crates/platform/src/linux/process.rs
+repeat 55 crates/platform/src/linux/system.rs
+repeat 44 crates/platform/src/linux/window.rs
+repeat 30 crates/platform/src/macos/browsers.rs
+repeat 38 crates/platform/src/macos/clipboard.rs
+repeat 98 crates/platform/src/macos/installer.rs
+repeat 49 crates/platform/src/macos/process.rs
+repeat 55 crates/platform/src/macos/system.rs
+repeat 44 crates/platform/src/macos/window.rs
+repeat 22 crates/store/src/settings.rs
+repeat 22 crates/store/tests/it/store.rs
+repeat 44 crates/streams/src/lenient.rs
+repeat 20 crates/streams/src/lib.rs
+repeat 50 crates/streams/src/native/request.rs

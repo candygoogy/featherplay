@@ -502,6 +502,16 @@ featherplay exists to be light, so these limits hold for every change:
 - While playing, the limits are 0.2 % CPU and 150 MiB of private memory. A minimised
   player must stay within 80 MiB.
 
+The code has limits too: 1,500 lines for a Rust file, 100 for a function, and no block of
+20 or more lines that exists twice. A test in `crates/core/tests/it/sizes.rs` checks them.
+Code that was over them already is listed in `sizes.txt` beside it with its size. It may
+shrink but not grow, except for a few lines: 25 in a file, 5 in a function or in all copied
+blocks of a file together. After making it smaller or moving it, run
+`UPDATE_SIZES=1 cargo nextest run -p featherplay-core sizes`. That gives the room that came
+free to big code of the same kind in its new place, but never raises the total, so put new
+code in its own small file or function. Editing the list by hand would hide growth, so
+reviewers should question it.
+
 Measure CPU and private memory in the native player. An offscreen run leaves out window
 presentation and real audio output.
 

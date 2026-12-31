@@ -16,6 +16,7 @@ mod player;
 mod queue;
 mod refused;
 mod scrobble;
+mod sizes;
 mod support;
 mod sync;
 mod text;
