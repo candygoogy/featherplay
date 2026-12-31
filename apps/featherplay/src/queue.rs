@@ -30,6 +30,8 @@ mod tuning;
 #[cfg(all(test, feature = "probe"))]
 pub(crate) use panel::ROW;
 pub(crate) use panel::{Room, card, in_list, own, track_count, view};
+#[cfg(feature = "probe")]
+pub(crate) use related::preview_wait as preview_related;
 pub(crate) use related::{home_rows, request_for_home};
 pub(crate) fn sync(s: &mut State) {
     related::sync(s);

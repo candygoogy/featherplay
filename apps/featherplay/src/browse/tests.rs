@@ -5618,3 +5618,176 @@ fn closing_the_web_menu_cancels_the_check_without_a_retry_loop() {
     });
     assert!(rt.state.home.sidebar_playlist(&id.0).is_none());
 }
+
+/// Frames enough for places to show, or for an answer to take over from them.
+#[cfg(feature = "probe")]
+pub(crate) fn half_a_second(rt: &mut rune::Runtime<State>) {
+    for _ in 0..30 {
+        rt.frame(1. / 60.);
+    }
+}
+
+/// What is drawn at this size, from the top: a bar or a cover of a place.
+#[cfg(feature = "probe")]
+pub(crate) fn sized(rt: &rune::Runtime<State>, w: f32, h: f32) -> Vec<[f32; 4]> {
+    let all = rt.elements();
+    let mut found: Vec<_> = all
+        .iter()
+        .map(|e| e.rect)
+        .filter(|r| (r[2] - w).abs() < 0.1 && (r[3] - h).abs() < 0.1)
+        .collect();
+    found.sort_by(|a, b| a[1].total_cmp(&b[1]));
+    found
+}
+
+#[cfg(feature = "probe")]
+#[test]
+fn waiting_songs_fill_the_window_and_end_where_the_times_do() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    for (page, high) in [("playlist", 56.), ("album", 48.)] {
+        for size in [(480., 760.), (1100., 760.), (2560., 1440.)] {
+            let mut rt = still(crate::probe::start(page, true).unwrap(), size);
+            half_a_second(&mut rt);
+            let key = if page == "playlist" {
+                "playlist-pick-0"
+            } else {
+                "browse-row-0-0"
+            };
+            let row = rt.presented(key).unwrap().0;
+            let mut kept = None;
+            rt.update(|s, _| preview_wait(s, &mut kept));
+            half_a_second(&mut rt);
+            let times = sized(&rt, 32., 10.);
+            let end = row[0] + row[2] - crate::ui::tokens::space::ROW_REACH;
+            for time in &times {
+                assert!(
+                    (time[0] + 32. - end).abs() <= 1.,
+                    "{page} {size:?} {time:?}"
+                );
+            }
+            let foot = size.1 - rt.state.class().foot();
+            let last = times.last().unwrap()[1] + 5. + high * 0.5;
+            assert!(
+                last <= foot && foot - last < high * 3.,
+                "{page} {size:?}: {last}, {foot}"
+            );
+            // The first length stands in the middle of the first row.
+            let middle = times[0][1] + 5.;
+            assert!(
+                (middle - row[1] - row[3] * 0.5).abs() <= 1.,
+                "{page} {size:?}: {middle}"
+            );
+            rt.update(|s, _| preview_wait(s, &mut kept));
+            half_a_second(&mut rt);
+            assert_eq!(rt.presented(key).unwrap().0, row);
+        }
+    }
+}
+
+#[cfg(feature = "probe")]
+#[test]
+fn library_covers_come_where_their_places_stood() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    for kind in ["all", "albums", "artists", "playlists"] {
+        for width in [480., 1100., 2560.] {
+            let mut s = crate::probe::start("library", true).unwrap();
+            page_sample(&mut s, kind);
+            let mut rt = still(s, (width, 1000.));
+            half_a_second(&mut rt);
+            let grid = rt.presented("library-cards").unwrap().0;
+            let mut kept = None;
+            rt.update(|s, _| preview_wait(s, &mut kept));
+            half_a_second(&mut rt);
+            assert_eq!(rt.presented("library-waiting").unwrap().1, 1.);
+            let wait = rt.presented("library-waiting").unwrap().0;
+            // All puts the last album over a narrow page only if it comes first.
+            let lead = if (kind, width) == ("all", 480.) {
+                72.
+            } else {
+                0.
+            };
+            assert_eq!(wait[..2], [grid[0], grid[1] - lead], "{kind} {width}");
+            rt.update(|s, _| preview_wait(s, &mut kept));
+            half_a_second(&mut rt);
+            assert!(rt.presented("library-waiting").is_none());
+            assert_eq!(rt.presented("library-cards").unwrap().0[..2], grid[..2]);
+        }
+    }
+}
+
+#[cfg(feature = "probe")]
+#[test]
+fn the_filters_of_a_search_stay_where_they_are_when_the_answer_comes() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    for width in [480., 1100., 2560.] {
+        let mut rt = still(crate::probe::start("search", true).unwrap(), (width, 900.));
+        half_a_second(&mut rt);
+        let at = rt.presented("search-all").unwrap().0;
+        let cover = rt.presented("header-cover").unwrap().0;
+        let mut kept = None;
+        rt.update(|s, _| preview_wait(s, &mut kept));
+        half_a_second(&mut rt);
+        // An artist without a picture gets a smaller sign in its place.
+        let place = rt.presented("header-cover").unwrap().0;
+        assert_eq!(place[..2], cover[..2], "{width}");
+        let filters = rt.presented("search-all").unwrap().0;
+        assert_eq!(filters[0], at[0], "{width}");
+        assert!(
+            (filters[1] - at[1]).abs() <= 1.,
+            "{width}: {filters:?} {at:?}"
+        );
+        assert!(rt.presented("loading-rows").is_some());
+        // Whatever was pasted, a link to a song has no top result.
+        rt.update(|s, _| {
+            s.browse.search = Some((
+                "https://music.youtube.com/watch?v=abcdefghijk".into(),
+                SearchFilter::All,
+            ));
+        });
+        rt.frame(0.);
+        assert!(rt.presented("header-cover").is_none());
+    }
+}
+
+#[cfg(feature = "probe")]
+#[test]
+fn an_episode_waits_for_its_notes_and_not_for_songs() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let mut rt = still(crate::probe::start("episode", true).unwrap(), (1100., 760.));
+    let mut kept = None;
+    rt.update(|s, _| preview_wait(s, &mut kept));
+    half_a_second(&mut rt);
+    assert!(
+        sized(&rt, 32., 10.).is_empty(),
+        "there are no lengths to come"
+    );
+    assert!(
+        !sized(&rt, 128., 14.).is_empty(),
+        "the heading has its place"
+    );
+}
+
+#[cfg(feature = "probe")]
+#[test]
+fn places_skip_a_quick_answer_and_rest_while_they_wait() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    for reduced in [true, false] {
+        for (page, key) in [("library", "library-waiting"), ("search", "loading-rows")] {
+            let mut rt = still(crate::probe::start(page, true).unwrap(), (1100., 760.));
+            rt.set_system_reduced_motion(reduced);
+            half_a_second(&mut rt);
+            let mut kept = None;
+            rt.update(|s, _| preview_wait(s, &mut kept));
+            rt.frame(0.);
+            rt.frame(0.1);
+            assert_eq!(rt.presented(key).unwrap().1, 0., "{page}: nothing flashes");
+            rt.frame(0.1);
+            rt.frame(1. / 60.);
+            let shown = rt.presented(key).unwrap().1;
+            assert_eq!(shown == 1., reduced, "{page}: {shown}");
+            half_a_second(&mut rt);
+            assert_eq!(rt.presented(key).unwrap().1, 1.);
+            assert!(!rt.frame(1. / 60.), "{page}: nothing runs while it waits");
+        }
+    }
+}

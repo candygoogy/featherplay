@@ -100,6 +100,8 @@ pub(crate) struct Shelf {
     pub(crate) folder: Option<FolderId>,
     grouping: folders::Grouping,
     pub(crate) room: Cell<Room>,
+    /// How high a page is between the title bar and the player bar.
+    pub(crate) clear: Cell<f32>,
     /// Longest unfiltered shelf at the last complete read, shared by All and Albums.
     longest: Cell<Option<usize>>,
     /// How far the page is scrolled.
@@ -118,7 +120,7 @@ pub(crate) struct Shelf {
     tabs: Cell<bool>,
     /// The card with the focus, and where it was when the focus came.
     at: Option<(At, String)>,
-    pub(in crate::browse) coming: super::coming::Coming,
+    pub(crate) coming: super::coming::Coming,
     pub(in crate::browse) picks: Picks,
     pub(in crate::browse) letters: letters::Letters,
     pub(in crate::browse) glide: Glide,
@@ -224,7 +226,7 @@ impl Measure {
             s.class(),
             s.browse.tab,
             (!s.settings.library_list_view).then_some(s.settings.card_size),
-            lead(s),
+            lead(s) || awaits_lead(s),
             no_albums,
         );
         m.tools += crate::imports::high(s);
@@ -1331,9 +1333,8 @@ fn with_music(s: &State, note: El, name: &'static str) -> El {
 fn away(s: &State) -> El {
     if s.browse.task.is_some() && s.browse.tried.is_none() {
         let label = s.tr("Loading");
-        return say(&label, Type::Text, s.look.ink2)
-            .role("status")
-            .label(&label);
+        let line = say(&label, Type::Text, s.look.ink2).key("library-signing-in");
+        return motion::waiting(line.role("status").label(&label));
     }
     if s.browse
         .error
@@ -1469,7 +1470,8 @@ fn no_match(s: &State) -> El {
 
 /// The lists that have no answer yet share one quiet line, below the
 /// cards. Empty answers, including yesterday's, have no place to keep.
-fn waiting(s: &State, width: f32) -> Option<El> {
+/// While nothing at all is here, `places` stand where the first list comes.
+fn waiting(s: &State, width: f32, places: Option<El>) -> Option<El> {
     let b = &s.browse;
     b.task.as_ref()?;
     let mut label = s.tr("Loading…");
@@ -1487,7 +1489,50 @@ fn waiting(s: &State, width: f32) -> Option<El> {
     } else if !b.content.groups.is_empty() {
         return None;
     }
-    Some(loading_note(s, width, group, &label))
+    let Some(places) = places else {
+        return Some(loading_note(s, width, group, &label));
+    };
+    let status = col()
+        .key("library-waiting")
+        .role("status")
+        .label(&label)
+        .child(places);
+    Some(b.shelf.coming.place(group, status))
+}
+
+/// The shape of the kind that is open: covers, rows, or in All the first
+/// rows of some kinds under their names.
+fn blanks(s: &State, m: &Measure) -> El {
+    let look = &s.look;
+    let b = &s.browse;
+    let frame = match b.tab {
+        Tab::Artists => Frame::Round,
+        Tab::Podcasts => Frame::Soft,
+        _ => Frame::Square,
+    };
+    let list = |room| {
+        if m.list {
+            list::song_places(look, false, room)
+        } else {
+            list::grid_places(look, (m.card, m.down), (m.cols, m.gap), frame, room)
+        }
+    };
+    let room = b.shelf.clear.get() - m.body();
+    if !b.content.all {
+        return col().w(m.grid).child(list(room));
+    }
+    let lines = if m.list { LINES } else { ROWS };
+    let part = HEAD + lines as f32 * m.down;
+    let parts = ((room / part).ceil() as usize).clamp(1, Tab::SHELVES.len());
+    let high = room.clamp(part, parts as f32 * part);
+    let blocks = col().w(m.grid).h(high).clip_y();
+    blocks.children((0..parts).map(|_| {
+        let name = row().h(HEAD).pb(8.).center_y();
+        col()
+            .shrink_by(0.)
+            .child(name.child(list::bar(look, 84., 14.)))
+            .child(list(part - HEAD))
+    }))
 }
 
 fn loading_note(s: &State, width: f32, group: usize, label: &str) -> El {
@@ -1567,7 +1612,9 @@ fn body(s: &State, m: &Measure) -> El {
     {
         if !folder.playlists.is_empty() && folders::unresolved(b) {
             if b.loading() || b.web.pending(Tab::Playlists) {
-                return base.child(loading_note(s, m.grid, 0, &s.tr("Loading…")));
+                let status = col().key("library-waiting").role("status");
+                let status = status.label(s.tr("Loading…")).child(blanks(s, m));
+                return base.child(b.shelf.coming.place(0, status));
             }
             return base.child(trouble.unwrap_or_else(|| arrived(s, true)));
         }
@@ -1578,7 +1625,8 @@ fn body(s: &State, m: &Measure) -> El {
             return base.child(arrived(s, false)).child(failure(s).w(m.grid));
         }
         if trouble.is_some() || (b.loading() && b.tried.is_none()) {
-            return base.children(trouble).children(waiting(s, m.grid));
+            let places = trouble.is_none().then(|| blanks(s, m));
+            return base.children(trouble).children(waiting(s, m.grid, places));
         }
         return base.child(arrived(s, broken || b.tried.is_some()));
     }
@@ -1590,7 +1638,7 @@ fn body(s: &State, m: &Measure) -> El {
     if broken && trouble.is_none() {
         base = base.child(failure(s).w(m.grid));
     }
-    base.children(trouble).children(waiting(s, m.grid))
+    base.children(trouble).children(waiting(s, m.grid, None))
 }
 
 struct SongHead {
@@ -1716,7 +1764,9 @@ fn songs(s: &State, m: &Measure) -> El {
         page = page.child(failure(s).w(m.grid));
     }
     if total == 0 {
-        return page.children(waiting(s, m.grid));
+        let room = b.shelf.clear.get() - m.body() - height;
+        let places = col().w(m.grid).child(list::song_places(look, false, room));
+        return page.children(waiting(s, m.grid, Some(places)));
     }
     if n == 0 {
         return page.child(no_match(s));
@@ -2357,6 +2407,16 @@ fn lead(s: &State) -> bool {
     saved(s, 0).is_some() && !(s.class() == Class::Narrow && late_album(s))
 }
 
+/// Albums alone nearly always begin with the last one on a narrow page.
+fn awaits_lead(s: &State) -> bool {
+    let b = &s.browse;
+    s.class() == Class::Narrow
+        && b.tab == Tab::Albums
+        && b.task.is_some()
+        && b.tried.is_none()
+        && b.content.groups.is_empty()
+}
+
 /// Albums in the order they were saved, whatever the shelf is sorted by.
 fn saved(s: &State, nth: usize) -> Option<(&HomeItem, Pick)> {
     let group = albums(s)?;
@@ -2488,7 +2548,11 @@ fn line(s: &State, m: &Measure) -> El {
     let look = &s.look;
     let base = row().w(m.grid).h(LEAD).pb(12.).gap(16.).center_y();
     let Some((item, pick)) = saved(s, 0) else {
-        return el();
+        let bar = |w, h| list::bar(look, w, h);
+        let words = col().gap(8.).child(bar(150., 11.)).child(bar(96., 9.));
+        let cover = bar(56., 56.).radius(radius::cover(56.));
+        let coming = &s.browse.shelf.coming;
+        return coming.place(0, base.child(cover).child(words));
     };
     let of = face(s, item);
     let label = s.tr("Last added album");

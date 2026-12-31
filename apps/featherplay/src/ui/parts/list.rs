@@ -601,15 +601,23 @@ pub(crate) fn bar(look: &Look, w: f32, h: f32) -> El {
 /// lengths, so a list does not look like a table.
 #[cfg(feature = "probe")]
 pub(crate) fn song_place(look: &Look, nth: usize) -> El {
-    row_place(look, nth, Some(width::ROW_COVER), height::SONG)
+    row_place(look, nth, Some(width::ROW_COVER), height::SONG).w_full()
 }
 
-/// Up next and Related use smaller covers and keep the reach inside the row.
-pub(crate) fn queue_place(look: &Look, nth: usize, side: f32, high: f32) -> El {
-    row_place(look, nth, Some(side), high).pr(12.)
+/// Up next and Related use smaller covers and keep the reach inside the row. The
+/// time ends at `end` from the right.
+pub(crate) fn queue_place(look: &Look, nth: usize, side: f32, high: f32, end: f32) -> El {
+    row_place(look, nth, Some(side), high).w_full().pr(end)
 }
 
-pub(crate) fn collection_places(look: &Look, album: bool) -> El {
+/// How many rows stand in `room`, so that a list that loads fills the window
+/// and doesn't scroll.
+pub(crate) fn fits(room: f32, row: f32) -> usize {
+    ((room / row) as usize).clamp(3, 60)
+}
+
+/// A list and its tools, for as far as `room` goes.
+pub(crate) fn collection_places(look: &Look, album: bool, room: f32) -> El {
     let tools = row()
         .w_full()
         .h(height::LIST_HEAD)
@@ -619,31 +627,57 @@ pub(crate) fn collection_places(look: &Look, album: bool) -> El {
         .child(bar(look, 96., 10.))
         .child(el().grow(1.))
         .child(bar(look, 40., 10.));
-    let rows = song_places(look, album);
+    let rows = song_places(look, album, room - height::LIST_HEAD);
     let places = col().w_full().a11y_hidden().inert();
     places.child(tools).child(rows)
 }
 
 /// The rows of it alone, under tools that are there.
-pub(crate) fn song_places(look: &Look, album: bool) -> El {
-    row_places(look, (!album).then_some(width::ROW_COVER))
+pub(crate) fn song_places(look: &Look, album: bool, room: f32) -> El {
+    row_places(look, (!album).then_some(width::ROW_COVER), room)
 }
 
-pub(crate) fn video_places(look: &Look) -> El {
-    row_places(look, Some(VIDEO_WIDTH))
+pub(crate) fn video_places(look: &Look, room: f32) -> El {
+    row_places(look, Some(VIDEO_WIDTH), room)
 }
 
-fn row_places(look: &Look, cover: Option<f32>) -> El {
-    col()
-        .w_full()
-        .a11y_hidden()
-        .inert()
-        .children((0..3).map(|i| row_place(look, i, cover, height::SONG).mx(-space::ROW_REACH)))
+fn row_places(look: &Look, cover: Option<f32>, room: f32) -> El {
+    let high = if cover.is_some() {
+        height::SONG
+    } else {
+        height::ALBUM_SONG
+    };
+    // With a width of their own the rows would end short of the times by twice the reach.
+    let rows = (0..fits(room, high)).map(|i| row_place(look, i, cover, high).mx(-space::ROW_REACH));
+    col().w_full().a11y_hidden().inert().children(rows)
+}
+
+/// A grid of cards for as far as `room` goes, `down` from row to row. The last
+/// row can be cut off by the end of the window, as the cards that come will be.
+pub(crate) fn grid_places(
+    look: &Look,
+    (side, down): (f32, f32),
+    (columns, gap): (usize, f32),
+    frame: Frame,
+    room: f32,
+) -> El {
+    let rows = ((room / down).ceil() as usize).clamp(1, 12);
+    let high = room.clamp(down, rows as f32 * down);
+    let grid = col().h(high).clip_y().a11y_hidden().inert();
+    grid.children((0..rows).map(|_| {
+        let cards = (0..columns).map(|_| card_place(look, side, frame).shrink_by(0.));
+        row()
+            .h(down)
+            .shrink_by(0.)
+            .items_start()
+            .gap(gap)
+            .children(cards)
+    }))
 }
 
 fn row_place(look: &Look, nth: usize, cover: Option<f32>, high: f32) -> El {
     let long = [168., 132., 196., 150., 118.][nth % 5];
-    let base = row().w_full().px(space::ROW_REACH).gap(12.).center_y();
+    let base = row().px(space::ROW_REACH).gap(12.).center_y();
     let base = if let Some(cover) = cover {
         let short = [96., 118., 84., 104., 72.][nth % 5];
         let side = cover.min(width::ROW_COVER);
@@ -660,7 +694,7 @@ fn row_place(look: &Look, nth: usize, cover: Option<f32>, high: f32) -> El {
             )
     } else {
         // Album rows start with a track number.
-        base.h(height::ALBUM_SONG)
+        base.h(high)
             .child(
                 row()
                     .w(width::ROW_COVER)

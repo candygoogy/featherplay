@@ -99,13 +99,16 @@ pub(super) fn page(s: &State, column: &mut crate::stage::Column, under: f32, she
         page = page.child(title(t, &plain(&mood.title), 26.));
     }
 
-    let still = s.wheel.reduced.get() || !home.back;
+    let still = s.wheel.reduced.get() || !(home.back || home.late);
     if let Some(error) = broken {
         page = page.child(failure(s, error, width));
-    } else if !has_content && !home.appending && !band::holds_place(s) {
+    } else if !has_content && !home.appending && (band::awaits(s) || !band::holds_place(s)) {
         page = page.child(
             if home.waiting() && !matches!(tab, Tab::History | Tab::Moods | Tab::Charts) {
-                shelves::loading(s, width, &edges)
+                let places = shelves::loading(s, width, &edges);
+                s.browse.shelf.coming.place(0, places)
+            } else if home.waiting() && *tab == Tab::Moods {
+                mood_places(s, width)
             } else if home.waiting() {
                 crate::browse::loading_rows(s, width)
             } else {
@@ -146,10 +149,7 @@ pub(crate) fn titled(s: &State) -> bool {
 pub(super) fn has_more(s: &State) -> bool {
     let home = &s.home;
     (home.has_content() && (home.error.is_some() || home.tried.is_some()))
-        || (home.tab == Tab::Feed
-            && home.listening.is_some()
-            && home.waiting()
-            && !band::holds_place(s))
+        || (home.tab == Tab::Feed && home.listening.is_some() && home.waiting())
         || (home.tab == Tab::Feed
             && home.feed.more.is_some()
             && (home.appending || !home.loading()))
@@ -308,10 +308,44 @@ fn more_failed(s: &State, error: &ApiError, width: f32) -> El {
     motion::answers(part, s.wheel.reduced.get())
 }
 
-fn moods(s: &State, width: f32) -> El {
+/// How many tiles stand in a row, and how wide each is.
+fn tiles(s: &State, width: f32) -> (usize, f32) {
     let columns = ((width / 175.) as usize).max(1);
     let cell = (width - 8. * (columns - 1) as f32) / columns as f32;
     let cell = if s.fit_shelves() { cell } else { cell.floor() };
+    (columns, cell)
+}
+
+/// The genres, under the names they share.
+fn mood_places(s: &State, width: f32) -> El {
+    let look = &s.look;
+    let (columns, cell) = tiles(s, width);
+    // On the ground of the tiles, so that the page keeps its light.
+    let tile = || {
+        let tile = parts::list::bar(look, cell, 46.).radius(8.);
+        tile.fill(s.theme.panel)
+    };
+    let line = || row().gap(8.).children((0..columns).map(|_| tile()));
+    let part = |rows: usize| {
+        let name = row().h(24.).mb(4.).center_y();
+        col()
+            .gap(8.)
+            .child(name.child(parts::list::bar(look, 128., 14.)))
+            .children((0..rows).map(|_| line()))
+    };
+    crate::browse::waited(
+        s,
+        col()
+            .w(width)
+            .gap(28.)
+            .a11y_hidden()
+            .child(part(3))
+            .child(part(6)),
+    )
+}
+
+fn moods(s: &State, width: f32) -> El {
+    let (columns, cell) = tiles(s, width);
     let mut grid = col().w(width).gap(8.);
     for (i, group) in s.home.moods.iter().enumerate() {
         let name = plain(&group.title);
@@ -621,4 +655,36 @@ fn history_keeps_controls_with_the_song_on_a_wide_screen() {
     assert_eq!(w, width, "the song and its buttons moved apart");
     assert_eq!(left + space::ROW_REACH, 272.);
     assert_eq!(x, left, "the list left the page edge");
+}
+
+#[cfg(all(test, feature = "probe"))]
+#[test]
+fn genres_and_history_come_where_their_places_stood() {
+    use crate::browse::tests::{half_a_second, sized, still};
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    for width in [480., 1100., 2560.] {
+        let s = crate::probe::start("still-explore", true).unwrap();
+        let mut rt = still(s, (width, 1000.));
+        rt.click("tab-moods");
+        half_a_second(&mut rt);
+        let tile = rt.presented("mood-0-0").unwrap().0;
+        let mut kept = None;
+        rt.update(|s, _| super::preview_wait(s, &mut kept));
+        half_a_second(&mut rt);
+        assert_eq!(rt.presented("loading-rows").unwrap().1, 1.);
+        assert_eq!(sized(&rt, tile[2], 46.)[0], tile, "{width}");
+
+        let s = crate::probe::start("still-history", true).unwrap();
+        let mut rt = still(s, (width, 1000.));
+        let key = "history-play-0";
+        crate::browse::tests::wait_for(&mut rt, key, |rt| rt.find(key).is_some());
+        half_a_second(&mut rt);
+        let song = rt.presented(key).unwrap().0;
+        let mut kept = None;
+        rt.update(|s, _| super::preview_wait(s, &mut kept));
+        half_a_second(&mut rt);
+        let time = sized(&rt, 32., 10.)[0];
+        let (song, time) = (song[1] + song[3] * 0.5, time[1] + 5.);
+        assert!((song - time).abs() <= 1., "{width}: {song} {time}");
+    }
 }

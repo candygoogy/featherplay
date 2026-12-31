@@ -1083,7 +1083,9 @@ pub(super) const ENTRIES: &[Entry] = &[
                 )
             }),
             shown("album", REST, "place:2".into(), |_| {
-                col().w(440.).child(list::collection_places(&s.look, true))
+                col()
+                    .w(440.)
+                    .child(list::collection_places(&s.look, true, 0.))
             }),
         ]
     }),

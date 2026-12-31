@@ -54,7 +54,7 @@ pub(crate) use view::Book;
 pub(crate) use view::preview_folders;
 pub(crate) use view::{
     Layout, Room, can_find, carried, close_sort, folders_changed, loading_rows, of_songs, pick_key,
-    prepare_folder, sleeve, view,
+    prepare_folder, sleeve, view, waited,
 };
 pub(crate) use view::{library_busy, offers_removal, remove, removes, save, wait, waits};
 

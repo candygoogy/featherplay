@@ -28,12 +28,23 @@ const GAP: f32 = 24.;
 const CREDIT: f32 = 22.;
 const CAPTION: f32 = 20.;
 
-/// Keep shortcuts in their final column or row while there is no pick yet.
+/// Keep shortcuts and episodes in their place while there is no pick yet, and when
+/// none came.
 pub(super) fn holds_place(s: &State) -> bool {
     s.home.tab == super::Tab::Feed
         && s.current().is_none()
         && s.home.feed.shelves.is_empty()
-        && shortcuts::visible(s)
+        && (shortcuts::visible(s) || s.home.listening.is_some())
+}
+
+/// Whether the first answer is awaited that brings the pick of an account. Who has
+/// no account gets another beginning, and what plays already stands here.
+pub(super) fn awaits(s: &State) -> bool {
+    s.home.tab == super::Tab::Feed
+        && s.signed_in
+        && s.current().is_none()
+        && s.home.feed.shelves.is_empty()
+        && s.home.waiting()
 }
 
 pub(super) fn top(s: &State, width: f32, under: f32) -> Option<El> {
@@ -220,12 +231,10 @@ fn hero(s: &State, width: f32, narrowest: f32, queue: bool) -> Option<El> {
     } else {
         208.
     };
-    if holds_place(s) {
-        let line = if s.home.waiting() {
-            browse::loading_rows(s, width)
-        } else {
-            super::view::nothing(s, width)
-        };
+    let awaited = awaits(s);
+    // The answer had no pick. It says so here, so that the shortcuts stay.
+    if holds_place(s) && !awaited {
+        let line = super::view::nothing(s, width);
         return Some(col().size(width, size).justify_center().child(line));
     }
 
@@ -253,6 +262,9 @@ fn hero(s: &State, width: f32, narrowest: f32, queue: bool) -> Option<El> {
         0.
     };
     let room = (width - x - end - if show_next { rail + 24. } else { 0. }).max(1.);
+    if awaited {
+        return Some(places(s, (width, size), (cover, slim), (x, y), room));
+    }
     let mut song = current;
     let mut pick = None;
     let (image, name, by, field) = if let Some(track) = current {
@@ -619,14 +631,67 @@ fn hero(s: &State, width: f32, narrowest: f32, queue: bool) -> Option<El> {
                 ),
         );
     }
-    Some(
-        card.child(
-            el().absolute(0., 0.)
-                .size(width, size)
-                .radius(16.)
-                .border(1., edge),
-        ),
-    )
+    let card = card.child(outline((width, size), edge));
+    let still = s.wheel.reduced.get() || !s.home.late;
+    Some(motion::answers(card, still))
+}
+
+fn outline((width, size): (f32, f32), edge: Color) -> El {
+    el().absolute(0., 0.)
+        .size(width, size)
+        .radius(16.)
+        .border(1., edge)
+}
+
+/// The card of the pick before it is known: the cover, a name of one line, who it
+/// is by, where it is from, and its two buttons.
+fn places(
+    s: &State,
+    (width, size): (f32, f32),
+    (cover, slim): (f32, bool),
+    (x, y): (f32, f32),
+    room: f32,
+) -> El {
+    let t = &s.theme;
+    let bar = |w: f32, h| crate::ui::parts::list::bar(&s.look, w.min(room), h);
+    let line = |y, high, bar: El| {
+        let line = row().absolute(x, y).size(room, high).center_y();
+        line.child(bar)
+    };
+    let (ground, _) = surface(t, None, s.look.light.band);
+    let action_y = size - y - 40.;
+    let lead_y = action_y - 36.;
+    let (name, name_h, by) = if slim {
+        (18., 33., 22.)
+    } else {
+        (28., 48., 24.)
+    };
+    let free = lead_y - y - name_h - 4. - by;
+    let y = y + (free * 0.5).max(0.).floor();
+    let by_y = y + name_h + 4.;
+    let mut card = el()
+        .size(width, size)
+        .radius(16.)
+        .clip_rounded(16.)
+        .fill(ground)
+        .child(bar(cover, size).w(cover).radius(0.).absolute(0., 0.))
+        .child(line(y, name_h, bar(name * 8., name)))
+        .child(line(by_y, by, bar(72., 11.)));
+    if by_y + by <= lead_y {
+        card = card.child(line(lead_y, 28., bar(152., 11.)));
+    }
+    let play = 60. + measured(&s.tr("Play"), 14.);
+    let play = if room >= play + 120. { play } else { 40. };
+    let open = measured(&s.tr("Open playlist"), 14.) + 40.;
+    let open = open.min(room - play - 8.).max(1.);
+    let button = |w| bar(w, 40.).radius(20.).fill(t.overlay(0.18, 0.09));
+    let buttons = row().gap(8.).child(button(play)).child(button(open));
+    let card = card
+        .child(buttons.absolute(x, action_y))
+        .child(outline((width, size), t.overlay(0.078, 0.102)))
+        .inert();
+    // What waits under it says that the page loads.
+    s.browse.shelf.coming.place(0, card).a11y_hidden()
 }
 
 fn byline(s: &State, track: &Track, room: f32, size: f32) -> El {
@@ -1604,4 +1669,76 @@ fn a_press_on_a_coming_song_never_plays_the_one_that_took_its_place() {
         let plays = sent.filter(|a| matches!(a, Action::QueueFrom(..))).count();
         assert_eq!(plays, usize::from(!begins), "it changed: {begins}");
     }
+}
+
+#[cfg(all(test, feature = "probe"))]
+#[test]
+fn the_pick_comes_where_its_places_stood() {
+    use crate::browse::tests::{half_a_second, sized, still};
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    for shortcuts in [true, false] {
+        for width in [480., 1100., 1700., 2560.] {
+            let mut s = crate::probe::start("still-home", true).unwrap();
+            s.settings.shortcuts = shortcuts;
+            s.player.as_mut().unwrap().current = None;
+            let mut rt = still(s, (width, 1000.));
+            half_a_second(&mut rt);
+            let keys = ["home-feature", "home-shelves"];
+            let shown = keys.map(|key| rt.presented(key).unwrap().0);
+            let art = rt.presented("home-art").unwrap().0;
+            let buttons = ["home-toggle", "home-open-pick"].map(|k| rt.presented(k).unwrap().0);
+            let title = rt.presented("home-shortcuts").map(|v| v.0);
+            let mut kept = None;
+            rt.update(|s, _| super::preview_wait(s, &mut kept));
+            half_a_second(&mut rt);
+            let at = format!("{width} {shortcuts}");
+            assert_eq!(rt.presented(keys[0]).unwrap().0, shown[0], "{at}");
+            assert_eq!(rt.presented("home-shortcuts").map(|v| v.0), title, "{at}");
+            let covers = rt.presented("loading-note").unwrap().0;
+            assert_eq!(covers[..2], shown[1][..2], "{at}");
+            assert!(sized(&rt, art[2], art[3]).contains(&art), "{at}");
+            for button in buttons {
+                assert!(
+                    sized(&rt, button[2], 40.).contains(&button),
+                    "{at} {button:?}"
+                );
+            }
+            assert!(!rt.frame(1. / 60.), "nothing runs while it waits");
+            rt.update(|s, _| super::preview_wait(s, &mut kept));
+            half_a_second(&mut rt);
+            assert_eq!(keys.map(|key| rt.presented(key).unwrap().0), shown);
+        }
+    }
+}
+
+#[cfg(all(test, feature = "probe"))]
+#[test]
+fn a_home_without_a_pick_keeps_the_shortcuts_in_place() {
+    use crate::browse::tests::{half_a_second, still};
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let mut s = crate::probe::start("still-home", true).unwrap();
+    s.player.as_mut().unwrap().current = None;
+    let mut rt = still(s, (1100., 1000.));
+    let mut kept = None;
+    rt.update(|s, _| super::preview_wait(s, &mut kept));
+    half_a_second(&mut rt);
+    let at = rt.presented("home-shortcuts").unwrap().0;
+    rt.update(|s, _| {
+        s.home.invalidate();
+        s.home.accept(super::Reply::Feed(Default::default()));
+    });
+    half_a_second(&mut rt);
+    assert!(rt.presented("home-nothing").is_some());
+    assert!(rt.presented("loading-note").is_none());
+    assert_eq!(rt.presented("home-shortcuts").unwrap().0, at);
+
+    // Who has no account isn't promised a pick.
+    let mut s = crate::probe::start("still-home", true).unwrap();
+    s.player.as_mut().unwrap().current = None;
+    s.signed_in = false;
+    let mut rt = still(s, (1100., 1000.));
+    rt.update(|s, _| super::preview_wait(s, &mut None));
+    half_a_second(&mut rt);
+    assert!(rt.presented("home-feature").is_none());
+    assert!(rt.presented("loading-note").is_some());
 }

@@ -150,10 +150,15 @@ impl Coming {
         self.ink.on(el)
     }
 
-    pub(super) fn place(&self, group: usize, el: El) -> El {
+    pub(crate) fn place(&self, group: usize, el: El) -> El {
         // The waiting shape can already be fully visible when the answer
         // arrives. Keep its outgoing opacity live until the list takes over.
         el.live_opacity(&self.lists[group.min(3)].place.live)
+    }
+
+    /// Whether a place shows, or did until now.
+    pub(crate) fn seen(&self) -> bool {
+        self.lists[0].place.value() > 0.
     }
 
     pub(super) fn replacing(&self) -> bool {

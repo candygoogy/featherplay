@@ -839,6 +839,7 @@ fn library(
     }
     // What a search finds is counted by the page and told by the sections.
     let clear = main_height + class.page_end() - class.foot();
+    s.browse.shelf.clear.set(clear);
     let mut inside = content(s, cx, &mut column, clear, gutter, under);
     let mut view = col().w_full().h_full();
     if let Some(header) = settings {

@@ -31,6 +31,7 @@ struct Film {
     scale: f32,
     /// The answers that the page waits for.
     kept: (Option<browse::Kept>, Option<home::Kept>),
+    related: Option<featherplay_core::radio::RadioPage>,
 }
 
 impl Film {
@@ -148,10 +149,12 @@ impl Film {
                 )?;
                 self.change(|_| ());
             }
-            // The page as it is before its first answer, then with it.
+            // The page, or Related, as it is before its first answer, then with it.
             "waits" => {
                 let s = &mut self.stepper.runtime_mut().state;
-                if matches!(s.library(), Page::Library | Page::List | Page::Search) {
+                if rest == "related" {
+                    crate::queue::preview_related(s, &mut self.related);
+                } else if matches!(s.library(), Page::Library | Page::List | Page::Search) {
                     browse::preview_wait(s, &mut self.kept.0);
                 } else {
                     home::preview_wait(s, &mut self.kept.1);
@@ -637,6 +640,7 @@ pub(crate) fn film(file: &Path, script: &str) -> Result<(), String> {
         asked: None,
         scale,
         kept: (None, None),
+        related: None,
     };
     if frosted {
         // Glass is only drawn on real hardware, and Windows may give another adapter.

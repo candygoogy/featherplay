@@ -155,6 +155,22 @@ fn request(s: &mut State, column: bool) {
     related.recent.push_back((asked, Answer::Coming(task)));
 }
 
+/// The first time the answer for this song is awaited again, the next time it is here.
+#[cfg(feature = "probe")]
+pub(crate) fn preview_wait(s: &mut State, kept: &mut Option<RadioPage>) {
+    let Some(seed) = s.current().map(|t| t.id.clone()) else {
+        return;
+    };
+    let task = s.transport.runtime.spawn(std::future::pending());
+    let recent = &mut s.queue.related.recent;
+    if let Some((_, answer)) = recent.iter_mut().find(|(id, _)| *id == seed) {
+        let next = kept.take().map_or(Answer::Coming(task), Answer::Here);
+        if let Answer::Here(page) = &std::mem::replace(answer, next) {
+            *kept = Some(page.clone());
+        }
+    }
+}
+
 pub(super) fn retry(s: &mut State) {
     s.browse.episode_related = true;
     let Some(seed) = s.current().map(|t| t.id.clone()) else {

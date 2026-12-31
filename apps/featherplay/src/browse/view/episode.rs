@@ -83,6 +83,24 @@ pub(super) fn header(s: &State, layout: Layout) -> El {
     layout.head(art.a11y_hidden(), info, actions.child(more))
 }
 
+/// The notes' heading and first lines while the episode loads.
+pub(super) fn places(s: &State) -> El {
+    let bar = |w, h| list::bar(&s.look, w, h).max_w_full();
+    let lines = [520., 488., 508., 296.];
+    col()
+        .w_full()
+        .gap(12.)
+        .a11y_hidden()
+        .inert()
+        .child(row().h(24.).center_y().child(bar(128., 14.)))
+        .child(
+            col()
+                .pt(5.)
+                .gap(10.)
+                .children(lines.map(|wide| bar(wide, 11.))),
+        )
+}
+
 pub(super) fn body(s: &State, notes: &Notes) -> El {
     let t = &s.theme;
     let mut page = col().w_full().gap(12.);

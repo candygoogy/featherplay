@@ -31,6 +31,8 @@ pub(super) const TITLE_X: f32 = space::ROW_REACH + COVER + GAP;
 /// The buttons at a row's end: a side, the gap between two, and theirs to the
 /// row's edge.
 const TOOL: f32 = 32.;
+/// Where the time ends, from the right: alone, and beside a button that stays.
+pub(super) const ENDS: [f32; 2] = [12., TOOL + 10.];
 const TOOLS: (f32, f32) = (2., 6.);
 /// The least a length takes, with 12 on both sides of it.
 const TIME: f32 = 32.;
@@ -220,7 +222,7 @@ pub(super) fn song(s: &State, entry: Song, track: &Track, source: &Arc<Source>) 
     let (tools, beside) = tools(s, entry, track, &key, &label, source, editable && !dragging);
     let over = tools.len() as f32;
     let over = over * TOOL + (over - 1.).max(0.) * TOOLS.0 + TOOLS.1;
-    let edge = if beside.is_some() { TOOL + 10. } else { 12. };
+    let edge = ENDS[usize::from(beside.is_some())];
     let overlap = over - 12. - TIME;
 
     // A row of a list is called what it holds, and the list counts it.

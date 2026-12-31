@@ -137,9 +137,12 @@ fn status(s: &State, videos: &Videos, part: VideoSource) -> El {
         VideoSource::YouTube => (&videos.youtube, RETRY_YOUTUBE),
     };
     if matches!(state, VideoPart::Loading) {
-        return line
+        return col()
+            .w_full()
             .key("videos-loading")
-            .child(parts::say(&s.tr("Loading…"), Type::SecondLine, look.ink2).role("status"));
+            .role("status")
+            .label(s.tr("Loading…"))
+            .child(list::video_places(look, 0.));
     }
     let message = match part {
         VideoSource::Music => s.tr("Couldn't load videos from YouTube Music."),
@@ -225,6 +228,21 @@ pub(super) fn top(b: &crate::browse::Browse) -> Option<&HomeItem> {
             .top
             .as_ref()
     })
+}
+
+/// Whether the answer that is awaited begins with a top result. Nearly every
+/// search over all kinds has one, a pasted link never does.
+pub(super) fn awaits_top(s: &State) -> bool {
+    let b = &s.browse;
+    let Some((query, SearchFilter::All)) = &b.search else {
+        return false;
+    };
+    s.library() == crate::Page::Search
+        && b.loading()
+        && b.tried.is_none()
+        && super::empty_groups(s)
+        && top(b).is_none()
+        && super::link::parse(query).is_none()
 }
 
 pub(super) fn head(s: &State, layout: Layout) -> El {

@@ -113,6 +113,8 @@ pub(crate) struct Home {
     later: bool,
     /// The page came where that stood.
     back: bool,
+    /// The page came where its places were seen, on this visit.
+    late: bool,
     feed: HomeFeed,
     /// Never mixed into the cached service response or its page cursor.
     listening: Option<HomeShelf>,
@@ -466,6 +468,7 @@ pub(crate) fn enter(s: &mut State, page: Page, explore: Option<Tab>) {
     if page != Page::Home {
         s.home.band_edge = band::Edge::default();
     }
+    s.home.late = false;
     if s.home
         .origin
         .as_ref()
@@ -673,6 +676,7 @@ fn deliver(
     }
     if !meta.append && !matches!(result, Ok(Reply::FeedSecond(_))) {
         s.home.back = s.home.tried.take().is_some();
+        s.home.late = s.browse.shelf.coming.seen();
     }
     match result {
         Ok(data) => {
@@ -952,6 +956,7 @@ pub(crate) fn preview_wait(s: &mut State, kept: &mut Option<Kept>) {
         (home.feed, home.releases, home.releases_fetched) = answer.lists;
         (home.moods, home.history, home.charts.data) = answer.others;
         home.fetched = Some(Instant::now());
+        home.late = s.browse.shelf.coming.seen();
         return;
     }
     *kept = Some(Kept {

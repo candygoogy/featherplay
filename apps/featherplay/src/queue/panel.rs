@@ -294,17 +294,18 @@ fn more(s: &State) -> Option<El> {
             })),
         )
     } else {
-        loading(s, "queue-loading", 1)
+        loading(s, "queue-loading", 1, super::song::ENDS[0])
     })
 }
 
-fn loading(s: &State, key: &str, count: usize) -> El {
+fn loading(s: &State, key: &str, count: usize, end: f32) -> El {
+    let place = |i| list::queue_place(&s.look, i, super::song::COVER, ROW, end);
     let rows = col()
         .key(key)
         .w_full()
         .role("status")
         .label(s.tr("Loading…"))
-        .children((0..count).map(|i| list::queue_place(&s.look, i, super::song::COVER, ROW)));
+        .children((0..count).map(place));
     motion::placeholder(rows, s.wheel.reduced.get())
 }
 
@@ -356,7 +357,13 @@ fn recommendations(s: &State, source: Arc<Source>, room: Room) -> El {
     content = content.child(part(s, &caption, None));
     let Some(tracks) = related::rows(s) else {
         return content.child(if related::loading(s) {
-            loading(s, "related-loading", 3)
+            let high = room.height - TABS - PART - room.end;
+            loading(
+                s,
+                "related-loading",
+                list::fits(high, ROW),
+                super::song::ENDS[1],
+            )
         } else {
             let again = s.tr("Try again");
             let again = button::pill(look, Say::new("related-retry", &again), false, None);
@@ -853,4 +860,34 @@ pub(super) fn heads(player: &PlayerState) -> Vec<usize> {
 /// Where a row is in the list, below the names over it.
 pub(super) fn top(heads: &[usize], i: usize) -> f32 {
     i as f32 * ROW + heads.partition_point(|&head| head <= i) as f32 * PART
+}
+
+#[cfg(all(test, feature = "probe"))]
+#[test]
+fn related_songs_come_where_their_places_stood() {
+    use crate::browse::tests::{half_a_second, sized, still, wait_for};
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let s = crate::probe::start("queue", true).unwrap();
+    let mut rt = still(s, (1100., 760.));
+    rt.click("queue-tab-related");
+    wait_for(&mut rt, "related songs", |rt| {
+        rt.presented("related-0").is_some()
+    });
+    half_a_second(&mut rt);
+    let song = rt.presented("related-0").unwrap().0;
+    let menu = rt.presented("menu-related-0").unwrap().0;
+    let mut kept = None;
+    rt.update(|s, _| related::preview_wait(s, &mut kept));
+    half_a_second(&mut rt);
+    assert!(rt.presented("related-0").is_none());
+    let times = sized(&rt, 32., 10.);
+    let [x, y, w, h] = times[0];
+    assert!(
+        (y + h * 0.5 - song[1] - song[3] * 0.5).abs() <= 1.,
+        "{times:?} {song:?}"
+    );
+    assert!(x + w <= menu[0], "{times:?} {menu:?}");
+    let foot = 760. - rt.state.class().foot();
+    let last = times.last().unwrap()[1];
+    assert!(last < foot && foot - last < 3. * ROW, "{last} {foot}");
 }

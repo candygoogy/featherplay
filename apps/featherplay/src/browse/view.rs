@@ -14,7 +14,7 @@ use crate::home::{self, Trouble};
 use crate::menus;
 use crate::ui::parts::quiet::quiet;
 use crate::ui::parts::{self, Glyph, Say};
-use crate::ui::tokens::{Type, space};
+use crate::ui::tokens::{Type, height, space};
 use crate::ui::{Icon, body, button, icon_button, motion, muted, scroll, section, size};
 
 mod artist;
@@ -109,11 +109,16 @@ pub(crate) fn view(
             };
         }
     }
-    let detail = collection_open(s) || artist || (search && found::top(b).is_some());
+    let awaited = search && found::awaits_top(s);
+    let detail = collection_open(s) || artist || awaited || (search && found::top(b).is_some());
     let known = (b.content.title.is_empty() || b.shelf.coming.replacing())
         && super::playlist_id(s)
             .is_some_and(|id| s.home.known(super::bare_playlist_id(&id.0)).is_some());
-    let corner = if artist { layout.side / 2. } else { 10. };
+    let corner = if search {
+        12.
+    } else {
+        collection::Layout::cover_corner(layout.side, b.detail.as_ref())
+    };
     let waiting = b.loading() && b.tried.is_none() && empty_groups(s);
     // A failed album or artist has no cover to reserve a column for.
     let detail = detail
@@ -123,38 +128,45 @@ pub(crate) fn view(
             || super::playlist_id(s).is_some()
             || !b.content.title.is_empty()
             || !b.content.groups.is_empty());
-    let placeholder = |cover| {
-        if artist {
-            let info = col()
-                .pt(5.)
-                .gap(12.)
-                .child(parts::list::bar(&s.look, 44., 10.))
-                .child(parts::list::bar(
-                    &s.look,
-                    (layout.text_width() * 0.8).min(216.),
-                    18.,
-                ));
-            layout.head(cover, b.shelf.coming.place(0, info), el().h(36.))
+    // The kind and the name, before what can be done with them.
+    let placeholder = |cover, actions| {
+        let info = col()
+            .pt(5.)
+            .gap(12.)
+            .child(parts::list::bar(&s.look, 44., 10.))
+            .child(parts::list::bar(
+                &s.look,
+                (layout.text_width() * 0.8).min(216.),
+                18.,
+            ));
+        let head = layout.head(cover, b.shelf.coming.place(0, info), actions);
+        if layout.stacked {
+            head.min_h(words_height(b.detail.as_ref()))
         } else {
-            cover
+            head
         }
     };
     let head = detail.then(|| {
-        if waiting && choice.is_none() && !search && !known {
+        if waiting && choice.is_none() && (!search || awaited) && !known {
             let place = parts::list::bar(&s.look, layout.side, layout.side).radius(corner);
             let place = b.shelf.coming.place(0, place);
             let head = covers::header(s, layout.side, || (place, layout.side));
             if super::playlist_id(s).is_some() {
-                layout.head(
+                placeholder(
                     head,
-                    col(),
                     crate::playlists::toolbar(s, 36., rune::Color::TRANSPARENT),
                 )
             } else {
-                placeholder(head)
+                placeholder(head, el().h(36.))
             }
         } else if search {
-            found::head(s, layout)
+            let head = found::head(s, layout);
+            // It came with this answer, and not with that of another filter.
+            if b.content.top.is_some() {
+                b.shelf.coming.cards(0, head)
+            } else {
+                head
+            }
         } else {
             let head = if artist {
                 artist::header(s, layout)
@@ -162,6 +174,12 @@ pub(crate) fn view(
                 episode::header(s, layout)
             } else {
                 collection::header(s, layout)
+            };
+            // Its name can be known before the rest.
+            let head = if waiting && layout.stacked && choice.is_none() {
+                head.min_h(words_height(b.detail.as_ref()))
+            } else {
+                head
             };
             let head = if b.shelf.coming.headed() || choice.is_some() || known {
                 head
@@ -179,7 +197,7 @@ pub(crate) fn view(
             };
             if b.shelf.coming.replacing() && b.card_cover.is_none() && choice.is_none() && !known {
                 let place = parts::list::bar(&s.look, layout.side, layout.side).radius(corner);
-                let place = placeholder(b.shelf.coming.place(0, place));
+                let place = placeholder(b.shelf.coming.place(0, place), el().h(36.));
                 col()
                     .w_full()
                     .child(place.absolute(0., 0.).inert())
@@ -339,8 +357,8 @@ fn results(
             // sticks. Keep the cover outside and fading rows after the tools.
             if let Some(choice) = &choice {
                 let tools = collection::tools(s, width, Some(choice));
-                // The three placeholders alone cannot keep the cover scrolled
-                // away. Reserve the viewport down to the list's bottom padding.
+                // The placeholders alone cannot keep the cover scrolled away.
+                // Reserve the viewport down to the list's bottom padding.
                 if waiting {
                     let clear = height - crate::chrome::HEIGHT - s.class().foot();
                     section = section.min_h((clear - 22. - underlap).max(0.));
@@ -353,9 +371,16 @@ fn results(
             if waiting || b.shelf.coming.replacing() {
                 let album = matches!(b.detail, Some(Detail::Album(_)));
                 let (places, over) = if choice.is_some() {
-                    (parts::list::song_places(&s.look, album), collection::TOOLS)
+                    let room = room(s, collection::TOOLS);
+                    let places = parts::list::song_places(&s.look, album, room);
+                    (places, collection::TOOLS)
+                } else if matches!(b.detail, Some(Detail::Episode(..))) {
+                    (episode::places(s), 0.)
                 } else {
-                    (parts::list::collection_places(&s.look, album), 0.)
+                    // A cover over the list takes its height, and that of its words.
+                    let room = room(s, if stacked { 160. } else { 0. });
+                    let places = parts::list::collection_places(&s.look, album, room);
+                    (places, 0.)
                 };
                 let places = b.shelf.coming.place(0, places);
                 if waiting {
@@ -454,7 +479,7 @@ fn results(
                             .center_y()
                             .child(parts::list::bar(&s.look, 84., 14.)),
                     )
-                    .child(parts::list::song_places(&s.look, false));
+                    .child(parts::list::song_places(&s.look, false, 5. * height::SONG));
                 let rows = b.shelf.coming.place(0, rows);
                 if waiting {
                     return page.child(rows.role("status").label(s.tr("Loading")));
@@ -865,19 +890,44 @@ fn save_failure(s: &mut State, message: String, error: ApiError) {
     s.tell(menus::failed(s, "", &message, &error));
 }
 
+/// How high the words beside a small cover usually get, with a title of one
+/// line, so that the list under them hardly moves.
+fn words_height(detail: Option<&Detail>) -> f32 {
+    match detail {
+        Some(Detail::Artist(_)) => 0.,
+        Some(Detail::Album(_)) => 134.,
+        Some(Detail::Episode(..)) => 161.,
+        Some(Detail::SavedShow(..)) => 144.,
+        Some(Detail::Playlist(id)) if id.0.starts_with("MPSP") => 144.,
+        Some(_) => 122.,
+        // The top result of a search.
+        None => 126.,
+    }
+}
+
+/// How high the rows of a page can be, from `above` down to the player bar.
+fn room(s: &State, above: f32) -> f32 {
+    s.browse.shelf.clear.get() - s.class().lead() - 14. - above
+}
+
 pub(crate) fn loading_rows(s: &State, width: f32) -> El {
     let label = s.tr("Loading");
     let b = &s.browse;
-    let filter = if s.library() == Page::Search {
-        b.search.as_ref().map(|(_, f)| *f)
-    } else {
-        None
-    };
+    let filter = b
+        .search
+        .as_ref()
+        .filter(|(query, _)| s.library() == Page::Search && link::parse(query).is_none())
+        .map(|(_, f)| *f);
     let releases = s.library() == Page::List && matches!(b.detail, Some(Detail::Releases(_)));
     let cards = releases
         || matches!(
             filter,
-            Some(SearchFilter::Albums | SearchFilter::Artists | SearchFilter::Playlists)
+            Some(
+                SearchFilter::Albums
+                    | SearchFilter::Artists
+                    | SearchFilter::Playlists
+                    | SearchFilter::Podcasts
+            )
         );
     let width = if cards {
         width
@@ -885,37 +935,58 @@ pub(crate) fn loading_rows(s: &State, width: f32) -> El {
         width.min(size::SONG_COLUMN)
     };
     let list = col().w(width).role("status").label(&label);
+    // The title, or the filters, which can take two lines, and a cover over them.
+    let top = if s.library() == Page::Search && s.class() == size::Class::Narrow {
+        212.
+    } else {
+        84.
+    };
+    let songs = room(s, top);
     let place = if s.library() == Page::History {
         col()
             .w_full()
             .key("loading-rows")
-            .child(row().h(56.).center_y().child(muted(&s.theme, &label)))
-            .child(parts::list::song_places(&s.look, false))
+            .child(
+                row()
+                    .h(56.)
+                    .center_y()
+                    .child(parts::list::bar(&s.look, 84., 14.)),
+            )
+            .child(parts::list::song_places(&s.look, false, songs - 56.))
     } else if filter == Some(SearchFilter::Videos) {
-        parts::list::video_places(&s.look).key("loading-rows")
-    } else if filter == Some(SearchFilter::Songs) {
-        parts::list::song_places(&s.look, false).key("loading-rows")
+        parts::list::video_places(&s.look, songs).key("loading-rows")
+    } else if matches!(
+        filter,
+        Some(SearchFilter::All | SearchFilter::Songs | SearchFilter::Episodes)
+    ) {
+        parts::list::song_places(&s.look, false, songs).key("loading-rows")
     } else if cards {
-        use parts::list::{Frame, card_place};
-        let frame = if filter == Some(SearchFilter::Artists) {
-            Frame::Round
-        } else {
-            Frame::Square
+        use parts::list::{Frame, grid_places};
+        let frame = match filter {
+            Some(SearchFilter::Artists) => Frame::Round,
+            Some(SearchFilter::Podcasts) => Frame::Soft,
+            _ => Frame::Square,
         };
         let (size, gap) = rows::card_size(s.settings.card_size, width);
         let fit = ((width + gap) / (size + gap)).floor() as usize;
-        row()
-            .gap(gap)
-            .a11y_hidden()
-            .children((0..fit.min(3)).map(|_| card_place(&s.look, size, frame)))
+        let down = size + 58. + gap;
+        let above = if releases { 48. } else { 0. };
+        grid_places(&s.look, (size, down), (fit, gap), frame, songs - above)
     } else {
-        // A shelf, a grid of genres or listening figures can all start here.
+        // A link, a chart or listening figures can start here, each with its own shape.
         row()
             .key("loading-note")
             .py(12.)
             .child(muted(&s.theme, &label))
     };
     list.child(b.shelf.coming.place(0, place))
+}
+
+/// What keeps the place of a page that `coming` waits for.
+pub(crate) fn waited(s: &State, places: El) -> El {
+    let status = col().role("status").label(s.tr("Loading"));
+    let places = places.key("loading-rows");
+    status.child(s.browse.shelf.coming.place(0, places))
 }
 
 fn tabs() -> El {
