@@ -50,13 +50,13 @@
 Windows is the main platform. For **Windows 10 or 11 on x64**, use the installer
 or winget, or run the portable version from any folder.
 
-- **[Installer](https://github.com/candygoogy/featherplay/releases/download/v0.14.0/featherplay-setup-0.14.0.exe)** (recommended) · `featherplay-setup-0.14.0.exe` · 16.35 MB<br>
+- **[Installer](https://github.com/candygoogy/featherplay/releases/download/v0.14.1/featherplay-setup-0.14.1.exe)** (recommended) · `featherplay-setup-0.14.1.exe` · 17.19 MB<br>
   Installs for you without an admin prompt. Adds featherplay to the Start menu and
   Settings > Apps. Updates download in the background. Choose **Restart to update**
   when you're ready.
 - **winget** · `winget install candygoogy.featherplay`<br>
   Installs the same app from a terminal, on x64 or ARM64.
-- **[Portable exe](https://github.com/candygoogy/featherplay/releases/latest/download/featherplay.exe)** · `featherplay.exe` · 45.11 MB<br>
+- **[Portable exe](https://github.com/candygoogy/featherplay/releases/latest/download/featherplay.exe)** · `featherplay.exe` · 46.59 MB<br>
   Needs no installation and tells you when there's an update.
 
 On **Windows ARM64**, including Snapdragon laptops, choose a file with `arm64`
@@ -72,7 +72,7 @@ in its name from the [latest release](https://github.com/candygoogy/featherplay/
 ### "Windows protected your PC"
 
 Windows may show a SmartScreen warning because the installer isn't code-signed.
-In PowerShell, run `Get-FileHash featherplay-setup-0.14.0.exe` in the download folder.
+In PowerShell, run `Get-FileHash featherplay-setup-0.14.1.exe` in the download folder.
 Compare the result with the file's SHA256 on the release page. If it matches and you
 trust the file, choose **More info**, then **Run anyway**. You can also
 [build from source](#build-from-source).
