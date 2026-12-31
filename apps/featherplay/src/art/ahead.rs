@@ -110,7 +110,11 @@ pub(super) fn poll(s: &mut State, tx: &mut Tx) {
     // this size will be joined by the disk loader.
     let urls = a.urls.each_ref().map(|u| {
         u.as_ref()
-            .filter(|url| entries.get(url.as_ref()).is_none_or(|e| e.needs(edge)))
+            .filter(|url| {
+                entries
+                    .get(url.as_ref())
+                    .is_none_or(|e| e.needs(edge, false))
+            })
             .cloned()
     });
     let disk = disk.clone();

@@ -321,6 +321,7 @@ struct Frame {
     track: Option<Arc<Track>>,
     live: Option<featherplay_core::live::LiveState>,
     can_next: bool,
+    can_previous: bool,
     entry: Option<EntryId>,
     /// The song that a seek lands in, and how long it is. In a crossfade that
     /// is the next one already.
@@ -376,6 +377,7 @@ impl Frame {
             track,
             live: s.live(),
             can_next: player.is_some_and(|p| p.can_next()),
+            can_previous: player.is_none_or(|p| p.can_previous()),
             entry: player.and_then(|p| p.queue.current),
             lands: lands(s),
             position: s.position_ms,

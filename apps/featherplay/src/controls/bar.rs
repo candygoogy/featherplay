@@ -489,7 +489,9 @@ fn transport(b: &Tools<'_>, p: &Places, whys: &Whys) -> Vec<El> {
     }
     if let Some(at) = previous {
         let name = s.tr("Previous");
-        let say = Say::new("previous", &name).hint("Ctrl ←").can(whys.skip());
+        let say = Say::new("previous", &name)
+            .hint("Ctrl ←")
+            .can(whys.previous());
         out.push(
             b.of_song(Spot::Skip, at, say, Glyph::Previous, On::Never, |s| {
                 s.send(Action::Previous);

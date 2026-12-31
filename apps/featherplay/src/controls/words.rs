@@ -19,6 +19,7 @@ use crate::{Page, State, rooms};
 pub(super) struct Whys {
     song: Option<String>,
     skip: Option<String>,
+    previous: Option<String>,
     order: Option<String>,
 }
 
@@ -34,7 +35,17 @@ impl Whys {
         // A guest never sets these, whoever may skip.
         let order =
             rooms::following(s).then(|| tr!("Only {} can change this", rooms::host_name(s)));
-        Self { song, skip, order }
+        let previous = s
+            .player
+            .as_ref()
+            .is_some_and(|p| !p.can_previous())
+            .then(|| s.tr("Nothing before this station"));
+        Self {
+            song,
+            skip,
+            previous,
+            order,
+        }
     }
 
     /// For what needs a song and nothing else.
@@ -45,6 +56,12 @@ impl Whys {
     /// For what goes to another song or another place in this one.
     pub(super) fn skip(&self) -> Can<'_> {
         can(self.song.as_deref().or(self.skip.as_deref()))
+    }
+
+    pub(super) fn previous(&self) -> Can<'_> {
+        self.previous
+            .as_deref()
+            .map_or_else(|| self.skip(), Can::No)
     }
 
     pub(super) fn order(&self) -> Can<'_> {

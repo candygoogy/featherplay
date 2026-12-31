@@ -486,6 +486,11 @@ impl Frame {
             None => play,
         };
         let middle = self.layout.width * 0.5;
+        let previous = if self.can_previous {
+            skip
+        } else {
+            Can::No(tr("Nothing before this station"))
+        };
         let next = if self.can_next || self.live.is_none() {
             skip
         } else {
@@ -540,8 +545,8 @@ impl Frame {
                 self.layout.buttons - 20.,
             ),
             presses(
-                step("mini-prev", "Previous", Glyph::Previous, skip),
-                skip,
+                step("mini-prev", "Previous", Glyph::Previous, previous),
+                previous,
                 Command::Previous,
             )
             .absolute(

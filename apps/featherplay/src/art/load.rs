@@ -507,7 +507,7 @@ mod tests {
             for i in 0..54 {
                 let key = i.to_string();
                 art.entries[key.as_str()].used.set(art.tick());
-                if !art.join(&key, Crop::Square, 384) {
+                if !art.join(&key, Crop::Square, 384, false) {
                     requests += 1;
                 }
             }
@@ -518,7 +518,7 @@ mod tests {
             "stationary grid kept requesting full-size covers"
         );
         assert!(
-            art.entries["0"].needs(640),
+            art.entries["0"].needs(640, false),
             "a larger surface can still upgrade"
         );
 
@@ -530,7 +530,7 @@ mod tests {
         assert!(kept(&art) <= PIXEL_BUDGET);
         assert!(art.entries["0"].ready.is_some());
         assert!(
-            !art.join("1", Crop::Square, 384),
+            !art.join("1", Crop::Square, 384, false),
             "a new visit asks for it at once"
         );
 

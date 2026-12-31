@@ -85,6 +85,45 @@ fn station_seek_is_inert_and_space_and_next_work_while_connecting() {
 }
 
 #[test]
+fn a_first_station_cannot_restart_but_a_song_can() {
+    let _scope = HeadlessScopeGuard::enter();
+    let s = probe::start("still-queue", true).unwrap();
+    let mut rt = probe::reduced(s, (1100., 800.));
+    assert!(
+        !rt.find_by_role_in("player-bar", "button", "Previous")
+            .unwrap()
+            .disabled
+    );
+    rt.update(|s, _| broadcast(s, LiveState::Live));
+    rt.frame(0.);
+    assert!(
+        rt.find_by_role_in("player-bar", "button", "Previous")
+            .unwrap()
+            .disabled
+    );
+    assert!(!rt.state.send(Action::Previous));
+    rt.set_viewport((480., 800.), 1.);
+    rt.frame(0.);
+    rt.click("more");
+    rt.frame(0.);
+    assert!(
+        rt.elements()
+            .iter()
+            .any(|e| e.key.as_deref() == Some("more-previous") && e.disabled)
+    );
+    for page in ["still-mini-player", "still-large-mini-player"] {
+        let mut s = probe::start(page, true).unwrap();
+        broadcast(&mut s, LiveState::Paused);
+        assert!(
+            crate::mini::runtime(s)
+                .find_by_role("button", "Previous")
+                .unwrap()
+                .disabled
+        );
+    }
+}
+
+#[test]
 fn the_last_station_keeps_its_state_when_next_is_pressed() {
     let _scope = HeadlessScopeGuard::enter();
     for state in [LiveState::Live, LiveState::Paused] {

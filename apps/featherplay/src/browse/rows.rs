@@ -847,7 +847,8 @@ fn page_song(s: &State, track: &Track, width: f32, pick: Pick) -> El {
         };
         song.likes(end("like", word, glyph, on))
     };
-    let more = end("menu", "Song menu", Glyph::More, buttons::On::Never).on_aimed_press(
+    let word = crate::menus::track_menu_label(track);
+    let more = end("menu", word, Glyph::More, buttons::On::Never).on_aimed_press(
         move |s| song.at(s),
         crate::menus::opener::button(move |s| pick.activate(s, Action::Menu)),
     );

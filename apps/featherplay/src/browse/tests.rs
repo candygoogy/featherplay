@@ -2495,6 +2495,24 @@ fn video_search_uses_upload_ids_for_the_queue_and_account_actions() {
 }
 
 #[cfg(feature = "probe")]
+pub(crate) fn station_search(url: &str) -> State {
+    let mut s = crate::probe::start("recorded-search", true).unwrap();
+    settle_detail(&mut s);
+    let fixtures = s.transport.catalog.fixtures().unwrap();
+    let mut station = fixtures
+        .search(SearchFilter::Videos)
+        .unwrap()
+        .songs
+        .remove(0);
+    station.id = TrackId("station-001".into());
+    station.video_type = VideoType::Live;
+    station.duration = None;
+    station.thumbnail = Some(url.into());
+    s.browse.content.top = Some(HomeItem::Track(station));
+    s
+}
+
+#[cfg(feature = "probe")]
 #[test]
 fn videos_keep_a_live_confirmation_from_either_search_through_playback() {
     let _scope = rune::tooling::HeadlessScopeGuard::enter();
@@ -2522,6 +2540,10 @@ fn videos_keep_a_live_confirmation_from_either_search_through_playback() {
         assert!(rows[0].is_live() && rows[0].duration.is_none());
         let mut rt = crate::probe::reduced(s, (1100., 800.));
         rt.find_by_role("text", "Live").unwrap();
+        assert!(rt.accessibility_tree().nodes.iter().any(|(_, n)| {
+            n.author_id() == Some("browse-menu-0-0")
+                && n.label().is_some_and(|l| l.starts_with("Station menu"))
+        }));
         rt.click("browse-track-0-0");
         crate::probe::wait(&mut rt.state, |s| Ok(s.live().is_some())).unwrap();
         rt.frame(1. / 60.);

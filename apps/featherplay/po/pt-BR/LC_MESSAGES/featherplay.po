@@ -8908,6 +8908,10 @@ msgstr "A fila mudou. Nada foi adicionado."
 msgid "Added by you"
 msgstr "Adicionadas por você"
 
+#: src/controls/words.rs:42 src/mini/view.rs:500
+msgid "Nothing before this station"
+msgstr "Não há nada antes desta rádio"
+
 #: src/queue/panel.rs:181
 msgid "Nothing up next"
 msgstr "Nada a seguir"
@@ -12856,6 +12860,10 @@ msgstr "Retomar ao vivo"
 #: src/radio.rs
 msgid "Station ended"
 msgstr "Fim da transmissão"
+
+#: src/menus.rs
+msgid "Station menu"
+msgstr "Menu da rádio"
 
 #: src/radio.rs
 msgid "Station unavailable"

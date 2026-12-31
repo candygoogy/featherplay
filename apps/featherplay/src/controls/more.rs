@@ -178,7 +178,7 @@ pub(super) fn view(s: &State, p: &Places) -> Vec<El> {
         let name = s.tr("Previous");
         let say = Say::new("more-previous", &name)
             .hint("Ctrl ←")
-            .can(whys.skip());
+            .can(whys.previous());
         rows.of_song(say, Glyph::Previous, |s| {
             s.send(Action::Previous);
         });

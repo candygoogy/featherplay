@@ -143,6 +143,8 @@ struct Entry {
     ready: Option<Cover>,
     /// What the library and the player bar had before the song opened.
     before: Option<Box<Cover>>,
+    /// The station has no larger file. Keep this when restoring the bar's cover.
+    station_missing: bool,
     loading: Option<Loading>,
     /// Tiles whose request for it is still mounted. One that it filled in place
     /// does not ask again, so it stays until a view has drawn them as they are.
@@ -297,11 +299,14 @@ impl Entry {
         self.drawn.set(before.max(physical));
     }
 
-    fn needs(&self, edge: u32) -> bool {
-        self.ready.as_ref().is_none_or(|image| image.edge < edge)
-            && self
-                .retry_at
-                .is_none_or(|at| self.failures > 0 && Instant::now() >= at)
+    fn needs(&self, edge: u32, station: bool) -> bool {
+        self.ready.as_ref().is_none_or(|image| {
+            // Search can ask for the very same edge as Now playing, but
+            // only get a small square from its fixed-size thumbnail.
+            image.edge < edge || (station && image.whole().size().0 <= STATION_THUMBNAIL)
+        }) && self
+            .retry_at
+            .is_none_or(|at| self.failures > 0 && Instant::now() >= at)
     }
 
     /// When a cover that did not load may be asked for again.
@@ -417,7 +422,7 @@ impl Artwork {
         true
     }
 
-    fn join(&mut self, url: &str, crop: Crop, edge: u32) -> bool {
+    fn join(&mut self, url: &str, crop: Crop, edge: u32, station: bool) -> bool {
         let Some(entry) = self.for_crop_mut(crop).get_mut(url) else {
             return false;
         };
@@ -427,7 +432,7 @@ impl Artwork {
             }
             return true;
         }
-        !entry.needs(edge)
+        !entry.needs(edge, station)
     }
 
     /// A tile's request mounts or unmounts.
@@ -693,10 +698,32 @@ fn request(s: &mut State, url: &Arc<str>, crop: Crop, physical: u32) {
     ask(s, url, crop, physical, false);
 }
 
+// Music search supplies a fixed 400 x 225 picture. Only the open station
+// needs more than the square cut from it.
+const STATION_THUMBNAIL: u32 = 225;
+
+fn station_id<'a>(s: &State, url: &'a str, crop: Crop, physical: u32) -> Option<&'a str> {
+    if crop != Crop::Square || physical <= STATION_THUMBNAIL || !s.scene.song_there() {
+        return None;
+    }
+    let track = s.current()?;
+    if !track.is_live()
+        || track_url(track).as_deref() != Some(url)
+        || s.art.entries.get(url).is_some_and(|e| e.station_missing)
+    {
+        return None;
+    }
+    let (id, file) = url
+        .strip_prefix("https://i.ytimg.com/vi/")?
+        .split_once('/')?;
+    (id == track.id.0 && is_video_id(id) && file != "maxresdefault.jpg").then_some(id)
+}
+
 /// `ahead` for a page's covers before the page: the UI is busy with the window
 /// and takes none, which would stop them after the first few.
 fn ask(s: &mut State, url: &Arc<str>, crop: Crop, physical: u32, ahead: bool) {
-    if s.art.join(url, crop, edge_for(physical)) {
+    let station = station_id(s, url, crop, physical);
+    if s.art.join(url, crop, edge_for(physical), station.is_some()) {
         return;
     }
     if s.art.len() >= CAPACITY && s.art.iter().all(|(_, _, e)| e.loading.is_some()) {
@@ -706,18 +733,36 @@ fn ask(s: &mut State, url: &Arc<str>, crop: Crop, physical: u32, ahead: bool) {
     let post = s.post();
     let source = s.source();
     let key = url.clone();
+    let station = station
+        .map(|id| Arc::<str>::from(format!("https://i.ytimg.com/vi/{id}/maxresdefault.jpg")));
     #[cfg(not(any(test, feature = "probe")))]
     let disk = s.art.disk.clone();
     let work = task::boxed_on(&s.transport.runtime, async move {
-        let mut result = load::read(
-            source.clone(),
-            key.clone(),
-            crop,
-            physical,
-            #[cfg(not(any(test, feature = "probe")))]
-            disk,
-        )
-        .await;
+        let read = |url| {
+            load::read(
+                source.clone(),
+                url,
+                crop,
+                physical,
+                #[cfg(not(any(test, feature = "probe")))]
+                disk.clone(),
+            )
+        };
+        // Keep one cache entry and one arrival. A missing high-resolution
+        // thumbnail can itself be a decodable, tiny grey picture.
+        let large = if let Some(url) = &station {
+            read(url.clone())
+                .await
+                .ok()
+                .filter(|image| image.cover.whole().size().0 > STATION_THUMBNAIL)
+        } else {
+            None
+        };
+        let missing = station.is_some() && large.is_none();
+        let mut result = match large {
+            Some(image) => Ok(image),
+            None => read(key.clone()).await,
+        };
         if ahead && let Ok(decoded) = &mut result {
             decoded.let_next();
         }
@@ -725,6 +770,14 @@ fn ask(s: &mut State, url: &Arc<str>, crop: Crop, physical: u32, ahead: bool) {
             // Hold the permit until the UI takes ownership, bounding queued frames too.
             if !s.transport.catalog.accepts_write(&source) {
                 result = Err(load::Failure::Retry);
+            } else if missing
+                && let Some(entry) = s.art.entries.get_mut(&key)
+                && entry
+                    .loading
+                    .as_ref()
+                    .is_some_and(|job| job.ticket == ticket)
+            {
+                entry.station_missing = true;
             }
             land(s, &key, crop, ticket, result);
         });
@@ -804,7 +857,7 @@ impl Overlay {
         let url = url?;
         let key = if let Some((key, entry)) = s.art.entries.get_key_value(url) {
             entry.used.set(s.art.tick());
-            if !entry.needs(edge) {
+            if !entry.needs(edge, false) {
                 return entry.ready.as_ref().map(|cover| cover.whole().clone());
             }
             key.clone()
@@ -898,7 +951,7 @@ pub(crate) fn wake(s: &mut State) {
     for (crop, url, physical) in wanted {
         // A small window may have it, but only as large as that needs it.
         let there = s.art.for_crop(crop).get(&url);
-        if there.is_some_and(|e| e.loading.is_some() || !e.needs(edge_for(physical))) {
+        if there.is_some_and(|e| e.loading.is_some() || !e.needs(edge_for(physical), false)) {
             continue;
         }
         ask(s, &url, crop, physical, true);
@@ -1351,7 +1404,9 @@ impl State {
         let physical = physical_width(width, self.art.scale.get());
         let edge = edge_for(physical);
         let cached = self.art.for_crop(crop).get_key_value(url);
-        let needs = cached.is_none_or(|(_, entry)| entry.needs(edge));
+        let needs = cached.is_none_or(|(_, entry)| {
+            entry.needs(edge, station_id(self, url, crop, physical).is_some())
+        });
         let mut displayed = 0;
         if let Some((key, entry)) = cached {
             entry.draw(self.art.tick(), self.art.view.get(), physical);

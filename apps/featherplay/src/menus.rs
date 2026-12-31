@@ -771,12 +771,22 @@ fn copy_link(s: &mut State, tx: &mut Tx, link: &Link) {
 }
 
 pub(crate) fn track_menu_label(track: &Track) -> &'static str {
-    if track.video_type == VideoType::Episode {
+    match track.video_type {
+        VideoType::Episode =>
         /* tr */
-        "Episode menu"
-    } else {
+        {
+            "Episode menu"
+        }
+        VideoType::Live =>
         /* tr */
-        "Song menu"
+        {
+            "Station menu"
+        }
+        _ =>
+        /* tr */
+        {
+            "Song menu"
+        }
     }
 }
 

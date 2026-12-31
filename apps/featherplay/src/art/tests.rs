@@ -178,8 +178,8 @@ async fn last_unmount_cancels_and_a_late_result_cannot_replace_the_next_load() {
         (ticket, task)
     };
     let (old, first) = start(&mut art);
-    assert!(art.join(url, Crop::Square, 226));
-    assert!(!art.join(url, Crop::Video, 226));
+    assert!(art.join(url, Crop::Square, 226, false));
+    assert!(!art.join(url, Crop::Video, 226, false));
     art.unmount(url, Crop::Square);
     assert!(!first.is_finished());
     art.unmount(url, Crop::Square);
@@ -196,13 +196,13 @@ async fn last_unmount_cancels_and_a_late_result_cannot_replace_the_next_load() {
         art.finish(url, Crop::Square, new, Err(load::Failure::Retry))
             .is_err()
     );
-    assert!(!art.entries[url].needs(226));
+    assert!(!art.entries[url].needs(226, false));
     let retry = art.entries[url].retry_at.unwrap();
     let delay = Duration::from_secs(3);
     assert!((before + delay..=Instant::now() + delay).contains(&retry));
     // Age the failure without sleeping. The next tile must start a fresh request.
     art.entries.get_mut(url).unwrap().retry_at = Some(retry - Duration::from_secs(31));
-    assert!(!art.join(url, Crop::Square, 226));
+    assert!(!art.join(url, Crop::Square, 226, false));
 
     let (repair, _third) = start(&mut art);
     assert!(
@@ -212,7 +212,7 @@ async fn last_unmount_cancels_and_a_late_result_cannot_replace_the_next_load() {
     let entry = art.entries.get_mut(url).unwrap();
     entry.retry_at = Some(Instant::now());
     assert!(entry.failed().is_none(), "no wake for an exhausted repair");
-    assert!(!entry.needs(226), "no retry from a new view either");
+    assert!(!entry.needs(226, false), "no retry from a new view either");
 }
 
 #[test]
@@ -1203,6 +1203,109 @@ fn a_late_sleeve_fades_over_the_thumbnail_and_leaves_with_the_song_page() {
         rt.update(|s, _| s.back());
         rest(&mut rt);
         assert!(playing_thumbnail_only(&rt.state));
+    }
+}
+
+#[cfg(feature = "probe")]
+const SEARCH: &str = "https://i.ytimg.com/vi/station-001/hqdefault.jpg?sqp=small";
+#[cfg(feature = "probe")]
+const LARGE: &str = "https://i.ytimg.com/vi/station-001/maxresdefault.jpg";
+
+#[cfg(feature = "probe")]
+fn station_covers() -> (tempfile::TempDir, std::path::PathBuf) {
+    let covers = tempfile::tempdir().unwrap();
+    for file in ["a.png", "b.png"] {
+        std::fs::write(covers.path().join(file), []).unwrap();
+    }
+    // SAFETY: nextest runs this test alone, before the player starts its threads.
+    unsafe { std::env::set_var("FEATHERPLAY_FIXTURE_COVERS", covers.path()) };
+    let files = Fixtures::load_set(FixtureSet::Recorded).unwrap();
+    let small = files.cover_file(SEARCH).unwrap();
+    let big = files.cover_file(LARGE).unwrap();
+    assert_ne!(small, big);
+    image::RgbImage::new(400, 225).save(small).unwrap();
+    (covers, big)
+}
+
+#[cfg(feature = "probe")]
+#[test]
+fn a_station_played_from_the_top_result_upgrades_even_at_the_same_requested_size() {
+    use crate::browse::tests::{station_search, wait_for};
+    let (_covers, big) = station_covers();
+    image::RgbImage::new(1280, 720).save(big).unwrap();
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let mut rt = crate::probe::mount(station_search(SEARCH), (1920., 900.));
+    rest(&mut rt);
+    let search = &rt.state.art.entries[SEARCH].ready.as_ref().unwrap();
+    assert_eq!((search.edge, search.whole().size().0), (448, 225));
+    let before = search.bytes;
+    rt.click("search-open");
+    wait_for(&mut rt, "station selected", |rt| rt.state.live().is_some());
+    rt.settle_all();
+    rt.click("bar-cover");
+    rest(&mut rt);
+    assert_eq!(crate::song::cover_side(&rt.state), 440.);
+    assert!(playing_pixels(&rt.state).unwrap().size().0 >= 440);
+    rt.click("song-back");
+    rest(&mut rt);
+    assert_eq!(
+        rt.state.art.entries[SEARCH].ready.as_ref().unwrap().bytes,
+        before
+    );
+}
+
+#[cfg(feature = "probe")]
+#[test]
+fn only_the_large_live_cover_tries_a_sharper_file_and_keeps_the_search_picture_on_failure() {
+    use featherplay_core::model::VideoType;
+
+    let (_covers, big) = station_covers();
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    for (kind, width, expected) in [
+        (VideoType::Live, 1280, 448),
+        (VideoType::Live, 120, 225),
+        (VideoType::Live, 0, 225),
+        (VideoType::Song, 1280, 225),
+    ] {
+        if width == 0 {
+            std::fs::write(&big, b"missing").unwrap();
+        } else {
+            image::RgbImage::new(width, width * 9 / 16)
+                .save(&big)
+                .unwrap();
+        }
+        let mut s = crate::probe::start("still-recorded-settings", true).unwrap();
+        let track = s.player.as_mut().unwrap().current.as_mut().unwrap();
+        track.id = TrackId("station-001".into());
+        track.video_type = kind;
+        track.thumbnail = Some(SEARCH.into());
+        let mut rt = crate::probe::mount(s, (1100., 800.));
+        rest(&mut rt);
+        let size = |rt: &rune::Runtime<State>| playing_pixels(&rt.state).unwrap().size().0;
+        assert_eq!(size(&rt), 120);
+        let before = rt.state.art.entries[SEARCH].ready.as_ref().unwrap().bytes;
+        rt.update(|s, _| s.navigate(crate::Page::NowPlaying));
+        rest(&mut rt);
+        assert_eq!(size(&rt), expected, "{kind:?}, source width {width}");
+        if width == 0 {
+            // Any further attempt at the missing file would now succeed.
+            image::RgbImage::new(1280, 720).save(&big).unwrap();
+            rt.set_viewport((2560., 1440.), 1.);
+            rest(&mut rt);
+            assert_eq!(size(&rt), 225, "retried on resize");
+            rt.update(|s, _| s.back());
+            rest(&mut rt);
+            rt.update(|s, _| s.navigate(crate::Page::NowPlaying));
+            rest(&mut rt);
+            assert_eq!(size(&rt), 225, "retried on reopening");
+        }
+        rt.update(|s, _| s.back());
+        rest(&mut rt);
+        assert_eq!(
+            rt.state.art.entries[SEARCH].ready.as_ref().unwrap().bytes,
+            before
+        );
+        assert!(!rt.state.art.entries.contains_key(LARGE));
     }
 }
 

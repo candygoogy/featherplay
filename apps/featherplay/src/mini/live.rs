@@ -363,6 +363,7 @@ impl Displayed {
             && frame.entry == old.entry
             && frame.live == old.live
             && frame.can_next == old.can_next
+            && frame.can_previous == old.can_previous
             && (&frame.track, &frame.lands) == (&old.track, &old.lands)
             && (frame.playing, frame.speed, frame.reduced) == (old.playing, old.speed, old.reduced)
             && (frame.layout, frame.large) == (old.layout, old.large)
