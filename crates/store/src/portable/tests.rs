@@ -546,7 +546,7 @@ fn portable_folders_are_off_by_default_omit_account_data_and_merge_with_undo() {
     let keep = local.create("Keep", None).unwrap();
     local.put_playlist(&keep, "PLlocal", None).unwrap();
     let before = local.clone();
-    let plan = loaded.merge_folders(&local).unwrap().unwrap();
+    let plan = local.plan_import(loaded.folders()).unwrap().unwrap();
     assert_eq!((plan.added_folders, plan.added_playlists), (1, 1));
     assert!(local.apply_import(plan).unwrap());
     assert_eq!(local.len(), 2);
@@ -584,7 +584,6 @@ fn portable_folders_are_off_by_default_omit_account_data_and_merge_with_undo() {
     let plan = huge.plan_import(&seed).unwrap().unwrap();
     assert!(huge.apply_import(plan).unwrap());
     let big_file = File::capture_with_folders(&different(), &huge);
-    assert!(!big_file.fits());
     let err = big_file.write(&root.join("too-big.json")).unwrap_err();
     assert_eq!(err.kind(), io::ErrorKind::FileTooLarge);
     assert!(!root.join("too-big.json").exists());

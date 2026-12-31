@@ -6,7 +6,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use crate::folders::{AccountFolders, ImportPlan, PortableFolder, validate_portable};
+use crate::folders::{AccountFolders, PortableFolder, validate_portable};
 use crate::{
     Accent, AccentColour, Backdrop, BarVisualizer, CardSize, CloseAction, ColourTheme,
     DiscordOptions, Equalizer, Hotkeys, Loudness, LyricsSize, MiniCorner, ReduceMotion, Renderer,
@@ -333,23 +333,6 @@ impl File {
     /// Playlist folders carried by this settings file (empty when none were included).
     pub fn folders(&self) -> &[PortableFolder] {
         self.document.playlist_folders.as_deref().unwrap_or(&[])
-    }
-
-    /// Plans a non-deleting merge of this file's playlist folders into `current`.
-    pub fn merge_folders(
-        &self,
-        current: &AccountFolders,
-    ) -> Result<Option<ImportPlan>, crate::folders::Error> {
-        let folders = self.folders();
-        if folders.is_empty() {
-            return Ok(None);
-        }
-        current.plan_import(folders)
-    }
-
-    /// Whether the serialized file fits within the portable size limit without truncation.
-    pub fn fits(&self) -> bool {
-        serde_json::to_vec_pretty(&self.document).is_ok_and(|bytes| bytes.len() <= LIMIT)
     }
 
     pub fn omitted(&self) -> bool {
