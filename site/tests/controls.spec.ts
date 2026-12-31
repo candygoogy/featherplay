@@ -294,8 +294,13 @@ test("the sidebar's toggle folds the sidebar to its icon rail and back", async (
   await replica(page).getByRole("button", { name: "Collapse sidebar" }).click();
   await expect.poll(width).toBe(72);
   await expect(sidebar.getByRole("button", { name: "Home", exact: true }).locator("span")).toBeHidden();
+  // The gear is above the picture there, and beside the name in the full sidebar.
+  const gear = () => sidebar.locator(".rail-gear").evaluate((e: HTMLElement) => [e.offsetHeight, getComputedStyle(e).opacity]);
+  await expect.poll(gear).toEqual([40, "1"]);
+  await expect(sidebar.locator(".account svg")).toBeHidden();
   await replica(page).getByRole("button", { name: "Expand sidebar" }).click();
   await expect.poll(width).toBe(232);
+  await expect.poll(gear).toEqual([0, "0"]);
   await expect(sidebar.getByRole("button", { name: "Home", exact: true }).locator("span")).toBeVisible();
 });
 
@@ -470,8 +475,11 @@ test("New folder folds away with New playlist and Up next leaves the song at the
   const folder = r.locator(".new-folder");
   await expect(folder).toHaveAccessibleName("New folder");
   const box = (await folder.boundingBox())!;
-  expect(box.x - (await r.boundingBox())!.x).toBeCloseTo(184, 0);
+  expect(box.x - (await r.boundingBox())!.x).toBeCloseTo(186, 0);
   expect([box.width, box.height]).toEqual([32, 32]);
+  // The gear at the end of the last row is under it.
+  const gear = (await r.locator(".account svg").boundingBox())!;
+  expect(gear.x + gear.width / 2).toBeCloseTo(box.x + box.width / 2, 0);
   await bar(page).getByRole("button", { name: "Like", exact: true }).click();
   const row = r.locator("[data-liked-list] [data-row]");
   const top = async () => (await row.boundingBox())!.y;
