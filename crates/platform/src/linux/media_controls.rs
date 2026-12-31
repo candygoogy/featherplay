@@ -45,6 +45,7 @@ type OnEvent = Mutex<Box<dyn Fn(MediaEvent) + Send>>;
 #[derive(Default)]
 struct State {
     shown: Option<MediaState>,
+    previous_disabled: bool,
     /// When `shown.position` was the position.
     at: Option<Instant>,
     /// Counts the tracks shown, for each one's `mpris:trackid`.
@@ -203,7 +204,9 @@ impl Player {
     }
 
     fn previous(&self) {
-        send(&self.events, MediaEvent::Previous);
+        if self.can_go_previous() {
+            send(&self.events, MediaEvent::Previous);
+        }
     }
 
     fn play_pause(&self) {
@@ -310,7 +313,7 @@ impl Player {
 
     #[zbus(property)]
     fn can_go_previous(&self) -> bool {
-        true
+        !lock(&self.state).previous_disabled
     }
 
     #[zbus(property)]
@@ -439,6 +442,16 @@ impl MediaControls {
         Ok(controls)
     }
 
+    pub fn set_previous_enabled(&mut self, enabled: bool) {
+        let disabled = !enabled;
+        let mut state = lock(&self.state);
+        if state.previous_disabled != disabled {
+            state.previous_disabled = disabled;
+            drop(state);
+            self.properties(HashMap::from([("CanGoPrevious", Variant::from(enabled))]));
+        }
+    }
+
     /// Shows `np` over MPRIS: sends `PropertiesChanged` for what changed, and `Seeked` when
     /// the position jumped.
     pub fn update(&mut self, np: MediaState) {
@@ -452,19 +465,7 @@ impl MediaControls {
                 .collect();
             (changes, values)
         };
-        if !values.is_empty() {
-            let no_invalidated: &[&str] = &[];
-            let sent = bus::wait(Box::pin(self.bus.emit_signal(
-                None::<BusName<'_>>,
-                PATH,
-                "org.freedesktop.DBus.Properties",
-                "PropertiesChanged",
-                &(PLAYER, values, no_invalidated),
-            )));
-            if let Err(e) = sent {
-                log::warn!("mpris: PropertiesChanged: {e}");
-            }
-        }
+        self.properties(values);
         if let Some(at) = changes.seeked {
             let sent = bus::wait(Box::pin(self.bus.emit_signal(
                 None::<BusName<'_>>,
@@ -476,6 +477,23 @@ impl MediaControls {
             if let Err(e) = sent {
                 log::warn!("mpris: Seeked: {e}");
             }
+        }
+    }
+
+    fn properties(&self, values: HashMap<&str, Variant<'_>>) {
+        if values.is_empty() {
+            return;
+        }
+        let no_invalidated: &[&str] = &[];
+        let sent = bus::wait(Box::pin(self.bus.emit_signal(
+            None::<BusName<'_>>,
+            PATH,
+            "org.freedesktop.DBus.Properties",
+            "PropertiesChanged",
+            &(PLAYER, values, no_invalidated),
+        )));
+        if let Err(e) = sent {
+            log::warn!("mpris: PropertiesChanged: {e}");
         }
     }
 }

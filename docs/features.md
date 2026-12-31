@@ -406,10 +406,14 @@ rest** again to continue with that visibility.
 
 ## Listen
 
-- Find a live broadcast in **Videos** or paste a YouTube link. Pausing disconnects
-  the station. Play returns to what's on now. When a broadcast ends, choose **Next**
-  to move on. Stations stay out of your saved queue and scrobbles. In **Listen
-  together**, guests wait until you play a regular track.
+- Look for **Live** in **Videos** or paste a YouTube link. Pause disconnects
+  the station. **Resume live** returns to what's on now. If the connection drops,
+  the player tries to reconnect. Use **Try again** if it stops trying. When a
+  broadcast ends, the next song waits for you to choose **Next**. With nothing
+  queued, **Next** is off. **Repeat this song** waits for a song, too.
+  You can rate a station, play it on a speaker or open its link in your browser.
+  Stations stay out of your saved queue and scrobbles. In **Listen together**,
+  guests wait until you play a regular track.
 
 - With nothing playing, **Find music** in the player bar puts you in the search field.
   Offline, the bar offers **Try again**. If you're following a host in Listen together,

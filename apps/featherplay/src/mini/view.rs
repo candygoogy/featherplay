@@ -5,7 +5,7 @@ use rune::{El, Family, PressActivation, TextStyle, Tx, col, el, row, text};
 use super::cover::Picture;
 use super::moves::{self, At, Moves};
 use super::{Command, Frame, Target, panel_key, volume};
-use crate::controls::{next_repeat, order};
+use crate::controls::order;
 use crate::lyrics::Match;
 use crate::lyrics::page::{Goal, Host};
 use crate::ui::look::Look;
@@ -458,11 +458,19 @@ impl Frame {
             }
         };
         let playing = self.playing && self.track.is_some();
+        let can_play = crate::radio::finished(self.live).map_or(song, |why| Can::No(tr(why)));
         let play = button::play(
             look,
-            Say::new("mini-play", tr(if playing { "Pause" } else { "Play" }))
-                .hint(tr(/* tr */ "Space"))
-                .can(song),
+            Say::new(
+                "mini-play",
+                tr(if playing {
+                    "Pause"
+                } else {
+                    self.live.map_or("Play", crate::radio::play)
+                }),
+            )
+            .hint(tr(/* tr */ "Space"))
+            .can(can_play),
             PLAY,
             playing,
             |turns| {
@@ -471,9 +479,20 @@ impl Frame {
                     .shape(at, move |at, shape| turns(at.play, shape))
             },
         );
+        let play = match self.live {
+            Some(state) => play
+                .help_anchor(format!("station-{state:?}"))
+                .help_side(rune::Side::Right),
+            None => play,
+        };
         let middle = self.layout.width * 0.5;
-        let step = |key, name, glyph| {
-            let say = Say::new(key, tr(name)).can(skip);
+        let next = if self.can_next || self.live.is_none() {
+            skip
+        } else {
+            Can::No(tr("Nothing up next"))
+        };
+        let step = |key, name, glyph, can| {
+            let say = Say::new(key, tr(name)).can(can);
             button::round(look, inks, Spot::Skip, say, glyph, On::Never)
         };
         // As in the bar, with this window's own colour of the song.
@@ -521,7 +540,7 @@ impl Frame {
                 self.layout.buttons - 20.,
             ),
             presses(
-                step("mini-prev", "Previous", Glyph::Previous),
+                step("mini-prev", "Previous", Glyph::Previous, skip),
                 skip,
                 Command::Previous,
             )
@@ -529,9 +548,14 @@ impl Frame {
                 middle - self.layout.steps[0] - TOOL * 0.5,
                 self.layout.buttons - 20.,
             ),
-            presses(play, song, Command::Toggle)
+            presses(play, can_play, Command::Toggle)
                 .absolute(middle - PLAY * 0.5, self.layout.buttons - PLAY * 0.5),
-            presses(step("mini-next", "Next", Glyph::Next), skip, Command::Next).absolute(
+            presses(
+                step("mini-next", "Next", Glyph::Next, next),
+                next,
+                Command::Next,
+            )
+            .absolute(
                 middle + self.layout.steps[0] - TOOL * 0.5,
                 self.layout.buttons - 20.,
             ),
@@ -539,7 +563,7 @@ impl Frame {
                 repeat,
                 mode != RepeatMode::Off,
                 glyph,
-                Command::Repeat(next_repeat(mode)),
+                Command::Repeat(mode.next_for(self.live.is_some())),
             )
             .absolute(
                 middle + self.layout.steps[1] - TOOL * 0.5,
@@ -558,9 +582,22 @@ impl Frame {
         );
         let on = if on { On::Tone } else { On::Off };
         let inks = Inks::plain(look);
-        button::round(look, inks, Spot::Tool, say, Glyph::Lyrics, on)
-            .on_press(|m: &mut T| m.issue(Command::Expand))
-            .absolute(self.layout.edge, self.layout.buttons - TOOL * 0.5)
+        let button = if self.live.is_some() {
+            let why = tr(crate::radio::NO_LYRICS);
+            button::round(
+                look,
+                inks,
+                Spot::Tool,
+                say.can(Can::No(why)),
+                Glyph::Lyrics,
+                on,
+            )
+            .help(why)
+        } else {
+            button::round(look, inks, Spot::Tool, say, Glyph::Lyrics, on)
+                .on_press(|m: &mut T| m.issue(Command::Expand))
+        };
+        button.absolute(self.layout.edge, self.layout.buttons - TOOL * 0.5)
     }
 
     /// The words, in their half of the window.

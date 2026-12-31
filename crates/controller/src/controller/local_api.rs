@@ -362,12 +362,8 @@ pub fn start_error(port: u16, kind: std::io::ErrorKind) -> String {
 
 /// The repeat mode after `presses` of the repeat button (Off, All, One, then Off), as
 /// Pear's `switch-repeat` counts them.
-pub fn cycle_repeat(mode: RepeatMode, presses: u8) -> RepeatMode {
-    (0..presses % 3).fold(mode, |m, _| match m {
-        RepeatMode::Off => RepeatMode::All,
-        RepeatMode::All => RepeatMode::One,
-        RepeatMode::One => RepeatMode::Off,
-    })
+pub fn cycle_repeat(mode: RepeatMode, presses: u8, live: bool) -> RepeatMode {
+    (0..presses).fold(mode, |m, _| m.next_for(live))
 }
 
 /// Where a skip of `by` from `position` lands: not before the start, nor past the end of a
@@ -407,11 +403,13 @@ mod tests {
 
     #[test]
     fn repeat_presses_go_round() {
-        assert_eq!(cycle_repeat(RepeatMode::Off, 0), RepeatMode::Off);
-        assert_eq!(cycle_repeat(RepeatMode::Off, 1), RepeatMode::All);
-        assert_eq!(cycle_repeat(RepeatMode::Off, 2), RepeatMode::One);
-        assert_eq!(cycle_repeat(RepeatMode::One, 1), RepeatMode::Off);
-        assert_eq!(cycle_repeat(RepeatMode::All, 3), RepeatMode::All);
+        assert_eq!(cycle_repeat(RepeatMode::Off, 0, false), RepeatMode::Off);
+        assert_eq!(cycle_repeat(RepeatMode::Off, 1, false), RepeatMode::All);
+        assert_eq!(cycle_repeat(RepeatMode::Off, 2, false), RepeatMode::One);
+        assert_eq!(cycle_repeat(RepeatMode::One, 1, false), RepeatMode::Off);
+        assert_eq!(cycle_repeat(RepeatMode::All, 3, false), RepeatMode::All);
+        assert_eq!(cycle_repeat(RepeatMode::All, 1, true), RepeatMode::Off);
+        assert_eq!(cycle_repeat(RepeatMode::One, 2, true), RepeatMode::Off);
     }
 
     #[test]

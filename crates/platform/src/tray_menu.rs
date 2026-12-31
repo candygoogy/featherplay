@@ -59,9 +59,9 @@ impl TrayMenu {
         let menu = TrayMenu {
             menu: Menu::new(),
             header: MenuItem::with_id("header", &l.header, false, None),
-            play: item(TrayChoice::PlayPause, l.play, l.controls),
-            previous: item(TrayChoice::Previous, tr!("Previous"), l.controls),
-            next: item(TrayChoice::Next, tr!("Next"), l.controls),
+            play: item(TrayChoice::PlayPause, l.play, l.can_play),
+            previous: item(TrayChoice::Previous, tr!("Previous"), l.can_previous),
+            next: item(TrayChoice::Next, tr!("Next"), l.can_next),
             shuffle: CheckMenuItem::with_id(
                 TrayChoice::Shuffle.id(),
                 tr!("Shuffle"),
@@ -155,6 +155,13 @@ impl TrayMenu {
         if old.order.item != new.order.item {
             self.repeat.set_text(&new.order.item);
         }
+        if old.order.offer_one != new.order.offer_one {
+            if new.order.offer_one {
+                let _ = self.repeat.append(&self.repeats[2]);
+            } else {
+                let _ = self.repeat.remove(&self.repeats[2]);
+            }
+        }
         if old.order.enabled != new.order.enabled {
             self.shuffle.set_enabled(new.order.enabled);
             self.repeat.set_enabled(new.order.enabled);
@@ -168,10 +175,17 @@ impl TrayMenu {
         if old.like != new.like {
             self.like.set_text(new.like);
         }
+        if old.can_play != new.can_play {
+            self.play.set_enabled(new.can_play);
+        }
+        if old.can_previous != new.can_previous {
+            self.previous.set_enabled(new.can_previous);
+        }
+        if old.can_next != new.can_next {
+            self.next.set_enabled(new.can_next);
+        }
         if old.controls != new.controls {
-            for item in [&self.play, &self.previous, &self.next, &self.not_for_me] {
-                item.set_enabled(new.controls);
-            }
+            self.not_for_me.set_enabled(new.controls);
             self.like.set_enabled(new.controls);
         }
         if old.sleep != new.sleep {
@@ -403,5 +417,21 @@ mod tests {
         assert_eq!(menu.repeat.text(), "Repeat · This song");
         assert!(!menu.repeat.is_enabled() && !menu.shuffle.is_enabled());
         assert!(menu.next.is_enabled());
+
+        s.live = Some(featherplay_core::live::LiveState::Paused);
+        menu.show(&s);
+        assert!(!menu.previous.is_enabled());
+        assert!(!menu.next.is_enabled());
+        assert_eq!(menu.repeat.text(), "Repeat");
+        assert_eq!(menu.repeat.items().len(), 2);
+        s.has_upcoming = true;
+        s.has_previous = true;
+        menu.show(&s);
+        assert!(menu.previous.is_enabled());
+        assert!(menu.next.is_enabled());
+        s.live = None;
+        menu.show(&s);
+        assert_eq!(menu.repeat.items().len(), 3);
+        assert_eq!(menu.repeat.text(), "Repeat · This song");
     }
 }

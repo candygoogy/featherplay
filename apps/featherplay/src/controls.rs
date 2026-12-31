@@ -58,7 +58,7 @@ use std::sync::Arc;
 
 use featherplay_controller::catalog::Source;
 use featherplay_controller::controller::{SleepState, SpeakersState, UiEvent};
-use featherplay_core::model::{ArtistRef, LikeStatus, RepeatMode, Track, TrackId};
+use featherplay_core::model::{ArtistRef, LikeStatus, Track, TrackId};
 use featherplay_core::queue::EntryId;
 use rune::live::LiveValue;
 use rune::{El, Live, LiveShape, LiveText, Shape, Tx};
@@ -261,6 +261,13 @@ pub(crate) fn event(s: &mut State, event: &UiEvent) {
     match event {
         UiEvent::Player(p) => {
             cover::change(s, p);
+            if p.live().is_some() {
+                panels::close_speed(s);
+            }
+            let changed = s.current().map(|t| &t.id) != p.current.as_ref().map(|t| &t.id);
+            if p.live().is_some() && s.live().is_none() {
+                s.mini.live_note = crate::mini::expanded(s);
+            }
             // A poll can drain several updates. A second flip cancels the
             // first, and a track replacement starts afresh.
             if let Some(old) = &s.player
@@ -280,7 +287,7 @@ pub(crate) fn event(s: &mut State, event: &UiEvent) {
                 s.controls.scrub = None;
                 s.controls.seek.let_go();
             }
-            if s.current().map(|t| &t.id) != p.current.as_ref().map(|t| &t.id) {
+            if changed {
                 s.controls.speaker_ui.see_lost();
             }
         }
@@ -461,13 +468,5 @@ fn rate_dislike(s: &mut State, track: Track, source: Arc<Source>) {
         s.rate(&track, LikeStatus::Indifferent, source);
     } else {
         crate::undo::skip(s, track);
-    }
-}
-
-pub(crate) fn next_repeat(mode: RepeatMode) -> RepeatMode {
-    match mode {
-        RepeatMode::Off => RepeatMode::All,
-        RepeatMode::All => RepeatMode::One,
-        RepeatMode::One => RepeatMode::Off,
     }
 }

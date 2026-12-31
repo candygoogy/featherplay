@@ -22,10 +22,12 @@ pub enum LiveState {
 }
 
 impl LiveState {
+    /// Only a confirmed end rules out retrying with Play.
+    pub fn ended(self) -> bool {
+        matches!(self, Self::Ended | Self::NoLongerLive)
+    }
+
     pub fn stopped(self) -> bool {
-        matches!(
-            self,
-            Self::Offline | Self::Ended | Self::NoLongerLive | Self::Unavailable
-        )
+        self.ended() || matches!(self, Self::Offline | Self::Unavailable)
     }
 }

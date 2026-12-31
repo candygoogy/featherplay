@@ -13,7 +13,7 @@ pub(crate) fn enabled(s: &State) -> bool {
     s.settings.discord && s.settings.lyrics && s.settings.discord_options.live_lyrics
         && crate::preferences::has_discord(s)
         // A guest's lookup can be based on text chosen by the host.
-        && s.current().is_some_and(|t| t.video_type != VideoType::Room)
+        && s.current().is_some_and(|t| t.allows_lyrics() && t.video_type != VideoType::Room)
 }
 
 #[derive(PartialEq)]

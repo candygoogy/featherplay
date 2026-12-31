@@ -587,6 +587,11 @@ impl Controller {
 
     fn action(&mut self, action: Action) {
         self.catch_up();
+        if (matches!(action, Action::Next) && !self.player.can_next())
+            || (matches!(action, Action::Previous) && !self.player.can_previous())
+        {
+            return;
+        }
         if action.selects_playback()
             || matches!(
                 action,
@@ -924,6 +929,11 @@ impl Controller {
         if matches!(cmd, UiCommand::Pause) {
             self.recovery = None;
         }
+        if (matches!(cmd, UiCommand::Next) && !self.player.can_next())
+            || (matches!(cmd, UiCommand::Previous) && !self.player.can_previous())
+        {
+            return;
+        }
         if matches!(cmd, UiCommand::Next | UiCommand::Previous) {
             // External controls bypass Ctx::send and can arrive while a card is loading.
             self.ui.catalog.request_play();
@@ -958,7 +968,8 @@ impl Controller {
             UiCommand::SetVolume(v) => self.set_volume(f32::from(v.min(100)) / 100.0, true),
             UiCommand::ToggleShuffle => self.action(Action::SetShuffle(!self.player.shuffle())),
             UiCommand::CycleRepeat(n) => {
-                let mode = local_api::cycle_repeat(self.player.repeat(), n);
+                let mode =
+                    local_api::cycle_repeat(self.player.repeat(), n, self.player.live().is_some());
                 self.action(Action::SetRepeat(mode));
             }
             // Play while playing, pause while paused, and the commands `run` handles.
@@ -1434,7 +1445,10 @@ impl Controller {
             loading: matches!(self.player.status(), Status::Loading) && self.player.wants_play(),
             position: self.player.position(),
             shuffle: self.player.shuffle(),
-            repeat: self.player.repeat(),
+            repeat: self
+                .player
+                .repeat()
+                .for_playback(self.player.live().is_some()),
             radio: queue.is_radio(),
             volume: self
                 .speakers
@@ -1672,6 +1686,51 @@ mod tests {
         Controller::start_with_test_resolver(paths, ui, settings, std::sync::Arc::new(Offline))
             .await
             .unwrap()
+    }
+
+    #[cfg(feature = "test-support")]
+    #[tokio::test]
+    async fn station_media_controls_wait_for_a_song_and_restore_repeat() {
+        use featherplay_core::{live::LiveState, model::RepeatMode};
+        let home = crate::test_home("station-next");
+        let mut c = offline(Paths::from_home(&home)).await;
+        let mut station = track("station");
+        station.video_type = VideoType::Live;
+        station.duration = None;
+        c.action(Action::SetRepeat(RepeatMode::One));
+        c.action(Action::Play {
+            tracks: vec![station.clone()],
+            start: 0,
+            radio: false,
+        });
+        let request = c.ui.catalog.request_play();
+        for state in [LiveState::Connecting, LiveState::Paused] {
+            if state == LiveState::Paused {
+                c.api_command(UiCommand::Pause);
+            }
+            c.api_command(UiCommand::Next);
+            c.api_command(UiCommand::Previous);
+            let p = c.shown_state.as_ref().unwrap();
+            assert_eq!(p.live(), Some(state));
+            assert!(!p.can_next());
+            assert!(!p.can_previous());
+            assert_eq!(p.repeat, RepeatMode::Off);
+            assert!(c.ui.catalog.still_wanted(request));
+        }
+        c.input(Input::Enqueue(vec![track("song")]));
+        assert!(c.shown_state.as_ref().unwrap().can_next());
+        c.api_command(UiCommand::Next);
+        let p = c.shown_state.as_ref().unwrap();
+        assert_eq!(p.current.as_ref().unwrap().id, id("song"));
+        assert_eq!(p.repeat, RepeatMode::One);
+        c.action(Action::Play {
+            tracks: vec![track("before"), station],
+            start: 1,
+            radio: false,
+        });
+        assert!(c.shown_state.as_ref().unwrap().can_previous());
+        c.api_command(UiCommand::Previous);
+        assert_eq!(c.player.queue().current().unwrap().id, id("before"));
     }
 
     #[cfg(feature = "test-support")]

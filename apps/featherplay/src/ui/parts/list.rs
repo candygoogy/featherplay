@@ -63,6 +63,8 @@ pub(crate) fn lit(look: &Look, text: El, found: &[Range<usize>]) -> El {
 #[derive(Default)]
 pub(crate) struct SongSlots<'a> {
     pub play: Option<El>,
+    /// A broadcast uses the space of the time and the hidden actions.
+    pub status: Option<El>,
     pub wide: bool,
     pub columns: Option<El>,
     pub title: Option<El>,
@@ -227,14 +229,18 @@ pub(crate) fn song_with(
                 .child(tool(el().child(more))),
         );
     };
-    let time = text(of.time)
-        .font(crate::ui::figures::style(Type::SecondLine.style()))
-        .color(ink2)
-        .a11y_hidden();
+    let station = slots.status.is_some();
+    let extra = if station { 2. * ACTION } else { 0. };
+    let time = slots.status.unwrap_or_else(|| {
+        text(of.time)
+            .font(crate::ui::figures::style(Type::SecondLine.style()))
+            .color(ink2)
+            .a11y_hidden()
+    });
     let time = row()
         .key("song-time")
-        .absolute(0., 0.)
-        .size(TIME, ACTION)
+        .absolute(-extra, 0.)
+        .size(TIME + extra, ACTION)
         .center_y()
         .justify_end()
         .child(time);
@@ -251,8 +257,9 @@ pub(crate) fn song_with(
         tool(el().child(like))
     };
     let end = row()
-        .h(ACTION)
-        .child(tool(el().child(add)))
+        .size(TIME + 2. * ACTION, ACTION)
+        .justify_end()
+        .children((!station).then(|| tool(el().child(add))))
         .child(like)
         .child(
             el().size(TIME, ACTION).child(time).child(tool(

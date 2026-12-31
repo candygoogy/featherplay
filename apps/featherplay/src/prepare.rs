@@ -200,7 +200,8 @@ fn opened(s: &mut State) {
 }
 
 fn eligible(s: &State, t: &Track) -> bool {
-    !t.id.0.is_empty()
+    !t.is_live()
+        && !t.id.0.is_empty()
         && !t.ids().any(|id| s.refused.contains(id))
         && s.filters.why(t).is_none()
         && !(s.settings.skip_disliked && crate::menus::rating(s, t) == LikeStatus::Dislike)

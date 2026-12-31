@@ -145,7 +145,12 @@ pub(super) fn poll(s: &mut State, tx: &mut Tx, clock_due: Option<f64>) {
 fn next_step(s: &State, tx: &Tx) -> Option<f64> {
     let end = duration(s);
     let playing = s.player.as_deref().filter(|p| {
-        p.playing && p.audible && !p.loading && super::visible(s) && !s.controls.seek.held()
+        p.playing
+            && p.audible
+            && !p.loading
+            && p.live().is_none()
+            && super::visible(s)
+            && !s.controls.seek.held()
     });
     let ms = s.position_ms;
     let (Some(p), Some(end)) = (playing, end.filter(|end| ms < *end)) else {

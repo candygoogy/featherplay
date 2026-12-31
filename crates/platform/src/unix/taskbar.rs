@@ -20,7 +20,7 @@ impl TaskbarButtons {
     }
 
     /// Does nothing (there are no buttons).
-    pub fn set_playing(&self, _playing: bool) {}
+    pub fn set_playing(&self, _playing: bool, _can_previous: bool, _can_next: bool) {}
 }
 
 /// Whether the taskbar (the panel) is light. Desktops share no way to ask, so the window icon

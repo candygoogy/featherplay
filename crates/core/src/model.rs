@@ -342,6 +342,26 @@ pub enum RepeatMode {
     One,
 }
 
+impl RepeatMode {
+    /// A broadcast has no song end. Leave the saved mode alone for the
+    /// next song, but don't offer to repeat the station.
+    pub fn for_playback(self, live: bool) -> Self {
+        if live && self == Self::One {
+            Self::Off
+        } else {
+            self
+        }
+    }
+
+    pub fn next_for(self, live: bool) -> Self {
+        match self.for_playback(live) {
+            Self::Off => Self::All,
+            Self::All if !live => Self::One,
+            Self::All | Self::One => Self::Off,
+        }
+    }
+}
+
 /// What a list (a queue that isn't a radio) does when it runs out with Repeat off.
 /// Repeat All always restarts it, and a radio too, which else continues by itself.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

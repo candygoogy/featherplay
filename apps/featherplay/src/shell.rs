@@ -315,7 +315,9 @@ fn dispatch_key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
         && player.current.is_some()
     {
         let action = match event.key {
-            Key::Command('r') => Some(Action::SetRepeat(controls::next_repeat(player.repeat))),
+            Key::Command('r') => Some(Action::SetRepeat(
+                player.repeat.next_for(player.live().is_some()),
+            )),
             Key::Command('s') => Some(Action::SetShuffle(!player.shuffle)),
             Key::Left => Some(Action::Previous),
             Key::Right => Some(Action::Next),

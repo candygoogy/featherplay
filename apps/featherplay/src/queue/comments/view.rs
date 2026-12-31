@@ -952,7 +952,8 @@ fn can_seek(s: &State, t: &Thread, ms: u64) -> bool {
             .as_ref()
             .is_none_or(|v| v.sitting_out.is_none())
         && !s.crosses()
-        && s.lands().is_some_and(|track| track.id == t.target.0)
+        && s.lands()
+            .is_some_and(|track| !track.is_live() && track.id == t.target.0)
         && s.landing().is_some_and(|end| ms < end)
 }
 

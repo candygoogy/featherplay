@@ -1006,6 +1006,7 @@ enum Pick {
     Room,
     Search,
     CopyName,
+    Browser,
     Copy,
 }
 
@@ -1056,6 +1057,7 @@ fn apply(s: &mut State, tx: &mut Tx, pick: Pick) {
     }
     match pick {
         Pick::CopyName => copy_name(&t, tx),
+        Pick::Browser => crate::preferences::open_link(s, &share_link(&Link::Track(t.id))),
         Pick::Copy => {
             let link = if t.video_type == VideoType::Episode {
                 Link::Episode(t.id)

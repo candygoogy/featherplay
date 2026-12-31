@@ -12846,3 +12846,31 @@ msgid "{} band"
 msgid_plural "{} bands"
 msgstr[0] "{} banda"
 msgstr[1] "{} bandas"
+
+#: src/browse/view.rs
+msgid "No longer live"
+msgstr "Transmissão encerrada"
+
+#: src/browse/view.rs
+msgid "Search for the station to find its latest broadcast."
+msgstr "Busque a rádio para encontrar a transmissão mais recente."
+
+#: src/radio.rs
+msgid "Weak connection"
+msgstr "Conexão instável"
+
+#: src/radio.rs
+msgid "Resume live"
+msgstr "Retomar ao vivo"
+
+#: src/radio.rs
+msgid "Station ended"
+msgstr "Fim da transmissão"
+
+#: src/radio.rs
+msgid "Station unavailable"
+msgstr "Rádio indisponível"
+
+#: src/radio.rs
+msgid "Live radio has no lyrics"
+msgstr "Não há letras para rádios ao vivo"

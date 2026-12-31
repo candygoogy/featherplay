@@ -292,8 +292,10 @@ pub(super) fn view(s: &State) -> Vec<El> {
     list.push(menu::line(&s.look));
     let name = s.tr("Settings");
     list.push(row("play-settings", &name, Glyph::Settings, Page::Settings));
-    let name = s.tr("Listen together");
-    list.push(row("play-room", &name, Glyph::People, Page::Room));
+    if s.live().is_none() {
+        let name = s.tr("Listen together");
+        list.push(row("play-room", &name, Glyph::People, Page::Room));
+    }
     list
 }
 

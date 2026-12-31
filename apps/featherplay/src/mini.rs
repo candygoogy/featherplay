@@ -62,6 +62,8 @@ const REOPEN_GUARD: Duration = Duration::from_millis(400);
 #[derive(Default)]
 pub(crate) struct Mini {
     open: bool,
+    /// Only keep a lyrics pane that was already open when radio started.
+    pub(crate) live_note: bool,
     resizing: Option<Swell>,
     pinned: bool,
     dismissed: Option<Instant>,
@@ -85,6 +87,9 @@ pub(crate) fn expanded(s: &State) -> bool {
 }
 
 fn wants_lyrics(s: &State) -> bool {
+    if s.live().is_some() {
+        return s.settings.lyrics && s.mini.live_note;
+    }
     s.settings.lyrics && s.settings.mini_lyrics && !crate::browse::listening::episode(s)
 }
 
@@ -145,6 +150,7 @@ fn close(s: &mut State) {
         return;
     }
     s.mini.open = false;
+    s.mini.live_note = false;
     s.mini.resizing = None;
     s.mini.pinned = false;
     #[cfg(not(feature = "probe"))]
@@ -213,7 +219,9 @@ fn apply(s: &mut State, command: Command) {
             }
         }
         Command::Expand => {
-            if s.settings.lyrics && !crate::browse::listening::episode(s) {
+            if s.live().is_some() {
+                s.mini.live_note = false;
+            } else if s.settings.lyrics && !crate::browse::listening::episode(s) {
                 let open = !wants_lyrics(s);
                 let change = Change::MiniLyrics(open);
                 if s.send(Action::Account(AccountAction::Set(change.clone()))) {
@@ -311,6 +319,8 @@ struct Frame {
     #[cfg_attr(all(feature = "probe", not(test)), expect(dead_code))]
     source: Arc<Source>,
     track: Option<Arc<Track>>,
+    live: Option<featherplay_core::live::LiveState>,
+    can_next: bool,
     entry: Option<EntryId>,
     /// The song that a seek lands in, and how long it is. In a crossfade that
     /// is the next one already.
@@ -362,13 +372,15 @@ impl Frame {
             reduced: !s.settings.reduce_motion.motion(!s.wheel.reduced.get()),
             source: s.source(),
             track,
+            live: s.live(),
+            can_next: player.is_some_and(|p| p.can_next()),
             entry: player.and_then(|p| p.queue.current),
             lands: lands(s),
             position: s.position_ms,
             there: s.landing_at(),
             playing: player.is_some_and(|p| p.playing),
             speed: player
-                .filter(|p| p.audible && p.playing && !p.loading)
+                .filter(|p| p.live().is_none() && p.audible && p.playing && !p.loading)
                 .map(|p| f64::from(p.speed.clamp(0.1, 4.))),
             why: restricted
                 .then(|| tr!("{} chooses the songs", crate::rooms::host_name(s)).to_string()),
@@ -429,7 +441,11 @@ impl Frame {
         let (shuffle, repeat) = order(s);
         match command {
             Command::Shuffle(_) if self.order.0 != shuffle => return false,
-            Command::Repeat(_) if self.order.1 != repeat => return false,
+            Command::Repeat(_)
+                if self.order.1 != repeat || self.live.is_some() != s.live().is_some() =>
+            {
+                return false;
+            }
             Command::Shuffle(_) | Command::Repeat(_) => return controls::why_order(s).is_none(),
             _ => {}
         }

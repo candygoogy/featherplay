@@ -159,7 +159,9 @@ fn now(s: &State, of: &Of) -> Now {
         return Now::No;
     };
     let id = p.current.as_ref().map(|t| &t.id);
-    if p.playing && p.loading && s.playing.heard.as_ref() != id {
+    if p.live().is_some_and(|state| state.stopped()) {
+        Now::No
+    } else if p.live().is_none() && p.playing && p.loading && s.playing.heard.as_ref() != id {
         Now::Starting
     } else if p.playing {
         Now::Playing

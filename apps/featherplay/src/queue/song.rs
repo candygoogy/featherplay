@@ -189,6 +189,7 @@ pub(super) fn song(s: &State, entry: Song, track: &Track, source: &Arc<Source>) 
     };
     let (name, by) = song_label(track);
     let mut label = format!("{name} · {by}");
+    let station = crate::radio::row_state(s, track, matches!(entry, Song::Current(_)), &mut label);
     let reason = match entry {
         Song::Upcoming(..) | Song::Related(..) => skip_reason(s, track).map(|r| s.tr(r)),
         _ => None,
@@ -201,7 +202,9 @@ pub(super) fn song(s: &State, entry: Song, track: &Track, source: &Arc<Source>) 
         Song::Current(_) => crate::playing::song(s, track),
         _ => crate::playing::pressed(s, track),
     };
-    crate::playing::tell(s, &mut label, playing);
+    if station.is_none() {
+        crate::playing::tell(s, &mut label, playing);
+    }
     let current = matches!(entry, Song::Current(_));
     let upcoming = matches!(entry, Song::Upcoming(..));
     let following = s.following();
@@ -221,7 +224,16 @@ pub(super) fn song(s: &State, entry: Song, track: &Track, source: &Arc<Source>) 
     let overlap = over - 12. - TIME;
 
     // A row of a list is called what it holds, and the list counts it.
-    let name_of = if current || following || matches!(entry, Song::Previous(..)) {
+    let name_of = if current
+        && !following
+        && let Some(state) = station
+    {
+        if state.ended() {
+            label
+        } else {
+            format!("{} · {label}", s.tr(crate::radio::play(state)))
+        }
+    } else if current || following || matches!(entry, Song::Previous(..)) {
         let action = s.tr(if following {
             crate::menus::track_menu_label(track)
         } else {
@@ -232,6 +244,7 @@ pub(super) fn song(s: &State, entry: Song, track: &Track, source: &Arc<Source>) 
         label
     };
     let mut play = parts::target(look, Say::new(&key, &name_of), true)
+        .disabled(current && !following && crate::radio::finished(station).is_some())
         .w_full()
         .h(high)
         .radius(radius::ROW)
@@ -325,11 +338,17 @@ pub(super) fn song(s: &State, entry: Song, track: &Track, source: &Arc<Source>) 
         line = line.hover_passes_below();
     }
     let ends = travel::ends(s);
-    if let Some(duration) = track.duration {
-        let clock = parts::say(&length(duration), Type::Clock, second(s, raised))
-            .min_w(TIME)
-            .align(Align::End)
-            .live_offset(&ends);
+    let clock = station
+        .map(|state| crate::radio::badge(state, second(s, raised)).max_w(152.))
+        .or_else(|| {
+            track.duration.map(|duration| {
+                parts::say(&length(duration), Type::Clock, second(s, raised))
+                    .min_w(TIME)
+                    .align(Align::End)
+            })
+        });
+    if let Some(clock) = clock {
+        let clock = clock.live_offset(&ends);
         let clock = if hover && !tools.is_empty() {
             clock.group_opacity(1., 0.)
         } else {

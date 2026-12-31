@@ -224,28 +224,34 @@ fn actions(s: &State, track: &Track) -> Vec<Option<El>> {
     if items.len() != links {
         items.push(None);
     }
-    items.push(item(
-        aside::ROW,
-        "Add to playlist",
-        Icon::PlaylistAdd,
-        Pick::Add,
-    ));
-    if !s.following() && crate::state::radio_seed(track) {
-        items.push(item("song-radio", "Start radio", Icon::Radio, Pick::Radio));
+    // A playlist stores only the ID. Music can return the same video
+    // without the live badge required to choose the broadcast player.
+    if !track.is_live() {
+        items.push(item(
+            aside::ROW,
+            "Add to playlist",
+            Icon::PlaylistAdd,
+            Pick::Add,
+        ));
+        if !s.following() && crate::state::radio_seed(track) {
+            items.push(item("song-radio", "Start radio", Icon::Radio, Pick::Radio));
+        }
+        items.push(None);
     }
-    items.push(None);
     items.push(item(
         "song-speakers",
         "Play on…",
         Icon::Outputs,
         Pick::Speakers,
     ));
-    items.push(item(
-        "song-room",
-        "Listen together…",
-        Icon::Room,
-        Pick::Room,
-    ));
+    if !track.is_live() {
+        items.push(item(
+            "song-room",
+            "Listen together…",
+            Icon::Room,
+            Pick::Room,
+        ));
+    }
     items.push(None);
     if let Some(toggle) = &track.library {
         items.push(item(
@@ -260,6 +266,14 @@ fn actions(s: &State, track: &Track) -> Vec<Option<El>> {
         ));
     }
     items.extend(copy_name);
+    if track.is_live() {
+        items.push(item(
+            "song-browser",
+            "Open in browser",
+            Icon::Open,
+            Pick::Browser,
+        ));
+    }
     items.push(item("menu-copy", "Copy link", Icon::Link, Pick::Copy));
     items
 }

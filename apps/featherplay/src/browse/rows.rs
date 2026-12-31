@@ -708,6 +708,7 @@ fn page_song(s: &State, track: &Track, width: f32, pick: Pick) -> El {
     let name = told.title.text;
     let credit = &told.by.text;
     let mut label = format!("{name} · {credit}");
+    let station = crate::radio::row_state(s, track, false, &mut label);
     let playing = song.playing(s, track);
     let liked = crate::menus::rating(s, track) == LikeStatus::Like;
     let selectable = playlist_rows(s).is_some();
@@ -765,8 +766,16 @@ fn page_song(s: &State, track: &Track, width: f32, pick: Pick) -> El {
     } else {
         None
     };
-    crate::playing::tell(s, &mut label, playing);
-    let play_text = crate::playing::press(s, crate::playing::state(playing));
+    if station.is_none() {
+        crate::playing::tell(s, &mut label, playing);
+    }
+    let live = s.live().filter(|_| {
+        station.is_some() && current(s, track) && crate::playing::matches_entry(s, pick.index)
+    });
+    let play_text = match live {
+        Some(state) => s.tr(crate::radio::play(state)),
+        None => crate::playing::press(s, crate::playing::state(playing)),
+    };
     let play = target(
         &s.theme,
         &song.key("track"),
@@ -780,6 +789,15 @@ fn page_song(s: &State, track: &Track, width: f32, pick: Pick) -> El {
     .on_secondary_press(crate::menus::opener::secondary(move |s| {
         pick.activate(s, Action::Menu)
     }));
+    let play = if station.is_some() {
+        if crate::radio::finished(live).is_some() {
+            play.disabled(true).help(s.theme.tooltip(&label))
+        } else {
+            play.help(s.theme.tooltip(&format!("{play_text} · {label}")))
+        }
+    } else {
+        play
+    };
     let play = prepare::Row::Song(song).press(play);
     let end = |part: &str, action: &'static str, glyph, on| {
         let text = s.tr(action);
@@ -838,7 +856,7 @@ fn page_song(s: &State, track: &Track, width: f32, pick: Pick) -> El {
         playing,
         said: &said,
         chosen: selectable && crate::playlists::selected(s, pick.index),
-        liked,
+        liked: liked && station.is_none(),
         held: song.held(s),
     };
     let mut tile = list::song_with(
@@ -855,6 +873,7 @@ fn page_song(s: &State, track: &Track, width: f32, pick: Pick) -> El {
         more,
         list::SongSlots {
             play: Some(play),
+            status: station.map(|state| crate::radio::badge(state, s.look.ink)),
             wide,
             columns,
             title: None,
@@ -1456,6 +1475,51 @@ impl Song {
 mod tests {
     use super::*;
     use rune::{Cx, Env, Runtime, tooling::HeadlessScopeGuard};
+
+    #[test]
+    fn search_marks_a_broadcast_but_not_a_song_without_a_duration() {
+        let _scope = HeadlessScopeGuard::enter();
+        let mut s = crate::probe::start("still-search", true).unwrap();
+        let mut song = s.current().unwrap().clone();
+        song.duration = None;
+        let mut station = song.clone();
+        station.id.0 = "broadcast01".into();
+        station.video_type = VideoType::Live;
+        s.browse.content =
+            crate::browse::data::Content::single(crate::browse::data::tracks(vec![station, song]));
+        let rt = crate::probe::reduced(s, (480., 720.));
+        assert!(rt.find_by_role_in("browse-row-0-0", "text", "Live").is_ok());
+        assert!(rt.find("browse-add-0-0").is_none());
+        assert!(rt.find("browse-add-0-1").is_some());
+        assert!(
+            rt.find_by_role_in("browse-row-0-1", "text", "Live")
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn an_ended_video_cover_says_so_once() {
+        let _scope = HeadlessScopeGuard::enter();
+        let mut s = crate::probe::start("still-video-search", true).unwrap();
+        let mut player = s.player.clone().unwrap();
+        let station = player.current.as_mut().unwrap();
+        station.video_type = VideoType::Live;
+        station.duration = None;
+        s.browse.content = crate::browse::data::Content::single(crate::browse::data::tracks(vec![
+            station.clone(),
+        ]));
+        player.queue.live = Some(featherplay_core::live::LiveState::Ended);
+        player.playing = false;
+        s.event(featherplay_controller::controller::UiEvent::Player(player));
+        let rt = crate::probe::reduced(s, (1100., 800.));
+        let cover = rt
+            .elements()
+            .into_iter()
+            .find(|e| e.key.as_deref() == Some("browse-track-0-0"))
+            .unwrap();
+        assert!(cover.disabled);
+        assert_eq!(cover.help.unwrap().matches("Station ended").count(), 1);
+    }
 
     fn first_song(s: &State, cx: &mut Cx<State>) -> El {
         let width = cx.window_size().0;

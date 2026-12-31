@@ -445,12 +445,17 @@ fn groups(s: &State, mut page: El, width: f32, stacked: bool) -> El {
             if s.library() == Page::Search {
                 let link =
                     super::query(s).is_some_and(|q| matches!(link::parse(q), Some(Link::Track(_))));
-                let heading = if link {
+                let heading = if data.ended_broadcast {
+                    s.tr("No longer live")
+                } else if link {
                     s.tr("No song at this link")
                 } else {
                     empty(s)
                 };
-                let detail = if link {
+                let detail = if data.ended_broadcast {
+                    /* tr */
+                    "Search for the station to find its latest broadcast."
+                } else if link {
                     /* tr */
                     "It may be private or removed. Try searching for its title."
                 } else {

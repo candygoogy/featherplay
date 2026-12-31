@@ -67,6 +67,7 @@ pub(crate) fn tools(s: &State, stand: Stand, inks: Inks) -> [Vec<El>; 2] {
     let languages = (words || stand.cover && s.current().is_some())
         && s.settings.lyrics
         && !stand.taken
+        && s.live().is_none()
         && !crate::browse::listening::episode(s);
     // Keep the language pair together. More and full screen keep their places.
     let needed = 2 + usize::from(roman) + usize::from(full);
@@ -451,7 +452,7 @@ fn panel(s: &State, above: bool, languages: Option<bool>) -> El {
     };
     let mut rows = Vec::new();
     let full = s.song.width() < 800. && !super::immersive(s);
-    let lyrics = settings.lyrics && !crate::browse::listening::episode(s);
+    let lyrics = settings.lyrics && s.live().is_none() && !crate::browse::listening::episode(s);
     if settings.lyrics && !lyrics && full {
         rows.push(item(FULL, "Full screen", "F11", |s, _| {
             close(s);

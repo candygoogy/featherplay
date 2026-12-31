@@ -7,8 +7,8 @@ use rune::{El, Tx};
 
 use super::bar::Places;
 use super::panels::{self, Panel, close};
+use super::volume;
 use super::words::Whys;
-use super::{next_repeat, volume};
 use crate::ui::parts::button::On;
 use crate::ui::parts::choice::Turn;
 use crate::ui::parts::menu::{self, Row};
@@ -221,7 +221,7 @@ pub(super) fn view(s: &State, p: &Places) -> Vec<El> {
         let name = s.tr("Repeat");
         let say = Say::new("more-repeat", &name).can(whys.order());
         rows.add(say, glyph, &s.tr(end), move |s| {
-            s.send(Action::SetRepeat(next_repeat(mode)));
+            s.send(Action::SetRepeat(mode.next_for(s.live().is_some())));
         });
     }
     rows.items.push(menu::line(&s.look));
@@ -236,21 +236,23 @@ pub(super) fn view(s: &State, p: &Places) -> Vec<El> {
     rows.lead(say, Glyph::Speaker, &end, |s, tx| {
         panels::turn(s, tx, Panel::PlayOn, Some("more-play-on"));
     });
-    let off = rooms::speed_off(s);
-    let name = s.tr("Playback speed");
-    let say = Say::new("more-speed", &name).can(off.as_deref().map_or(Can::Yes, Can::No));
-    // What is heard. The person's own speed comes back after the room.
-    let speed = off.as_ref().map_or_else(|| panels::speed_now(s), |_| 100);
-    let end = panels::speed_label(speed);
-    let short = s.tr("Speed");
-    let speed = Row {
-        end: &end,
-        short: Some(&short),
-        ..Row::default()
-    };
-    rows.put(say, Glyph::Speed, speed, |base| {
-        base.on_entry(|s, tx| panels::turn(s, tx, Panel::Speed, Some("more-speed")))
-    });
+    if s.live().is_none() {
+        let off = rooms::speed_off(s);
+        let name = s.tr("Playback speed");
+        let say = Say::new("more-speed", &name).can(off.as_deref().map_or(Can::Yes, Can::No));
+        // What is heard. The person's own speed comes back after the room.
+        let speed = off.as_ref().map_or_else(|| panels::speed_now(s), |_| 100);
+        let end = panels::speed_label(speed);
+        let short = s.tr("Speed");
+        let speed = Row {
+            end: &end,
+            short: Some(&short),
+            ..Row::default()
+        };
+        rows.put(say, Glyph::Speed, speed, |base| {
+            base.on_entry(|s, tx| panels::turn(s, tx, Panel::Speed, Some("more-speed")))
+        });
+    }
     if s.settings.sleep_timer || s.controls.sleep.is_some() {
         let end = match s.controls.sleep {
             None => s.tr("Off"),
@@ -272,13 +274,15 @@ pub(super) fn view(s: &State, p: &Places) -> Vec<El> {
             panels::turn(s, tx, Panel::Sleep, Some("more-sleep"))
         });
     }
-    let end = s.rooms.view.as_ref().map(|_| rooms::label(s));
-    let name = s.tr("Listen together");
-    let say = Say::new("more-room", &name);
-    rows.add(say, Glyph::People, end.as_deref().unwrap_or(""), |s| {
-        close(s);
-        s.navigate(Page::Room);
-    });
+    if s.live().is_none() {
+        let end = s.rooms.view.as_ref().map(|_| rooms::label(s));
+        let name = s.tr("Listen together");
+        let say = Say::new("more-room", &name);
+        rows.add(say, Glyph::People, end.as_deref().unwrap_or(""), |s| {
+            close(s);
+            s.navigate(Page::Room);
+        });
+    }
     let name = s.tr("Mini player");
     let say = Say::new("bar-mini", &name).hint("Ctrl M");
     rows.add(say, Glyph::Mini, "", |s| {

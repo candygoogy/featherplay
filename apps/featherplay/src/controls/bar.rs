@@ -14,7 +14,7 @@ use rune::{BlendMode, Color, Cx, El, Live, Tx, canvas_live, el, row, text};
 use super::beside::{self, Line};
 use super::panels::{self, Panel};
 use super::words::Whys;
-use super::{light, more, next_repeat, order, sliders, visualizer, volume};
+use super::{light, more, order, sliders, visualizer, volume};
 use crate::imports::Heard;
 use crate::ui::parts::button::{self, On, PLAY, Spot};
 use crate::ui::parts::{self, Can, Glyph, Inks, Say, float};
@@ -503,10 +503,16 @@ fn transport(b: &Tools<'_>, p: &Places, whys: &Whys) -> Vec<El> {
         let name = s.tr(match (playing, crate::rooms::controls_hidden(s)) {
             (true, true) if !heard => "Pause for you",
             (true, _) => "Pause",
-            _ => "Play",
+            _ => s.live().map_or("Play", crate::radio::play),
         });
         let space = s.tr("Space");
-        let can = if heard { Can::Yes } else { whys.song() };
+        let can = if heard {
+            Can::Yes
+        } else if crate::radio::finished(s.live()).is_some() {
+            Can::No(&name)
+        } else {
+            whys.song()
+        };
         let say = Say::new("play", &name).hint(&space).can(can);
         let top = y - side * 0.5;
         let play = button::play(&s.look, say, side, playing, |draw| {
@@ -515,7 +521,7 @@ fn transport(b: &Tools<'_>, p: &Places, whys: &Whys) -> Vec<El> {
         let play = lid(s, "play", play, top).absolute(play_x - side * 0.5, top);
         out.push(if heard {
             play.on_press(crate::imports::listened)
-        } else if player.is_some() {
+        } else if player.is_some() && can == Can::Yes {
             play.on_press(|s: &mut State| {
                 s.send(Action::Toggle);
             })
@@ -524,7 +530,14 @@ fn transport(b: &Tools<'_>, p: &Places, whys: &Whys) -> Vec<El> {
         });
     }
     let name = s.tr("Next");
-    let say = Say::new("next", &name).hint("Ctrl →").can(whys.skip());
+    let why;
+    let can = if player.is_some_and(|p| !p.can_next()) {
+        why = s.tr("Nothing up next");
+        Can::No(&why)
+    } else {
+        whys.skip()
+    };
+    let say = Say::new("next", &name).hint("Ctrl →").can(can);
     out.push(
         b.of_song(Spot::Skip, next, say, Glyph::Next, On::Never, |s| {
             s.send(Action::Next);
@@ -546,7 +559,7 @@ fn transport(b: &Tools<'_>, p: &Places, whys: &Whys) -> Vec<El> {
         let on = mode != RepeatMode::Off;
         let base = order(say, on, glyph);
         out.push(b.place(base, at, say, move |s, _| {
-            s.send(Action::SetRepeat(next_repeat(mode)));
+            s.send(Action::SetRepeat(mode.next_for(s.live().is_some())));
         }));
     }
     if repeat.is_some() && !episode {
@@ -684,7 +697,10 @@ fn lyrics_switch(b: &Tools<'_>, at: (f32, f32), whys: &Whys) -> El {
     let on = lyrics::on_page(s) || lyrics::on_side(s);
     let name = lyrics::toggle_label(s);
     let reason;
-    let can = if !s.settings.lyrics {
+    let can = if s.live().is_some() {
+        reason = s.tr(crate::radio::NO_LYRICS);
+        Can::No(&reason)
+    } else if !s.settings.lyrics {
         reason = s.tr("Lyrics are off in Settings");
         Can::No(&reason)
     } else if lyrics::none(s) {
@@ -698,6 +714,11 @@ fn lyrics_switch(b: &Tools<'_>, at: (f32, f32), whys: &Whys) -> El {
     let base = b.round(Spot::Bar, at, say, Glyph::Lyrics, lit, |s, _| {
         lyrics::from_bar(s);
     });
+    if let Can::No(why) = can
+        && s.live().is_some()
+    {
+        return base.help(s.theme.tooltip(why));
+    }
     if can != Can::Yes {
         return base;
     }
@@ -804,7 +825,11 @@ fn song(
     let (side, cover) = p.cover();
     let (text_x, title_y) = p.words();
     let name = track.display_title();
-    let room = beside::wide(&name, p.title()).max(line.end()).min(p.name);
+    let room = if p.narrow() && track.is_live() {
+        p.name
+    } else {
+        beside::wide(&name, p.title()).max(line.end()).min(p.name)
+    };
     let out = lit.and_then(|lit| lit.place.as_ref());
     // Measure at rest. The names move up to eight points on a skip and
     // towards the arrow as the cover leaves. Neither moves the target.
@@ -1043,7 +1068,7 @@ fn times(
     heard: Option<&Heard<'_>>,
     end: &str,
 ) -> Option<[El; 2]> {
-    if p.narrow() {
+    if p.narrow() || (heard.is_none() && s.live().is_some()) {
         return None;
     }
     let (x, wide) = p.line;
@@ -1097,7 +1122,7 @@ pub(crate) fn bar(s: &State, cx: &mut Cx<State>, lit: Option<Lit>) -> El {
     let whys = Whys::new(s);
     s.controls.followers.clear();
     let line = Line::new(s, &p);
-    let (under, hidden) = line.view(s, inks, &p);
+    let (mut under, hidden) = line.view(s, inks, &p);
     s.controls.along.set(p.along());
     let kind = if p.narrow() { Kind::Edge } else { Kind::Seek };
     let seek_y = p.line_middle() - kind.axis();
@@ -1111,10 +1136,25 @@ pub(crate) fn bar(s: &State, cx: &mut Cx<State>, lit: Option<Lit>) -> El {
     // In the order the eye reads, which is the one the keyboard goes in.
     let playing = match (&heard, s.current()) {
         (Some(heard), _) => Some((aside::song(&b, &p, heard), aside::line(inks, &p, heard))),
-        (_, Some(track)) => Some((
-            song(&b, &p, track, &line, under, lit.as_ref()),
-            sliders::seek(s, inks, &p, &whys, still).absolute(p.line.0, seek_y),
-        )),
+        (_, Some(track)) => {
+            let time = if let Some(state) = s.live() {
+                let badge = crate::radio::transport(state, inks.ink, still);
+                if p.narrow() {
+                    under = Some(badge);
+                    el()
+                } else {
+                    row()
+                        .key("bar-station")
+                        .absolute(p.line.0, p.line_middle() - 9.)
+                        .size(p.line.1, 18.)
+                        .center()
+                        .child(badge)
+                }
+            } else {
+                sliders::seek(s, inks, &p, &whys, still).absolute(p.line.0, seek_y)
+            };
+            Some((song(&b, &p, track, &line, under, lit.as_ref()), time))
+        }
         _ => None,
     };
     let ground = ground(s, &p, lit.as_ref(), playing.is_none());

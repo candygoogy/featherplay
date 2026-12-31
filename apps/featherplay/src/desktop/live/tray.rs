@@ -71,6 +71,7 @@ pub(super) fn handle(s: &mut State, event: TrayEvent, revision: u64) -> bool {
         }
         RepeatOff => return order(s, Action::SetRepeat(RepeatMode::Off)),
         RepeatAll => return order(s, Action::SetRepeat(RepeatMode::All)),
+        RepeatOne if d.menu.live.is_some() => return false,
         RepeatOne => return order(s, Action::SetRepeat(RepeatMode::One)),
         LeaveRoom if d.menu.room.is_some() => Action::Together(TogetherAction::Leave),
         LeaveRoom => return false,

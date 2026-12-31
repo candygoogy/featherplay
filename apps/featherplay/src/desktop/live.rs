@@ -370,6 +370,9 @@ impl Desktop {
         self.entry = p.queue.current;
         self.menu.has_track = now.is_some();
         self.menu.playing = p.playing;
+        self.menu.live = p.live();
+        self.menu.has_previous = p.queue.has_previous;
+        self.menu.has_upcoming = !p.upcoming.is_empty();
         self.menu.liked = liked;
         if let Some(np) = &now {
             self.menu.title.clone_from(&np.title);

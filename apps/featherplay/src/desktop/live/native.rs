@@ -145,11 +145,15 @@ impl Native {
             ));
         }
         let mut controls = self.controls.borrow_mut();
-        if player_changed && let Some(media) = &mut controls.media {
-            media.update(media_state(now));
+        if let Some(media) = &mut controls.media {
+            if player_changed {
+                media.update(media_state(now));
+            }
+            #[cfg(windows)]
+            media.set_skip_enabled(menu.can_previous(), menu.can_next());
         }
         if let Some(buttons) = &controls.buttons {
-            buttons.set_playing(menu.playing);
+            buttons.set_playing(menu.playing, menu.can_previous(), menu.can_next());
         }
     }
 

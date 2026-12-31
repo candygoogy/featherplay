@@ -18,7 +18,7 @@ use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
 use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
 use windows::Win32::UI::Shell::{
     DefSubclassProc, ITaskbarList3, RemoveWindowSubclass, THB_FLAGS, THB_ICON, THB_TOOLTIP,
-    THBF_ENABLED, THBN_CLICKED, THUMBBUTTON, TaskbarList,
+    THBF_DISABLED, THBF_ENABLED, THBN_CLICKED, THUMBBUTTON, TaskbarList,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     ChangeWindowMessageFilterEx, CreateIconIndirect, DestroyIcon, GetSystemMetrics, HICON,
@@ -53,6 +53,8 @@ struct State {
     list: RefCell<Option<ITaskbarList3>>,
     added: Cell<bool>,
     playing: Cell<bool>,
+    can_previous: Cell<bool>,
+    can_next: Cell<bool>,
     icons: [HICON; 4],
     // Drop the ITaskbarList3 reference before balancing CoInitializeEx.
     _com: Com,
@@ -97,6 +99,8 @@ impl TaskbarButtons {
             list: RefCell::new(None),
             added: Cell::new(false),
             playing: Cell::new(false),
+            can_previous: Cell::new(true),
+            can_next: Cell::new(true),
             icons,
             _com: com,
         };
@@ -111,10 +115,12 @@ impl TaskbarButtons {
     }
 
     /// Shows pause while playing, play otherwise.
-    pub fn set_playing(&self, playing: bool) {
+    pub fn set_playing(&self, playing: bool, can_previous: bool, can_next: bool) {
         // SAFETY: `state` lives until drop; only this thread touches it.
         let st = unsafe { &*self.state };
         let changed = st.playing.replace(playing) != playing;
+        let changed = st.can_previous.replace(can_previous) != can_previous || changed;
+        let changed = st.can_next.replace(can_next) != can_next || changed;
         if !st.added.get() {
             // TaskbarButtonCreated came before the subclass was in place. By the first
             // state update (seconds after the window appeared) the taskbar button exists.
@@ -186,11 +192,15 @@ impl State {
         } else {
             (play, tr!("Play"))
         };
-        [
-            button(ID_PREVIOUS, prev, tr!("Previous")),
-            button(ID_PLAY_PAUSE, pp_icon, pp_tip),
-            button(ID_NEXT, next, tr!("Next")),
-        ]
+        let mut previous = button(ID_PREVIOUS, prev, tr!("Previous"));
+        if !self.can_previous.get() {
+            previous.dwFlags = THBF_DISABLED;
+        }
+        let mut next = button(ID_NEXT, next, tr!("Next"));
+        if !self.can_next.get() {
+            next.dwFlags = THBF_DISABLED;
+        }
+        [previous, button(ID_PLAY_PAUSE, pp_icon, pp_tip), next]
     }
 
     /// "TaskbarButtonCreated": the first time, or again after Explorer restarted (which

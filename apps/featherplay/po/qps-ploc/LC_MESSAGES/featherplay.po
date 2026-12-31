@@ -388,6 +388,22 @@ msgstr "[Play]"
 msgid "Like"
 msgstr "[Like]"
 
+#: ../../crates/platform/src/common/tray.rs:294 src/radio.rs:41 src/radio/tests.rs:37
+msgid "Resume live"
+msgstr "[Resume live]"
+
+#: ../../crates/platform/src/common/tray.rs:295 src/radio.rs:29 src/radio/tests.rs:39
+msgid "Station ended"
+msgstr "[Station ended]"
+
+#: ../../crates/platform/src/common/tray.rs:296 src/browse/view.rs:449 src/radio.rs:30 src/radio/tests.rs:40
+msgid "No longer live"
+msgstr "[No longer live]"
+
+#: src/account/live/tests.rs:373 src/account/page.rs:655 src/account/page.rs:685 src/account/page.rs:704 src/browse/listening.rs:184 src/browse/tests.rs:1030 src/browse/tests.rs:1036 src/browse/view.rs:984 src/browse/view.rs:1001 src/browse/view.rs:1022 src/browse/view.rs:1050 src/browse/view/episode.rs:247 src/browse/view/found.rs:153 src/browse/view/library.rs:1440 src/browse/view/removal.rs:612 src/controls/bar.rs:762 src/controls/parity.rs:1332 src/controls/parity.rs:1428 src/controls/words.rs:271 src/home/quiet.rs:130 src/imports/page.rs:879 src/imports/page.rs:886 src/imports/row.rs:516 src/lyrics/lookup.rs:1096 src/lyrics/lookup.rs:1139 src/lyrics/menu.rs:531 src/lyrics/page/view.rs:530 src/lyrics/view.rs:120 src/menus.rs:655 src/playing.rs:411 src/playlists/dialog.rs:198 src/playlists/dialog.rs:201 src/playlists/sheet.rs:291 src/preferences/announcement.rs:174 src/preferences/recovery.rs:215 src/preferences/recovery.rs:225 src/preferences/update.rs:367 src/preferences/update.rs:413 src/preferences/update.rs:423 src/probe/gallery/parts.rs:475 src/probe/gallery/parts.rs:782 src/probe/gallery/parts.rs:1002 src/queue/comments/view.rs:87 src/queue/panel.rs:280 src/queue/panel.rs:346 src/queue/tuning.rs:208 src/song.rs:971
+msgid "Try again"
+msgstr "[Try again]"
+
 #: ../../crates/platform/src/common/tray.rs:290 ../../crates/platform/src/windows/taskbar.rs:185 src/browse.rs:768 src/browse/tests.rs:3410 src/browse/tests.rs:3416 src/browse/tests.rs:3425 src/browse/view/collection.rs:252 src/browse/view/episode.rs:58 src/controls/bar.rs:505 src/controls/panels/speakers.rs:117 src/controls/panels/speakers.rs:344 src/home/band.rs:862 src/i18n/labels.rs:81 src/imports/row.rs:743 src/imports/row.rs:777 src/mini/view.rs:463 src/playing.rs:410 src/probe/gallery/moves.rs:94 src/probe/gallery/parts.rs:390 src/probe/interactions.rs:173
 msgid "Pause"
 msgstr "[Pause]"
@@ -615,10 +631,6 @@ msgstr "[This window closes by itself once you're signed in.]"
 #: src/account/live/tests.rs:351 src/browse/tests.rs:1016 src/home/quiet.rs:51
 msgid "Your session has ended"
 msgstr "[Your session has ended]"
-
-#: src/account/live/tests.rs:373 src/account/page.rs:655 src/account/page.rs:685 src/account/page.rs:704 src/browse/listening.rs:184 src/browse/tests.rs:1030 src/browse/tests.rs:1036 src/browse/view.rs:984 src/browse/view.rs:1001 src/browse/view.rs:1022 src/browse/view.rs:1050 src/browse/view/episode.rs:247 src/browse/view/found.rs:153 src/browse/view/library.rs:1440 src/browse/view/removal.rs:612 src/controls/bar.rs:762 src/controls/parity.rs:1332 src/controls/parity.rs:1428 src/controls/words.rs:271 src/home/quiet.rs:130 src/imports/page.rs:879 src/imports/page.rs:886 src/imports/row.rs:516 src/lyrics/lookup.rs:1096 src/lyrics/lookup.rs:1139 src/lyrics/menu.rs:531 src/lyrics/page/view.rs:530 src/lyrics/view.rs:120 src/menus.rs:655 src/playing.rs:411 src/playlists/dialog.rs:198 src/playlists/dialog.rs:201 src/playlists/sheet.rs:291 src/preferences/announcement.rs:174 src/preferences/recovery.rs:215 src/preferences/recovery.rs:225 src/preferences/update.rs:367 src/preferences/update.rs:413 src/preferences/update.rs:423 src/probe/gallery/parts.rs:475 src/probe/gallery/parts.rs:782 src/probe/gallery/parts.rs:1002 src/queue/comments/view.rs:87 src/queue/panel.rs:280 src/queue/panel.rs:346 src/queue/tuning.rs:208 src/song.rs:971
-msgid "Try again"
-msgstr "[Try again]"
 
 #: src/account/live/view.rs:28 src/playlists/dialog.rs:46 src/playlists/tests.rs:99 src/preferences/services.rs:363 src/preferences/startup_apps.rs:144 src/rooms/page.rs:1049
 msgid "Checking…"
@@ -1320,6 +1332,10 @@ msgid_plural "{n} days ago"
 msgstr[0] "[{n} day ago]"
 msgstr[1] "[{n} days ago]"
 
+#: src/imports/words.rs:61
+msgid "Live"
+msgstr "[Live]"
+
 #: src/browse/tests.rs:637 src/menus.rs:673 src/playlists.rs:1118 src/playlists/reorder.rs:415
 msgid "{} Check the connection, then try again."
 msgstr "[{} Check the connection, then try again.]"
@@ -1375,6 +1391,10 @@ msgstr "[A to Z]"
 #: src/browse/view.rs:421
 msgid "No song at this link"
 msgstr "[No song at this link]"
+
+#: src/browse/view.rs:456
+msgid "Search for the station to find its latest broadcast."
+msgstr "[Search for the station to find its latest broadcast.]"
 
 #: src/browse/view.rs:426
 msgid "It may be private or removed. Try searching for its title."
@@ -4304,10 +4324,6 @@ msgstr "[{} longer]"
 msgid "{} shorter"
 msgstr "[{} shorter]"
 
-#: src/imports/words.rs:61
-msgid "Live"
-msgstr "[Live]"
-
 #: src/imports/words.rs:62
 msgid "Remix"
 msgstr "[Remix]"
@@ -5696,6 +5712,10 @@ msgstr "[SIL Open Font License 1.1. The body face, embedded.]"
 msgid "rodio and cpal"
 msgstr "[rodio and cpal]"
 
+#: src/preferences/about.rs:154
+msgid "Headphone data by the OPRA Contributors, including oratory1990, AutoEQ and Rtings/AutoEQ. Adapted for offline use under CC BY-SA 4.0."
+msgstr "[Headphone data by the OPRA Contributors, including oratory1990, AutoEQ and Rtings/AutoEQ. Adapted for offline use under CC BY-SA 4.0.]"
+
 #: src/preferences/about.rs:147
 msgid "tokio and reqwest"
 msgstr "[tokio and reqwest]"
@@ -5731,6 +5751,10 @@ msgstr "[Show licence]"
 #: src/preferences/about.rs:219
 msgid "Show the licence of {}"
 msgstr "[Show the licence of {}]"
+
+#: src/preferences/about.rs:241
+msgid "Source data"
+msgstr "[Source data]"
 
 #: src/preferences/about.rs:270 src/preferences/table.rs:686 src/preferences/table.rs:694 src/preferences/tests/each.rs:194 src/preferences/tests/each.rs:316 src/preferences/tests/safety.rs:102 src/preferences/tests/ways.rs:252 src/preferences/tests/ways.rs:254 src/preferences/tests/ways.rs:255
 msgid "Licences"
@@ -6266,6 +6290,197 @@ msgstr "[Search settings]"
 msgid "{0}, {1} found"
 msgstr "[{0}, {1} found]"
 
+#: src/preferences/headphones.rs:26 src/preferences/rows.rs:30 src/preferences/table.rs:217 src/preferences/tests/each.rs:169
+msgid "Tuned for your headphones"
+msgstr "[Tuned for your headphones]"
+
+#: src/preferences/headphones.rs:109
+msgid "Not connected. Using {}."
+msgstr "[Not connected. Using {}.]"
+
+#: src/preferences/headphones.rs:111
+msgid "Using {}."
+msgstr "[Using {}.]"
+
+#: src/preferences/headphones.rs:142
+msgid "Choose model"
+msgstr "[Choose model]"
+
+#: src/preferences/headphones.rs:152
+msgid "Unavailable on network speakers."
+msgstr "[Unavailable on network speakers.]"
+
+#: src/preferences/headphones.rs:153
+msgid "Network playback skips headphone correction. Switch to an output on this PC to use it."
+msgstr "[Network playback skips headphone correction. Switch to an output on this PC to use it.]"
+
+#: src/preferences/headphones.rs:156
+msgid "This output can’t be identified."
+msgstr "[This output can’t be identified.]"
+
+#: src/preferences/headphones.rs:157
+msgid "To keep each model on the right output, featherplay needs a device it can identify. Try choosing a specific output device."
+msgstr "[To keep each model on the right output, featherplay needs a device it can identify. Try choosing a specific output device.]"
+
+#: src/preferences/headphones.rs:159
+msgid "Start playback to choose a model."
+msgstr "[Start playback to choose a model.]"
+
+#: src/preferences/headphones.rs:166
+msgid "The saved curve is no longer listed. Choose another curve or model."
+msgstr "[The saved curve is no longer listed. Choose another curve or model.]"
+
+#: src/preferences/headphones.rs:169
+msgid "The headphone list is unavailable. Your choice is saved."
+msgstr "[The headphone list is unavailable. Your choice is saved.]"
+
+#: src/preferences/headphones.rs:172
+msgid "Correction is off. Choose the model again to turn it on."
+msgstr "[Correction is off. Choose the model again to turn it on.]"
+
+#: src/preferences/headphones.rs:227
+msgid "Strength"
+msgstr "[Strength]"
+
+#: src/preferences/headphones.rs:230 src/preferences/headphones/path.rs:206
+msgid "Original"
+msgstr "[Original]"
+
+#: src/preferences/headphones.rs:230
+msgid "Tuned"
+msgstr "[Tuned]"
+
+#: src/preferences/headphones.rs:348
+msgid "Compare at equal loudness"
+msgstr "[Compare at equal loudness]"
+
+#: src/preferences/headphones.rs:350
+msgid "No correction at 0%."
+msgstr "[No correction at 0%.]"
+
+#: src/preferences/headphones/path.rs:16 src/preferences/headphones/path.rs:67 src/preferences/headphones/path.rs:73 src/preferences/headphones/path.rs:89 src/preferences/headphones/path.rs:107 src/preferences/page.rs:398 src/preferences/page.rs:531 src/preferences/rows.rs:31 src/preferences/table.rs:212 src/preferences/tests/each.rs:170
+msgid "Sound path"
+msgstr "[Sound path]"
+
+#: src/preferences/headphones/path.rs:174
+msgctxt "decimal separator"
+msgid "."
+msgstr "[.]"
+
+#: src/preferences/headphones/path.rs:210 src/preferences/headphones/path.rs:213
+msgid "No correction"
+msgstr "[No correction]"
+
+#: src/preferences/headphones/path.rs:212 src/preferences/headphones/path.rs:259
+msgid "Network speaker"
+msgstr "[Network speaker]"
+
+#: src/preferences/headphones/path.rs:227
+msgid "Matched"
+msgstr "[Matched]"
+
+#: src/preferences/rows.rs:165
+msgid "Light"
+msgstr "[Light]"
+
+#: src/preferences/rows.rs:166
+msgid "Strong"
+msgstr "[Strong]"
+
+#: src/preferences/headphones/path.rs:236
+msgid "Compression · {}"
+msgstr "[Compression · {}]"
+
+#: src/preferences/headphones/path.rs:243
+msgid "Ready"
+msgstr "[Ready]"
+
+#: src/preferences/headphones/path.rs:244
+msgid "Reducing peaks · {}"
+msgstr "[Reducing peaks · {}]"
+
+#: src/preferences/headphones/path.rs:254
+msgid "Fallback · {}"
+msgstr "[Fallback · {}]"
+
+#: src/preferences/headphones/path.rs:261
+msgid "No output"
+msgstr "[No output]"
+
+#: src/preferences/headphones/path.rs:265 src/preferences/headphones/picker.rs:193 src/preferences/headphones/picker.rs:297 src/probe/in_place.rs:136 src/probe/in_place.rs:141
+msgid "Headphones"
+msgstr "[Headphones]"
+
+#: src/preferences/headphones/path.rs:267
+msgid "Loudness"
+msgstr "[Loudness]"
+
+#: src/preferences/headphones/path.rs:273
+msgid "Limiter"
+msgstr "[Limiter]"
+
+#: src/preferences/headphones/path.rs:274
+msgid "Device"
+msgstr "[Device]"
+
+#: src/preferences/headphones/picker.rs:226
+msgid "{} models"
+msgstr "[{} models]"
+
+#: src/preferences/headphones/picker.rs:239
+msgid "Headphone data"
+msgstr "[Headphone data]"
+
+#: src/preferences/rows.rs:29 src/preferences/table.rs:244 src/preferences/tests/each.rs:168
+msgid "Output device"
+msgstr "[Output device]"
+
+#: src/preferences/headphones/picker.rs:274
+msgid "Search by brand or model"
+msgstr "[Search by brand or model]"
+
+#: src/preferences/headphones/picker.rs:300 src/preferences/headphones/picker.rs:383
+msgid "The headphone list is unavailable."
+msgstr "[The headphone list is unavailable.]"
+
+#: src/preferences/headphones/picker.rs:307
+msgid "No matching model"
+msgstr "[No matching model]"
+
+#: src/preferences/headphones/picker.rs:311
+msgid "Try the model number or a shorter name."
+msgstr "[Try the model number or a shorter name.]"
+
+#: src/preferences/headphones/picker.rs:365
+msgid "Change curve"
+msgstr "[Change curve]"
+
+#: src/preferences/headphones/picker.rs:391
+msgid "Change model"
+msgstr "[Change model]"
+
+#: src/preferences/headphones/picker.rs:403
+msgid "Forget this model"
+msgstr "[Forget this model]"
+
+#: src/preferences/headphones/picker.rs:436
+msgid "Other curves"
+msgstr "[Other curves]"
+
+#: src/preferences/headphones/picker.rs:444
+msgid "Recommended"
+msgstr "[Recommended]"
+
+#: src/preferences/headphones/picker.rs:535
+msgid "Measured by {}"
+msgstr "[Measured by {}]"
+
+#: src/preferences/headphones/picker.rs:551
+msgid "{} band"
+msgid_plural "{} bands"
+msgstr[0] "[{} band]"
+msgstr[1] "[{} bands]"
+
 #: src/preferences/package.rs:30
 msgid "Nothing on this desktop opens {} packages."
 msgstr "[Nothing on this desktop opens {} packages.]"
@@ -6294,13 +6509,13 @@ msgstr "[Needs {}]"
 msgid "Show it in {}"
 msgstr "[Show it in {}]"
 
-#: src/preferences/page.rs:1117
-msgid "Check the spelling, or try a word for what the setting does."
-msgstr "[Check the spelling, or try a word for what the setting does.]"
-
 #: src/preferences/page.rs:1163 src/preferences/rows.rs:68 src/preferences/table.rs:671 src/preferences/table.rs:672 src/preferences/table.rs:745 src/preferences/tests/each.rs:192
 msgid "Updates"
 msgstr "[Updates]"
+
+#: src/preferences/page.rs:1117
+msgid "Check the spelling, or try a word for what the setting does."
+msgstr "[Check the spelling, or try a word for what the setting does.]"
 
 #: src/preferences/page.rs:1169
 msgid "Search music for “{}”"
@@ -6429,10 +6644,6 @@ msgstr "[Discord]"
 #: src/preferences/rows.rs:28 src/preferences/table.rs:239 src/preferences/tests/each.rs:167 src/preferences/tests/fits.rs:220 src/preferences/tests/safety.rs:377 src/preferences/tests/safety.rs:401 src/preferences/tests/ways.rs:18 src/probe/input_regressions.rs:1025
 msgid "Balance"
 msgstr "[Balance]"
-
-#: src/preferences/rows.rs:29 src/preferences/table.rs:244 src/preferences/tests/each.rs:168
-msgid "Output device"
-msgstr "[Output device]"
 
 #: src/preferences/rows.rs:30 src/preferences/table.rs:343 src/preferences/table.rs:346 src/preferences/tests/each.rs:53 src/preferences/tests/safety.rs:186 src/preferences/tests/safety.rs:549
 msgid "Scrobble to Last.fm"
@@ -6597,14 +6808,6 @@ msgstr "[Everyone]"
 #: src/preferences/rows.rs:160 src/preferences/table.rs:226 src/preferences/tests/each.rs:117 src/preferences/tests/fits.rs:219
 msgid "Even out loudness"
 msgstr "[Even out loudness]"
-
-#: src/preferences/rows.rs:165
-msgid "Light"
-msgstr "[Light]"
-
-#: src/preferences/rows.rs:166
-msgid "Strong"
-msgstr "[Strong]"
 
 #: src/preferences/rows.rs:170 src/preferences/table.rs:236 src/preferences/tests/each.rs:36 src/preferences/tests/edits.rs:260 src/probe/input_regressions.rs:1024
 msgid "Mono"
@@ -7340,13 +7543,13 @@ msgstr "[Sound]"
 msgid "Volume, equalizer, output"
 msgstr "[Volume, equalizer, output]"
 
-#: src/preferences/table.rs:224
-msgid "Turns down louder songs, as YouTube Music does. Use Even out loudness for changes within a song."
-msgstr "[Turns down louder songs, as YouTube Music does. Use Even out loudness for changes within a song.]"
+#: src/preferences/table.rs:245
+msgid "For speakers and TVs, turn on Find speakers on the network and open Play on."
+msgstr "[For speakers and TVs, turn on Find speakers on the network and open Play on.]"
 
-#: src/preferences/table.rs:227
-msgid "Raises quiet parts and lowers loud ones. Strong reduces the music's dynamics more than Light."
-msgstr "[Raises quiet parts and lowers loud ones. Strong reduces the music's dynamics more than Light.]"
+#: src/preferences/table.rs:218
+msgid "**Choose a model** to save it for this output. Your equalizer stays as you set it.\n**Strength** adjusts how much of the curve you hear. At 0% there’s no correction.\n**Original and Tuned** let you compare at the same loudness. Press again to switch back."
+msgstr "[**Choose a model** to save it for this output. Your equalizer stays as you set it.\n**Strength** adjusts how much of the curve you hear. At 0% there’s no correction.\n**Original and Tuned** let you compare at the same loudness. Press again to switch back.]"
 
 #: src/preferences/table.rs:221
 msgid "**Low notes** are on the left, high notes on the right.\n**Drag a handle** or use Up and Down to adjust just that band.\n**Home** returns it to 0 dB.\n**The curve** becomes Custom."
@@ -7355,6 +7558,14 @@ msgstr "[**Low notes** are on the left, high notes on the right.\n**Drag a handl
 #: src/preferences/table.rs:234
 msgid "Boosts turn the overall level down a little, so nothing distorts."
 msgstr "[Boosts turn the overall level down a little, so nothing distorts.]"
+
+#: src/preferences/table.rs:224
+msgid "Turns down louder songs, as YouTube Music does. Use Even out loudness for changes within a song."
+msgstr "[Turns down louder songs, as YouTube Music does. Use Even out loudness for changes within a song.]"
+
+#: src/preferences/table.rs:227
+msgid "Raises quiet parts and lowers loud ones. Strong reduces the music's dynamics more than Light."
+msgstr "[Raises quiet parts and lowers loud ones. Strong reduces the music's dynamics more than Light.]"
 
 #: src/preferences/table.rs:235
 msgid "Left and right"
@@ -7371,10 +7582,6 @@ msgstr "[Press Home on the slider or drag it to Centre to hear both sides at ful
 #: src/preferences/table.rs:243
 msgid "Where it plays"
 msgstr "[Where it plays]"
-
-#: src/preferences/table.rs:245
-msgid "For speakers and TVs, turn on Find speakers on the network and open Play on."
-msgstr "[For speakers and TVs, turn on Find speakers on the network and open Play on.]"
 
 #: src/preferences/table.rs:248
 msgid "Switches to the system default. When off or if no output is available, playback pauses."
@@ -8630,6 +8837,18 @@ msgstr "[Type a song, album, artist or playlist. Enter plays it.]"
 msgid "Search for “{}”"
 msgstr "[Search for “{}”]"
 
+#: src/radio.rs:20
+msgid "Weak connection"
+msgstr "[Weak connection]"
+
+#: src/radio.rs:21
+msgid "Station unavailable"
+msgstr "[Station unavailable]"
+
+#: src/radio.rs:96
+msgid "Live radio has no lyrics"
+msgstr "[Live radio has no lyrics]"
+
 #: src/renderer.rs:135
 msgid "Couldn't save your choice. Try again."
 msgstr "[Couldn't save your choice. Try again.]"
@@ -9638,194 +9857,3 @@ msgstr "[{} h left]"
 #: src/ui/times.rs:54
 msgid "{} h {} min left"
 msgstr "[{} h {} min left]"
-
-#: src/preferences/about.rs:154
-msgid "Headphone data by the OPRA Contributors, including oratory1990, AutoEQ and Rtings/AutoEQ. Adapted for offline use under CC BY-SA 4.0."
-msgstr "[Headphone data by the OPRA Contributors, including oratory1990, AutoEQ and Rtings/AutoEQ. Adapted for offline use under CC BY-SA 4.0.]"
-
-#: src/preferences/about.rs:241
-msgid "Source data"
-msgstr "[Source data]"
-
-#: src/preferences/headphones.rs:26 src/preferences/rows.rs:30 src/preferences/table.rs:217 src/preferences/tests/each.rs:169
-msgid "Tuned for your headphones"
-msgstr "[Tuned for your headphones]"
-
-#: src/preferences/headphones.rs:109
-msgid "Not connected. Using {}."
-msgstr "[Not connected. Using {}.]"
-
-#: src/preferences/headphones.rs:111
-msgid "Using {}."
-msgstr "[Using {}.]"
-
-#: src/preferences/headphones.rs:142
-msgid "Choose model"
-msgstr "[Choose model]"
-
-#: src/preferences/headphones.rs:152
-msgid "Unavailable on network speakers."
-msgstr "[Unavailable on network speakers.]"
-
-#: src/preferences/headphones.rs:153
-msgid "Network playback skips headphone correction. Switch to an output on this PC to use it."
-msgstr "[Network playback skips headphone correction. Switch to an output on this PC to use it.]"
-
-#: src/preferences/headphones.rs:156
-msgid "This output can’t be identified."
-msgstr "[This output can’t be identified.]"
-
-#: src/preferences/headphones.rs:157
-msgid "To keep each model on the right output, featherplay needs a device it can identify. Try choosing a specific output device."
-msgstr "[To keep each model on the right output, featherplay needs a device it can identify. Try choosing a specific output device.]"
-
-#: src/preferences/headphones.rs:159
-msgid "Start playback to choose a model."
-msgstr "[Start playback to choose a model.]"
-
-#: src/preferences/headphones.rs:166
-msgid "The saved curve is no longer listed. Choose another curve or model."
-msgstr "[The saved curve is no longer listed. Choose another curve or model.]"
-
-#: src/preferences/headphones.rs:169
-msgid "The headphone list is unavailable. Your choice is saved."
-msgstr "[The headphone list is unavailable. Your choice is saved.]"
-
-#: src/preferences/headphones.rs:172
-msgid "Correction is off. Choose the model again to turn it on."
-msgstr "[Correction is off. Choose the model again to turn it on.]"
-
-#: src/preferences/headphones.rs:227
-msgid "Strength"
-msgstr "[Strength]"
-
-#: src/preferences/headphones.rs:230 src/preferences/headphones/path.rs:206
-msgid "Original"
-msgstr "[Original]"
-
-#: src/preferences/headphones.rs:230
-msgid "Tuned"
-msgstr "[Tuned]"
-
-#: src/preferences/headphones.rs:348
-msgid "Compare at equal loudness"
-msgstr "[Compare at equal loudness]"
-
-#: src/preferences/headphones.rs:350
-msgid "No correction at 0%."
-msgstr "[No correction at 0%.]"
-
-#: src/preferences/headphones/path.rs:16 src/preferences/headphones/path.rs:67 src/preferences/headphones/path.rs:73 src/preferences/headphones/path.rs:89 src/preferences/headphones/path.rs:107 src/preferences/page.rs:398 src/preferences/page.rs:531 src/preferences/rows.rs:31 src/preferences/table.rs:212 src/preferences/tests/each.rs:170
-msgid "Sound path"
-msgstr "[Sound path]"
-
-#: src/preferences/headphones/path.rs:174
-msgctxt "decimal separator"
-msgid "."
-msgstr "[.]"
-
-#: src/preferences/headphones/path.rs:210 src/preferences/headphones/path.rs:213
-msgid "No correction"
-msgstr "[No correction]"
-
-#: src/preferences/headphones/path.rs:212 src/preferences/headphones/path.rs:259
-msgid "Network speaker"
-msgstr "[Network speaker]"
-
-#: src/preferences/headphones/path.rs:227
-msgid "Matched"
-msgstr "[Matched]"
-
-#: src/preferences/headphones/path.rs:236
-msgid "Compression · {}"
-msgstr "[Compression · {}]"
-
-#: src/preferences/headphones/path.rs:243
-msgid "Ready"
-msgstr "[Ready]"
-
-#: src/preferences/headphones/path.rs:244
-msgid "Reducing peaks · {}"
-msgstr "[Reducing peaks · {}]"
-
-#: src/preferences/headphones/path.rs:254
-msgid "Fallback · {}"
-msgstr "[Fallback · {}]"
-
-#: src/preferences/headphones/path.rs:261
-msgid "No output"
-msgstr "[No output]"
-
-#: src/preferences/headphones/path.rs:265 src/preferences/headphones/picker.rs:193 src/preferences/headphones/picker.rs:297 src/probe/in_place.rs:136 src/probe/in_place.rs:141
-msgid "Headphones"
-msgstr "[Headphones]"
-
-#: src/preferences/headphones/path.rs:267
-msgid "Loudness"
-msgstr "[Loudness]"
-
-#: src/preferences/headphones/path.rs:273
-msgid "Limiter"
-msgstr "[Limiter]"
-
-#: src/preferences/headphones/path.rs:274
-msgid "Device"
-msgstr "[Device]"
-
-#: src/preferences/headphones/picker.rs:226
-msgid "{} models"
-msgstr "[{} models]"
-
-#: src/preferences/headphones/picker.rs:239
-msgid "Headphone data"
-msgstr "[Headphone data]"
-
-#: src/preferences/headphones/picker.rs:274
-msgid "Search by brand or model"
-msgstr "[Search by brand or model]"
-
-#: src/preferences/headphones/picker.rs:300 src/preferences/headphones/picker.rs:383
-msgid "The headphone list is unavailable."
-msgstr "[The headphone list is unavailable.]"
-
-#: src/preferences/headphones/picker.rs:307
-msgid "No matching model"
-msgstr "[No matching model]"
-
-#: src/preferences/headphones/picker.rs:311
-msgid "Try the model number or a shorter name."
-msgstr "[Try the model number or a shorter name.]"
-
-#: src/preferences/headphones/picker.rs:365
-msgid "Change curve"
-msgstr "[Change curve]"
-
-#: src/preferences/headphones/picker.rs:391
-msgid "Change model"
-msgstr "[Change model]"
-
-#: src/preferences/headphones/picker.rs:403
-msgid "Forget this model"
-msgstr "[Forget this model]"
-
-#: src/preferences/headphones/picker.rs:436
-msgid "Other curves"
-msgstr "[Other curves]"
-
-#: src/preferences/headphones/picker.rs:444
-msgid "Recommended"
-msgstr "[Recommended]"
-
-#: src/preferences/headphones/picker.rs:535
-msgid "Measured by {}"
-msgstr "[Measured by {}]"
-
-#: src/preferences/headphones/picker.rs:551
-msgid "{} band"
-msgid_plural "{} bands"
-msgstr[0] "[{} band]"
-msgstr[1] "[{} bands]"
-
-#: src/preferences/table.rs:218
-msgid "**Choose a model** to save it for this output. Your equalizer stays as you set it.\n**Strength** adjusts how much of the curve you hear. At 0% there’s no correction.\n**Original and Tuned** let you compare at the same loudness. Press again to switch back."
-msgstr "[**Choose a model** to save it for this output. Your equalizer stays as you set it.\n**Strength** adjusts how much of the curve you hear. At 0% there’s no correction.\n**Original and Tuned** let you compare at the same loudness. Press again to switch back.]"

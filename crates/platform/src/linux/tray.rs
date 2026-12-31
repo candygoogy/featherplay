@@ -175,9 +175,12 @@ impl ksni::Tray for Item {
         let repeat = Submenu {
             label: label(&order.item),
             enabled: order.enabled,
-            submenu: (order.entries())
+            submenu: order
+                .entries()
+                .into_iter()
+                .filter(|(c, ..)| order.offer_one || *c != TrayChoice::RepeatOne)
                 .map(|(c, text, on)| check(c, text, true, on))
-                .into(),
+                .collect(),
             ..Default::default()
         };
         let sleep: Option<MenuItem<Self>> = l.sleep.as_ref().map(|s| {
@@ -205,9 +208,9 @@ impl ksni::Tray for Item {
             }
             .into(),
             MenuItem::Separator,
-            item(TrayChoice::PlayPause, l.play, l.controls),
-            item(TrayChoice::Previous, tr!("Previous"), l.controls),
-            item(TrayChoice::Next, tr!("Next"), l.controls),
+            item(TrayChoice::PlayPause, l.play, l.can_play),
+            item(TrayChoice::Previous, tr!("Previous"), l.can_previous),
+            item(TrayChoice::Next, tr!("Next"), l.can_next),
             check(
                 TrayChoice::Shuffle,
                 tr!("Shuffle"),

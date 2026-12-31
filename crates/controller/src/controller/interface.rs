@@ -229,6 +229,15 @@ impl PlayerState {
         self.queue.live
     }
 
+    /// Mirrors the player's Next rule for every control surface.
+    pub fn can_next(&self) -> bool {
+        self.live().is_none() || !self.upcoming.is_empty()
+    }
+
+    pub fn can_previous(&self) -> bool {
+        self.live().is_none() || self.queue.has_previous
+    }
+
     /// Something is queued (the current track or Up next), so "Save queue as a playlist"
     /// has songs to save (`PlaylistAction::SaveQueueAsPlaylist`): the button is off without.
     pub fn queue_savable(&self) -> bool {

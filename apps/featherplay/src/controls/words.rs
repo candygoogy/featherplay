@@ -169,6 +169,9 @@ pub(super) fn words(s: &State, class: Class) -> Vec<Word> {
         });
     };
     let narrow = class == Class::Narrow;
+    if narrow && p.live().is_some() {
+        return out;
+    }
     if narrow && let Some(text) = waits(s) {
         add("word-loading", Opens::Nothing, text, true);
         return out;
@@ -213,7 +216,7 @@ pub(super) fn words(s: &State, class: Class) -> Vec<Word> {
         };
         add("word-sleep", Opens::Panel(Panel::Sleep), text, false);
     }
-    if panels::speed_now(s) != 100 && !rooms::paced(s) {
+    if p.live().is_none() && panels::speed_now(s) != 100 && !rooms::paced(s) {
         let text = panels::speed_label(panels::speed_now(s));
         add("word-speed", Opens::Panel(Panel::Speed), text, false);
     }
@@ -355,7 +358,10 @@ pub(super) fn poll(s: &mut State, tx: &mut Tx) {
     let word = match trouble(s) {
         Some(Trouble::Failed) => s.tr("Couldn't play this song."),
         Some(Trouble::Refused) => s.tr("This song isn't available."),
-        None => waits(s)
+        None => s
+            .live()
+            .map(|state| s.tr(crate::radio::status(state)))
+            .or_else(|| waits(s))
             .or_else(|| words.into_iter().next().map(|w| w.text))
             .unwrap_or_default(),
     };

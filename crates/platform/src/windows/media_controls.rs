@@ -28,9 +28,10 @@ pub struct MediaControls {
     shown: Option<MediaState>,
     /// Wall clock and track position when `set_playback` was last sent to SMTC.
     timeline_at: Option<(Instant, Duration)>,
-    /// The window's controls again (the ones souvlaki drives), for the playback rate, and
-    /// the rate they were given.
-    rate: Option<SystemMediaTransportControls>,
+    /// The window's controls that souvlaki drives, for settings it doesn't expose.
+    smtc: Option<SystemMediaTransportControls>,
+    can_previous: bool,
+    can_next: bool,
     speed: f32,
     /// The shown song's length in milliseconds (0: not known), for `seek_to`.
     length_ms: Arc<AtomicU64>,
@@ -113,10 +114,29 @@ impl MediaControls {
             length_ms,
             shown: None,
             timeline_at: None,
-            rate: window_controls(window),
+            smtc: window_controls(window),
+            can_previous: true,
+            can_next: true,
             speed: 1.0,
             _com: com,
         })
+    }
+
+    /// Queue edits can change the controls without changing the displayed track.
+    pub fn set_skip_enabled(&mut self, previous: bool, next: bool) {
+        let Some(smtc) = &self.smtc else { return };
+        if previous != self.can_previous {
+            match smtc.SetIsPreviousEnabled(previous) {
+                Ok(()) => self.can_previous = previous,
+                Err(e) => log::warn!("smtc: set Previous: {e:?}"),
+            }
+        }
+        if next != self.can_next {
+            match smtc.SetIsNextEnabled(next) {
+                Ok(()) => self.can_next = next,
+                Err(e) => log::warn!("smtc: set Next: {e:?}"),
+            }
+        }
     }
 
     /// Shows `np` on the media card.
@@ -159,9 +179,9 @@ impl MediaControls {
             }
         }
         if np.speed != self.speed
-            && let Some(rate) = &self.rate
+            && let Some(smtc) = &self.smtc
         {
-            match rate.SetPlaybackRate(f64::from(np.speed)) {
+            match smtc.SetPlaybackRate(f64::from(np.speed)) {
                 Ok(()) => self.speed = np.speed,
                 Err(e) => log::warn!("smtc: set playback rate: {e:?}"),
             }

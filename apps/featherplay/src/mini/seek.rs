@@ -69,6 +69,12 @@ impl Frame {
 
     /// Everything on that line, in the player's own box.
     pub(super) fn seek<T: Target>(&self, look: &Look, moves: &Moves, now: u64) -> Vec<El> {
+        if let Some(state) = self.live {
+            // Stay beside the cover even while it grows between sizes.
+            let x = self.layout.beside[0];
+            let y = self.layout.title + 18. + 6. * self.layout.fraction + 9.;
+            return vec![crate::radio::transport(state, look.ink, self.reduced).absolute(x, y)];
+        }
         let end = self.end();
         let inks = Inks::plain(look);
         let said = moves.said(self, now);

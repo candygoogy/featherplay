@@ -364,6 +364,8 @@ fn status(s: &State) -> El {
 pub(super) fn status_text(s: &State) -> &'static str {
     if s.current().is_none() {
         "Play a song to see its lyrics here"
+    } else if s.live().is_some() {
+        crate::radio::NO_LYRICS
     } else if super::status(s) == Match::Looking {
         "Finding lyrics…"
     } else if super::status(s) == Match::Failed {

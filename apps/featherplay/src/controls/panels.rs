@@ -132,10 +132,15 @@ pub(crate) fn close(s: &mut State) {
 
 /// The speeds close when the room's pace takes over, as an open list in Settings does.
 pub(super) fn room_changed(s: &mut State) {
+    if crate::rooms::paced(s) {
+        close_speed(s);
+    }
+}
+
+pub(super) fn close_speed(s: &mut State) {
     if s.controls
         .panel
         .is_some_and(|open| open.panel == Panel::Speed)
-        && crate::rooms::paced(s)
     {
         close(s);
     }

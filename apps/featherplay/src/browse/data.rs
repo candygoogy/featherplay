@@ -19,6 +19,7 @@ use super::{Detail, Discography, Request, Source, State, Tab, cache};
 #[derive(Default)]
 pub(super) struct Content {
     pub top: Option<HomeItem>,
+    pub ended_broadcast: bool,
     pub title: String,
     pub subtitle: String,
     pub length: std::time::Duration,
@@ -819,8 +820,12 @@ pub(super) async fn load(source: &Source, request: Request) -> Result<Content, A
         Request::Library(tab) => cache::fetch(source, tab, None).await?,
         Request::Search(query, filter) => {
             if let Some(Link::Track(id)) = link::parse(&query) {
-                let track = source.track(&id).await?;
-                return Ok(Content::single(tracks(track.into_iter().collect())));
+                let result = source.linked_track(&id).await?;
+                let ended_broadcast = matches!(result, featherplay_ytm::LinkedTrack::NoLongerLive);
+                return Ok(Content {
+                    ended_broadcast,
+                    ..Content::single(tracks(result.track().into_iter().collect()))
+                });
             }
             let r = source.search(&query, filter).await?;
             Content::single(match filter {

@@ -448,28 +448,36 @@ fn hero(s: &State, width: f32, narrowest: f32, queue: bool) -> Option<El> {
             .child(credits);
         let count = queue::own(player).count();
         if count > 0 && title_h + count_line <= available {
-            let (time, episodes) = match s.home.remaining.get() {
-                Some((rev, n, episodes)) if rev == revision => (n, episodes),
+            let left = match s.home.remaining.get() {
+                Some(left) if left.revision == revision => left,
                 _ => {
                     let mut seconds = Some(0u64);
                     let mut episodes = 0;
+                    let mut live = false;
                     for track in queue::own(player) {
+                        live |= track.is_live();
                         episodes += usize::from(crate::controls::order::is_episode(Some(track)));
                         seconds =
                             seconds.and_then(|sum| sum.checked_add(track.duration?.as_secs()));
                     }
-                    s.home.remaining.set(Some((revision, seconds, episodes)));
-                    (seconds, episodes)
+                    let left = Remaining {
+                        revision,
+                        seconds,
+                        episodes,
+                        live,
+                    };
+                    s.home.remaining.set(Some(left));
+                    left
                 }
             };
-            let mut rest = if episodes == 0 {
+            let mut rest = if left.episodes == 0 && !left.live {
                 featherplay_core::trn!("{n} song to go" | "{n} songs to go" % count)
-            } else if episodes == count {
+            } else if left.episodes == count {
                 featherplay_core::trn!("{n} episode to go" | "{n} episodes to go" % count)
             } else {
                 featherplay_core::trn!("{n} item to go" | "{n} items to go" % count)
             };
-            if let Some(seconds) = time.filter(|&seconds| seconds > 0) {
+            if let Some(seconds) = left.seconds.filter(|&seconds| seconds > 0) {
                 rest.push_str(", ");
                 rest.push_str(&times::minutes(std::time::Duration::from_secs(seconds)));
             }
@@ -841,18 +849,36 @@ fn primary(s: &State, button: El, ink: El, width: f32) -> El {
     motion::spans(place, &s.home.primary_width, width, None, still)
 }
 
+#[derive(Clone, Copy)]
+pub(super) struct Remaining {
+    revision: u64,
+    seconds: Option<u64>,
+    episodes: usize,
+    live: bool,
+}
+
 fn toggle(s: &State, room: f32) -> El {
     let t = &s.theme;
     let playing = s.player.as_ref().is_some_and(|p| p.playing);
-    let resume = s.tr("Resume");
+    let ended = s.live().is_some_and(|state| state.ended());
+    let skip = ended
+        && !crate::rooms::controls_hidden(s)
+        && s.player.as_ref().is_some_and(|p| !p.upcoming.is_empty());
+    let resume = s.tr(if skip {
+        "Next"
+    } else {
+        s.live().map_or("Resume", crate::radio::play)
+    });
     let pause = s.tr("Pause");
     let label = if playing { &pause } else { &resume };
     let width = 60. + measured(&resume, 14.).max(measured(&pause, 14.));
     let full = room >= width + 2. * 48.;
     let w = if full { width } else { 40. };
-    let button = play_button(t, label, |s| {
-        s.send(Action::Toggle);
-    });
+    let button = play_button(t, label, move |s| {
+        s.send(if skip { Action::Next } else { Action::Toggle });
+    })
+    .disabled(ended && !skip)
+    .opacity(if ended && !skip { 0.42 } else { 1. });
     let mut ink = row()
         .key("home-toggle-ink")
         .absolute(0., 0.)
@@ -865,7 +891,12 @@ fn toggle(s: &State, room: f32) -> El {
         motion::REDUCED_FAST
     });
     for (icon, text, shown, turn) in [
-        (Icon::Play, &resume, !playing, FRAC_PI_2),
+        (
+            if skip { Icon::Next } else { Icon::Play },
+            &resume,
+            !playing,
+            FRAC_PI_2,
+        ),
         (Icon::Pause, &pause, playing, -FRAC_PI_2),
     ] {
         let x = if full {
@@ -1075,7 +1106,10 @@ fn actions(s: &State, song: Option<&Track>, pick: Option<(usize, &HomeItem)>, ro
             artist.is_some(),
         ),
     ];
-    for (key, label, glyph, enabled) in controls.into_iter().take(rounds) {
+    let offered = controls
+        .into_iter()
+        .filter(|(key, ..)| !track.is_live() || !matches!(*key, "home-add" | "home-radio"));
+    for (key, label, glyph, enabled) in offered.take(rounds) {
         let resolve = resolve.clone();
         let button = round(t, key, &s.tr(label), glyph, enabled).size(40., 40.);
         let shown = {

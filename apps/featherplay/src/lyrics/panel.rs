@@ -22,7 +22,7 @@ pub(crate) enum Match {
 
 /// Whether there are words for this song, or someone still looks for them.
 pub(crate) fn status(s: &State) -> Match {
-    if crate::browse::listening::episode(s) {
+    if s.live().is_some() || crate::browse::listening::episode(s) {
         return Match::Missing;
     }
     let l = &s.lyrics;
@@ -86,12 +86,13 @@ pub(crate) fn none(s: &State) -> bool {
     s.page.is_stage()
         && s.settings.lyrics
         && !crate::browse::listening::episode(s)
+        && s.live().is_none()
         && status(s) == Match::Missing
 }
 
 /// Show the words, and put Up next away where it has their place, or hide them.
 pub(crate) fn toggle(s: &mut State) {
-    if !s.settings.lyrics || s.current().is_none() {
+    if s.live().is_some() || !s.settings.lyrics || s.current().is_none() {
         return;
     }
     if crate::browse::listening::episode(s) {
@@ -130,7 +131,7 @@ pub(crate) fn toggle(s: &mut State) {
 /// The bar's Lyrics button and its shortcut. Pressed twice, it leaves you where
 /// you were.
 pub(crate) fn from_bar(s: &mut State) {
-    if crate::browse::listening::episode(s) {
+    if s.live().is_some() || crate::browse::listening::episode(s) {
         return;
     }
     if s.lyrics.panel.way_back && s.page.is_stage() && !covered(s) {
@@ -161,7 +162,7 @@ pub(crate) fn sung(s: &State) -> Option<String> {
     }
     let l = &s.lyrics;
     match status(s) {
-        Match::Missing => Some(s.tr(super::missing())),
+        Match::Missing => Some(s.tr(super::view::status_text(s))),
         Match::Found => {
             let line = &l.lines().get(l.active(s.position_ms)?)?.text;
             (!line.is_empty()).then(|| line.to_string())

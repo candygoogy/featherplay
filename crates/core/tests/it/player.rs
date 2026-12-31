@@ -636,6 +636,84 @@ fn play_tracks_resolves_then_loads() {
 }
 
 #[test]
+fn next_on_the_last_station_neither_reloads_nor_pauses_it() {
+    use featherplay_core::live::LiveState;
+    for mode in [RepeatMode::Off, RepeatMode::All, RepeatMode::One] {
+        let mut p = Player::new(prefs(true, false));
+        run(&mut p, Input::SetRepeat(mode));
+        run(&mut p, play(vec![typed("station", VideoType::Live)]));
+        run(&mut p, Input::AudioStarted);
+        assert!(!p.can_next());
+        assert!(!p.can_previous());
+        assert!(p.handle(Input::Previous).is_empty());
+        assert!(p.handle(Input::Next).is_empty());
+        assert_eq!(p.live(), Some(LiveState::Live));
+        run(&mut p, Input::Toggle);
+        assert!(p.handle(Input::Next).is_empty());
+        assert_eq!(p.live(), Some(LiveState::Paused));
+        assert_eq!(p.repeat(), mode);
+        assert_ne!(mode.for_playback(true), RepeatMode::One);
+        assert_ne!(mode.next_for(true), RepeatMode::One);
+        assert_eq!(mode.for_playback(false), mode);
+    }
+}
+
+#[test]
+fn failed_autoplay_keeps_the_station_and_resumes_at_the_live_edge() {
+    use featherplay_core::live::LiveState;
+    let mut p = Player::new(PlaybackPrefs {
+        list_end: featherplay_core::model::ListEnd::Autoplay,
+        ..prefs(true, false)
+    });
+    run(
+        &mut p,
+        play(vec![typed("station", VideoType::Live), disliked("skip")]),
+    );
+    run(&mut p, Input::AudioStarted);
+    run(&mut p, Input::PauseAtEnd(true));
+    assert!(run(&mut p, Input::Next).contains(&Effect::FetchContinuation(id("skip"))));
+    assert_eq!(p.live(), Some(LiveState::Paused));
+    run(&mut p, Input::AudioEnded);
+    assert!(p.wants_play());
+    run(&mut p, Input::ContinuationLoaded(id("skip"), vec![]));
+    assert_eq!(current(&p).as_deref(), Some("station"));
+    assert_eq!(p.live(), Some(LiveState::Paused));
+    assert_eq!(p.status(), &Status::Paused);
+    assert!(p.pauses_at_end());
+    assert!(run(&mut p, Input::SeekTo(secs(11))).is_empty());
+    assert!(run(&mut p, Input::Toggle).contains(&Effect::StartLive(id("station"))));
+}
+
+#[test]
+fn autoplay_after_a_station_respects_a_pause_while_waiting() {
+    for pause in [false, true] {
+        let mut p = Player::new(PlaybackPrefs {
+            list_end: featherplay_core::model::ListEnd::Autoplay,
+            ..prefs(true, false)
+        });
+        run(
+            &mut p,
+            play(vec![typed("station", VideoType::Live), disliked("skip")]),
+        );
+        run(&mut p, Input::Next);
+        if pause {
+            run(&mut p, Input::Toggle);
+        }
+        run(
+            &mut p,
+            Input::ContinuationLoaded(id("skip"), tracks(&["new"])),
+        );
+        assert_eq!(p.wants_play(), !pause);
+        if pause {
+            assert_eq!(p.live(), Some(featherplay_core::live::LiveState::Paused));
+        } else {
+            assert_eq!(p.live(), None);
+            assert_eq!(current(&p).as_deref(), Some("new"));
+        }
+    }
+}
+
+#[test]
 fn live_has_no_song_clock_preload_fade_or_saved_entry_and_next_restores_them() {
     use featherplay_core::live::LiveState;
     let mut p = Player::new(PlaybackPrefs {
@@ -687,6 +765,7 @@ fn live_has_no_song_clock_preload_fade_or_saved_entry_and_next_restores_them() {
     run(&mut p, Input::AudioStarted);
     assert_eq!(run(&mut p, Input::AudioEnded), [Effect::Pause]);
     assert_eq!(p.live(), Some(LiveState::Ended));
+    assert!(run(&mut p, Input::Toggle).is_empty());
     assert_eq!(run(&mut p, Input::Next), [Effect::Resolve(id("b"))]);
     assert_eq!(p.live(), None);
     run(&mut p, ok("b"));

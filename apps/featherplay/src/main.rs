@@ -37,6 +37,7 @@ mod prepare;
 mod probe;
 mod queue;
 mod quick;
+mod radio;
 mod renderer;
 mod rooms;
 mod scene;

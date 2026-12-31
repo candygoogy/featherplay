@@ -234,9 +234,11 @@ fn nothing(s: &State) -> El {
     let playing = s.current().is_some();
     let label = s.tr("Nothing up next");
     // Only what helps as things are.
-    let again = again(s);
+    let station = s.live().is_some();
+    let again = again(s).filter(|_| !station);
     let radio = s.player.as_ref().is_some_and(|p| p.radio);
     let offers = playing
+        && !station
         && !ends_with_episode(s)
         && !s.following()
         && !radio
@@ -462,15 +464,23 @@ fn autoplay(s: &State) -> El {
     part(s, &label, end)
 }
 
-/// The heading counts upcoming tracks only. Save counts the playing one too.
+/// The heading counts upcoming tracks. Save includes the current entry
+/// and skips broadcasts, just as the saved playlist does.
 pub(crate) fn track_count<'a>(tracks: impl Iterator<Item = &'a Track>, starts: bool) -> String {
     let (mut n, mut episodes) = (0usize, 0usize);
+    let mut live = false;
     for t in tracks {
+        if t.is_live() {
+            if starts {
+                continue;
+            }
+            live = true;
+        }
         n += 1;
         episodes += usize::from(crate::controls::order::is_episode(Some(t)));
     }
     match (starts, episodes) {
-        (false, 0) => trn!("{n} song" | "{n} songs" % n),
+        (false, 0) if !live => trn!("{n} song" | "{n} songs" % n),
         (true, 0) => trn!("Starts with {n} song" | "Starts with {n} songs" % n),
         (false, e) if e == n => trn!("{n} episode" | "{n} episodes" % n),
         (true, e) if e == n => trn!("Starts with {n} episode" | "Starts with {n} episodes" % n),

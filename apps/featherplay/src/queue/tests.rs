@@ -719,6 +719,14 @@ fn episode_counts_distinguish_mixed_queues_and_the_current_entry() {
         super::track_count([&music, &p.upcoming[0]].into_iter(), true),
         "Starts with 2 items"
     );
+    let mut station = music.clone();
+    station.video_type = featherplay_core::model::VideoType::Live;
+    let pair = [&station, &music];
+    assert_eq!(super::track_count(pair.into_iter(), false), "2 items");
+    assert_eq!(
+        super::track_count(pair.into_iter(), true),
+        "Starts with 1 song"
+    );
 }
 
 #[cfg(feature = "probe")]

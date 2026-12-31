@@ -165,6 +165,13 @@ fn live_mpris_shows_the_track_and_takes_commands() {
     assert!((42_000_000..45_000_000).contains(&position), "{position}");
 
     let track = OwnedObjectPath::try_from(metadata["mpris:trackid"].clone()).unwrap();
+    controls.set_previous_enabled(false);
+    assert!(!block_on(player.get_property::<bool>("CanGoPrevious")).unwrap());
+    block_on(player.call_method("Previous", &())).unwrap();
+    assert!(rx.try_recv().is_err());
+    controls.set_previous_enabled(true);
+    assert!(block_on(player.get_property::<bool>("CanGoPrevious")).unwrap());
+    block_on(player.call_method("Previous", &())).unwrap();
     block_on(player.call_method("PlayPause", &())).unwrap();
     block_on(player.call_method("Next", &())).unwrap();
     block_on(player.call_method("SetPosition", &(track.into_inner(), 60_000_000i64))).unwrap();
@@ -172,6 +179,7 @@ fn live_mpris_shows_the_track_and_takes_commands() {
     // Play while playing changes nothing.
     block_on(player.call_method("Play", &())).unwrap();
     let wait = Duration::from_secs(2);
+    assert_eq!(rx.recv_timeout(wait), Ok(MediaEvent::Previous));
     assert_eq!(rx.recv_timeout(wait), Ok(MediaEvent::PlayPause));
     assert_eq!(rx.recv_timeout(wait), Ok(MediaEvent::Next));
     assert_eq!(

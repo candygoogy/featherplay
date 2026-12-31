@@ -3,7 +3,7 @@
 
 use std::io::Read;
 
-use featherplay_core::{model::RepeatMode, tr};
+use featherplay_core::{live::LiveState, model::RepeatMode, tr};
 use flate2::read::DeflateDecoder;
 
 /// Windows keeps 128 UTF-16 units of tooltip, including the terminator.
@@ -42,6 +42,9 @@ pub struct MenuState {
     pub artist: String,
     pub has_track: bool,
     pub playing: bool,
+    pub live: Option<LiveState>,
+    pub has_previous: bool,
+    pub has_upcoming: bool,
     pub liked: bool,
     pub shuffle: bool,
     pub repeat: RepeatMode,
@@ -58,6 +61,16 @@ pub struct MenuState {
     /// The language the labels are in (`i18n::selected`): a change sets the entries whose
     /// words never change otherwise, such as Quit.
     pub language: &'static str,
+}
+
+impl MenuState {
+    pub fn can_previous(&self) -> bool {
+        self.live.is_none() || self.has_previous
+    }
+
+    pub fn can_next(&self) -> bool {
+        self.live.is_none() || self.has_upcoming
+    }
 }
 
 /// The desktop lyrics' group of the menu: "Desktop lyrics" (checked while the strip shows)
@@ -213,9 +226,12 @@ pub struct Labels {
     /// The grey first line, ready for a Win32 menu ("&" doubled).
     pub header: String,
     pub play: &'static str,
+    pub can_play: bool,
+    pub can_previous: bool,
+    pub can_next: bool,
     pub like: &'static str,
     pub liked: bool,
-    /// Whether the controls (play, previous, next, like, not for me) work.
+    /// Whether the rating controls work.
     pub controls: bool,
     pub order: OrderLabels,
     /// The sleep timer's submenu, while its setting is on.
@@ -230,12 +246,14 @@ pub struct OrderLabels {
     pub item: String,
     pub repeat: RepeatMode,
     pub enabled: bool,
+    pub offer_one: bool,
 }
 
 impl OrderLabels {
     fn new(s: &MenuState) -> Self {
         let name = tr!("Repeat");
-        let said = match s.repeat {
+        let repeat = s.repeat.for_playback(s.live.is_some());
+        let said = match repeat {
             RepeatMode::Off => None,
             RepeatMode::All => Some(tr!("The list")),
             RepeatMode::One => Some(tr!("This song")),
@@ -243,7 +261,8 @@ impl OrderLabels {
         Self {
             shuffle: s.shuffle,
             item: said.map_or(name.into(), |said| format!("{name} · {said}")),
-            repeat: s.repeat,
+            repeat,
+            offer_one: s.live.is_none(),
             enabled: s.has_track && !s.fixed,
         }
     }
@@ -278,6 +297,9 @@ pub fn labels(s: &MenuState) -> Labels {
         return Labels {
             header: tr!("Nothing playing").into(),
             play: tr!("Play"),
+            can_play: false,
+            can_previous: false,
+            can_next: false,
             like: tr!("Like"),
             liked: false,
             controls: false,
@@ -287,7 +309,17 @@ pub fn labels(s: &MenuState) -> Labels {
     }
     Labels {
         header: header(&s.title, &s.artist),
-        play: if s.playing { tr!("Pause") } else { tr!("Play") },
+        play: match s.live {
+            Some(LiveState::Paused) => tr!("Resume live"),
+            Some(LiveState::Ended) => tr!("Station ended"),
+            Some(LiveState::NoLongerLive) => tr!("No longer live"),
+            Some(state) if state.stopped() => tr!("Try again"),
+            _ if s.playing => tr!("Pause"),
+            _ => tr!("Play"),
+        },
+        can_play: !s.live.is_some_and(LiveState::ended),
+        can_previous: s.can_previous(),
+        can_next: s.can_next(),
         like: if s.liked { tr!("Liked") } else { tr!("Like") },
         liked: s.liked,
         controls: true,
@@ -447,6 +479,24 @@ mod tests {
     }
 
     #[test]
+    fn only_a_confirmed_end_disables_play_and_leaves_next_alone() {
+        let mut s = state("Radio", "Studio", false, false);
+        for (live, label, enabled) in [
+            (LiveState::Paused, "Resume live", true),
+            (LiveState::Offline, "Try again", true),
+            (LiveState::Ended, "Station ended", false),
+            (LiveState::NoLongerLive, "No longer live", false),
+        ] {
+            s.live = Some(live);
+            let menu = labels(&s);
+            assert_eq!(menu.play, label);
+            assert_eq!(menu.can_play, enabled);
+            assert!(!menu.can_previous);
+            assert!(menu.controls);
+        }
+    }
+
+    #[test]
     fn the_lock_entry_shows_only_while_the_strip_does_and_says_what_it_will_do() {
         let menu = |offered, on, locked| DesktopLyricsMenu {
             offered,
@@ -510,6 +560,9 @@ mod tests {
             let expected = Labels {
                 header: header.into(),
                 play,
+                can_play: controls,
+                can_previous: controls,
+                can_next: controls,
                 like,
                 liked,
                 controls,

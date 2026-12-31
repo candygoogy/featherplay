@@ -608,6 +608,17 @@ impl Player {
         &self.queue
     }
 
+    /// Next on a broadcast needs an actual successor, even with repeat
+    /// or autoplay on. A song still follows the list's end policy.
+    pub fn can_next(&self) -> bool {
+        self.live.is_none() || !self.queue.upcoming().is_empty()
+    }
+
+    /// Previous can restart a song, but a broadcast has no beginning to seek to.
+    pub fn can_previous(&self) -> bool {
+        self.live.is_none() || self.queue.previous().is_some()
+    }
+
     pub fn position(&self) -> Duration {
         self.position
     }
@@ -807,6 +818,11 @@ impl Player {
     }
 
     pub fn handle(&mut self, mut input: Input) -> Vec<Effect> {
+        if (matches!(input, Input::Next) && !self.can_next())
+            || (matches!(input, Input::Previous) && !self.can_previous())
+        {
+            return Vec::new();
+        }
         let mut out = Vec::new();
         let position = self.position;
         let playing_on = self.wants_play() && !self.pause_at_end;
@@ -1300,7 +1316,14 @@ impl Player {
             self.phase = Phase::Empty;
             self.play_intent = false;
             out.push(Effect::Pause);
-            self.set_status(Status::Idle, out);
+            self.set_status(
+                if self.live.is_some() {
+                    Status::Paused
+                } else {
+                    Status::Idle
+                },
+                out,
+            );
         }
     }
 
@@ -1459,6 +1482,9 @@ impl Player {
     }
 
     fn toggle(&mut self, out: &mut Vec<Effect>) {
+        if self.live.is_some_and(LiveState::ended) {
+            return;
+        }
         // A deliberate Play retries this song alone.
         if matches!(self.status, Status::Paused | Status::Stopped(_))
             && let Some(track) = self.queue.current()
@@ -1535,12 +1561,21 @@ impl Player {
         if manual {
             self.failures.clear();
         }
+        let station = self.live;
         self.leave_current(LeftBy::Next, old_speed, out);
         self.play_intent = true;
         if moved {
             self.enter_track(out);
         } else {
-            // The last track: go on once the continuation lands.
+            // Next disconnected the voice, but until Autoplay supplies a
+            // playable song the station is still selected and has no clock.
+            self.live = station.map(|state| {
+                if state.stopped() {
+                    state
+                } else {
+                    LiveState::Paused
+                }
+            });
             self.wait_for(Phase::WaitingForContinuation, out);
         }
     }

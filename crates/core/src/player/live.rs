@@ -27,7 +27,11 @@ impl Player {
     }
 
     pub(super) fn live_update(&mut self, state: LiveState, out: &mut Vec<Effect>) {
-        if self.live.is_none() || !self.wants_play() || self.live == Some(state) {
+        if self.live.is_none()
+            || !matches!(self.phase, Phase::Loaded { .. })
+            || !self.wants_play()
+            || self.live == Some(state)
+        {
             return;
         }
         self.live = Some(state);

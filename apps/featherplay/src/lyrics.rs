@@ -712,7 +712,7 @@ pub(crate) fn sync(s: &mut State) {
     }
     let visible =
         (s.settings.lyrics && lines_visible(s)) || desktop_visible(s) || discord::enabled(s);
-    if crate::browse::listening::episode(s) {
+    if s.current().is_some_and(|t| !t.allows_lyrics()) {
         s.lyrics.karaoke = false;
         s.lyrics.picker.close();
         if s.lyrics.request.is_some() {
@@ -973,7 +973,11 @@ impl MiniLines {
     pub fn new(s: &State) -> Self {
         let l = &s.lyrics;
         Self {
-            missing: missing(),
+            missing: if s.live().is_some() {
+                crate::radio::NO_LYRICS
+            } else {
+                missing()
+            },
             key: l
                 .request
                 .as_ref()

@@ -288,6 +288,7 @@ impl PlaylistRows {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct QueueInfo {
     pub live: Option<featherplay_core::live::LiveState>,
+    pub has_previous: bool,
     /// Only for a playing show. Its shared entry order survives duration,
     /// title and rating changes, even when the last entry has no upcoming rows.
     pub show_order: Option<Arc<Vec<EntryId>>>,
@@ -696,6 +697,7 @@ pub fn queue_info(queue: &Queue, from: &PlayingFrom) -> QueueInfo {
     let list = !queue.is_radio();
     QueueInfo {
         live: None,
+        has_previous: queue.previous().is_some(),
         show_order: matches!(&from.page,Some(Place::Playlist(id)) if featherplay_ytm::convert::bare_playlist_id(&id.0).starts_with("MPSP"))
             .then(||queue.entry_ids()),
         show_need: ShowNeed::Enough,

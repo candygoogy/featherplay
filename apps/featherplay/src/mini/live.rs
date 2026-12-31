@@ -361,6 +361,8 @@ impl Displayed {
         Arc::ptr_eq(&frame.source, &old.source)
             && (self.position() - s.position_ms as f64).abs() < DRIFT
             && frame.entry == old.entry
+            && frame.live == old.live
+            && frame.can_next == old.can_next
             && (&frame.track, &frame.lands) == (&old.track, &old.lands)
             && (frame.playing, frame.speed, frame.reduced) == (old.playing, old.speed, old.reduced)
             && (frame.layout, frame.large) == (old.layout, old.large)

@@ -720,7 +720,10 @@ fn title(s: &State, cx: &mut Cx<State>, m: &Measures, inks: &Inks) -> El {
     };
     let name = track.display_title();
     let label = plain(&name);
-    let mut block = col().w(wide).items_start();
+    let mut block = col()
+        .w(wide)
+        .items_start()
+        .children(crate::radio::above_title(s, inks.quiet));
     if !label.trim().is_empty() {
         let copy = s.tr("Copy name and artist");
         block = block.child(
@@ -940,7 +943,9 @@ fn lyrics_button(s: &State, small: bool, available: f32) -> (El, f32) {
 
 fn lyrics_switch(s: &State, name: &str, glyph: Option<Glyph>, pill: bool, width: f32) -> El {
     let on = lyrics::on_page(s);
-    let reason = if !s.settings.lyrics {
+    let reason = if s.live().is_some() {
+        Some(s.tr(crate::radio::NO_LYRICS))
+    } else if !s.settings.lyrics {
         Some(s.tr("Lyrics are off in Settings"))
     } else if lyrics::none(s) {
         Some(s.tr(lyrics::missing()))
@@ -973,6 +978,10 @@ fn lyrics_switch(s: &State, name: &str, glyph: Option<Glyph>, pill: bool, width:
         } else {
             base
         }
+    } else if let Some(why) = reason
+        && s.live().is_some()
+    {
+        base.help(s.theme.tooltip(&why))
     } else if lyrics::none(s) {
         base.help_row(&*s.tr(lyrics::searched(s)))
     } else {

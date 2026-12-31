@@ -904,7 +904,8 @@ impl State {
     /// The bar may be asleep when the tray asks for the song's position.
     fn playing_clock(&self) -> Option<(&PlayerState, u64)> {
         let p = self.player.as_deref()?;
-        (p.audible && p.playing && !p.loading).then(|| (p, clock(p, self.sampled.elapsed())))
+        (p.audible && p.playing && !p.loading && p.live().is_none())
+            .then(|| (p, clock(p, self.sampled.elapsed())))
     }
 
     /// Where that one is now.
@@ -934,6 +935,14 @@ impl State {
     }
 
     pub fn send(&mut self, action: Action) -> bool {
+        if (matches!(action, Action::Next) && self.player.as_ref().is_some_and(|p| !p.can_next()))
+            || (matches!(action, Action::Previous)
+                && self.player.as_ref().is_some_and(|p| !p.can_previous()))
+            || (matches!(action, Action::SeekTo(_)) && self.lands().is_some_and(Track::is_live))
+            || (matches!(action, Action::Toggle) && self.live().is_some_and(|s| s.ended()))
+        {
+            return false;
+        }
         if !self.ready() || !account::permit(self, &action) || !rooms::permit(self, &action) {
             return false;
         }

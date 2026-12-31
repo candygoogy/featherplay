@@ -48,11 +48,12 @@ impl Native {
                         icon.set_menu(&menu);
                         icon.set_tooltip(&tray_tooltip(now.as_ref(), Duration::ZERO));
                     }
-                    if last != now
-                        && let Some(media) = &mut media
-                    {
-                        media.update(media_state(now.as_ref()));
-                        last = now;
+                    if let Some(media) = &mut media {
+                        media.set_previous_enabled(menu.can_previous());
+                        if last != now {
+                            media.update(media_state(now.as_ref()));
+                            last = now;
+                        }
                     }
                 }
             });

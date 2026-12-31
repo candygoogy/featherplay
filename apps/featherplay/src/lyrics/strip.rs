@@ -179,8 +179,10 @@ impl Told {
                 end: track.duration,
             };
         }
-        let status = status_text(s);
-        let missing = status == super::missing();
+        let status = s
+            .live()
+            .map_or_else(|| status_text(s), crate::radio::status);
+        let missing = track.is_live() || status == super::missing();
         let status = featherplay_core::i18n::text("", status);
         let artists = track.artists.iter().map(|a| a.name.as_str());
         let artists: Vec<_> = artists.filter(|a| !a.is_empty()).collect();

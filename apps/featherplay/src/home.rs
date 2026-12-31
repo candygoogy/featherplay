@@ -136,7 +136,7 @@ pub(crate) struct Home {
     moods: Vec<MoodSection>,
     history: History,
     // Queue length, independent of playback ticks and cover arrivals.
-    remaining: std::cell::Cell<Option<(u64, Option<u64>, usize)>>,
+    remaining: std::cell::Cell<Option<band::Remaining>>,
     primary_width: crate::ui::motion::Long,
     rail_rest: Option<f64>,
     wheel_rail: Option<rail::Rail>,
