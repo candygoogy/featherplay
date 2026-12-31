@@ -7,6 +7,8 @@
 //! id too.
 
 mod episodes;
+mod live;
+use crate::live::LiveState;
 use crate::radio::RadioPage;
 pub use episodes::{EpisodeMarks, EpisodeProgress, PLAYBACK_SPEEDS, SIGNED_OUT};
 
@@ -109,6 +111,7 @@ pub enum Input {
         result: Result<StreamInfo, Failure>,
     },
     AudioStarted,
+    Live(LiveState),
     AudioEnded,
     /// The current track played to its end and the engine went on into the one
     /// `Effect::JoinNext` named, with no gap.
@@ -263,6 +266,7 @@ pub struct StreamInfo {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Effect {
+    StartLive(TrackId),
     Resolve(TrackId),
     /// Load the last stream resolved for `id` at `start`, paused.
     Load {
@@ -463,6 +467,7 @@ pub struct Player {
     episodes: episodes::Episodes,
     queue: Queue,
     status: Status,
+    live: Option<LiveState>,
     position: Duration,
     /// The latest `Tick` time.
     now: Option<SystemTime>,
@@ -550,6 +555,7 @@ impl Player {
             episodes: episodes::Episodes::default(),
             queue,
             status: Status::Idle,
+            live: None,
             position: Duration::ZERO,
             now: None,
             music_end: None,
@@ -664,10 +670,11 @@ impl Player {
     pub fn wants_resolve(&self, id: &TrackId) -> bool {
         self.resolving() == Some(id)
             || matches!(&self.preload, Preload::Requested(next) if next == id)
-            || (self.phase != Phase::Empty
+            || (self.live.is_none()
+                && self.phase != Phase::Empty
                 && self
                     .next_track()
-                    .is_some_and(|t| played_as(self.prefs, t) == id))
+                    .is_some_and(|t| !t.is_live() && played_as(self.prefs, t) == id))
     }
 
     /// Whether the current track may still switch to its song version: it is still waiting on
@@ -702,6 +709,9 @@ impl Player {
     /// How long after the last `Tick` the next one is due. In the middle of a song nothing
     /// waits for one but the save of its place, so they come slower there.
     pub fn next_tick(&self) -> Duration {
+        if self.live.is_some() && !self.unsaved {
+            return SLOW_TICK;
+        }
         let steady = self.status == Status::Playing
             && matches!(self.phase, Phase::Loaded { started: true, .. })
             && !self.stalled
@@ -735,7 +745,7 @@ impl Player {
         // Songs that rest are saved in their places. `restore` lets them rest again.
         let awake = self.queue.awake();
         let queue = awake.as_ref().unwrap_or(&self.queue);
-        Session {
+        let mut session = Session {
             tuning: queue.saved_tuning(),
             queue: queue.shared().0,
             continued: queue.continuation_indices(),
@@ -747,7 +757,9 @@ impl Player {
             radio: p.radio,
             shuffle: p.shuffle,
             repeat: p.repeat,
-        }
+        };
+        session.omit_stations(queue.stations());
+        session
     }
 
     fn waiting_for_show_page(&self) -> bool {
@@ -773,8 +785,15 @@ impl Player {
     pub fn session_position(&self) -> SessionPosition {
         // A completed episode can still be current while its show's next page loads.
         let finished = self.status == Status::Idle || self.waiting_for_show_page();
+        let (tracks, index) = self.queue.all();
+        let stations = self.queue.stations();
+        let mut index = index - stations.partition_point(|&i| i < index);
+        if self.live.is_some() {
+            // Resume on the following song, or the preceding one at the end.
+            index = index.min((tracks.len() - stations.len()).saturating_sub(1));
+        }
         SessionPosition {
-            index: self.queue.all().1,
+            index,
             position_ms: if finished && self.queue.current().is_some_and(|t| self.episodes.local(t))
             {
                 0
@@ -862,7 +881,14 @@ impl Player {
                 music_end,
             } => self.tick(position, now, music_end, &mut out),
             Input::Resolved { id, result } => self.resolved(id, result, &mut out),
+            Input::Live(state) => self.live_update(state, &mut out),
             Input::AudioStarted => self.audio_started(&mut out),
+            Input::AudioEnded if self.live.is_some() => {
+                self.live_update(LiveState::Ended, &mut out)
+            }
+            Input::AudioFailed { .. } if self.live.is_some() => {
+                self.live_update(LiveState::Unavailable, &mut out)
+            }
             Input::AudioEnded => self.audio_ended(&mut out),
             Input::AudioJoined => self.audio_joined(&mut out),
             Input::StreamExpired => self.stream_expired(&mut out),
@@ -1197,6 +1223,7 @@ impl Player {
             | Input::Tick { .. }
             | Input::Resolved { .. }
             | Input::AudioStarted
+            | Input::Live(_)
             | Input::AudioEnded
             | Input::AudioJoined
             | Input::StreamExpired
@@ -1331,12 +1358,19 @@ impl Player {
         out.push(Effect::StateChanged);
     }
 
+    /// Play id of the next finite track to preload (a live station never preloads).
+    fn next_preload(&self) -> Option<TrackId> {
+        self.next_track()
+            .filter(|t| !t.is_live())
+            .map(|t| self.play_id(t))
+    }
+
     /// Keeps the preload on the track that's next now. A preload for a track that's no
     /// longer next is dropped (a late answer for it is ignored, and `enter_track` only
     /// uses a preload for the track it enters), and the new next track is resolved at once
     /// if the current one has already started.
     fn replan_preload(&mut self, out: &mut Vec<Effect>) {
-        let next = self.next_track().map(|t| self.play_id(t));
+        let next = self.next_preload();
         let planned = match &self.preload {
             Preload::Idle | Preload::NoNext => None,
             Preload::Requested(id) | Preload::Ready(id, _) | Preload::Done(id) => Some(id),
@@ -1387,6 +1421,7 @@ impl Player {
         radio: bool,
         out: &mut Vec<Effect>,
     ) {
+        let radio = radio && !matches!(tracks.as_slice(), [t] if t.is_live());
         let (tracks, start) = if radio && self.prefs.skip_non_music_in_radio {
             // The track the user picked always plays; the rest of a radio batch is filtered.
             let mut kept_start = 0;
@@ -1431,6 +1466,7 @@ impl Player {
             self.limits.remove(played_as(self.prefs, track));
         }
         match self.status {
+            Status::Playing | Status::Loading if self.live.is_some() => self.interrupt(out),
             Status::Playing | Status::Loading => {
                 self.play_intent = false;
                 out.push(Effect::Pause);
@@ -1491,6 +1527,9 @@ impl Player {
         let old_speed = self.show_speed();
         let moved = self.advance_to_next();
         if !moved && !self.maybe_continue(out) {
+            if self.live.is_some() {
+                self.interrupt(out);
+            }
             return;
         }
         if manual {
@@ -1520,7 +1559,7 @@ impl Player {
     }
 
     fn seek(&mut self, to: Duration, out: &mut Vec<Effect>) {
-        if self.queue.current().is_none() {
+        if self.live.is_some() || self.queue.current().is_none() {
             return;
         }
         if self.phase == Phase::WaitingForContinuation {
@@ -1557,6 +1596,9 @@ impl Player {
     /// that, a load's seek may still be pending or have failed at zero. Keep the
     /// requested start in that case, including on the last report before a retry.
     fn follow_position(&mut self, position: Duration) {
+        if self.live.is_some() {
+            return;
+        }
         if matches!(
             self.phase,
             Phase::Loaded { started: true, .. }
@@ -1617,7 +1659,7 @@ impl Player {
                 l.song += heard;
             }
         }
-        if self.status == Status::Playing {
+        if self.status == Status::Playing && self.live.is_none() {
             self.maybe_preload(out);
             self.maybe_crossfade(music_end, out);
         }
@@ -1646,15 +1688,14 @@ impl Player {
     /// so Next is instant. Re-checked on each tick while playing, for a radio queue whose
     /// next track is still on its way.
     fn maybe_preload(&mut self, out: &mut Vec<Effect>) {
-        if self.preload != Preload::Idle {
+        if self.live.is_some() || self.preload != Preload::Idle {
             return;
         }
         // Avoid walking a whole filtered list on each tick while nothing changes.
-        let Some(next) = self.next_track() else {
+        let Some(next) = self.next_preload() else {
             self.preload = Preload::NoNext;
             return;
         };
-        let next = self.play_id(next);
         let current = self.queue.current().map(|t| self.play_id(t));
         if Some(&next) == current.as_ref() {
             // Repeat One: the loaded stream is reused.
@@ -1800,6 +1841,12 @@ impl Player {
         *started = true;
         if self.play_intent {
             self.status = Status::Playing;
+        }
+        if self.live.is_some() {
+            self.live = Some(LiveState::Live);
+            self.failures.clear();
+            out.push(Effect::StateChanged);
+            return;
         }
         if !self.announced {
             self.announced = true;
@@ -1972,7 +2019,7 @@ impl Player {
     }
 
     fn stream_expired(&mut self, out: &mut Vec<Effect>) {
-        if !matches!(self.phase, Phase::Loaded { .. }) {
+        if self.live.is_some() || !matches!(self.phase, Phase::Loaded { .. }) {
             return;
         }
         if !self.play_intent {
@@ -2027,6 +2074,10 @@ impl Player {
 
     fn interrupt(&mut self, out: &mut Vec<Effect>) {
         if matches!(self.status, Status::Playing | Status::Loading) {
+            if self.live.is_some() {
+                self.live = Some(LiveState::Paused);
+                self.phase = Phase::Empty;
+            }
             self.play_intent = false;
             self.fade_in = None;
             out.push(Effect::Pause);
@@ -2107,11 +2158,20 @@ impl Player {
             queue.rest();
         }
         self.queue = queue;
+        self.live = self
+            .queue
+            .current()
+            .filter(|t| t.is_live())
+            .map(|_| LiveState::Paused);
         self.show_page = None;
         self.show_ended = None;
         self.shuffle = session.shuffle;
         self.repeat = session.repeat;
-        self.position = Duration::from_millis(session.position_ms);
+        self.position = if self.live.is_some() {
+            Duration::ZERO
+        } else {
+            Duration::from_millis(session.position_ms)
+        };
         self.episodes
             .enter(self.queue.current(), Some(self.position));
         self.phase = Phase::Empty;
@@ -2212,9 +2272,13 @@ impl Player {
         self.close_listen(by, out);
         // Both voices share the engine speed. Cut when a show's override changes
         // so the end of one track never fades out at the next track's speed.
-        self.fade_in = self
-            .skip_fade()
-            .filter(|_| self.wants_play() && self.show_speed() == old_speed);
+        self.fade_in = self.skip_fade().filter(|_| {
+            self.live.is_none()
+                && !self.queue.current().is_some_and(Track::is_live)
+                && self.wants_play()
+                && self.show_speed() == old_speed
+        });
+        self.live = None;
         if matches!(self.phase, Phase::Loaded { .. }) {
             out.push(match self.fade_in {
                 Some(fade) => Effect::FadeOut(fade),
@@ -2236,6 +2300,7 @@ impl Player {
     fn reset_entry(&mut self, out: &mut Vec<Effect>) {
         self.close_listen(LeftBy::Ended, out);
         self.choice = Choice::New;
+        self.live = None;
         self.announced = false;
         self.crossfade_late = false;
         self.expired_retries = 0;
@@ -2263,6 +2328,10 @@ impl Player {
             return;
         };
         let id = self.play_id(track);
+        if track.is_live() {
+            self.start_live(id, out);
+            return;
+        }
         self.swap_spare(&id);
         if matches!(&self.parked, Some((pid, _)) if *pid == id)
             && !matches!(&self.stream, Some((sid, _)) if *sid == id)
@@ -2320,6 +2389,10 @@ impl Player {
             return;
         };
         let id = self.play_id(track);
+        if track.is_live() {
+            self.start_live(id, out);
+            return;
+        }
         self.position = start;
         let reusable = matches!(&self.stream, Some((sid, _)) if *sid == id) && self.stream_fresh();
         if reusable {
@@ -2402,7 +2475,7 @@ impl Player {
                 .is_some_and(|known| known.abs_diff(d) <= Duration::from_secs(1))
         };
         self.queue
-            .set_duration(|t| !same(t) && played_as(prefs, t) == id, d)
+            .set_duration(|t| !t.is_live() && !same(t) && played_as(prefs, t) == id, d)
     }
 
     /// How it stands with the songs that go on after the queue.
@@ -2429,6 +2502,7 @@ impl Player {
             .upcoming()
             .last()
             .or(self.queue.current())
+            .filter(|t| !t.is_live())
             // An episode cannot seed a music radio. A tuned station already has a seed.
             .filter(|t| {
                 t.video_type != VideoType::Episode || self.queue.tuning().is_some_and(|t| t.tuned())
@@ -2562,6 +2636,7 @@ impl Player {
     pub fn ahead(&self, n: usize) -> Vec<TrackId> {
         self.queue
             .peek_ahead_past(n, |t| self.passes_over(t))
+            .take_while(|t| !t.is_live())
             .map(|t| self.play_id(t))
             .collect()
     }

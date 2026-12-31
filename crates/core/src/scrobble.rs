@@ -269,7 +269,7 @@ pub fn scrobble_fields(track: &Track, alt: &Alternates, o: MetaOptions) -> Optio
 /// catalogue says what it is; then the controller asks again.
 pub fn eligible(t: VideoType, scrobble_other_media: bool) -> bool {
     use VideoType::{MusicVideo, Room, Song};
-    scrobble_other_media || matches!(t, Song | MusicVideo | Room)
+    t != VideoType::Live && (scrobble_other_media || matches!(t, Song | MusicVideo | Room))
 }
 
 /// Counts real play time for the current track and fires a scrobble once it

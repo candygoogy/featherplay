@@ -28,7 +28,7 @@ The routes are under `/api/v1/`, as in Pear's API Server:
 
 | Route | What it does |
 |---|---|
-| `GET song` (or `song-info`) | The current song: `title`, `artist`, `album`, `imageSrc`, `videoId`, `songDuration`, `elapsedSeconds`, `isPaused`. 204 when nothing is loaded. |
+| `GET song` (or `song-info`) | The current song includes `title`, `artist`, `album`, `imageSrc`, `videoId`, `songDuration`, `elapsedSeconds`, `isPaused` and `isLive`. 204 when nothing is loaded. |
 | `GET volume`, `shuffle`, `repeat-mode`, `like-state` | The volume (0 to 100), shuffle, repeat (`NONE`, `ALL`, `ONE`) and the song's like. |
 | `POST play`, `pause`, `toggle-play`, `next`, `previous` | The transport. |
 | `POST seek-to`, `go-back`, `go-forward` with `{"seconds": 30}` | Seek to a time, or skip back or forward. |
@@ -38,8 +38,12 @@ The routes are under `/api/v1/`, as in Pear's API Server:
 
 Messages go out only when something changes. A position comes in whole seconds with a
 `timestamp`, the Unix time in milliseconds when the song was at that second, and the playback
-`speed` (1 is normal), so a client moves the time on by itself while `isPlaying`:
-`position + (now - timestamp) / 1000 * speed`. A change of the speed is a `POSITION_CHANGED`.
+`speed` (1 is normal). While `isPlaying` is true and `song.isLive` is false, advance the clock
+with `position + (now - timestamp) / 1000 * speed`. A change of speed sends `POSITION_CHANGED`.
+
+Read `isLive` from the song in `PLAYER_INFO` and `VIDEO_CHANGED`. When true, the player
+is tuned to a live broadcast. The position stays at zero, even during playback. A recording
+of the same broadcast has `isLive` set to false and a normal playback clock.
 
 ### How it differs from Pear's
 

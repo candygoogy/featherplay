@@ -75,12 +75,53 @@ impl Shop {
             return Err(ApiError::Parse("a broken answer".into()));
         }
         Ok(match title {
+            "station" | "mixed" => {
+                let mut live = track("station", 0);
+                live.video_type = VideoType::Live;
+                live.duration = None;
+                let mut rows = vec![live];
+                if video && title == "mixed" {
+                    rows.push(track("mixed", 200));
+                }
+                rows
+            }
             _ if video => Vec::new(),
             "gone" => Vec::new(),
             "near" => vec![track(title, 260), track(title, 100)],
             _ => vec![track(title, 200)],
         })
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn live_import_results_never_displace_or_travel_with_a_song_choice() {
+    let shop = Shop::default();
+    let home = crate::test_home("live-import");
+    let mut job = job("station mixed");
+    let wish = &mut job.lists[0];
+    assert!(searched(&shop, wish).await);
+    assert_eq!(wish.songs[0].state, State::Missing);
+    assert!(by_hand(&shop, "station").await.unwrap().is_empty());
+    let offers = by_hand(&shop, "mixed").await.unwrap();
+    assert_eq!(offers, [Offer::from(track("mixed", 200))]);
+    assert_eq!(wish.songs[1].offers().len(), 1);
+    assert_eq!(wish.songs[1].offers()[0].track.id.0, "mixed-200");
+    let direct = Song {
+        id: Some("station".into()),
+        ..Song::default()
+    };
+    search(&shop, vec![(0, direct)], |step| {
+        assert_eq!(step, Step::Found(0, Found::Missing))
+    })
+    .await
+    .unwrap();
+
+    job.whole().write(&home).unwrap();
+    let changed = job.lists[0].choose(1, offers, 0);
+    job.songs(0, &changed).write(&home).unwrap();
+    let (jobs, bad) = Job::load_all(&home);
+    assert_eq!(bad.aside, 0);
+    assert_eq!(jobs[0].lists[0].songs[1].track().unwrap().id.0, "mixed-200");
 }
 
 /// As the client says it, without a connection and also when no answer comes.

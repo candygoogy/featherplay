@@ -536,6 +536,8 @@ impl Controller {
             }
             Msg::Audio(seq, ev) if !self.audio.accepts_event(seq, &ev) => return,
             Msg::Audio(_, ev) => match ev {
+                AudioEvent::Live(state) => Input::Live(state),
+                AudioEvent::Started if self.player.live().is_some() => Input::AudioStarted,
                 AudioEvent::Started => {
                     self.streams.mark_heard();
                     self.update_daily();

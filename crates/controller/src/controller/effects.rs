@@ -36,6 +36,15 @@ impl Controller {
     pub(super) fn effect(&mut self, effect: Effect) -> Option<Input> {
         match effect {
             Effect::Resolve(id) => return self.resolve(id),
+            Effect::StartLive(id) => {
+                self.crossfade = None;
+                self.segments = None;
+                self.segments_later = false;
+                self.silences = None;
+                self.push_marks();
+                self.stop_ahead();
+                self.audio.load_live(id.clone(), self.resolver.station(id));
+            }
             Effect::Load { id, start } => {
                 let Some(src) = self.source(&id) else {
                     // Dropped from the cache (a long session of hints, a refused preload,

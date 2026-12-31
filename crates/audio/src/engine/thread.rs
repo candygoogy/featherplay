@@ -299,6 +299,11 @@ impl Engine {
 
     fn handle(&mut self, m: Msg) {
         match m {
+            Msg::Live { voice, state } => {
+                if self.is_current(voice) {
+                    self.emit(AudioEvent::Live(state));
+                }
+            }
             Msg::Load {
                 src,
                 start,
@@ -391,6 +396,7 @@ impl Engine {
                     }
                 }
                 match &mut self.current {
+                    Some(v) if v.shared.station => self.settle(seq),
                     Some(v) => {
                         self.last_seek_seq = seq;
                         // This seek replaces an unfinished load seek; attach after it instead.
@@ -488,6 +494,11 @@ impl Engine {
                 }
             }
             Msg::Paused => {
+                if let Some(v) = self.current.take_if(|v| v.shared.station) {
+                    v.shared.stop();
+                    self.status.lock_or_recover().current = None;
+                    self.clear_buffering();
+                }
                 self.report_glitches();
                 self.stop_at
                     .get_or_insert_with(|| Instant::now() + STOP_AFTER);
@@ -725,9 +736,15 @@ impl Engine {
         devices::is_there(name)
     }
 
-    fn load(&mut self, src: StreamSource, start: Start, seq: u64, episode: bool) {
+    fn load(&mut self, src: voice::Source, start: Start, seq: u64, episode: bool) {
         self.load_seq = seq;
         self.position_seq = seq;
+        if src.song().is_none() {
+            self.deferred_preload = None;
+            if let Some(p) = self.preloaded.take() {
+                p.shared.stop();
+            }
+        }
         self.clear_buffering();
         match start {
             Start::At(_) => {
@@ -741,12 +758,13 @@ impl Engine {
                     self.fade_away(old, fade);
                 }
                 // A preload waiting for the fade to end may be this very track.
-                self.deferred_preload.take_if(|(d, _)| d.url == src.url);
+                self.deferred_preload
+                    .take_if(|(d, _)| src.song().is_some_and(|s| d.url == s.url));
             }
         }
         let mut voice = self
             .preloaded
-            .take_if(|p| p.shared.url == src.url)
+            .take_if(|p| src.song().is_some_and(|s| p.shared.url == s.url))
             .unwrap_or_else(|| self.spawn_voice(src));
         voice.shared.set_episode(episode);
         voice.loaded = Some(Instant::now());
@@ -780,7 +798,7 @@ impl Engine {
             old.shared.stop();
         }
         if !self.heads.limited(&src.url) {
-            let voice = self.spawn_voice(src);
+            let voice = self.spawn_voice(voice::Source::Song(src));
             voice.shared.set_episode(episode);
             self.preloaded = Some(voice);
         }
@@ -930,9 +948,11 @@ impl Engine {
         true
     }
 
-    fn spawn_voice(&mut self, src: StreamSource) -> Voice {
+    fn spawn_voice(&mut self, src: voice::Source) -> Voice {
         self.next_voice += 1;
-        let known = self.known.iter().find(|(u, _)| *u == src.url);
+        let known = src
+            .song()
+            .and_then(|s| self.known.iter().find(|(u, _)| *u == s.url));
         let silences_known = known.is_some();
         let music_end = known.and_then(|&(_, end)| end);
         let shared = voice::spawn(
@@ -1396,7 +1416,7 @@ mod carries_on_tests {
         engine.tx = tx;
         engine.open_output(None).unwrap();
         engine.load(
-            local("sweep-a.m4a"),
+            voice::Source::Song(local("sweep-a.m4a")),
             Start::At(Duration::from_millis(1500)),
             1,
             false,

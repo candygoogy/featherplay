@@ -95,7 +95,7 @@ pub use scan::SCAN_THREAD;
 pub use scope::{Scope, set_scope};
 pub use silence::{Silences, SkipSilence};
 pub use tmp::clear_stale_temp;
-pub use voice::DECODER_THREAD;
+pub use voice::{DECODER_THREAD, LiveSource};
 pub use volume::{loudness_gain, perceptual_gain};
 
 /// What to play: an `https://` stream URL (from the resolver) or a `file://` URL.
@@ -126,6 +126,7 @@ pub struct Playhead {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AudioEvent {
+    Live(featherplay_core::live::LiveState),
     Started,
     /// Silence was skipped (`AudioEngine::set_skip_silences`): `position()` jumped ahead,
     /// as after a seek.

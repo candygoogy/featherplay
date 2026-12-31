@@ -9,8 +9,8 @@ mod undo;
 
 use std::collections::{HashMap, HashSet};
 use std::ops::{Deref, DerefMut, Range};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use crate::model::{LikeStatus, ListEnd, RepeatMode, Track, TrackId, VideoType};
@@ -33,11 +33,14 @@ static REVISIONS: AtomicU64 = AtomicU64::new(0);
 #[derive(Clone, Debug, Default)]
 struct Tracks {
     list: Arc<Vec<Track>>,
+    // The small position save must not walk a long queue every few seconds.
+    stations: OnceLock<Vec<usize>>,
     revision: u64,
 }
 
 impl Tracks {
     fn bump(&mut self) {
+        self.stations.take();
         self.revision = REVISIONS.fetch_add(1, Ordering::Relaxed) + 1;
     }
 
@@ -756,6 +759,16 @@ impl Queue {
         (&self.tracks, self.index.min(self.tracks.len()))
     }
 
+    pub(crate) fn stations(&self) -> &[usize] {
+        self.tracks.stations.get_or_init(|| {
+            self.tracks
+                .iter()
+                .enumerate()
+                .filter_map(|(i, t)| t.is_live().then_some(i))
+                .collect()
+        })
+    }
+
     /// Changes whenever the entries may have (any of them, their order or their number),
     /// and never comes back: the same number means the same entries. Moving through the
     /// queue (`advance`, `back`) leaves it. A fresh queue's is 0.
@@ -875,6 +888,7 @@ impl Queue {
         let words = |e: &Track| !from_host && e.wants_words(t);
         let lacks = |e: &Track| {
             e.id == t.id
+                && e.is_live() == t.is_live()
                 && (words(e)
                     || cover(e)
                     || (!e.has_album() && t.has_album())

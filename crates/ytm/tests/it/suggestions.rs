@@ -197,6 +197,30 @@ fn a_row_it_cannot_open_is_left_out() {
 }
 
 #[test]
+fn only_a_current_live_badge_without_a_length_marks_a_station() {
+    let mut row = json!({
+        "navigationEndpoint": {"watchEndpoint": {"videoId": "abcdefghijk"}},
+        "badges": [{"liveBadge": {}}],
+        "flexColumns": [column(json!([{"text": "Station"}]))]
+    });
+    let live = |row: &Value| {
+        let raw = reply(
+            vec![],
+            vec![json!({"musicResponsiveListItemRenderer": row})],
+        );
+        let found = convert::search_suggestions(&raw).unwrap();
+        matches!(&found.results[0].item, HomeItem::Track(t) if t.is_live())
+    };
+    assert!(live(&row));
+    row["upcomingEventData"] = json!({});
+    assert!(!live(&row));
+    row.as_object_mut().unwrap().remove("upcomingEventData");
+    row["fixedColumns"] = json!([{"musicResponsiveListItemFixedColumnRenderer":
+        {"text": {"runs": [{"text": "3:07"}]}}}]);
+    assert!(!live(&row));
+}
+
+#[test]
 fn a_reply_without_sections_has_no_suggestions() {
     let got = convert::search_suggestions(&json!({ "responseContext": {} }).to_string());
     assert_eq!(got, Ok(SearchSuggestions::default()));

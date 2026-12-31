@@ -287,6 +287,7 @@ impl PlaylistRows {
 /// What the Up next panel shows besides the tracks.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct QueueInfo {
+    pub live: Option<featherplay_core::live::LiveState>,
     /// Only for a playing show. Its shared entry order survives duration,
     /// title and rating changes, even when the last entry has no upcoming rows.
     pub show_order: Option<Arc<Vec<EntryId>>>,
@@ -320,7 +321,8 @@ pub struct QueueInfo {
 impl QueueInfo {
     /// Whether the panel looks the same with `other`.
     pub fn shows(&self, other: &Self) -> bool {
-        self.playing_from == other.playing_from
+        self.live == other.live
+            && self.playing_from == other.playing_from
             && self.station == other.station
             && self.tuning == other.tuning
             && self.tuning_pending == other.tuning_pending
@@ -670,6 +672,7 @@ impl Controller {
     pub(super) fn queue_info(&self) -> QueueInfo {
         let queue = queue_info(self.player.queue(), &self.playing_from);
         QueueInfo {
+            live: self.player.live(),
             show_need: queue
                 .show_order
                 .as_ref()
@@ -692,6 +695,7 @@ impl Controller {
 pub fn queue_info(queue: &Queue, from: &PlayingFrom) -> QueueInfo {
     let list = !queue.is_radio();
     QueueInfo {
+        live: None,
         show_order: matches!(&from.page,Some(Place::Playlist(id)) if featherplay_ytm::convert::bare_playlist_id(&id.0).starts_with("MPSP"))
             .then(||queue.entry_ids()),
         show_need: ShowNeed::Enough,

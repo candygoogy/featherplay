@@ -41,6 +41,10 @@ struct PlayabilityStatus {
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 struct VideoDetails {
+    #[serde(deserialize_with = "lenient::opt_bool")]
+    is_live: Option<bool>,
+    #[serde(deserialize_with = "lenient::opt_bool")]
+    is_live_content: Option<bool>,
     #[serde(deserialize_with = "lenient::opt_string")]
     video_id: Option<String>,
     #[serde(deserialize_with = "lenient::opt_u64_or_str")]
@@ -61,6 +65,8 @@ struct StreamingData {
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 struct AdaptiveFormat {
+    #[serde(deserialize_with = "lenient::opt_u64")]
+    target_duration_sec: Option<u64>,
     #[serde(deserialize_with = "lenient::opt_u64")]
     itag: Option<u64>,
     #[serde(rename = "drmFamilies", deserialize_with = "lenient::key_present")]
@@ -182,6 +188,9 @@ pub(crate) fn parse_player_response(
     if details.and_then(|d| d.video_id.as_deref()) != Some(video) {
         return Err(failed("the answer is for another video"));
     }
+    if details.is_some_and(|d| d.is_live == Some(true)) {
+        return Err(NativeError::Skip("live broadcast".into()));
+    }
     let gate = preroll_gate(&v)?;
     let formats = v
         .streaming_data
@@ -208,6 +217,9 @@ pub(crate) fn parse_player_response(
         .into_iter()
         .find(|(_, f)| !f.has_drm_families)
         .ok_or_else(|| NativeError::Skip("the stream is DRM-protected".into()))?;
+    if f.target_duration_sec.is_some() {
+        return Err(NativeError::Skip("segmented broadcast".into()));
+    }
     let (url, sig) = match f.url.as_deref() {
         Some(u) => (u.to_string(), None),
         None => {
@@ -263,6 +275,9 @@ pub(crate) fn parse_player_response(
         gate,
     })
 }
+
+mod live;
+pub(super) use live::station;
 
 /// How long the URL of an answer with ads before the song is refused: each ad until it
 /// could be skipped, else its length, added up (as yt-dlp reads them). The embedded client

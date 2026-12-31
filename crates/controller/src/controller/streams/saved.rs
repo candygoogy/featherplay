@@ -291,7 +291,7 @@ impl Controller {
     /// again (`preload_refused`).
     pub(crate) fn prepare_restored(&mut self, track: &Track) {
         // The performance harness's fixtures play nothing, so nothing is asked of YouTube.
-        if self.fixture_stream.is_some() {
+        if track.is_live() || self.fixture_stream.is_some() {
             return;
         }
         let mut t = track.clone();

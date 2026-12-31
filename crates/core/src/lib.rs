@@ -4,6 +4,7 @@
 pub mod failure;
 pub mod filters;
 pub mod i18n;
+pub mod live;
 pub mod model;
 pub mod player;
 pub mod queue;

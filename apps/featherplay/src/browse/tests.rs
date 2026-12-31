@@ -2385,6 +2385,42 @@ fn video_search_uses_upload_ids_for_the_queue_and_account_actions() {
 
 #[cfg(feature = "probe")]
 #[test]
+fn videos_keep_a_live_confirmation_from_either_search_through_playback() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    for music_live in [false, true] {
+        let mut s = crate::probe::start("recorded-search", true).unwrap();
+        let f = s.transport.catalog.fixtures().unwrap();
+        let video = f.search(SearchFilter::Videos).unwrap().songs.remove(0);
+        let mut station = video.clone();
+        station.video_type = VideoType::Live;
+        station.duration = None;
+        let (music, youtube) = if music_live {
+            (station, video)
+        } else {
+            (video, station)
+        };
+        let id = music.id.clone();
+        f.answer_music_videos(Some(Ok(vec![music])));
+        f.answer_youtube_videos(Some(Ok(vec![youtube])));
+        select_filter(&mut s, SearchFilter::Videos);
+        crate::probe::wait(&mut s, perf_ready).unwrap();
+        let groups = &s.browse.content.groups;
+        assert_eq!(groups.len(), 1);
+        let rows = groups[0].rows.tracks().unwrap();
+        assert_eq!(rows.len(), 1);
+        assert!(rows[0].is_live() && rows[0].duration.is_none());
+        let mut rt = crate::probe::reduced(s, (1100., 800.));
+        rt.find_by_role("text", "Live").unwrap();
+        rt.click("browse-track-0-0");
+        crate::probe::wait(&mut rt.state, |s| Ok(s.live().is_some())).unwrap();
+        rt.frame(1. / 60.);
+        assert_eq!(rt.state.current().unwrap().id, id);
+        assert!(rt.find("seek").is_none());
+    }
+}
+
+#[cfg(feature = "probe")]
+#[test]
 fn videos_tab_fetches_youtube_only_when_open_dedups_and_drops_late_answers() {
     let mut s = crate::probe::start("recorded-search", true).unwrap();
     let f = s.transport.catalog.fixtures().unwrap();

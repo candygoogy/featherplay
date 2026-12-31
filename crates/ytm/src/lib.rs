@@ -14,6 +14,23 @@ pub mod comments;
 pub mod convert;
 
 pub use api::YtMusic;
+
+/// Result for a pasted video link. An archive that plays is a regular track.
+#[derive(Debug, PartialEq, Eq)]
+pub enum LinkedTrack {
+    Track(Box<Track>),
+    NoLongerLive,
+    Missing,
+}
+
+impl LinkedTrack {
+    pub fn track(self) -> Option<Track> {
+        match self {
+            Self::Track(t) => Some(*t),
+            _ => None,
+        }
+    }
+}
 pub use api::plays::PlayTracking;
 pub use convert::PlaylistRest;
 

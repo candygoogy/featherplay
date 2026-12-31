@@ -28,11 +28,14 @@ impl Listens {
 }
 
 /// In a room nobody listens beside it: the host's pause would be everybody's.
-pub(super) fn offered(s: &State) -> bool {
-    s.rooms.view.is_none()
+pub(super) fn offered(s: &State, track: &Track) -> bool {
+    !track.is_live() && s.rooms.view.is_none()
 }
 
 pub(super) fn toggle(s: &mut State, track: &Track) {
+    if !offered(s, track) {
+        return;
+    }
     if s.imports.listens.is(&track.id) {
         ends(s);
         return;

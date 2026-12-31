@@ -844,6 +844,11 @@ fn listed_song(r: &Value, data: Option<&Value>) -> Option<Track> {
         parse_duration
     };
     let duration = fixed_duration(r, parse_len).or_else(|| flex_duration(tail_cols(), parse_len));
+    let video_type = if duration.is_none() && super::live_badge(r) {
+        VideoType::Live
+    } else {
+        video_type
+    };
     let rating = row_like(r);
     Some(Track {
         id: TrackId(id.to_string()),

@@ -57,7 +57,7 @@ impl Drop for Voice {
 
 impl Controller {
     pub(super) fn listen(&mut self, track: Track) {
-        if self.together.in_room() {
+        if track.is_live() || self.together.in_room() {
             return;
         }
         let now = SystemTime::now();
@@ -255,7 +255,8 @@ impl Controller {
                 log!("listen: the stream broke off");
                 return self.aside_failed(cannot());
             }
-            AudioEvent::Joined
+            AudioEvent::Live(_)
+            | AudioEvent::Joined
             | AudioEvent::RefusedAhead { .. }
             | AudioEvent::PreloadRefused { .. }
             | AudioEvent::Silences { .. } => return,

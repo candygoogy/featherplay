@@ -833,11 +833,37 @@ impl YtMusic {
         convert::radio_page(&self.raw_post(Post::radio(choice, token)).await?)
     }
 
-    /// One track by its id, for a pasted link: the same watch-playlist request as `radio`,
-    /// once, keeping only the seed. `None` when the id doesn't play. Read-only.
     pub async fn track(&self, id: &TrackId) -> Result<Option<Track>, ApiError> {
+        Ok(self.linked_track(id).await?.track())
+    }
+
+    /// Keep a normal Music answer. A station outside Music may have no seed
+    /// at all. In that case ask the public player once for the exact ID.
+    pub async fn linked_track(&self, id: &TrackId) -> Result<crate::LinkedTrack, ApiError> {
+        use crate::LinkedTrack;
         let query = GetWatchPlaylistQuery::new_from_video_id(VideoID::from_raw(id.0.as_str()));
-        convert::seed_track(&self.raw(&query).await?, id)
+        let seed = convert::seed_track(&self.raw(&query).await?, id)?;
+        if seed
+            .as_ref()
+            .is_none_or(|t| !t.is_live() && t.duration.is_none_or(|d| d.is_zero()))
+            && crate::comments::video_id(&id.0)
+            && let Ok(answer) = self
+                .public_http()
+                .post(format!(
+                    "{}/youtubei/v1/player?prettyPrint=false",
+                    holding::ORIGIN
+                ))
+                .header("Origin", holding::ORIGIN)
+                .json(&serde_json::json!({"context":holding::web_context(),"videoId":id.0}))
+                .send()
+                .await
+            && answer.status().is_success()
+            && let Ok(raw) = http::sized_body(answer).await
+            && let Some(result) = convert::broadcast(&raw, id)
+        {
+            return Ok(result);
+        }
+        Ok(seed.map_or(LinkedTrack::Missing, |t| LinkedTrack::Track(Box::new(t))))
     }
 
     /// The track's own lyrics from its Lyrics tab: the watch-next request for the tab's

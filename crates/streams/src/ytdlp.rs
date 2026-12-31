@@ -28,6 +28,8 @@ const UPDATE_AGAIN_AFTER: Duration = Duration::from_secs(3600);
 #[serde(default)]
 struct YtDlpInfo {
     #[serde(deserialize_with = "lenient::opt_bool")]
+    is_live: Option<bool>,
+    #[serde(deserialize_with = "lenient::opt_bool")]
     has_drm: Option<bool>,
     #[serde(deserialize_with = "lenient::opt_string")]
     url: Option<String>,
@@ -68,6 +70,9 @@ pub fn parse_ytdlp_json(json: &str, now: SystemTime) -> Result<ResolvedStream, R
             "yt-dlp returned no video info".into(),
         ));
     };
+    if v.is_live == Some(true) {
+        return Err(ResolveError::Unavailable("live broadcast".into()));
+    }
     if v.has_drm == Some(true) {
         return Err(ResolveError::Unavailable(
             "the stream is DRM-protected".into(),
@@ -238,6 +243,20 @@ pub struct YtDlpResolver {
 }
 
 impl YtDlpResolver {
+    /// One short-lived, uncached address for the live decoder only.
+    pub async fn resolve_live(
+        &self,
+        id: &TrackId,
+    ) -> Result<(reqwest::Url, SystemTime), featherplay_core::live::LiveState> {
+        let native = self
+            .native
+            .as_ref()
+            .ok_or(featherplay_core::live::LiveState::Unavailable)?;
+        let url = native.station(&id.0).await?;
+        let expiry = expires_at_from_url(url.as_str(), SystemTime::now());
+        Ok((url, expiry))
+    }
+
     pub fn new(sidecars: Sidecars) -> Self {
         let dir = sidecars.home().join("resolver");
         let clients = Arc::new(Clients::load(Some(dir.join("health.json"))));

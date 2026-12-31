@@ -379,6 +379,54 @@ impl Health {
 }
 
 impl NativeResolver {
+    // A fresh embed page, isolated from the song cache, player installation
+    // and client failure counters. Radio never falls through to a sidecar.
+    pub(crate) async fn station(
+        &self,
+        video: &str,
+    ) -> Result<reqwest::Url, featherplay_core::live::LiveState> {
+        use featherplay_core::live::LiveState::{Offline, Unavailable};
+        let inner = &self.inner;
+        let client = &clients::VISIONOS;
+        if !inner.clients.on(client.name)
+            || video.len() != 11
+            || !video
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+        {
+            return Err(Unavailable);
+        }
+        let classify = |e| match e {
+            NativeError::Network(_) => Offline,
+            _ => Unavailable,
+        };
+        let page = inner
+            .get_text(
+                &format!("{}/embed/{video}?html5=1", inner.base),
+                Some(EMBED_URL),
+                REQUEST_TIMEOUT,
+            )
+            .await
+            .map_err(classify)?;
+        let config = parse_embed_page(&page)
+            .filter(|p| p.visitor_data.is_some())
+            .ok_or(Unavailable)?;
+        let body = inner
+            .post_player(
+                &client.body(video, &config, None),
+                &client.headers(&config),
+                client.timeout,
+            )
+            .await
+            .map_err(classify)?;
+        let url = request::station(&body, video)?;
+        inner
+            .clients
+            .usable(url.as_str())
+            .then_some(url)
+            .ok_or(Unavailable)
+    }
+
     /// `dir`: where the state and the players go (`{home}/resolver`). `None` when no HTTP
     /// client can be built (then yt-dlp does every resolve).
     /// `clients`: the clients' health, shared with the yt-dlp steps.

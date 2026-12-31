@@ -310,15 +310,18 @@ impl Controller {
     /// Resolves `tracks` ahead of a click (see the module docs).
     pub(crate) fn hint(&mut self, tracks: &[Track]) {
         for t in tracks {
-            let id = self.play_id_of(t.id.clone(), Some(t.clone()));
-            self.hint_play_id(&id);
+            if let Some(id) = self.play_id_of(t.id.clone(), Some(t.clone())) {
+                self.hint_play_id(&id);
+            }
         }
         self.start_hints();
     }
 
     /// A hint by video id alone (a row the window has no `Track` for).
     pub(crate) fn hint_id(&mut self, id: TrackId) {
-        let id = self.play_id_of(id, None);
+        let Some(id) = self.play_id_of(id, None) else {
+            return;
+        };
         self.hint_play_id(&id);
         self.start_hints();
     }
@@ -339,18 +342,22 @@ impl Controller {
 
     /// The id the player would play for row `id`: its song version (`track` when the
     /// window has it), else the queue's track with that id.
-    fn play_id_of(&mut self, id: TrackId, track: Option<Track>) -> TrackId {
-        if let Some(mut t) = track {
-            self.song_versions.fill(&mut t);
-            return self.player.play_id(&t);
+    fn play_id_of(&mut self, id: TrackId, mut track: Option<Track>) -> Option<TrackId> {
+        if let Some(t) = &mut track {
+            self.song_versions.fill(t);
         }
         let q = self.player.queue();
-        q.current()
-            .into_iter()
-            .chain(q.upcoming())
-            .find(|t| t.id == id)
-            .map(|t| self.player.play_id(t))
-            .unwrap_or(id)
+        let row = track.as_ref().or_else(|| {
+            q.current()
+                .into_iter()
+                .chain(q.upcoming())
+                .find(|t| t.id == id)
+        });
+        match row {
+            Some(t) if t.is_live() => None,
+            Some(t) => Some(self.player.play_id(t)),
+            None => Some(id),
+        }
     }
 
     /// A resolve ahead stopped short of yt-dlp (`ResolveError::Deferred`).
@@ -389,7 +396,7 @@ impl Controller {
                 self.look_up_song_version(t);
                 continue;
             }
-            ids.push(self.play_id_of(id, track));
+            ids.extend(self.play_id_of(id, track));
         }
         for id in self.streams.on_screen(ids, SystemTime::now()) {
             log!("prepare {}: stopped, no longer on screen", id.0);
@@ -401,6 +408,9 @@ impl Controller {
     /// (the next one is the player's own preload). Called again after each state change,
     /// so a queue edit, shuffle or repeat moves them.
     pub(crate) fn hint_queue(&mut self) {
+        if self.player.live().is_some() {
+            return;
+        }
         let ahead = self.queue_ahead();
         let (next, after) = match ahead.split_first() {
             Some((next, after)) => (Some(next), after),
@@ -415,7 +425,7 @@ impl Controller {
     /// the next one takes its hint over, or covers it already). Paused or stopped, none.
     /// The rows on screen aren't asked again in a burst: their resolves come as usual.
     pub(crate) fn hint_queue_again(&mut self) {
-        if !self.player.wants_play() {
+        if self.player.live().is_some() || !self.player.wants_play() {
             return;
         }
         let ahead = self.queue_ahead();

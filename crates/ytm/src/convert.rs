@@ -31,8 +31,17 @@ mod radio;
 mod search;
 mod web;
 
-pub(crate) use web::public_search_error;
+// A current broadcast badge, never a guess from an absent length or the title.
+fn live_badge(row: &Value) -> bool {
+    row.get("upcomingEventData").is_none()
+        && row.get("lengthText").is_none()
+        && row["badges"]
+            .as_array()
+            .is_some_and(|badges| badges.iter().any(|b| b["liveBadge"].is_object()))
+}
+
 pub use web::search_all_videos;
+pub(crate) use web::{broadcast, public_search_error};
 
 pub(crate) use account::account_check;
 pub use account::{account_info, accounts, whose};
@@ -727,6 +736,9 @@ impl Extra {
                     .or_else(|| val.pointer("/navigationEndpoint/browseEndpoint/browseId"))
                     .and_then(Value::as_str);
                 if let Some(key) = key {
+                    if live_badge(val) {
+                        extra.types.insert(key.to_owned(), VideoType::Live);
+                    }
                     let artists = val
                         .pointer(
                             "/flexColumns/1/musicResponsiveListItemFlexColumnRenderer/text/runs",

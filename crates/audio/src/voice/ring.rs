@@ -64,7 +64,12 @@ impl VoiceShared {
 
     /// Sets the format and makes the ring, ~`RING` of it.
     pub(super) fn set_format(&self, channels: ChannelCount, rate: SampleRate) {
-        let frames = (RING.as_secs_f64() * rate.get() as f64) as usize;
+        let seconds = if self.station {
+            12.0
+        } else {
+            RING.as_secs_f64()
+        };
+        let frames = (seconds * rate.get() as f64) as usize;
         let _ = self.slots.set(Slots::new(frames * channels.get() as usize));
         #[cfg(test)]
         RINGS.fetch_add(1, Ordering::SeqCst);

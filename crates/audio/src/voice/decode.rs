@@ -21,6 +21,20 @@ use crate::http::ErrorSlot;
 use crate::media::{Media, Opened};
 use crate::silence::{Skip, SkipSilence, Trimmer};
 
+pub(crate) enum Source {
+    Song(StreamSource),
+    Station(super::LiveSource, super::LiveCursor),
+}
+
+impl Source {
+    pub fn song(&self) -> Option<&StreamSource> {
+        match self {
+            Self::Song(s) => Some(s),
+            Self::Station(..) => None,
+        }
+    }
+}
+
 /// What a decoder thread opens its stream with.
 pub(crate) struct Fetch {
     pub rt: AudioRuntime,
@@ -35,21 +49,23 @@ pub(crate) struct Fetch {
 /// the track's silences, so it isn't scanned for them.
 pub(crate) fn spawn(
     id: u64,
-    src: StreamSource,
+    src: Source,
     fetch: Fetch,
     controls: Arc<Controls>,
     tx: Sender<Msg>,
     silences_known: bool,
     music_end: Option<std::time::Duration>,
 ) -> Arc<VoiceShared> {
-    let shared = Arc::new(VoiceShared::new(id, src.url.clone()));
+    let mut voice = VoiceShared::new(id, src.song().map(|s| s.url.clone()).unwrap_or_default());
+    voice.station = src.song().is_none();
+    let shared = Arc::new(voice);
     if silences_known {
         shared.silences_known();
     }
     if let Some(end) = music_end {
         shared.set_music_end(end);
     }
-    shared.set_level(crate::loudness_gain(src.loudness_db));
+    shared.set_level(crate::loudness_gain(src.song().and_then(|s| s.loudness_db)));
     let v = shared.clone();
     let err_tx = tx.clone();
     let spawned = std::thread::Builder::new()
@@ -59,7 +75,12 @@ pub(crate) fn spawn(
             // A panic in the decoder (a malformed stream the demuxer didn't expect) fails
             // the voice as an error would, instead of leaving it loading for good.
             let _guard = PanicGuard { voice: &v, tx: &tx };
-            let result = decode(&v, &src, &fetch, &controls, &tx);
+            let result = match src {
+                Source::Song(src) => decode(&v, &src, &fetch, &controls, &tx),
+                Source::Station(source, cursor) => {
+                    return super::live::play(&v, source, cursor, fetch.rt, &tx);
+                }
+            };
             if let Err(e) = result {
                 v.failed.store(true, Ordering::Relaxed);
                 let _ = tx.send(Msg::VoiceError {

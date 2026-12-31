@@ -555,6 +555,9 @@ impl Controller {
                 _ => {}
             }
         }
+        if self.player.live().is_some() && matches!(action, Action::SeekTo(_)) {
+            return;
+        }
         if matches!(action, Action::Previous | Action::SeekTo(_))
             && *self.player.status() == Status::Loading
         {
@@ -605,6 +608,7 @@ impl Controller {
                             && self.settings.discord_options.live_lyrics
                             && self.player.queue().current().is_some_and(|track| {
                                 track.id.0 == sheet.track_id
+                                    && !track.is_live()
                                     && track.video_type != featherplay_core::model::VideoType::Room
                             })
                     })
@@ -623,7 +627,7 @@ impl Controller {
                 log!("play {} tracks from {start}", tracks.len());
                 // Search and Home ask for song radio on a single pick.
                 let radio = radio
-                    && !matches!(tracks.as_slice(), [t] if t.video_type == featherplay_core::model::VideoType::Episode);
+                    && !matches!(tracks.as_slice(), [t] if t.is_live() || t.video_type == featherplay_core::model::VideoType::Episode);
                 self.playing_from = playing_from(&tracks, start, radio);
                 self.input(Input::PlayTracks {
                     tracks,
@@ -1461,8 +1465,12 @@ pub fn now_playing(t: &Track, playing: bool, position: Duration) -> NowPlaying {
         album_id: t.album.as_ref().map(|a| a.id.0.clone()),
         art_url: t.square_thumbnail().map(str::to_owned),
         playing,
-        position,
-        duration: t.duration,
+        position: if t.is_live() {
+            Duration::ZERO
+        } else {
+            position
+        },
+        duration: t.duration.filter(|_| !t.is_live()),
         speed: 1.0,
     }
 }

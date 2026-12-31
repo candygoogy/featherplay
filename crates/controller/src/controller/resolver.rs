@@ -44,6 +44,20 @@ pub(super) enum Resolver {
 }
 
 impl Resolver {
+    pub(super) fn station(&self, id: TrackId) -> featherplay_audio::LiveSource {
+        let resolver = self.clone();
+        Box::new(move || {
+            let (resolver, id) = (resolver.clone(), id.clone());
+            Box::pin(async move {
+                match resolver {
+                    Self::Live(r) => r.resolve_live(&id).await,
+                    #[cfg(feature = "test-support")]
+                    Self::Fake(_) => std::future::pending().await,
+                }
+            })
+        })
+    }
+
     pub(super) async fn resolve(&self, id: &TrackId) -> Result<ResolvedStream, ResolveError> {
         match self {
             Self::Live(r) => StreamResolver::resolve(r.as_ref(), id).await,

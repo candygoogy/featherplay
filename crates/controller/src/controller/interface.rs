@@ -222,10 +222,18 @@ pub struct PlayerState {
 }
 
 impl PlayerState {
+    /// Current broadcast transport, independent of the queue's radio mix.
+    pub fn live(&self) -> Option<featherplay_core::live::LiveState> {
+        self.queue.live
+    }
+
     /// Something is queued (the current track or Up next), so "Save queue as a playlist"
     /// has songs to save (`PlaylistAction::SaveQueueAsPlaylist`): the button is off without.
     pub fn queue_savable(&self) -> bool {
-        self.current.is_some() || !self.upcoming.is_empty()
+        self.current
+            .iter()
+            .chain(self.upcoming.iter())
+            .any(|t| !t.is_live())
     }
 }
 

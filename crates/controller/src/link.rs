@@ -74,7 +74,7 @@ pub fn parse(text: &str) -> Option<Link> {
             Some(id) => video(&id),
             None => playlist(&param("list")?),
         },
-        (_, ["shorts", id]) => video(id),
+        (_, ["shorts" | "live", id]) => video(id),
         (_, ["playlist"]) => playlist(&param("list")?),
         (Site::Music, ["channel", id]) => artist(id),
         (Site::Music, ["browse", id]) => album(id).or_else(|| show(id)).or_else(|| {
@@ -181,6 +181,7 @@ mod tests {
             "https://www.youtube.com/watch?v=UjiL0RxrDAI&t=42s",
             "https://youtu.be/UjiL0RxrDAI?t=42",
             "https://www.youtube.com/watch?v=UjiL0RxrDAI#t=1m",
+            "https://youtube.com/live/UjiL0RxrDAI?si=discard",
             "https://youtube.com/shorts/UjiL0RxrDAI",
             "https://www.youtube.com/shorts/UjiL0RxrDAI?feature=share",
             "https://m.youtube.com/shorts/UjiL0RxrDAI/",

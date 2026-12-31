@@ -1,13 +1,13 @@
 //! Convert catalog replies once on the worker. Large track lists stay contiguous
 //! and are shared by the virtual rows, queue builder and playlist editor.
 use std::borrow::Cow;
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use featherplay_controller::link::{self, Link};
 use featherplay_controller::playlist_tools::{self, PlaylistSort, SortDirection};
 use featherplay_controller::stats::CountOf;
-use featherplay_core::model::{ArtistId, ArtistRef, PlaylistId, Track, TrackId};
+use featherplay_core::model::{ArtistId, ArtistRef, PlaylistId, Track, TrackId, VideoType};
 use featherplay_core::text::{folded, holds};
 use featherplay_ytm::convert::{bare_playlist_id, podcast_playlist};
 use featherplay_ytm::{
@@ -143,27 +143,23 @@ impl Videos {
         result: Result<Vec<Track>, ApiError>,
     ) -> Vec<Group> {
         *self.part_mut(source) = match result {
-            Ok(list) => VideoPart::Ready(unique_tracks(list)),
+            Ok(list) => VideoPart::Ready(list),
             Err(error) => VideoPart::Failed(error),
         };
         // Don't put playable rows under the pointer until their order is known.
         if matches!(self.music, VideoPart::Loading) {
             return Vec::new();
         }
-        let music = self.music.tracks();
+        let (music, extra) = merge_videos(self.music.tracks(), self.youtube.tracks());
         let mut groups = Vec::new();
         if !music.is_empty() {
             groups.push(Group {
                 name: "",
-                rows: tracks(music.to_vec()),
+                rows: tracks(music),
                 more: None,
                 fill: Fill::Ready,
             });
         }
-        if self.youtube.tracks().is_empty() {
-            return groups;
-        }
-        let extra = dedup_youtube(music, self.youtube.tracks());
         if !extra.is_empty() {
             groups.push(Group {
                 name: self.youtube_heading(),
@@ -176,21 +172,29 @@ impl Videos {
     }
 }
 
-pub(super) fn unique_tracks(tracks: Vec<Track>) -> Vec<Track> {
-    let mut seen = HashSet::with_capacity(tracks.len());
-    tracks
-        .into_iter()
-        .filter(|t| seen.insert(t.id.clone()))
-        .collect()
-}
-
-pub(super) fn dedup_youtube(music: &[Track], youtube: &[Track]) -> Vec<Track> {
-    let mut seen: HashSet<&TrackId> = music.iter().map(|t| &t.id).collect();
-    youtube
-        .iter()
-        .filter(|t| seen.insert(&t.id))
-        .cloned()
-        .collect()
+/// Keep the first row's place and credits. Either answer can confirm that
+/// the video is live, even when the other describes an ordinary video.
+fn merge_videos(music: &[Track], youtube: &[Track]) -> (Vec<Track>, Vec<Track>) {
+    let mut seen = HashMap::<&TrackId, usize>::new();
+    let mut rows = Vec::<Track>::new();
+    let mut split = 0;
+    for (i, source) in [music, youtube].into_iter().enumerate() {
+        for track in source {
+            let at = *seen.entry(&track.id).or_insert(rows.len());
+            if at == rows.len() {
+                rows.push(track.clone());
+            }
+            if track.is_live() {
+                rows[at].video_type = VideoType::Live;
+                rows[at].duration = None;
+            }
+        }
+        if i == 0 {
+            split = rows.len();
+        }
+    }
+    let extra = rows.split_off(split);
+    (rows, extra)
 }
 
 pub(super) struct ReleaseGrid {

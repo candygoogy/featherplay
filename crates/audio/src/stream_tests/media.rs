@@ -430,7 +430,15 @@ fn a_stopped_decoder_drops_its_last_engine_sender() {
             tmp_dir: env.tmp.clone(),
             heads: env.heads.clone(),
         };
-        let v = voice::spawn(1, src, fetch, voice::Controls::new().into(), tx, true, None);
+        let v = voice::spawn(
+            1,
+            voice::Source::Song(src),
+            fetch,
+            voice::Controls::new().into(),
+            tx,
+            true,
+            None,
+        );
         (v, rx)
     };
     let limit = Duration::from_secs(5);

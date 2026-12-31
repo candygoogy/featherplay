@@ -19,7 +19,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use featherplay_core::failure::Failure;
-use featherplay_core::model::VideoType;
+use featherplay_core::model::{TrackId, VideoType};
 use featherplay_core::sync::LockExt;
 
 #[cfg(test)]
@@ -57,8 +57,12 @@ pub(crate) enum Start {
 }
 
 pub(crate) enum Msg {
+    Live {
+        voice: u64,
+        state: featherplay_core::live::LiveState,
+    },
     Load {
-        src: StreamSource,
+        src: crate::voice::Source,
         episode: bool,
         start: Start,
         seq: u64,
@@ -186,6 +190,7 @@ pub(crate) const STAYS: &str = "Stays";
 #[derive(Default)]
 struct Status {
     current: Option<Arc<VoiceShared>>,
+    live: Option<(TrackId, crate::voice::LiveCursor)>,
     /// What the controller most recently asked to follow the current song.
     requested_join: Option<Arc<str>>,
     /// The preloaded voice, if any. For tests.
@@ -437,7 +442,8 @@ impl AudioEngine {
     pub fn accepts_event(&self, seq: u64, event: &AudioEvent) -> bool {
         match event {
             AudioEvent::Ended => seq == self.seq.load(Ordering::SeqCst),
-            AudioEvent::Started
+            AudioEvent::Live(_)
+            | AudioEvent::Started
             | AudioEvent::Joined
             | AudioEvent::Skipped
             | AudioEvent::Buffering(true)
@@ -459,12 +465,26 @@ impl AudioEngine {
         let seq = self.pending(start_at);
         self.requested_load.store(seq, Ordering::SeqCst);
         self.send(Msg::Load {
-            src,
+            src: crate::voice::Source::Song(src),
             start: Start::At(start_at),
             seq,
             episode: kind == VideoType::Episode,
         });
         self.send(Msg::Paused);
+    }
+
+    /// Start a new generation at the live edge. A pause ends this voice.
+    pub fn load_live(&self, id: TrackId, source: crate::LiveSource) {
+        self.controls.paused.store(true, Ordering::SeqCst);
+        let seq = self.pending(Duration::ZERO);
+        self.requested_load.store(seq, Ordering::SeqCst);
+        let cursor = crate::voice::LiveCursor::resume(&mut self.status.lock_or_recover().live, id);
+        self.send(Msg::Load {
+            src: crate::voice::Source::Station(source, cursor),
+            start: Start::At(Duration::ZERO),
+            seq,
+            episode: false,
+        });
     }
 
     /// Starts downloading and decoding `src` in the background, so that the next `load()` of
@@ -547,7 +567,7 @@ impl AudioEngine {
         let seq = self.pending(Duration::ZERO);
         self.requested_load.store(seq, Ordering::SeqCst);
         self.send(Msg::Load {
-            src,
+            src: crate::voice::Source::Song(src),
             start: Start::Crossfade(fade),
             seq,
             episode: kind == VideoType::Episode,

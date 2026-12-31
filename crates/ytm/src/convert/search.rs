@@ -146,7 +146,7 @@ fn search_song_row(item: &Value) -> Option<Track> {
     if track.album.is_none() && track.video_type == VideoType::Song {
         track.album = byline(runs).1;
     }
-    if track.duration.is_none() {
+    if !track.is_live() && track.duration.is_none() {
         track.duration = runs
             .last()
             .filter(|run| run.get("navigationEndpoint").is_none())
@@ -335,7 +335,11 @@ fn suggested_result(r: &Value) -> Option<SuggestedResult> {
         if album.is_none() {
             album = byline(runs_of(flex_column(r, 2))).1;
         }
-        HomeItem::Track(watch_track(w, title, artists, album, thumbnail)?)
+        let mut track = watch_track(w, title, artists, album, thumbnail)?;
+        if super::live_badge(r) && super::playlists::row_duration(r, track.video_type).is_none() {
+            track.video_type = VideoType::Live;
+        }
+        HomeItem::Track(track)
     } else {
         let (id, page) = browse_target(r)?;
         browse_result(id, page, title, byline_runs, thumbnail)?
@@ -560,6 +564,9 @@ fn search_card(card: &Value) -> Option<HomeItem> {
     let mut track = watch_track(watch, title, artists, album, art)?;
     if track.video_type == VideoType::Episode {
         track.episode = Some(episode_byline(by, &mut track.artists));
+    }
+    if track.episode.is_none() && super::live_badge(card) {
+        track.video_type = VideoType::Live;
     }
     track.explicit = has_explicit_badge(card, "badges");
     Some(HomeItem::Track(track))

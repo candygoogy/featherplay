@@ -686,6 +686,12 @@ fn reader(
 /// The boxes on the way to a track's sample tables.
 const TABLES: [&[u8; 4]; 5] = [b"moov", b"trak", b"mdia", b"minf", b"stbl"];
 
+/// Whether every MP4 sample table in `bytes` fits inside its box.
+pub(crate) fn mp4_tables_fit(bytes: &[u8]) -> bool {
+    let len = bytes.len() as u64;
+    tables_fit(&mut io::Cursor::new(bytes), 0, len, len, &TABLES).unwrap_or(false)
+}
+
 /// Whether each sample table under `path` in the boxes of `at..end` has room for the entries
 /// it counts. symphonia sets memory aside for the count before it reads one, and memory the
 /// system can't give ends the process.

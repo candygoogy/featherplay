@@ -1156,6 +1156,18 @@ fn a_playlist_makes_itself_after_a_way_through_the_library() {
 }
 
 #[test]
+fn live_import_results_cannot_leave_a_preview_pending() {
+    let mut s = crate::probe::start("still-queue", true).unwrap();
+    let mut actions = s.transport.capture_actions();
+    let mut station = s.current().unwrap().clone();
+    station.video_type = featherplay_core::model::VideoType::Live;
+    listen::toggle(&mut s, &station);
+    assert!(!s.imports.listens.is(&station.id));
+    assert!(!listen::offered(&s, &station));
+    assert!(actions.try_recv().is_err());
+}
+
+#[test]
 fn listening_shows_in_the_bar_and_ends_with_the_page() {
     let _scope = HeadlessScopeGuard::enter();
     let folder = tempfile::tempdir().unwrap();

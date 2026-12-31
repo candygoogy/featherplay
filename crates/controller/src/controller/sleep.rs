@@ -621,6 +621,81 @@ mod tests {
 
     #[cfg(feature = "test-support")]
     #[tokio::test]
+    async fn a_finished_station_finishes_song_end_and_list_end_but_keeps_minutes() {
+        use crate::controller::tests::{offline, track};
+        use featherplay_core::live::LiveState;
+
+        let live = |id: &str| {
+            let mut t = track(id);
+            t.video_type = VideoType::Live;
+            t.duration = None;
+            t
+        };
+
+        // SongEnd with a station followed by B: pause and reconnect keep it armed,
+        // natural end consumes it so B plays on.
+        let home = crate::test_home("sleep-live-song-end");
+        let mut c = offline(featherplay_store::Paths::from_home(&home)).await;
+        c.player.handle(Input::PlayTracks {
+            tracks: vec![live("station"), track("b"), track("c")],
+            start: 0,
+            radio: false,
+        });
+        c.player.handle(Input::AudioStarted);
+        c.sleep_action(SleepAction::SongEnd);
+        assert!(c.player.pauses_at_end());
+        c.player.handle(Input::Live(LiveState::Reconnecting));
+        c.sleep_check();
+        assert_eq!(c.sleep.mode, Mode::SongEnd);
+        assert!(c.player.pauses_at_end());
+        c.player.handle(Input::Toggle);
+        c.sleep_check();
+        assert_eq!(c.sleep.mode, Mode::SongEnd);
+        assert!(c.player.pauses_at_end());
+        c.player.handle(Input::Toggle);
+        c.player.handle(Input::AudioStarted);
+        c.player.handle(Input::AudioEnded);
+        c.sleep_check();
+        assert_eq!(c.sleep.mode, Mode::Off);
+        assert!(!c.player.pauses_at_end());
+        assert_eq!(c.player.live(), Some(LiveState::Ended));
+
+        // ListEnd with a station last: arms on the station and finishes when it ends.
+        let home = crate::test_home("sleep-live-list-end");
+        let mut c = offline(featherplay_store::Paths::from_home(&home)).await;
+        c.player.handle(Input::PlayTracks {
+            tracks: vec![track("a"), live("station")],
+            start: 0,
+            radio: false,
+        });
+        c.sleep_action(SleepAction::ListEnd);
+        assert!(!c.player.pauses_at_end());
+        c.player.handle(Input::Next);
+        c.player.handle(Input::AudioStarted);
+        c.sleep_check();
+        assert!(c.player.pauses_at_end());
+        c.player.handle(Input::AudioEnded);
+        c.sleep_check();
+        assert_eq!(c.sleep.mode, Mode::Off);
+        assert!(!c.player.pauses_at_end());
+
+        // Minutes timer stays independent when a station ends.
+        let home = crate::test_home("sleep-live-minutes");
+        let mut c = offline(featherplay_store::Paths::from_home(&home)).await;
+        c.player.handle(Input::PlayTracks {
+            tracks: vec![live("station"), track("b")],
+            start: 0,
+            radio: false,
+        });
+        c.player.handle(Input::AudioStarted);
+        c.sleep_action(SleepAction::Minutes(15));
+        c.player.handle(Input::AudioEnded);
+        c.sleep_check();
+        assert!(matches!(c.sleep.mode, Mode::At(_)));
+    }
+
+    #[cfg(feature = "test-support")]
+    #[tokio::test]
     async fn a_chapter_timer_armed_before_resolve_keeps_the_last_minute_cue() {
         use crate::controller::tests::{offline, track};
         use featherplay_core::player::StreamInfo;

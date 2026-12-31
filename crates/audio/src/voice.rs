@@ -30,11 +30,14 @@ use crate::silence::Silences;
 use crate::stretch::{MAX_SPEED, MIN_SPEED, Stretch};
 
 mod decode;
+mod live;
 mod ring;
 mod source;
 
 pub use decode::DECODER_THREAD;
-pub(crate) use decode::{Fetch, spawn};
+pub(crate) use decode::{Fetch, Source, spawn};
+pub(crate) use live::LiveCursor;
+pub use live::LiveSource;
 use ring::Slots;
 #[cfg(test)]
 pub(crate) use ring::rings;
@@ -153,6 +156,7 @@ pub(crate) struct Stages {
 
 pub(crate) struct VoiceShared {
     pub id: u64,
+    pub station: bool,
     pub url: String,
     pub stages: Stages,
     /// Set once with `format`, before the first source exists.
@@ -242,6 +246,7 @@ impl VoiceShared {
     fn new(id: u64, url: String) -> Self {
         Self {
             id,
+            station: false,
             url,
             stages: Stages::default(),
             slots: OnceLock::new(),
@@ -289,6 +294,9 @@ impl VoiceShared {
     /// at 1.0 until then. Nothing when its source has one, one waits already, or the format
     /// isn't known yet (the source makes its own then, `source`).
     pub fn offer_stretch(&self) {
+        if self.station {
+            return;
+        }
         let Some((channels, rate)) = self.format.get() else {
             return;
         };

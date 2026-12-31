@@ -441,6 +441,21 @@ impl Source {
         }
     }
 
+    /// As `track`, distinguishing an ended broadcast from an unknown link.
+    pub async fn linked_track(
+        &self,
+        id: &TrackId,
+    ) -> Result<featherplay_ytm::LinkedTrack, ApiError> {
+        use featherplay_ytm::LinkedTrack;
+        match self {
+            Source::Live(api) | Source::SignedOut(api) => api.linked_track(id).await,
+            _ => Ok(self
+                .track(id)
+                .await?
+                .map_or(LinkedTrack::Missing, |t| LinkedTrack::Track(Box::new(t)))),
+        }
+    }
+
     /// The track's own lyrics from its Lyrics tab: timed when YouTube Music has them, else
     /// plain. Fixtures have none.
     pub async fn lyrics(&self, id: &TrackId) -> Result<Option<SongLyrics>, ApiError> {

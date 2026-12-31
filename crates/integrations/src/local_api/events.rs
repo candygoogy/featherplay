@@ -3,7 +3,7 @@
 //! changes a client can't work out itself.
 //!
 //! A position always comes as whole seconds with `timestamp`: the Unix time, in
-//! milliseconds, when the track was at exactly that second. While `isPlaying`, a client moves
+//! milliseconds, when the track was at exactly that second. While `isPlaying` and not `isLive`, a client moves
 //! it on by itself (`position + (now - timestamp) / 1000 * speed`); the server sends nothing
 //! per second. `speed` is featherplay's own field: Pear has none.
 
@@ -32,9 +32,9 @@ struct Changes {
     shuffle: bool,
 }
 
-/// The current track's ID.
-fn track_id(s: &Snapshot) -> Option<&TrackId> {
-    s.track.as_ref().map(|t| &t.id)
+/// A broadcast and its recording share an ID but have different clocks.
+fn track_id(s: &Snapshot) -> Option<(&TrackId, bool)> {
+    s.track.as_ref().map(|t| (&t.id, t.is_live()))
 }
 
 impl Changes {
@@ -139,6 +139,7 @@ pub(super) fn song(t: &Track, s: &Snapshot, now: SystemTime) -> Value {
         "views": 0,
         "imageSrc": t.thumbnail,
         "isPaused": !s.playing,
+        "isLive": t.is_live(),
         "songDuration": t.duration.map_or(0, |d| d.as_secs()),
         "elapsedSeconds": elapsed,
         "url": watch_url(&t.id),
@@ -183,7 +184,7 @@ fn media_type(v: VideoType) -> &'static str {
         VideoType::MusicVideo => "ORIGINAL_MUSIC_VIDEO",
         VideoType::UserVideo => "USER_GENERATED_CONTENT",
         VideoType::Episode => "PODCAST_EPISODE",
-        VideoType::Other => "OTHER_VIDEO",
+        VideoType::Other | VideoType::Live => "OTHER_VIDEO",
     }
 }
 
@@ -196,7 +197,7 @@ fn speed(s: &Snapshot) -> f64 {
 /// Where the track is at `at`: moved on from the snapshot's position at its speed while the
 /// sound plays, never past the track's end.
 pub(super) fn position_at(s: &Snapshot, at: SystemTime) -> Duration {
-    let moved = if s.audible {
+    let moved = if s.audible && !s.track.as_ref().is_some_and(Track::is_live) {
         let since = at.duration_since(s.read_at).unwrap_or_default();
         since.mul_f64(speed(s))
     } else {
@@ -286,6 +287,27 @@ mod tests {
         evs.iter()
             .map(|e| e["type"].as_str().unwrap_or("?"))
             .collect()
+    }
+
+    #[test]
+    fn a_station_has_a_fixed_clock_even_when_its_video_id_is_unchanged() {
+        let mut recorded = playing();
+        recorded.position = Duration::ZERO;
+        let mut live = recorded.clone();
+        let t = live.track.as_mut().unwrap();
+        t.video_type = VideoType::Live;
+        t.duration = None;
+        let info = player_info(&live, at(0));
+        let advance = info["isPlaying"] == true && info["song"]["isLive"] != true;
+        let expected = if advance { 10 } else { 0 };
+        assert_eq!(player_info(&live, at(10_000))["position"], expected);
+        assert_eq!(info["song"]["isLive"], true);
+        assert_eq!(info["song"]["mediaType"], "OTHER_VIDEO");
+        for (prev, next, flag) in [(&recorded, &live, true), (&live, &recorded, false)] {
+            let change = events(prev, next, at(0));
+            assert_eq!(types(&change), ["VIDEO_CHANGED"]);
+            assert_eq!(change[0]["song"]["isLive"], flag);
+        }
     }
 
     #[test]

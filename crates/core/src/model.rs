@@ -62,6 +62,8 @@ pub enum VideoType {
     Song,
     MusicVideo,
     UserVideo,
+    /// An active broadcast identified by the service. Recheck before playing.
+    Live,
     Episode,
     Other,
     /// A Listen together host's song: what it's called and whose it is are the host's words,
@@ -69,6 +71,37 @@ pub enum VideoType {
     /// its place. Nothing says it played by the host's words (`take_words`, the controller's
     /// `RoomSongs`).
     Room,
+}
+
+// 0.14.0 rejects a whole list for an unknown video type. Keep a station
+// readable as a video there, with an extra field for players that know it.
+mod saved_video_type {
+    use super::{Deserialize, Serialize, VideoType};
+
+    #[derive(Serialize, Deserialize)]
+    struct Saved {
+        video_type: VideoType,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        live: bool,
+    }
+
+    pub fn serialize<S: serde::Serializer>(kind: &VideoType, s: S) -> Result<S::Ok, S::Error> {
+        let live = *kind == VideoType::Live;
+        Saved {
+            video_type: if live { VideoType::UserVideo } else { *kind },
+            live,
+        }
+        .serialize(s)
+    }
+
+    pub fn deserialize<'de, D: serde::Deserializer<'de>>(d: D) -> Result<VideoType, D::Error> {
+        let saved = Saved::deserialize(d)?;
+        Ok(if saved.live && saved.video_type == VideoType::UserVideo {
+            VideoType::Live
+        } else {
+            saved.video_type
+        })
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -126,6 +159,7 @@ pub struct Track {
     /// Seven days at most (`known_length`).
     #[serde(default, deserialize_with = "saved_length")]
     pub duration: Option<Duration>,
+    #[serde(flatten, with = "saved_video_type")]
     pub video_type: VideoType,
     pub thumbnail: Option<String>,
     pub like: LikeStatus,
@@ -170,6 +204,14 @@ impl LibraryToggle {
 }
 
 impl Track {
+    pub fn is_live(&self) -> bool {
+        self.video_type == VideoType::Live
+    }
+
+    pub fn allows_lyrics(&self) -> bool {
+        !matches!(self.video_type, VideoType::Live | VideoType::Episode)
+    }
+
     /// A show's square cover can stand in for a wide episode still in small tiles.
     pub fn square_thumbnail(&self) -> Option<&str> {
         if self.video_type == VideoType::Episode

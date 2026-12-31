@@ -736,7 +736,7 @@ fn cover(s: &State, at: usize, one: usize, offer: &Offer, plays: bool) -> El {
     let track = &offer.track;
     let url = crate::art::track_url(track);
     let picture = s.image(url.as_deref(), COVER);
-    if !listen::offered(s) {
+    if !listen::offered(s, track) {
         return picture.a11y_hidden();
     }
     let name = if plays {

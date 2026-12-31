@@ -43,7 +43,7 @@ impl VoiceShared {
         let level = self.level_for(&controls);
         let level_frames = (LEVEL_RAMP.as_secs_f64() * f64::from(rate.get())).max(1.0) as f32;
         // At 1.0 none: one comes when the speed changes (`offer_stretch`).
-        let stretch = (controls.speed() != 1.0).then(|| {
+        let stretch = (!self.station && controls.speed() != 1.0).then(|| {
             self.take_stretch()
                 .unwrap_or_else(|| Box::new(Stretch::new(channels.get(), rate.get())))
         });
@@ -167,7 +167,11 @@ impl RingSource {
         } else {
             TAKE as u64 / ch
         };
-        let speed = self.controls.speed();
+        let speed = if self.voice.station {
+            1.0
+        } else {
+            self.controls.speed()
+        };
         if self.stretch.is_none() && speed != 1.0 {
             self.stretch = self.voice.take_stretch();
             self.voice

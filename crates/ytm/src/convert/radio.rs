@@ -153,12 +153,15 @@ pub(super) fn panel_track(r: &Value) -> Option<Track> {
             .map(Vec::as_slice)
             .unwrap_or_default(),
     );
-    let video_type = r
-        .pointer("/navigationEndpoint/watchEndpoint")
-        .and_then(|w| w.pointer(MUSIC_VIDEO_TYPE))
-        .and_then(Value::as_str)
-        .map(video_type)
-        .unwrap_or(VideoType::Other);
+    let video_type = if super::live_badge(r) {
+        VideoType::Live
+    } else {
+        r.pointer("/navigationEndpoint/watchEndpoint")
+            .and_then(|w| w.pointer(MUSIC_VIDEO_TYPE))
+            .and_then(Value::as_str)
+            .map(video_type)
+            .unwrap_or(VideoType::Other)
+    };
     Some(Track {
         id: TrackId(id.to_string()),
         title: text(r.get("title")).unwrap_or_default(),

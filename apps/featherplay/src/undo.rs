@@ -13,7 +13,7 @@ use crate::{State, account, menus, messages};
 pub(crate) struct Undo {
     track: Track,
     restore_rating: Option<LikeStatus>,
-    at: Duration,
+    return_to: Option<Duration>,
     source: Arc<Source>,
     room: Option<Room>,
     guest: bool,
@@ -58,11 +58,10 @@ impl Undo {
         {
             return;
         }
-        // A guest can restore a personal rating, but cannot replace the shared queue.
-        if !self.guest {
+        if let Some(at) = self.return_to {
             s.send(Action::BackTo {
                 track: self.track.clone(),
-                at: self.at,
+                at,
                 source: self.source.clone(),
             });
         }
@@ -86,13 +85,14 @@ pub(crate) fn skip(s: &mut State, mut track: Track) {
     let at = Duration::from_millis(s.position_ms);
     // Guest transport is forwarded separately by rooms::permit.
     let sent = s.send(Action::Next);
-    if s.hidden || !(sent || guest && restore_rating.is_some()) {
+    if s.hidden || (!sent && restore_rating.is_none()) {
         return;
     }
     let undo = Arc::new(Undo {
         track,
         restore_rating,
-        at,
+        // A guest only owns the rating. With no successor the station never left.
+        return_to: (sent && !guest).then_some(at),
         source,
         room: s.rooms.view.as_ref().map(|v| Room {
             code: v.code.clone(),
@@ -116,6 +116,37 @@ pub(crate) fn invalidate(s: &mut State) {
             s.withdraw(told);
         }
     }
+}
+
+#[cfg(all(test, feature = "probe"))]
+#[test]
+fn a_last_station_can_undo_not_for_me_without_restarting() {
+    use LikeStatus::{Dislike, Like};
+    use featherplay_core::{live::LiveState, model::VideoType};
+    let mut s = crate::probe::start("mini-player", true).unwrap();
+    let mut actions = s.transport.capture_actions();
+    let p = s.player.as_mut().unwrap();
+    p.upcoming = Default::default();
+    p.queue.live = Some(LiveState::Live);
+    let station = p.current.as_mut().unwrap();
+    station.video_type = VideoType::Live;
+    station.like = Like;
+    let station = station.clone();
+    skip(&mut s, station);
+    assert!(matches!(
+        actions.try_recv(),
+        Ok(Action::RateFrom(_, Dislike, _))
+    ));
+    s.undo
+        .clone()
+        .expect("Undo for the rating")
+        .1
+        .restore(&mut s);
+    assert!(matches!(
+        actions.try_recv(),
+        Ok(Action::RateFrom(_, Like, _))
+    ));
+    assert!(actions.is_empty());
 }
 
 #[cfg(all(test, feature = "probe"))]

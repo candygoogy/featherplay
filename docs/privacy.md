@@ -33,6 +33,10 @@ can differ from the one you use in featherplay.
   When you tune a radio, featherplay asks YouTube Music for songs matching your choice.
   It saves the station options, your choice and the next page token with your queue.
   Tuning makes no changes to your account.
+  If YouTube Music has no clear answer for a video link, featherplay can ask
+  YouTube whether that video is live. It checks and streams live broadcasts
+  signed out. The audio buffer stays in memory. Stations stay out of your saved
+  queue, listening history and Listen together room.
   When you're signed in, featherplay also uses your session on www.youtube.com to check
   which playlists already contain a song and to find liked videos missing from YouTube Music.
   Opening **Podcasts**, **Playlists** or **All** in the Library, or showing

@@ -32,6 +32,26 @@ fn track(id: &str) -> Track {
 }
 
 #[test]
+fn cached_stations_round_trip_with_a_video_type_older_players_can_read() {
+    let home = TestHome::new("library-stations");
+    let cache = home.cache();
+    let mut station = track("station");
+    station.video_type = VideoType::Live;
+    let songs = vec![track("song"), station];
+    cache.save("", LibraryList::Liked, &songs).unwrap();
+    let raw = cache
+        .load::<serde_json::Value>("", LibraryList::Liked)
+        .unwrap();
+    assert_eq!(raw[0]["video_type"], "Song");
+    assert!(raw[0].get("live").is_none());
+    assert_eq!(raw[1]["video_type"], "UserVideo");
+    assert_eq!(
+        cache.load::<Vec<Track>>("", LibraryList::Liked),
+        Some(songs)
+    );
+}
+
+#[test]
 fn each_identity_keeps_its_own_lists() {
     let home = TestHome::new("library-identities");
     let cache = home.cache();

@@ -133,10 +133,12 @@ impl<'a, C: Catalogue, F: FnMut(Step) + Send> Pace<'a, C, F> {
         if let Some(id) = &song.id {
             let id = TrackId(id.clone());
             let track = self.ask(|c| c.track(&id)).await?;
-            return Ok(track.map_or(Found::Missing, Found::Sure));
+            return Ok(track
+                .filter(|t| !t.is_live())
+                .map_or(Found::Missing, Found::Sure));
         }
         let words = song.words();
-        let songs = self.ask(|c| c.songs(&words)).await?;
+        let songs = for_playlist(self.ask(|c| c.songs(&words)).await?);
         let answers: Vec<Answer> = songs.iter().map(Answer::from).collect();
         let mut verdict = decide(song, &answers, &[]);
         if let Verdict::Sure(at) = verdict {
@@ -146,6 +148,7 @@ impl<'a, C: Catalogue, F: FnMut(Step) + Send> Pace<'a, C, F> {
         if let Some(code) = &song.isrc
             && let Ok(coded) = self.ask(|c| c.songs(code)).await
         {
+            let coded = for_playlist(coded);
             let by_code: Vec<Answer> = coded.iter().map(Answer::from).collect();
             verdict = decide(song, &answers, &by_code);
             if let Verdict::SureByCode(at) = verdict {
@@ -155,7 +158,7 @@ impl<'a, C: Catalogue, F: FnMut(Step) + Send> Pace<'a, C, F> {
         if verdict != Verdict::Missing {
             return Ok(Found::of(songs, verdict));
         }
-        let videos = self.ask(|c| c.videos(&words)).await?;
+        let videos = for_playlist(self.ask(|c| c.videos(&words)).await?);
         let answers: Vec<Answer> = videos
             .iter()
             .map(|track| Answer {
@@ -196,11 +199,18 @@ pub async fn search<C: Catalogue>(
     Ok(())
 }
 
+// As with Add to playlist, an ID alone cannot reliably reopen a station.
+// Filter before ranking or truncating so a song behind one still gets its place.
+fn for_playlist(mut tracks: Vec<Track>) -> Vec<Track> {
+    tracks.retain(|t| !t.is_live());
+    tracks
+}
+
 /// The first answers to a person's own words: songs, or videos when there are none.
 pub async fn by_hand(catalogue: &impl Catalogue, words: &str) -> Result<Vec<Offer>, ApiError> {
-    let mut found = catalogue.songs(words).await?;
+    let mut found = for_playlist(catalogue.songs(words).await?);
     if found.is_empty() {
-        found = catalogue.videos(words).await?;
+        found = for_playlist(catalogue.videos(words).await?);
     }
     found.truncate(MAX_ANSWERS);
     Ok(found.into_iter().map(Offer::from).collect())

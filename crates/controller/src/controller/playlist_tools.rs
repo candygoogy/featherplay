@@ -214,6 +214,7 @@ pub fn queue_track_ids(queue: &Queue) -> Vec<TrackId> {
         .get(current..)
         .unwrap_or(&[])
         .iter()
+        .filter(|t| !t.is_live())
         .map(|t| t.id.clone())
         .collect()
 }

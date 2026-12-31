@@ -636,6 +636,207 @@ fn play_tracks_resolves_then_loads() {
 }
 
 #[test]
+fn live_has_no_song_clock_preload_fade_or_saved_entry_and_next_restores_them() {
+    use featherplay_core::live::LiveState;
+    let mut p = Player::new(PlaybackPrefs {
+        crossfade: Some(secs(5)),
+        fade_on_skip: true,
+        scrobble_other_media: true,
+        ..prefs(true, false)
+    });
+    let mut station = typed("station", VideoType::Live);
+    station.duration = None;
+    run(
+        &mut p,
+        play(vec![track("a"), station, track("b"), track("c")]),
+    );
+    run(&mut p, ok("a"));
+    assert_eq!(
+        run(&mut p, Input::AudioStarted),
+        [Effect::TrackStarted(track("a"))]
+    );
+    assert!(p.ahead(3).is_empty());
+    assert!(!p.wants_resolve(&id("station")));
+    let open = Effect::StartLive(id("station"));
+    assert_eq!(
+        run(&mut p, Input::Next),
+        [Effect::Pause, open.clone(), Effect::Play]
+    );
+    assert_eq!(p.live(), Some(LiveState::Connecting));
+    assert_eq!(run(&mut p, Input::Toggle), [Effect::Pause]);
+    run(&mut p, Input::AudioStarted);
+    assert_eq!(p.live(), Some(LiveState::Paused));
+    assert_eq!(run(&mut p, Input::Toggle), [open.clone(), Effect::Play]);
+    assert!(run(&mut p, Input::AudioStarted).is_empty());
+    assert_eq!(p.live(), Some(LiveState::Live));
+    assert!(run(&mut p, Input::StreamExpired).is_empty());
+    assert!(run(&mut p, Input::SeekTo(secs(42))).is_empty());
+    for i in 0..200 {
+        let fx = run(&mut p, tick(secs(i), t0() + secs(i)));
+        assert!(fx.iter().all(|e| *e == Effect::PersistSession));
+    }
+    assert_eq!(p.position(), Duration::ZERO);
+    let saved = p.session();
+    assert_eq!(*saved.queue, tracks(&["a", "b", "c"]));
+    assert_eq!(saved.index, 1);
+    assert_eq!(
+        run(&mut p, Input::Live(LiveState::Offline)),
+        [Effect::Pause]
+    );
+    assert_eq!(run(&mut p, Input::Toggle), [open, Effect::Play]);
+    run(&mut p, Input::AudioStarted);
+    assert_eq!(run(&mut p, Input::AudioEnded), [Effect::Pause]);
+    assert_eq!(p.live(), Some(LiveState::Ended));
+    assert_eq!(run(&mut p, Input::Next), [Effect::Resolve(id("b"))]);
+    assert_eq!(p.live(), None);
+    run(&mut p, ok("b"));
+    assert!(run(&mut p, Input::AudioStarted).contains(&Effect::Resolve(id("c"))));
+    assert_eq!(
+        run(&mut p, Input::SeekTo(secs(17))),
+        [Effect::Seek(secs(17))]
+    );
+    assert_eq!(p.session_position().index, 1);
+}
+
+#[test]
+fn a_finished_broadcast_consumes_pause_at_end_while_pause_and_reconnect_keep_it() {
+    use featherplay_core::live::LiveState;
+    let live = || {
+        let mut t = typed("station", VideoType::Live);
+        t.duration = None;
+        t
+    };
+
+    // Pause, reconnect and transient offline keep PauseAtEnd armed.
+    let mut p = Player::new(prefs(true, false));
+    run(&mut p, play(vec![live(), track("b"), track("c")]));
+    run(&mut p, Input::AudioStarted);
+    run(&mut p, Input::PauseAtEnd(true));
+    run(&mut p, Input::Live(LiveState::Reconnecting));
+    assert!(p.pauses_at_end());
+    run(&mut p, Input::Live(LiveState::Live));
+    assert!(p.pauses_at_end());
+    run(&mut p, Input::Toggle);
+    assert_eq!(p.live(), Some(LiveState::Paused));
+    assert!(p.pauses_at_end());
+    run(&mut p, Input::Toggle);
+    run(&mut p, Input::AudioStarted);
+    run(&mut p, Input::Live(LiveState::Offline));
+    assert!(p.pauses_at_end());
+    run(&mut p, Input::Toggle);
+    run(&mut p, Input::AudioStarted);
+
+    // Natural broadcast end consumes PauseAtEnd and keeps the station selected.
+    assert_eq!(run(&mut p, Input::AudioEnded), [Effect::Pause]);
+    assert_eq!(current(&p).as_deref(), Some("station"));
+    assert_eq!(p.live(), Some(LiveState::Ended));
+    assert_eq!(p.status(), &Status::Paused);
+    assert!(!p.pauses_at_end());
+
+    // Moving on to B must not stop again at B's end.
+    assert_eq!(run(&mut p, Input::Next), [Effect::Resolve(id("b"))]);
+    run(&mut p, ok("b"));
+    run(&mut p, Input::AudioStarted);
+    run(&mut p, ok("c"));
+    assert_eq!(
+        run(&mut p, Input::AudioEnded),
+        [
+            Effect::Load {
+                id: id("c"),
+                start: Duration::ZERO,
+            },
+            Effect::Play,
+        ]
+    );
+    assert_eq!(current(&p).as_deref(), Some("c"));
+    assert_eq!(p.status(), &Status::Loading);
+
+    // A broadcast already over before audio starts also consumes PauseAtEnd.
+    let mut p = Player::new(prefs(true, false));
+    run(&mut p, play(vec![live(), track("b")]));
+    run(&mut p, Input::PauseAtEnd(true));
+    assert_eq!(
+        run(&mut p, Input::Live(LiveState::NoLongerLive)),
+        [Effect::Pause]
+    );
+    assert_eq!(current(&p).as_deref(), Some("station"));
+    assert_eq!(p.live(), Some(LiveState::NoLongerLive));
+    assert!(!p.pauses_at_end());
+}
+
+#[test]
+fn a_live_station_with_a_preloaded_songs_id_cannot_fade_or_join_early() {
+    use featherplay_core::model::{AlbumId, AlbumRef};
+    let album = |name: &str| AlbumRef {
+        id: AlbumId(name.into()),
+        title: name.into(),
+    };
+    let live = |name: &str, alb: Option<&str>| {
+        let mut t = typed(name, VideoType::Live);
+        t.duration = None;
+        t.album = alb.map(album);
+        t
+    };
+
+    // Crossfade: preloading finite B then inserting Live B next must drop the
+    // stale preload instead of cutting off A early into StartLive(B).
+    let mut p = Player::new(PlaybackPrefs {
+        crossfade: Some(secs(8)),
+        ..prefs(true, false)
+    });
+    run(&mut p, play(vec![track("a"), track("b")]));
+    run(&mut p, ok("a"));
+    run(&mut p, Input::AudioStarted);
+    assert!(run(&mut p, ok("b")).contains(&Effect::Preload(id("b"))));
+    run(&mut p, Input::PlayNext(live("b", None)));
+    let fx = run(&mut p, tick(secs(192), t0() + secs(192)));
+    assert!(
+        !fx.iter().any(|e| matches!(e, Effect::StartLive(_))),
+        "unexpected early live switch: {fx:?}"
+    );
+    assert_eq!(current(&p).as_deref(), Some("a"));
+    assert_eq!(p.live(), None);
+
+    // Gapless join: same album with a preloaded finite B replaced by Live B next
+    // must not offer a join, and a late AudioJoined falls back to normal end.
+    let mut a = track("a");
+    a.album = Some(album("Shared"));
+    let mut b = track("b");
+    b.album = Some(album("Shared"));
+    let mut p = Player::new(prefs(true, false));
+    run(&mut p, play(vec![a, b]));
+    run(&mut p, ok("a"));
+    run(&mut p, Input::AudioStarted);
+    assert!(run(&mut p, ok("b")).contains(&Effect::Preload(id("b"))));
+    run(&mut p, Input::PlayNext(live("b", Some("Shared"))));
+    let fx = run(&mut p, tick(secs(195), t0() + secs(195)));
+    assert!(
+        !fx.iter().any(|e| matches!(e, Effect::JoinNext(Some(_)))),
+        "unexpected gapless join into live station: {fx:?}"
+    );
+    let fx = run(&mut p, Input::AudioJoined);
+    assert!(!fx.iter().any(|e| matches!(e, Effect::Joined(_))));
+    assert!(fx.contains(&Effect::StartLive(id("b"))));
+}
+
+#[test]
+fn a_saved_shuffle_and_its_picks_skip_all_stations_after_an_edit() {
+    let mut p = Player::new(prefs(true, false));
+    let live = typed("x", VideoType::Live);
+    run(&mut p, play(vec![track("a"), live.clone(), track("b")]));
+    assert_eq!(p.session().queue.len(), 2);
+    run(&mut p, Input::PlayNext(live));
+    run(&mut p, Input::PlayNext(track("picked")));
+    run(&mut p, Input::SetShuffle(true));
+    let saved = p.session();
+    assert_eq!(saved.picked.len(), 1);
+    assert_eq!(saved.picked, saved.promised);
+    assert_eq!(saved.queue[saved.picked[0]].id, id("picked"));
+    let order: Vec<_> = saved.queued.iter().map(|&i| &saved.queue[i].id.0).collect();
+    assert_eq!(order, ["a", "picked", "b"]);
+}
+
+#[test]
 fn preload_once_when_the_track_starts() {
     let mut p = Player::new(prefs(true, true));
     run(&mut p, play(tracks(&["a", "b", "c"])));

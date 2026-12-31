@@ -1423,9 +1423,12 @@ impl Controller {
             return;
         }
         let now = Instant::now();
-        let current = self.player.queue().current();
+        // Rooms synchronize a position. A live edge cannot be shared that
+        // way. Guests wait in an idle room until the next finite track.
+        let current = self.player.queue().current().filter(|t| !t.is_live());
         // What will really play of it: not the songs the host's player passes over.
         let up_next: Vec<&Track> = (self.player.queue().upcoming().iter())
+            .take_while(|t| current.is_some() && !t.is_live())
             .filter(|t| !self.player.passes_over(t))
             .take(UP_NEXT)
             .collect();
@@ -1433,7 +1436,7 @@ impl Controller {
             .into_iter()
             .chain(up_next.iter().copied())
             .map(|t| &t.thumbnail);
-        let playing = self.player.wants_play();
+        let playing = current.is_some() && self.player.wants_play();
         let position = self.player.position();
         if let Some(sent) = room.sent.as_ref()
             && sent.track.as_deref() == current.map(|t| t.id.0.as_str())
@@ -2120,7 +2123,7 @@ impl Controller {
     }
 
     fn speed_percent(&self) -> u8 {
-        if self.together.at_room_pace() {
+        if self.player.live().is_some() || self.together.at_room_pace() {
             100
         } else {
             self.player
@@ -2745,6 +2748,67 @@ mod tests {
         // A relay that didn't count (no numbers) never skips; nor does a room that's off.
         assert!(!skip_unplayable(on, 0, 0));
         assert!(!skip_unplayable(RoomSettings::default(), 3, 3));
+    }
+
+    #[cfg(feature = "test-support")]
+    #[tokio::test]
+    async fn a_broadcast_stays_local_and_a_late_answer_cannot_stop_a_new_play() {
+        use crate::controller::tests::{offline, track};
+        use crate::controller::{Action, Msg};
+        use featherplay_audio::AudioEvent;
+        use featherplay_core::live::LiveState;
+        use featherplay_integrations::UiCommand;
+        let home = crate::test_home("live-room");
+        let mut c = offline(featherplay_store::Paths::from_home(&home)).await;
+        let mut station = track("station");
+        station.video_type = VideoType::Live;
+        station.duration = None;
+        c.settings.playback_speed = 125;
+        c.action(Action::Play {
+            tracks: vec![station.clone(), track("b")],
+            start: 0,
+            radio: false,
+        });
+        c.action(Action::Prepare(vec![(
+            station.id.clone(),
+            Some(station.clone()),
+        )]));
+        c.hint_id(station.id.clone());
+        assert!(c.streams.resolve_of(&station.id).is_none());
+        c.api_command(UiCommand::Pause);
+        assert_eq!(
+            c.shown_state.as_ref().unwrap().live(),
+            Some(LiveState::Paused)
+        );
+        c.api_command(UiCommand::Play);
+        c.message(Msg::Audio(1, AudioEvent::Live(LiveState::Ended)));
+        let position = Duration::from_secs(8);
+        for cmd in [
+            UiCommand::SeekTo(position),
+            UiCommand::SeekBack(position),
+            UiCommand::SeekForward(position),
+        ] {
+            c.api_command(cmd);
+        }
+        let state = c.shown_state.as_ref().unwrap();
+        assert_eq!(state.live(), Some(LiveState::Connecting));
+        assert_eq!((state.speed, state.position), (1., Duration::ZERO));
+        let np = super::super::now_playing(&station, true, position);
+        assert!(np.duration.is_none() && np.position.is_zero());
+        assert_eq!(
+            featherplay_integrations::discord::timeline(&np, std::time::SystemTime::now()),
+            None
+        );
+        c.settings.listen_together_relay = "http://127.0.0.1:1".into();
+        c.together_connect(Target::Create, Duration::from_secs(3600), true);
+        c.together.room.as_mut().unwrap().view.phase = Phase::Open;
+        c.together_host_check();
+        let sent = c.together.room.as_ref().unwrap().sent.as_ref().unwrap();
+        assert!(sent.track.is_none() && !sent.playing && sent.up_next.is_empty());
+        c.api_command(UiCommand::Next);
+        c.message(Msg::Audio(2, AudioEvent::Live(LiveState::Offline)));
+        assert_eq!(c.player.live(), None);
+        assert_eq!(c.player.resolving(), Some(&track("b").id));
     }
 
     #[cfg(feature = "test-support")]

@@ -831,7 +831,7 @@ impl Controller {
         self.streams.forget_url(url);
         self.tell_refused(&id, url, at_byte);
         self.check_health();
-        if !loaded {
+        if !loaded || self.player.live().is_some() {
             // A track left since: its stream kept aside goes.
             self.input(Input::StreamsDropped(vec![id]));
         } else {
@@ -850,6 +850,7 @@ impl Controller {
     /// track left since is told for its own track, and the current one plays on.
     pub(super) fn current_refused(&mut self, url: &str, at_byte: u64) -> bool {
         let (id, loaded) = self.streams.whose_refusal(url, self.current_id());
+        let loaded = loaded && self.player.live().is_none();
         if let Some(id) = id {
             // The re-resolve must not get the same URL back from the cache.
             self.streams.forget_url(url);
@@ -876,6 +877,7 @@ impl Controller {
         self.player
             .queue()
             .current()
+            .filter(|t| !t.is_live())
             .map(|t| self.player.play_id(t))
     }
 

@@ -392,6 +392,11 @@ rest** again to continue with that visibility.
 
 ## Listen
 
+- Find a live broadcast in **Videos** or paste a YouTube link. Pausing disconnects
+  the station. Play returns to what's on now. When a broadcast ends, choose **Next**
+  to move on. Stations stay out of your saved queue and scrobbles. In **Listen
+  together**, guests wait until you play a regular track.
+
 - With nothing playing, **Find music** in the player bar puts you in the search field.
   Offline, the bar offers **Try again**. If you're following a host in Listen together,
   it shows **Room details** so you can get back to the room.

@@ -136,6 +136,27 @@ fn web_video_search_distinguishes_no_matches_from_changed_layouts() {
 }
 
 #[test]
+fn live_search_needs_current_evidence_and_no_conflicting_schedule_or_length() {
+    let mut page = fixture_json("search_all_videos");
+    let rows = page.pointer_mut(WEB_ITEMS).unwrap();
+    let mut v = rows[0]["videoRenderer"].clone();
+    v.as_object_mut().unwrap().remove("lengthText");
+    v["badges"] = json!([{"metadataBadgeRenderer":{"style":"BADGE_STYLE_TYPE_LIVE_NOW"}}]);
+    let mut upcoming = v.clone();
+    upcoming["videoId"] = json!("upcoming123");
+    upcoming["upcomingEventData"] = json!({"startTime":"2000000000"});
+    let mut unknown = v.clone();
+    unknown["videoId"] = json!("unknown4567");
+    unknown["badges"] = json!([]);
+    *rows = json!([{"videoRenderer":unknown},{"videoRenderer":upcoming},{"videoRenderer":v}]);
+    let videos = convert::search_all_videos(&page.to_string()).unwrap();
+    assert_eq!(videos.len(), 1);
+    assert!(videos[0].is_live());
+    assert!(!videos[0].allows_lyrics());
+    assert_eq!(videos[0].duration, None);
+}
+
+#[test]
 fn web_video_search_only_excludes_identified_formats() {
     let mut page = fixture_json("search_all_videos");
     let rows = page.pointer_mut(WEB_ITEMS).unwrap();
@@ -334,6 +355,28 @@ fn music_video_has_song_version() {
         .expect("seed song");
     assert_eq!(song.video_type, VideoType::Song);
     assert_eq!(song.counterpart, None);
+}
+
+#[test]
+fn a_music_link_requires_a_current_live_badge_and_no_length() {
+    let mut page = fixture_json("radio");
+    let seed = TrackId("Jb6gcoR266U".into());
+    let live = |page: &Value| {
+        convert::seed_track(&page.to_string(), &seed)
+            .unwrap()
+            .unwrap()
+            .is_live()
+    };
+    let mut row = json!({"videoId":seed.0, "title":{"simpleText":"Live radio"}});
+    let add = |page: &mut Value, row: &Value| {
+        *page.pointer_mut(PANEL).unwrap() = json!([{"playlistPanelVideoRenderer":row}]);
+        live(page)
+    };
+    assert!(!add(&mut page, &row));
+    row["badges"] = json!([{"liveBadge":{}}]);
+    assert!(add(&mut page, &row));
+    row["lengthText"] = json!({"simpleText":"3:15"});
+    assert!(!add(&mut page, &row));
 }
 
 /// A watch response gives its seed track; a music video seed stays the video; a seed that
