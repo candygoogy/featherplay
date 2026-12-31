@@ -1,0 +1,197 @@
+---
+// The window asks about the song at the time of closing. The tray illustration
+// in Kept follows the player instead and has no interactive controls.
+import Logo from "../Logo.astro";
+import { demoStart, songById } from "../../data/songs";
+
+interface Props {
+  picture?: boolean;
+}
+const { picture = false } = Astro.props;
+const song = songById(demoStart.songId)!;
+const part = (name: string) => picture ? { "data-bind": name } : { "data-ask": name };
+const Answer = picture ? "span" : "button";
+---
+
+<div class="question">
+  <div class="top">
+    <img class="if-on" {...part("cover")} src={song.cover} width="64" height="64" alt="" loading="lazy" decoding="async" />
+    {!picture && <span class="if-off"><Logo size={64} /></span>}
+    <div>
+      <h2 id={picture ? undefined : "closer-h"}>
+        <span class="if-on">Keep listening?</span>
+        {!picture && <span class="if-off">Keep featherplay running?</span>}
+      </h2>
+      <p id={picture ? undefined : "closer-text"}>
+        <span class="if-on">
+          <span class="title" {...part("title")}>{song.title}</span>
+          <span class="visually-hidden"> · </span>
+          <span class="by" {...part("artist")}>{song.artist}</span>
+        </span>
+        {!picture && <span class="if-off">You can reopen it from the tray.</span>}
+      </p>
+    </div>
+  </div>
+  {picture ? (
+    <p class="remember"><span class="mark"></span>Remember my choice</p>
+  ) : (
+    <label class="remember" title="You can change this later in Settings > General.">
+      <input type="checkbox" checked data-closer-remember aria-describedby="closer-note" />
+      Remember my choice
+    </label>
+    <span id="closer-note" class="visually-hidden">
+      <span class="saved">You can change this later in Settings &gt; General.</span>
+      <span class="once">featherplay will ask again next time.</span>
+    </span>
+  )}
+  <div class="answers">
+    <Answer class="answer" data-closer-do={picture ? undefined : "close"}>Close featherplay</Answer>
+    <Answer class="answer solid" data-closer-do={picture ? undefined : "tray"}>
+      <span class="if-on">Keep playing in the tray</span>
+      {!picture && <span class="if-off">Hide in tray</span>}
+    </Answer>
+  </div>
+</div>
+
+<style>
+  .question {
+    font: 400 13px/18px var(--font-ui);
+    color: var(--text);
+  }
+  :global([data-closer][data-on]) .if-off,
+  :global([data-closer]:not([data-on])) .if-on {
+    display: none;
+  }
+  .top {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  .top > div {
+    min-width: 0;
+  }
+  .top img {
+    flex: none;
+    border-radius: 7px;
+  }
+  h2 {
+    font: 700 18px/24px var(--font);
+    letter-spacing: -0.01em;
+  }
+  .top p {
+    margin-top: 4px;
+    color: var(--ink2);
+  }
+  .title, .by {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .title {
+    color: var(--text);
+    font-weight: 600;
+  }
+  .remember {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: fit-content;
+    padding: 8px;
+    margin: 16px -8px -8px;
+    color: var(--ink2);
+    border-radius: 10px;
+    transition: color var(--t-hover), background-color var(--t-hover);
+  }
+  label {
+    cursor: pointer;
+  }
+  label:has(:checked) + #closer-note .once,
+  label:not(:has(:checked)) + #closer-note .saved {
+    display: none;
+  }
+  label:hover {
+    color: var(--text);
+    background: var(--hover);
+  }
+  input, .mark {
+    flex: none;
+    appearance: none;
+    display: grid;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    border: 0;
+    border-radius: 5px;
+    box-shadow: inset 0 0 0 1.5px currentColor;
+    cursor: inherit;
+    background: transparent;
+    transition: background-color var(--t-hover), box-shadow var(--t-hover);
+  }
+  input:checked, .mark {
+    background: var(--solid);
+    color: var(--on-solid);
+    box-shadow: none;
+  }
+  input:checked::before, .mark::before {
+    content: "";
+    width: 9px;
+    height: 5px;
+    margin-top: -2px;
+    border: solid currentColor;
+    border-width: 0 0 1.5px 1.5px;
+    rotate: -45deg;
+  }
+  @media (forced-colors: active) {
+    input {
+      appearance: auto;
+    }
+    input:checked::before {
+      content: none;
+    }
+  }
+  .answers {
+    display: flex;
+    flex-wrap: wrap-reverse;
+    gap: var(--s2);
+    margin-top: 14px;
+  }
+  .answer {
+    display: grid;
+    place-items: center;
+    flex: 1 1 auto;
+    min-height: 36px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: var(--r-pill);
+    background: var(--tonal);
+    color: var(--text);
+    font-weight: 600;
+    transition: background-color var(--t-hover);
+  }
+  button:hover {
+    background: var(--tonal-hover);
+  }
+  .solid {
+    background: var(--solid);
+    color: var(--on-solid);
+  }
+  button.solid:hover {
+    background: var(--solid-hover);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    label:active, button:active {
+      scale: 0.97;
+    }
+  }
+  @media (width < 400px) {
+    .top > .if-off {
+      display: none;
+    }
+    .top img {
+      width: 52px;
+      height: 52px;
+    }
+  }
+</style>

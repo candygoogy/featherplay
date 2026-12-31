@@ -20,10 +20,8 @@
 import Replica from "./Replica.astro";
 import TrayTip from "./pieces/TrayTip.astro";
 import Logo from "./Logo.astro";
-import { demoStart, songById } from "../data/songs";
+import CloseQuestion from "./pieces/CloseQuestion.astro";
 import { notes } from "../data/notes";
-
-const song = songById(demoStart.songId)!;
 ---
 
 <div class="window" data-window>
@@ -67,23 +65,8 @@ const song = songById(demoStart.songId)!;
 </div>
 <!-- With a song playing as it is asked, it asks about the listening, with that song (window.ts);
      without, about the app. -->
-<dialog class="closer glass float live" data-closer aria-labelledby="closer-h" aria-describedby="closer-text">
-  <div class="closer-top">
-    <img class="if-on" data-ask="cover" src={song.cover} width="52" height="52" alt="" loading="lazy" decoding="async" />
-    <span class="if-off"><Logo size={52} /></span>
-    <div>
-      <h2 id="closer-h" class="closer-h"><span class="if-on">Keep listening?</span><span class="if-off">Keep featherplay running?</span></h2>
-      <p id="closer-text" class="closer-p"><span class="if-on"><span data-ask="title">{song.title}</span> · <span data-ask="artist">{song.artist}</span></span><span class="if-off">You can reopen it from the tray.</span></p>
-    </div>
-  </div>
-  <div class="closer-btns">
-    <button type="button" class="closer-btn" data-closer-do="close">Close featherplay</button>
-    <button type="button" class="closer-btn solid" data-closer-do="tray"><span class="if-on">Keep playing in the tray</span><span class="if-off">Hide in tray</span></button>
-  </div>
-  <label class="closer-check">
-    <input type="checkbox" data-closer-remember aria-labelledby="closer-tick" aria-describedby="closer-note" />
-    <span><span id="closer-tick">Remember my choice</span><span id="closer-note" class="closer-p" data-closer-text data-remember="You can change this later in Settings → General.">featherplay will ask again next time.</span></span>
-  </label>
+<dialog class="closer glass float live" data-closer closedby="any" aria-labelledby="closer-h" aria-describedby="closer-text">
+  <CloseQuestion />
 </dialog>
 
 <style>
@@ -571,10 +554,8 @@ const song = songById(demoStart.songId)!;
     margin: 0;
     padding: var(--s5);
     border: 0;
-    border-radius: var(--r-panel);
+    border-radius: 20px;
     color: var(--text);
-    font-family: var(--font-ui);
-    font-size: 14px;
   }
   /* The theme's own scrim: black at a third turned light's warm paper a muddy grey. */
   .closer::backdrop {
@@ -599,90 +580,6 @@ const song = songById(demoStart.songId)!;
   @keyframes closer-dim {
     from {
       opacity: 0;
-    }
-  }
-  .closer[data-on] .if-off,
-  .closer:not([data-on]) .if-on {
-    display: none;
-  }
-  .closer-top {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-  }
-  .closer-top > * {
-    flex: none;
-  }
-  .closer-top > div {
-    flex: 1;
-    min-width: 0;
-  }
-  .closer-top img.if-on {
-    border-radius: 6px;
-  }
-  .closer-h {
-    font-family: var(--font);
-    font-size: 18px;
-    font-weight: 700;
-    letter-spacing: -0.02em;
-  }
-  .closer-p {
-    display: block;
-    margin-top: 2px;
-    color: var(--ink2);
-  }
-  .closer-top .closer-p {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .closer-check {
-    display: flex;
-    align-items: flex-start;
-    gap: 12px;
-    margin-top: 20px;
-    cursor: pointer;
-  }
-  .closer-check input {
-    width: 18px;
-    height: 18px;
-    margin: 0;
-    flex: none;
-    /* Checked, the solid, never the accent. */
-    accent-color: var(--solid);
-  }
-  .closer-btns {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--s2);
-    margin-top: 20px;
-  }
-  .closer-btn {
-    flex: 1 1 0;
-    min-height: 40px;
-    padding: 0 var(--s3);
-    border: 0;
-    border-radius: var(--r-pill);
-    background: var(--tonal);
-    color: var(--text);
-    font-weight: 600;
-    white-space: nowrap;
-    cursor: pointer;
-    transition: background-color var(--t-hover) ease;
-  }
-  .closer-btn:hover {
-    background: var(--tonal-hover);
-  }
-  .closer-btn.solid {
-    background: var(--solid);
-    color: var(--on-solid);
-  }
-  .closer-btn.solid:hover {
-    background: var(--solid-hover);
-  }
-  @media (width < 420px) {
-    .closer-btn {
-      flex: 1 1 100%;
     }
   }
 </style>

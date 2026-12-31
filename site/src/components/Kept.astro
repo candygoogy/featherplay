@@ -10,9 +10,7 @@ import ScrobbleRow from "./pieces/ScrobbleRow.astro";
 import SponsorBlock from "./pieces/SponsorBlock.astro";
 import TrayTip from "./pieces/TrayTip.astro";
 import Note from "./Note.astro";
-import { demoStart, songById } from "../data/songs";
-
-const song = songById(demoStart.songId)!;
+import CloseQuestion from "./pieces/CloseQuestion.astro";
 ---
 
 <section id="kept" class="sec kept frame" aria-labelledby="kept-title">
@@ -48,15 +46,7 @@ const song = songById(demoStart.songId)!;
         <div class="step">
           <p class="step-l"><span class="step-n">1</span>Close the window: it asks</p>
           <div class="m-close" data-piece="close" aria-hidden="true">
-            <div class="mc-top">
-              <img data-bind="cover" src={song.cover} width="52" height="52" alt="" loading="lazy" decoding="async" />
-              <div>
-                <p class="mc-h">Keep listening?</p>
-                <p class="mc-p"><span data-bind="title">{song.title}</span> · <span data-bind="artist">{song.artist}</span></p>
-              </div>
-            </div>
-            <p class="mc-btns"><span>Close featherplay</span><span class="solid">Keep playing in the tray</span></p>
-            <p class="mc-check"><span class="box"></span><span>Remember my choice<span class="mc-p">featherplay will ask again next time.</span></span></p>
+            <CloseQuestion picture />
           </div>
         </div>
         <svg class="step-arrow" viewBox="0 0 48 16" width="48" height="16" aria-hidden="true"
@@ -347,74 +337,17 @@ const song = songById(demoStart.songId)!;
     color: var(--ink2);
   }
   /* The app's close dialog, drawn (shell.rs close_dialog). */
+  .step:first-child {
+    width: min(27.5rem, 100%);
+    min-width: 0;
+    grid-template-columns: minmax(0, 1fr);
+  }
   .m-close {
-    width: min(26rem, 100%);
+    width: 100%;
     padding: var(--s5);
-    border-radius: var(--r-panel);
+    border-radius: 20px;
     background: var(--mat-fly);
     box-shadow: var(--lit), var(--ring), var(--shadow);
-    font-family: var(--font-ui);
-    font-size: 14px;
-  }
-  .mc-top {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-  }
-  .mc-top img {
-    flex: none;
-    border-radius: 6px;
-  }
-  .mc-top > div {
-    min-width: 0;
-  }
-  .mc-h {
-    font-family: var(--font);
-    font-size: 18px;
-    font-weight: 700;
-  }
-  .mc-p {
-    display: block;
-    margin-top: 2px;
-    color: var(--ink2);
-  }
-  .mc-top .mc-p {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .mc-check {
-    display: flex;
-    align-items: flex-start;
-    gap: 12px;
-    margin-top: 20px;
-  }
-  .box {
-    flex: none;
-    width: 18px;
-    height: 18px;
-    margin-top: 1px;
-    border-radius: 4px;
-    box-shadow: inset 0 0 0 1.5px var(--ink2);
-  }
-  .mc-btns {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--s2);
-    margin-top: 20px;
-  }
-  .mc-btns span {
-    flex: 1 1 0;
-    padding: var(--s2) var(--s3);
-    border-radius: var(--r-pill);
-    background: var(--tonal);
-    font-weight: 600;
-    text-align: center;
-    white-space: nowrap;
-  }
-  .mc-btns .solid {
-    background: var(--solid);
-    color: var(--on-solid);
   }
   @media (width < 1100px) {
     .cell,

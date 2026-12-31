@@ -669,11 +669,6 @@ export function bindWindow(el: HTMLElement, player: Player): WindowController {
     player.minimise();
   };
   const remember = dialog?.querySelector<HTMLInputElement>("[data-closer-remember]");
-  const closerText = dialog?.querySelector<HTMLElement>("[data-closer-text]");
-  const askOnce = closerText?.textContent ?? "";
-  remember?.addEventListener("change", () => {
-    if (closerText) closerText.textContent = remember.checked ? (closerText.dataset.remember ?? askOnce) : askOnce;
-  });
   function placeDialog() {
     if (!dialog) return;
     const p = pinRect();
@@ -690,8 +685,7 @@ export function bindWindow(el: HTMLElement, player: Player): WindowController {
   function askClose() {
     if (remembered) return closeAs(remembered);
     if (!dialog) return closeAs("tray");
-    if (remember) remember.checked = false;
-    remember?.dispatchEvent(new Event("change"));
+    if (remember) remember.checked = remember.defaultChecked;
     // About what plays now, whatever comes on while it is asked.
     const { song } = player.state;
     dialog.toggleAttribute("data-on", !!song && moving(player.state));
