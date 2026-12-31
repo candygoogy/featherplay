@@ -81,13 +81,12 @@ export function startFirstNotes(): void {
     const l1 = lines[0].getBoundingClientRect();
     const colBox = col.getBoundingClientRect();
     const words = [l1, lines[1].getBoundingClientRect(), colBox];
-    const win = { left: p.win.x, top: p.win.y + top, right: p.win.x + p.win.w, bottom: p.win.y + p.win.h + top };
-    const sh = { left: p.shelf.x, top: p.shelf.y + top, right: p.shelf.x + p.shelf.w, bottom: p.shelf.y + p.shelf.h + top };
+    const [win, sh] = [p.win, p.shelf].map(({ x, y, w, h }) => ({ left: x, top: y + top, right: x + w, bottom: y + h + top }));
     const fs = Math.round(penFor(p.win.w));
     const size = (n: HTMLElement, wrap = false) => {
       n.style.fontSize = `${fs}px`;
       n.classList.toggle("wrap", wrap);
-      const r = n.querySelector(":scope > span")!.getBoundingClientRect();
+      const r = wordsOf(n);
       return { w: r.width, h: r.height };
     };
     // (Each arrow stops just short of the window: the window is drawn over the notes.)
@@ -103,15 +102,7 @@ export function startFirstNotes(): void {
       // the window (a tall room, the headline above).
       const xs = [Math.max(l1.right + fs, win.left + ww * 0.48), win.left + ww * 0.6, win.left + (ww - w) / 2];
       if (p.kind === "tall") xs.unshift(colBox.right + (sh.left - colBox.right - w) / 2);
-      let shown = false;
-      for (const x of xs) {
-        if (x > right) continue;
-        if (showNoteAt(noteWin, x, y, [...words, win, sh], top)) {
-          shown = true;
-          break;
-        }
-      }
-      if (!shown) hideNote(noteWin);
+      if (!xs.some((x) => x <= right && showNoteAt(noteWin, x, y, [...words, win, sh], top))) hideNote(noteWin);
       else {
         const r = wordsOf(noteWin);
         // Just over the window (a tall room): a short stroke down; else a longer curve.

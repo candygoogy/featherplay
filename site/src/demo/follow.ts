@@ -88,14 +88,11 @@ export function followLyrics(panel: HTMLElement, list: HTMLElement, free = () =>
   };
   // The panel may be drawn scaled (the replica on the laptop's screen): wheel and touch
   // distances are in screen pixels, the list's in its own.
-  const scale = () => {
-    const h = panel.offsetHeight;
-    return h ? panel.getBoundingClientRect().height / h || 1 : 1;
-  };
+  const scale = () => panel.getBoundingClientRect().height / panel.offsetHeight || 1;
 
   const side = panel.hasAttribute("data-side-lyrics");
   let jump: Animation | undefined;
-  const apply = (y: number, glide: boolean, height: number) => {
+  const apply = (y: number, glide = false, height = 0) => {
     jump?.cancel();
     const distance = y - shown;
     // A long seek in the panel lands at once. On the page the words
@@ -131,15 +128,11 @@ export function followLyrics(panel: HTMLElement, list: HTMLElement, free = () =>
     rest = window.setTimeout(() => list.removeAttribute("data-moving"), REST_MS);
   };
   const stopGlide = () => {
-    if (frame) cancelAnimationFrame(frame);
+    cancelAnimationFrame(frame);
     frame = 0;
   };
   /** Where the lines are on screen now, also part-way through the follow's own glide. */
-  const onScreen = () => {
-    if (!following) return shown;
-    const t = getComputedStyle(list).transform;
-    return t && t !== "none" ? -new DOMMatrixReadOnly(t).m42 : shown;
-  };
+  const onScreen = () => (following ? -new DOMMatrixReadOnly(getComputedStyle(list).transform).m42 : shown);
   const holdFollow = () => {
     following = false;
     list.toggleAttribute("data-held", true);
@@ -162,7 +155,7 @@ export function followLyrics(panel: HTMLElement, list: HTMLElement, free = () =>
     const from = onScreen();
     const next = Math.min(range(), Math.max(0, from + dy));
     if (Math.abs(next - from) < 0.5) return false;
-    apply(next, false, 0);
+    apply(next);
     holdFollow();
     return true;
   };
@@ -173,9 +166,7 @@ export function followLyrics(panel: HTMLElement, list: HTMLElement, free = () =>
     last = now;
     let y = shown + (aim - shown) * (1 - Math.exp(-dt / TAU_MS));
     if (Math.abs(aim - y) < 0.5) y = aim;
-    // Frame by frame: no transition, and no forced layout (apply()'s commit is for jumps).
-    shown = y;
-    list.style.transform = `translateY(${-y}px)`;
+    apply(y);
     moving();
     if (y !== aim) frame = requestAnimationFrame(step);
   };
@@ -186,7 +177,7 @@ export function followLyrics(panel: HTMLElement, list: HTMLElement, free = () =>
     const next = Math.min(range(), Math.max(0, from + dy));
     if (Math.abs(next - from) < 0.5) return false;
     if (!frame) {
-      apply(onScreen(), false, 0);
+      apply(onScreen());
       last = performance.now();
       frame = requestAnimationFrame(step);
     }
@@ -249,8 +240,7 @@ export function followLyrics(panel: HTMLElement, list: HTMLElement, free = () =>
     const box = panel.getBoundingClientRect();
     const r = line.getBoundingClientRect();
     const edge = EDGE_PX * scale(); // the fade at the panel's edges
-    const dy =
-      r.bottom > box.bottom - edge ? r.bottom - (box.bottom - edge) : r.top < box.top + edge ? r.top - (box.top + edge) : 0;
+    const dy = Math.max(0, r.bottom - box.bottom + edge) || Math.min(0, r.top - box.top - edge);
     // The browser looked for the line where it was, clipped above or below the panel: the page may
     // still have to come to where it is now.
     if (dy && nudge(dy / scale())) line.scrollIntoView({ block: "nearest" });
