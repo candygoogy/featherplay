@@ -700,6 +700,12 @@ export function bindWindow(el: HTMLElement, player: Player): WindowController {
     dialog.querySelector<HTMLElement>("[data-closer-do='tray']")?.focus();
   }
   dialog?.addEventListener("click", (e) => {
+    // For browsers without `closedby`: only a click beside the box lands on the dialog's backdrop.
+    if (e.target === dialog && e.detail) {
+      const r = dialog.getBoundingClientRect();
+      if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) dialog.close();
+      return;
+    }
     const b = (e.target as Element).closest<HTMLElement>("[data-closer-do]");
     if (!b) return;
     const choice = b.dataset.closerDo as "tray" | "close";
