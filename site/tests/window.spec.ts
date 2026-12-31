@@ -428,6 +428,13 @@ test("close asks first, as the app does; Escape keeps the window and gives the f
   await expect(remember).toBeChecked();
   await page.mouse.click(4, 150);
   await expect(dialog).toBeHidden();
+  // A browser without `closedby` does the same.
+  await page.locator("[data-closer]").evaluate((d) => d.removeAttribute("closedby"));
+  await close.click();
+  await dialog.getByRole("heading").click();
+  await expect(dialog).toBeVisible();
+  await page.mouse.click(4, 150);
+  await expect(dialog).toBeHidden();
   await expect(win(page)).not.toHaveAttribute("data-minimised", /.*/);
 });
 
