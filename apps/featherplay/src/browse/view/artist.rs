@@ -22,7 +22,7 @@ pub(super) fn header(s: &State, layout: Layout) -> El {
     let size = layout.side;
     let wide = size >= 400.;
     let room = layout.text_width();
-    let (cover, art_side) = super::collection::portrait(s, data.cover.as_deref(), size);
+    let cover = super::covers::header(s, size, || super::collection::portrait(s, None, size));
     let kind = if data.podcast { "Podcast" } else { "Artist" };
     let info = layout.info(s, &s.tr(kind), &plain(&data.title), &data.subtitle);
     let mut actions = row()
@@ -142,7 +142,6 @@ pub(super) fn header(s: &State, layout: Layout) -> El {
             menus::open_card(s, item, src.clone());
         })),
     );
-    let cover = crate::browse::flight::head(s, cover, art_side);
     let mut head = layout.head(cover.a11y_hidden(), info, actions);
     if !layout.stacked
         && let Some(album) = &data.newest

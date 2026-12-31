@@ -133,6 +133,8 @@ pub(crate) struct Browse {
     /// Backing playlist ids already listed under Podcasts.
     pub(crate) saved_shows: podcasts::Shows,
     ahead: ahead::Pages,
+    /// What opened this visit, even if its list is retried or the song covers it.
+    card_cover: Option<Arc<view::CardCover>>,
     flight: Option<flight::Flight>,
     tab: Tab,
     search: Option<(String, SearchFilter)>,
@@ -364,6 +366,8 @@ impl Browse {
     fn finish_visit(&mut self) {
         self.finish_request();
         self.visit = self.generation;
+        self.card_cover = None;
+        self.flight = self.flight.take().filter(|f| f.back);
         self.content = Content::default();
         self.shelf.leave();
     }
@@ -1162,6 +1166,13 @@ fn playlist_page(s: &State) -> Option<&PlaylistId> {
         return None;
     };
     (s.library() == Page::List).then_some(id)
+}
+
+/// A header that stands in for another picture must rebuild after decoding.
+pub(crate) fn head_cover(s: &State, url: &str) -> bool {
+    s.library() == Page::List
+        && (s.browse.card_cover.is_some() || matches!(s.browse.detail, Some(Detail::Album(_))))
+        && s.browse.content.cover.as_deref() == Some(url)
 }
 
 /// Only ordinary playlists have playlist tools, even before the rows arrive.

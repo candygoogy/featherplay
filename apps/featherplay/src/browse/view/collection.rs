@@ -39,6 +39,16 @@ pub(crate) struct Layout {
 }
 
 impl Layout {
+    pub(in crate::browse) fn cover_corner(side: f32, detail: Option<&Detail>) -> f32 {
+        if matches!(detail, Some(Detail::Artist(_))) {
+            side / 2.
+        } else if side > 300. {
+            16.
+        } else {
+            8.
+        }
+    }
+
     pub fn new(width: f32, height: f32) -> Self {
         let stacked = width < 656.;
         let gap = if width >= 1000. {
@@ -290,15 +300,9 @@ pub(super) fn header(s: &State, layout: Layout) -> El {
     let known = crate::browse::playlist_id(s)
         .filter(|_| data.title.is_empty())
         .and_then(|id| s.home.known(bare_playlist_id(&id.0)));
-    let art = data.cover.as_deref().or(known.and_then(|(_, art)| art));
     let liked = crate::browse::showing_liked(s);
     let brand = liked_colour(t);
-    let art_side = if !liked && art.is_none_or(str::is_empty) {
-        size.min(220.)
-    } else {
-        size
-    };
-    let corner = if size > 300. { 16. } else { 8. };
+    let corner = Layout::cover_corner(size, b.detail.as_ref());
     let cover = if liked {
         let tile = row().size(size, size).center();
         let (tile, ink) = if t.high_contrast {
@@ -312,16 +316,21 @@ pub(super) fn header(s: &State, layout: Layout) -> El {
                 Color::WHITE,
             )
         };
-        tile.child(Icon::Unlike.element(88., ink))
-    } else if let Some(Detail::Playlist(id) | Detail::SavedShow(id, _)) = &b.detail
-        && data.cover.is_none()
-        && let Some(four) = super::of_songs(s, id, art_side, 2.)
-    {
-        four.clip_rounded(corner)
+        tile.child(Icon::Unlike.element(88., ink)).radius(corner)
     } else {
-        s.image_in(art, art_side, corner)
+        super::covers::header(s, size, || {
+            if let Some((_, Some(url))) = known {
+                (s.image_in(Some(url), size, corner), size)
+            } else if let Some(Detail::Playlist(id) | Detail::SavedShow(id, _)) = &b.detail
+                && let Some(four) = super::of_songs(s, id, size, 2.)
+            {
+                (four.clip_rounded(corner), size)
+            } else {
+                let side = size.min(220.);
+                (s.image_in(None, side, corner), side)
+            }
+        })
     };
-    let cover = cover.radius(corner);
     let album = matches!(b.detail, Some(Detail::Album(_)));
     let kind = s.tr(if data.podcast {
         "Podcast"
@@ -453,7 +462,6 @@ pub(super) fn header(s: &State, layout: Layout) -> El {
     if crate::browse::playlist_id(s).is_some() {
         actions = actions.child(crate::playlists::toolbar(s, side, t.selected()));
     }
-    let cover = crate::browse::flight::head(s, cover, art_side);
     let mut head = layout.head(cover.a11y_hidden(), info, actions);
     if !layout.stacked && layout.side >= 220. && !data.frequent.is_empty() {
         let mut most = col()

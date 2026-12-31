@@ -1,9 +1,10 @@
 //! A card's square and the page's square are in different scroll views.
 //! Read the painted positions, including any movement of their ancestors.
 use rune::{El, Live, Tx, el};
+use std::sync::Arc;
 use std::time::Duration;
 
-use super::{Detail, HomeItem, Page, Request, State, Visit};
+use super::{Detail, HomeItem, Page, Request, State, Visit, view::CardCover};
 use crate::ui::motion::{self, Swell, speed};
 
 type Rect = [f32; 4];
@@ -17,14 +18,14 @@ pub(super) struct Flight {
     route: Option<Request>,
     detail: Detail,
     key: String,
-    url: Option<String>,
+    picture: Option<Arc<CardCover>>,
     side: f32,
     card: Live<Rect>,
     head: Live<Rect>,
     pos: Live<[f32; 2]>,
     scale: Live<f32>,
     path: Swell,
-    back: bool,
+    pub(super) back: bool,
     active: bool,
     /// Until when it waits for the square it goes to, and whether that page
     /// is still being read.
@@ -67,9 +68,6 @@ impl Flight {
 }
 
 pub(super) fn card(s: &State, tile: El, item: &HomeItem, detail: &Detail) -> El {
-    if s.wheel.reduced.get() {
-        return tile;
-    }
     let key = tile.key_ref().unwrap_or_default().to_owned();
     let returning = s
         .browse
@@ -78,26 +76,34 @@ pub(super) fn card(s: &State, tile: El, item: &HomeItem, detail: &Detail) -> El 
         .filter(|f| f.back && f.detail == *detail && f.key == key);
     let rect = returning.map_or_else(|| Live::new([0.; 4]), |f| f.card.clone());
 
-    let url = match item {
-        HomeItem::Album(a) => &a.thumbnail,
-        HomeItem::Artist(a) => &a.thumbnail,
-        HomeItem::Playlist(p) => &p.thumbnail,
-        HomeItem::Track(_) => return tile,
-    }
-    .clone();
+    let url = crate::home::cover_url(item).map(|url| url.into_owned());
     let detail = detail.clone();
     let page = s.library();
     let route = s.browse.request(page);
     let visit = s.browse.visit;
     // The existing handler checks the source, generation and row revision.
     // Only attach a picture when it actually opened this detail.
-    let mut tile = tile.drawn_rect_into(&rect);
+    let mut tile = if s.wheel.reduced.get() {
+        tile
+    } else {
+        tile.drawn_rect_into(&rect)
+    };
     if let Some(f) = returning {
         // The text and the press target belong to the page from frame one.
         // Only the picture and its own controls travel.
         receive(&mut tile, f);
     }
     tile.chain_on_press(move |s: &mut State, tx: &mut Tx| {
+        if s.page != Page::List
+            || s.browse.visit == visit
+            || s.browse.detail.as_ref() != Some(&detail)
+        {
+            return;
+        }
+        s.browse.card_cover = CardCover::from_card(s, &detail, url.as_deref()).map(Arc::new);
+        if s.wheel.reduced.get() {
+            return;
+        }
         // A rebuild on release can give us a new tile before its first draw.
         // The press still knows the bounds of the tile under the pointer.
         if rect.get()[2] == 0.
@@ -106,13 +112,7 @@ pub(super) fn card(s: &State, tile: El, item: &HomeItem, detail: &Detail) -> El 
             rect.set([p.window_x - p.x, p.window_y - p.y, p.w, p.h]);
         }
         let [x, y, side, height] = rect.get();
-        if s.page != Page::List
-            || s.browse.visit == visit
-            || s.browse.detail.as_ref() != Some(&detail)
-            || side <= 0.
-            || height < side
-            || s.wheel.reduced.get()
-        {
+        if side <= 0. || height < side {
             return;
         }
         let mut path = Swell::default();
@@ -122,7 +122,7 @@ pub(super) fn card(s: &State, tile: El, item: &HomeItem, detail: &Detail) -> El 
             route: route.clone(),
             detail: detail.clone(),
             key: key.clone(),
-            url: url.clone(),
+            picture: s.browse.card_cover.clone(),
             side,
             card: rect.clone(),
             head: Live::new([0.; 4]),
@@ -166,60 +166,31 @@ fn receive(tile: &mut El, f: &Flight) {
     }
 }
 
-pub(crate) fn album_cover(s: &State, url: &str) -> bool {
-    s.page == Page::List
-        && matches!(s.browse.detail, Some(Detail::Album(_)))
-        && s.browse.content.cover.as_deref() == Some(url)
-}
-
 /// The travelling square is still laid out at the size of the card. Show
 /// the header's pixels as soon as they're there, even before it lands.
 pub(crate) fn enlarging(s: &State, url: &str, side: f32) -> bool {
     s.browse.flight.as_ref().is_some_and(|f| {
-        f.active
-            && !f.back
-            && f.side == side
-            && matches!(f.detail, Detail::Album(_))
-            && f.url.as_deref() == Some(url)
+        f.active && !f.back && f.side == side && f.picture.as_ref().is_some_and(|card| card.is(url))
     })
 }
 
-/// The picture that travels: the card's own, or the four of its songs.
-fn picture(s: &State, f: &Flight, side: f32) -> El {
-    let (corner, four) = match &f.detail {
-        Detail::Artist(_) => (side * 0.5, None),
-        Detail::Playlist(id) | Detail::SavedShow(id, _) if f.url.is_none() => {
-            (8., super::of_songs(s, id, side, 2.))
-        }
-        _ => (8., None),
-    };
-    match four {
-        Some(four) => four.clip_rounded(corner),
-        None => s.image_in(f.url.as_deref(), side, corner),
-    }
-}
-
 pub(super) fn head(s: &State, cover: El, side: f32) -> El {
-    let Some(f) = &s.browse.flight else {
+    let Some(f) = s.browse.flight.as_ref().filter(|f| !f.back) else {
         return cover;
     };
-    if f.back || s.browse.detail.as_ref() != Some(&f.detail) {
-        return cover;
-    }
-    let cover = if f.active {
-        cover.opacity(0.)
-    } else if s.browse.task.is_some() && s.browse.content.groups.is_empty() {
-        picture(s, f, side)
-    } else {
-        cover
-    };
+    let cover = if f.active { cover.opacity(0.) } else { cover };
     el().size(side, side).drawn_rect_into(&f.head).child(cover)
 }
 
 pub(crate) fn overlay(s: &State) -> Option<El> {
     let f = s.browse.flight.as_ref().filter(|f| f.active)?;
+    let corner = super::view::Layout::cover_corner(f.side, Some(&f.detail));
+    let picture = match &f.picture {
+        Some(card) => card.draw(s, f.side, corner),
+        None => s.image_in(None, f.side, corner),
+    };
     Some(
-        picture(s, f, f.side)
+        picture
             .key("page-flight")
             .absolute(0., 0.)
             .origin(0., 0.)
@@ -251,7 +222,7 @@ pub(crate) fn poll(s: &mut State, tx: &mut Tx) -> bool {
     let current = if f.back {
         s.page == f.page && s.browse.request(s.page) == f.route
     } else {
-        s.page == Page::List && s.browse.detail.as_ref() == Some(&f.detail)
+        s.page == Page::List
     };
     if !current || s.hidden || s.wheel.reduced.get() || s.browse.error.is_some() {
         return s.browse.flight.take().is_some_and(|f| f.active);

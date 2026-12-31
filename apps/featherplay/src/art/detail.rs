@@ -75,7 +75,7 @@ fn thumbnail(cover: &Cover) -> Option<Cover> {
 pub(super) fn upgrade(s: &mut State, url: &Arc<str>, previous: Option<Cover>) {
     let song =
         s.scene.song_there() && s.current().and_then(super::track_url).as_deref() == Some(url);
-    if !song && !crate::browse::flight::album_cover(s, url) {
+    if !song && !crate::browse::head_cover(s, url) {
         return;
     }
     let fade = !s.art.unseen

@@ -670,7 +670,7 @@ fn fill_in(s: &mut State, url: &str, crop: Crop) -> bool {
     };
     let shown = |key: Option<&str>| key == Some(url);
     if asked
-        || crate::browse::flight::album_cover(s, url)
+        || crate::browse::head_cover(s, url)
         || shown(s.current().and_then(track_url).as_deref())
         || shown(crate::controls::pending_cover(s))
     {

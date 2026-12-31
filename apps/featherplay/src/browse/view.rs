@@ -31,6 +31,7 @@ mod picks;
 mod removal;
 mod sort;
 pub(crate) use collection::Layout;
+pub(super) use covers::CardCover;
 pub(crate) use covers::{Covers, of_songs, sleeve};
 #[cfg(feature = "probe")]
 pub(crate) use library::preview_folders;
@@ -142,7 +143,7 @@ pub(crate) fn view(
         if waiting && choice.is_none() && !search && !known {
             let place = parts::list::bar(&s.look, layout.side, layout.side).radius(corner);
             let place = b.shelf.coming.place(0, place);
-            let head = super::flight::head(s, place, layout.side);
+            let head = covers::header(s, layout.side, || (place, layout.side));
             if super::playlist_id(s).is_some() {
                 layout.head(
                     head,
@@ -164,10 +165,19 @@ pub(crate) fn view(
             };
             let head = if b.shelf.coming.headed() || choice.is_some() || known {
                 head
+            } else if b.card_cover.is_some() {
+                // The cover has its own arrival. Fade only the new details.
+                let mut head = head;
+                for child in &mut head.children {
+                    if child.key_ref() != Some("header-cover") {
+                        *child = b.shelf.coming.cards(0, std::mem::replace(child, el()));
+                    }
+                }
+                head
             } else {
                 b.shelf.coming.cards(0, head)
             };
-            if b.shelf.coming.replacing() && b.flight.is_none() && choice.is_none() && !known {
+            if b.shelf.coming.replacing() && b.card_cover.is_none() && choice.is_none() && !known {
                 let place = parts::list::bar(&s.look, layout.side, layout.side).radius(corner);
                 let place = placeholder(b.shelf.coming.place(0, place));
                 col()

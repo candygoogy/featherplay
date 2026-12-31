@@ -5170,6 +5170,230 @@ fn episode_notes_inline_links_are_reachable_by_mouse_keyboard_and_screen_reader(
 }
 
 #[cfg(feature = "probe")]
+fn delay_page(rt: &mut rune::Runtime<State>) -> Content {
+    let mut page = Content::default();
+    rt.update(|s, _| {
+        settle_detail(s);
+        page = std::mem::take(&mut s.browse.content);
+        unread(s);
+    });
+    rt.frame(0.);
+    page
+}
+
+#[cfg(feature = "probe")]
+fn show_page(rt: &mut rune::Runtime<State>, mut page: Content, cover: Option<&str>) {
+    page.cover = cover.map(str::to_owned);
+    rt.update(|s, _| {
+        s.browse.task.take().unwrap().abort();
+        s.browse.shelf.coming.here(0, false);
+        s.browse.content = page;
+        s.browse.reorder();
+    });
+    rt.frame(0.);
+}
+
+#[cfg(feature = "probe")]
+fn picture(rt: &mut rune::Runtime<State>) -> Vec<u8> {
+    let key = if rt.presented("header-cover").is_some() {
+        "header-cover".to_owned()
+    } else {
+        format!("browse-cover-{}", rt.state.browse.visit)
+    };
+    rt.capture_subtree_pixels(&key).unwrap().rgba()
+}
+
+#[cfg(feature = "probe")]
+#[test]
+fn a_landed_podcast_cover_waits_for_the_picture_not_the_episode_list() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let mut rt = window(
+        crate::probe::start("still-search-podcasts", true).unwrap(),
+        (1100., 800.),
+    );
+    wait_for(&mut rt, "search art", |rt| {
+        perf_ready(&rt.state).unwrap() && crate::art::perf_ready(&rt.state)
+    });
+    rt.settle_all();
+    let held = crate::art::Held::new();
+    rt.click_by_role_in("page-content", "button", "Soundings");
+    let page = delay_page(&mut rt);
+    assert!(rt.presented("page-flight").is_some());
+    for _ in 0..36 {
+        rt.frame(1. / 60.);
+    }
+    let landed = picture(&mut rt);
+    show_page(&mut rt, page, Some("demo://missing-cover"));
+    assert!(
+        picture(&mut rt) == landed,
+        "the episode list displaced the landed picture"
+    );
+    assert_eq!(rt.presented("header-cover").unwrap().1, 1.);
+    assert!(!crate::art::perf_ready(&rt.state));
+    let visit = rt.state.browse.visit;
+    rt.click("bar-cover");
+    rt.settle_all();
+    assert!(rt.state.page.is_stage());
+    rt.click("song-back");
+    rt.settle_all();
+    assert_eq!(rt.state.browse.visit, visit);
+    assert!(picture(&mut rt) == landed, "Back lost the show's picture");
+    held.land(&rt.state);
+    rt.frame(0.);
+    rt.update(|s, _| s.hidden = true);
+    rt.frame(0.);
+    rt.update(|s, _| s.hidden = false);
+    rt.frame(0.);
+    assert!(
+        picture(&mut rt) == landed,
+        "the failed replacement displaced the picture"
+    );
+    rt.update(|s, _| s.browse.error = Some(ApiError::Network("offline".into())));
+    rt.frame(0.);
+    assert!(
+        picture(&mut rt) == landed,
+        "a late list error cleared the picture"
+    );
+    rt.update(|s, _| {
+        view::retry(s);
+        settle_detail(s);
+        s.browse.content.cover = Some("demo://missing-cover".into());
+    });
+    rt.frame(0.);
+    assert_eq!(rt.state.browse.visit, visit);
+    assert!(picture(&mut rt) == landed, "retry lost the show's picture");
+    let replacement = "demo://california-lullabye";
+    rt.update(|s, _| {
+        // The sidebar uses the same few pictures. Leave only the show's
+        // so the replacement has to arrive through the loader.
+        let episode = s.browse_song(0, 0).unwrap().clone();
+        crate::art::reset(s);
+        crate::art::prime_field(s, &episode);
+        assert!(!crate::art::here(s, replacement));
+        s.browse.content.cover = Some(replacement.into());
+    });
+    rt.frame(0.);
+    wait_for(&mut rt, "replacement", |rt| {
+        crate::art::here(&rt.state, replacement)
+    });
+    assert!(picture(&mut rt) != landed, "the header never upgraded");
+    rt.update(|s, _| {
+        open(s, Detail::Album(AlbumId("another".into())));
+        settle_detail(s);
+        s.browse.content.cover = Some("demo://missing-cover".into());
+    });
+    rt.frame(0.);
+    assert!(rt.state.browse.card_cover.is_none());
+    assert!(
+        picture(&mut rt) != landed,
+        "the next page inherited the podcast"
+    );
+}
+
+#[cfg(feature = "probe")]
+#[test]
+fn the_four_covers_of_a_new_playlist_wait_for_its_own_image_to_decode() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let mut s = crate::probe::start("still-library", true).unwrap();
+    s.navigate_with(Page::Library, |b| b.tab = Tab::Playlists);
+    settle_detail(&mut s);
+    let Rows::Cards(items) = &mut s.browse.content.groups[0].rows else {
+        unreachable!()
+    };
+    let HomeItem::Playlist(p) = items.remove(0) else {
+        unreachable!()
+    };
+    let id = p.id;
+    let fresh = crate::playlists::confirmed(&mut s, &id, &p.title, true, Some(8), []).unwrap();
+    assert!(fresh.thumbnail.is_none());
+    let mut rt = window(s, (1100., 800.));
+    rt.settle_all();
+    wait_for(&mut rt, "collage", |rt| {
+        rt.state.browse.covers.held(&id.0).len() == 4 && crate::art::perf_ready(&rt.state)
+    });
+    rt.settle_all();
+    rt.update(|s, _| {
+        crate::art::reset(s);
+        let mut track = s.current().unwrap().clone();
+        for url in s.browse.covers.held(&id.0).to_vec() {
+            track.thumbnail = Some(url);
+            crate::art::prime_field(s, &track);
+        }
+    });
+    let held = crate::art::Held::new();
+    rt.click(&format!("card-{}", id.0));
+    let page = delay_page(&mut rt);
+    for _ in 0..45 {
+        rt.frame(1. / 60.);
+    }
+    let landed = picture(&mut rt);
+    let albums = rt
+        .state
+        .transport
+        .catalog
+        .fixtures()
+        .unwrap()
+        .library_albums()
+        .unwrap();
+    let replacement = albums
+        .into_iter()
+        .filter_map(|a| a.thumbnail)
+        .find(|url| !crate::art::here(&rt.state, url))
+        .unwrap();
+    show_page(&mut rt, page, Some(&replacement));
+    assert!(picture(&mut rt) == landed, "the rows displaced the collage");
+    held.land(&rt.state);
+    rt.frame(0.);
+    assert!(crate::art::here(&rt.state, &replacement));
+    assert!(picture(&mut rt) != landed, "the new cover never appeared");
+}
+
+#[cfg(feature = "probe")]
+#[test]
+fn a_page_without_an_image_keeps_the_card_at_full_size() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    for (tab, reduced) in [(Tab::Artists, false), (Tab::Playlists, true)] {
+        let mut s = crate::probe::start("still-library", true).unwrap();
+        s.navigate_with(Page::Library, |b| b.tab = tab);
+        settle_detail(&mut s);
+        let Rows::Cards(items) = &mut s.browse.content.groups[0].rows else {
+            unreachable!()
+        };
+        let url = match &mut items[0] {
+            HomeItem::Artist(a) => &mut a.thumbnail,
+            HomeItem::Playlist(p) => &mut p.thumbnail,
+            _ => unreachable!(),
+        };
+        *url = Some("demo://california-lullabye".into());
+        let key = format!("card-{}", card_id(&items[0]));
+        s.browse.reorder();
+        let mut rt = window(s, (1568., 990.));
+        rt.set_system_reduced_motion(reduced);
+        rt.settle_all();
+        wait_for(&mut rt, "card covers", |rt| {
+            crate::art::perf_ready(&rt.state)
+        });
+        let _held = crate::art::Held::new();
+        rt.click(&key);
+        let page = delay_page(&mut rt);
+        assert_eq!(rt.presented("page-flight").is_none(), reduced);
+        for _ in 0..45 {
+            rt.frame(1. / 60.);
+        }
+        let landed = picture(&mut rt);
+        assert!(landed.len() > 220 * 220 * 4);
+        if tab == Tab::Artists {
+            assert_eq!(landed[3], 0, "round portrait");
+        }
+        show_page(&mut rt, page, None);
+        assert!(
+            picture(&mut rt) == landed,
+            "{tab:?} lost the card or shrank it"
+        );
+    }
+}
+
+#[cfg(feature = "probe")]
 #[test]
 fn podcast_search_opens_a_show_and_saves_only_with_a_known_toggle() {
     use rune::{Key, tooling::HeadlessScopeGuard};

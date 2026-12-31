@@ -8,11 +8,71 @@ use featherplay_ytm::ApiError;
 use featherplay_ytm::convert::{bare_playlist_id, podcast_playlist};
 use rune::{El, el};
 
-use super::State;
+use super::{Detail, Layout, State};
 use crate::menus;
 
 /// As many are asked for at a time.
 const AT_ONCE: usize = 3;
+
+/// Keep the URLs from the press. The playlist can change while its page loads.
+pub(in crate::browse) enum CardCover {
+    Picture(String),
+    Songs(Vec<String>),
+}
+
+impl CardCover {
+    pub(in crate::browse) fn from_card(
+        s: &State,
+        detail: &Detail,
+        url: Option<&str>,
+    ) -> Option<Self> {
+        if let Some(url) = url.filter(|url| !url.is_empty()) {
+            return Some(Self::Picture(url.to_owned()));
+        }
+        let (Detail::Playlist(id) | Detail::SavedShow(id, _)) = detail else {
+            return None;
+        };
+        let urls = s.browse.covers.held(&id.0);
+        (!urls.is_empty()).then(|| Self::Songs(urls.to_vec()))
+    }
+
+    pub(in crate::browse) fn is(&self, url: &str) -> bool {
+        matches!(self, Self::Picture(held) if held == url)
+    }
+
+    pub(in crate::browse) fn draw(&self, s: &State, side: f32, corner: f32) -> El {
+        match self {
+            Self::Picture(url) => s.image_in(Some(url), side, corner),
+            Self::Songs(urls) => songs(s, urls, side, 2.).clip_rounded(corner),
+        }
+    }
+}
+
+/// Only an empty header can use the smaller placeholder. Keep the page's
+/// request mounted while the picture from the card stands in for it.
+pub(super) fn header(s: &State, side: f32, empty: impl FnOnce() -> (El, f32)) -> El {
+    let b = &s.browse;
+    let corner = Layout::cover_corner(side, b.detail.as_ref());
+    let url = b.content.cover.as_deref().filter(|url| !url.is_empty());
+    let (picture, side) = if let Some(card) = &b.card_cover
+        && url.is_none_or(|url| !card.is(url) && !crate::art::here(s, url))
+    {
+        let mut picture = card.draw(s, side, corner);
+        if let Some(url) = url {
+            picture = picture.child(
+                s.image_in(Some(url), side, corner)
+                    .absolute(0., 0.)
+                    .opacity(0.),
+            );
+        }
+        (picture, side)
+    } else if url.is_some() {
+        (s.image_in(url, side, corner), side)
+    } else {
+        empty()
+    };
+    crate::browse::flight::head(s, picture, side)
+}
 
 #[derive(Default)]
 pub(crate) struct Covers {
@@ -67,8 +127,12 @@ pub(crate) fn of_songs(s: &State, id: &PlaylistId, side: f32, gap: f32) -> Optio
         return None;
     }
     let covers = s.browse.covers.of(id)?;
+    (!covers.is_empty()).then(|| songs(s, covers, side, gap))
+}
+
+fn songs(s: &State, covers: &[String], side: f32, gap: f32) -> El {
     if covers.len() < 4 {
-        return covers.first().map(|url| s.image(Some(url), side));
+        return s.image(covers.first().map(String::as_str), side);
     }
     let part = (side - gap) * 0.5;
     let four = covers.iter().take(4).enumerate().map(|(i, url)| {
@@ -76,7 +140,7 @@ pub(crate) fn of_songs(s: &State, id: &PlaylistId, side: f32, gap: f32) -> Optio
         let at = part + gap;
         s.image(Some(url), part).absolute(x * at, y * at)
     });
-    Some(el().size(side, side).children(four))
+    el().size(side, side).children(four)
 }
 
 /// Its picture in a row or a dialog: its own, the covers of its songs, or a note.
