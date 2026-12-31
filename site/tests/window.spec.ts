@@ -415,11 +415,18 @@ test("close asks first, as the app does; Escape keeps the window and gives the f
   const dialog = page.getByRole("dialog", { name: "Keep featherplay running?" });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Hide in tray" })).toBeFocused();
-  const remember = dialog.getByRole("checkbox", { name: "Remember my choice" });
+  const remember = dialog.getByRole("switch", { name: "Remember my choice" });
+  await expect(remember).toBeVisible();
   await expect(remember).toBeChecked();
   await expect(remember).toHaveAccessibleDescription("You can change this later in Settings > General.");
-  await remember.uncheck();
+  await page.keyboard.press("Tab");
+  await expect(remember).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(remember).not.toBeChecked();
   await expect(remember).toHaveAccessibleDescription("featherplay will ask again next time.");
+  await remember.check();
+  await expect(remember).toHaveAccessibleDescription("You can change this later in Settings > General.");
+  await remember.uncheck();
   // Modal: Tab stays inside it.
   for (let i = 0; i < 4; i++) await page.keyboard.press("Tab");
   expect(await dialog.evaluate((d) => d.contains(document.activeElement))).toBe(true);
