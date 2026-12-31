@@ -823,7 +823,7 @@ pub(crate) fn toolbar(s: &State, side: f32, ground: Color) -> El {
     let (Some(id), Some(source)) = (browse::playlist_id(s), browse::playlist_source(s)) else {
         return el();
     };
-    let mut bar = row().gap(6.).center_y();
+    let mut bar = row().key("playlist-toolbar").gap(6.).center_y();
     // The controller holds the removal longer than the message can be seen.
     if let Some(pending) = &s.playlists.pending
         && same(&pending.playlist, id)

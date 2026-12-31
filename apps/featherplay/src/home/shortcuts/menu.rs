@@ -207,7 +207,7 @@ pub(crate) fn page_tools(s: &State, button: El, source: Arc<Source>, album: bool
                 open(s, of);
             }
         });
-    let mut base = row().shrink_by(0.).child(button);
+    let mut base = row().key("page-tools").shrink_by(0.).child(button);
     if let Some(menu) = menu.and_then(|menu| view(s, menu)) {
         base = base.portal("home-popup", shown(s, menu));
     }

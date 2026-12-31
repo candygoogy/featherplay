@@ -379,7 +379,9 @@ pub(super) fn header(s: &State, layout: Layout) -> El {
     let room = layout.text_width();
     let compact = room < 320.;
     let side = if compact { 36. } else { 40. };
+    // What comes with the songs goes before what is here, which keeps the keyboard.
     let mut actions = row()
+        .key("header-actions")
         .gap(if compact { 4. } else { 8. })
         .center_y()
         .w_full()

@@ -5791,3 +5791,34 @@ fn places_skip_a_quick_answer_and_rest_while_they_wait() {
         }
     }
 }
+
+#[cfg(feature = "probe")]
+#[test]
+fn the_keyboard_stays_where_it_is_when_the_answer_takes_over() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    for (page, key, next) in [
+        ("search", "search-all", "browse-row-0-0"),
+        ("playlist", crate::home::PLAYLIST_TOOLS, ""),
+    ] {
+        for width in [480., 1100.] {
+            let mut rt = still(crate::probe::start(page, true).unwrap(), (width, 760.));
+            half_a_second(&mut rt);
+            let mut kept = None;
+            rt.update(|s, _| preview_wait(s, &mut kept));
+            half_a_second(&mut rt);
+            rt.update(|_, tx| tx.focus(key, true));
+            rt.frame(0.);
+            assert_eq!(rt.presented_focus_key(), Some(key), "{width}");
+            rt.update(|s, _| preview_wait(s, &mut kept));
+            for _ in 0..30 {
+                rt.frame(1. / 60.);
+                assert_eq!(rt.presented_focus_key(), Some(key), "{width}");
+            }
+            rt.update(|_, tx| assert!(tx.focus_visible()));
+            type_key(&mut rt, rune::Key::Tab, rune::Mods::NONE);
+            // Tab goes on into what came.
+            let now = rt.presented_focus_key().unwrap_or_default();
+            assert!(now != key && now.starts_with(next), "{page} {width}: {now}");
+        }
+    }
+}
