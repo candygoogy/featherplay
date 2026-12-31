@@ -43,6 +43,7 @@ jobs:
   paths:
     outputs:
       desktop: ${{ steps.scope.outputs.desktop }}
+      winget: ${{ steps.scope.outputs.winget }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -51,54 +52,12 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
-      # Site runs its own build, unit, budget and browser tests on site/**.
-      # Only a pure site or documentation diff can skip desktop work. CHANGELOG.md
-      # and THIRD_PARTY.md are packaging inputs. Compare both sides of renames.
       - name: Classify changes
         id: scope
-        shell: python
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
-        run: |
-          import os
-          import subprocess
-
-          def scope():
-              event = os.environ["GITHUB_EVENT_NAME"]
-              base = os.environ.get("BASE")
-              if event not in {"pull_request", "push"} or not base or base == "0" * 40:
-                  return "desktop"
-
-              # Check both the tested merge and the PR's own diff from its merge base.
-              ranges = [base + "..HEAD"]
-              if event == "pull_request":
-                  head = os.environ.get("PR_HEAD")
-                  if not head:
-                      return "desktop"
-                  ranges.append(base + "..." + head)
-              paths = set()
-              for revision in ranges:
-                  diff = subprocess.run(
-                      ["git", "diff", "--no-renames", "--name-only", "-z",
-                       "--ignore-submodules=none", revision, "--"],
-                      stdout=subprocess.PIPE,
-                  )
-                  if diff.returncode or not diff.stdout.endswith(b"\0"):
-                      return "desktop"
-                  paths.update(diff.stdout[:-1].split(b"\0"))
-
-              docs = {b"README.md", b"ARCHITECTURE.md", b"CONTRIBUTING.md", b"RELEASING.md", b"SECURITY.md"}
-              if all(p in docs or (p.startswith(b"docs/") and p.endswith(b".md")) for p in paths):
-                  return "docs"
-              if all(p.startswith(b"site/") for p in paths):
-                  return "site"
-              return "desktop"
-
-          kind = scope()
-          print(f"CI scope is {kind}")
-          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
-              print("desktop=" + ("true" if kind == "desktop" else "false"), file=out)
+        run: python3 .github/scripts/ci_scope.py
 
       - name: Test this workflow's scripts
         run: python3 -m unittest discover -s .github/scripts
@@ -110,6 +69,27 @@ jobs:
             echo "::error::Remove the local paths and plan references listed above."
             exit 1
           fi
+
+  # The manifests go to microsoft/winget-pkgs, which refuses what this refuses.
+  winget:
+    needs: paths
+    if: needs.paths.outputs.winget == 'true'
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: packaging/winget
+
+      # The runner's winget can be older than the manifests' schema and warns about it.
+      - name: Validate the winget manifests
+        shell: pwsh
+        run: |
+          winget validate --manifest packaging/winget --disable-interactivity
+          $warnings = 0x8A150028  # APPINSTALLER_CLI_ERROR_MANIFEST_VALIDATION_WARNING
+          if ($LASTEXITCODE -in 0, $warnings) { exit 0 }
+          exit 1
 
   # The app's tests on each system (app-tests.yml has the jobs). Linux and macOS run them
   # without the 4K probes, which Windows x64 runs.

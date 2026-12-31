@@ -221,7 +221,10 @@ the changes that touch a `Cargo.toml`, `Cargo.lock` or `deny.toml`, and every da
 failure opens an issue instead of failing the run.
 
 On pushes and pull requests, CI uses the changed paths to decide whether to build the
-desktop app. Run both nextest commands above when testing the player locally.
+desktop app (`.github/scripts/ci_scope.py`). Changes to only the website, the documentation
+and the winget and Scoop files, in any mix, start no app test. `CHANGELOG.md` and
+`THIRD_PARTY.md` go into the packages, so they do. Run both nextest commands above when
+testing the player locally.
 
 `.github/workflows/app-tests.yml` holds the tests of one system. CI calls it for each
 system and Release for the ones it ships, so both run the same. CI tests x64 Linux on
