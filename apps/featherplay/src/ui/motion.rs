@@ -34,7 +34,7 @@ const KNOB: (Spring, Spring) = (
 /// How long the knob takes from one ink to the other.
 const INKS: f32 = 0.04;
 /// What makes room for itself under a row.
-const OPEN: Spring = Spring::from_omega_zeta(speed::MOVE, 1.);
+pub(crate) const OPEN: Spring = Spring::from_omega_zeta(speed::MOVE, 1.);
 /// Until it has made three quarters of that room.
 const ROOM: f32 = 2.7 / speed::MOVE;
 const ROW: Curve = Curve::tween(0.1, Easing::cubic(0.25, 0.1, 0.25, 1.));
@@ -434,6 +434,10 @@ impl Arrow {
     }
 
     pub(crate) fn el(self, ink: rune::Color, up: bool, reduced: bool) -> El {
+        self.turn(ink, up, reduced, Spring::from_omega_zeta(speed::TOUCH, 1.))
+    }
+
+    pub(crate) fn turn(self, ink: rune::Color, up: bool, reduced: bool, way: Spring) -> El {
         let Self { side, reach, line } = self;
         let half = reach * std::f32::consts::FRAC_1_SQRT_2;
         let arm = |right: bool| {
@@ -451,10 +455,7 @@ impl Arrow {
             if reduced {
                 return arm;
             }
-            moves(
-                "arrow",
-                arm.rotate_motion(Spring::from_omega_zeta(speed::TOUCH, 1.)),
-            )
+            moves("arrow", arm.rotate_motion(way))
         };
         el().size(side, side).child(arm(false)).child(arm(true))
     }
@@ -581,15 +582,48 @@ pub(crate) fn clear(el: El) -> El {
     shown("clear", el, grow, REDUCED_FAST, REDUCED_FAST).enter_in_instant()
 }
 
+/// A confirmation can take over the menu's place before it has closed.
+/// Let the last image leave without keeping any of the old commands live.
+pub(crate) fn replaced_menu(el: El) -> El {
+    shown(
+        "replaced-menu",
+        el,
+        Transition::opacity(),
+        Anim::INSTANT,
+        Spring::from_omega_zeta(speed::TOUCH, 1.),
+    )
+}
+
+/// Growth draws each row just below the visible part of its predecessor.
+/// A separate frame spring here would move the row a second time.
+pub(crate) fn discussion_row(el: El, replacing: bool, reduced: bool) -> El {
+    if reduced {
+        return el;
+    }
+    let row = el.fold_glide(OPEN).fold_feather(4.);
+    if replacing {
+        return row;
+    }
+    shown(
+        "discussion-row",
+        row,
+        Transition::opacity(),
+        TURN,
+        Spring::from_omega_zeta(speed::TOUCH, 1.),
+    )
+    .enter_in_instant()
+}
+
 /// A complete reorder keeps both lists in place as their ink crosses.
 pub(crate) fn swap(el: El) -> El {
     shown(
         "discussion",
         el,
         Transition::opacity(),
-        FAST.merge(),
-        FAST.merge(),
+        TURN.merge(),
+        Spring::from_omega_zeta(speed::TOUCH, 1.).merge(),
     )
+    .enter_delay(1. / speed::TOUCH)
 }
 
 /// One tab of the queue panel taking over from another.

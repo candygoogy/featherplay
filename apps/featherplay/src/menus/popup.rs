@@ -272,10 +272,13 @@ pub(crate) fn view(s: &State, window: (f32, f32)) -> Option<El> {
     };
     s.menus.pop.fits(rect);
     let [x, y, ..] = rect;
-    let surface = s
-        .menus
-        .pop
-        .view(&s.presses, open, window, (from, [x, y]), ground, inside);
+    let pop = &s.menus.pop;
+    let shown = s.menus.shown();
+    let surface = if shown.comment.is_some() || shown.question.is_some() {
+        pop.nearby(&s.presses, rect, ground, inside)
+    } else {
+        pop.view(&s.presses, open, window, (from, [x, y]), ground, inside)
+    };
     let low = s.wheel.bar_top.get() - 8.;
     let aside = (s.menus.shown().song.is_some())
         .then(|| super::aside::view(s, window, rect, low))
@@ -283,7 +286,9 @@ pub(crate) fn view(s: &State, window: (f32, f32)) -> Option<El> {
     // What is beside it lies under its shadow. Both are one dialog, which has no size of its
     // own, so that everything but the two is outside of it.
     let mut both = el()
-        .key(if !open {
+        .key(if shown.comment.is_some() {
+            "comment-options"
+        } else if !open {
             "actions-left"
         } else if s.menus.open.question.is_some() {
             "comment-question"
@@ -295,6 +300,9 @@ pub(crate) fn view(s: &State, window: (f32, f32)) -> Option<El> {
         .children(aside)
         .child(surface.key("actions-surface"));
     if open {
+        if shown.comment.is_some() && !s.wheel.reduced.get() {
+            both = crate::ui::motion::replaced_menu(both);
+        }
         both = both
             .role("dialog")
             .label(panel.label)

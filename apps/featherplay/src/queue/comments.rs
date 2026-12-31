@@ -72,6 +72,10 @@ struct Thread {
     previous: VecDeque<Option<Cursor>>,
     start: Option<Cursor>,
     expanded: HashSet<String>,
+    /// The order and row count being revealed as one list.
+    reveal: std::cell::Cell<Option<(bool, usize)>>,
+    // Posted changes have no Tx until the next poll.
+    anchor: Option<String>,
     posted: HashSet<String>,
     // IDs only. A stale continuation can repeat a removed row or its children.
     removed: VecDeque<String>,
@@ -92,6 +96,8 @@ impl Thread {
             previous: VecDeque::new(),
             start: None,
             expanded: HashSet::new(),
+            reveal: Default::default(),
+            anchor: None,
             posted: HashSet::new(),
             removed: VecDeque::new(),
             long: HashSet::new(),
@@ -279,6 +285,7 @@ impl Thread {
                 parent.more = page.more.take();
                 if children {
                     self.expanded.insert(id.clone());
+                    self.anchor = Some(view::body_key(&self.target.0.0, id));
                 } else {
                     parent.replies.clear();
                     self.expanded.remove(id);
@@ -385,15 +392,20 @@ pub(crate) fn visible(s: &State) -> bool {
 }
 
 impl Discussion {
+    fn cancel_read(&mut self) {
+        if self.pending.take().is_some() {
+            // A result already posted to the window can still arrive after abort.
+            self.generation = self.generation.wrapping_add(1);
+            if let Some(t) = self.thread.as_mut() {
+                t.reading = None;
+                t.pictures.cancel();
+            }
+        }
+    }
     fn cancel(&mut self) {
         self.active = false;
         self.compose.cancel();
-        if self.pending.take().is_some() {
-            self.generation = self.generation.wrapping_add(1);
-            if let Some(t) = self.thread.as_mut() {
-                t.reading = None
-            }
-        }
+        self.cancel_read();
         if let Some(t) = self.thread.as_mut() {
             t.pictures = Default::default();
             if let Source::Live(api) | Source::SignedOut(api) = &*t.source {
@@ -492,10 +504,16 @@ fn request(s: &mut State, read: Read) {
     }
     let post = s.post();
     let d = &mut s.queue.comments;
+    let Some(t) = d.thread.as_mut() else { return };
+    if matches!((&t.reading, &read), (Some(Read::Sort(a)), Read::Sort(b)) if a != b)
+        || matches!((&t.reading, &read), (Some(Read::Replies(a)), Read::Replies(b)) if a == b && !t.expanded.contains(a))
+    {
+        d.cancel_read();
+        return;
+    }
     if d.pending.is_some() || d.compose.busy() {
         return;
     }
-    let Some(t) = d.thread.as_mut() else { return };
     if d.cooldown.is_some_and(|at| at > Instant::now()) {
         t.failed = Some((read, Failure::Wait(0)));
         return;

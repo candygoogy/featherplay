@@ -112,7 +112,8 @@ fn more_uses_the_popup_and_returns_to_the_named_author() {
         assert_eq!(button.label(), Some(name));
     }
     rt.update(|_, tx| tx.focus("comment-menu-0", true));
-    rt.frame(0.);
+    rt.step_headless(0.15);
+    assert!(rt.presented("comment-menu-0").unwrap().1 > 0.99);
     for (key, focus) in [
         (rune::Key::Enter, "copy-comment"),
         (rune::Key::Down, "copy-comment-link"),
@@ -121,6 +122,21 @@ fn more_uses_the_popup_and_returns_to_the_named_author() {
         crate::probe::press(&mut rt, key);
         assert_eq!(rt.presented_focus_key(), Some(focus));
     }
+
+    rt.set_system_reduced_motion(false);
+    rt.update(|s, _| {
+        s.settings.reduce_motion = featherplay_store::ReduceMotion::Off;
+        compose::moment(s, "own").unwrap();
+    });
+    rt.step_headless(0.3);
+    rt.click("comment-menu-0");
+    rt.step_headless(0.3);
+    rt.click("comment-delete-0");
+    rt.frame(1. / 120.);
+    let tree = rt.accessibility_tree();
+    let offers = |key| tree.nodes.iter().any(|(_, n)| n.author_id() == Some(key));
+    assert!(offers("comment-keep") && offers("comment-delete-confirm"));
+    assert!(!offers("comment-delete-0") && !offers("copy-comment"));
 }
 
 #[test]
@@ -153,6 +169,82 @@ fn expanding_replies_keeps_focus_in_the_discussion() {
     assert_eq!(rt.presented_focus_key(), Some("comment-replies-0"));
     crate::probe::press(&mut rt, Key::Tab);
     assert_eq!(rt.presented_focus_key(), Some("comment-menu-5"));
+}
+
+#[test]
+fn a_reply_makes_room_and_gives_it_back_from_the_current_frame() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let mut s = crate::probe::start("still-comments", true).unwrap();
+    s.settings.reduce_motion = featherplay_store::ReduceMotion::Off;
+    // At 320 px the short Portuguese caption fits beside Reply, the long one wraps.
+    s.settings.language = "pt-BR".into();
+    crate::i18n::Language::new(&s.settings);
+    compose::moment(&mut s, "own").unwrap();
+    let ready = s.hold_reply(|s| request(s, Read::Replies("one".into())));
+    ready(&mut s);
+    let mut rt = crate::probe::mount(s, (320., 760.));
+    let next = |rt: &rune::Runtime<State>| rt.presented("comment-menu-1").unwrap().0[1];
+    crate::probe::ceilings::settle(&mut rt);
+    let open = next(&rt);
+    let button = |rt: &rune::Runtime<State>| {
+        let [x, y, ..] = rt.presented("comment-replies-0").unwrap().0;
+        [x, y]
+    };
+    let origin = button(&rt);
+    rt.click("comment-replies-0");
+    crate::probe::ceilings::settle(&mut rt);
+    assert_eq!(button(&rt), origin);
+    let shut = next(&rt);
+    assert!(open > shut + 50.);
+    for frames in [3, 6, 9] {
+        rt.click("comment-replies-0");
+        for _ in 0..frames {
+            rt.frame(1. / 120.);
+        }
+        let partway = next(&rt);
+        assert!(
+            partway > shut && partway < open,
+            "{shut} -> {partway} -> {open}"
+        );
+        rt.click("comment-replies-0");
+        rt.frame(1. / 120.);
+        assert!((next(&rt) - partway).abs() < (open - shut) / 3.);
+        crate::probe::ceilings::settle(&mut rt);
+        assert!((next(&rt) - shut).abs() < 1.);
+    }
+}
+
+#[test]
+fn turning_back_during_a_read_rejects_even_a_result_already_posted() {
+    let mut s = crate::probe::start("still-comments", true).unwrap();
+    for (open, back) in [
+        (Read::Sort(true), Read::Sort(false)),
+        (Read::Replies("one".into()), Read::Replies("one".into())),
+    ] {
+        let late = s.hold_reply(|s| request(s, open));
+        request(&mut s, back);
+        assert!(s.queue.comments.pending.is_none());
+        let newest = s.hold_reply(|s| request(s, Read::Sort(true)));
+        late(&mut s);
+        let d = &s.queue.comments;
+        let t = d.thread.as_ref().unwrap();
+        assert!(d.pending.is_some() && matches!(t.reading, Some(Read::Sort(true))));
+        assert!(!t.page.as_ref().unwrap().newest && t.expanded.is_empty());
+        newest(&mut s);
+        assert!(
+            s.queue
+                .comments
+                .thread
+                .as_ref()
+                .unwrap()
+                .page
+                .as_ref()
+                .unwrap()
+                .newest
+        );
+        let top = s.hold_reply(|s| request(s, Read::Sort(false)));
+        top(&mut s);
+    }
 }
 
 #[test]

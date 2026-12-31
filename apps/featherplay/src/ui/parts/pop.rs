@@ -380,6 +380,41 @@ impl Pop {
         shown && !self.shown()
     }
 
+    fn brought(&self, presses: &Presses) {
+        if let Some(by_pointer) = self.news.take() {
+            presses.brought.set(by_pointer.then(|| presses.run.get()));
+        }
+    }
+
+    /// Short menus beside text move as one, so even the first frame with
+    /// a visible ground has words on it. Fade the glass separately.
+    pub(crate) fn nearby(
+        &self,
+        presses: &Presses,
+        [x, y, w, h]: [f32; 4],
+        ground: El,
+        inside: El,
+    ) -> El {
+        self.brought(presses);
+        self.followers.clear();
+        let at = self.at();
+        let offset = self.followers.live(&at, |a| [0., 4. * (1. - a.open[0])]);
+        let ink = self
+            .followers
+            .live(&at, |a| a.open[1].max(super::opening::LEAST));
+        el().absolute(x, y)
+            .size(w, h)
+            .live_offset(&offset)
+            .child(
+                ground
+                    .absolute(0., 0.)
+                    .size(w, h)
+                    .radius(CORNER)
+                    .live_opacity(&ink),
+            )
+            .child(inside.live_opacity(&ink))
+    }
+
     /// `ground` has its colour, edge and shadow, and takes no presses. `inside` lies as it will be at
     /// `rest`, in a layer as large as the window. It is `open` until it was asked to go.
     ///
@@ -395,9 +430,7 @@ impl Pop {
         ground: El,
         mut inside: El,
     ) -> El {
-        if let Some(by_pointer) = self.news.take() {
-            presses.brought.set(by_pointer.then(|| presses.run.get()));
-        }
+        self.brought(presses);
         let mut places = self.places.get();
         // What it came out of may have gone before it has.
         places.from = from.unwrap_or(places.from);

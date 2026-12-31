@@ -61,10 +61,12 @@ pub(crate) fn discover(data: &Value, id: &str) -> Result<Cursor, Failure> {
         .and_then(Value::as_array)
         .ok_or(Failure::Invalid)?;
     let mut found = None;
+    let mut offered = false;
     for section in sections.iter().filter_map(|s| s.get("itemSectionRenderer")) {
         if section["sectionIdentifier"] != "comment-item-section" {
             continue;
         }
+        offered = true;
         for item in section["contents"].as_array().ok_or(Failure::Invalid)? {
             if let Some(reason) = message(item) {
                 return Err(reason);
@@ -76,7 +78,12 @@ pub(crate) fn discover(data: &Value, id: &str) -> Result<Cursor, Failure> {
             }
         }
     }
-    found.ok_or(Failure::Invalid)
+    // A live station has a chat instead, so its page has no comments section.
+    found.ok_or(if offered {
+        Failure::Invalid
+    } else {
+        Failure::Unavailable
+    })
 }
 
 fn short(v: &Value) -> String {
@@ -355,6 +362,11 @@ pub(crate) fn page(data: &Value, video: &str, parent: Option<&str>) -> Result<Pa
                 .is_none_or(|v| v.as_array().is_some_and(Vec::is_empty))
         {
             empty_replies = true;
+            continue;
+        }
+        // Without a visible comment, the list comes without its items. The
+        // header, checked below, shows that the discussion itself was read.
+        if parent.is_none() && cmd.get("continuationItems").is_none() {
             continue;
         }
         let items = cmd["continuationItems"]

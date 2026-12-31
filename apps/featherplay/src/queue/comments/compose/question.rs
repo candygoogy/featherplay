@@ -1,8 +1,6 @@
 //! A confirmation replaces More or hangs from Cancel. Its target is the
 //! original form or draft, even if a different row takes the same place.
-use super::{
-    Action, Key, Outcome, Read, State, Thread, comment_hold, discard_editor, message, press,
-};
+use super::{Action, Key, Outcome, State, Thread, comment_hold, discard_editor, message, press};
 use crate::menus;
 use crate::ui::{
     parts::{
@@ -27,7 +25,6 @@ pub(super) enum Origin {
     More {
         row: usize,
         replies: bool,
-        loading_reply: Option<String>,
         had_error: bool,
     },
     Cancel {
@@ -48,17 +45,12 @@ impl Question {
                 .rows
                 .iter()
                 .any(|child| child.parent.as_ref() == Some(&r.id));
-        let loading_reply = match &t.reading {
-            Some(Read::Replies(id)) => Some(id.clone()),
-            _ => None,
-        };
         Some(Self {
             generation,
             key,
             origin: Origin::More {
                 row,
                 replies,
-                loading_reply,
                 had_error: t.failed.is_some(),
             },
         })
@@ -74,13 +66,6 @@ impl Question {
                 ..
             }
         )
-    }
-
-    pub(in crate::queue::comments) fn loading_reply(&self) -> Option<&str> {
-        match &self.origin {
-            Origin::More { loading_reply, .. } => loading_reply.as_deref(),
-            _ => None,
-        }
     }
 
     pub(in crate::queue::comments) fn deleting(&self) -> bool {
@@ -219,10 +204,10 @@ impl Question {
         // Closing may already have removed the editor or reassigned this
         // index to another comment. Return to the last known button.
         let (opener, body) = match self.origin {
-            Origin::More { row, .. } => (
-                format!("comment-menu-{row}"),
-                window_layout(&format!("comment-body-{row}")),
-            ),
+            Origin::More { row, .. } => {
+                let body = super::super::view::body_key(&self.key.video, self.key.id.as_deref()?);
+                (format!("comment-menu-{row}"), window_layout(&body))
+            }
             Origin::Cancel { .. } => (
                 "comment-cancel".into(),
                 window_layout("comment-channel").or_else(|| window_layout("comment-editor")),
@@ -261,25 +246,18 @@ impl Question {
             height += 6. + height_of(&note, Type::SecondLine);
             content = content.child(words(&note, Type::SecondLine, s.look.ink2).role("status"));
         }
-        // Leave the entire comment or editor between the two possible positions.
-        // On very tall rows keep at least the pressed button in sight.
-        let top = window_layout("comments-scroll").map_or(panel_top, |r| r[1].max(panel_top));
+        // The modal owns the tabs too. Prefer the space above More so the
+        // question stays beside it even for a long first comment.
         let above = body.map_or(y, |r| r[1].min(y)) - height - 6.;
         let below = body.map_or(y + h, |r| (r[1] + r[3]).max(y + h)) + 6.;
-        let at = if above >= top {
+        let at = if above >= panel_top {
             above
-        } else if below + height <= bottom {
-            below
-        } else if above >= panel_top {
-            // At high zoom it is better to cover part of the tabs than the draft.
-            above
-        } else if y - top > bottom - y - h {
+        } else if below + height > bottom && y - panel_top > bottom - y - h {
             y - height - 4.
         } else {
             below
         };
-        // Discard removes the editor immediately. Keep shrinking from the
-        // original side of Cancel even after that space has gone away.
+        // Discard removes the editor immediately. Fade where the question was.
         let last = (!open).then(|| window_layout(card)).flatten();
         let x = last
             .map_or(x + w - width, |r| r[0])

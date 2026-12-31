@@ -404,6 +404,14 @@ pub(crate) fn open_comment(s: &mut State, tx: &mut Tx, generation: u64, id: Stri
     anchor_to(s, tx, Some((key.clone(), key)));
 }
 
+pub(crate) fn comment_open(s: &State, generation: u64, id: &str) -> bool {
+    s.menus
+        .open
+        .comment
+        .as_ref()
+        .is_some_and(|(g, key)| *g == generation && key == id)
+}
+
 pub(crate) fn comment_question(s: &State) -> Option<&Question> {
     s.menus.open.question.as_deref()
 }
@@ -415,7 +423,7 @@ pub(crate) fn ask_comment(s: &mut State, tx: &mut Tx, question: Question) {
     if tx.press_point().is_none() {
         s.menus.pop.open(true, false);
     }
-    tx.focus(question.safe(), tx.focus_visible());
+    tx.focus_when_shown(question.safe(), tx.press_point().is_none());
     s.menus.open.question = Some(Box::new(question));
 }
 

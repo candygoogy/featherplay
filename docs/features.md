@@ -9,14 +9,17 @@ If you installed 0.11.1, see the [guide for that version](https://github.com/can
 Press `U` to open **Up next**, then choose **Comments**. The discussion follows the recording
 you hear, even when paused. A song and its music video can have different comments.
 Choose **Top** or **Newest** when offered, expand replies or press a time to seek.
+Hover over the count or focus it to check the recording. A narrow panel shows just the number.
+While a new order or the first replies are loading, choose the previous order or close the replies to go back.
 Use Left and Right to switch the order. After opening replies, press `Tab` to move to the first reply.
 If someone deleted the last reply, opening the count clears it.
 **Refresh** checks open threads too. Choose **More replies** to read the latest replies.
 If you go offline, choose **Try again**. Leave Comments open and the discussion reloads when you reconnect.
 Use **Load more** for the next page. In a long discussion, **Earlier comments** takes
 you back with the same sort order. You can keep writing a comment as you turn the page.
-In Listen together the usual playback permissions apply. Use the row menu to copy
-text or a link, visit the channel, or open the exact comment on YouTube to report it.
+In Listen together the usual playback permissions apply. Hover over a comment or use `Tab`
+to reveal **More**. Use this menu to copy text or a link, visit the channel, or open
+the exact comment on YouTube to report it.
 A screen reader names the author you’re replying to and announces **Edit comment** for an edit.
 
 You can read without a channel. If you're signed in without one, **Create one** opens YouTube in your browser.
@@ -28,9 +31,10 @@ Checking a vote keeps your place, the selected order and any open replies.
 Your confirmed comment appears first, even in **Top**. Posting a reply opens its thread.
 Open **More** on your own comment or reply for **Edit** and **Delete** when available.
 Choosing **Delete** highlights that comment. The question and any error appear
-beside it. Replacing the list closes the question.
+beside it. Keyboard focus starts on **Cancel**. Escape returns to **More**.
+After you delete a reply, focus moves to its parent comment. Replacing the list closes the question.
 If loading replies fails, cancel the prompt and choose **Try again** before deleting.
-Enter adds a line in the editor.
+Enter adds a line. Long drafts scroll inside the editor, keeping the cursor in view.
 Ctrl+Enter sends (Command+Enter on Mac). Escape cancels and asks before
 discarding your changes. Press Escape again, scroll or click outside either
 question to keep the draft or comment. **Keep editing** returns to the text.
@@ -39,6 +43,10 @@ After you close the editor, focus returns to **Reply**, **More** or **Add a comm
 Closing the tab keeps your draft for that recording in memory. You can keep up to eight
 drafts across channels. A draft stays hidden on other channels. Switch back to keep
 typing or discard it, even if featherplay originally selected that channel for you.
+Each saved reply names its recipient. Choose **Draft** to resume typing beside the comment
+in the current discussion. If the comment was deleted, you can still copy your text.
+If the song changes, choose **See current discussion**
+to put the draft aside. Play the original recording again and open its draft to send it.
 If leaving the tab cancels a send, reopen **Comments** to see your draft and what happened.
 
 Signing in again, signing out or quitting featherplay clears your drafts.
@@ -46,7 +54,9 @@ If you have a draft or a comment is still sending, featherplay warns you before 
 sign in again, choose **Switch Google account** or sign out. Repeat the same choice
 while the warning is visible to continue. During a sign-in check, channel change or
 sign-out, you can still read, sort and load more comments.
-If you cancel or the change fails, you can resume your draft.
+If you cancel or the change fails, you can resume your draft. If a submission fails
+because your channel could not be verified, the draft stays hidden until that channel
+is verified again in the same session.
 An expired session that signs you out automatically clears the draft.
 If the app cannot confirm delivery, check the thread before sending again.
 If YouTube asks you to wait, **Post** becomes available again when the wait ends.

@@ -332,6 +332,38 @@ fn youtube_redirect_links_unwrap_and_match_full_or_shortened_labels() {
 }
 
 #[test]
+fn a_song_without_visible_comments_is_empty_and_can_be_written_on() {
+    let header = json!({"reloadContinuationItemsCommand":{"targetId":"comments-section","slot":"RELOAD_CONTINUATION_SLOT_HEADER",
+        "continuationItems":[{"commentsHeaderRenderer":{"countText":{"runs":[{"text":"1"},{"text":" Comment"}]}}}]}});
+    let body = json!({"reloadContinuationItemsCommand":{"targetId":"comments-section","slot":"RELOAD_CONTINUATION_SLOT_BODY"}});
+    let empty = page(
+        &json!({"onResponseReceivedEndpoints":[header, body]}),
+        VIDEO,
+        None,
+    )
+    .unwrap();
+    assert!(empty.has_header && empty.rows.is_empty() && empty.more.is_none());
+    // A body alone doesn't show that anything was read.
+    let alone = json!({"onResponseReceivedEndpoints":[body]});
+    assert!(page(&alone, VIDEO, None).is_err());
+}
+
+#[test]
+fn a_page_without_a_comments_section_has_none_to_retry() {
+    let d = |section: Value| {
+        json!({"currentVideoEndpoint":{"watchEndpoint":{"videoId":VIDEO}},
+            "contents":{"twoColumnWatchNextResults":{"results":{"results":{"contents":[
+                {"itemSectionRenderer":section}]}}}}})
+    };
+    assert_eq!(
+        discover(&d(json!({})), VIDEO).err(),
+        Some(Failure::Unavailable)
+    );
+    let unread = json!({"sectionIdentifier":"comment-item-section","contents":[]});
+    assert_eq!(discover(&d(unread), VIDEO).err(), Some(Failure::Invalid));
+}
+
+#[test]
 fn empty_header_page_with_cursor_is_rejected() {
     let d = json!({
         "onResponseReceivedEndpoints": [{

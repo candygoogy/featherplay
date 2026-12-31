@@ -8203,9 +8203,13 @@ msgstr "[Couldn't verify your channel. Check your account.]"
 msgid "Discard a draft to start another."
 msgstr "[Discard a draft to start another.]"
 
-#: src/queue/comments/compose.rs:729 src/queue/comments/compose.rs:882
-msgid "Draft for {}"
-msgstr "[Draft for {}]"
+#: src/queue/comments/compose.rs:786
+msgid "Draft"
+msgstr "[Draft]"
+
+#: src/queue/comments/compose.rs:987
+msgid "Play {} again to send this draft."
+msgstr "[Play {} again to send this draft.]"
 
 #: src/queue/comments/compose.rs:741 src/queue/comments/compose.rs:912
 msgid "Add a comment"

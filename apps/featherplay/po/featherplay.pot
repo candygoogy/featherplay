@@ -8202,8 +8202,12 @@ msgstr ""
 msgid "Discard a draft to start another."
 msgstr ""
 
-#: src/queue/comments/compose.rs:729 src/queue/comments/compose.rs:882
-msgid "Draft for {}"
+#: src/queue/comments/compose.rs:786
+msgid "Draft"
+msgstr ""
+
+#: src/queue/comments/compose.rs:987
+msgid "Play {} again to send this draft."
 msgstr ""
 
 #: src/queue/comments/compose.rs:741 src/queue/comments/compose.rs:912

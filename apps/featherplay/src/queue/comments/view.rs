@@ -155,12 +155,23 @@ pub(in crate::queue) fn view(s: &State, room: Room) -> El {
     } else {
         list = list.child(loading(s, t, panel));
     }
-    list.child(
+    let list = list.child(
         el().key("comments-end")
             .w_full()
             .h(room.end + 8.)
             .a11y_hidden(),
-    )
+    );
+    let place = if d.compose.alternate_place {
+        "discussion-b"
+    } else {
+        "discussion-a"
+    };
+    let list = col().key(place).w_full().grow(1.).min_h(0.).child(list);
+    if s.wheel.reduced.get() {
+        list
+    } else {
+        motion::swap(list)
+    }
 }
 
 const FACE: f32 = 32.;
@@ -410,7 +421,7 @@ fn head(s: &State, t: &Thread, page: Option<&Page>, width: f32) -> El {
                 .h(32.);
             let chip = tabs::filter(&s.look, base, &name, selected, s.wheel.reduced.get());
             controls = controls.child(chip.on_press(move |s: &mut State| {
-                if !showing {
+                if !selected {
                     request(s, Read::Sort(newest))
                 }
             }));
@@ -436,7 +447,7 @@ fn head(s: &State, t: &Thread, page: Option<&Page>, width: f32) -> El {
             } else {
                 &count
             };
-            if !label.is_empty() {
+            if !page.rows.is_empty() && !label.is_empty() {
                 line = line.child(
                     crate::ui::figures::label(label, Type::Label, light.ink2)
                         .key("comments-count")
@@ -495,6 +506,16 @@ enum Slot {
     Row(usize, u64),
     More(usize, u64),
 }
+// Keep surviving rows and their editor heights mounted through a post or
+// deletion, without putting service IDs in the tree.
+pub(super) fn identity(video: &str, id: &str) -> u64 {
+    let mut hash = DefaultHasher::new();
+    (video, id).hash(&mut hash);
+    hash.finish()
+}
+pub(super) fn body_key(video: &str, id: &str) -> String {
+    format!("comment-body-{}", identity(video, id))
+}
 fn branches(page: &Page, t: &Thread, parent: Option<&str>, out: &mut Vec<Slot>, depth: usize) {
     if depth > 16 {
         return;
@@ -505,11 +526,7 @@ fn branches(page: &Page, t: &Thread, parent: Option<&str>, out: &mut Vec<Slot>, 
         .enumerate()
         .filter(|(_, r)| r.parent.as_deref() == parent)
     {
-        // A post or deletion changes both the generation and row indices.
-        // Keep surviving rows mounted without putting service IDs in the tree.
-        let mut hash = DefaultHasher::new();
-        (&t.target.0, &r.id).hash(&mut hash);
-        let id = hash.finish();
+        let id = identity(&t.target.0.0, &r.id);
         out.push(Slot::Row(i, id));
         if t.expanded.contains(&r.id) {
             branches(page, t, Some(&r.id), out, depth + 1);
@@ -530,7 +547,7 @@ fn rows(s: &State, t: &Thread, page: &Page) -> El {
     // Virtual rows may appear several frames after a sort. Keep their ink
     // together until an edit changes the count. Zero denotes individual edits
     // for the rest of this order (an empty page never calls rows).
-    let reveal = &s.queue.comment_reveal;
+    let reveal = &t.reveal;
     if reveal.get().is_none_or(|(newest, _)| newest != page.newest) {
         reveal.set(Some((page.newest, count)));
     }
@@ -552,9 +569,6 @@ fn rows(s: &State, t: &Thread, page: &Page) -> El {
             count,
             120.,
             move |_: &State, i| match keys[i] {
-                // The first virtual slot anchors the scroll. A new post
-                // belongs below the composer, without scrolling it away.
-                Slot::Row(_, _) if i == 0 => "discussion-first".into(),
                 Slot::Row(_, id) => format!("comment-{id}").into(),
                 Slot::More(_, id) => format!("replies-{id}").into(),
             },
@@ -570,19 +584,10 @@ fn rows(s: &State, t: &Thread, page: &Page) -> El {
                 };
                 let Some(page) = &t.page else { return el() };
                 match slots[i] {
-                    Slot::Row(n, id) if i == 0 => {
-                        let first = comment(s, t, page, n, generation).key(format!("comment-{id}"));
-                        col().w_full().child(if replacing {
-                            first
-                        } else {
-                            // Let the old text clear before the next row takes its place.
-                            motion::seat(first, false, s.wheel.reduced.get())
-                        })
-                    }
-                    Slot::Row(n, _) => motion::seat(
-                        comment(s, t, page, n, generation),
-                        false,
-                        replacing || s.wheel.reduced.get(),
+                    Slot::Row(n, id) => motion::discussion_row(
+                        comment(s, t, page, n, id, generation),
+                        replacing,
+                        s.wheel.reduced.get(),
                     ),
                     Slot::More(n, _) => {
                         let id = page.rows[n].id.clone();
@@ -628,9 +633,36 @@ fn sorting_reveals_the_first_two_comments_in_their_final_places_together() {
     }
     rt.step_headless(0.06);
     let rows = |rt: &rune::Runtime<State>| {
-        ["comment-menu-0", "comment-menu-1"].map(|key| rt.presented(key).unwrap())
+        let t = rt.state.queue.comments.thread.as_ref().unwrap();
+        [0, 1].map(|i| {
+            let id = &t.page.as_ref().unwrap().rows[i].id;
+            rt.presented(&body_key(&t.target.0.0, id)).unwrap()
+        })
     };
     let early = rows(&rt);
+    let page = rt
+        .state
+        .queue
+        .comments
+        .thread
+        .as_ref()
+        .unwrap()
+        .page
+        .as_ref()
+        .unwrap();
+    assert_eq!(
+        page.rows
+            .iter()
+            .map(|r| r.when.as_str())
+            .collect::<Vec<_>>(),
+        [
+            "yesterday",
+            "2 days ago",
+            "3 days ago",
+            "4 days ago",
+            "last week"
+        ]
+    );
     assert!((early[0].1 - early[1].1).abs() < 0.05, "{early:?}");
     crate::probe::ceilings::settle(&mut rt);
     for ((at, ink), (end, _)) in early.into_iter().zip(rows(&rt)) {
@@ -641,7 +673,7 @@ fn sorting_reveals_the_first_two_comments_in_their_final_places_together() {
     }
 }
 
-fn comment(s: &State, t: &Thread, page: &Page, n: usize, generation: u64) -> El {
+fn comment(s: &State, t: &Thread, page: &Page, n: usize, row_id: u64, generation: u64) -> El {
     let r = &page.rows[n];
     let reply = r.parent.is_some();
     let light = s.look.light;
@@ -659,10 +691,21 @@ fn comment(s: &State, t: &Thread, page: &Page, n: usize, generation: u64) -> El 
                 Type::SecondLine,
                 light.ink2,
             )
-            .key(format!("comment-time-{n}")),
+            .key("comment-time"),
             s.wheel.reduced.get(),
         )
     };
+    let pending = matches!(&t.reading, Some(Read::Replies(to)) if *to == r.id);
+    // Use the spare space after the date. Even a slow read should never
+    // move the thread once for the status and again for the replies.
+    let status = pending.then(|| {
+        motion::waiting(
+            say(&s.tr("Loading…"), Type::SecondLine, light.ink2)
+                .role("status")
+                .min_w(0.)
+                .shrink(),
+        )
+    });
     let mut header = row()
         .center_y()
         .w_full()
@@ -674,26 +717,30 @@ fn comment(s: &State, t: &Thread, page: &Page, n: usize, generation: u64) -> El 
                 .help_when_truncated(&r.author),
         )
         .child(when.min_w(0.).shrink())
-        .child(el().grow(1.));
+        .child(row().w(0.).grow(1.).min_w(0.).children(status));
     let id = r.id.clone();
     let button = format!("comment-menu-{n}");
     let marked = super::compose::marked(s, t, &r.id);
-    let deleting = marked && crate::menus::comment_question(s).is_some_and(|q| q.deleting());
-    header = header.child(
-        icon(
-            s,
-            Say::new(&button, &format!("{} · {}", s.tr("More"), r.author)),
-            Glyph::More,
-            if deleting { On::Tone } else { On::Never },
-        )
-        .on_press(move |s: &mut State, tx: &mut Tx| {
-            if current(s, generation) {
-                crate::menus::open_comment(s, tx, generation, id.clone(), button.clone());
-            }
-        }),
+    let open = crate::menus::comment_open(s, generation, &id)
+        || marked && crate::menus::comment_question(s).is_some_and(|q| q.deleting());
+    let more = icon(
+        s,
+        Say::new(&button, &format!("{} · {}", s.tr("More"), r.author)),
+        Glyph::More,
+        if open { On::Tone } else { On::Never },
     );
+    let more = if open {
+        more
+    } else {
+        parts::revealed(s, more, &format!("more-{row_id}"))
+    };
+    header = header.child(more.on_press(move |s: &mut State, tx: &mut Tx| {
+        if current(s, generation) {
+            crate::menus::open_comment(s, tx, generation, id.clone(), button.clone());
+        }
+    }));
     let mut content = col()
-        .key(format!("comment-body-{n}"))
+        .key(format!("comment-body-{row_id}"))
         .grow(1.)
         .min_w(0.)
         .gap(3.)
@@ -717,10 +764,18 @@ fn comment(s: &State, t: &Thread, page: &Page, n: usize, generation: u64) -> El 
     if !super::compose::editing(s, t, page, r) {
         let long = r.text.chars().count() > 220 || r.text.lines().count() > 5;
         let expanded = t.long.contains(&r.id);
+        let short = 5. * Type::Text.style().line_height;
+        let fold = (long && !s.wheel.reduced.get()).then(|| format!("paragraph-{row_id}"));
+        // Keep the remaining lines behind the moving edge until the native
+        // five-line clamp can take over without leaving a blank paragraph.
+        let closing = !expanded
+            && fold.as_ref().is_some_and(|key| {
+                rune::memo::layout_with(key, move |r| r[3] > short + 0.1) == Some(true)
+            });
         let mut text = words(&r.text, Type::Text, light.ink)
             .wrap_anywhere()
             .link_menu(false);
-        if long && !expanded {
+        if long && !expanded && !closing {
             text = text.max_lines(5)
         }
         let mut spans = Vec::new();
@@ -743,7 +798,22 @@ fn comment(s: &State, t: &Thread, page: &Page, n: usize, generation: u64) -> El 
                     follow(s, n, i)
                 }
             });
-        content = content.child(motion::answers(body, s.wheel.reduced.get()));
+        let body = motion::answers(body, s.wheel.reduced.get());
+        content = content.child(if let Some(key) = fold {
+            let body_height = format!("{key}-text");
+            let height = rune::memo::layout_with(&body_height, |r| r[3]).unwrap_or(short);
+            motion::fits(
+                col()
+                    .key(key)
+                    .w_full()
+                    .clip_y()
+                    .child(col().key(body_height).w_full().shrink_by(0.).child(body)),
+                if expanded { height } else { height.min(short) },
+                false,
+            )
+        } else {
+            body
+        });
         if long {
             let id = r.id.clone();
             let label = if expanded {
@@ -757,6 +827,7 @@ fn comment(s: &State, t: &Thread, page: &Page, n: usize, generation: u64) -> El 
                 row().w_full().child(
                     word(s, &format!("comment-long-{n}"), &s.tr(label))
                         .label(format!("{} · {}", s.tr(label), r.author))
+                        .expanded(expanded)
                         .on_press(move |s: &mut State| {
                             if current(s, generation)
                                 && let Some(t) = s.queue.comments.thread.as_mut()
@@ -776,61 +847,73 @@ fn comment(s: &State, t: &Thread, page: &Page, n: usize, generation: u64) -> El 
                 .any(|child| child.parent.as_ref() == Some(&r.id))
         {
             let id = r.id.clone();
-            let expanded = t.expanded.contains(&id);
+            let expanded = t.expanded.contains(&id) || pending;
             let changed = !t.posted.is_empty() || !t.removed.is_empty();
             let replies = replies(page, r, changed);
-            let label = if expanded {
-                s.tr(/* tr */ "Hide replies")
-            } else if replies == "1" {
+            let hide = s.tr(/* tr */ "Hide replies");
+            let show = if replies == "1" {
                 s.tr(/* tr */ "1 reply")
             } else if replies.is_empty() {
                 s.tr(/* tr */ "Replies")
             } else {
                 s.tr(/* tr */ "{} replies").replace("{}", &replies)
             };
-            actions = actions.child(
-                parts::felt(
-                    parts::target(
-                        &s.look,
-                        Say::new(
-                            &format!("comment-replies-{n}"),
-                            &format!("{label} · {}", r.author),
-                        ),
-                        false,
+            // Wrap on the longer label so a second press lands in the same place.
+            let wide = |name| parts::slots::wide(name, Type::Button.style(), 4.);
+            let room = wide(&show).max(wide(&hide)) + 4. + 16.;
+            let label = if expanded { hide } else { show };
+            let toggle = parts::felt(
+                parts::target(
+                    &s.look,
+                    Say::new(
+                        &format!("comment-replies-{n}"),
+                        &format!("{label} · {}", r.author),
                     ),
-                    0.97,
-                )
-                .h(28.)
-                .radius(14.)
-                .gap(4.)
-                .px(4.)
-                .hover_fill(s.look.hover)
-                .child(motion::Arrow::new(14.).el(light.ink2, expanded, s.wheel.reduced.get()))
-                .child(say(&label, Type::Button, light.ink2).group_color(light.ink))
-                .expanded(expanded)
-                .on_press(move |s: &mut State| {
-                    if !current(s, generation) {
-                        return;
+                    false,
+                ),
+                0.97,
+            )
+            .h(32.)
+            .radius(16.)
+            .gap(4.)
+            .px(4.)
+            .hover_fill(s.look.hover)
+            .child(say(&label, Type::Button, light.ink2).group_color(light.ink))
+            .child(motion::Arrow::new(16.).turn(
+                light.ink2,
+                expanded,
+                s.wheel.reduced.get(),
+                motion::TURN,
+            ))
+            .expanded(expanded)
+            .busy(pending)
+            .on_press(move |s: &mut State, tx: &mut Tx| {
+                if !current(s, generation) {
+                    return;
+                }
+                tx.keep_on_screen(format!("comment-replies-{n}"));
+                let Some(t) = s.queue.comments.thread.as_mut() else {
+                    return;
+                };
+                if t.expanded.remove(&id) {
+                    if matches!(&t.reading, Some(Read::Replies(to)) if *to == id) {
+                        s.queue.comments.cancel_read();
                     }
-                    let Some(t) = s.queue.comments.thread.as_mut() else {
-                        return;
-                    };
-                    if t.expanded.remove(&id) {
-                        return;
-                    }
-                    if t.page
-                        .as_ref()
-                        .is_some_and(|p| p.rows.iter().any(|c| c.parent.as_ref() == Some(&id)))
-                    {
-                        t.expanded.insert(id.clone());
-                    } else {
-                        request(s, Read::Replies(id.clone()))
-                    }
-                }),
-            );
+                    return;
+                }
+                if t.page
+                    .as_ref()
+                    .is_some_and(|p| p.rows.iter().any(|c| c.parent.as_ref() == Some(&id)))
+                {
+                    t.expanded.insert(id.clone());
+                } else {
+                    request(s, Read::Replies(id.clone()))
+                }
+            });
+            actions = actions.child(row().min_w(room).child(toggle));
         }
         content = content.child(motion::answers(
-            actions.key(format!("comment-actions-{n}")),
+            actions.key("comment-actions"),
             s.wheel.reduced.get(),
         ));
     }
@@ -838,16 +921,6 @@ fn comment(s: &State, t: &Thread, page: &Page, n: usize, generation: u64) -> El 
         .child(super::compose::editor(s, t, page, Some(n)))
         .children(super::compose::problem(s, t, page, Some(r)));
     let deferred = crate::menus::comment_question(s).filter(|q| q.defer_error());
-    if matches!(&t.reading, Some(Read::Replies(id)) if id == &r.id)
-        || (t.failed.is_some() && deferred.and_then(|q| q.loading_reply()) == Some(&r.id))
-    {
-        let loading = say(&s.tr("Loading…"), Type::SecondLine, light.ink2).role("status");
-        content = content.child(if t.failed.is_some() {
-            loading.opacity(0.).a11y_hidden()
-        } else {
-            loading
-        });
-    }
     if let Some((read @ Read::Replies(id), reason)) = &t.failed
         && id == &r.id
         && deferred.is_none()
@@ -864,7 +937,7 @@ fn comment(s: &State, t: &Thread, page: &Page, n: usize, generation: u64) -> El 
             s.wheel.reduced.get(),
         ))
     }
-    entry(reply)
+    motion::row(entry(reply).hover_group())
         .child(super::compose::wash(s, marked))
         .child(pictures::avatar(
             s,

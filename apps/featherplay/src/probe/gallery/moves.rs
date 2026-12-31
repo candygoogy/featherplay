@@ -165,6 +165,14 @@ pub(super) const ENTRIES: &[Entry] = &[
             stage(g.open.then(|| motion::clear(mark)), "move-clear")
         },
     },
+    changes!("move-replaced-menu", |el, still| if still {
+        el
+    } else {
+        motion::replaced_menu(el)
+    }),
+    appears!("move-discussion-row", |el, still| {
+        motion::discussion_row(el, false, still)
+    }),
     changes!("move-swap", |el, still| if still {
         el
     } else {

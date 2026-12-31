@@ -1018,7 +1018,8 @@ pub(crate) fn comments(
             ),
         ];
         if page.newest {
-            page.rows.reverse()
+            // Top pins @river above yesterday's newer comment.
+            page.rows.swap(0, 1);
         }
         page.more = Some(Cursor::fixture(2));
     }
