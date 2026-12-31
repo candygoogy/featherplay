@@ -9,6 +9,8 @@ use crate::{State, browse, scene, shell};
 /// A frame that only mounted rows.
 #[derive(Debug)]
 struct Mount {
+    /// Text laid out, or looked at again because its place changed.
+    text: usize,
     /// Boxes drawn anew, and those taken over from the frame before.
     drawn: u32,
     kept: u32,
@@ -35,6 +37,7 @@ fn mounts(state: State) -> Vec<Mount> {
             if rt.stats.remounts > was.remounts && rt.stats.rebuilds == was.rebuilds {
                 let paint = rt.frame_cache_counts();
                 found.push(Mount {
+                    text: rt.stats.layout_text_visited_nodes,
                     drawn: paint.paint_misses,
                     kept: paint.paint_hits,
                 });
@@ -56,4 +59,17 @@ fn a_new_row_of_cards_leaves_the_others_drawn() {
     assert!(mounts.len() >= 8, "only {} mounts", mounts.len());
     let anew: Vec<_> = mounts.iter().filter(|m| m.drawn > m.kept).collect();
     assert!(anew.is_empty(), "all cards were drawn anew: {anew:?}");
+    // One row, with two lines a card. It was up to two rows.
+    let most = mounts.iter().map(|m| m.text).max();
+    assert!(most < Some(60), "{most:?} texts in one frame");
+}
+
+#[test]
+fn a_long_playlist_mounts_a_few_songs_at_a_time() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mounts = mounts(super::start("long-playlist", true).unwrap());
+    assert!(mounts.len() >= 8, "only {} mounts", mounts.len());
+    // Two or three songs. It was a dozen, with 47 texts.
+    let most = mounts.iter().map(|m| m.text).max();
+    assert!(most < Some(30), "{most:?} texts in one frame");
 }

@@ -18,17 +18,20 @@ const NOTCH: &[(u32, f64)] = &[
     (400, 60.),
 ];
 
-/// Each sample is (ms since this input, travel since this input).
-#[track_caller]
-fn turn(rt: &mut Runtime<State>, ticks: f32, samples: &[(u32, f64)]) {
+fn windows_wheel(rt: &Runtime<State>, ticks: f32) -> WheelEvent {
     // Mirror Rune's Windows host for WM_MOUSEWHEEL, including the default
     // three scroll lines if the app leaves the distance to the system.
     let points = rt.wheel_line().unwrap_or(100.) / rt.zoom();
-    let event = WheelEvent::new(0., points * ticks)
+    WheelEvent::new(0., points * ticks)
         .notch(ticks.fract() == 0.)
         .ticks(Some(ticks))
-        .ticks_x(Some(0.));
-    trace(rt, QUEUE, event, samples);
+        .ticks_x(Some(0.))
+}
+
+/// Each sample is (ms since this input, travel since this input).
+#[track_caller]
+fn turn(rt: &mut Runtime<State>, ticks: f32, samples: &[(u32, f64)]) {
+    trace(rt, QUEUE, windows_wheel(rt, ticks), samples);
 }
 
 #[track_caller]
@@ -118,6 +121,56 @@ fn playlist_rows_wait_for_real_pointer_movement_after_scrolling() {
     settle(&mut rt);
     hover_and_click(&mut rt, "playlist-pick-", 10);
     assert!(crate::playlists::selected(&rt.state, 10));
+}
+
+#[test]
+fn a_hand_that_drifts_while_the_wheel_turns_builds_no_view() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut rt = window(long_queue());
+    let lit = |rt: &Runtime<State>| {
+        rt.elements().into_iter().any(|row| {
+            row.key.is_some_and(|key| key.starts_with("upcoming-"))
+                && row.effective_fill.is_some_and(|fill| fill.a > 0.001)
+        })
+    };
+    let (x, y) = rt.find("upcoming-6").unwrap();
+    rt.pointer_move(x, y);
+    settle(&mut rt);
+    assert!(lit(&rt));
+    let step = |rt: &mut Runtime<State>, x: f32| {
+        rt.wheel_event(WheelEvent::new(0., -15.).at(x, y).ticks(Some(-0.25)));
+        rt.frame(1. / 120.);
+    };
+    step(&mut rt, x);
+    let (top, rebuilds) = (rt.scroll_offset_f64(QUEUE).unwrap().1, rt.stats.rebuilds);
+    let mut at = x;
+    for i in 0..30 {
+        if i % 3 == 1 {
+            at += if i % 2 == 0 { 6. } else { -6. };
+            rt.pointer_move(at, y);
+        }
+        step(&mut rt, at);
+        assert!(rt.state.wheel.held());
+    }
+    assert!(rt.scroll_offset_f64(QUEUE).unwrap().1 > top + 200.);
+    assert_eq!(
+        rt.stats.rebuilds, rebuilds,
+        "the drift built the view again"
+    );
+
+    // What moved after the last step counts once the list stands.
+    rt.pointer_move(at + 5., y);
+    rt.frame(1. / 120.);
+    assert!(rt.state.wheel.held());
+    settle(&mut rt);
+    assert!(!rt.state.wheel.held());
+    assert!(lit(&rt));
+
+    // A hand on its way elsewhere is not held up by the list.
+    step(&mut rt, at + 5.);
+    assert!(rt.state.wheel.held());
+    rt.pointer_move(at + 35., y);
+    assert!(!rt.state.wheel.held());
 }
 
 #[test]
@@ -236,7 +289,7 @@ fn queue_wheel_eases_fine_steps_for_a_shorter_time_and_respects_reduced_motion()
         &[(0, 0.), (30, 5.625), (60, 7.5), (450, 7.5)],
     );
     // A whole notch inside the 500 ms fine stream still takes 60 ms.
-    // It doesn't extend the stream. At 550 ms a notch takes 180 ms again.
+    // At 550 ms that glide has landed and a notch takes 180 ms again.
     turn(&mut rt, -1., &[(30, 45.), (60, 60.), (100, 60.)]);
     turn(&mut rt, -1., &[(90, 45.), (180, 60.)]);
 
@@ -321,6 +374,35 @@ fn queue_wheel_eases_fine_steps_for_a_shorter_time_and_respects_reduced_motion()
         );
     }
     check_rest(&mut rt);
+}
+
+#[test]
+fn a_spinning_wheel_keeps_its_pace_through_whole_steps() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut rt = window(long_queue());
+    let (x, y) = rt.find(QUEUE).unwrap();
+    let offset = |rt: &Runtime<State>| rt.scroll_offset_f64(QUEUE).unwrap().1;
+    let start = offset(&rt);
+    // Half a notch, then one notch every six frames at 240 Hz. Rune
+    // reports those whole packets as precise while the wheel keeps turning.
+    for packet in 0..=28 {
+        let ticks = if packet == 0 { -0.5 } else { -1. };
+        rt.wheel_event(windows_wheel(&rt, ticks).at(x, y));
+        for _ in 0..6 {
+            let before = offset(&rt);
+            rt.frame(1. / 240.);
+            let moved = offset(&rt) - before;
+            // Once at speed the list travels 60 points in six frames,
+            // including when the half-second hold on the first step expires.
+            if packet >= 12 {
+                assert!((9.0..=11.0).contains(&moved), "packet {packet}: {moved}");
+            }
+        }
+    }
+    rt.frame(0.25);
+    assert!((offset(&rt) - start - 28.5 * 60.).abs() < 0.001);
+    // Rune can still strip this notch, but the spin has stopped.
+    turn(&mut rt, -1., NOTCH);
 }
 
 #[test]

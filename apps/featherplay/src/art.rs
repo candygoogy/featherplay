@@ -589,6 +589,11 @@ fn show(
             && entry.ready.is_none()
             && job.is_some_and(|job| job.ticket == ticket && ticket > s.art.view.get())
     });
+    // If a fresh view still exceeded the budget, it already accounted for
+    // its pending tiles. A request mounted since then can mean a new shelf
+    // took the place of an old one, so let it check again.
+    let view = s.art.view.get();
+    let checked = s.art.full == Some(view) && ticket < view;
     let result = s.art.finish(key, crop, ticket, result);
     // The last cover to land builds the view once, which draws every filled
     // tile as a plain cover again.
@@ -597,7 +602,7 @@ fn show(
         if crop == Crop::Square {
             detail::upgrade(s, key, previous);
         }
-        fill_in(s, key, crop) && more && s.art.full.is_none()
+        fill_in(s, key, crop) && more && (s.art.full.is_none() || checked)
     } else {
         s.art.waiting[crop as usize].get_mut().remove(key);
         let source = s.source();

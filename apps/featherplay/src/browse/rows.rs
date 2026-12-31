@@ -388,6 +388,9 @@ pub(super) fn list(s: &State, group: usize, n: usize, tracks: bool, width: f32) 
                 move |s: &State, i| key(s, i).into(),
                 move |s: &State, slot| cell(s, slot, 40.),
             )
+            // As many as Rune keeps by itself at rest, but two or three songs
+            // at a time. A dozen in one frame are late at 240 Hz.
+            .virtual_overscan(0.75, 0.65)
             .virtual_rows_version(version)
             .virtual_rows_append_only();
         // Earlier groups on an artist or in All are fixed-size previews.

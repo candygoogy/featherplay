@@ -1843,7 +1843,8 @@ fn grid(s: &State, m: &Measure, blocks: Vec<Block>) -> El {
     let base = base
         .virtual_grid_cols(m.cols)
         // Mount the next covers early enough to arrive during a steady scroll.
-        .virtual_overscan(0.6, 0.35)
+        // One row at a time: two in one frame are late at 240 Hz.
+        .virtual_overscan(0.6, 0.5)
         .virtual_rows_version((
             b.generation,
             b.order.revision,

@@ -15,11 +15,20 @@ const FINE: f64 = 0.060;
 const FINE_HOLD: f64 = 0.500;
 /// A dragged row scrolls its list from this far above the player bar.
 const EDGE: f32 = 48.;
+/// The pointer is meant once it has moved this far.
+const MOVED: f32 = 4.;
+/// While a list still glides, the hand on the wheel moves the mouse too.
+const DRIFT: f32 = 24.;
+
+fn apart([ax, ay]: [f32; 2], [bx, by]: [f32; 2]) -> f32 {
+    (ax - bx).hypot(ay - by)
+}
 
 pub(crate) fn configure(app: App<State>, state: State) -> App<State> {
     let middle = state.wheel.middle.pointer.clone();
     let pressed = state.wheel.pressed.clone();
     let anchor = state.wheel.anchor.clone();
+    let gliding = state.wheel.gliding.clone();
     let scrolled = state.wheel.scrolled.clone();
     let button = state.rise.button.clone();
     let touched = state.scene.touched.clone();
@@ -66,23 +75,25 @@ pub(crate) fn configure(app: App<State>, state: State) -> App<State> {
                 scrolled.set(Some(pos));
             }
             match event.kind() {
-                WindowPointerKind::Scroll
-                    if !pressed.get() && held.is_none() && pos[1] < bar_top.get() =>
-                {
+                WindowPointerKind::Scroll if !pressed.get() && pos[1] < bar_top.get() => {
                     anchor.set(Some(pos))
                 }
                 WindowPointerKind::Down => {
                     pressed.set(true);
                     anchor.set(None);
                 }
+                // Each release and hold builds the whole view again, so a
+                // drift waits until the list stands (`Wheel::stop`).
                 WindowPointerKind::Move
-                    if held.is_some_and(|[x, y]| (x - pos[0]).hypot(y - pos[1]) >= 4.) =>
+                    if held.is_some_and(|from| {
+                        apart(from, pos) >= if gliding.get() { DRIFT } else { MOVED }
+                    }) =>
                 {
                     anchor.set(None);
                 }
                 _ => return,
             }
-            if held != anchor.get() || event.kind() == WindowPointerKind::Down {
+            if held.is_some() != anchor.get().is_some() || event.kind() == WindowPointerKind::Down {
                 wake();
             }
         })
@@ -136,7 +147,10 @@ pub(crate) struct Wheel {
     blind: Rc<Cell<bool>>,
     pressed: Rc<Cell<bool>>,
     press_frame: Option<u64>,
+    /// Where the wheel turned last, until the pointer is meant again.
     anchor: Rc<Cell<Option<[f32; 2]>>>,
+    /// Whether the wheel's glide runs, for what watches the pointer.
+    gliding: Rc<Cell<bool>>,
     pub reduced: Cell<bool>,
     pub zoom: Cell<Option<f32>>,
     /// What had the focus when the last poll looked, and its list's top and height.
@@ -221,6 +235,12 @@ impl Wheel {
     pub fn stop(&mut self) {
         self.glide = None;
         self.middle.stop();
+        if self.gliding.replace(false)
+            && let Some(from) = self.anchor.get()
+            && apart(from, self.at.get()) >= MOVED
+        {
+            self.rested();
+        }
     }
 
     pub(crate) fn interrupted(&self, tx: &Tx) -> bool {
@@ -265,9 +285,12 @@ impl Wheel {
                 .any(|v| (v - v.round()).abs() >= 0.001);
         if fine {
             self.fine_until = now + FINE_HOLD;
+        } else if ticks.is_none() && stripped && now < self.fine_until {
+            // Rune strips whole steps in a fine run. Keep their short glide
+            // until it lands, so the half-second hold cannot expire mid-turn.
+            self.fine_until = self.fine_until.max(now + FINE);
         }
-        // Rune retains precise mode for the whole gesture. Only a genuine
-        // fractional step renews the short glide, even in a long gesture.
+        // Rune can keep stripping whole steps even after a glide lands.
         self.line_until = if fine || ticks.is_none() {
             now + FINE_HOLD
         } else {
@@ -286,6 +309,7 @@ impl Wheel {
     pub(crate) fn stop_volume(&mut self) {
         if matches!(self.glide, Some((Destination::Volume, _))) {
             self.glide = None;
+            self.gliding.set(false);
         }
     }
 
@@ -343,6 +367,7 @@ impl Wheel {
         if finished {
             self.stop();
         } else {
+            self.gliding.set(true);
             tx.wake_after(std::time::Duration::ZERO);
         }
         volume

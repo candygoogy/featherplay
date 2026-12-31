@@ -421,6 +421,41 @@ fn a_full_cache_keeps_what_the_last_view_drew_and_builds_the_next() {
 
 #[cfg(feature = "probe")]
 #[test]
+fn a_view_over_budget_does_not_rebuild_for_each_waiting_tile() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let (mut rt, asked) = waiting_row::<4>();
+    arrive(&rt.state, &asked[0]);
+    rt.frame(0.);
+    // Let the first tile stand for a screenful of mounted covers.
+    let first = rt.state.art.entries.get_mut(&asked[0].0).unwrap();
+    first.ready.as_mut().unwrap().bytes = PIXEL_BUDGET;
+
+    let before = rt.stats.rebuilds;
+    arrive(&rt.state, &asked[1]);
+    rt.frame(0.);
+    assert!(
+        rt.stats.rebuilds > before,
+        "check which tiles are still drawn"
+    );
+    let checked = rt.stats.rebuilds;
+    arrive(&rt.state, &asked[2]);
+    rt.frame(0.);
+    assert!(rt.state.art.full.is_some());
+    assert_eq!(rt.stats.rebuilds, checked, "the tile fills in place");
+    let third = rt.state.art.entries[&asked[2].0].ready.as_ref().unwrap();
+    let picture = third.for_size(96., 1.).signature();
+    let nodes = &rt.core().tree.nodes;
+    let mut shown = nodes.iter().filter_map(|n| n.vis.pixels.as_ref());
+    assert!(shown.any(|p| p.signature() == picture && p.size().0 > 1));
+
+    arrive(&rt.state, &asked[3]);
+    rt.frame(0.);
+    assert!(rt.stats.rebuilds > checked, "retire all the placeholders");
+    assert!(rt.state.art.entries.values().all(|e| e.asking == 0));
+}
+
+#[cfg(feature = "probe")]
+#[test]
 fn a_cover_that_keeps_failing_waits_longer_until_one_loads_or_a_page_opens() {
     let _scope = rune::tooling::HeadlessScopeGuard::enter();
     let (mut rt, asked) = waiting_row::<2>();

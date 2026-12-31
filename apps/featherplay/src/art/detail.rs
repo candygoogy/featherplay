@@ -136,6 +136,11 @@ pub(crate) fn detail(s: &mut State, tx: &mut Tx) -> bool {
         if soft.way.moving() && !s.art.unseen && !s.wheel.reduced.get() {
             soft.opacity.set(soft.way.value());
             tx.wake_after(Duration::ZERO);
+        } else if s.scene.rise().moving() && !s.art.unseen && !s.wheel.reduced.get() {
+            // Taking it out builds the page. It can't be seen any more, so
+            // that waits until the song has landed.
+            soft.opacity.set(0.);
+            tx.wake_after(Duration::ZERO);
         } else {
             s.art.soft = None;
             dirty = true;
