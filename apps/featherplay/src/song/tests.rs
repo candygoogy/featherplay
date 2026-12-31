@@ -134,18 +134,30 @@ fn every_ink_can_be_read_on_every_cover() {
 #[test]
 fn the_two_line_title_under_the_cover_shares_the_words() {
     let _scope = rune::tooling::HeadlessScopeGuard::enter();
-    let mut s = crate::probe::start("still-now-playing", true).unwrap();
-    let name = "lofi hip hop radio 📚 beats to relax/study to";
-    s.player.as_mut().unwrap().current.as_mut().unwrap().title = name.into();
-    let rt = crate::probe::reduced(s, (1100., 800.));
-    let width = rt.presented("now-title").unwrap().0[2];
-    let lines = rune::text::measure_line_metrics(name, heading(22., 28.), Some(width));
-    assert_eq!(lines.len(), 2);
-    let last = &name[lines[1].range.clone()];
-    assert!(
-        last.split_whitespace().count() > 1,
-        "{last:?} alone at {width}"
-    );
+    let words: Vec<_> = "lofi hip hop radio 📚 beats to relax and study to all night long"
+        .split(' ')
+        .collect();
+    // The first title too long for one line, whatever the system's font: left alone, its last
+    // word would have the second line to itself.
+    for n in 4..=words.len() {
+        let name = words[..n].join(" ");
+        let mut s = crate::probe::start("still-now-playing", true).unwrap();
+        s.player.as_mut().unwrap().current.as_mut().unwrap().title = name.as_str().into();
+        let rt = crate::probe::reduced(s, (1100., 800.));
+        let width = rt.presented("now-title").unwrap().0[2];
+        let lines = rune::text::measure_line_metrics(&name, heading(22., 28.), Some(width));
+        if lines.len() == 1 {
+            continue;
+        }
+        assert_eq!(lines.len(), 2);
+        let last = &name[lines[1].range.clone()];
+        assert!(
+            last.split_whitespace().count() > 1,
+            "{last:?} alone at {width}"
+        );
+        return;
+    }
+    panic!("no title took two lines");
 }
 
 #[cfg(feature = "probe")]
