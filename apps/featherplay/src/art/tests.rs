@@ -393,7 +393,7 @@ fn arrive(s: &State, (url, ticket): &(Arc<str>, u64)) {
 
 #[cfg(feature = "probe")]
 #[test]
-fn a_full_cache_keeps_what_the_last_view_drew_and_builds_the_next() {
+fn a_full_cache_keeps_what_is_on_screen_without_a_view_to_tell_it() {
     let _scope = rune::tooling::HeadlessScopeGuard::enter();
     let (mut rt, asked) = waiting_row::<3>();
     crowd(&mut rt.state);
@@ -401,19 +401,12 @@ fn a_full_cache_keeps_what_the_last_view_drew_and_builds_the_next() {
     arrive(&rt.state, &asked[0]);
     let views = rt.stats.rebuilds;
     rt.frame(0.);
-    assert!(rt.stats.rebuilds > views, "the landing builds a view");
-    assert!(
-        rt.state.art.len() > CAPACITY,
-        "nothing on screen is dropped"
-    );
+    assert_eq!(rt.stats.rebuilds, views, "the tile fills in place");
+    assert!(rt.state.art.len() <= CAPACITY, "the limit holds at once");
     let nodes = &rt.core().tree.nodes;
     let mut drawn = nodes.iter().filter_map(|n| n.vis.pixels.as_ref());
     assert!(drawn.any(|p| p.size().0 > 1), "the tile shows its cover");
 
-    // The view tells what is on screen, so the rest can go.
-    (rt.state.wake())();
-    rt.frame(0.);
-    assert!(rt.state.art.len() <= CAPACITY, "the limit holds again");
     let kept = &rt.state.art.entries;
     assert!(asked.iter().all(|(url, _)| kept.contains_key(url)));
     assert!(kept[&asked[0].0].ready.is_some());
@@ -430,18 +423,14 @@ fn a_view_over_budget_does_not_rebuild_for_each_waiting_tile() {
     let first = rt.state.art.entries.get_mut(&asked[0].0).unwrap();
     first.ready.as_mut().unwrap().bytes = PIXEL_BUDGET;
 
-    let before = rt.stats.rebuilds;
-    arrive(&rt.state, &asked[1]);
-    rt.frame(0.);
-    assert!(
-        rt.stats.rebuilds > before,
-        "check which tiles are still drawn"
-    );
-    let checked = rt.stats.rebuilds;
-    arrive(&rt.state, &asked[2]);
-    rt.frame(0.);
-    assert!(rt.state.art.full.is_some());
-    assert_eq!(rt.stats.rebuilds, checked, "the tile fills in place");
+    let views = rt.stats.rebuilds;
+    for one in &asked[1..3] {
+        arrive(&rt.state, one);
+        rt.frame(0.);
+        assert!(rt.state.art.full.is_some());
+        assert_eq!(rt.stats.rebuilds, views, "the tile fills in place");
+    }
+    assert!(rt.state.art.entries[&asked[0].0].ready.is_some());
     let third = rt.state.art.entries[&asked[2].0].ready.as_ref().unwrap();
     let picture = third.for_size(96., 1.).signature();
     let nodes = &rt.core().tree.nodes;
@@ -450,8 +439,80 @@ fn a_view_over_budget_does_not_rebuild_for_each_waiting_tile() {
 
     arrive(&rt.state, &asked[3]);
     rt.frame(0.);
-    assert!(rt.stats.rebuilds > checked, "retire all the placeholders");
+    assert!(rt.stats.rebuilds > views, "retire all the placeholders");
     assert!(rt.state.art.entries.values().all(|e| e.asking == 0));
+}
+
+/// A list that scrolls draws new tiles and takes old ones away without a view.
+#[test]
+fn covers_that_left_the_screen_go_first_though_the_last_view_drew_them() {
+    let mut art = Artwork::default();
+    art.begin_poll();
+    art.begin_view();
+    let mut tiles = Vec::new();
+    for i in 0..8 {
+        let pixels = Pixels::from_rgba(1, 1, vec![0; 4]);
+        // The full size may be the largest small one once more.
+        let smaller = vec![(24, pixels.clone())];
+        if i >= 4 {
+            tiles.push(pixels.clone());
+        }
+        let entry = Entry {
+            ready: Some(Cover {
+                edge: 120,
+                pixels: pixels.into(),
+                file: RefCell::default(),
+                smaller,
+                bytes: PIXEL_BUDGET / 4,
+                accent: None,
+                dominant: rune::Color::BLACK,
+                fields: None,
+            }),
+            ..Entry::default()
+        };
+        entry.used.set(art.tick());
+        art.entries.insert(i.to_string().into(), entry);
+    }
+    // The light of a page comes from this one, though no tile shows it.
+    art.entries["0"].lent.set(art.tick());
+    let kept = |art: &Artwork| {
+        let mut kept: Vec<_> = art.entries.keys().map(|url| url.to_string()).collect();
+        kept.sort();
+        kept
+    };
+    art.prune();
+    assert_eq!(kept(&art), ["0", "4", "5", "6", "7"]);
+    assert!(art.full.is_some(), "what is on screen is over the limit");
+
+    tiles.clear();
+    art.prune();
+    assert_eq!(kept(&art), ["0", "5", "6", "7"], "the oldest first");
+    assert!(art.full.is_none());
+}
+
+/// The view after the last cover changes nothing one can see.
+#[cfg(feature = "probe")]
+#[test]
+fn the_last_cover_builds_no_view_until_a_list_that_scrolls_stands() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let (mut rt, asked) = waiting_row::<2>();
+    let views = rt.stats.rebuilds;
+    rt.state.art.scrolled = Some(rt.state.clock);
+    for one in &asked {
+        arrive(&rt.state, one);
+        rt.frame(0.1);
+    }
+    let there = |url| rt.state.art.entries[url].ready.is_some();
+    assert!(asked.iter().all(|(url, _)| there(url)));
+    assert_eq!(rt.stats.rebuilds, views, "a view between two strokes");
+
+    // It wakes for that by itself.
+    let wait = rt.state.art.scrolled.unwrap() + STANDS - rt.state.clock;
+    rt.frame(wait + 0.01);
+    assert_eq!(rt.stats.rebuilds, views + 1, "retire the placeholders");
+    assert!(rt.state.art.entries.values().all(|e| e.asking == 0));
+    rt.frame(1.);
+    assert_eq!(rt.stats.rebuilds, views + 1, "once");
 }
 
 #[cfg(feature = "probe")]
@@ -596,6 +657,12 @@ fn a_covered_window_keeps_to_the_limit_and_comes_back_with_every_cover() {
     (rt.state.wake())();
     rt.frame(0.);
     crowd(&mut rt.state);
+    // Songs that played since, each with its colours.
+    for (url, entry) in &rt.state.art.entries {
+        if url.starts_with("other-") {
+            entry.lend(entry.used.get());
+        }
+    }
     rt.state.art.prune();
     (rt.state.wake())();
     rt.frame(0.);

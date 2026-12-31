@@ -104,6 +104,11 @@ pub(crate) struct Artwork {
     coloured: RefCell<HashSet<Box<str>>>,
     /// The last task put its change on screen itself, and needs no new view.
     quiet: bool,
+    /// The last cover filled its tile while a list scrolled. A view is owed that
+    /// draws the filled tiles as plain covers, which looks the same (`tidy`).
+    untidy: Cell<bool>,
+    /// When a list last scrolled, on the window's clock.
+    scrolled: Option<f64>,
     /// Covers that arrived while Rune still has a drop to dispatch.
     after_drop: Vec<Arrival>,
     /// When the last poll began, on the clock of `Entry::used`.
@@ -112,8 +117,8 @@ pub(crate) struct Artwork {
     /// another window asked for in that poll or since, is newer: it is on
     /// screen, or just was.
     view: Cell<u64>,
-    /// The view whose covers alone go over the limits. The next one tells
-    /// which of them have left the screen.
+    /// The view since which the covers on screen alone go over the limits. The
+    /// next one, or a list that comes to rest, may leave fewer of them.
     pub(crate) full: Option<u64>,
     /// Nobody can see the window, so no view is built.
     pub(crate) unseen: bool,
@@ -135,6 +140,9 @@ struct Asleep {
 #[derive(Default)]
 struct Entry {
     used: Cell<u64>,
+    /// When something other than a tile last asked for it or took its colours.
+    /// That holds none of its pictures, or not yet.
+    lent: Cell<u64>,
     /// How wide the last view drew it at most, or what asked for it since.
     drawn: Cell<u32>,
     /// A tile that needs no upgrade uses the full picture. When a larger
@@ -188,6 +196,16 @@ impl Cover {
             })
         });
         near.flatten().unwrap_or(true)
+    }
+
+    /// Whether anything but the cache has one of its pictures.
+    fn held(&self) -> bool {
+        let levels = || self.smaller.iter().map(|(_, p)| p).chain(self.pixels.get());
+        levels().any(|p| {
+            // The full size can be the largest small one once more.
+            let own = levels().filter(|other| Arc::ptr_eq(&p.source, &other.source));
+            Arc::strong_count(&p.source) > own.count()
+        })
     }
 
     fn for_size(&self, size: f32, scale: f32) -> &Pixels {
@@ -299,6 +317,20 @@ impl Entry {
         self.drawn.set(before.max(physical));
     }
 
+    /// Something other than a tile uses it.
+    fn lend(&self, tick: u64) {
+        self.used.set(tick);
+        self.lent.set(tick);
+    }
+
+    /// Whether it may be on screen: the view that began at `view`, or a list
+    /// that scrolled since, drew it, and the tile is still there.
+    fn shown(&self, view: u64) -> bool {
+        let covers = [self.ready.as_ref(), self.before.as_deref()];
+        self.used.get() >= view
+            && (self.lent.get() >= view || covers.into_iter().flatten().any(Cover::held))
+    }
+
     fn needs(&self, edge: u32, station: bool) -> bool {
         self.ready.as_ref().is_none_or(|image| {
             // Search can ask for the very same edge as Now playing, but
@@ -358,6 +390,7 @@ impl Artwork {
     /// A view begins: what it draws counts as used, and what its poll asked for.
     pub(crate) fn begin_view(&self) {
         self.view.set(self.poll.get());
+        self.untidy.set(false);
     }
 
     /// Keep to the limits without what may be on screen, however much that
@@ -383,8 +416,8 @@ impl Artwork {
         }
     }
 
-    /// Drop covers last used before `tick`, oldest first, until the rest
-    /// keeps to the limits. Whether it does.
+    /// Drop covers that nothing shows since the view that began at `tick`, oldest
+    /// first, until the rest keeps to the limits. Whether it does.
     fn drop_before(&mut self, tick: u64) -> bool {
         let mut bytes: usize = self
             .iter()
@@ -399,7 +432,7 @@ impl Artwork {
             let Some((crop, url, _)) = self
                 .iter()
                 .filter(|(_, url, entry)| {
-                    entry.used.get() < tick
+                    !entry.shown(tick)
                         && entry.asking == 0
                         && !self.turn.as_ref().is_some_and(|turn| turn.uses(url))
                         && entry.loading.is_none()
@@ -589,20 +622,21 @@ fn show(
             && entry.ready.is_none()
             && job.is_some_and(|job| job.ticket == ticket && ticket > s.art.view.get())
     });
-    // If a fresh view still exceeded the budget, it already accounted for
-    // its pending tiles. A request mounted since then can mean a new shelf
-    // took the place of an old one, so let it check again.
-    let view = s.art.view.get();
-    let checked = s.art.full == Some(view) && ticket < view;
     let result = s.art.finish(key, crop, ticket, result);
     // The last cover to land builds the view once, which draws every filled
-    // tile as a plain cover again.
+    // tile as a plain cover again. That looks the same, so it can wait until a
+    // list that scrolls has come to rest (`tidy`).
     let more = s.art.iter().any(|(_, _, entry)| entry.loading.is_some());
     s.art.quiet = if let Ok(previous) = result {
         if crop == Crop::Square {
             detail::upgrade(s, key, previous);
         }
-        fill_in(s, key, crop) && more && (s.art.full.is_none() || checked)
+        let filled = fill_in(s, key, crop);
+        let later = filled && !more && scrolls(s);
+        if later {
+            s.art.untidy.set(true);
+        }
+        filled && (more || later)
     } else {
         s.art.waiting[crop as usize].get_mut().remove(key);
         let source = s.source();
@@ -615,6 +649,39 @@ fn show(
         }
         again
     };
+}
+
+/// How long a list stands before `tidy` takes it to be at rest. A hand on the
+/// wheel pauses for less than this between two strokes.
+const STANDS: f64 = 0.4;
+
+fn scrolls(s: &State) -> bool {
+    s.art.scrolled.is_some_and(|at| s.clock < at + STANDS)
+}
+
+/// Once a list has come to rest, let the covers go that left the screen. Whether
+/// the view is due that waited for it.
+pub(crate) fn tidy(s: &mut State, tx: &mut rune::Tx) -> bool {
+    const WAKE: rune::WakeKey = rune::WakeKey::new(u64::from_be_bytes(*b"art-tidy"));
+    if s.wheel.scrolling() {
+        s.art.scrolled = Some(s.clock);
+        return false;
+    }
+    let Some(at) = s.art.scrolled.filter(|_| !s.art.unseen) else {
+        return false;
+    };
+    let full = s.art.full.is_some();
+    if scrolls(s) {
+        if full || s.art.untidy.get() {
+            tx.wake_at_key(WAKE, at + STANDS);
+        }
+        return false;
+    }
+    s.art.scrolled = None;
+    if full {
+        s.art.prune();
+    }
+    s.art.untidy.take()
 }
 
 /// Ask again for the covers on screen that failed, with one view for all of
@@ -789,6 +856,9 @@ fn ask(s: &mut State, url: &Arc<str>, crop: Crop, physical: u32, ahead: bool) {
     });
     let entry = s.art.for_crop_mut(crop).entry(url.clone()).or_default();
     entry.used.set(ticket);
+    if ahead {
+        entry.lend(ticket);
+    }
     entry.drawn.set(entry.drawn.get().max(physical));
     entry.loading = Some(Loading {
         ticket,
@@ -852,7 +922,7 @@ impl Overlay {
                 .is_some_and(|job| job.ticket == ticket)
         {
             if Some(old.as_ref()) == url {
-                entry.used.set(s.art.tick());
+                entry.lend(s.art.tick());
                 self.pending = Some((old, ticket));
                 return entry.ready.as_ref().map(|cover| cover.whole().clone());
             }
@@ -861,7 +931,7 @@ impl Overlay {
 
         let url = url?;
         let key = if let Some((key, entry)) = s.art.entries.get_key_value(url) {
-            entry.used.set(s.art.tick());
+            entry.lend(s.art.tick());
             if !entry.needs(edge, false) {
                 return entry.ready.as_ref().map(|cover| cover.whole().clone());
             }
@@ -871,6 +941,7 @@ impl Overlay {
         };
         request(s, &key, Crop::Square, edge);
         let entry = s.art.entries.get(&key)?;
+        entry.lend(s.art.tick());
         if let Some(job) = &entry.loading {
             self.pending = Some((key, job.ticket));
         }
@@ -1046,7 +1117,9 @@ pub(crate) fn here(s: &State, url: &str) -> bool {
 /// A cover as the patches of colour its light is made of: softened for the
 /// player bar, or as they are for the song's page.
 pub(crate) fn light_cells(s: &State, url: &str, soft: bool) -> Option<crate::ui::light::Cells> {
-    let pixels = s.art.entries.get(url)?.ready.as_ref()?.whole();
+    let entry = s.art.entries.get(url)?;
+    entry.lent.set(s.art.tick());
+    let pixels = entry.ready.as_ref()?.whole();
     s.art.sample.borrow_mut().light(pixels, soft)
 }
 
@@ -1086,6 +1159,7 @@ pub(crate) fn dominant_for(s: &State, url: &str) -> Option<rune::Color> {
         .art
         .entries
         .get(url)
+        .inspect(|e| e.lent.set(s.art.tick()))
         .and_then(|e| e.ready.as_ref())
         .map(|c| c.dominant);
     if colour.is_none() {
@@ -1108,6 +1182,7 @@ fn playing_entry(s: &State) -> Option<(&Arc<str>, &Cover)> {
         .get_key_value(url.as_ref())
         .filter(|(_, entry)| entry.ready.is_some() || entry.retry_at.is_some())
         .or_else(|| cache.get_key_value(crate::controls::pending_cover(s)?))?;
+    entry.lent.set(s.art.tick());
     Some((key, entry.ready.as_ref()?))
 }
 
@@ -1144,7 +1219,7 @@ fn prepare_field(s: &mut State, url: &str) {
         && let Some(cover) = &entry.ready
         && cover.fields.is_none()
     {
-        entry.used.set(s.art.tick());
+        entry.lend(s.art.tick());
         let fields = s
             .art
             .sample

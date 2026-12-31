@@ -1575,6 +1575,7 @@ impl State {
         } else {
             dirty |= crate::wheel::poll(self, tx);
         }
+        dirty |= art::tidy(self, tx);
         dirty |= lyrics::poll_immersive(self, tx);
         let secondary = self.secondary_visible();
         if (self.crossing.is_some() || art::next_turn(self).is_some())

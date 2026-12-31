@@ -236,7 +236,10 @@ pub(super) fn list(s: &State, width: f32, full: f32, sheet: bool, edges: list::S
         // A shelf can replace "home-end" without changing the total row count.
         .virtual_rows_version(count)
         .virtual_fill(fill)
-        .virtual_overscan(0.65, 0.25)
+        // The first is how far shelves are mounted on either side, in windows,
+        // the second how near the end of them may come. Covers are asked for
+        // that far ahead, and every shelf more costs time in each frame.
+        .virtual_overscan(0.4, 0.25)
 }
 
 const GAP: f32 = 20.;
@@ -464,6 +467,8 @@ fn shelf(
         heading(s, i, shelf, width, layout.shape),
         |index, whole, reveal| {
             let start = index * rows;
+            // One card is its own column.
+            let alone = rows == 1 && i != LISTENING && layout.shape != Shape::Songs;
             let mut stack = col().key(format!("column-{index}")).w(layout.cell);
             for (row, item) in shelf.items[start..].iter().take(rows).enumerate() {
                 let mut tile = card(s, item, i, start + row, layout, whole);
@@ -481,6 +486,9 @@ fn shelf(
                                 tx.live_only();
                             }
                         });
+                }
+                if alone {
+                    return tile;
                 }
                 stack = stack.child(if i == LISTENING && !s.wheel.reduced.get() {
                     // The current episode can change while this shelf stays.
@@ -711,11 +719,10 @@ fn card(s: &State, item: &HomeItem, i: usize, j: usize, layout: Layout, whole: b
     if let Some(sign) = playing {
         name_line = sign.title(name_line);
     }
-    let mut details = col().w(cell).gap(2.).child(if round {
-        name_line.align(Align::Center)
-    } else {
-        name_line
-    });
+    if round {
+        name_line = name_line.align(Align::Center);
+    }
+    let mut second = None;
     if let Some(time) = &progress
         && let HomeItem::Track(track) = item
     {
@@ -737,12 +744,12 @@ fn card(s: &State, item: &HomeItem, i: usize, j: usize, layout: Layout, whole: b
         } else {
             line = line.child(text(time));
         }
-        details = details.child(line);
+        second = Some(line);
     } else if layout.shape != Shape::Artists {
         let by = parts::say(&by, Type::SecondLine, t.dim)
             .w_full()
             .help_when_truncated(&by);
-        details = details.child(if round { by.align(Align::Center) } else { by });
+        second = Some(if round { by.align(Align::Center) } else { by });
     }
     let radius = if round { cell / 2. } else { 10. };
     let image = match item {
@@ -751,11 +758,12 @@ fn card(s: &State, item: &HomeItem, i: usize, j: usize, layout: Layout, whole: b
         }
         _ => artwork(s, item, cell, Some(radius)),
     };
-    let cover = row()
-        .key("card-cover")
-        .size(cell, layout.art)
-        .child(image)
-        .child(veil(s, (cell, layout.art), radius));
+    let depth = s.look.low();
+    // The veil's border is the cover's edge, so it lies above the picture.
+    let cover =
+        depth
+            .cast(image.key("card-cover"))
+            .child(depth.rim(veil(s, (cell, layout.art), radius)));
     let cover = if i == LISTENING
         && let HomeItem::Track(track) = item
         && let Some(at) = crate::browse::rows::episode_position(s, track)
@@ -770,21 +778,21 @@ fn card(s: &State, item: &HomeItem, i: usize, j: usize, layout: Layout, whole: b
     } else {
         cover
     };
-    // Keep the edge above the picture and its hover veil.
-    let rim = el()
-        .absolute(0., 0.)
-        .size(cell, layout.art)
-        .radius(radius)
-        .inert();
-    let depth = s.look.low();
-    let cover = depth.cast(cover.radius(radius)).child(depth.rim(rim));
     if !t.hover_held {
         tile = tile.hover_group();
     }
     tile = tile
         .press_group()
         .h(layout.height)
-        .child(col().w(cell).gap(8.).child(cover).child(details));
+        // The gap under the cover is 8, and 2 between the lines.
+        .child(
+            col()
+                .w(cell)
+                .gap(2.)
+                .child(cover.mb(6.))
+                .child(name_line)
+                .children(second),
+        );
     let inset = if round { cell * 0.146 } else { 8. };
     let below = if i == LISTENING { 16. } else { inset };
     let d = if cell < 152. { 34. } else { 40. };
@@ -869,6 +877,75 @@ fn card(s: &State, item: &HomeItem, i: usize, j: usize, layout: Layout, whole: b
 #[cfg(test)]
 mod tests {
     use super::{HomeItem, Shape, captions};
+
+    /// A returning visitor's Home with 30 shelves of cards.
+    #[cfg(feature = "probe")]
+    fn long(height: f32) -> rune::Runtime<crate::State> {
+        let mut s = crate::probe::start("still-home-returning", true).unwrap();
+        crate::probe::wait(&mut s, crate::home::perf_ready).unwrap();
+        crate::home::lengthen(&mut s);
+        let shelves = &mut s.home.feed.shelves;
+        shelves.retain(|shelf| Shape::of(&shelf.items, true) == Shape::Cards);
+        *shelves = shelves.iter().cycle().take(30).cloned().collect();
+        let mut rt = crate::probe::reduced(s, (1280., height));
+        rt.frame(0.);
+        rt.frame(0.25);
+        rt
+    }
+
+    /// Home mounts well over a hundred cards, and each element costs time in every
+    /// frame that scrolls.
+    #[cfg(feature = "probe")]
+    #[test]
+    fn a_card_is_made_of_few_elements() {
+        let _scope = rune::tooling::HeadlessScopeGuard::enter();
+        let mut rt = long(800.);
+        // A cover on its way has a placeholder and a request until the next view.
+        for _ in 0..1000 {
+            if crate::art::perf_ready(&rt.state) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            rt.frame(0.);
+        }
+        assert!(crate::art::perf_ready(&rt.state), "covers");
+        rt.update(|_, _| ());
+        rt.frame(0.);
+        let mut parts = rt.elements();
+        parts.retain(|e| e.path.contains("/home-card-1-0"));
+        // Itself, what stacks it, the cover and its edge, two lines, and Play with its icon.
+        assert_eq!(parts.len(), 8, "{parts:?}");
+        assert!(parts.iter().all(|e| !e.path.contains("/column-")));
+    }
+
+    #[cfg(feature = "probe")]
+    #[test]
+    fn home_keeps_few_shelves_out_of_sight_and_still_asks_ahead_for_covers() {
+        let _scope = rune::tooling::HeadlessScopeGuard::enter();
+        let mut rt = long(1600.);
+        let [x, top, w, h] = rt.presented("home-feed").unwrap().0;
+        let (mut most, mut least) = (0, f32::MAX);
+        for _ in 0..60 {
+            rt.wheel(x + w / 2., top + h / 2., -60.);
+            rt.frame(0.);
+            rt.frame(0.25);
+            let mut rows = rt.elements();
+            rows.retain(|e| {
+                let key = e.key.as_deref().unwrap_or_default();
+                key.starts_with("home-card-") && key.ends_with("-0")
+            });
+            let end = rows
+                .iter()
+                .map(|e| e.rect[1] + e.rect[3])
+                .fold(0., f32::max);
+            most = most.max(rows.len());
+            least = least.min((end - top - h) / h);
+        }
+        assert!(rt.scroll_offset_f64("home-feed").unwrap().1 > 3000.);
+        // Six fill the window. A reach of 0.65 mounts one more than this all the way down.
+        assert!(most <= 10, "{most} shelves are mounted");
+        assert!(least > 0.2, "the end is {least} of a window away");
+    }
 
     #[cfg(feature = "probe")]
     #[test]
