@@ -91,6 +91,11 @@ build. Repeat separately with `cargo build-light` and `cargo test-light --profil
 Keep the release profile and size limits intact.
 
 Commit as `chore: release X.Y.Z`, push `main`, and wait for CI to pass on that commit.
+CI doesn't test the same files twice. If the pull request's run passed everything on exactly
+these files in the last day, the run on `main` skips the app's tests and says in its `paths`
+job which run proves them: that run counts as this commit's. The tag skips the same tests by
+the same rule, but always tests Windows ARM64 and x64 Linux on Ubuntu 24.04, which CI
+doesn't. Any difference, even in one file, tests all.
 The manifest and lock file changes trigger the Windows debug probe ceilings. Check all
 three Linux rigs in `.github/workflows/` as well.
 If the release changes the site, a branch without a pull request doesn't start Site by itself:
@@ -129,7 +134,8 @@ git tag -a vX.Y.Z -m "featherplay X.Y.Z"
 git push origin vX.Y.Z
 ```
 
-`release.yml` runs the tests on x64 and on ARM64 (a `windows-11-arm` runner), checks that
+`release.yml` runs the tests on x64 and on ARM64 (a `windows-11-arm` runner), except those
+that CI already passed on the tag's exact files (step 2), checks that
 the tag matches the crate version, builds `featherplay.exe` for each with the build keys
 from the repository secrets, fails if either exe is over 49 MB, builds both installers with
 Inno Setup, runs the Linux tests on Ubuntu 24.04 and builds the Linux files on Ubuntu 22.04,

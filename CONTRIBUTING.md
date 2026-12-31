@@ -234,6 +234,12 @@ the first nextest run and the doc tests, while others share the workspace run
 they ran with the full list and fails on a test that was left out or ran twice. The checks
 `main` requires (`check` and the two `linux` ones) each stand for all jobs of their system.
 
+After a merge, `main` often holds exactly what the pull request tested. CI, Site and Release
+then skip those tests (`.github/scripts/already_tested.py`): only for the same files, tested
+completely by a run of this repository in the last day. Pull requests, weekly and manual
+runs always test. When what a run must cover changes, raise the number in the `app-tested`
+or `site-tested` name.
+
 The Windows x64 checks include two headless probes at 3840×2160 with 150 % scaling.
 They check that a paused view stops drawing and that a long queue mounts only nearby
 rows. The queue probe reports the UI thread's CPU time for two scroll sweeps, including

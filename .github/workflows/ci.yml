@@ -42,10 +42,17 @@ jobs:
   # character classes so this file doesn't match it.
   paths:
     outputs:
-      desktop: ${{ steps.scope.outputs.desktop }}
+      # Whether the app's tests must run: the change can affect it, and no run passed them all
+      # on this very content before.
+      desktop: ${{ steps.scope.outputs.desktop == 'true' && steps.tested.outputs.tested != 'true' }}
       winget: ${{ steps.scope.outputs.winget }}
+      tested: ${{ steps.tested.outputs.tested }}
+      tree: ${{ steps.tree.outputs.tree }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -58,6 +65,21 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
         run: python3 .github/scripts/ci_scope.py
+
+      - name: Name the content
+        id: tree
+        run: echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+
+      # `main` after a merge usually holds just what its pull request tested. Only a push to
+      # main asks: pull requests, weekly and manual runs always test.
+      - name: Look for a run that passed on this content
+        id: tested
+        if: github.event_name == 'push' && steps.scope.outputs.desktop == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tested=$(python3 .github/scripts/already_tested.py ci.yml "app-tested-v1-${{ steps.tree.outputs.tree }}")
+          echo "tested=$tested" >> "$GITHUB_OUTPUT"
 
       - name: Test this workflow's scripts
         run: python3 -m unittest discover -s .github/scripts
@@ -170,3 +192,49 @@ jobs:
     needs: paths
     if: needs.paths.outputs.desktop != 'false' && github.event_name != 'schedule'
     uses: ./.github/workflows/linux-rig-appimage.yml
+
+  # Proof for main and the release that this content passed (.github/scripts/already_tested.py).
+  # Without a condition of its own, this runs only when every job above it really ran and
+  # passed. Raise the number in the name when what counts as tested changes. GitHub renews the
+  # runner images about once a week under the same name, so it holds for a day only.
+  tested:
+    needs: [paths, deny, windows-x64, linux-x64, linux-arm64, macos, rig-sound, rig-desktop, rig-appimage]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > run.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-tested-v1-${{ needs.paths.outputs.tree }}
+          path: run.txt
+          overwrite: true
+          retention-days: 1
+
+  # When main's tests are skipped, nothing else would save the build cache that pull requests
+  # restore. This builds what they build, only when the dependencies changed.
+  cache:
+    needs: paths
+    if: needs.paths.outputs.tested == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [windows-2025, ubuntu-26.04, ubuntu-24.04, ubuntu-24.04-arm, macos-15]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/app-setup
+        id: setup
+        with:
+          save-cache: "true"
+
+      - name: Build what the tests build
+        if: steps.setup.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          cargo clippy --locked --workspace --all-targets
+          cargo nextest run --locked --no-run -p featherplay
+          cargo nextest run --locked --no-run --workspace --features featherplay/probe

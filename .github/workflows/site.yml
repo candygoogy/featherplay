@@ -9,9 +9,9 @@ name: Site
 on:
   push:
     branches: [main]
-    paths: ["site/**", "crates/streams/src/sidecars.rs", ".github/workflows/site.yml", ".github/scripts/every_test_ran.py"]
+    paths: ["site/**", "crates/streams/src/sidecars.rs", ".github/workflows/site.yml", ".github/scripts/every_test_ran.py", ".github/scripts/already_tested.py"]
   pull_request:
-    paths: ["site/**", "crates/streams/src/sidecars.rs", ".github/workflows/site.yml", ".github/scripts/every_test_ran.py"]
+    paths: ["site/**", "crates/streams/src/sidecars.rs", ".github/workflows/site.yml", ".github/scripts/every_test_ran.py", ".github/scripts/already_tested.py"]
   workflow_dispatch:
 
 permissions:
@@ -24,8 +24,13 @@ jobs:
       cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
     outputs:
       artifact: ${{ steps.site.outputs.artifact-id }}
+      content: ${{ steps.content.outputs.content }}
+      tested: ${{ steps.tested.outputs.tested }}
     defaults:
       run:
         working-directory: site
@@ -80,6 +85,27 @@ jobs:
           overwrite: true
           retention-days: 7
 
+      # The built files, the tests and the site's own source, and this workflow. A build is the same
+      # to the byte each time, so the same name means the same files go live.
+      - name: Name the content
+        id: content
+        shell: bash  # with pipefail, so a missing file fails
+        run: |
+          content=$({ git rev-parse HEAD:site HEAD:.github/workflows/site.yml
+            find dist .wrangler/bundle/music.js -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum
+          } | sha256sum | cut -d' ' -f1)
+          echo "content=$content" >> "$GITHUB_OUTPUT"
+
+      # On main after a merge, the pull request usually tested these very files.
+      - name: Look for a run that passed on this content
+        id: tested
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tested=$(python3 ../.github/scripts/already_tested.py site.yml "site-tested-v1-${{ steps.content.outputs.content }}" site)
+          echo "tested=$tested" >> "$GITHUB_OUTPUT"
+
       # Every test job takes these files, and they are the ones that go live.
       - name: Upload the site and its Worker
         id: site
@@ -101,6 +127,7 @@ jobs:
   test:
     name: test (${{ matrix.part }})
     needs: build
+    if: needs.build.outputs.tested != 'true'
     concurrency:
       group: site-test-${{ matrix.part }}-${{ github.ref }}-${{ github.ref == 'refs/heads/main' && github.sha || 'latest' }}
       cancel-in-progress: true
@@ -203,9 +230,10 @@ jobs:
             site/test-results/
           retention-days: 14
 
-  # The parts together ran every browser test exactly once.
+  # The parts together ran every browser test exactly once. Then the run says so for main
+  # (.github/scripts/already_tested.py), for a day, so tests still meet newer runner images.
   every:
-    needs: test
+    needs: [build, test]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -219,11 +247,23 @@ jobs:
           pattern: site-ran-*
           path: ran
 
-      - run: python3 .github/scripts/every_test_ran.py ran
+      - name: Every test ran once
+        run: python3 .github/scripts/every_test_ran.py ran
+
+      - run: echo "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > run.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site-tested-v1-${{ needs.build.outputs.content }}
+          path: run.txt
+          overwrite: true
+          retention-days: 1
 
   deploy:
     needs: [build, every]
+    # Tested in this run, or skipped because these very files passed before.
     if: >-
+      !cancelled() && needs.build.result == 'success' && (needs.every.result == 'success' ||
+      (needs.every.result == 'skipped' && needs.build.outputs.tested == 'true')) &&
       github.repository == 'candygoogy/featherplay' && github.ref == 'refs/heads/main' &&
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
       needs.build.outputs.artifact != ''

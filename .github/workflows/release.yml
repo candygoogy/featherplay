@@ -13,6 +13,7 @@ name: Release
 # tag, whatever the branch. Only a pushed `v*` tag runs `publish`.
 #
 # Jobs:
+#   tested       whether CI passed on a tag's exact content; the x64 and Linux tests then skip
 #   test         the whole x64 suite, on windows-2025 (this and the other test jobs are
 #                app-tests.yml, as in CI)
 #   build-x64    the x64 exe and installer artwork on windows-2025 after test
@@ -113,7 +114,34 @@ jobs:
   # The tests CI runs, on the same images. Only they restore CI's dependency caches: all
   # release builds start clean. Windows x64 includes the serial 4K checks. The others leave
   # out the frame-cost and CPU-time ceilings, whose numbers were set on x64 Windows.
+  #
+  # A tag whose exact content passed CI in the last day skips the tests CI ran, never
+  # Windows ARM64's, which CI runs only weekly. A dry run tests everything.
+  tested:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      ci: ${{ steps.ci.outputs.tested }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Look for a CI run that passed on this content
+        id: ci
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tested=$(python3 .github/scripts/already_tested.py ci.yml "app-tested-v1-$(git rev-parse 'HEAD^{tree}')")
+          echo "tested=$tested" >> "$GITHUB_OUTPUT"
+
   test:
+    needs: tested
+    if: needs.tested.outputs.ci != 'true'
     permissions:
       contents: read
     uses: ./.github/workflows/app-tests.yml
@@ -132,14 +160,22 @@ jobs:
     with:
       system: linux-x64-24.04
   test-linux-arm64:
+    needs: tested
+    if: needs.tested.outputs.ci != 'true'
     permissions:
       contents: read
     uses: ./.github/workflows/app-tests.yml
     with:
       system: linux-arm64
 
+  # From here on every job names the results it needs. GitHub would otherwise skip whatever
+  # comes after a skipped test job.
   build-x64:
-    needs: test
+    needs: [tested, test]
+    if: >-
+      !cancelled() && (needs.test.result == 'success' ||
+      (needs.test.result == 'skipped' && needs.tested.result == 'success' &&
+      needs.tested.outputs.ci == 'true'))
     outputs:
       version: ${{ steps.version.outputs.version }}
       missing: ${{ steps.keys.outputs.missing }}
@@ -279,7 +315,13 @@ jobs:
   # and glibc, and validates the desktop entry and the AppStream metadata. package takes every
   # `featherplay-linux-*` artifact.
   build-linux:
-    needs: [test-linux-x64, test-linux-arm64]
+    needs: [tested, test-linux-x64, test-linux-arm64]
+    if: >-
+      !cancelled() &&
+      needs.test-linux-x64.result == 'success' &&
+      (needs.test-linux-arm64.result == 'success' ||
+      (needs.test-linux-arm64.result == 'skipped' && needs.tested.result == 'success' &&
+      needs.tested.outputs.ci == 'true'))
     strategy:
       fail-fast: false
       matrix:
@@ -354,6 +396,7 @@ jobs:
   # (no Docker or Pisi image needed) and checks every file against the archive.
   build-pisi:
     needs: build-linux
+    if: ${{ !cancelled() && needs.build-linux.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -379,6 +422,9 @@ jobs:
 
   package:
     needs: [build-x64, build-arm64, build-linux, build-pisi]
+    if: >-
+      !cancelled() && needs.build-x64.result == 'success' && needs.build-arm64.result == 'success' &&
+      needs.build-linux.result == 'success' && needs.build-pisi.result == 'success'
     env:
       VERSION: ${{ needs.build-x64.outputs.version }}
       MISSING_KEYS: ${{ needs.build-x64.outputs.missing }}
@@ -558,7 +604,9 @@ jobs:
   # runs nothing from the repository.
   publish:
     needs: package
-    if: github.event_name == 'push' && github.ref_type == 'tag'
+    if: >-
+      !cancelled() && needs.package.result == 'success' &&
+      github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
