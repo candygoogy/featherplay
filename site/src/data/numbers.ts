@@ -208,8 +208,8 @@ export function leftOutTotals(group: LeftOut): { entries: number; bytes: number 
 // The two install folders ("What featherplay leaves out"): Pear Desktop 3.12.0.0 as it sits
 // on the measuring PC, and featherplay's portable exe. Sizes in bytes.
 // From 0.12.0 the exe includes the runtime. Inno Setup adds the licence notices, an
-// uninstaller (estimated from Inno 6.7.4's Setup.e32) and a small log. Use the measured
-// 0.12.0 exe for this estimate until the downloads catch up.
+// uninstaller with its cleanup program, and a small log. Their sizes are from an installed
+// 0.14.1.
 // Each of Pear's entries is tagged with what it's there for, where that's clear from the
 // file: Chromium (the browser engine and its pieces), Electron (the app shell and the web
 // app it runs) or video (media decoding and the software graphics fallback).
@@ -253,9 +253,9 @@ export const installFolders = {
     entries: [{ name: "featherplay.exe", bytes: release.portable?.bytes ?? 0 }] as FolderEntry[],
     installed: {
       exeBytes: release.portable?.bytes ?? 0,
-      uninstallerBytes: 4_427_264,
+      uninstallerBytes: 4_996_866 + 360_448,
       // LICENSE and THIRD_PARTY.md ship as text files beside the installed exe.
-      noticeBytes: 1_067 + 380_498,
+      noticeBytes: 1_088 + 382_924,
       source: "installer.md",
     },
   },
