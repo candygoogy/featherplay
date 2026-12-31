@@ -716,9 +716,12 @@ All off until you turn them on, except Match song volumes.
   window**, choose **Ask**, **Close featherplay** or **Keep playing in the tray**. With
   **Ask**, the question changes with playback. Choose **Keep playing in the tray** while
   listening, or **Hide in tray** when nothing is playing, to leave featherplay running.
-  Clear **Remember my choice** to be asked again next time.
+  The **Remember my choice** switch below the answers starts on. Turn it off
+  to be asked again next time.
+  Press `Esc` or click outside the question to keep the window open without saving.
   If the tray disappears while the tray button has focus, focus moves to the
-  question. Press `Esc` to keep the window open or `Tab` to reach **Close featherplay**.
+  question. Press `Tab` to reach **Remember my choice** and again to reach
+  **Close featherplay**.
   In Settings, if the tray disappears while a tray option has focus, focus moves
   to **Search settings**. Your startup choice stays the same.
 - Press `Ctrl+/` to see the shortcuts. Under **From any app** it also has the media keys and

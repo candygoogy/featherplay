@@ -7704,11 +7704,11 @@ msgstr "Recolher barra lateral"
 msgid "Ask"
 msgstr "Perguntar"
 
-#: src/preferences/rows.rs:307 src/shell.rs:655 src/ui/parts/dialog.rs:382
+#: src/preferences/rows.rs:315 src/shell.rs:740 src/ui/parts/dialog.rs:408
 msgid "Close featherplay"
 msgstr "Fechar o featherplay"
 
-#: src/preferences/rows.rs:308 src/shell.rs:662 src/ui/parts/dialog.rs:382
+#: src/preferences/rows.rs:316 src/shell.rs:746 src/ui/parts/dialog.rs:408
 msgid "Keep playing in the tray"
 msgstr "Continuar tocando na bandeja"
 
@@ -9526,51 +9526,47 @@ msgstr "Enter"
 msgid "Expand sidebar"
 msgstr "Expandir barra lateral"
 
-#: src/shell.rs:573
+#: src/shell.rs:638
 msgid "Remember my choice"
 msgstr "Lembrar minha escolha"
 
-#: src/shell.rs:582
+#: src/shell.rs:726
 msgid "The tray is unavailable."
 msgstr "A bandeja não está disponível."
 
-#: src/shell.rs:584
+#: src/probe/input_regressions.rs:556 src/shell.rs:654
 msgid "You can change this later in Settings > General."
 msgstr "Você pode mudar isso depois em Configurações > Geral."
 
-#: src/shell.rs:586
+#: src/shell.rs:656
 msgid "featherplay will ask again next time."
 msgstr "O featherplay vai perguntar novamente da próxima vez."
 
-#: src/shell.rs:613
+#: src/shell.rs:681
 msgid "Close featherplay?"
 msgstr "Fechar o featherplay?"
 
-#: src/shell.rs:614
+#: src/shell.rs:682
 msgid "Keep listening?"
 msgstr "Continuar ouvindo?"
 
-#: src/shell.rs:615
+#: src/shell.rs:683
 msgid "Keep featherplay running?"
 msgstr "Manter o featherplay em execução?"
 
-#: src/shell.rs:628
+#: src/shell.rs:724
 msgid "You can reopen it from the tray."
 msgstr "Você pode reabri-lo pela bandeja."
 
-#: src/shell.rs:630
-msgid "This will quit featherplay."
-msgstr "Isso vai encerrar o featherplay."
-
-#: src/shell.rs:657
+#: src/shell.rs:742
 msgid "Quit featherplay"
 msgstr "Sair do featherplay"
 
-#: src/shell.rs:664
+#: src/shell.rs:748
 msgid "Hide in tray"
 msgstr "Ocultar na bandeja"
 
-#: src/shell.rs:667
+#: src/shell.rs:751
 msgid "Hide the window without changing playback"
 msgstr "Oculta a janela sem alterar a reprodução"
 

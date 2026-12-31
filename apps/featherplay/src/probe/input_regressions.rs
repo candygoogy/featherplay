@@ -499,7 +499,123 @@ fn the_close_question_fits_above_the_answers_at_high_zoom() {
             .unwrap();
         assert!(!title.text_cut, "{:?}", title.text);
         assert!(title.rect[1] >= y + 3.5 && title.rect[1] + title.rect[3] <= y + h + 0.5);
+        let [_, quit, _, high] = rt.presented("quit").unwrap().0;
+        if tray {
+            let [_, hide, _, tall] = rt.presented("hide").unwrap().0;
+            assert!(hide + tall <= quit);
+        }
+        let [_, switch, _, hit] = rt.presented("remember-close").unwrap().0;
+        let [_, panel, _, total] = rt.presented("confirm-quit").unwrap().0;
+        assert!(quit + high <= switch && switch + hit <= panel + total);
+        assert!(
+            !elements
+                .iter()
+                .any(|e| e.path.contains("confirm-quit/") && e.text_cut)
+        );
     }
+}
+
+#[test]
+fn the_close_question_keeps_the_artist_and_both_answers_in_view() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut s = super::start("still-home", true).unwrap();
+    s.settings.language = "pt-BR".into();
+    crate::i18n::Language::new(&s.settings);
+    let mut rt = super::reduced(s, (480., 600.));
+    rt.update(|s, _| {
+        let player = s.player.as_mut().unwrap();
+        player.audible = true;
+        player.current.as_mut().unwrap().title = "A song ".repeat(100);
+        s.ask_close();
+    });
+    rt.frame(0.);
+    let track = rt.state.close_song.as_ref().unwrap();
+    let artist = crate::controls::artists(track);
+    let elements = rt.elements();
+    let line = |text: &str| {
+        elements
+            .iter()
+            .find(|e| e.path.contains("confirm-quit-says/") && e.text.as_deref() == Some(text))
+            .unwrap()
+    };
+    let title = line(&track.display_title());
+    let by = line(&artist);
+    assert!(title.text_cut && !by.text_cut);
+    assert!(title.rect[1] + title.rect[3] <= by.rect[1] + 0.5);
+    let [[edge, switch, hit, _], [x, y, w, h], [right, top, wide, _]] =
+        ["remember-close", "quit", "hide"].map(|key| rt.presented(key).unwrap().0);
+    assert!(y + h <= switch && y == top && wide > w);
+    let reach = crate::ui::parts::dialog::APART;
+    assert!((x - edge - reach).abs() < 0.5);
+    assert!((edge + hit - reach - (right + wide)).abs() < 0.5);
+    assert!(
+        !elements
+            .iter()
+            .any(|e| e.path.contains("confirm-quit/") && e.text_cut && e.rect[1] >= y)
+    );
+}
+
+#[test]
+fn dismissing_the_close_question_keeps_the_window_and_saves_nothing() {
+    use featherplay_store::CloseAction;
+    let _scope = HeadlessScopeGuard::enter();
+    let mut rt = super::reduced(super::start("still-home", true).unwrap(), (1100., 760.));
+    rt.state.settings.close_action = CloseAction::Ask;
+    let sent = actions(&mut rt, |rt| {
+        for outside in [false, true] {
+            assert!(matches!(rt.request_close(), rune::CloseResponse::Defer));
+            rt.frame(0.);
+            assert!(rt.state.remember_close);
+            let check_switch = |rt: &Runtime<State>, value: &str, note: &str| {
+                let tree = rt.accessibility_tree();
+                let (_, switch) = tree
+                    .nodes
+                    .iter()
+                    .find(|(_, n)| n.author_id() == Some("remember-close"))
+                    .unwrap();
+                let name = rt.state.tr("Remember my choice");
+                assert_eq!(switch.label(), Some(name.as_str()));
+                assert_eq!(format!("{:?}", switch.role()), "Switch");
+                assert_eq!(format!("{:?}", switch.toggled()), value);
+                assert_eq!(switch.description(), Some(note));
+                assert!(
+                    !rt.elements()
+                        .iter()
+                        .any(|e| e.text.as_deref() == Some(note))
+                );
+            };
+            check_switch(
+                rt,
+                "Some(True)",
+                &rt.state
+                    .tr("You can change this later in Settings > General."),
+            );
+            if outside {
+                rt.pointer_down(4., 150.);
+                rt.pointer_up(4., 150.);
+            } else {
+                rt.click("remember-close");
+                assert!(!rt.state.remember_close);
+                rt.frame(0.);
+                check_switch(
+                    rt,
+                    "Some(False)",
+                    &rt.state.tr("featherplay will ask again next time."),
+                );
+                press(rt, Key::Escape);
+            }
+            rt.frame(0.);
+            assert!(!rt.state.confirm_close && !rt.state.quit && !rt.state.desktop.hidden);
+            assert_eq!(rt.state.settings.close_action, CloseAction::Ask);
+        }
+        rt.state.desktop.has_tray = false;
+        assert!(matches!(rt.request_close(), rune::CloseResponse::Close));
+        assert!(!rt.state.confirm_close);
+    });
+    assert!(!sent.iter().any(|a| matches!(
+        a,
+        Action::Account(AccountAction::Set(Change::CloseAction(_)))
+    )));
 }
 
 #[test]
@@ -522,7 +638,10 @@ fn losing_the_tray_does_not_turn_hide_into_quit() {
             press(rt, Key::Enter);
             assert!(rt.state.confirm_close && !rt.state.quit);
             assert_eq!(rt.presented_focus_key(), Some("close-heading"));
+            assert!(rt.state.remember_close);
             assert_eq!(rt.state.settings.close_action, CloseAction::Ask);
+            press(rt, Key::Tab);
+            assert_eq!(rt.presented_focus_key(), Some("remember-close"));
             press(rt, Key::Tab);
             assert_eq!(rt.presented_focus_key(), Some("quit"));
             press(rt, Key::Escape);
@@ -533,6 +652,28 @@ fn losing_the_tray_does_not_turn_hide_into_quit() {
             Action::Account(AccountAction::Set(Change::CloseAction(_)))
         )));
     }
+}
+
+#[test]
+fn a_returning_tray_does_not_move_the_focus_to_quit() {
+    use featherplay_store::CloseAction;
+    let _scope = HeadlessScopeGuard::enter();
+    let mut s = super::start("still-home", true).unwrap();
+    s.settings.close_action = CloseAction::Ask;
+    s.desktop.has_tray = true;
+    let player = s.player.as_mut().unwrap();
+    (player.playing, player.audible, player.current) = (false, false, None);
+    // Too narrow for the logo, so the words are all there is beside it.
+    let mut rt = super::reduced(s, (320., 480.));
+    assert!(matches!(rt.request_close(), rune::CloseResponse::Defer));
+    for tray in [true, false, true] {
+        rt.update(move |s, _| s.desktop.has_tray = tray);
+        rt.frame(0.1);
+        rt.frame(0.1);
+    }
+    assert_eq!(rt.presented_focus_key(), Some("close-heading"));
+    press(&mut rt, Key::Enter);
+    assert!(rt.state.confirm_close && !rt.state.quit);
 }
 
 #[test]

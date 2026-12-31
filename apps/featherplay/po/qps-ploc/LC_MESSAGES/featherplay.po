@@ -7224,11 +7224,11 @@ msgstr "[Starts minimised. Open featherplay from your dock or taskbar.]"
 msgid "Ask"
 msgstr "[Ask]"
 
-#: src/preferences/rows.rs:315 src/shell.rs:731 src/ui/parts/dialog.rs:385
+#: src/preferences/rows.rs:315 src/shell.rs:740 src/ui/parts/dialog.rs:408
 msgid "Close featherplay"
 msgstr "[Close featherplay]"
 
-#: src/preferences/rows.rs:316 src/shell.rs:737 src/ui/parts/dialog.rs:385
+#: src/preferences/rows.rs:316 src/shell.rs:746 src/ui/parts/dialog.rs:408
 msgid "Keep playing in the tray"
 msgstr "[Keep playing in the tray]"
 
@@ -9528,51 +9528,47 @@ msgstr "[Suggestions]"
 msgid "Expand sidebar"
 msgstr "[Expand sidebar]"
 
-#: src/shell.rs:639
+#: src/shell.rs:638
 msgid "Remember my choice"
 msgstr "[Remember my choice]"
 
-#: src/shell.rs:648
+#: src/shell.rs:726
 msgid "The tray is unavailable."
 msgstr "[The tray is unavailable.]"
 
-#: src/shell.rs:650
+#: src/probe/input_regressions.rs:556 src/shell.rs:654
 msgid "You can change this later in Settings > General."
 msgstr "[You can change this later in Settings > General.]"
 
-#: src/shell.rs:652
+#: src/shell.rs:656
 msgid "featherplay will ask again next time."
 msgstr "[featherplay will ask again next time.]"
 
-#: src/shell.rs:679
+#: src/shell.rs:681
 msgid "Close featherplay?"
 msgstr "[Close featherplay?]"
 
-#: src/shell.rs:680
+#: src/shell.rs:682
 msgid "Keep listening?"
 msgstr "[Keep listening?]"
 
-#: src/shell.rs:681
+#: src/shell.rs:683
 msgid "Keep featherplay running?"
 msgstr "[Keep featherplay running?]"
 
-#: src/shell.rs:698
+#: src/shell.rs:724
 msgid "You can reopen it from the tray."
 msgstr "[You can reopen it from the tray.]"
 
-#: src/shell.rs:700
-msgid "This will quit featherplay."
-msgstr "[This will quit featherplay.]"
-
-#: src/shell.rs:733
+#: src/shell.rs:742
 msgid "Quit featherplay"
 msgstr "[Quit featherplay]"
 
-#: src/shell.rs:739
+#: src/shell.rs:748
 msgid "Hide in tray"
 msgstr "[Hide in tray]"
 
-#: src/shell.rs:752
+#: src/shell.rs:751
 msgid "Hide the window without changing playback"
 msgstr "[Hide the window without changing playback]"
 

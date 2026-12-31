@@ -633,47 +633,22 @@ fn choose_close(s: &mut State, action: CloseAction) {
     }
 }
 
-fn close_dialog(s: &State, (width, height): (f32, f32)) -> El {
-    let look = &s.look;
-    let tray = desktop::can_hide(s);
+fn remember_close(s: &State) -> El {
     let remember = s.tr("Remember my choice");
-    let mark = el().size(18., 18.).radius(5.).shrink_by(0.).center();
-    let mark = if s.remember_close {
-        mark.fill(look.solid)
-            .child(parts::Glyph::Check.el(16., look.on_solid))
-    } else {
-        mark.border(1.5, s.theme.dim)
-    };
-    let note = if !tray {
-        s.tr("The tray is unavailable.")
-    } else if s.remember_close {
+    let note = if s.remember_close {
         s.tr("You can change this later in Settings > General.")
     } else {
         s.tr("featherplay will ask again next time.")
     };
-    // What it says belongs to the tick, and so does a press on it. Its ground
-    // reaches further out than its words, which keep the edge of the title.
-    let tick = parts::target(look, Say::new("remember-close", &remember), false)
-        .role("checkbox")
-        .radius(10.)
-        .hover_fill(look.hover)
-        .checked(s.remember_close)
+    dialog::switch_row(s, Say::new("remember-close", &remember), s.remember_close)
         .description(note.as_str())
-        .items_start()
-        .gap(12.)
-        .padding(8.)
-        .mx(-8.)
-        .my(-8.)
-        .child(mark)
-        .child(
-            col()
-                .grow(1.)
-                .min_w(0.)
-                .gap(2.)
-                .child(words(&remember, Type::SecondLine, look.ink))
-                .child(words(&note, Type::SecondLine, look.ink2)),
-        )
-        .on_entry(|s, _| s.remember_close = !s.remember_close);
+        .help(note.as_str())
+        .on_entry(|s, _| s.remember_close = !s.remember_close)
+}
+
+fn close_dialog(s: &State, (width, height): (f32, f32)) -> El {
+    let look = &s.look;
+    let tray = desktop::can_hide(s);
     let song = s.close_song.as_deref();
     let heading = match (tray, song) {
         (false, _) => s.tr("Close featherplay?"),
@@ -681,53 +656,62 @@ fn close_dialog(s: &State, (width, height): (f32, f32)) -> El {
         (true, None) => s.tr("Keep featherplay running?"),
     };
     let room = dialog::wide(width) - 2. * dialog::PAD;
-    let cover_gap = 14.;
-    let wrap = parts::slots::wide(&heading, Type::Section.style(), 0.) > room - 52. - cover_gap;
-    let size = if wrap { 36. } else { 52. };
-    let (cover, detail) = if let Some(track) = song {
-        let title = track.display_title();
-        let artist = controls::artists(track);
-        let line = if artist.is_empty() {
-            title.into_owned()
-        } else {
-            format!("{title} · {artist}")
-        };
-        (s.cover(track, size), line)
+    let size = if width < 400. { 52. } else { 64. };
+    let wrap = parts::slots::wide(&heading, Type::Section.style(), 0.) > room - size - 16.;
+    // The logo beside it comes and goes with the tray. Without a key the heading
+    // would count as new then, and the focus on it would go to the first answer.
+    let mut lines = col().key("close-lines").grow(1.).min_w(0.).child(
+        dialog::title(s, &heading)
+            .key("close-heading")
+            .focusable(true)
+            // Rune falls back to the first Tab stop when the focused answer
+            // disappears. Keep the heading and switch ahead of Quit on Tab.
+            .tab_index(if tray { -1 } else { 1 })
+            .keyboard_focus_only()
+            .max_lines(2)
+            .help_when_truncated(&heading),
+    );
+    let cover = if let Some(track) = song {
+        let name = track.display_title();
+        lines = lines.child(
+            parts::say(&name, Type::Button, look.ink)
+                .w_full()
+                .mt(4.)
+                .help_when_truncated(name),
+        );
+        if tray {
+            let artist = controls::artists(track);
+            if !artist.is_empty() {
+                lines = lines.child(
+                    parts::say(&artist, Type::SecondLine, look.ink2)
+                        .w_full()
+                        .help_when_truncated(&artist),
+                );
+            }
+        }
+        Some(s.cover(track, size))
     } else {
-        let line = if tray {
+        // Give a long translated question the full width before wrapping it.
+        (!wrap).then(|| ui::brand(size))
+    };
+    if song.is_none() || !tray {
+        let note = if tray {
             s.tr("You can reopen it from the tray.")
         } else {
-            s.tr("This will quit featherplay.")
+            s.tr("The tray is unavailable.")
         };
-        (ui::brand(size), line)
-    };
+        lines = lines.child(
+            words(&note, Type::SecondLine, look.ink2).mt(if song.is_none() { 4. } else { 0. }),
+        );
+    }
     let title = row()
         .w_full()
         .center_y()
         // A second line can put the heading's focus ring against the scroll clip.
-        .pt(if wrap { 4. } else { 0. })
-        .gap(cover_gap)
-        .child(cover.a11y_hidden().shrink_by(0.))
-        .child(
-            col()
-                .grow(1.)
-                .min_w(0.)
-                .gap(3.)
-                .child(
-                    dialog::title(s, &heading)
-                        .key("close-heading")
-                        .focusable(true)
-                        .tab_index(-1)
-                        .keyboard_focus_only()
-                        .max_lines(2)
-                        .help_when_truncated(&heading),
-                )
-                .child(
-                    parts::say(&detail, Type::SecondLine, look.ink2)
-                        .w_full()
-                        .help_when_truncated(&detail),
-                ),
-        );
+        .pt(if wrap || !tray { 4. } else { 0. })
+        .gap(16.)
+        .children(cover.map(|el| el.a11y_hidden().shrink_by(0.)))
+        .child(lines);
     let quit = s.tr("Close featherplay");
     let quits = dialog::answer(s, "quit", &quit, !tray)
         .description(s.tr("Quit featherplay"))
@@ -738,30 +722,27 @@ fn close_dialog(s: &State, (width, height): (f32, f32)) -> El {
         } else {
             s.tr("Hide in tray")
         };
-        // A lost tray must not put Quit under the next press of Enter.
         let hides = dialog::answer(s, "hide", &hide, true)
-            .on_unmount(|s: &mut State, tx| {
-                if s.confirm_close
-                    && !desktop::can_hide(s)
-                    && tx.focused() != Some("remember-close")
-                {
-                    tx.focus("close-heading", tx.focus_visible());
-                }
-                tx.live_only();
-            })
             .description(s.tr("Hide the window without changing playback"))
             .on_entry(|s, _| choose_close(s, CloseAction::Tray));
-        dialog::answers(room, [(&quit, quits), (&hide, hides)])
+        dialog::pair(room, (&quit, quits), (&hide, hides))
     } else {
-        dialog::answers(room, [(&quit, quits)])
+        quits.w_full()
     };
     // At twice the usual size two stacked answers can otherwise leave
     // only half the heading above the scroll fade.
     let low = height < 340.;
-    let gap = if low { 12. } else { 20. };
-    let foot = col().w_full().gap(gap).child(answers.pt(0.)).child(tick);
+    let foot = col()
+        .w_full()
+        .gap(2. * dialog::APART)
+        .child(answers)
+        .child(remember_close(s).tab_index(if tray { 0 } else { 1 }));
     let panel = dialog::question(s, "confirm-quit", &heading, width, [title], foot);
-    if low { panel.py(12.).gap(gap) } else { panel }
+    if low {
+        panel.py(dialog::PAD * 0.5).gap(dialog::PAD * 0.5)
+    } else {
+        panel.gap(dialog::PAD)
+    }
 }
 
 /// Whether the page is about to get its ground or to leave it to the window's material. Half

@@ -1,6 +1,7 @@
 //! Shared frame, heading and answers for questions and playlist forms.
 use rune::{Color, El, col, el, row};
 
+use super::choice::{Turn, drawn};
 use super::{Glyph, Say, button, float, slots, words};
 use crate::{
     State,
@@ -8,8 +9,8 @@ use crate::{
     ui::{
         Theme,
         look::Look,
-        low_scroll,
-        tokens::{Type, width},
+        low_scroll, motion,
+        tokens::{Type, height, radius, width},
     },
 };
 
@@ -139,10 +140,13 @@ pub(crate) fn leave(s: &State, key: &str, label: &str) -> El {
     super::felt(edged(s, base), 0.97)
 }
 
+const LEAST: f32 = 84.;
+const INSET: f32 = 14.;
+
 fn shaped(el: El) -> El {
-    el.min_w(84.)
+    el.min_w(LEAST)
         .h(ANSWER)
-        .px(14.)
+        .px(INSET)
         .radius(ANSWER * 0.5)
         .justify_center()
 }
@@ -157,10 +161,57 @@ fn edged(s: &State, el: El) -> El {
 /// Between two answers.
 pub(crate) const APART: f32 = 8.;
 
+/// A switch under the answers. Its label and track share their edges, with
+/// room beyond them for the whole row to take a press and show its focus.
+pub(crate) fn switch_row(s: &State, label: Say<'_>, on: bool) -> El {
+    let look = &s.look;
+    let turn = Turn::of(s, label.key, on);
+    let hover = motion::fade(motion::HOVER);
+    let line = super::target(look, label, true)
+        .role("switch")
+        .checked(on)
+        .radius(radius::ROW)
+        .hover_fill(look.hover)
+        .hover_motion(hover, hover)
+        .gap(APART)
+        .px(APART)
+        .mx(-APART)
+        .h(ANSWER)
+        .my((height::SWITCH.1 - ANSWER) * 0.5)
+        .child(
+            super::say(label.name, Type::SecondLine, look.ink2)
+                .grow(1.)
+                .min_w(0.)
+                .group_color(look.ink),
+        )
+        .child(drawn(look, turn, true).shrink_by(0.));
+    Turn::feels(line, label.key)
+}
+
+/// Two answers with different lengths. Share what is left after each has
+/// room for its words, or put the main one first on a line of its own.
+pub(crate) fn pair(room: f32, (a, other): (&str, El), (b, main): (&str, El)) -> El {
+    let [left, right] =
+        [a, b].map(|name| slots::wide(name, Type::Button.style(), INSET).max(LEAST));
+    let extra = (room - left - right - APART) * 0.5;
+    if extra < 0. {
+        return col()
+            .w_full()
+            .gap(APART)
+            .child(main.w_full())
+            .child(other.w_full());
+    }
+    row()
+        .w_full()
+        .gap(APART)
+        .child(other.w(left + extra))
+        .child(main.w(right + extra))
+}
+
 /// The width of each answer when they fit beside each other.
 pub(crate) fn answer_width<const N: usize>(room: f32, names: [&str; N]) -> Option<f32> {
     let share = (room - APART * (N as f32 - 1.)) / N as f32;
-    let fits = |name: &str| slots::wide(name, Type::Button.style(), 14.) <= share;
+    let fits = |name: &str| slots::wide(name, Type::Button.style(), INSET) <= share;
     names.into_iter().all(fits).then_some(share)
 }
 
