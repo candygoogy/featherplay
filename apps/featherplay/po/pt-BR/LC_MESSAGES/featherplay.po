@@ -7618,12 +7618,16 @@ msgid "The drawing choice wasn't saved."
 msgstr "A opção de renderização não foi salva."
 
 #: src/preferences/file.rs:634
-msgid "Other settings loaded. The drawing choice wasn't saved."
-msgstr "As outras configurações foram carregadas. A opção de renderização não foi salva."
+msgid "Other settings loaded."
+msgstr "As outras configurações foram carregadas."
 
 #: src/preferences/file.rs:659
-msgid "Other settings restored. The drawing choice wasn't saved."
-msgstr "As outras configurações foram restauradas. A opção de renderização não foi salva."
+msgid "Other settings restored."
+msgstr "As outras configurações foram restauradas."
+
+#: src/preferences/file.rs
+msgid "Some settings couldn't be saved."
+msgstr "Não foi possível salvar algumas configurações."
 
 #: src/preferences/file.rs:194
 msgid "Settings loaded"
@@ -13038,8 +13042,8 @@ msgid "Playlist folders couldn't be added."
 msgstr "Não foi possível adicionar as pastas de playlists."
 
 #: src/preferences/file.rs:845
-msgid "Settings restored. More recent folder edits were kept."
-msgstr "Configurações restauradas. As alterações mais recentes nas pastas foram mantidas."
+msgid "More recent folder edits were kept."
+msgstr "As alterações mais recentes nas pastas foram mantidas."
 
 #: src/preferences/table.rs:518
 msgid "**Playlist folders** stay on this PC, separate for each account. A playlist can be in one folder. Deleting the folder keeps its playlists.\n**When saving,** you can include folder names and playlist IDs. Anyone with the file can read them.\n**Loading a file** adds folders without moving your playlists or changing YouTube Music."
@@ -13144,5 +13148,5 @@ msgid "A newer version saved your headphone settings. You can’t change them he
 msgstr "Uma versão mais recente salvou os ajustes dos seus fones de ouvido. Não é possível alterá-los aqui."
 
 #: ../../crates/controller/src/controller/account.rs:1017
-msgid "The saved login and account don't match. Disconnect and try again."
-msgstr "Os dados de acesso salvos não correspondem à conta. Desconecte a conta e tente de novo."
+msgid "Couldn't disconnect {}. Try again."
+msgstr "Não foi possível desconectar {}. Tente de novo."

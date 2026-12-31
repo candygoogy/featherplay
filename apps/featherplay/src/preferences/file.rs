@@ -62,7 +62,12 @@ pub(super) enum ResultLine {
         omitted: bool,
         folders: Option<Box<Incoming>>,
     },
-    Undo(Option<u64>),
+    Undo {
+        /// The merge to take back with the settings.
+        folders: Option<u64>,
+        /// The settings couldn't be saved.
+        refused: bool,
+    },
 }
 
 impl ResultLine {
@@ -89,7 +94,7 @@ impl ResultLine {
     fn incoming(&self) -> Option<&Incoming> {
         match self {
             Self::Loaded { folders, .. } => folders.as_deref(),
-            Self::Undo(_) => None,
+            Self::Undo { .. } => None,
         }
     }
 
@@ -694,7 +699,8 @@ fn submit(s: &mut State, plan: Plan, line: ResultLine) {
     if !s.send(Action::Account(AccountAction::ApplySettings(Box::new(
         edit.clone(),
     )))) {
-        return failed(s, s.tr("Couldn't apply settings. Nothing changed."));
+        let nothing = s.tr("Couldn't apply settings. Nothing changed.");
+        return refused(s, plan.renderer, line, nothing);
     }
     let old = s.settings.clone();
     // Keep edits made before the reply in controller order. Live windows
@@ -788,10 +794,8 @@ pub(super) fn applied(s: &mut State, ok: bool) {
     }
     sync_window(s, &before);
     if !ok {
-        return failed(
-            s,
-            s.tr("Couldn't save settings on this PC. Nothing changed."),
-        );
+        let nothing = s.tr("Couldn't save settings on this PC. Nothing changed.");
+        return refused(s, renderer, line, nothing);
     }
     #[cfg(not(feature = "probe"))]
     if (!before.check_for_updates && s.settings.check_for_updates)
@@ -800,6 +804,21 @@ pub(super) fn applied(s: &mut State, ok: bool) {
         super::update::resume(s);
     }
     switch(s, rollback, renderer, line);
+}
+
+/// The settings weren't taken. A file is then left alone as a whole, but an Undo goes on
+/// with its other parts.
+fn refused(s: &mut State, renderer: Option<RendererChange>, line: ResultLine, nothing: String) {
+    match line {
+        ResultLine::Undo { folders, .. } if folders.is_some() || renderer.is_some() => {
+            let line = ResultLine::Undo {
+                folders,
+                refused: true,
+            };
+            switch(s, None, renderer, line);
+        }
+        _ => failed(s, nothing),
+    }
 }
 
 fn switch(
@@ -827,9 +846,9 @@ fn finish(
             || s.renderer.pending().is_some()
             || s.settings.renderer != r.to
     });
-    if skipped && rollback.is_none() && line.incoming().is_none() {
-        return failed(s, s.tr("The drawing choice wasn't saved."));
-    }
+    let mut done = rollback.is_some() || (requested.is_some() && !skipped);
+    // Each part that failed, in words of its own.
+    let mut left = Vec::new();
     match line {
         ResultLine::Loaded {
             unknown,
@@ -851,19 +870,21 @@ fn finish(
                 Ok(true) => Some(folders::join_undo(s)),
                 _ => None,
             };
-            let message = if applied.is_err() {
-                result_message(
-                    s,
-                    s.tr("Playlist folders couldn't be added."),
-                    unknown,
-                    omitted,
-                )
-                .whole()
-            } else if skipped {
-                let title = s.tr("Other settings loaded. The drawing choice wasn't saved.");
-                result_message(s, title, unknown, omitted).whole()
-            } else {
+            done |= merged.is_some();
+            if applied.is_err() {
+                left.push(s.tr("Playlist folders couldn't be added."));
+            }
+            if skipped {
+                left.push(s.tr("The drawing choice wasn't saved."));
+            }
+            if !done {
+                return failed(s, left.join(" "));
+            }
+            let message = if left.is_empty() {
                 result_message(s, s.tr("Settings loaded"), unknown, omitted).done()
+            } else {
+                left.insert(0, s.tr("Other settings loaded."));
+                result_message(s, left.join(" "), unknown, omitted).whole()
             };
             s.tell(
                 message
@@ -879,24 +900,35 @@ fn finish(
                                 to: r.from,
                             })
                             .filter(|r| r.applies(s));
-                        submit(s, Plan { edit, renderer }, ResultLine::Undo(merged));
+                        let line = ResultLine::Undo {
+                            folders: merged,
+                            refused: false,
+                        };
+                        submit(s, Plan { edit, renderer }, line);
                     }),
             );
         }
-        ResultLine::Undo(merged) => {
-            if merged.is_some_and(|id| !folders::undo_import(s, id)) {
-                failed(
-                    s,
-                    s.tr("Settings restored. More recent folder edits were kept."),
-                );
-            } else if skipped {
-                failed(
-                    s,
-                    s.tr("Other settings restored. The drawing choice wasn't saved."),
-                );
-            } else {
-                s.tell(Message::line(s.tr("Previous settings restored")).done());
+        ResultLine::Undo { folders, refused } => {
+            if refused {
+                left.push(s.tr("Some settings couldn't be saved."));
             }
+            if let Some(id) = folders {
+                if folders::undo_import(s, id) {
+                    done = true;
+                } else {
+                    left.push(s.tr("More recent folder edits were kept."));
+                }
+            }
+            if skipped {
+                left.push(s.tr("The drawing choice wasn't saved."));
+            }
+            if left.is_empty() {
+                return s.tell(Message::line(s.tr("Previous settings restored")).done());
+            }
+            if done {
+                left.insert(0, s.tr("Other settings restored."));
+            }
+            failed(s, left.join(" "));
         }
     }
 }
@@ -1121,4 +1153,153 @@ fn a_rejected_file_cannot_save_its_settings_through_the_live_windows() {
     assert_eq!(controller.desktop_lyrics, before.desktop_lyrics);
     assert_eq!(s.settings, controller);
     assert_eq!(controller, before);
+}
+
+#[cfg(all(test, feature = "probe"))]
+/// A merge that brings back one folder, and how many there are without it.
+fn one_folder(s: &mut State) -> (ResultLine, usize) {
+    folders::preview(s);
+    s.folders.include_in_file = true;
+    let file = folders::capture(s);
+    let drives = folders::list(s)[0].id.clone();
+    folders::delete(s, &drives).unwrap();
+    let incoming = folders::plan_import(s, file.folders()).unwrap();
+    let line = ResultLine::Loaded {
+        unknown: false,
+        omitted: false,
+        folders: incoming.map(Box::new),
+    };
+    (line, folders::list(s).len())
+}
+
+#[cfg(all(test, feature = "probe"))]
+#[test]
+fn what_cannot_be_undone_leaves_the_rest_of_the_undo_alone() {
+    use crate::{messages, renderer};
+    use Renderer::{Gpu, Software};
+    use featherplay_controller::controller::UiEvent;
+
+    // Whether the drawing mode's switch back fails, the settings are in the file and
+    // whether saving them back fails, whether a folder was edited since.
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    for (drawing, settings, edited, said) in [
+        (false, None, false, "Previous settings restored"),
+        (
+            true,
+            None,
+            false,
+            "Other settings restored. The drawing choice wasn't saved.",
+        ),
+        (
+            true,
+            None,
+            true,
+            "More recent folder edits were kept. The drawing choice wasn't saved.",
+        ),
+        (
+            true,
+            Some(false),
+            true,
+            "Other settings restored. More recent folder edits were kept. The drawing choice wasn't saved.",
+        ),
+        (
+            false,
+            Some(true),
+            false,
+            "Other settings restored. Some settings couldn't be saved.",
+        ),
+        (
+            true,
+            Some(true),
+            true,
+            "Some settings couldn't be saved. More recent folder edits were kept. The drawing choice wasn't saved.",
+        ),
+    ] {
+        let mut s = crate::probe::start("still-settings", true).unwrap();
+        let _actions = s.transport.capture_actions();
+        s.settings.renderer = Gpu;
+        s.settings.mono = false;
+        s.renderer.hold = true;
+        let (line, before) = one_folder(&mut s);
+        let mut next = s.settings.clone();
+        next.mono = settings.is_some();
+        let edit = Edit::between(&s.settings, &next);
+        let renderer = Some(RendererChange {
+            from: Gpu,
+            to: Software,
+        });
+        submit(&mut s, Plan { edit, renderer }, line);
+        if settings.is_some() {
+            s.event(UiEvent::SettingsApplied(true));
+        }
+        let mut rt = crate::browse::tests::window(s, (1100., 800.));
+        rt.update(|s, _| renderer::answer(s, Ok(())));
+        rt.frame(0.);
+        assert_eq!(rt.state.said().as_deref(), Some("Settings loaded"));
+        assert_eq!(folders::list(&rt.state).len(), before + 1);
+
+        rt.update(|s, tx| {
+            if edited {
+                let id = folders::list(s)[0].id.clone();
+                folders::rename(s, &id, "Later").unwrap();
+                // Only the Undo of the file is of interest here.
+                folders::drop_quiet_undo(s);
+            }
+            assert!(messages::undo(s, tx));
+            if let Some(refused) = settings {
+                s.event(UiEvent::SettingsApplied(!refused));
+            }
+            assert_eq!(s.renderer.pending(), Some(Gpu), "{said}");
+            let answer = if drawing { Err("Unavailable") } else { Ok(()) };
+            renderer::answer(s, answer);
+        });
+        rt.frame(0.);
+        let s = &rt.state;
+        assert_eq!(
+            folders::list(s).len(),
+            before + usize::from(edited),
+            "{said}"
+        );
+        assert_eq!(s.said().as_deref(), Some(said));
+        assert_eq!(s.settings.mono, settings == Some(true), "{said}");
+        assert_eq!(s.settings.renderer == Software, drawing, "{said}");
+    }
+}
+
+#[cfg(all(test, feature = "probe"))]
+#[test]
+fn a_file_that_changed_nothing_says_all_of_it_and_offers_no_undo() {
+    use crate::{messages, renderer};
+    use Renderer::{Gpu, Software};
+
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let mut s = crate::probe::start("still-settings", true).unwrap();
+    let _actions = s.transport.capture_actions();
+    s.settings.renderer = Gpu;
+    s.renderer.hold = true;
+    let (line, before) = one_folder(&mut s);
+    let renderer = Some(RendererChange {
+        from: Gpu,
+        to: Software,
+    });
+    submit(
+        &mut s,
+        Plan {
+            edit: None,
+            renderer,
+        },
+        line,
+    );
+    let first = folders::list(&s)[0].id.clone();
+    folders::rename(&mut s, &first, "Later").unwrap();
+    folders::drop_quiet_undo(&mut s);
+    let mut rt = crate::browse::tests::window(s, (1100., 800.));
+    rt.update(|s, _| renderer::answer(s, Err("Unavailable")));
+    rt.frame(0.);
+    assert_eq!(folders::list(&rt.state).len(), before);
+    assert_eq!(
+        rt.state.said().as_deref(),
+        Some("Playlist folders couldn't be added. The drawing choice wasn't saved.")
+    );
+    rt.update(|s, tx| assert!(!messages::undo(s, tx)));
 }

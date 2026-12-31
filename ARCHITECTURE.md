@@ -1252,6 +1252,8 @@ Missing keys keep the receiving computer’s values. Extra keys are reported and
 `preferences/file.rs` validates the shortcut set and shows which services or recording
 choices the edit would enable. For Apply and Undo, `SettingsFile::replace` serializes with pending saves
 and commits once before the controller or window changes any live setting.
+A file whose settings can't be saved changes nothing. Undo takes back the settings, the
+drawing choice and the merged folders each on its own, and names those it couldn't.
 
 | Where | What | Written by |
 |---|---|---|
