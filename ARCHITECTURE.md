@@ -121,7 +121,10 @@ Under `apps/featherplay/src/`, start with these modules.
   Clearing invalidates all older writers under the lock that guards the final save.
   Import reviews belong to the source and folder generation they were made for.
   Partial reads merge with stored rows by id. Only a complete list retires missing rows.
-  A sidebar menu keeps the playlist commands it opened with so a library refresh cannot
+  `home/shortcuts/menu.rs` builds the menu of a playlist, an album or an artist once, for
+  its row in the sidebar and for ⋯ on its page. The page leaves out what stands beside ⋯,
+  and `playlists::picked_menu` takes its place while songs are picked.
+  The menu keeps the playlist commands it opened with so a library refresh cannot
   move keyboard focus. Commands that no longer apply are disabled until ownership agrees
   again. Reopening the menu shows the current commands.
   When an artist page names an older channel, the sidebar folds its pins, visits, plays
@@ -130,6 +133,27 @@ Under `apps/featherplay/src/`, start with these modules.
   changing the pins file older versions read.
   Each identity's `recent.json` keeps those visits, including albums, playlists and
   artists played from cards. Turning off or forgetting suggestions leaves the visits alone.
+  `home/shortcuts/recent.rs` takes rows out of Recent. `dismissed.json` keeps their keys and
+  leaves the visits and plays as they are, so Home and Stats don't change. Opening or playing
+  one drops its key. A page that is read again and a queue that goes on don't count as that.
+  Each removal and return waits as one key until it was written into the newest file, and is
+  forgotten then, so a window that stood open brings back no old one. What still waits is
+  tried once more at quit. Only keys that no saved
+  visit or play needs are dropped past 200. Starting a removed one with suggestions off notes a visit
+  and no play. A sign-in that isn't kept has all of this in memory.
+  `home/shortcuts/slide.rs` moves a scrolled list's place along while its rows close up or
+  come back. Room under the last row keeps the old end until then, so nothing jumps.
+  `home/shortcuts/said.rs` has the one answer to whether the library has something: yes, no
+  or not known. The notes of the rows, the menus and their commands all go by it. The last
+  word counts, of a page, of a save here or of a list, by when it was asked for. Music's part
+  of the playlists and the website's are held apart, each with its own time and its own ids
+  (`cache::Grid` has the website's), and an answer older than the part it is for is ignored.
+  A confirmed save that comes from the disk is a word as well, unless there is one from this
+  run. No needs both
+  parts, and is as old as the older one, so Recent also reads the website's list once when it
+  holds a playlist nobody has said anything about. Unknown has no note.
+  `sidebar::keep_keyboard` hands the focus on when its row goes, whatever took it: to the next
+  one, else to the last, else to the button over the list.
   Home takes suggestions from counted
   plays in `played.json` and the library, never from visits alone. The settings keep
   which of them it is; a drag that opens another list only peeks at it. The order is made
@@ -181,7 +205,9 @@ Under `apps/featherplay/src/`, start with these modules.
   the list or the channel. Nothing is kept for later: a card leaves once its answer is there,
   a refused one stays, and what an answer was lost for is looked for in a list that is read
   anew. If that has no answer either, the message says so, and what an Undo did not bring
-  back can be tried again. At the end the lists on the disk have the change too. A change of
+  back can be tried again. What was saved again meanwhile leaves the Undo
+  (`removal::put_back`, after every change and once more before it runs, since a list can
+  have some again), which goes with the last of them. At the end the lists on the disk have the change too. A change of
   the login ends it, and is asked for once more between a look-up and its write.
   `carry.rs` is what a drag of cards, songs or sidebar rows carries, for whatever takes it.
   What a hand holds is taken once, at the press, and is the only thing a drag, a drop or a
@@ -225,8 +251,8 @@ Under `apps/featherplay/src/`, start with these modules.
   either side of a drop. Only vertical pointer movement or a scroll of the user's picks a
   new row, so sideways motion on release keeps the chosen gap even if playback advances;
   when the list changes the place goes with its songs, and there is none once both
-  are gone. The window or the controller refuses the drop then (`QueueInfo::refused`), and saying so
-  (`State::mention`) leaves the Undo of an earlier edit or removal. All of them tell the songs apart by the
+  are gone. The window or the controller refuses the drop then (`QueueInfo::refused`), and what is
+  only said leaves the Undo of an earlier edit or removal, which comes back after it. All of them tell the songs apart by the
   queue's own number for each entry (`EntryId`), never by place or recording, so two copies of a
   song are two songs here. Before a row key can move or remove a song, the window
   checks that the entry at the focused position still has that number. The header
@@ -385,11 +411,14 @@ Under `apps/featherplay/src/`, start with these modules.
   What the app says by itself is one card on the bar's upper edge (`messages.rs`): what it is
   about, what happened to that, and up to three covers that are held already (`art::held`).
   `State::tell` takes a `Message`. A short one goes after 4 s, or 6 s with an action.
+  One with an action takes the place of an earlier Undo, one without lets it come back
+  (`Message::lasts`), so Ctrl+Z is for the newest or for none.
   The timer restarts when the pointer or focus leaves the card. Every card with
   an action has a Close button. On an update it does the same as Later.
   What takes a while keeps its place and its number moves
   (`Mark::Part`, `State::worked`). What failed stays until it is closed (`Message::failed`),
-  and a short one may stand in for it. After those come `preferences/recovery.rs` and
+  and a short one may stand in for it. While the drawer of a narrow window is open the card
+  stands in its layer, at the same place, so its buttons can be reached. After those come `preferences/recovery.rs` and
   `preferences/announcement.rs`, which are asked and not told. `messages/moves.rs` moves the
   card without a new view, and `messages/card.rs` measures and draws it. The text
   takes up to three lines, except in a recovery warning, which is never cut.
@@ -1239,7 +1268,7 @@ and commits once before the controller or window changes any live setting.
 | `{config}/stats/` | `plays-YYYY-MM.jsonl`: one JSON line per song heard at least 5 s, appended on `featherplay-writes` when left (and optional one-time ListenBrainz listens brought in); read for the Stats page (`apps/featherplay/src/stats.rs`). `playing.json`: the song playing as such a line, replaced at a save of the session if more of it was heard since, and removed when it's left. The next start adds one a crash left, unless its line is there already (`stats::recover`); one another program holds for over a second is left for the start after. Known limits: a power cut in the seconds after a song ends can lose that song, as its line isn't forced to the disk; clearing the stats in 0.11.1 leaves `playing.json`, so its song is back with the next version | `crates/store/src/stats.rs`, `crates/controller/src/stats.rs`, `crates/controller/src/stats/import.rs` |
 | `{state}/logs/` | One log per run, named by its start (`featherplay-2026-12-18_18-09-42.log`), the last 5 runs kept; a run's file trims itself at 2 MiB to its first 256 KiB and newest 1 MiB; crash files | `crates/controller/src/diagnostics/logfile.rs`, `crates/controller/src/diagnostics/crash.rs` |
 | `{cache}/covers/` | Cover art, an LRU disk cache. Each file carries its length and a checksum (`write_sealed`). For a bad seal or undecodable image, the reader checks that the file is unchanged, removes just that entry and allows one replacement download per run, shared by both crops. It remembers up to 256 such filenames and leaves further damaged files alone. Ordinary network failures log the host and reason and retry after 3 seconds, then less often (`RETRY` in `art.rs`). The allowed addresses in `art/load/url.rs` include the rooms' picture hosts, account photos, mixes, radios, generated lists and Recaps. One redirect to an allowed address is followed. Both crops limit the source to 8 MiB, 8192 pixels per side, 4096² pixels overall and 32 MiB of decoded output before resizing. | `apps/featherplay/src/art/load/live.rs`, `art/load/live/cache.rs`, `art/load.rs` |
-| `{cache}/library/` | The catalog revokes the old login's cache access before replacement. Unsaved logins keep library results in memory. Each saved identity has its own lists (`liked.json`, `songs.json`, `playlists.json`, `albums.json`, `podcasts.json` and `subscriptions.json`, which falls back to the old `artists.json`). It also has Home's feed (`home.json`), visits and plays (`recent.json`, `played.json`), hidden and pinned shortcuts (`hidden.json`, `pinned.json`), artist page IDs (`artist-pages.json`), the last five Quick search picks (`picked.json`), playlists last added to (`filled.json`) and counts for Liked songs (`liked-counts.json`). Only lists that can't be fetched again are forced to disk (`LibraryList::only_here`). | `crates/store/src/library_cache.rs`, `crates/controller/src/catalog.rs` |
+| `{cache}/library/` | The catalog revokes the old login's cache access before replacement. Unsaved logins keep library results in memory. Each saved identity has its own lists (`liked.json`, `songs.json`, `playlists.json`, `albums.json`, `podcasts.json` and `subscriptions.json`, which falls back to the old `artists.json`). It also has Home's feed (`home.json`), visits and plays (`recent.json`, `played.json`), hidden and pinned shortcuts (`hidden.json`, `pinned.json`), what was removed from the sidebar's Recent (`dismissed.json`), artist page IDs (`artist-pages.json`), the last five Quick search picks (`picked.json`), playlists last added to (`filled.json`) and counts for Liked songs (`liked-counts.json`). Only lists that can't be fetched again are forced to disk (`LibraryList::only_here`). | `crates/store/src/library_cache.rs`, `crates/controller/src/catalog.rs` |
 | `{cache}/streams.json` | Resolved streams kept for the next start. Periodic writes coalesce for 5 minutes (`Streams::take_due`), while client-health sweeps and quit flush immediately. Not forced to the disk: damaged by a power loss, it reads as none and the songs are resolved again | `crates/controller/src/controller/streams.rs`, `crates/controller/src/controller/streams/saved.rs` |
 | `{cache}/silences.json` | Silences found by skip silence. Not forced to the disk either: they are found again | `crates/store/src/silence_cache.rs` |
 | `{cache}/client-version.txt` | The client version of the last session | `crates/store/src/session.rs` |

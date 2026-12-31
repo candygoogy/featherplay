@@ -69,6 +69,7 @@ pub(crate) enum Mark {
 pub(crate) enum Topic {
     SettingsFile,
     Folders,
+    Recent,
     Speaker,
     Room,
     Translation,
@@ -100,7 +101,7 @@ pub(crate) struct Message {
     on_close: Option<Do>,
     /// The edit of Up next it tells of, which its button undoes.
     edit: Option<u64>,
-    /// It comes back after what is only mentioned.
+    /// It comes back after what is said meanwhile.
     lasts: bool,
     /// None of its words are cut.
     whole: bool,
@@ -556,14 +557,11 @@ impl State {
         self.messages.pressed = Some(self.wheel.at.get());
     }
 
-    /// Says it on the card, now or once what is there has gone.
+    /// Says it on the card, now or once what is there has gone. An earlier message that can
+    /// still be undone comes back after this one if there is nothing to do about this one.
+    /// With any button it takes the place of the other, so only the newest can be undone.
     pub(crate) fn tell(&mut self, message: impl Into<Message>) {
         let message = Rc::new(message.into());
-        if message.topic != Some(Topic::Folders)
-            && (message.edit.is_some() || message.has("notice-undo"))
-        {
-            crate::folders::drop_quiet_undo(self);
-        }
         let m = &mut self.messages;
         m.number += 1;
         let told = Told {
@@ -584,20 +582,17 @@ impl State {
                 m.short.take_if(|short| short.message.acts.is_empty());
             }
             _ => {
-                (m.short, m.kept, m.until) = (Some(told), None, None);
+                let offers = !told.message.acts.is_empty();
+                let last = m.kept.take().or(m.short.take());
+                let undoes = |last: &Told| last.message.edit.is_some() || last.message.lasts;
+                m.kept = last.filter(|last| !offers && undoes(last));
+                (m.short, m.until) = (Some(told), None);
+                if offers {
+                    crate::folders::drop_quiet_undo(self);
+                }
             }
         }
         (self.wake())();
-    }
-
-    /// The same for what changed nothing. If an edit of Up next or of the library can be
-    /// undone, it still can, and the message that offers it comes back after this one.
-    pub(crate) fn mention(&mut self, message: impl Into<Message>) {
-        let m = &mut self.messages;
-        let offers = |told: &mut Told| told.message.edit.is_some() || told.message.lasts;
-        let kept = m.kept.take().or_else(|| m.short.take_if(offers));
-        self.tell(message);
-        self.messages.kept = kept;
     }
 
     /// It failed, or needs an answer.
@@ -747,9 +742,8 @@ fn close(s: &mut State, id: Id) {
     }
 }
 
-/// The drawer of a narrow window has its place.
 fn away(s: &State) -> bool {
-    s.hidden || s.desktop.hidden || s.sidebar.open
+    s.hidden || s.desktop.hidden
 }
 
 /// It stands on the tools for the picked songs while they are there.

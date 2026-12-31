@@ -750,6 +750,8 @@ mod tests {
         let _scope = HeadlessScopeGuard::enter();
         let mut rt = window("album", (1100., 760.));
         press(&mut rt, "album-tools");
+        play(&mut rt, "menu");
+        press(&mut rt, "album-like");
         play(&mut rt, "dialog");
         assert_eq!(shown(&rt), [1., 0.]);
         rt.update(|s, _| s.confirm_close = true);

@@ -1118,7 +1118,7 @@ mod tests {
         rt.frame(0.1);
         assert_eq!(pins(&rt), [&*own, "a", "b"]);
         assert!(rt.find("sidebar-pin").is_some(), "no menu");
-        rt.update(|s, _| s.home.shortcuts.dismiss_sidebar_menu());
+        rt.update(|s, _| menu::dismiss(s));
         rt.frame(0.25);
 
         rest(&mut rt);

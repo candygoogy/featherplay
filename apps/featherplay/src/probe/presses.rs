@@ -43,7 +43,7 @@ const MENU: Target = Target {
     key: "album-tools",
     at: None,
     tremble: 0.,
-    acted: |s, _, _| usize::from(s.menus.album.is_some()),
+    acted: |s, _, _| usize::from(crate::home::menu_open(s)),
 };
 const PLAY: Target = Target {
     page: "playlist",

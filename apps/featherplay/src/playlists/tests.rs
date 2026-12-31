@@ -46,16 +46,15 @@ fn the_ownership_read_names_the_playlist_before_deleting() {
     let _scope = rune::tooling::HeadlessScopeGuard::enter();
     let mut s = crate::probe::start("playlist", true).unwrap();
     browse::tests::page_sample(&mut s, "linked");
-    let source = browse::playlist_source(&s).unwrap();
     let mut row = browse::playlist(&s).unwrap().summary.clone();
     row.owned = true;
     s.browse.renamed(&row.id, "Before", &row.title);
-    s.home.playlist_answers(std::iter::once(&row), false);
-    show(&mut s, source, Mode::Tools, "");
+    s.home.playlist_answers(std::iter::once(&row));
     row.title = "Renamed on phone".into();
     let service = s.transport.catalog.fixtures().unwrap();
     service.answer_playlist_head(Ok(row.clone()));
     let mut rt = browse::tests::still(s, (1100., 760.));
+    rt.click("playlist-tools");
     rt.click("playlist-delete");
     rt.frame(0.);
     assert!(rt.find_by_role("dialog", "Delete “Quiet hours”?").is_ok());
@@ -208,7 +207,7 @@ fn rename_asks_again_for_a_new_name_and_stops_for_a_missing_playlist() {
     for answer in [&[row.clone()][..], &[][..]] {
         assert!(dialog_open(&s));
         s.playlists.draft = TextEdit::new("Laptop");
-        s.home.playlist_answers(answer.iter(), true);
+        s.home.playlist_answers(answer.iter());
         let head = answer
             .first()
             .cloned()
@@ -602,7 +601,8 @@ fn cache_picker(s: &mut State, cached: usize) {
     let cards: Vec<_> = (0..cached)
         .map(|i| featherplay_ytm::HomeItem::Playlist(summary(&format!("PL{i}"), true)))
         .collect();
-    s.home.playlist_cards(&cards, true);
+    s.home
+        .playlist_cards(&cards, true, Some(std::time::Instant::now()));
 }
 
 #[cfg(feature = "probe")]
@@ -889,11 +889,14 @@ fn retrying_a_rename_explains_why_it_stopped() {
     for missing in [true, false] {
         let (mut rt, mut row) = failed_rename();
         let reason = if missing {
-            rt.update(|s, _| s.home.playlist_cards(&[], true));
+            rt.update(|s, _| {
+                s.home
+                    .playlist_cards(&[], true, Some(std::time::Instant::now()))
+            });
             "This playlist isn't in your library any more"
         } else {
             row.owned = false;
-            rt.update(|s, _| s.home.playlist_answers(std::iter::once(&row), false));
+            rt.update(|s, _| s.home.playlist_answers(std::iter::once(&row)));
             "You don't own this playlist"
         };
         rt.frame(0.);
@@ -957,7 +960,7 @@ fn retrying_a_rename_shows_both_names_before_sending() {
     let service = rt.state.transport.catalog.fixtures().unwrap();
     let said = rt.state.said().unwrap();
     row.title = "Phone".into();
-    rt.update(|s, _| s.home.playlist_answers(std::iter::once(&row), false));
+    rt.update(|s, _| s.home.playlist_answers(std::iter::once(&row)));
     service.answer_playlist_head(Ok(row.clone()));
     rt.click("notice-act");
     rt.frame(0.);
@@ -1579,8 +1582,7 @@ fn losing_the_catalog_retires_pending_writes_and_their_replies() {
     let source = browse::playlist_source(&s).unwrap();
     let down = |s: &mut State| {
         pick(s, 0, 0, Mods::NONE);
-        show(s, source.clone(), Mode::Tools, "");
-        bulk(s, Bulk::Down);
+        on_page(s, source.clone(), Bulk::Down);
         s.playlists.revision
     };
     let old = down(&mut s);
@@ -2347,8 +2349,8 @@ fn sidebar_playlist_edits_confirm_the_current_library_target_without_opening_it(
         "sidebar-play",
         "sidebar-shuffle",
         "sidebar-next",
-        "sidebar-enqueue",
-        "sidebar-copy",
+        "sidebar-queue",
+        "sidebar-link",
     ] {
         assert!(rt.find(key).is_some(), "{key}");
     }
@@ -2854,5 +2856,12 @@ fn a_new_playlist_with_picks_keeps_doubles_and_reports_only_checked_counts() {
         } else {
             assert!(line.contains("2 of 3 songs"), "{line}");
         }
+    }
+}
+
+#[cfg(feature = "probe")]
+impl State {
+    pub(crate) fn hold_copy(&mut self) {
+        self.playlists.copying = Some(22);
     }
 }

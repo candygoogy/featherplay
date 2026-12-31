@@ -39,8 +39,6 @@ struct Backing {
 
 struct UndoEntry {
     id: u64,
-    /// Notices up to this number were posted before the edit.
-    after_notice: u64,
     source: Arc<Source>,
     before: Arc<AccountFolders>,
     moved: Option<Subject>,
@@ -322,7 +320,6 @@ fn mutate<T>(
         changed_views(s, moved.as_ref());
         s.folders.undo = Some(UndoEntry {
             id: edit_id,
-            after_notice: s.messages.last(),
             source,
             before,
             moved,
@@ -384,7 +381,7 @@ fn changed_views(s: &mut State, moved: Option<&Subject>) {
     crate::browse::folders_changed(s, data, draft(s, Place::Library), moved);
 }
 
-fn create_with(
+pub(crate) fn create_with(
     s: &mut State,
     name: &str,
     with: &[String],
@@ -524,7 +521,7 @@ pub(crate) fn set_open(s: &mut State, id: &FolderId, open: bool) -> Result<bool,
     Ok(true)
 }
 
-/// Drops a pending quiet folder Undo when a later action posts its own Undo.
+/// Drops a pending quiet folder Undo when a later message has something to do about it.
 pub(crate) fn drop_quiet_undo(s: &mut State) {
     s.folders.undo.take_if(|e| e.quiet_until.is_some());
 }
@@ -533,18 +530,13 @@ pub(crate) fn undo(s: &mut State) -> Result<bool, Error> {
     undo_id(s, None)
 }
 
-/// A quiet folder edit takes Ctrl+Z only ahead of an older notice.
+/// A quiet folder edit that is still there is newer than any message with an Undo.
 pub(crate) fn undo_key(s: &mut State) -> bool {
     s.folders
         .undo
         .take_if(|e| e.quiet_until.is_some_and(|t| Instant::now() >= t));
-    s.folders.undo.as_ref().is_some_and(|e| {
-        e.quiet_until.is_some()
-            && s.messages
-                .undo_number()
-                .is_none_or(|id| id <= e.after_notice)
-    }) && can_undo(s)
-        && undo(s).unwrap_or(false)
+    let quiet = s.folders.undo.as_ref();
+    quiet.is_some_and(|e| e.quiet_until.is_some()) && can_undo(s) && undo(s).unwrap_or(false)
 }
 
 fn undo_id(s: &mut State, only: Option<u64>) -> Result<bool, Error> {
@@ -1278,7 +1270,7 @@ mod tests {
         assert!(can_undo(&s));
 
         // A plain informational message without Undo keeps the quiet folder Undo.
-        s.mention(Message::line("Link copied"));
+        s.tell(Message::line("Link copied"));
         assert!(can_undo(&s));
 
         // A later action with its own Undo drops the quiet folder Undo immediately.
@@ -1287,10 +1279,14 @@ mod tests {
         assert!(!undo_key(&mut s));
         assert_eq!(get(&s, &a).unwrap().name, "Late Jazz");
 
-        // Queue-style Undo (Message::of_edit) also drops a quiet folder Undo.
+        // So does any other button, as the one of an edit of Up next.
         assert!(rename(&mut s, &a, "Night Jazz").unwrap());
         assert!(can_undo(&s));
-        s.tell(Message::line("Queue cleared").of_edit(1));
+        s.tell(
+            Message::line("Queue cleared")
+                .of_edit(1)
+                .act("Undo", |_| {}),
+        );
         assert!(!can_undo(&s));
         assert!(!undo_key(&mut s));
         assert_eq!(get(&s, &a).unwrap().name, "Night Jazz");

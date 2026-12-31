@@ -1279,7 +1279,7 @@ fn a_failed_removal_restores_the_row_then_a_success_can_be_undone() {
     written();
     rt.frame(0.1);
     assert!(!path.exists());
-    press(&mut rt, "notice-act");
+    press(&mut rt, "notice-undo");
     until(&mut rt, |s| s.imports.job(7).is_some());
     written();
     assert_eq!(Job::load_all(folder.path()).0.len(), 1);
@@ -1307,7 +1307,7 @@ fn a_clearing_sign_out_takes_the_imports_along() {
     // Both previews use id 7. Let the removal finish before reusing it.
     written();
     rt.frame(0.1);
-    assert!(rt.find("notice-act").is_some());
+    assert!(rt.find("notice-undo").is_some());
     rt.update(|s, tx| {
         preview(s, "begins", tx).unwrap();
         let id = s.imports.jobs[0].id;
@@ -1321,7 +1321,7 @@ fn a_clearing_sign_out_takes_the_imports_along() {
     rt.update(|s, _| clear(s));
     rt.frame(0.1);
     rt.update(move |s, _| came(s, number, Step::Found(0, Found::Missing)));
-    press(&mut rt, "notice-act");
+    press(&mut rt, "notice-undo");
     written();
     assert!(rt.state.imports.jobs.is_empty() && rt.state.imports.run.is_none());
     assert!(!imports.exists());

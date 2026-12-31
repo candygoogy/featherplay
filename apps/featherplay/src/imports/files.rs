@@ -262,7 +262,7 @@ fn goes_on(s: &mut State, number: u64) {
         return;
     };
     let message = Message::of(s.imports.start.file.as_str(), said.clone()).done();
-    s.mention(message.act(s.tr("Open"), move |s: &mut State| asks(s, number)));
+    s.tell(message.act(s.tr("Open"), move |s: &mut State| asks(s, number)));
 }
 
 /// Goes on with what the file can't say, one question after the other, or searches.

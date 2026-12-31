@@ -6,6 +6,7 @@ use featherplay_ytm::convert::bare_playlist_id;
 use rune::{BoolHandler, El, Tx, WakeKey};
 
 use super::*;
+use crate::home;
 
 const REST: WakeKey = WakeKey::new(u64::from_be_bytes(*b"pageRest"));
 const AHEAD: Duration = Duration::from_secs(60);
@@ -279,11 +280,12 @@ impl OwnerCheck {
     pub(crate) fn start(s: &mut State, id: &PlaylistId) -> Option<Self> {
         let source = s.source();
         let current = s.signed_in && crate::menus::current(s, &source);
+        let known = home::has_list(s, &id.0).is_some();
         let pages = &mut s.browse.ahead;
         if !current
             || account_playlist(&id.0)
             || podcast_playlist(&id.0)
-            || s.home.sidebar_playlist(&id.0).is_some()
+            || known
             || !s.home.web_playlist(&id.0)
             || pages.checked.contains(bare_playlist_id(&id.0))
         {
@@ -318,11 +320,15 @@ impl OwnerCheck {
                     return;
                 };
                 if !detail.is_playlist(&page.summary.id)
-                    || s.home.sidebar_playlist(&page.summary.id.0).is_some()
+                    || home::has_list(s, &page.summary.id.0).is_some()
                 {
                     return;
                 }
                 s.home.playlist_page(page);
+                if let Some(on) = page.saved {
+                    let item = HomeItem::Playlist(page.summary.clone());
+                    home::page_says(&mut s.home, &item, on, started);
+                }
                 let task = s.transport.runtime.spawn(async move { Ok(answer) });
                 s.browse.ahead.keep(Read {
                     detail,

@@ -786,7 +786,8 @@ popups! {
     shortcut_menu "home" "home-shortcut-0" true None, "home-shortcut-actions" "opens";
     sidebar_menu "home" "liked-songs" true None, "sidebar-menu" "opens";
     lyrics_menu "still-lyrics" "lyrics-menu" false None, "lyrics-settings" "opens";
-    album_dialog "album" "album-tools" false None, "dialog-layer" "dialog";
+    playlist_menu "playlist" "playlist-tools" false None, "playlist-menu" "opens";
+    shortcuts_dialog "settings/keyboard" "pref-Keyboard shortcuts" false None, "dialog-layer" "dialog";
     notice "still-now-playing" "notice" false Some("dismiss-notice"), "notice" "live";
     selection_bar "playlist" "playlist-pick-0" false Some("picked-clear"), "selection-holder" "selection";
 }

@@ -6,16 +6,14 @@ use crate::ui::parts::{
     slots,
 };
 use crate::ui::tokens::Type;
-use featherplay_controller::controller::PlayingFrom;
-use featherplay_controller::link::Link;
 use featherplay_controller::playlist_write;
 use featherplay_ytm::{ApiError, HomeItem};
 use rune::{GrowthSpec, Tx, col};
 
 use super::marks::Holds;
 use super::*;
-use crate::menus::{choice, frame, request};
-use crate::ui::{motion, muted, scroll};
+use crate::menus::{choice, request};
+use crate::ui::{motion, muted};
 
 pub(crate) fn panel(s: &State, window: (f32, f32)) -> Option<El> {
     let width = window.0;
@@ -24,17 +22,6 @@ pub(crate) fn panel(s: &State, window: (f32, f32)) -> Option<El> {
         return None;
     }
     Some(match &d.mode {
-        Mode::Tools => {
-            if let Some(p) = active(s, &d.source) {
-                tools(s, width, d, p)
-            } else {
-                // Before the first page arrives only the link is known.
-                let id = browse::playlist_id(s)?;
-                let actions =
-                    scroll("playlist-actions").child(menus::copy(s, Link::Playlist(id.clone())));
-                frame(s, width, &s.tr("Playlist menu"), 144., actions)
-            }
-        }
         Mode::Add(_) => destinations(s, window, d),
         Mode::Delete(target) => {
             let revision = s.playlists.revision;
@@ -93,102 +80,6 @@ pub(super) fn edit_head(s: &State, target: &EditTarget) -> (Option<String>, Opti
         .or(number)
         .map(|n| trn!("{n} song" | "{n} songs" % n));
     (art.map(str::to_owned), count)
-}
-
-fn tools(s: &State, width: f32, d: &Dialog, p: &Playlist) -> El {
-    let selection = s
-        .playlists
-        .selection
-        .visible(&d.source, browse::playlist_order(s));
-    let n = selection.len();
-    let heading = if n == 0 {
-        p.summary.title.clone()
-    } else {
-        trn!("{n} song" | "{n} songs" % n)
-    };
-    let mut list = scroll("playlist-actions").gap(3.);
-    let item = |key: &str, label: &'static str, action: Bulk| {
-        choice(s, key, &s.tr(label)).on_press(move |s: &mut State| bulk(s, action))
-    };
-    if browse::playlist_order(s).map_or(!p.tracks.is_empty(), |rows| !rows.is_empty()) {
-        if !s.following() {
-            list = list
-                .child(item("playlist-next", "Play next", Bulk::Next))
-                .child(item("playlist-queue", "Add to queue", Bulk::Queue));
-        }
-        list = list.child(item("playlist-add", "Add to playlist", Bulk::Add));
-    }
-    if n > 0 {
-        if s.signed_in
-            && p.editable
-            && selection
-                .iter()
-                .all(|&i| p.entries.get(i).is_some_and(Option::is_some))
-        {
-            if browse::custom_order(s) {
-                if selection[0] > 0 {
-                    list = list.child(item("playlist-up", /* tr */ "Move up", Bulk::Up));
-                }
-                if selection[n - 1] + 1 < p.tracks.len() {
-                    list = list.child(item("playlist-down", /* tr */ "Move down", Bulk::Down));
-                }
-            }
-            list = list.child(item(
-                "playlist-remove",
-                /* tr */ "Remove from playlist",
-                Bulk::Remove,
-            ));
-        }
-        list = list.child(
-            choice(s, "playlist-unpick", &s.tr("Clear selection")).on_press(|s: &mut State| {
-                s.playlists.selection = Selection::default();
-                close(s);
-            }),
-        );
-        return frame(s, width, &heading, 356., list);
-    }
-    if copy::offered(&p.summary.id) && !p.tracks.is_empty() {
-        list = list.child(
-            choice(s, COPY, &s.tr("Copy to a new playlist…")).on_entry(|s, tx| {
-                if let Some(d) = s.playlists.dialog.take()
-                    && let Some(p) = active(s, &d.source)
-                {
-                    let from = (Some("playlist-tools".to_owned()), true);
-                    copy::ask(s, tx, d.source, p.summary.clone(), from);
-                }
-            }),
-        );
-    }
-    if !s.following() && !p.tracks.is_empty() {
-        list = list.child(choice(s, "playlist-radio", &s.tr("Start radio")).on_press(radio));
-    }
-    list = list.child(menus::copy(s, Link::Playlist(p.summary.id.clone())));
-    let owner = owned(s, &p.summary.id.0).is_some();
-    if owner && !editing(s, &p.summary.id.0) {
-        list = list
-            .child(
-                choice(s, "playlist-rename", &s.tr("Rename…"))
-                    .on_press(|s: &mut State| edit(s, false)),
-            )
-            .child(
-                choice(s, "playlist-delete", &s.tr("Delete…"))
-                    .on_press(|s: &mut State| edit(s, true)),
-            );
-    }
-    if !owner && (p.saved.is_some() || !s.signed_in) {
-        let label = if p.saved == Some(true) {
-            "Remove from library"
-        } else {
-            "Save to library"
-        };
-        list = list.child(
-            choice(s, "playlist-save", &s.tr(label))
-                .disabled(saving(s) || browse::removes(s))
-                .on_press(toggle),
-        );
-    }
-    list = list.child(choice(s, "playlist-create", &s.tr("New playlist…")).on_press(create));
-    frame(s, width, &heading, 431., list)
 }
 
 fn retry(s: &State, width: f32) -> El {
@@ -312,7 +203,6 @@ pub(crate) fn step_picker(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool 
     true
 }
 
-pub(super) const COPY: &str = "playlist-copy";
 const NEW: &str = "destination-new";
 
 pub(super) fn destination_key(row: &PlaylistSummary) -> String {
@@ -709,7 +599,7 @@ pub(super) fn submit(s: &mut State) {
             .as_ref()
             .is_some_and(|d| matches!(&d.mode, Mode::Create(songs) if !songs.is_empty()))
     {
-        s.mention(s.tr("Wait until the last copy is done"));
+        s.tell(s.tr("Wait until the last copy is done"));
         return;
     }
     if import_wait(s).is_some() {
@@ -889,15 +779,6 @@ fn save_to(s: &mut State, tx: &mut Tx, to: PlaylistId) {
     }
 }
 
-fn edit(s: &mut State, delete: bool) {
-    if let Some(d) = s.playlists.dialog.take()
-        && matches!(d.mode, Mode::Tools)
-        && let Some(p) = active(s, &d.source)
-    {
-        confirm(s, d.source, p.summary.id.clone(), delete, None);
-    }
-}
-
 pub(crate) fn sidebar_edit(s: &mut State, id: &str, delete: bool) {
     confirm(s, s.source(), PlaylistId(id.into()), delete, None);
 }
@@ -1043,7 +924,7 @@ pub(super) fn check(s: &mut State, source: Arc<Source>, target: EditTarget, chan
         if !row.owned {
             forget_creation(s, &target.id);
         }
-        s.home.playlist_answers(std::iter::once(&row), false);
+        s.home.playlist_answers(std::iter::once(&row));
         if !row.owned {
             let line = s.tr("You don't own this playlist.");
             return denied(s, &row.title, line);
@@ -1087,13 +968,6 @@ fn remove_playlist(s: &mut State, source: Arc<Source>, target: EditTarget) {
     });
 }
 
-fn toggle(s: &mut State) {
-    let Some(d) = s.playlists.dialog.take() else {
-        return;
-    };
-    toggle_library(s, d.source);
-}
-
 pub(crate) fn toggle_library(s: &mut State, source: Arc<Source>) {
     if !menus::account(s, &source, "Sign in to save playlists to your library") {
         return;
@@ -1104,16 +978,11 @@ pub(crate) fn toggle_library(s: &mut State, source: Arc<Source>) {
     update_saved(s, source, list, saved);
 }
 
-pub(crate) fn sidebar_remove(s: &mut State, id: &str) {
+pub(crate) fn sidebar_remove(s: &mut State, list: PlaylistSummary) {
     let source = s.source();
-    if !menus::account(s, &source, "Sign in to save playlists to your library") {
-        return;
+    if menus::account(s, &source, "Sign in to save playlists to your library") {
+        update_saved(s, source, list, true);
     }
-    let Some((title, false)) = s.home.sidebar_playlist(id) else {
-        return;
-    };
-    let list = named(id, title);
-    update_saved(s, source, list, true);
 }
 
 /// A playlist of which only this is known.
@@ -1189,52 +1058,6 @@ fn update_saved(s: &mut State, source: Arc<Source>, list: PlaylistSummary, saved
                     };
                     menus::failure_again(s, message, &e, again);
                 }
-            }
-        },
-    );
-}
-
-fn radio(s: &mut State) {
-    let Some(d) = s.playlists.dialog.take() else {
-        return;
-    };
-    let Some(p) = active(s, &d.source) else {
-        return;
-    };
-    if s.following() {
-        crate::rooms::blocked_pick(s);
-        return;
-    }
-    let id = p.summary.id.clone();
-    let title = p.summary.title.clone();
-    let from = PlayingFrom::named(tr!("{} radio", p.summary.title));
-    let token = s.transport.catalog.request_play();
-    request(
-        s,
-        d.source.clone(),
-        move |src| async move { src.playlist_radio_page(&id).await },
-        move |s, result| {
-            if !s.transport.catalog.still_wanted(token) || s.following() {
-                return;
-            }
-            match result {
-                Ok(page) if !page.tracks.is_empty() => {
-                    s.edit_queue(
-                        QueueAction::RadioFrom {
-                            page,
-                            start: 0,
-                            from,
-                        },
-                        d.source,
-                    );
-                }
-                Ok(_) => s.tell(s.tr("This playlist has no radio")),
-                Err(e) => s.tell(menus::failed(
-                    s,
-                    &title,
-                    tr!("Couldn't start the radio."),
-                    &e,
-                )),
             }
         },
     );

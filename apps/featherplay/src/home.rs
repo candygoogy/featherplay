@@ -19,14 +19,20 @@ pub(crate) use quiet::{
 };
 pub(crate) use rail::{continue_wheel, poll_rail};
 pub(crate) use shelves::{artwork, captions, cover_url};
+#[cfg(feature = "probe")]
+pub(crate) use shortcuts::library;
+#[cfg(feature = "probe")]
+pub(crate) use shortcuts::preview_recent;
 pub(crate) use shortcuts::{
-    album_pin, artist_page, artist_pictured, can_forget, card_pinned, changed, filled,
-    folder_target, forget, library, liked_art, liked_menu, opened, opened_by_drag, opens_sidebar,
-    pin_card, played, playlist_changed, poll_sidebar_rows, queue_started, reading,
-    settings_changed as shortcuts_changed, sidebar, sidebar_head, storage,
+    ALBUM_TOOLS, Has, PLAYLIST_TOOLS, artist_page, artist_pictured, can_forget, card_pinned,
+    changed, dismiss_menu, filled, folder_target, forget, has_list, library_read, liked_art,
+    liked_menu, opened, opened_by_drag, opens_sidebar, page_left, page_says, page_shown,
+    page_tools, pin_card, played, playlist_changed, poll_sidebar_rows, queue_started, reading,
+    save_last, scrolls_pages, settings_changed as shortcuts_changed, sidebar, sidebar_head,
+    storage,
 };
 #[cfg(all(test, feature = "probe"))]
-pub(crate) use shortcuts::{show_everything, sidebar_key};
+pub(crate) use shortcuts::{menu_open, show_everything, sidebar_key};
 pub(crate) use view::{activate_history, history_song, titled};
 
 use std::collections::HashMap;
@@ -452,7 +458,7 @@ pub(crate) fn reset(s: &mut State) {
 pub(crate) fn close_menus(s: &mut State) {
     crate::folders::dismiss(s);
     shortcuts::close_popup(s);
-    s.home.shortcuts.dismiss_sidebar_menu();
+    dismiss_menu(s);
     s.home.charts.open = false;
 }
 

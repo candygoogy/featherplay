@@ -20,6 +20,7 @@ impl crate::browse::Browse {
             source: self.source.as_ref()?,
             id,
             title: &self.content.title,
+            by: &self.content.subtitle,
             cover: self.content.cover.as_deref(),
             tracks: self.content.groups.first()?.rows.tracks()?,
         })
@@ -447,19 +448,10 @@ pub(super) fn header(s: &State, layout: Layout) -> El {
         );
     }
     if let Some(album) = b.album() {
-        actions = actions.child(
-            album_actions::toolbar(s, album.source.clone())
-                .size(side, side)
-                .radius(side / 2.)
-                .fill(t.selected()),
-        );
+        actions = actions.child(album_actions::toolbar(s, album.source.clone(), side));
     }
     if crate::browse::playlist_id(s).is_some() {
-        actions = actions.child(
-            crate::playlists::toolbar(s, side)
-                .radius(side / 2.)
-                .fill(t.selected()),
-        );
+        actions = actions.child(crate::playlists::toolbar(s, side, t.selected()));
     }
     let cover = crate::browse::flight::head(s, cover, art_side);
     let mut head = layout.head(cover.a11y_hidden(), info, actions);

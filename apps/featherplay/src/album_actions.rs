@@ -5,7 +5,6 @@ use std::sync::Arc;
 
 use featherplay_controller::catalog::Source;
 use featherplay_controller::controller::Action;
-use featherplay_controller::link::Link;
 use featherplay_core::model::{AlbumId, LikeStatus, Track, TrackId, VideoType};
 use featherplay_core::text::plain;
 use featherplay_core::{tr, trn};
@@ -14,14 +13,15 @@ use rune::El;
 
 use crate::menus;
 use crate::messages::{Message, of_songs};
-use crate::ui::parts::{Glyph, dialog, pop::Entry};
-use crate::ui::{Icon, icon_button, scroll};
+use crate::ui::parts::{Glyph, Say, dialog, menu, pop::Entry};
+use crate::ui::{Icon, icon_button};
 use crate::{Page, State, home};
 
 pub(crate) struct Album<'a> {
     pub source: &'a Arc<Source>,
     pub id: &'a AlbumId,
     pub title: &'a str,
+    pub by: &'a str,
     pub cover: Option<&'a str>,
     pub tracks: &'a [Track],
 }
@@ -34,12 +34,8 @@ pub(crate) enum AlbumAction {
     RemoveDislikes,
 }
 
-pub(crate) struct Dialog {
-    source: Arc<Source>,
-    asked: Option<Arc<Plan>>,
-}
-
-struct Plan {
+/// What is asked before the songs are rated.
+pub(crate) struct Plan {
     action: AlbumAction,
     ids: Vec<TrackId>,
     source: Arc<Source>,
@@ -66,114 +62,128 @@ pub(crate) fn pending_likes() -> Job {
     }
 }
 
-fn active<'a>(s: &'a State, source: &Arc<Source>) -> Option<Album<'a>> {
+pub(crate) fn active<'a>(s: &'a State, source: &Arc<Source>) -> Option<Album<'a>> {
     let album = s.browse.album()?;
     (s.page == Page::List && Arc::ptr_eq(album.source, source) && menus::current(s, source))
         .then_some(album)
 }
 
-pub(crate) fn toolbar(s: &State, source: Arc<Source>) -> El {
-    icon_button(
-        &s.theme,
-        "album-tools",
-        &s.tr("Album menu"),
-        Icon::More,
-        false,
-    )
-    .size(40., 40.)
-    .radius(20.)
-    .on_press(move |s: &mut State| {
-        if active(s, &source).is_some() {
-            menus::close(s);
-            s.menus.album = Some(Dialog {
-                source: source.clone(),
-                asked: None,
-            });
-        }
-    })
+pub(crate) fn toolbar(s: &State, source: Arc<Source>, side: f32) -> El {
+    let label = s.tr("Album menu");
+    let button = icon_button(&s.theme, home::ALBUM_TOOLS, &label, Icon::More, false)
+        .size(side, side)
+        .radius(side / 2.)
+        .fill(s.theme.selected());
+    home::page_tools(s, button, source, true)
 }
 
 pub(crate) fn panel(s: &State, width: f32) -> Option<El> {
-    let dialog = s.menus.album.as_ref()?;
-    let album = active(s, &dialog.source)?;
-    if let Some(plan) = &dialog.asked {
-        let label = ok_label(plan.action);
-        let question = question(plan.action, plan.ids.len(), album.title);
-        let plan = plan.clone();
-        let cancel = s.tr("Cancel");
-        let answers = dialog::answers(
-            dialog::wide(width) - 2. * dialog::PAD,
-            [
-                (
-                    &cancel,
-                    dialog::answer(s, "album-cancel", &cancel, false)
-                        .autofocus()
-                        .on_entry(|s, _| _ = menus::close(s)),
-                ),
-                (
-                    label,
-                    dialog::answer(s, "album-confirm", label, true)
-                        .on_entry(move |s, _| confirm(s, &plan)),
-                ),
-            ],
-        );
-        let picture = dialog::sleeve(s, album.cover, 56.);
-        let head = dialog::head(s, picture, &question, None);
-        return Some(dialog::question(
-            s,
-            "actions-panel",
-            &question,
-            width,
-            [head],
-            answers,
-        ));
-    }
+    let plan = s.menus.album.as_ref()?;
+    let album = active(s, &plan.source)?;
+    let label = ok_label(plan.action);
+    let question = question(plan.action, plan.ids.len(), album.title);
+    let plan = plan.clone();
+    let cancel = s.tr("Cancel");
+    let answers = dialog::answers(
+        dialog::wide(width) - 2. * dialog::PAD,
+        [
+            (
+                &cancel,
+                dialog::answer(s, "album-cancel", &cancel, false)
+                    .autofocus()
+                    .on_entry(|s, _| _ = menus::close(s)),
+            ),
+            (
+                label,
+                dialog::answer(s, "album-confirm", label, true)
+                    .on_entry(move |s, _| confirm(s, &plan)),
+            ),
+        ],
+    );
+    let picture = dialog::sleeve(s, album.cover, 56.);
+    let head = dialog::head(s, picture, &question, None);
+    Some(dialog::question(
+        s,
+        "actions-panel",
+        &question,
+        width,
+        [head],
+        answers,
+    ))
+}
 
+/// The rows of the page's menu that rate every song.
+pub(crate) fn ratings(s: &State, source: &Arc<Source>) -> Vec<El> {
     use AlbumAction::*;
-    let mut list = scroll("album-actions").gap(3.);
-    for (key, label, action) in [
-        ("album-like", tr!("Like all songs"), LikeAll),
-        ("album-remove-likes", tr!("Remove likes"), RemoveLikes),
-        ("album-dislike", tr!("Mark all as “Not for me”"), DislikeAll),
+    let none = active(s, source).is_none_or(|album| album.tracks.is_empty());
+    let rows = [
+        ("album-like", tr!("Like all songs"), LikeAll, Icon::Like),
+        (
+            "album-remove-likes",
+            tr!("Remove likes"),
+            RemoveLikes,
+            Icon::Unlike,
+        ),
+        (
+            "album-dislike",
+            tr!("Mark all as “Not for me”"),
+            DislikeAll,
+            Icon::Dislike,
+        ),
         (
             "album-remove-dislikes",
             tr!("Remove all “Not for me”"),
             RemoveDislikes,
+            Icon::Block,
         ),
-    ] {
-        let source = dialog.source.clone();
-        list = list.child(
-            menus::choice(s, key, label)
-                .disabled(s.menus.rating_album.is_some() || album.tracks.is_empty())
-                .on_press(move |s: &mut State| pick(s, &source, action)),
-        );
+    ];
+    let row = |(key, label, action, icon): (_, _, _, Icon)| {
+        let face = || icon.element(20., s.look.ink2);
+        let row = menu::Row {
+            face: Some(&face),
+            ..Default::default()
+        };
+        let row = menu::item(&s.look, Say::new(key, label), row);
+        if none {
+            return row.disabled(true).opacity(0.5);
+        }
+        if s.menus.rating_album.is_some() {
+            let why = crate::browse::wait(s);
+            return row
+                .aria_disabled(true)
+                .opacity(0.5)
+                .help(why.as_str())
+                .description(why);
+        }
+        let source = source.clone();
+        row.on_press(move |s: &mut State| {
+            home::dismiss_menu(s);
+            pick(s, &source, action);
+        })
+    };
+    rows.map(row).into()
+}
+
+/// Every song of the open page into a playlist.
+pub(crate) fn add(s: &mut State, source: &Arc<Source>) {
+    if let Some(songs) = active(s, source).map(|album| album.tracks.to_vec()) {
+        crate::playlists::add(s, source.clone(), songs);
     }
-    list = list
-        .child(home::album_pin(s, &album))
-        .child(menus::copy(s, Link::Album(album.id.clone())));
-    Some(menus::frame(s, width, album.title, 312., list))
 }
 
 fn pick(s: &mut State, source: &Arc<Source>, action: AlbumAction) {
-    if s.menus.rating_album.is_some()
-        || !s
-            .menus
-            .album
-            .as_ref()
-            .is_some_and(|d| d.asked.is_none() && Arc::ptr_eq(&d.source, source))
-        || !menus::account(s, source, "Sign in to rate songs")
-    {
+    if s.menus.rating_album.is_some() || !menus::account(s, source, "Sign in to rate songs") {
         return;
     }
     let Some(album) = active(s, source) else {
         return;
     };
     let ids = affected(s, album.tracks, action);
+    menus::close(s);
     if ids.is_empty() {
-        menus::close(s);
         s.tell(none_text(action));
-    } else if let Some(dialog) = &mut s.menus.album {
-        dialog.asked = Some(Arc::new(Plan {
+    } else {
+        s.menus.album = Some(Arc::new(Plan {
             source: source.clone(),
             action,
             ids,
@@ -204,7 +214,7 @@ fn affected(s: &State, tracks: &[Track], action: AlbumAction) -> Vec<TrackId> {
 }
 
 fn confirm(s: &mut State, plan: &Arc<Plan>) {
-    let Some(asked) = s.menus.album.as_ref().and_then(|d| d.asked.as_ref()) else {
+    let Some(asked) = &s.menus.album else {
         return;
     };
     if !Arc::ptr_eq(asked, plan) || s.menus.rating_album.is_some() {
@@ -516,12 +526,8 @@ mod tests {
         assert!(affected(&s, std::slice::from_ref(&track), AlbumAction::RemoveLikes).is_empty());
 
         s.event(UiEvent::RatingResult(track.id.clone(), Some(Like)));
-        s.menus.album = Some(Dialog {
-            source: source.clone(),
-            asked: None,
-        });
         pick(&mut s, &source, AlbumAction::RemoveLikes);
-        let plan = s.menus.album.as_ref().unwrap().asked.clone().unwrap();
+        let plan = s.menus.album.clone().unwrap();
         assert!(s.rate(&track, Dislike, source));
         confirm(&mut s, &plan);
         assert!(s.menus.rating_album.is_none());
@@ -545,12 +551,8 @@ mod tests {
             std::slice::from_ref(&track.id)
         );
         assert!(s.rate(&track, Indifferent, source.clone()));
-        s.menus.album = Some(Dialog {
-            source: source.clone(),
-            asked: None,
-        });
         pick(&mut s, &source, AlbumAction::LikeAll);
-        let plan = s.menus.album.as_ref().unwrap().asked.clone().unwrap();
+        let plan = s.menus.album.clone().unwrap();
         confirm(&mut s, &plan);
         s.transport.restore_actions();
         for expected in [Like, Indifferent] {
@@ -581,13 +583,13 @@ mod tests {
         rt.frame(0.);
         rt.frame(0.25);
         rt.click("album-tools");
-        assert!(rt.find("menu-copy").is_some());
+        assert!(rt.find("album-link").is_some());
         rt.click("album-pin");
         rt.click("album-tools");
-        assert!(rt.find_by_role("button", &rt.state.tr("Unpin")).is_ok());
-        rt.click("album-pin");
+        assert!(rt.find_by_role("menuitem", &rt.state.tr("Unpin")).is_ok());
+        rt.click("album-unpin");
         rt.click("album-tools");
-        rt.click_by_role("button", tr!("Like all songs"));
+        rt.click_by_role("menuitem", tr!("Like all songs"));
         assert!(rt.find("album-confirm").is_some());
         rt.key(Key::Escape.into());
         rt.key_up(Key::Escape.into());

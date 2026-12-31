@@ -316,6 +316,16 @@ If YouTube asks you to wait, **Post** becomes available again when the wait ends
   recent** beside **Playlists**, **Albums** or **Artists** to shorten it. While dragging,
   hover over **Show the whole library** to reach the other playlists. The short list
   comes back when you let go.
+- In the short list, **Recent** shows up to five things you opened or played lately.
+  Its heading and **Clear** stay in sight while you scroll past many pins.
+  Removing one can reveal an older one. If a row says **Not saved** or **Not subscribed**,
+  choose **Save to library** or **Subscribe** in its menu to keep it. To take a row out,
+  hover over it and choose ✕, press `Delete` while it has keyboard focus, or choose
+  **Remove from Recent** in its menu. **Clear** beside the heading removes all of Recent,
+  including older rows out of sight. Both offer **Undo**, which is also `Ctrl+Z`. A row you
+  removed comes back once you open or play it again, also with **Suggest from what you play**
+  off. Your library, pins, Home and listening stats keep what they have. With a sign-in that
+  isn't kept, removals last until you close featherplay.
 
 ## Import a playlist
 

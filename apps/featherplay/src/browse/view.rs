@@ -40,8 +40,10 @@ pub(crate) use picks::{carried, key as pick_key};
 pub(super) use picks::{carry_song, pick_song, song_picked};
 #[cfg(feature = "probe")]
 pub(crate) use removal::Book;
-pub(super) use removal::Removal;
-pub(crate) use removal::{offered as offers_removal, remove, runs as removes, wait, waits};
+pub(super) use removal::{Offer, Removal, put_back};
+pub(crate) use removal::{
+    busy as library_busy, offered as offers_removal, remove, runs as removes, save, wait, waits,
+};
 pub(crate) use sort::close as close_sort;
 
 /// What moves or runs out on the Library's page. Says whether to build again.
@@ -142,7 +144,11 @@ pub(crate) fn view(
             let place = b.shelf.coming.place(0, place);
             let head = super::flight::head(s, place, layout.side);
             if super::playlist_id(s).is_some() {
-                layout.head(head, col(), crate::playlists::toolbar(s, 36.))
+                layout.head(
+                    head,
+                    col(),
+                    crate::playlists::toolbar(s, 36., rune::Color::TRANSPARENT),
+                )
             } else {
                 placeholder(head)
             }

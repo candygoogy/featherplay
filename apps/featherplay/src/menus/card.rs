@@ -436,8 +436,8 @@ pub(crate) fn gather(
     gather_for(s, source, items, false, wanted, done);
 }
 
-/// `into` Up next one card goes in whole, as its own menu does it, and nothing
-/// that is said of it takes an Undo away.
+/// `into` Up next one card goes in whole, as its own menu does it, and it's
+/// said that its songs are fetched.
 fn gather_for(
     s: &mut State,
     source: Arc<Source>,
@@ -465,12 +465,7 @@ fn gather_for(
         );
     }
     let say = move |s: &mut State, text: &'static str| {
-        let message = Message::line(s.tr(text)).glyph(Glyph::Note);
-        if into {
-            s.mention(message);
-        } else {
-            s.tell(message);
-        }
+        s.tell(Message::line(s.tr(text)).glyph(Glyph::Note));
     };
     if into || items.len() > 1 {
         say(s, /* tr */ "Getting the songs");
@@ -703,7 +698,7 @@ fn one_card_goes_into_up_next_whole() {
 fn songs_that_failed_are_no_longer_on_their_way() {
     let _scope = rune::tooling::HeadlessScopeGuard::enter();
     let mut state = crate::probe::start("library", true).unwrap();
-    state.mention("Getting the songs");
+    state.tell("Getting the songs");
     assert_eq!(state.said().as_deref(), Some("Getting the songs"));
     super::failure(&mut state, "Couldn't load the songs.", &ApiError::NotFound);
     assert!(state.said().unwrap().starts_with("Couldn't load the songs"));

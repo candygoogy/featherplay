@@ -193,7 +193,7 @@ fn put_items(s: &mut State, held: &Carry, gap: Option<Gap>) {
 
 /// There is no such place any more. Nothing changed, so an Undo that is offered stays.
 pub(crate) fn refused(s: &mut State) {
-    s.mention(s.tr(/* tr */ "The queue has changed. Nothing was added."));
+    s.tell(s.tr(/* tr */ "The queue has changed. Nothing was added."));
 }
 
 /// Puts these where they were let go, if there still is such a place.

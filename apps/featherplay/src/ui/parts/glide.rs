@@ -13,15 +13,20 @@ pub(crate) type Places = HashMap<String, [f32; 2]>;
 /// How far the others have come when what is new begins to show.
 const ROOM: f32 = 0.75;
 
+/// A second Delete must not restart a row that is already on its way out.
+struct Fade {
+    ink: Swell,
+    opacity: Live<f32>,
+    back: bool,
+}
+
 pub(crate) struct Glide {
     way: Swell,
     from: HashMap<String, (Live<[f32; 2]>, [f32; 2])>,
     ink: Swell,
     shows: Live<f32>,
     new: HashSet<String>,
-    out: Swell,
-    fades: Live<f32>,
-    leaving: HashSet<String>,
+    fades: HashMap<String, Fade>,
 }
 
 impl Default for Glide {
@@ -32,9 +37,7 @@ impl Default for Glide {
             ink: Swell::default(),
             shows: Live::new(1.),
             new: HashSet::new(),
-            out: Swell::default(),
-            fades: Live::new(1.),
-            leaving: HashSet::new(),
+            fades: HashMap::new(),
         }
     }
 }
@@ -71,26 +74,44 @@ impl Glide {
 
     /// These go out before the others take their places.
     pub(crate) fn leave(&mut self, names: impl IntoIterator<Item = String>) {
-        self.leaving.extend(names);
-        self.out.step(false, 0., Tick::NONE, false);
-        self.fades.set(1.);
+        for name in names {
+            let fade = self.fades.entry(name).or_insert_with(|| Fade {
+                ink: Swell::there(),
+                opacity: Live::new(1.),
+                back: false,
+            });
+            fade.back = false;
+        }
     }
 
     pub(crate) fn leaves(&self, name: &str) -> bool {
-        self.leaving.contains(name)
+        self.fades.get(name).is_some_and(|fade| !fade.back)
+    }
+
+    /// Undo can arrive while a row is still fading out in its old place.
+    pub(crate) fn restore(&mut self, name: &str) {
+        if let Some(fade) = self.fades.get_mut(name)
+            && !fade.back
+        {
+            fade.ink = Swell::from(fade.ink.value());
+            fade.back = true;
+        }
     }
 
     pub(crate) fn moving(&self) -> bool {
-        !(self.leaving.is_empty() && self.from.is_empty() && self.new.is_empty())
+        !(self.fades.is_empty() && self.from.is_empty() && self.new.is_empty())
     }
 
     pub(crate) fn on(&self, name: &str, el: El) -> El {
-        if self.leaving.contains(name) {
-            el.live_opacity(&self.fades)
+        let el = if let Some((offset, _)) = self.from.get(name) {
+            el.live_offset(offset)
+        } else {
+            el
+        };
+        if let Some(fade) = self.fades.get(name) {
+            el.live_opacity(&fade.opacity)
         } else if self.new.contains(name) {
             el.live_opacity(&self.shows)
-        } else if let Some((offset, _)) = self.from.get(name) {
-            el.live_offset(offset)
         } else {
             el
         }
@@ -100,14 +121,15 @@ impl Glide {
     pub(crate) fn step(&mut self, tick: Tick, still: bool, reduced: bool) -> (bool, Vec<String>) {
         let mut moving = false;
         let mut gone = Vec::new();
-        if !self.leaving.is_empty() {
-            self.out.step(true, speed::TOUCH, tick, !still);
-            self.fades.set(1. - self.out.value());
-            if self.out.moving() {
-                moving = true;
-            } else {
-                gone = self.leaving.drain().collect();
-            }
+        self.fades.retain(|_, fade| {
+            fade.ink.step(fade.back, speed::TOUCH, tick, !still);
+            fade.opacity.set(fade.ink.value());
+            moving |= fade.ink.moving();
+            !fade.back || fade.ink.moving()
+        });
+        // Close the gaps together once all the departing rows have faded.
+        if !moving && !self.fades.is_empty() {
+            gone.extend(self.fades.drain().map(|(name, _)| name));
         }
         if self.from.is_empty() && self.new.is_empty() {
             return (moving, gone);
@@ -141,6 +163,40 @@ mod tests {
     fn places(names: &[&str]) -> Places {
         let at = |(i, name): (usize, &&str)| ((*name).to_owned(), [0., i as f32 * 40.]);
         names.iter().enumerate().map(at).collect()
+    }
+
+    #[test]
+    fn quick_removals_and_undo_continue_from_the_current_opacity() {
+        let mut glide = Glide::default();
+        glide.leave(["a".into()]);
+        let step = |glide: &mut Glide, frame| {
+            let now = frame as f64 / 120.;
+            glide.step(Tick { now, frame }, false, false)
+        };
+        for frame in 0..6 {
+            step(&mut glide, frame);
+        }
+        let opacity = glide.fades["a"].ink.value();
+        assert!(opacity > 0. && opacity < 1.);
+        glide.leave(["b".into()]);
+        step(&mut glide, 6);
+        assert!(glide.fades["a"].ink.value() < opacity);
+        assert_eq!(glide.fades["b"].ink.value(), 1.);
+        step(&mut glide, 7);
+        let mut last = glide.fades["b"].ink.value();
+        assert!(last > 0. && last < 1.);
+        glide.restore("b");
+        assert_eq!(glide.fades["b"].ink.value(), last);
+        let mut gone = Vec::new();
+        for frame in 8..120 {
+            gone.extend(step(&mut glide, frame).1);
+            if let Some(fade) = glide.fades.get("b") {
+                assert!(fade.ink.value() >= last);
+                last = fade.ink.value();
+            }
+        }
+        assert_eq!(gone, ["a"]);
+        assert!(!glide.moving());
     }
 
     /// Where a row is drawn never jumps, also when the order changes again

@@ -761,8 +761,8 @@ fn what_was_removed_comes_back_with_undo() {
     assert_eq!(d.ids(), was);
 }
 
-/// Nothing is kept to undo once nobody can ask for it: the message had its time, another one
-/// came, or a room is joined.
+/// Nothing is kept to undo once nobody can ask for it: the message had its time, another edit
+/// can be undone, or a room is joined. What is only said leaves it.
 #[test]
 fn what_undo_needs_goes_with_its_message() {
     let mut d = Desk::new();
@@ -776,13 +776,19 @@ fn what_undo_needs_goes_with_its_message() {
         assert!(d.said().is_some() && kept(&d.rt.state));
         match end {
             0 => _ = d.rt.frame(10.),
-            1 => d.rt.state.tell("Saved"),
+            1 => {
+                d.rt.state.tell("Saved");
+                d.settle();
+                assert!(kept(&d.rt.state), "the Undo went with a plain message");
+                let other = crate::messages::Message::new("Other").undo("Undo".into(), |_| {});
+                d.rt.state.tell(other);
+            }
             _ => d.rt.state.rooms.view = Some(Box::new(super::tests::room(false))),
         }
         d.settle();
         probe::wait(&mut d.rt.state, |s| Ok(!kept(s))).unwrap();
         let said = d.said();
-        assert!(said.is_none_or(|said| said == "Saved"), "{end}");
+        assert!(said.is_none_or(|said| said == "Other"), "{end}");
         assert_eq!(d.ids(), left);
     }
 }

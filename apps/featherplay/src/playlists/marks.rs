@@ -534,7 +534,7 @@ fn told(
     marks.came(&id, added.iter().map(|entry| entry.track.clone()));
     if added.is_empty() && songs.iter().all(|song| there.contains(&song.id)) {
         let event = tr!("Already in {}", name);
-        s.mention(messages::of_songs(s, &songs, None, &event));
+        s.tell(messages::of_songs(s, &songs, None, &event));
         return;
     }
     if !added.is_empty() {

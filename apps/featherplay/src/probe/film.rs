@@ -257,6 +257,14 @@ impl Film {
             }
             // Also where the sidebar with its link is away.
             "liked" => self.change(crate::browse::liked),
+            // So many pins and recent rows in the sidebar.
+            "recent" => {
+                let mut counts = rest.split(' ').map(str::parse);
+                let (Some(Ok(pins)), Some(Ok(count))) = (counts.next(), counts.next()) else {
+                    return Err(format!("No two numbers in {act}"));
+                };
+                self.change(move |s| crate::home::preview_recent(s, pins, count));
+            }
             // The steps of signing in, or what the account opens.
             "signin" => {
                 let step = rest.to_owned();

@@ -49,6 +49,8 @@ pub enum LibraryList {
     LikedCounts,
     /// What was removed from Home's Shortcuts, by key, until it's played again.
     Hidden,
+    /// What was removed from the sidebar's Recent, by key, until it's opened or played again.
+    Dismissed,
     /// What the pins name (their titles and covers), so Shortcuts can show a pin that isn't
     /// in the library. The order is the settings' `pins`.
     Pinned,
@@ -80,6 +82,7 @@ impl LibraryList {
             LibraryList::Filled => "filled.json",
             LibraryList::LikedCounts => "liked-counts.json",
             LibraryList::Hidden => "hidden.json",
+            LibraryList::Dismissed => "dismissed.json",
             LibraryList::Pinned => "pinned.json",
             LibraryList::ArtistPages => "artist-pages.json",
             LibraryList::Picked => "picked.json",
@@ -370,6 +373,7 @@ mod tests {
             LibraryList::Played,
             LibraryList::Filled,
             LibraryList::Hidden,
+            LibraryList::Dismissed,
             LibraryList::Pinned,
             LibraryList::ArtistPages,
             LibraryList::Picked,

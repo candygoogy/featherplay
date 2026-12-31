@@ -500,3 +500,95 @@ fn the_words_of_two_messages_are_never_read_at_once() {
     assert!(least > 0.25, "only {least} of the ink");
     assert!(both < 0.1, "{both} of both");
 }
+
+/// What can be said, one on top of the other. An act tells which one it was.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Said {
+    /// As "Link copied".
+    Plain,
+    /// As the playlist that songs were added to.
+    Open,
+    /// An Undo with a time limit of its own, as of a renamed playlist.
+    Timed,
+    Undo,
+    /// Of Up next.
+    Edit,
+    /// Of the library, which isn't for Ctrl+Z.
+    Library,
+    /// A folder that was renamed without a message.
+    Folder,
+    Failed,
+    Work,
+}
+
+/// Every order of three: a message with anything to do about it takes the place of the last
+/// one, one without gives it back, and Ctrl+Z is for the newest or for none.
+#[test]
+fn whatever_is_said_only_the_newest_can_be_undone() {
+    use Said::*;
+    let _scope = HeadlessScopeGuard::enter();
+    let all = [
+        Plain, Open, Timed, Undo, Edit, Library, Folder, Failed, Work,
+    ];
+    let s = crate::probe::start("home-returning", true).unwrap();
+    let mut rt = crate::browse::tests::still(s, (1100., 760.));
+    rt.update(|s, tx| {
+        let folder = crate::folders::create_with(s, "Folder", &[], None).unwrap();
+        let name = |s: &State| crate::folders::get(s, &folder).unwrap().name.clone();
+        for case in 0..all.len().pow(3) {
+            let orders = [case / 81, case / 9 % 9, case % 9].map(|i| all[i]);
+            let done = Rc::new(RefCell::new(Vec::new()));
+            let tell = |s: &mut State| {
+                s.messages.hush();
+                crate::folders::drop_quiet_undo(s);
+                for (i, said) in orders.into_iter().enumerate() {
+                    let done = done.clone();
+                    let act = move |_: &mut State| done.borrow_mut().push(i);
+                    let line = Message::line(format!("Message {i}"));
+                    s.tell(match said {
+                        Plain => line,
+                        Open => line.act("Open", act),
+                        Timed => line.act("Undo", act),
+                        Undo => line.undo("Undo".into(), act),
+                        Edit => line.of_edit(i as u64).act("Undo", act),
+                        Library => line.act("Undo", act).lasts(),
+                        Failed => line.failed().act("Try again", act),
+                        Work => line.part(1, 3),
+                        Folder => {
+                            crate::folders::rename(s, &folder, &format!("{case} {i}")).unwrap();
+                            continue;
+                        }
+                    });
+                }
+            };
+            let at = |is: &[Said]| orders.iter().rposition(|said| is.contains(said));
+            let front = at(&[Open, Timed, Undo, Edit, Library]);
+            let quiet = at(&[Folder]).filter(|i| Some(*i) > front);
+
+            tell(s);
+            let named = name(s);
+            let _ = crate::folders::undo_key(s) || undo(s, tx);
+            let by_key = front.filter(|i| quiet.is_none() && matches!(orders[*i], Undo | Edit));
+            assert_eq!(
+                done.take(),
+                Vec::from_iter(by_key),
+                "Ctrl+Z after {orders:?}"
+            );
+            assert_eq!(name(s) != named, quiet.is_some(), "folder after {orders:?}");
+
+            tell(s);
+            let plain = |told: &mut Told| told.message.acts.is_empty();
+            s.messages.short.take_if(plain);
+            ends(s, tx);
+            let left = s
+                .messages
+                .short
+                .as_ref()
+                .map(|told| told.message.thing.clone());
+            let covered = front.is_some_and(|i| orders[i..].contains(&Plain));
+            let back = front.filter(|i| !covered || !matches!(orders[*i], Open | Timed));
+            let back = back.map(|i| format!("Message {i}"));
+            assert_eq!(left, back, "what is left of {orders:?}");
+        }
+    });
+}

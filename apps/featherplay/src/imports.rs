@@ -652,7 +652,7 @@ fn ended(s: &mut State, number: u64, end: Result<(), ApiError>) {
                 s.imports.at.insert(id, list);
                 open_job(s, id, false);
             };
-            s.mention(message.act(s.tr("Open"), open));
+            s.tell(message.act(s.tr("Open"), open));
         }
     }
     write::next(s);
@@ -664,7 +664,7 @@ fn ended(s: &mut State, number: u64, end: Result<(), ApiError>) {
 fn remove(s: &mut State, id: u64) {
     s.imports.menu = None;
     if s.imports.writes.as_ref().is_some_and(|w| w.job == id) && write::busy(s) {
-        s.mention(s.tr("Wait until the playlist is made"));
+        s.tell(s.tr("Wait until the playlist is made"));
         return;
     }
     if s.imports.run.as_ref().is_some_and(|run| run.job == id) {
@@ -723,7 +723,7 @@ fn removed(s: &mut State, job: Job, at: usize, manual: bool, ok: bool) {
         .songs(s, &covers)
         .gone();
     let (job, clears) = (Arc::new(job), s.imports.clears);
-    s.tell(message.act(s.tr("Undo"), move |s: &mut State| {
+    s.tell(message.undo(s.tr("Undo"), move |s: &mut State| {
         if s.imports.clears == clears && s.imports.job(id).is_none() {
             let at = at.min(s.imports.jobs.len());
             s.imports.jobs.insert(at, (*job).clone());

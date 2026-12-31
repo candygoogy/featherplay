@@ -28,19 +28,18 @@ use featherplay_controller::task;
 use featherplay_core::model::{ArtistRef, LibraryToggle, LikeStatus, Track, TrackId, VideoType};
 use featherplay_core::queue::EntryId;
 use featherplay_ytm::ApiError;
-use rune::{El, FocusGroupAxis, Key, Tx, row};
+use rune::{El, Key, Tx, row};
 
 use crate::messages::{self, Message};
 use crate::queue::Edit;
 use crate::ui::parts::Glyph;
-use crate::ui::parts::pop::Entry as _;
 use crate::ui::{Icon, body, hit, icon_button, muted, scroll, title};
 use crate::{Page, State, album_actions, browse, playlists};
 
 #[derive(Default)]
 pub(crate) struct Menus {
     pub shortcuts: bool,
-    pub album: Option<album_actions::Dialog>,
+    pub album: Option<Arc<album_actions::Plan>>,
     pub rating_album: Option<album_actions::Job>,
     /// The menu that is open, and the last one, which may still be on its way
     /// out.
@@ -751,13 +750,7 @@ fn shortened_menu_choice_keeps_the_artist_name() {
     assert!(rt.find_by_role("button", LABEL).is_ok());
 }
 
-pub(crate) fn copy(s: &State, link: Link) -> El {
-    choice(s, "menu-copy", &s.tr("Copy link")).on_entry(move |s: &mut State, tx: &mut Tx| {
-        copy_link(s, tx, &link);
-    })
-}
-
-fn copy_link(s: &mut State, tx: &mut Tx, link: &Link) {
+pub(crate) fn copy_link(s: &mut State, tx: &mut Tx, link: &Link) {
     close(s);
     if cfg!(test) || !cfg!(feature = "probe") {
         tx.copy_then(share_link(link), |s: &mut State, result, _| {
@@ -835,29 +828,14 @@ pub(crate) fn menu_step(event: &rune::KeyEvent, at: Option<usize>, count: usize)
     })
 }
 
-pub(crate) fn frame(s: &State, width: f32, heading: &str, height: f32, contents: El) -> El {
-    let name = title(&s.theme, heading, 18.).help(heading);
-    action_panel(s, width, heading, name, contents).h(height)
-}
-
-fn action_panel(s: &State, width: f32, heading: &str, name: El, contents: El) -> El {
+fn frame(s: &State, width: f32, heading: &str, height: f32, contents: El) -> El {
     let t = &s.theme;
-    let mut dismiss = icon_button(t, "actions-dismiss", &s.tr("Close"), Icon::Close, false)
-        .on_press(|s: &mut State| {
+    let name = title(t, heading, 18.).help(heading);
+    let dismiss = icon_button(t, "actions-dismiss", &s.tr("Close"), Icon::Close, false).on_press(
+        |s: &mut State| {
             close(s);
-        });
-    let contents = match contents.key_ref() {
-        Some("album-actions" | "playlist-actions") => {
-            // Rune starts on the first enabled action and skips disabled
-            // rating or pin commands as the active account changes.
-            dismiss = dismiss.tab_index(-1);
-            crate::ui::parts::menu::guarded(contents)
-                .focus_group()
-                .focus_group_axis(FocusGroupAxis::Vertical)
-                .focus_group_wrap(true)
-        }
-        _ => contents,
-    };
+        },
+    );
     crate::ui::parts::dialog::panel(s, "actions-panel", heading, width)
         .shrink()
         .min_h(0.)
@@ -871,6 +849,7 @@ fn action_panel(s: &State, width: f32, heading: &str, name: El, contents: El) ->
                 .child(dismiss),
         )
         .child(contents)
+        .h(height)
 }
 
 /// The keys of the window that work now, what each does, and whether that is

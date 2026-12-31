@@ -1114,7 +1114,7 @@ fn explain_failure(s: &mut State, kind: Language, id: u64) {
     match progress(s, kind) {
         Progress::Unchanged if kind.is_none() => {
             s.lyrics.failure_notified = true;
-            s.mention(
+            s.tell(
                 Message::new(s.tr("No pronunciation available for these lyrics."))
                     .topic(Topic::Romanization),
             );
@@ -1133,7 +1133,7 @@ fn explain_failure(s: &mut State, kind: Language, id: u64) {
     } else {
         (s.tr("Couldn't get the pronunciation."), Topic::Romanization)
     };
-    s.mention(
+    s.tell(
         Message::new(why)
             .topic(topic)
             .act(s.tr("Try again"), move |s| retry_translation(s, kind, id)),
@@ -1157,7 +1157,7 @@ fn explain_pause(s: &mut State, kind: Language, id: u64) {
         (Topic::Romanization, s.tr("Turn off Romanize"))
     };
     s.withdraw_of(topic);
-    s.mention(
+    s.tell(
         Message::new(s.tr("Google Translate is limiting requests. Try again later."))
             .topic(topic)
             .act(off, move |s| {

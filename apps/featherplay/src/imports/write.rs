@@ -312,7 +312,7 @@ fn unlink(wish: &mut Wish) {
 /// Asks for a name, over the page.
 pub(super) fn ask(s: &mut State, tx: &mut Tx) {
     if busy(s) {
-        s.mention(s.tr("Wait until the last playlist is made"));
+        s.tell(s.tr("Wait until the last playlist is made"));
         return;
     }
     let Some((job, list)) = s.imports.shown() else {
@@ -441,7 +441,7 @@ pub(super) fn check_now(s: &mut State) {
 
 fn on_shown(s: &mut State, does: Does) {
     if busy(s) {
-        s.mention(s.tr("Wait until the last playlist is made"));
+        s.tell(s.tr("Wait until the last playlist is made"));
     } else if let Some((job, list)) = s.imports.shown()
         && job.lists[list].playlist().is_some()
     {
@@ -747,7 +747,7 @@ fn ended(
     });
     match end {
         Err(_) if quiet => {}
-        Err(Stop::Another) => s.mention(s.tr("This import belongs to another account")),
+        Err(Stop::Another) => s.tell(s.tr("This import belongs to another account")),
         Err(Stop::Failed(e) | Stop::Write(Halt::Unmade(Unmade::Failed(e)))) => {
             let what = if target.is_none() {
                 tr!("Couldn't create the playlist.")

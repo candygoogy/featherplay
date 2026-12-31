@@ -451,6 +451,9 @@ impl State {
         {
             self.remember_page();
         }
+        if !page.is_stage() {
+            home::page_left(&mut self.home);
+        }
         prepare(&mut self.browse);
         self.enter(page);
     }
@@ -535,6 +538,9 @@ impl State {
     fn revisit(&mut self, visit: browse::Visit) {
         if self.page.is_stage() && visit.is_under(self) {
             return self.uncover();
+        }
+        if !visit.page.is_stage() {
+            home::page_left(&mut self.home);
         }
         let spot = visit.spot();
         let stats = visit.stats;
@@ -1040,6 +1046,7 @@ impl State {
     fn save_last(&mut self) {
         crate::imports::finish(self);
         controls::flush_volume(self);
+        home::save_last(self);
         #[cfg(not(feature = "probe"))]
         {
             lyrics::flush_place(self);

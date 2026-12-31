@@ -404,11 +404,12 @@ fn token(text: &str) -> AccountAction {
     AccountAction::ListenbrainzSave(Token(text.into()))
 }
 
-const LOCAL: [LibraryList; 7] = [
+const LOCAL: [LibraryList; 8] = [
     LibraryList::Recent,
     LibraryList::Played,
     LibraryList::Filled,
     LibraryList::Hidden,
+    LibraryList::Dismissed,
     LibraryList::Pinned,
     LibraryList::ArtistPages,
     LibraryList::Picked,

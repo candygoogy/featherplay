@@ -254,6 +254,12 @@ impl Saves {
         &self.changes[0]
     }
 
+    /// Whether the last that was done with it was to save it.
+    pub(super) fn has(&self, item: &HomeItem) -> bool {
+        let id = data::card_id(item);
+        self.changes.iter().any(|save| save.on && save.is(id))
+    }
+
     /// What was done with these, the oldest first.
     pub(super) fn of<'a>(&self, items: impl Iterator<Item = &'a HomeItem>) -> Vec<Save> {
         let ids: Vec<_> = items.map(data::card_id).collect();
@@ -328,13 +334,18 @@ impl Saves {
 
     /// A retained show card supplies a title even after the show leaves Podcasts.
     fn show_saved(&self, id: &str) -> bool {
+        self.show_said(id).is_none_or(|(on, _)| on)
+    }
+
+    /// What the newest list of Podcasts or a change made here says of a show, and since when.
+    fn show_said(&self, id: &str) -> Option<(bool, Instant)> {
         let list = self.podcasts.as_ref();
         if let Some(save) = self.changes.iter().find(|save| save.is(id))
             && (!save.on || list.is_none_or(|(then, _)| save.at >= *then))
         {
-            return save.on;
+            return Some((save.on, save.at));
         }
-        list.is_none_or(|(_, ids)| ids.contains(id))
+        list.map(|(then, ids)| (ids.contains(id), *then))
     }
 
     /// Even a partial live answer can disprove a creation. As in the
@@ -389,6 +400,10 @@ impl Saves {
 }
 
 impl Browse {
+    pub(crate) fn show_said(&self, id: &str) -> Option<(bool, Instant)> {
+        self.saves.show_said(id)
+    }
+
     /// An answer for the Library's page. Gives what it lacked, for the disk.
     pub(super) fn mend(&mut self, of: Tab, data: &mut Content, whole: bool) -> Vec<Save> {
         let (Some(then), Some(group)) = (self.asked, data.groups.first_mut()) else {
@@ -559,6 +574,7 @@ pub(super) fn all_changed(s: &mut State, items: Vec<(HomeItem, Option<String>)>,
         );
     }
     crate::home::changed(s, &items, on);
+    view::put_back(s);
 }
 
 #[cfg(test)]

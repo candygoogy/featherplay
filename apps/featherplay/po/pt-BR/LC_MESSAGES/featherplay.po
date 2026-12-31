@@ -3317,7 +3317,11 @@ msgstr "Tudo o que você curtiu"
 #: src/home/shortcuts.rs:1250 src/home/shortcuts.rs:1872
 #: src/home/shortcuts/sidebar.rs:373
 msgid "Pinned"
-msgstr "Itens fixados"
+msgstr "Fixados"
+
+msgctxt "one item"
+msgid "Pinned"
+msgstr "Item fixado"
 
 #: src/home/shortcuts.rs:1283
 msgid "Pin what you play most"
@@ -3370,7 +3374,7 @@ msgstr[1] "{n} fixados"
 
 #: src/home/shortcuts.rs:1874
 msgid "Unpinned"
-msgstr "Desafixado"
+msgstr "Item desafixado"
 
 #: src/home/shortcuts/drops.rs:896 src/home/shortcuts/drops.rs:908
 #: src/playlists/sheet.rs:35
@@ -3387,11 +3391,40 @@ msgstr "Mostrar só fixados e recentes"
 
 #: src/home/shortcuts/sidebar.rs:372 src/quick/view.rs:763
 msgid "Recent"
-msgstr "Recente"
+msgstr "Recentes"
 
-#: src/home/shortcuts/sidebar.rs:374
-msgid "Pinned and recent"
-msgstr "Fixados e recentes"
+msgid "Clear Recent"
+msgstr "Limpar recentes"
+
+msgid "Up to five things you opened or played recently. Remove one and an older one may appear."
+msgstr "Até cinco itens que você abriu ou ouviu recentemente. Se remover um, outro mais antigo pode aparecer."
+
+msgid "Not saved"
+msgstr "Fora da biblioteca"
+
+msgid "Not subscribed"
+msgstr "Sem inscrição"
+
+msgid "Remove from Recent"
+msgstr "Remover dos recentes"
+
+msgid "Removed from Recent"
+msgstr "Removido dos recentes"
+
+msgid "Recent cleared"
+msgstr "Recentes limpos"
+
+msgid "Nothing in your library changed"
+msgstr "Nada mudou na sua biblioteca"
+
+msgid "Couldn't subscribe"
+msgstr "Não foi possível fazer a inscrição"
+
+msgid "Couldn't be saved"
+msgstr "Não foi possível salvar"
+
+msgid "Couldn't confirm that it was saved"
+msgstr "Não foi possível confirmar que foi salvo"
 
 #: src/home/shortcuts/sidebar.rs:539
 msgid "Playlists you make or save show up here."
@@ -3425,7 +3458,7 @@ msgstr "Menu da playlist"
 #: src/home/shortcuts/sidebar.rs:856 src/menus/card.rs:179
 #: src/menus/card.rs:206 src/playlists/dialog.rs:154
 msgid "Copy to a new playlist…"
-msgstr "Copiar para uma nova playlist…"
+msgstr "Duplicar playlist…"
 
 #: src/home/shortcuts/sidebar.rs:915 src/playlists/dialog.rs:172
 msgid "Rename…"
@@ -12931,6 +12964,12 @@ msgstr "Arraste uma playlist para cá ou escolha uma na Biblioteca."
 #: src/home/shortcuts/sidebar.rs:859
 msgid "Drop a playlist here"
 msgstr "Solte uma playlist aqui"
+
+#: src/home/shortcuts/sidebar.rs:1070
+msgid "{n} pinned above"
+msgid_plural "{n} pinned above"
+msgstr[0] "{n} fixada acima"
+msgstr[1] "{n} fixadas acima"
 
 #: src/browse/view/library/folders.rs:286 src/browse/view/library/folders.rs:340
 msgid "Empty folder"

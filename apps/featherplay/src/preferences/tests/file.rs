@@ -597,8 +597,7 @@ fn folders_are_opt_in_for_one_save_and_share_the_review_and_undo() {
         if combined {
             rt.update(|s, _| {
                 assert!(save(s, Change::Mono(true)));
-                s.home.playlist_cards(&[], true);
-                s.home.web_received(true);
+                crate::home::library(&mut s.home, &[], featherplay_store::LibraryList::Playlists);
             });
         }
         settle(&mut rt);

@@ -211,7 +211,7 @@ pub(crate) fn ask(
     (back, shaded): (Option<String>, bool),
 ) {
     if s.playlists.copying.is_some() {
-        s.mention(s.tr("Wait until the last copy is done"));
+        s.tell(s.tr("Wait until the last copy is done"));
         return;
     }
     if !writable(s, &source) {
@@ -452,7 +452,7 @@ fn start(s: &mut State, job: Arc<Job>, resume: Option<Wish>) {
         return;
     }
     if s.playlists.copying.is_some() {
-        s.mention(s.tr("Wait until the last copy is done"));
+        s.tell(s.tr("Wait until the last copy is done"));
         return;
     }
     s.playlists.revision = s.playlists.revision.wrapping_add(1);

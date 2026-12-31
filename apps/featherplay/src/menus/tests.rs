@@ -1090,9 +1090,9 @@ fn a_playlist_command_scrolled_away_takes_two_presses() {
     rest(&mut rt);
     press(&mut rt, Key::End);
     rest(&mut rt);
-    let last = "playlist-create";
+    let last = "playlist-delete";
     assert_eq!(rt.presented_focus_key(), Some(last));
-    let [x, top, w, high] = rt.presented("playlist-actions").unwrap().0;
+    let [x, top, w, high] = rt.presented("playlist-menu").unwrap().0;
     for key in [Key::Enter, Key::Text(" ".into())] {
         rt.wheel(x + w * 0.5, top + high * 0.5, 800.);
         rest(&mut rt);
@@ -1105,7 +1105,7 @@ fn a_playlist_command_scrolled_away_takes_two_presses() {
     }
     press(&mut rt, Key::Enter);
     rest(&mut rt);
-    assert!(rt.presented("playlist-sheet").is_some());
+    assert!(rt.presented("playlist-delete-confirm").is_some());
 }
 
 /// The page behind may gain or lose elements between the last frame and the press.
@@ -1168,7 +1168,7 @@ fn no_panel_and_no_dialog_lies_under_the_windows_buttons() {
         ("still-playlist", "actions-panel", |rt| {
             rt.update(|s, _| s.menus.shortcuts = true);
         }),
-        ("still-playlist", "actions-panel", |rt| {
+        ("still-playlist", "playlist-menu", |rt| {
             rt.update(|_, tx| tx.focus("playlist-tools", true));
             rest(rt);
             press(rt, Key::Enter);

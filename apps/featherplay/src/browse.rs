@@ -2,7 +2,7 @@
 //! order, except for pages appended to a playlist. Sorting changes only the view.
 mod ahead;
 mod cache;
-pub(crate) use cache::playlist_grid;
+pub(crate) use cache::{playlist_grid, read_grid};
 mod data;
 pub(crate) mod flight;
 mod liked;
@@ -56,7 +56,7 @@ pub(crate) use view::{
     Layout, Room, can_find, carried, close_sort, folders_changed, loading_rows, of_songs, pick_key,
     prepare_folder, sleeve, view,
 };
-pub(crate) use view::{offers_removal, remove, removes, wait, waits};
+pub(crate) use view::{library_busy, offers_removal, remove, removes, save, wait, waits};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum Tab {
@@ -176,8 +176,8 @@ pub(crate) struct Browse {
     saving: HashSet<PlaylistId>,
     /// The cards that are being taken out of the library, or put back.
     removal: Option<view::Removal>,
-    /// The message whose Undo changes the library.
-    undo: Option<u64>,
+    /// The messages whose button puts cards back into the library.
+    undo: Vec<view::Offer>,
     /// The message that the last removal took nothing out.
     refused: Option<u64>,
     /// What the account answers in the pictures and the tests.
@@ -1174,6 +1174,13 @@ pub(crate) fn playlist(s: &State) -> Option<&Playlist> {
     s.browse.content.as_playlist()
 }
 
+/// Whether Play and Shuffle stand beside the title of this page.
+pub(crate) fn starts(s: &State) -> [bool; 2] {
+    let data = &s.browse.content;
+    let any = data.groups.first().is_some_and(|g| g.rows.len() > 0);
+    [any, any && !data.podcast]
+}
+
 /// Picking and carrying rows also work in Liked songs, Liked videos and episode lists.
 pub(crate) fn playlist_rows(s: &State) -> Option<&Playlist> {
     playlist_page(s)?;
@@ -1619,15 +1626,15 @@ fn receive(s: &mut State, generation: u64, origin: Arc<Source>, update: Update) 
     let library = s.library();
     let web = matches!(update, Update::Web(..));
     let exhausted = matches!(update, Update::Web(_, _, true, _));
-    let playlists = match &update {
-        Update::Web(Tab::Playlists, data, ..) => Some(!data.partial),
-        _ => None,
-    };
+    let playlists = matches!(update, Update::Web(Tab::Playlists, ..));
     let mut grid = None;
+    // The website's part of a list can have been asked for earlier than the page.
+    let mut website = None;
     let update = if let Update::Web(tab, data, _, read) = update {
         if generation != s.browse.generation || !s.browse.web.finish(tab) {
             return;
         }
+        website = Some(read.clone());
         if !data.partial {
             grid = Some(read);
         }
@@ -1640,6 +1647,9 @@ fn receive(s: &mut State, generation: u64, origin: Arc<Source>, update: Update) 
     } else {
         update
     };
+    let website = website.as_ref().and_then(|read| read.get());
+    let own = website.map(|(_, web)| &*web.playlists);
+    let website = website.map(|(asked, _)| *asked);
     let list = library == Page::Library
         && generation == s.browse.generation
         && matches!(update, Update::Loaded(_) | Update::Shelf(..));
@@ -1685,17 +1695,15 @@ fn receive(s: &mut State, generation: u64, origin: Arc<Source>, update: Update) 
     }
     if active {
         // A show wins over the ordinary playlist in the joined rows.
-        if let Some(web) = grid.as_ref().and_then(|read| read.get())
-            && let Some(then) = s.browse.asked
-        {
-            confirmed::grid(s, web, then);
+        if let Some((asked, web)) = grid.as_ref().and_then(|read| read.get()) {
+            confirmed::grid(s, web, *asked);
         }
         confirmed::received(s, library, &update);
     }
     let catalog = &s.transport.catalog;
     let b = &mut s.browse;
-    if let Some(complete) = playlists {
-        s.home.web_received(complete);
+    if playlists {
+        s.home.web_received();
     }
     let playing = s.player.as_ref().and_then(|p| p.current.as_ref());
     match update {
@@ -1767,7 +1775,8 @@ fn receive(s: &mut State, generation: u64, origin: Arc<Source>, update: Update) 
                 && (!cached || matches!(&*origin, Source::Unreachable))
                 && let Some(Rows::Cards(items)) = data.groups.first().map(|g| &g.rows)
             {
-                tell_home(&mut s.home, b.tab, items, complete);
+                let asked = [b.asked, website.or(b.asked)].map(|at| at.filter(|_| !cached));
+                tell_home(&mut s.home, b.tab, items, complete, asked, own);
             }
             if let Some(notes) = &data.notes
                 && let Some(Detail::Episode(id, _)) = &b.detail
@@ -1812,6 +1821,8 @@ fn receive(s: &mut State, generation: u64, origin: Arc<Source>, update: Update) 
                     Tab::SHELVES[i],
                     items,
                     complete && !b.web.pending(Tab::SHELVES[i]),
+                    [b.asked, website.or(b.asked)].map(|at| at.filter(|_| !cached)),
+                    own,
                 );
             }
             if complete || next.rows.len() > group.rows.len() {
@@ -2004,6 +2015,11 @@ fn receive(s: &mut State, generation: u64, origin: Arc<Source>, update: Update) 
 fn note_page(s: &mut State) {
     let b = &s.browse;
     let data = &b.content;
+    let asked = b.asked;
+    let mut held = match &data.toggle {
+        Some(Toggle::Album(_, on) | Toggle::Artist(_, on)) if !data.saving => Some(*on),
+        _ => None,
+    };
     let item = match &b.detail {
         Some(Detail::Artist(id)) => {
             let artist = ArtistSummary {
@@ -2029,15 +2045,25 @@ fn note_page(s: &mut State) {
             let Some(Rows::Playlist(list)) = data.groups.first().map(|g| &g.rows) else {
                 return;
             };
+            // What a show's own card says comes from the lists here.
+            held = list.saved.filter(|_| !list.from_show_card);
             HomeItem::Playlist(list.summary.clone())
         }
         _ => return,
     };
-    crate::home::opened(s, &item);
+    let held = held.filter(|_| s.signed_in).zip(asked);
+    crate::home::page_shown(s, &item, held);
 }
 
 /// The sidebar and Home's shortcuts know the library from the lists read here.
-fn tell_home(home: &mut crate::home::Home, tab: Tab, items: &[HomeItem], complete: bool) {
+fn tell_home(
+    home: &mut crate::home::Home,
+    tab: Tab,
+    items: &[HomeItem],
+    complete: bool,
+    asked: [Option<Instant>; 2],
+    web: Option<&[featherplay_ytm::PlaylistSummary]>,
+) {
     use featherplay_store::LibraryList;
     let list = match tab {
         Tab::Playlists => LibraryList::Playlists,
@@ -2045,10 +2071,8 @@ fn tell_home(home: &mut crate::home::Home, tab: Tab, items: &[HomeItem], complet
         Tab::Artists => LibraryList::Artists,
         _ => return,
     };
-    if complete {
-        crate::home::library(home, items, list);
-    } else if tab == Tab::Playlists {
-        home.playlist_cards(items, false);
+    if complete || tab == Tab::Playlists {
+        crate::home::library_read(home, items, list, [complete; 2], asked, web);
     }
 }
 

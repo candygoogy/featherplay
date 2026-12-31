@@ -495,7 +495,8 @@ mod tests {
         s.browse.saves.restore(vec![(saved, list.clone())], at);
         s.browse.content = s.browse.shelves();
         s.browse.content.groups[0].rows = data::playlists(vec![list.clone()]);
-        s.home.playlist_cards(&[HomeItem::Playlist(list)], true);
+        s.home
+            .playlist_cards(&[HomeItem::Playlist(list)], true, Some(Instant::now()));
         let id = PlaylistId(BROWSE.into());
         page(&mut s, &id, at - Duration::from_secs(1), Some(false));
         page(&mut s, &id, at + Duration::from_millis(290), Some(false));

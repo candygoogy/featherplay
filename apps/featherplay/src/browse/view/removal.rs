@@ -1,6 +1,8 @@
 //! Taking cards out of the library, and putting them back. One such run at a
 //! time: each card is asked for once, and only what the account answers changes
 //! the shelf. Nothing is asked for again, or later.
+use std::cell::RefCell;
+use std::rc::{Rc, Weak};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -15,6 +17,7 @@ use rune::{Color, El, LiveRegion, LoopSpec, Tx, WakeKey, row};
 use super::super::data::{Rows, card_id, card_name};
 use super::super::{Tab, cache, saves};
 use super::{Page, State, library, picks};
+use crate::home;
 use crate::menus;
 use crate::messages::{Message, of_card};
 use crate::ui::motion;
@@ -66,6 +69,8 @@ struct Card {
 pub(in crate::browse) struct Removal {
     /// They come back.
     on: bool,
+    /// Or come for the first time.
+    first: bool,
     /// A late answer from before a change of the login is for another one.
     generation: u64,
     cards: Vec<Card>,
@@ -82,7 +87,7 @@ pub(in crate::browse) struct Removal {
 }
 
 /// A card and what its write names, for Undo.
-type Found = (HomeItem, Option<String>);
+pub(super) type Found = (HomeItem, Option<String>);
 
 impl Removal {
     fn waits(&self, id: &str) -> bool {
@@ -132,17 +137,7 @@ pub(super) fn removable(s: &State, item: &HomeItem) -> bool {
             {
                 return false;
             }
-            if !p.web_only {
-                return true;
-            }
-            // The page can precede the sidebar, come from Back, or allow
-            // edits as a collaborator. Only trust it for this exact list.
-            if let Some(page) =
-                crate::browse::playlist(s).filter(|page| bare_playlist_id(&page.summary.id.0) == id)
-            {
-                return !page.summary.owned && page.saved == Some(true);
-            }
-            matches!(s.home.sidebar_playlist(id), Some((_, false)))
+            !p.web_only || home::has_list(s, id) == Some(home::Has::Saved)
         }
         _ => true,
     }
@@ -153,7 +148,7 @@ pub(super) fn removable(s: &State, item: &HomeItem) -> bool {
 fn unknown(s: &State, item: &HomeItem) -> bool {
     matches!(item, HomeItem::Playlist(p) if p.web_only && !p.owned
         && !account_playlist(&p.id.0)
-        && s.home.sidebar_playlist(&p.id.0).is_none())
+        && home::has_list(s, &p.id.0).is_none())
 }
 
 pub(crate) fn waits(s: &State, item: &HomeItem) -> Option<String> {
@@ -193,27 +188,56 @@ pub(crate) fn remove(s: &mut State, items: Vec<HomeItem>, tx: &mut Tx) {
         .collect();
     let (n, own) = (cards.len(), cards.len() < all.len());
     if n == 0 {
-        s.mention(s.tr("Your own playlists stay"));
+        s.tell(s.tr("Your own playlists stay"));
         return;
     }
     let found = cards.into_iter().map(|item| {
-        let target = match &item {
-            HomeItem::Album(a) => a.list.as_ref().map(|list| list.0.clone()),
-            HomeItem::Playlist(p) => Some(bare_playlist_id(&p.id.0).to_owned()),
-            _ => None,
-        };
+        let target = target(&item);
         (item, target)
     });
     let found = found.collect();
     picks::release(s, &all, tx);
-    start(s, source, found, false, own);
+    start(s, source, found, (false, false), own);
     tx.announce(
         trn!("Removing {n}" | "Removing {n}" % n),
         LiveRegion::Polite,
     );
 }
 
-fn start(s: &mut State, source: Arc<Source>, cards: Vec<Found>, on: bool, own: bool) {
+/// Save to library, or Subscribe, for something that no page has to be open for.
+pub(crate) fn save(s: &mut State, item: HomeItem, tx: &mut Tx) {
+    if let Some(why) = busy(s) {
+        tx.announce(why, LiveRegion::Polite);
+        return;
+    }
+    let source = s.source();
+    let reason = match &item {
+        HomeItem::Artist(_) => "Sign in to subscribe to artists",
+        HomeItem::Album(_) => "Sign in to save albums to your library",
+        _ => "Sign in to save playlists to your library",
+    };
+    if menus::account(s, &source, reason) {
+        let target = target(&item);
+        start(s, source, vec![(item, target)], (true, true), false);
+    }
+}
+
+/// What a write names, where the card has it.
+fn target(item: &HomeItem) -> Option<String> {
+    match item {
+        HomeItem::Album(a) => a.list.as_ref().map(|list| list.0.clone()),
+        HomeItem::Playlist(p) => Some(bare_playlist_id(&p.id.0).to_owned()),
+        _ => None,
+    }
+}
+
+fn start(
+    s: &mut State,
+    source: Arc<Source>,
+    cards: Vec<Found>,
+    (on, first): (bool, bool),
+    own: bool,
+) {
     let cards = cards.into_iter().map(|(item, target)| Card {
         item,
         target,
@@ -235,6 +259,7 @@ fn start(s: &mut State, source: Arc<Source>, cards: Vec<Found>, on: bool, own: b
     }
     s.browse.removal = Some(Removal {
         on,
+        first,
         generation: s.browse.generation,
         cards,
         source,
@@ -410,7 +435,7 @@ pub(super) fn poll(s: &mut State, tx: &mut Tx) -> bool {
 /// could show that it is waited for.
 fn say_back(s: &mut State, news: bool) {
     let Some(run) = &s.browse.removal else { return };
-    if !news || !run.on || !run.late {
+    if !news || !run.on || run.first || !run.late {
         return;
     }
     let of = run.cards.len();
@@ -437,8 +462,10 @@ fn show(s: &mut State, done: &[usize]) {
         listed.extend(card.listed.map(|then| (i, then)));
     }
     // Only now is there something new to undo.
-    if let Some(id) = s.browse.undo.take() {
-        s.withdraw(id);
+    if !on {
+        for (told, _) in std::mem::take(&mut s.browse.undo) {
+            s.withdraw(told);
+        }
     }
     // What an artist's page did before is not the last word any more.
     for channel in cards.iter().filter_map(|(_, target)| target.clone()) {
@@ -542,7 +569,11 @@ fn finish(s: &mut State) {
         return;
     };
     s.worked();
-    let (on, total) = (run.on, run.cards.len());
+    let (on, first, total) = (run.on, run.first, run.cards.len());
+    let artist = matches!(
+        run.cards.first().map(|card| &card.item),
+        Some(HomeItem::Artist(_))
+    );
     let count = |is: fn(&Told) -> bool| run.all(is).count();
     let done = count(|told| matches!(told, Told::Done { .. }));
     let consent = count(|told| *told == Told::Consent) > 0;
@@ -559,6 +590,8 @@ fn finish(s: &mut State) {
     let mut said: Vec<String> = Vec::new();
     if done > 0 {
         said.push(match (one, on) {
+            (true, true) if first && artist => tr!("Subscribed").into(),
+            (true, true) if first => menus::in_library(true).into(),
             (true, true) => tr!("Back in your library").into(),
             (true, false) => menus::in_library(false).into(),
             (_, true) => {
@@ -570,6 +603,8 @@ fn finish(s: &mut State) {
     if refused > 0 {
         said.push(match (&away, one, on) {
             (Some(name), ..) => tr!("{} couldn't be put back", name),
+            (_, true, true) if first && artist => tr!("Couldn't subscribe").into(),
+            (_, true, true) if first => tr!("Couldn't be saved").into(),
             (_, true, true) => tr!("Couldn't be put back").into(),
             (_, true, _) => tr!("Couldn't be removed").into(),
             (.., true) => trn!("{n} couldn't be put back" | "{n} couldn't be put back" % refused),
@@ -579,6 +614,7 @@ fn finish(s: &mut State) {
     if unsure > 0 {
         said.push(match (&away, one, on) {
             (Some(name), ..) => tr!("Couldn't confirm that {} is back", name),
+            (_, true, true) if first => tr!("Couldn't confirm that it was saved").into(),
             (_, true, true) => tr!("Couldn't confirm that it is back").into(),
             (_, true, _) => tr!("Couldn't confirm that it was removed").into(),
             (.., true) => trn!(
@@ -630,12 +666,19 @@ fn finish(s: &mut State) {
     }
     if !cards.is_empty() {
         let name = s.tr(if on { "Try again" } else { "Undo" });
-        offer(s, message, name, run.source, move |s, source| {
-            start(s, source, cards.clone(), true, false);
-        });
+        offer(
+            s,
+            message,
+            name,
+            run.source,
+            cards,
+            move |s, source, cards| {
+                start(s, source, cards, (true, first), false);
+            },
+        );
         return;
     }
-    // The Undo of the removal before this one stays.
+    // Without a button it leaves the Undo of the removal before this one.
     s.tell(if login {
         menus::sign_in(s, message)
     } else if consent {
@@ -663,29 +706,59 @@ fn pictures(s: &State, message: Message, run: &Removal) -> Message {
     }
 }
 
-/// Says this, with a button that changes the library back. While another change is
+/// A message that offers to put cards into the library, and those it still can.
+pub(in crate::browse) type Offer = (u64, Weak<RefCell<Vec<Found>>>);
+
+/// After every change of the library: what has come back otherwise is not put back again.
+pub(in crate::browse) fn put_back(s: &mut State) {
+    let (saves, mut over) = (&s.browse.saves, Vec::new());
+    s.browse.undo.retain(|(told, cards)| {
+        let Some(cards) = cards.upgrade() else {
+            return false;
+        };
+        let mut cards = cards.borrow_mut();
+        cards.retain(|(item, _)| !saves.has(item));
+        if cards.is_empty() {
+            over.push(*told);
+        }
+        !cards.is_empty()
+    });
+    for told in over {
+        s.withdraw(told);
+    }
+}
+
+/// Says this, with a button that puts these back into the library. While another change is
 /// under way that says so, and is there again after it.
 pub(super) fn offer(
     s: &mut State,
     message: Message,
     name: String,
     source: Arc<Source>,
-    undo: impl Fn(&mut State, Arc<Source>) + Clone + 'static,
+    cards: Vec<Found>,
+    undo: impl Fn(&mut State, Arc<Source>, Vec<Found>) + Clone + 'static,
 ) {
     let again = (message.clone(), name.clone());
+    let cards = Rc::new(RefCell::new(cards));
+    let left = Rc::downgrade(&cards);
     let act = move |s: &mut State| {
         if !menus::current(s, &source) {
             return;
         }
+        // A list that was read since can have some of them again.
+        put_back(s);
+        if cards.borrow().is_empty() {
+            return;
+        }
         let Some(why) = busy(s) else {
-            return undo(s, source.clone());
+            return undo(s, source.clone(), cards.take());
         };
         let (message, name) = again.clone();
-        offer(s, message, name, source.clone(), undo.clone());
-        s.mention(why);
+        offer(s, message, name, source.clone(), cards.take(), undo.clone());
+        s.tell(why);
     };
     s.tell(message.act(name, act).lasts());
-    s.browse.undo = Some(s.messages.last());
+    s.browse.undo.push((s.messages.last(), left));
 }
 
 /// A card that is on its way out, or that stays after all.

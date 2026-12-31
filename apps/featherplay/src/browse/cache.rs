@@ -1,6 +1,7 @@
 //! A Library visit owns its login's disk permit from request to delivery.
 //! Disk and catalog use the same typed lists and the same row conversion.
 use std::sync::Arc;
+use std::time::Instant;
 
 use featherplay_controller::task;
 use featherplay_core::model::Track;
@@ -128,7 +129,13 @@ pub(super) enum MusicReply {
     Fallback(Lists, tokio::sync::oneshot::Sender<Lists>),
 }
 pub(super) type Music = (Tab, tokio::sync::oneshot::Sender<MusicReply>);
-pub(super) type Grid = tokio::sync::OnceCell<WebLists>;
+/// When it was asked for, which can be before a page that shares it, and what came.
+pub(super) type Grid = tokio::sync::OnceCell<(Instant, WebLists)>;
+
+pub(crate) async fn read_grid<'a>(grid: &'a Grid, api: &featherplay_ytm::YtMusic) -> &'a WebLists {
+    let read = || async { (Instant::now(), api.web_lists().await) };
+    &grid.get_or_init(read).await.1
+}
 
 #[derive(Default)]
 pub(super) struct Web {
@@ -200,7 +207,7 @@ pub(super) fn start_web(s: &mut State, source: &Arc<Source>, tab: Tab) -> Option
     let (source, post, generation) = (source.clone(), s.post(), s.browse.generation);
     let task = task::boxed_on(&s.transport.runtime, async move {
         let Source::Live(api) = &*source else { return };
-        let (Ok(reply), web) = tokio::join!(receive, grid.get_or_init(|| api.web_lists())) else {
+        let (Ok(reply), web) = tokio::join!(receive, read_grid(&grid, api)) else {
             return;
         };
         let (music, cache) = match reply {
@@ -696,8 +703,11 @@ mod tests {
         let show = HomeItem::Playlist(saved.clone());
         let mut playlist = saved_card("PLSoundings123");
         playlist.owned = true;
-        s.home
-            .playlist_cards(&[HomeItem::Playlist(playlist.clone())], true);
+        s.home.playlist_cards(
+            &[HomeItem::Playlist(playlist.clone())],
+            true,
+            Some(std::time::Instant::now()),
+        );
         assert_eq!(s.home.destinations().unwrap().rows.len(), 1);
         for on in [true, false, true] {
             saves::all_changed(&mut s, vec![(show.clone(), None)], on);

@@ -72,7 +72,7 @@ fn page(book: Book) -> (Runtime<State>, Arc<Mutex<Book>>, Vec<Track>) {
     rt.set_system_reduced_motion(true);
     rt.frame(0.1);
     rt.click("playlist-tools");
-    rt.click(dialog::COPY);
+    rt.click("playlist-copy");
     until(&mut rt, |s| asked(s).unwrap().ready() == Ready::Yes);
     (rt, book, songs)
 }
@@ -508,7 +508,8 @@ fn a_partial_ownership_denial_clears_made_and_copy_name_suffix() {
             std::time::Instant::now(),
             false,
         );
-        s.home.playlist_cards(&items, false);
+        s.home
+            .playlist_cards(&items, false, Some(std::time::Instant::now()));
         assert!(!made(s, "PLcopy1"), "partial denial must clear made");
         let source = s.source();
         ask(s, tx, source, unowned.clone(), (None, false));

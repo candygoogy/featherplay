@@ -76,6 +76,55 @@ fn dropping_on_a_closed_folder_between_members_and_out_keeps_the_service_untouch
 }
 
 #[test]
+fn a_folder_with_only_pinned_playlists_says_where_they_are() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut s = crate::probe::start("folders", true).unwrap();
+    let id = create_with(&mut s, "Snow", &[], Some(0)).unwrap();
+    set_open(&mut s, &id, true).unwrap();
+    let mut rt = still(s, (1280., 1080.));
+    // Let the virtual rows mount before lifting one of them.
+    rt.frame(0.25);
+    let says = |rt: &Runtime<State>, what: &str| {
+        let all = rt.elements();
+        all.iter().any(|e| e.text.as_deref() == Some(what))
+    };
+    let [none, one, two] = ["Drop a playlist here", "1 pinned above", "2 pinned above"];
+    assert!(says(&rt, none));
+    let row = |n: usize| format!("sidebar-row-0-playlist:PLfolder{n}");
+    let rows = |rt: &Runtime<State>, n: usize| {
+        let (all, key) = (rt.elements(), row(n));
+        all.iter()
+            .filter(|e| e.key.as_deref() == Some(&key))
+            .count()
+    };
+    // The one that is pinned already stays there.
+    let at = rt.presented(&row(3)).unwrap().0;
+    drag(&mut rt, &row(3), &format!("empty-{}", id.0));
+    assert_eq!(folder_of(&rt.state, "PLfolder3"), Some(&id));
+    assert!(says(&rt, one) && !says(&rt, none));
+    assert_eq!((rows(&rt, 3), rt.presented(&row(3)).unwrap().0), (1, at));
+
+    // One that can be seen in it speaks for itself.
+    drag(&mut rt, &row(6), &format!("empty-{}", id.0));
+    assert_eq!(folder_of(&rt.state, "PLfolder6"), Some(&id));
+    assert!(!says(&rt, one) && !says(&rt, none) && rows(&rt, 6) == 1);
+    let pin = |rt: &mut Runtime<State>, on: bool| {
+        rt.update(|s, _| {
+            let cards = s.home.playlist_preview();
+            for n in [3, 6] {
+                crate::home::pin_card(s, &cards[n], on);
+            }
+        });
+        rt.frame(0.005);
+        rt.frame(0.25);
+    };
+    pin(&mut rt, true);
+    assert!(says(&rt, two) && !says(&rt, one) && !says(&rt, none));
+    pin(&mut rt, false);
+    assert!(!says(&rt, two) && rows(&rt, 3) == 1 && rows(&rt, 6) == 1);
+}
+
+#[test]
 fn folders_with_one_name_are_told_apart() {
     let _scope = HeadlessScopeGuard::enter();
     let mut s = crate::probe::start("folders", true).unwrap();
@@ -294,7 +343,7 @@ fn keyboard_deletion_focuses_the_following_row() {
         let mut s = crate::probe::start("folders", true).unwrap();
         if index == 2 {
             // Nothing follows the last folder.
-            s.home.playlist_cards(&[], true);
+            s.home.playlist_cards(&[], true, Some(Instant::now()));
         }
         let mut rt = still(s, (1100., 1120.));
         let target = place.key(&list(&rt.state)[index].id);

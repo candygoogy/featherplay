@@ -390,12 +390,23 @@ pub(crate) fn arrow(
 }
 
 pub(crate) fn popup(s: &State, place: Place) -> Option<El> {
-    let popup = s
-        .folders
-        .ui
-        .popup
-        .as_ref()
-        .filter(|p| p.place == place && ready(s))?;
+    let open = s.folders.ui.popup.as_ref();
+    // The page has its own, as a narrow window shows no list beside it.
+    let open = open.filter(|p| p.place == place && p.key != crate::home::PLAYLIST_TOOLS);
+    draw(s, open?)
+}
+
+/// The one that a page's button asked for.
+pub(crate) fn popup_at(s: &State, button: &str) -> Option<El> {
+    let open = s.folders.ui.popup.as_ref();
+    draw(s, open.filter(|p| p.key == button)?)
+}
+
+fn draw(s: &State, popup: &Popup) -> Option<El> {
+    if !ready(s) {
+        return None;
+    }
+    let place = popup.place;
     let (key, title) = match &popup.panel {
         Panel::New => ("folder-new-menu", s.tr("New")),
         Panel::Options(id) => ("folder-options", plain(&get(s, id)?.name).into_owned()),

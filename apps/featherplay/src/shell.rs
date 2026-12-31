@@ -1040,17 +1040,18 @@ fn window(s: &State, cx: &mut Cx<State>) -> El {
     let bar_top = place[1];
     s.wheel.bar_top.set(if bar { bar_top } else { height });
     let room = crate::messages::Room::new((width, height), bar.then_some(place), scene.push());
+    let mut card = (!choosing)
+        .then(|| crate::messages::view(s, room))
+        .flatten();
     let layers = crate::scene::Layers {
         library,
         drawer: (!immersive && !scene.covered())
-            .then(|| side.drawer(s, width, height))
+            .then(|| side.drawer(s, width, height, &mut card))
             .flatten(),
         song,
         next,
         foot: (lines && !bar).then(|| controls::foot(s, cx)).flatten(),
-        card: (!choosing)
-            .then(|| crate::messages::view(s, room))
-            .flatten(),
+        card,
         tools: bar.then(|| controls::popup(s, cx)).flatten(),
         bar: bar.then(|| {
             let lit = scene.song_shown().then(|| crate::song::lit(s, &scene));

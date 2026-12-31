@@ -14,11 +14,12 @@ use featherplay_core::{tr, trn};
 use featherplay_ytm::api::LibraryRead;
 use featherplay_ytm::convert::{account_playlist, bare_playlist_id, podcast_playlist};
 use featherplay_ytm::{Playlist, PlaylistPrivacy, PlaylistRemove, PlaylistSummary};
-use rune::{El, Key, KeyEvent, Mods, TextEdit, Tx, el, row};
+use rune::{Color, El, Key, KeyEvent, Mods, TextEdit, Tx, el, row};
 
 use crate::messages::{self, Message};
+use crate::ui::parts::{Say, menu};
 use crate::ui::{Icon, button, icon_button};
-use crate::{Page, State, browse, menus};
+use crate::{Page, State, browse, home, menus};
 
 mod bar;
 pub(crate) mod copy;
@@ -174,7 +175,6 @@ pub(crate) fn owned<'a>(s: &'a State, id: &str) -> Option<&'a str> {
 }
 
 enum Mode {
-    Tools,
     Add(Vec<Track>),
     Create(Vec<Track>),
     Copy(Box<copy::Copy>),
@@ -282,7 +282,7 @@ fn destinations_read(
             .saves
             .mend_kind(LibraryList::Playlists, &mut items, asked, false);
         items.retain(|item| !s.browse.saved_shows.contains(browse::card_id(item)));
-        s.home.playlist_cards(&items, page.complete);
+        s.home.playlist_cards(&items, page.complete, Some(asked));
     }
     // Keep every slot for this opening. A missing row stays disabled, and can
     // become available in the same position if a later read restores it.
@@ -532,7 +532,7 @@ pub(crate) fn preview(s: &mut State, what: &str, name: &str) -> Result<(), Strin
                     .collect();
                 s.playlists.revision += 1;
                 let page = LibraryRead::complete(rows);
-                s.home.playlist_answers(page.rows.iter(), true);
+                s.home.playlist_answers(page.rows.iter());
                 if let Some(d) = &mut s.playlists.dialog {
                     d.library = Some(page);
                 }
@@ -559,7 +559,7 @@ pub(crate) fn preview(s: &mut State, what: &str, name: &str) -> Result<(), Strin
                 let row = page.rows.get_mut(1).ok_or("Too few playlists")?;
                 row.title =
                     "Everything we played on the long drive to the coast last summer".into();
-                s.home.playlist_answers(page.rows.iter(), true);
+                s.home.playlist_answers(page.rows.iter());
                 s.playlists.revision += 1;
             }
             let holds = if name == "some" {
@@ -819,7 +819,7 @@ pub(crate) fn saving(s: &State) -> bool {
     browse::playlist(s).is_some_and(busy)
 }
 
-pub(crate) fn toolbar(s: &State, side: f32) -> El {
+pub(crate) fn toolbar(s: &State, side: f32, ground: Color) -> El {
     let (Some(id), Some(source)) = (browse::playlist_id(s), browse::playlist_source(s)) else {
         return el();
     };
@@ -833,26 +833,82 @@ pub(crate) fn toolbar(s: &State, side: f32) -> El {
         let undo = button(&s.theme, "playlist-undo", &s.tr("Undo"), true);
         bar = bar.child(undo.on_press(move |s: &mut State| undo_removal(s, id)));
     }
-    let tools = icon_button(
-        &s.theme,
-        "playlist-tools",
-        &s.tr("Playlist menu"),
-        Icon::More,
-        false,
-    )
-    .size(side, side)
-    .radius(side / 2.);
-    bar.child(tools.on_press(move |s: &mut State| {
-        if s.library_live()
-            && browse::playlist_source(s).is_some_and(|src| Arc::ptr_eq(&src, &source))
-        {
-            show(s, source.clone(), Mode::Tools, "");
+    let label = s.tr("Playlist menu");
+    let tools = icon_button(&s.theme, home::PLAYLIST_TOOLS, &label, Icon::More, false)
+        .size(side, side)
+        .radius(side / 2.)
+        .fill(ground);
+    bar.child(home::page_tools(s, tools, source, false))
+}
+
+/// While songs are picked the menu of the page is about them alone.
+pub(crate) fn picked_menu(s: &State, source: &Arc<Source>) -> Option<(El, Vec<Vec<El>>)> {
+    let p = active(s, source)?;
+    let order = browse::playlist_order(s);
+    let selection = s.playlists.selection.visible(source, order);
+    let (first, last) = (*selection.first()?, *selection.last()?);
+    let n = selection.len();
+    let row = |key: &str, name: &'static str, icon: Icon| {
+        let face = || icon.element(20., s.look.ink2);
+        let row = menu::Row {
+            face: Some(&face),
+            ..Default::default()
+        };
+        menu::item(&s.look, Say::new(key, &s.tr(name)), row)
+    };
+    let item = |key: &str, name, icon, action| {
+        let source = source.clone();
+        row(key, name, icon).on_press(move |s: &mut State| on_page(s, source.clone(), action))
+    };
+    let mut queue = Vec::new();
+    if !s.following() {
+        queue.push(item("playlist-next", "Play next", Icon::Next, Bulk::Next));
+        queue.push(item(
+            "playlist-queue",
+            "Add to queue",
+            Icon::Queue,
+            Bulk::Queue,
+        ));
+    }
+    let mut songs = vec![item(
+        "playlist-add",
+        "Add to playlist",
+        Icon::Plus,
+        Bulk::Add,
+    )];
+    let mut entries = selection.iter().map(|&i| p.entries.get(i));
+    if s.signed_in && p.editable && entries.all(|entry| entry.is_some_and(Option::is_some)) {
+        if browse::custom_order(s) {
+            if first > 0 {
+                songs.push(item(
+                    "playlist-up",
+                    /* tr */ "Move up",
+                    Icon::Up,
+                    Bulk::Up,
+                ));
+            }
+            if last + 1 < p.tracks.len() {
+                let name = /* tr */ "Move down";
+                songs.push(item("playlist-down", name, Icon::Down, Bulk::Down));
+            }
         }
-    }))
+        let name = /* tr */ "Remove from playlist";
+        songs.push(item("playlist-remove", name, Icon::Remove, Bulk::Remove));
+    }
+    let clear = row("playlist-unpick", "Clear selection", Icon::Close);
+    let clear = clear.on_press(|s: &mut State| {
+        home::dismiss_menu(s);
+        clear_selection(s);
+    });
+    let art = crate::art::track_url(&p.tracks[first]);
+    let picture = s.image_in(art.as_deref(), 40., 4.);
+    let name = trn!("{n} song" | "{n} songs" % n);
+    let head = menu::about(s, picture, &name, &p.summary.title);
+    Some((head, vec![queue, songs, vec![clear]]))
 }
 
 /// The list that `source` loaded, while the person can act on it.
-fn active<'a>(s: &'a State, source: &Arc<Source>) -> Option<&'a Playlist> {
+pub(crate) fn active<'a>(s: &'a State, source: &Arc<Source>) -> Option<&'a Playlist> {
     loaded(s, source).filter(|_| s.library_live())
 }
 
@@ -958,7 +1014,7 @@ pub(crate) fn pick(s: &mut State, index: usize, revision: u64, mods: Mods) {
 }
 
 #[derive(Clone, Copy)]
-enum Bulk {
+pub(crate) enum Bulk {
     Queue,
     Next,
     Add,
@@ -982,15 +1038,9 @@ fn removals(p: &Playlist, indices: &[usize]) -> Option<Vec<PlaylistRemove>> {
         .collect()
 }
 
-fn bulk(s: &mut State, action: Bulk) {
-    let Some(Dialog {
-        source,
-        mode: Mode::Tools,
-        ..
-    }) = s.playlists.dialog.take()
-    else {
-        return;
-    };
+/// What the menu of the page does with the picked songs, or with all that it shows.
+pub(crate) fn on_page(s: &mut State, source: Arc<Source>, action: Bulk) {
+    home::dismiss_menu(s);
     apply_bulk(s, source, action, true);
 }
 
@@ -1094,13 +1144,11 @@ fn a_failed_reorder_keeps_the_rows_and_non_adjacent_picks_for_retry() {
     let original = browse::playlist(&s).unwrap().clone();
     pick(&mut s, 0, 0, Mods::NONE);
     pick(&mut s, 2, 0, Mods::CTRL);
-    show(&mut s, source.clone(), Mode::Tools, "");
-    bulk(&mut s, Bulk::Down);
+    on_page(&mut s, source.clone(), Bulk::Down);
     assert_eq!(s.playlists.selection.visible(&source, None), [2, 3]);
     let serial = s.playlists.revision;
     // A second move depends on the first. A refusal must undo both.
-    show(&mut s, source.clone(), Mode::Tools, "");
-    bulk(&mut s, Bulk::Up);
+    on_page(&mut s, source.clone(), Bulk::Up);
     assert_eq!(s.playlists.selection.visible(&source, None), [1, 2]);
     // The fixture only acknowledges moves. Deliver a refusal before the
     // window drains that reply, as a live write could fail here. The song

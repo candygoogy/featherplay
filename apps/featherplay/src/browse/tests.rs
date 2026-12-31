@@ -460,6 +460,24 @@ pub(crate) fn still(s: State, size: (f32, f32)) -> rune::Runtime<State> {
     rt
 }
 
+/// The open page waits for its rows.
+#[cfg(feature = "probe")]
+pub(crate) fn unread(s: &mut State) {
+    s.browse.content = Default::default();
+    s.browse.task = Some(s.transport.runtime.spawn(std::future::pending()));
+}
+
+/// The open playlist is someone else's, and nobody is signed in.
+#[cfg(feature = "probe")]
+pub(crate) fn signed_out(s: &mut State) {
+    s.signed_in = false;
+    crate::home::reset(s);
+    let Rows::Playlist(page) = &mut s.browse.content.groups[0].rows else {
+        unreachable!()
+    };
+    (page.saved, page.summary.owned, page.editable) = (None, false, false);
+}
+
 #[cfg(feature = "probe")]
 pub(crate) fn type_key(rt: &mut rune::Runtime<State>, key: rune::Key, mods: rune::Mods) {
     crate::probe::tap(rt, rune::KeyEvent { key, mods });
@@ -1704,6 +1722,8 @@ fn a_partial_library_reply_updates_ownership_even_when_the_longer_list_stays() {
                 Tab::Playlists,
                 &[HomeItem::Playlist(row.clone())],
                 true,
+                [Some(Instant::now()); 2],
+                None,
             );
         }
         drop(s.hold_reply(refresh));
@@ -1755,6 +1775,8 @@ fn a_missing_first_page_cannot_be_deleted_from_the_sidebar() {
         Tab::Playlists,
         &[HomeItem::Playlist(row)],
         true,
+        [Some(Instant::now()); 2],
+        None,
     );
     drop(s.hold_reply(|s| open(s, Detail::Playlist(id.clone()))));
     let mut rt = still(s, (1100., 760.));
@@ -4460,9 +4482,9 @@ fn playlist_tools_keep_the_link_on_failure_and_work_with_the_rows_already_read()
         }
         rt.click("playlist-tools");
         rt.frame(0.);
-        assert!(rt.find("menu-copy").is_some());
+        assert!(rt.find("playlist-link").is_some());
         rt.update(|s, _| {
-            crate::playlists::close(s);
+            crate::home::dismiss_menu(s);
         });
         rt.frame(0.25);
     }
@@ -4500,7 +4522,14 @@ fn refreshed_delete(sidebar: bool) {
     if sidebar {
         rt.update(|s, _| {
             let item = HomeItem::Playlist(playlist(s).unwrap().summary.clone());
-            tell_home(&mut s.home, Tab::Playlists, &[item], true);
+            tell_home(
+                &mut s.home,
+                Tab::Playlists,
+                &[item],
+                true,
+                [Some(Instant::now()); 2],
+                None,
+            );
             crate::playlists::sidebar_edit(s, bare_playlist_id(&id.0), true);
         });
     } else {
@@ -5286,7 +5315,7 @@ fn the_web_playlist_menu_waits_for_its_own_page_before_removing() {
             unreachable!()
         };
         items.insert(0, HomeItem::Playlist(card));
-        s.home.playlist_cards(items, true);
+        s.home.playlist_cards(items, true, Some(Instant::now()));
         s.browse.reorder();
     });
     rt.frame(0.25);
@@ -5337,7 +5366,8 @@ fn closing_the_web_menu_cancels_the_check_without_a_retry_loop() {
             task,
         });
         let item = HomeItem::Playlist(card);
-        s.home.playlist_cards(std::slice::from_ref(&item), true);
+        s.home
+            .playlist_cards(std::slice::from_ref(&item), true, Some(Instant::now()));
         crate::menus::open_card(s, item, s.source());
         assert!(s.menus.owner.is_some());
         crate::menus::close(s);

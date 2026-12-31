@@ -21,6 +21,11 @@ impl Shows {
         self.0.get(featherplay_ytm::convert::saved_playlist_id(id))
     }
 
+    /// Whether the account's shows are known at all. Without any, they may just not be read.
+    pub(crate) fn known(&self) -> bool {
+        !self.0.is_empty()
+    }
+
     fn learn(&mut self, card: &featherplay_ytm::PlaylistSummary) {
         if let Some(bare) = card.id.0.strip_prefix("MPSP")
             && self.0.get(bare).map(Arc::as_ref) != Some(card)
@@ -50,6 +55,14 @@ impl Browse {
         } else {
             Detail::Playlist(id.clone())
         }
+    }
+
+    /// Whether the account has this show by the cards that were kept of them, which are all
+    /// there is before Podcasts was read.
+    pub(crate) fn show_known(&self, id: &str) -> Option<bool> {
+        let shows = &self.saved_shows;
+        let there = shows.contains(id).then_some(true);
+        there.or_else(|| shows.known().then_some(false))
     }
 
     pub(crate) fn restore_shows(&mut self, shows: Shows, open: bool) {

@@ -252,7 +252,7 @@ fn chosen(s: &mut State, result: FileDialogResult, save: bool) {
                     } else {
                         s.tr("Settings saved with playlist folders")
                     };
-                    s.mention(result_message(s, title, false, file.omitted()).done());
+                    s.tell(result_message(s, title, false, file.omitted()).done());
                 } else if saved == Err(std::io::ErrorKind::FileTooLarge)
                     && !file.folders().is_empty()
                 {
@@ -478,7 +478,7 @@ fn read(s: &mut State, result: Result<File, Error>, owner: Arc<Source>) {
                     Transfer::Review(Box::new(Plan { edit, renderer }), line, ask, true);
             } else {
                 editor::end(s);
-                s.mention(result_message(
+                s.tell(result_message(
                     s,
                     if !has_folders {
                         s.tr("Settings already match")
@@ -584,7 +584,7 @@ fn confirm(s: &mut State, tx: &mut Tx) {
             unknown, omitted, ..
         } = line
         {
-            s.mention(result_message(
+            s.tell(result_message(
                 s,
                 s.tr("Settings already match"),
                 unknown,

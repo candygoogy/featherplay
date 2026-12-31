@@ -540,7 +540,13 @@ impl Layout {
         })
     }
 
-    pub(super) fn drawer(&self, s: &State, width: f32, height: f32) -> Option<El> {
+    pub(super) fn drawer(
+        &self,
+        s: &State,
+        width: f32,
+        height: f32,
+        card: &mut Option<El>,
+    ) -> Option<El> {
         s.sidebar.overlay.clear();
         if !self.overlay {
             return None;
@@ -595,6 +601,10 @@ impl Layout {
             // Not on its way out, or it would hold on to the focus and all input.
             // A drag that opened it would end with that.
             panel = panel.modal(true, dismiss);
+            // The messages are in its focus scope then, in their usual place above the bar.
+            if let Some(card) = card.take() {
+                panel = panel.portal("home-popup", card);
+            }
         }
         let overlay = col()
             .absolute(0., y)
@@ -1004,13 +1014,13 @@ fn navigation(
         .children(title_end.map(|end| heading(s, end)));
     let mut top = if tight {
         // Its end can fall between two links, where nothing would show that it goes on.
-        s.home
-            .hold_folder(ui::scroll("sidebar-pages"))
+        home::scrolls_pages(s, s.home.hold_folder(ui::scroll("sidebar-pages")))
             .w_full()
             .scroll_fade(
                 rune::ScrollFade::strength(if short { 6. } else { 24. })
                     .linear()
-                    .full_at(1.),
+                    .full_at(1.)
+                    .below_sticky(),
             )
             .scroll_margin(24.)
     } else {

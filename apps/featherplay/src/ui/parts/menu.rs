@@ -86,7 +86,8 @@ pub(crate) fn scrolling(mut panel: El) -> El {
         .min_h(0.)
         .scroll(rune::ScrollSpec {
             stick_bottom: false,
-        });
+        })
+        .scroll_fade(rune::ScrollFade::strength(18.).linear().full_at(1.));
     panel.child(guarded(list).on_layout_tx(move |_: &mut State, _, tx| reveal(&key, tx)))
 }
 
@@ -494,6 +495,42 @@ pub(crate) fn line(look: &Look) -> El {
         .px(10.)
         .role("separator")
         .child(el().w_full().h(1.).fill(look.hair))
+}
+
+/// What a menu is about, over its rows: a picture, a name and a line under that.
+pub(crate) fn about(s: &State, picture: El, name: &str, by: &str) -> El {
+    let t = &s.theme;
+    let mut words = col()
+        .min_w(0.)
+        .grow(1.)
+        .child(crate::ui::title(t, name, 14.).help_when_truncated(name));
+    if !by.is_empty() {
+        let by = featherplay_core::text::plain(by);
+        words =
+            words.child(crate::ui::line(&by, 12., 400., t.dim).help_when_truncated(by.as_ref()));
+    }
+    row()
+        .w_full()
+        .h(56.)
+        .shrink_by(0.)
+        .gap(12.)
+        .px(8.)
+        .center_y()
+        .child(picture)
+        .child(words)
+}
+
+/// The head of a menu and its groups, a line before each one that has rows.
+pub(crate) fn grouped(
+    look: &Look,
+    panel: El,
+    head: El,
+    groups: impl IntoIterator<Item = Vec<El>>,
+) -> El {
+    let groups = groups.into_iter().filter(|rows| !rows.is_empty());
+    groups.fold(panel.child(head), |panel, rows| {
+        panel.child(line(look)).children(rows)
+    })
 }
 
 /// What a row is, besides its name.

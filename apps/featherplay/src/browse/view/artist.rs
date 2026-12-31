@@ -232,9 +232,11 @@ fn subscribe(s: &mut State, channel: ArtistId, on: bool, artist: ArtistSummary) 
                 let message = Message::of(name, tr!("Unsubscribed"))
                     .artist(s, picture.as_deref())
                     .gone();
-                super::removal::offer(s, message, s.tr("Undo"), source, move |s, _| {
+                let card = (HomeItem::Artist(artist.clone()), Some(channel.0.clone()));
+                let undo = move |s: &mut State, _, _| {
                     subscribe(s, channel.clone(), true, artist.clone());
-                });
+                };
+                super::removal::offer(s, message, s.tr("Undo"), source, vec![card], undo);
             }
         },
     );

@@ -338,11 +338,11 @@ fn an_undo_outlasts_a_refusal_and_not_the_next_removal() {
     let all = shelf.all.clone();
     shelf.delete(&all[0]);
     shelf.ends();
-    let undo = shelf.rt.state.browse.undo.unwrap();
+    let undo = shelf.rt.state.browse.undo[0].0;
     shelf.fail("off", &all[1], ApiError::NotFound);
     shelf.delete(&all[1]);
     shelf.ends();
-    shelf.rt.update(|s, _| s.mention("News"));
+    shelf.rt.update(|s, _| s.tell("News"));
     assert_eq!(shelf.said(), "News");
     shelf.rt.frame(0.1);
     shelf.rt.frame(5.);
@@ -351,7 +351,7 @@ fn an_undo_outlasts_a_refusal_and_not_the_next_removal() {
     assert!(shelf.rt.state.tells(undo));
 
     // Also while something else is said.
-    shelf.rt.update(|s, _| s.mention("More news"));
+    shelf.rt.update(|s, _| s.tell("More news"));
     shelf.book.lock().unwrap().slow = Some(all[5].clone());
     shelf.pick_all();
     shelf.rt.click("picked-remove");
@@ -528,10 +528,12 @@ fn saved_web_page_can_remove_and_undo_without_sidebar_ownership() {
             s.home.playlist_page(page);
         }
         let item = HomeItem::Playlist(card.clone());
-        s.home.playlist_cards(std::slice::from_ref(&item), true);
+        s.home
+            .playlist_cards(std::slice::from_ref(&item), true, Some(Instant::now()));
         if collaborative {
             s.home.playlist_page(page);
         }
+        home::page_says(&mut s.home, &item, true, Instant::now());
         assert!(s.home.sidebar_playlist(id).is_none());
         card.id.0 = "PLMorningTests".into();
         assert!(!removable(&s, &HomeItem::Playlist(card)));
@@ -571,7 +573,7 @@ fn ordinary_web_playlist_needs_its_header_then_removal_has_undo() {
             unreachable!()
         };
         items.push(row);
-        s.home.playlist_cards(items, true);
+        s.home.playlist_cards(items, true, Some(Instant::now()));
         s.browse.reorder();
     });
     assert!(shelf.cards().iter().any(|key| key == id));
@@ -581,7 +583,13 @@ fn ordinary_web_playlist_needs_its_header_then_removal_has_undo() {
         page.summary.owned = owned;
         page.saved = saved;
         let reply = page.clone();
-        shelf.rt.update(move |s, _| s.home.playlist_page(&reply));
+        shelf.rt.update(move |s, _| {
+            s.home.playlist_page(&reply);
+            if let Some(on) = reply.saved {
+                let item = HomeItem::Playlist(reply.summary.clone());
+                home::page_says(&mut s.home, &item, on, Instant::now());
+            }
+        });
         assert_eq!(removable(&shelf.rt.state, &item), saved == Some(true));
     }
     shelf.rt.update(move |s, tx| remove(s, vec![item], tx));
@@ -612,4 +620,133 @@ fn own_playlists_stay() {
     shelf.ends();
     assert_eq!(shelf.cards(), own);
     assert!(shelf.said().ends_with("Your own playlists stay"));
+}
+
+#[test]
+fn what_was_saved_again_is_not_offered_by_the_old_undo() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut s = crate::probe::start("still-playlist", true).unwrap();
+    let book = Shared::default();
+    s.browse.pretend = Some(book.clone());
+    let id = "PLAfternoon123";
+    let mut card = crate::browse::tests::saved_card(id);
+    s.browse.asked = Some(Instant::now());
+    s.browse.detail = Some(Detail::Playlist(card.id.clone()));
+    let Rows::Playlist(page) = &mut s.browse.content.groups[0].rows else {
+        unreachable!()
+    };
+    page.summary = card.clone();
+    page.saved = Some(true);
+    page.editable = false;
+    s.home.playlist_page(page);
+    card.web_only = true;
+    let item = HomeItem::Playlist(card);
+    let asked = Some(Instant::now());
+    s.home
+        .playlist_cards(std::slice::from_ref(&item), true, asked);
+    home::page_says(&mut s.home, &item, true, Instant::now());
+    let mut shelf = Shelf {
+        rt: crate::browse::tests::still(s, (1100., 760.)),
+        book,
+        all: vec![id.into()],
+    };
+    shelf.rt.click("browse-save");
+    shelf.ends();
+    assert_eq!(shelf.calls(), [(1, "off", id.into())]);
+    assert!(shelf.rt.find("notice-act").is_some());
+    shelf.rt.click("browse-save");
+    shelf.until("second save", |s| {
+        home::has_list(s, id) == Some(home::Has::Saved)
+    });
+    shelf.rt.pointer_move(1., 1.);
+    for _ in 0..28 {
+        shelf.rt.frame(0.2);
+    }
+    assert!(shelf.rt.find("notice").is_none(), "{}", shelf.said());
+}
+
+#[test]
+fn undo_puts_back_only_what_is_still_out() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut shelf = Shelf::open("library-albums");
+    shelf.rt.update(|s, _| named(s));
+    let taken = shelf.all.clone();
+    shelf.pick_all();
+    shelf.rt.click("picked-remove");
+    shelf.ends();
+    shelf.calls();
+    let card = |shelf: &Shelf, id: &str| {
+        let offers = &shelf.rt.state.browse.undo;
+        let cards = offers.last().unwrap().1.upgrade().unwrap();
+        let cards = cards.borrow();
+        cards
+            .iter()
+            .find(|x| card_id(&x.0) == id)
+            .unwrap()
+            .0
+            .clone()
+    };
+    // One of them is saved elsewhere, and something that never was here.
+    let back = card(&shelf, &taken[1]);
+    let other = HomeItem::Playlist(crate::browse::tests::saved_card("PLnew"));
+    shelf.rt.update(|s, _| {
+        crate::browse::changed(s, &other, None, true);
+        crate::browse::changed(s, &back, None, true);
+    });
+    shelf.rt.frame(0.25);
+    shelf.rt.click("notice-act");
+    shelf.ends();
+    let calls = shelf.calls();
+    let asked: Vec<_> = calls.iter().map(|(_, what, id)| (*what, id)).collect();
+    let mut out = taken.iter().filter(|id| **id != taken[1]);
+    assert_eq!(asked.len(), taken.len() - 1);
+    assert!(
+        asked
+            .iter()
+            .all(|(what, id)| *what == "on" && **id == target(out.next().unwrap()))
+    );
+}
+
+/// A list that is read after a removal can have a card again. Undo doesn't ask for that one.
+#[test]
+fn undo_leaves_out_what_a_newer_list_has_again() {
+    use crate::browse::{Content, Rows, Update, receive};
+    let _scope = HeadlessScopeGuard::enter();
+    // One of them is back, or all are.
+    for some in [true, false] {
+        let mut shelf = Shelf::open("library-albums");
+        shelf.rt.update(|s, _| named(s));
+        let all = shelf.all.len();
+        shelf.pick_all();
+        shelf.rt.click("picked-remove");
+        shelf.ends();
+        shelf.calls();
+        let gone = shelf.rt.state.browse.undo[0].1.upgrade().unwrap();
+        let gone: Vec<_> = gone.borrow().iter().map(|(item, _)| item.clone()).collect();
+        assert_eq!(gone.len(), all);
+        let back = gone[..if some { 1 } else { all }].to_vec();
+        let ids: Vec<_> = back.iter().map(|item| card_id(item).to_owned()).collect();
+        // The first list confirms the removal.
+        shelf.rt.update(|s, _| {
+            for items in [Vec::new(), back] {
+                let waits = s.transport.runtime.spawn(std::future::pending());
+                s.browse.task = Some(waits);
+                s.browse.asked = Some(Instant::now());
+                let content = Content::single(Rows::Cards(items));
+                let (generation, source) = (s.browse.generation, s.source());
+                receive(s, generation, source, Update::Loaded(content));
+            }
+        });
+        shelf.rt.frame(0.25);
+        assert_eq!(shelf.cards(), ids);
+        shelf.rt.click("notice-act");
+        shelf.ends();
+        let calls = shelf.calls();
+        assert_eq!(calls.len(), all - ids.len(), "{calls:?}");
+        assert!(
+            calls
+                .iter()
+                .all(|call| ids.iter().all(|id| call.2 != target(id)))
+        );
+    }
 }
