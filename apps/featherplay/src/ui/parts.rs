@@ -7,6 +7,7 @@ pub(crate) mod button;
 pub(crate) mod choice;
 pub(crate) mod cover;
 pub(crate) mod dialog;
+pub(crate) mod dropdown;
 pub(crate) mod float;
 pub(crate) mod glide;
 pub(crate) mod glyph;

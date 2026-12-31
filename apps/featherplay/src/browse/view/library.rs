@@ -16,9 +16,7 @@ use featherplay_core::text::plain;
 use featherplay_core::{tr, trn};
 use featherplay_store::CardSize;
 use featherplay_ytm::HomeItem;
-use rune::{
-    Align, Color, El, GridSection, GridSectionItem, Key, KeyEvent, Mods, Side, Tx, col, el, row,
-};
+use rune::{Align, Color, El, GridSection, GridSectionItem, Key, KeyEvent, Mods, Tx, col, el, row};
 
 use super::super::data::card_id;
 use super::super::marks::{Line, Sought};
@@ -30,9 +28,9 @@ use super::{
 };
 use crate::home::{self, Trouble};
 use crate::playing;
+use crate::ui::parts::dropdown;
 use crate::ui::parts::glide::{Glide, Places};
 use crate::ui::parts::list::{self, Card, Frame, tool};
-use crate::ui::parts::menu::{self, Row as Item};
 use crate::ui::parts::pop::Aimed as _;
 use crate::ui::parts::{Can, Glyph, Inks, Say, button, choice, felt, say, slots, target};
 use crate::ui::size::Class;
@@ -1017,35 +1015,21 @@ fn tools(s: &State, m: &Measure) -> El {
     } else {
         let label = KINDS.iter().find(|k| chosen(s, k.0)).map_or("All", |k| k.2);
         let name = s.tr(label);
-        taken = slots::wide(&name, Type::LongSongTitle.style(), 0.) + 22.;
+        taken = dropdown::width(&name);
         let open = b.order.open == Some(Open::Kinds);
-        let base = target(look, Say::new("library-kinds", &name), false)
-            .role("combobox")
-            .expanded(open)
-            .h(36.)
-            .px(8.)
-            .ml(-8.)
-            .gap(6.)
-            .radius(radius::control(36.))
-            .child(say(&name, Type::LongSongTitle, look.ink))
-            .child(motion::Arrow::new(16.).el(look.ink2, open, s.wheel.reduced.get()));
-        felt(base, 0.97)
-            .hover_fill(look.hover)
-            .on_press(|s: &mut State| s.browse.order.open = Some(Open::Kinds))
+        let button = dropdown::trigger(s, Say::new("library-kinds", &name), &name, width, open);
+        dropdown::opens(button, |s, _| s.browse.order.open = Some(Open::Kinds))
     });
     // The field takes the free room up to its own width, and this the rest.
     bar = bar.child(el().grow(if finding { 0.001 } else { 1. }));
     let opens = |glyph, key, name: &str, word: Option<&str>, open: Open| {
-        tool(
-            look,
-            Say::new(key, name),
-            glyph,
-            word,
-            b.order.open == Some(open),
-        )
-        .role("combobox")
-        .expanded(b.order.open == Some(open))
-        .on_press(move |s: &mut State| s.browse.order.open = Some(open))
+        let expanded = b.order.open == Some(open);
+        let say = Say::new(key, name);
+        let button = match word {
+            Some(word) => dropdown::trigger(s, say, word, width, expanded),
+            None => dropdown::compact(s, say, glyph, expanded),
+        };
+        dropdown::opens(button, move |s, _| s.browse.order.open = Some(open))
     };
     if !finding {
         let name = s.tr("Find in this list");
@@ -1069,7 +1053,7 @@ fn tools(s: &State, m: &Measure) -> El {
     let word = s.tr(now.map_or("Default", |o| o.2));
     let round = [!finding, !b.tab.songs(), s.signed_in];
     let round = 36. * round.into_iter().filter(|there| *there).count() as f32;
-    let worded = slots::wide(&word, Type::Button.style(), 8.) + 28.;
+    let worded = dropdown::width(&word);
     if b.tab == Tab::Podcasts && fits && !finding && !empty_groups(s) {
         let find = s.tr("Find podcasts");
         let button = slots::wide(&find, Type::Button.style(), 8.) + 28.;
@@ -1254,41 +1238,21 @@ type Act = Box<dyn Fn(&mut State, &mut Tx)>;
 fn options(s: &State, m: &Measure, open: Open) -> El {
     let look = &s.look;
     let generation = s.browse.generation;
-    let (key, trigger, label, side) = match open {
-        Open::Kinds => (
-            "library-kinds-menu",
-            "library-kinds",
-            "Library",
-            Align::Start,
-        ),
-        Open::Sort => ("browse-sort-menu", "browse-sort", "Sort by", Align::End),
-        Open::Size => ("library-size-menu", "library-size", "Card size", Align::End),
+    let (key, label, side) = match open {
+        Open::Kinds => ("library-kinds-menu", "Library", Align::Start),
+        Open::Sort => ("browse-sort-menu", "Sort by", Align::End),
+        Open::Size => ("library-size-menu", "Card size", Align::End),
     };
-    let mut panel = menu::menu(look, key, &s.tr(label), trigger, 208.)
-        .modal(true, |s: &mut State| s.post().send(super::close_sort))
-        .modal_wheel_outside(true)
-        .anchored_fit(trigger, Side::Bottom, side, 4.);
+    let mut list =
+        dropdown::List::new(&format!("{key}-rows"), dropdown::MAX_WIDTH, "menuitemradio");
     let mut add = |key: &str, label: &'static str, on: bool, act: Act| {
         let name = s.tr(label);
-        let of = Item {
-            chosen: Some(on),
-            ..Item::default()
-        };
-        let item = menu::item(look, Say::new(key, &name), of).on_press(
-            move |s: &mut State, tx: &mut Tx| {
-                if s.browse.generation == generation && s.browse.order.open == Some(open) {
-                    s.browse.order.open = None;
-                    act(s, tx);
-                }
-            },
-        );
-        let base = std::mem::replace(&mut panel, el());
-        panel = if on {
-            base.focus_group_active(key)
-        } else {
-            base
-        }
-        .child(item);
+        list.add(look, Say::new(key, &name), key, "", on, move |s, tx| {
+            if s.browse.generation == generation && s.browse.order.open == Some(open) {
+                s.browse.order.open = None;
+                act(s, tx);
+            }
+        });
     };
     match open {
         Open::Kinds => {
@@ -1329,8 +1293,7 @@ fn options(s: &State, m: &Measure, open: Open) -> El {
             }
         }
     }
-    let panel = crate::frosted::Surface::Menu.apply(s, menu::scrolling(panel));
-    motion::pop(panel, s.wheel.reduced.get())
+    list.show(s, key, &s.tr(label), side, "menu", super::close_sort)
 }
 
 /// What stands there instead of a shelf.

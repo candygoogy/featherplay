@@ -52,8 +52,9 @@ pub(super) fn output(f: &Form<'_>, e: &Entry) -> Row {
         head: Some(f.tr("This PC")),
         ..Answer::new(Output::Pc(None), f.tr("System default"))
     }];
-    answers.extend(devices.iter().map(|d| {
-        Answer::new(
+    answers.extend(devices.iter().map(|d| Answer {
+        id: Some(format!("pc-{}", d.id)),
+        ..Answer::new(
             Output::Pc(Some(d.id.clone())),
             super::headphones::output_name(&d.name).to_owned(),
         )
@@ -61,12 +62,14 @@ pub(super) fn output(f: &Form<'_>, e: &Entry) -> Row {
     let gone = selected.filter(|id| !devices.iter().any(|d| d.id == *id));
     if let Some(id) = gone {
         answers.push(Answer {
+            id: Some(format!("pc-{id}")),
             small: f.tr("Not connected"),
             ..Answer::new(Output::Pc(Some(id.to_owned())), id.to_owned())
         });
     }
     for (i, speaker) in controls::network_speakers(s).iter().enumerate() {
         answers.push(Answer {
+            id: Some(format!("speaker-{}", speaker.id)),
             head: (i == 0).then(|| f.tr("On your network")),
             ..Answer::new(Output::Speaker(speaker.id.clone()), speaker.name.clone())
         });
@@ -91,6 +94,9 @@ pub(super) fn output(f: &Form<'_>, e: &Entry) -> Row {
         },
     );
     if s.preferences.scanning {
+        if let Some(value) = row.controls.pop() {
+            row.controls.push(value.busy(true));
+        }
         row.text = Some(f.tr("Searching…"));
     } else {
         if speaker.is_none()
@@ -285,8 +291,7 @@ pub(super) fn blocked(f: &Form<'_>, e: &Entry) -> Row {
     let count = trn!("{n} artist" | "{n} artists" % n);
     let open = f.s.preferences.open == Some(Open::Blocked);
     let (key, label) = (format!("pref-{}", e.name), e.label(f.s));
-    let fold = choice::value(f.look, Say::new(&key, &label), &count, open, f.still)
-        .role("button")
+    let fold = choice::disclosure(f.look, Say::new(&key, &label), &count, open, f.still)
         .mr(-8.)
         .on_press(|s: &mut State| super::editor::turn(s, Open::Blocked));
     let list = open.then(|| {

@@ -1,5 +1,5 @@
 //! Controls that hold a choice: tabs and chips, answers side by side, switches,
-//! fields, and a value that opens a list.
+//! fields and disclosures.
 
 use std::rc::Rc;
 
@@ -461,14 +461,10 @@ pub(crate) fn field(
     }
 }
 
-/// The value a setting has now. It opens the list of the others, and has no
-/// ground of its own at rest: a page of them would be a page of grey.
-pub(crate) fn value(look: &Look, say: Say<'_>, now: &str, open: bool, still: bool) -> El {
-    let live = say.live();
-    let ink = if live { look.ink } else { look.ink2 };
+/// A count beside a disclosure. Its contents expand in the page.
+pub(crate) fn disclosure(look: &Look, say: Say<'_>, count: &str, open: bool, still: bool) -> El {
     let mut base = target(look, say, false)
-        .role("combobox")
-        .a11y_value(now)
+        .a11y_value(count)
         .expanded(open)
         .h(height::ANSWER)
         .max_w(240.)
@@ -479,10 +475,6 @@ pub(crate) fn value(look: &Look, say: Say<'_>, now: &str, open: bool, still: boo
     if let Some(edge) = look.edge {
         base = base.border(1., edge);
     }
-    if live {
-        base = felt(base, 0.97).hover_fill(look.hover);
-    }
-    // It goes as the one under the pointer comes back.
     let ground = el()
         .absolute(0., 0.)
         .w_full()
@@ -491,19 +483,15 @@ pub(crate) fn value(look: &Look, say: Say<'_>, now: &str, open: bool, still: boo
         .fill(look.hover)
         .inert()
         .a11y_hidden();
-    let arrow = motion::Arrow::new(16.).el(look.ink2, open, still);
-    let base = base
+    felt(base, 0.97)
+        .hover_fill(look.hover)
         .child(motion::lit(ground, open, still))
         .child(
-            super::say(now, Type::SecondLine, ink)
+            super::say(count, Type::SecondLine, look.ink)
                 .shrink()
-                .help_when_truncated(now),
+                .help_when_truncated(count),
         )
-        .child(arrow);
-    match say.can {
-        Can::No(why) => base.help(why),
-        _ => base,
-    }
+        .child(motion::Arrow::new(16.).el(look.ink2, open, still))
 }
 
 #[cfg(all(test, feature = "probe"))]

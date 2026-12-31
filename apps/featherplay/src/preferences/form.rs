@@ -6,17 +6,16 @@ use std::rc::Rc;
 
 use featherplay_controller::controller::Change;
 use featherplay_store::Settings;
-use rune::{Align, Cx, El, Key, ScrollSpec, Side, Tx, col, row};
+use rune::{Align, Cx, El, Tx, col, row};
 
 use super::aside::Side as Beside;
 use super::editor::{self, Field};
 use super::table::{self, Entry};
 use super::{Open, State, save};
 use crate::ui::look::Look;
-use crate::ui::motion;
 use crate::ui::parts::button::{On, Spot, round, words};
 use crate::ui::parts::choice::Turn;
-use crate::ui::parts::menu::{self, Row as Item};
+use crate::ui::parts::dropdown;
 use crate::ui::parts::{self, Can, Glyph, Inks, Say, choice, setting};
 use crate::ui::tokens::Type;
 
@@ -116,6 +115,8 @@ impl Row {
 /// One of the answers of a setting.
 pub(super) struct Answer<T> {
     pub value: T,
+    /// A device can be replaced by another of the same name.
+    pub id: Option<String>,
     pub label: String,
     /// The name of the group that starts here.
     pub head: Option<String>,
@@ -127,6 +128,7 @@ impl<T> Answer<T> {
     pub(super) fn new(value: T, label: String) -> Self {
         Self {
             value,
+            id: None,
             label,
             head: None,
             small: String::new(),
@@ -158,6 +160,7 @@ impl Answers {
             .map(|a| {
                 let named = Answer {
                     value: (),
+                    id: a.id,
                     label: a.label,
                     head: a.head,
                     small: a.small,
@@ -449,81 +452,48 @@ impl<'a> Form<'a> {
             .or_else(|| at.map(|i| answers[i].label.clone()))
             .unwrap_or_default();
         let open = s.preferences.dropdown == Some(name);
-        let show = move |s: &mut State, tx: &mut Tx| super::open_dropdown(s, name, tx);
         let say = Say::new(&key, &label).can(self.can());
-        let value = choice::value(look, say, &said, open, self.still)
-            .shrink()
-            .fill(look.tone)
-            .hover_fill(if say.live() {
-                look.tone_hover
-            } else {
-                look.tone
-            });
+        let room = self.col.min(dropdown::MAX_WIDTH);
+        let value = dropdown::trigger(s, say, &said, room, open);
         if self.needs.is_some() {
             return value;
         }
-        let value = value.on_key(move |s: &mut State, event, tx| {
-            let down = event.key == Key::Down && event.mods == rune::Mods::ALT;
-            if down {
-                show(s, tx);
+        let value = dropdown::opens(value, move |s, tx| {
+            if table::usable(s, name) {
+                super::open_dropdown(s, name, tx);
             }
-            down
         });
-        let value = self.acts(value, show);
         if !open {
             return value;
         }
-        let longest = answers
-            .iter()
-            .map(|a| a.label.chars().count())
-            .max()
-            .unwrap_or_default();
-        let wide = (longest as f32 * 7.5 + 84.).clamp(200., 330.);
-        let mut list = menu::menu(look, LIST, &label, &key, wide)
-            .role("listbox")
-            .modal(true, |s: &mut State| s.post().send(close_list))
-            .modal_wheel_outside(true)
-            .anchored_fit(&key, Side::Bottom, Align::End, 4.);
-        let mut rows = col()
-            .key("preferences-options-rows")
-            .w_full()
-            .max_h(menu::LIST - 16.)
-            .shrink()
-            .min_h(0.)
-            .scroll(ScrollSpec {
-                stick_bottom: false,
-            });
+        let mut list = dropdown::List::new("preferences-options-rows", room, "option");
         for (i, answer) in answers.into_iter().enumerate() {
             if let Some(head) = &answer.head {
-                rows = rows.child(menu::sub(look, head));
+                list.head(look, head);
             }
             let chosen = at == Some(i);
             let key = format!("pref-{name}-{i}");
-            if chosen {
-                list = list.focus_group_active(&key);
-            }
-            let of = Item {
-                chosen: Some(chosen),
-                small: &answer.small,
-                ..Item::default()
-            };
-            let item = menu::item(look, Say::new(&key, &answer.label), of)
-                .role("option")
-                .a11y_selected(chosen);
             let act = act.clone();
-            rows = rows.child(item.on_press(move |s: &mut State| {
-                if s.preferences.dropdown == Some(name) {
-                    close_list(s);
-                    if !chosen && table::usable(s, name) {
-                        act(s, i);
+            list.add(
+                look,
+                Say::new(&key, &answer.label),
+                answer.id.as_deref().unwrap_or(&key),
+                &answer.small,
+                chosen,
+                move |s, _| {
+                    if s.preferences.dropdown == Some(name) {
+                        close_list(s);
+                        if !chosen && table::usable(s, name) {
+                            act(s, i);
+                        }
                     }
-                }
-            }));
+                },
+            );
         }
-        let still = self.still || s.preferences.by_keys;
-        let list = list.child(menu::guarded(rows));
-        let list = crate::frosted::Surface::Menu.apply(s, list);
-        value.portal("home-popup", motion::pop(list, still))
+        value.portal(
+            "home-popup",
+            list.show(s, LIST, &label, Align::End, "listbox", close_list),
+        )
     }
 
     /// Less, the value, more. `ends` says whether each of the two still goes on.

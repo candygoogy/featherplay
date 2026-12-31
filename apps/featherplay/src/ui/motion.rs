@@ -456,12 +456,12 @@ impl Arrow {
         }
     }
 
-    /// Like `Icon::Down`.
-    pub(crate) const fn plain(side: f32) -> Self {
+    /// The shorter, heavier chevron of a choice pill.
+    pub(crate) const fn pill(side: f32) -> Self {
         Self {
             side,
-            reach: side * 4.5 / 24.,
-            line: side * 1.6 / 24.,
+            reach: side * 5.4 / 20.,
+            line: side * 2. / 20.,
         }
     }
 

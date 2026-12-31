@@ -99,14 +99,28 @@ fn window(page: &str, size: (f32, f32)) -> Rt {
     rt
 }
 
-/// Its rows, whether it comes or goes: where each is, how much of it no list cuts off, and
-/// how far it can be seen.
+/// Its rows, whether it comes or goes: where each is, how much of it no list and no mask
+/// cuts off, and how far it can be seen.
 type Seen = BTreeMap<String, ([f32; 4], [f32; 4], f32)>;
 
 fn rows(rt: &Rt, menu: &Menu) -> (Option<[f32; 4]>, Seen) {
     let [name, ground, _] = menu.keys;
     let (mut under, mut rows) = (None, Seen::new());
-    for e in rt.elements() {
+    let all = rt.elements();
+    // A dropdown shows its rows only inside this, which takes no part in clips.
+    const INSIDE: &str = "/dropdown-inside/";
+    let masks: Vec<_> = all
+        .iter()
+        .filter(|e| e.key.as_deref() == Some("dropdown-seen"))
+        .filter_map(|e| Some((e.path.split_once(INSIDE)?.0.to_owned(), e.rect)))
+        .collect();
+    for mut e in all {
+        let menu = e.path.split_once(INSIDE).map(|(menu, _)| menu);
+        if let Some((_, [_, top, _, high])) = masks.iter().find(|(of, _)| Some(&**of) == menu) {
+            let end = (e.visible[1] + e.visible[3]).min(top + high);
+            e.visible[1] = e.visible[1].max(*top);
+            e.visible[3] = (end - e.visible[1]).max(0.);
+        }
         let Some(key) = e.key.map(|key| key.replace("-leaves", "")) else {
             continue;
         };

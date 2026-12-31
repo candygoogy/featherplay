@@ -236,6 +236,8 @@ impl Player {
         if self.rt.find(key).is_none() {
             self.press(&format!("pref-{name}"));
             settle(&mut self.rt);
+            // Two presses in one place at the same moment are a double click.
+            self.rt.frame(0.3);
         }
         self.press(key);
         assert_eq!(self.rt.state.settings, then, "{name}");

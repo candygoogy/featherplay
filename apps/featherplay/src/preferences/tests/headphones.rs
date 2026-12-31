@@ -6,6 +6,8 @@ use featherplay_controller::controller::{
 use featherplay_controller::headphones::HeadphoneCatalogue;
 
 const MODEL: &str = "pref-Tuned for your headphones";
+const CHOSEN: &str = "headphone-model";
+const FORGET: &str = "headphone-forget";
 
 pub(super) fn local(choice: Option<HeadphoneSelection>) -> UiEvent {
     UiEvent::Headphones(Box::new(HeadphoneState {
@@ -200,6 +202,94 @@ fn the_credit_stays_below_the_curves_as_the_picker_changes_height() {
             );
         }
     }
+}
+
+#[test]
+fn the_headphones_open_from_their_button_and_stay_there() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut rt = sized(1100., |s| s.settings.reduce_motion = ReduceMotion::Off);
+    let (mut rx, _events) = scripted_output(&mut rt.state);
+    let name = "Beyerdynamic DT 900 Pro X";
+    rt.update(|s, _| {
+        page::go(s, Tab::Sound);
+        s.event(local(Some(remembered())));
+    });
+    for _ in 0..60 {
+        rt.frame(1. / 60.);
+    }
+    actions(&mut rx);
+    let [x, y, w, h] = rt.presented(MODEL).unwrap().0;
+    let panel = |rt: &Runtime<State>| rt.presented("headphone-picker").unwrap().0;
+    let surface = |rt: &Runtime<State>| rt.presented("headphone-picker-ground").unwrap().0;
+    let here = |rt: &Runtime<State>| {
+        let [left, top, wide, _] = panel(rt);
+        assert!((top - y).abs() < 1., "{top}, the button is at {y}");
+        assert!((left + wide - x - w).abs() < 1.);
+    };
+    rt.click(MODEL);
+    let mut travels = 0;
+    for _ in 0..30 {
+        let was = surface(&rt);
+        rt.frame(1. / 60.);
+        let now = surface(&rt);
+        // It starts as the button and only grows.
+        assert!(now[3] >= was[3] - 1.);
+        travels += i32::from(now[3] > h + 4. && now[3] < panel(&rt)[3] - 4.);
+    }
+    assert!(travels >= 2, "it was there at once");
+    here(&rt);
+    let said = rt.elements().into_iter().filter(|e| {
+        let ink = e.opacity * e.layer_opacity;
+        e.text.as_deref() == Some(name) && !e.exiting && ink > 0.1
+    });
+    assert_eq!(said.count(), 1, "the name is there once");
+    for (button, row) in [
+        ("headphone-curves", "headphone-back"),
+        ("headphone-back", "headphone-model"),
+    ] {
+        let before = panel(&rt)[3];
+        rt.click(button);
+        assert!(rt.find(row).is_some());
+        let first = surface(&rt)[3];
+        assert!((first - before).abs() < 90., "{before} to {first} at once");
+        while rt.frame(1. / 60.) {}
+        assert!((panel(&rt)[3] - before).abs() > 90., "both are as high");
+        here(&rt);
+    }
+    rt.click("headphone-model");
+    while rt.frame(1. / 60.) {}
+    assert!(rt.find("headphone-picker").is_none());
+    assert!(actions(&mut rx).is_empty());
+    assert_eq!(rt.presented_focus_key(), Some(MODEL));
+}
+
+/// The curves would have more room above the button there, but the menu does
+/// not turn over once it is open.
+#[test]
+fn the_headphones_stay_on_their_side_in_a_low_window() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut rt = sized(480., |_| ());
+    rt.set_viewport((480., 600.), 1.);
+    let (_rx, _events) = scripted_output(&mut rt.state);
+    rt.update(|s, _| {
+        page::go(s, Tab::Sound);
+        s.event(local(Some(remembered())));
+    });
+    while rt.frame(1. / 60.) {}
+    rt.click(MODEL);
+    while rt.frame(1. / 60.) {}
+    let panel = |rt: &Runtime<State>| rt.presented("headphone-picker").unwrap().0;
+    let [_, top, _, high] = panel(&rt);
+    let button = rt.presented(MODEL).unwrap().0;
+    assert!((top - button[1]).abs() < 1., "{top}, {button:?}");
+    rt.click("headphone-curves");
+    while rt.frame(1. / 60.) {}
+    let [_, now, _, tall] = panel(&rt);
+    assert!((now - top).abs() < 1., "from {top} to {now}");
+    assert!(tall > high - 1. && now + tall < 600., "{high} to {tall}");
+    rt.click("headphone-back");
+    while rt.frame(1. / 60.) {}
+    assert!((panel(&rt)[1] - top).abs() < 1.);
 }
 
 #[test]
@@ -649,6 +739,136 @@ fn a_late_model_reply_can_create_the_first_search_result() {
     settle(&mut rt);
     assert!(rt.find(MODEL).is_some());
     assert!(quiet_sound_update(&rt.state, &saved));
+}
+
+/// The menu of the saved model, with its button this far down the page.
+fn menu_at(size: (f32, f32), at: f32) -> Runtime<State> {
+    let mut rt = sized(size.0, |s| s.settings.reduce_motion = ReduceMotion::On);
+    rt.set_viewport(size, 1.);
+    std::mem::forget(scripted_output(&mut rt.state));
+    rt.update(|s, _| {
+        page::go(s, Tab::Sound);
+        s.event(local(Some(remembered())));
+    });
+    settle(&mut rt);
+    rt.update(move |_, tx| tx.scroll_key_to(MODEL, at));
+    settle(&mut rt);
+    rt.click(MODEL);
+    wait_for(&mut rt, "headphone-curves");
+    settle(&mut rt);
+    rt
+}
+
+#[test]
+fn a_lower_window_leaves_room_for_the_menu_after_turning_a_page() {
+    let _scope = HeadlessScopeGuard::enter();
+    for (wide, from, to) in [(480., 600., 420.), (1100., 620., 420.)] {
+        let mut rt = menu_at((wide, from), 250.);
+        rt.click("headphone-curves");
+        settle(&mut rt);
+        rt.click("headphone-back");
+        settle(&mut rt);
+        rt.set_viewport((wide, to), 1.);
+        settle(&mut rt);
+        let rows = [CHOSEN, "headphone-curves", "headphone-change", FORGET];
+        let seen: f32 = rt
+            .elements()
+            .iter()
+            .filter(|e| e.key.as_deref().is_some_and(|key| rows.contains(&key)))
+            .map(|e| e.visible[3])
+            .sum();
+        assert!(seen >= 72., "{seen} points of rows at {wide}");
+    }
+}
+
+#[test]
+fn a_double_click_in_the_menu_only_turns_the_page() {
+    let _scope = HeadlessScopeGuard::enter();
+    for size in [(1100., 700.), (480., 700.)] {
+        for (row, page) in [
+            ("headphone-curves", "headphone-back"),
+            ("headphone-change", "headphone-field"),
+            ("headphone-back", "headphone-change"),
+        ] {
+            let mut rt = menu_at(size, 250.);
+            if row == "headphone-back" {
+                rt.click("headphone-curves");
+                settle(&mut rt);
+            }
+            rt.frame(1.);
+            let mut sent = rt.state.transport.capture_actions();
+            let [x, y, w, h] = rt.presented(row).unwrap().0;
+            let (x, y) = (x + w / 2., y + h / 2.);
+            rt.pointer_move(x, y);
+            for _ in 0..2 {
+                rt.pointer_down(x, y);
+                rt.pointer_up(x, y);
+                for _ in 0..12 {
+                    rt.frame(1. / 60.);
+                }
+            }
+            assert!(edits(&mut sent).is_empty(), "{row} at {size:?}");
+            assert!(rt.find(page).is_some(), "{row} at {size:?}");
+        }
+    }
+}
+
+#[test]
+fn the_search_says_which_model_is_saved() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut rt = menu_at((480., 800.), 250.);
+    rt.click("headphone-change");
+    settle(&mut rt);
+    for (query, saved) in [
+        ("DT900", vec!["Beyerdynamic DT 900 Pro X"]),
+        ("HD600", vec![]),
+    ] {
+        press(&mut rt, Key::Text(query.into()));
+        assert!(rt.find("headphone-hit-0").is_some());
+        let tree = rt.accessibility_tree();
+        let nodes = tree.nodes.iter().map(|(_, n)| n);
+        let marked: Vec<_> = nodes
+            .filter(|n| n.description() == Some("In use"))
+            .filter_map(|n| n.label())
+            .collect();
+        assert_eq!(marked, saved, "{query}");
+        rt.click("headphone-clear");
+        settle(&mut rt);
+    }
+}
+
+#[test]
+fn the_focus_goes_to_the_output_when_its_menu_goes_away() {
+    let _scope = HeadlessScopeGuard::enter();
+    for output in [ActiveOutput::NetworkSpeaker, ActiveOutput::None] {
+        let mut rt = menu_at((480., 800.), 250.);
+        rt.update(|s, _| {
+            s.event(UiEvent::Headphones(Box::new(HeadphoneState {
+                newer_file: false,
+                output,
+                selection: None,
+                at_limit: false,
+            })))
+        });
+        settle(&mut rt);
+        assert!(rt.find(MODEL).is_none());
+        assert_eq!(rt.presented_focus_key(), Some("pref-Output device"));
+    }
+}
+
+#[test]
+fn the_search_field_stays_while_typing_above_its_button() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut rt = menu_at((480., 440.), 218.);
+    rt.click("headphone-change");
+    settle(&mut rt);
+    let place = |rt: &Runtime<State>| rt.presented("headphone-field").unwrap().0[1];
+    let top = place(&rt);
+    assert!(top < rt.presented(MODEL).unwrap().0[1]);
+    for text in ["DT900", " Pro X", " 42XZ"] {
+        press(&mut rt, Key::Text(text.into()));
+        assert!((place(&rt) - top).abs() < 1., "after {text}");
+    }
 }
 
 #[test]

@@ -441,7 +441,7 @@ pub(crate) fn at_chosen(mut list: El) -> El {
         .child(here)
 }
 
-fn scroller(el: &mut El) -> Option<&mut El> {
+pub(super) fn scroller(el: &mut El) -> Option<&mut El> {
     if el.cold.get().is_some_and(|cold| cold.scroll.is_some()) {
         return Some(el);
     }
@@ -502,14 +502,14 @@ pub(crate) struct Row<'a> {
     pub glyph: Option<Glyph>,
     /// Alternate wording for a narrow row. Keep the full accessible name.
     pub short: Option<&'a str>,
-    /// Whose row it is, before the name. A choice with a portrait puts the
-    /// check after the name so the portrait keeps the first column.
+    /// Whose row it is, before the name.
     pub face: Option<&'a dyn Fn() -> El>,
     /// The state it is in, or its keys, at the right.
     pub end: &'a str,
     /// Under the name.
     pub small: &'a str,
-    /// One of a set, and whether it is the one that is chosen.
+    /// One of a set, and whether it is the one that is chosen, which looks as
+    /// in a dropdown.
     pub chosen: Option<bool>,
     /// Something that is on or off, which a switch at its right shows. The row is pressed.
     pub turn: Option<Turn>,
@@ -521,8 +521,13 @@ pub(crate) fn item(look: &Look, say: Say<'_>, of: Row<'_>) -> El {
         Can::No(why) => why,
         _ => of.small,
     };
-    let ink = if live { look.ink } else { look.ink3 };
-    let on = of.chosen == Some(true);
+    let on = live && of.chosen == Some(true);
+    let [ink, quiet] = match (live, on) {
+        (true, true) if look.edge.is_some() => [look.on_solid; 2],
+        (true, true) => [look.on_solid, look.on_solid.alpha(0.74)],
+        (true, false) => [look.ink, look.ink2],
+        _ => [look.ink3, look.ink2],
+    };
     let mut base = target(look, say, true)
         .w_full()
         .min_h(if small.is_empty() { height::MENU } else { 46. })
@@ -543,27 +548,25 @@ pub(crate) fn item(look: &Look, say: Say<'_>, of: Row<'_>) -> El {
     }
     if live {
         let response = motion::fade(motion::HOVER);
-        base = base
-            .hover(look.hover)
-            .press(look.hover)
-            .hover_motion(response, response);
+        base = if on {
+            base.fill(dropdown::badge(look))
+                .hover(ink.alpha(0.10))
+                .press(ink.alpha(0.16))
+                .focus_ring(2., -2., ink)
+        } else {
+            base.hover(look.hover).press(look.hover)
+        }
+        .hover_motion(response, response);
     }
-    let portrait = of.face.is_some() && of.chosen.is_some();
-    let mark = if on { Some(Glyph::Check) } else { of.glyph };
-    if !portrait && (mark.is_some() || of.chosen.is_some()) {
-        let ink = if on { look.ink } else { look.ink2 };
-        let ink = if live { ink } else { ink.alpha(0.42) };
-        base = base.child(el().size(20., 20.).children(mark.map(|m| m.el(20., ink))));
+    if let Some(glyph) = of.glyph {
+        let ink = if live { quiet } else { look.ink2.alpha(0.42) };
+        base = base.child(el().size(20., 20.).child(glyph.el(20., ink)));
     }
     base = base.children(of.face.map(|face| face()));
     let style = if on { Type::RowTitle } else { Type::Text };
     // The narrow menu has 8 points on each side, then the row
     // insets, the gap before the keys and an optional icon.
-    let front = if mark.is_some() || of.chosen.is_some() {
-        32.
-    } else {
-        0.
-    };
+    let front = if of.glyph.is_some() || on { 32. } else { 0. };
     let room = WIDTH - 16. - 22. - 12. - front;
     let label = of
         .short
@@ -576,18 +579,16 @@ pub(crate) fn item(look: &Look, say: Say<'_>, of: Row<'_>) -> El {
         .grow(1.)
         .min_w(0.)
         .child(super::say(label, style, ink).help_when_truncated(say.name));
-    if portrait && live && !small.is_empty() {
+    if of.face.is_some() && of.chosen.is_some() && live && !small.is_empty() {
         base = base.description(small);
-        name = name.child(super::say(small, Type::Time, look.ink2).help_when_truncated(small));
+        name = name.child(super::say(small, Type::Time, quiet).help_when_truncated(small));
     } else if !small.is_empty() {
         // A reason is read to the end, however many lines that takes.
-        name = name
-            .py(5.)
-            .child(super::words(small, Type::Time, look.ink2));
+        name = name.py(5.).child(super::words(small, Type::Time, quiet));
     }
     base = base.child(name);
-    if portrait && on {
-        base = base.child(Glyph::Check.el(20., ink));
+    if on {
+        base = base.child(Glyph::Check.el(18., ink));
     }
     let end = match of.turn {
         Some(turn) => Some(choice::drawn(look, turn, live)),

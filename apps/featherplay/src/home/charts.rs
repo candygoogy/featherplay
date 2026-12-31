@@ -2,12 +2,13 @@
 //! keeps the previous pair on screen until the service supplies the new one.
 
 use featherplay_ytm::{Charts, HomeItem, HomeShelf};
-use rune::{Align, El, FocusGroupAxis, Key, Side};
+#[cfg(all(test, feature = "probe"))]
+use rune::Key;
+use rune::{Align, El};
 use tokio::task::JoinHandle;
 
 use super::{State, Tab, clean_explore, origin, request};
-use crate::ui::parts::pop::Aimed as _;
-use crate::ui::{Icon, body, button, hit, motion, plain_scroll, transient_popup};
+use crate::ui::parts::{Can, Say, dropdown};
 
 const ANCHOR: &str = "chart-country";
 
@@ -77,87 +78,44 @@ pub(super) fn picker(s: &State, width: f32) -> Option<El> {
     let current = selected(charts)?;
     let name = &charts.countries[current].name;
     let generation = s.home.generation;
-    let open = move |s: &mut State| {
+    let label = s.tr("Country, {}").replace("{}", name);
+    let busy = tab.task.is_some();
+    let say = Say::new(ANCHOR, &label).can(if busy { Can::Busy } else { Can::Yes });
+    let mut field = dropdown::trigger(s, say, name, width, tab.open)
+        .disabled(busy)
+        .self_start()
+        .shrink_by(0.);
+    field = dropdown::opens(field, move |s, _| {
         if s.home.tab == Tab::Charts && !s.home.loading() && origin(s, generation).is_some() {
             s.home.charts.open = true;
         }
-    };
-    let t = &s.theme;
-    let mut field = button(t, ANCHOR, name, false)
-        .role("combobox")
-        .label(s.tr("Country, {}").replace("{}", name))
-        .expanded(tab.open)
-        .disabled(tab.task.is_some())
-        .self_start()
-        .min_w(width.min(160.))
-        .max_w(width)
-        .h(36.)
-        .shrink_by(0.)
-        .gap(8.)
-        .child(motion::Arrow::plain(16.).el(t.text, tab.open, s.wheel.reduced.get()))
-        .on_key(move |s: &mut State, e, _| {
-            if e.key == Key::Down && e.mods == rune::Mods::ALT {
-                open(s);
-                return true;
-            }
-            false
-        })
-        .on_press(open);
+    });
     if tab.open {
-        field = field.portal("home-popup", menu(s, charts, current));
+        let mut list = dropdown::List::new("chart-countries", width, "option");
+        for (i, country) in charts.countries.iter().enumerate() {
+            let key = format!("chart-country-{i}");
+            list.add(
+                &s.look,
+                Say::new(&key, &country.name),
+                &country.code,
+                "",
+                i == current,
+                move |s, _| pick(s, generation, i),
+            );
+        }
+        field = field.portal(
+            "home-popup",
+            list.show(
+                s,
+                "chart-country-menu",
+                &s.tr("Countries"),
+                Align::Start,
+                "listbox",
+                close,
+            ),
+        );
     }
     Some(field)
-}
-
-fn menu(s: &State, charts: &Charts, current: usize) -> El {
-    let t = &s.theme;
-    let generation = s.home.generation;
-    let mut list = plain_scroll("chart-countries")
-        .role("listbox")
-        .label(s.tr("Countries"))
-        .focus_group()
-        .focus_group_axis(FocusGroupAxis::Vertical)
-        .focus_group_wrap(true);
-    for (i, country) in charts.countries.iter().enumerate() {
-        let key = format!("chart-country-{i}");
-        let mut row = hit(t, &key, &country.name)
-            .role("option")
-            .a11y_selected(i == current)
-            // The scroll viewport clips the part of an outline outside the row.
-            .focus_ring(2., -2., s.look.ink)
-            .h(36.)
-            .px(10.)
-            .gap(8.)
-            .child(
-                body(t, &country.name)
-                    .grow(1.)
-                    .min_w(0.)
-                    .help_when_truncated(&country.name),
-            );
-        if i == current {
-            list = list.focus_group_active(&key);
-            row = row
-                .fill(t.selected())
-                .child(Icon::Check.element(18., t.text));
-        }
-        let code = country.code.clone();
-        list = list.child(row.on_aimed_press(
-            move |_| code.clone(),
-            move |s: &mut State, _| pick(s, generation, i),
-        ));
-    }
-    let panel = transient_popup(close)
-        .key("chart-country-menu")
-        .w(240.)
-        .h((charts.countries.len() as f32 * 36. + 12.).min(360.))
-        .padding(6.)
-        .radius(12.)
-        .anchored_fit(ANCHOR, Side::Bottom, Align::Start, 4.)
-        .focus_return(ANCHOR)
-        .hit()
-        .child(crate::ui::parts::menu::guarded(list));
-    let panel = crate::frosted::Surface::Menu.apply(s, s.look.menu(panel));
-    crate::ui::motion::pop(panel, s.wheel.reduced.get())
 }
 
 #[cfg(test)]

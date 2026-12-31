@@ -13,7 +13,7 @@ use crate::ui::parts::list::{Card, Frame, Now, Song};
 use crate::ui::parts::setting::{self, Hue};
 use crate::ui::parts::slide::{Kind, Range, Slid, Slide, silence};
 use crate::ui::parts::{
-    Can, Glyph, Inks, Say, button, choice, cover, float, list, menu, quiet, slide,
+    Can, Glyph, Inks, Say, button, choice, cover, dropdown, float, list, menu, quiet, slide,
 };
 
 const REST: Hand = Hand::Off;
@@ -883,7 +883,7 @@ pub(super) const ENTRIES: &[Entry] = &[
             &[
                 ("open", REST, ("System default", true, Can::Yes)),
                 (
-                    "cut short",
+                    "long name",
                     REST,
                     ("Speakers (USB Audio Device, front)", false, Can::Yes),
                 ),
@@ -895,22 +895,22 @@ pub(super) const ENTRIES: &[Entry] = &[
             ],
         );
         let mut all = each("value", &states, |key, (now, open, can)| {
-            choice::value(&s.look, Say::new(key, "Output").can(can), now, open, true)
+            dropdown::face(s, Say::new(key, "Output").can(can), now, 240., open)
+                .role("combobox")
                 .on_press(count)
         });
         all.push(shown("its list", REST, "value:list".into(), |key| {
-            let item = |name: &str, chosen| {
+            let mut list = dropdown::List::new("value-rows", menu::WIDTH, "option");
+            for (i, name) in ["System default", "USB headphones", "Monitor"]
+                .iter()
+                .enumerate()
+            {
                 let key = format!("{key}/{name}");
-                let of = menu::Row {
-                    chosen: Some(chosen),
-                    ..Default::default()
-                };
-                menu::item(&s.look, Say::new(&key, name), of).on_press(count)
-            };
-            menu::menu(&s.look, key, "Output", "value:0", menu::WIDTH)
-                .child(item("System default", true))
-                .child(item("USB headphones", false))
-                .child(item("Monitor", false))
+                list.add(&s.look, Say::new(&key, name), &key, "", i == 0, |s, _| {
+                    count(s)
+                });
+            }
+            list.sample(&s.look, key)
         }));
         all
     }),

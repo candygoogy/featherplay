@@ -5,19 +5,15 @@
 use std::{cell::Cell, rc::Rc};
 
 use featherplay_core::tr;
-use rune::{
-    Align, El, FocusGroupAxis, HasPopup, Key, KeyEvent, ScrollSpec, Side, Tx, col, el, row,
-};
+use rune::{Align, El, FocusGroupAxis, Key, KeyEvent, Tx, col, el, row};
 
 use super::State;
 use super::page::{arrows, enter_form, found_enough, jump, searched, tab_key};
 use super::table::{COUNT, SECTIONS, Section, section};
 use crate::Page;
-use crate::ui::motion;
 use crate::ui::parts::button::{On, Spot, round};
-use crate::ui::parts::menu::{self, Row as Item};
 use crate::ui::parts::navigation as nav;
-use crate::ui::parts::{self, Glyph, Inks, Say, felt, target};
+use crate::ui::parts::{self, Glyph, Inks, Say, dropdown, felt, target};
 use crate::ui::tint::{self, Tint};
 use crate::ui::tokens::Type;
 use crate::{chrome, search};
@@ -134,91 +130,71 @@ fn heading(s: &State) -> String {
 /// also opens the menu of sections.
 pub(super) fn section_name(s: &State, width: f32) -> El {
     let name = heading(s);
-    let title = parts::say(&name, Type::PageTitle, s.look.ink)
-        .key("preferences-title")
-        .role("heading")
-        .label(&name)
-        .shrink()
-        .min_w(0.);
     if beside(s) {
+        let title = parts::say(&name, Type::PageTitle, s.look.ink)
+            .key("preferences-title")
+            .role("heading")
+            .label(&name)
+            .shrink()
+            .min_w(0.);
         return row().w(width).h(TITLE_HEIGHT).center_y().child(title);
     }
     let open = s.preferences.dropdown == Some(PICK);
     let label = tr!("{}, choose a section", name);
-    let mut button = target(&s.look, Say::new(PICKER, &label), false)
-        .has_popup(HasPopup::Menu)
-        .expanded(open)
-        .h(40.)
-        .max_w(width)
-        .px(8.)
-        .gap(8.)
-        .radius(10.)
-        .hover_fill(s.look.hover)
-        .child(title)
-        .child(motion::Arrow::new(20.).el(s.look.ink2, open, s.wheel.reduced.get()))
-        .on_key(|s: &mut State, event, tx| {
-            if !event.mods.is_empty() {
-                return false;
+    let button = dropdown::title(s, Say::new(PICKER, &label), &name, width, open);
+    let mut button = dropdown::opens(button, |s, tx| super::open_dropdown(s, PICK, tx))
+        .on_key_preview(|s: &mut State, event, tx| {
+            let into = event.key == Key::Right && event.mods.is_empty();
+            if into {
+                enter_form(s, tx);
             }
-            match event.key {
-                Key::Down => super::open_dropdown(s, PICK, tx),
-                Key::Right => enter_form(s, tx),
-                _ => return false,
-            }
-            true
-        })
-        .on_press(|s: &mut State, tx: &mut Tx| super::open_dropdown(s, PICK, tx));
+            into
+        });
     if open {
-        button = button.fill(s.look.hover).portal("home-popup", picks(s));
+        button = button.portal("home-popup", picks(s));
     }
     row()
-        .key("preferences-pick")
+        .key("preferences-title")
+        .role("heading")
+        .label(&name)
         .h(TITLE_HEIGHT)
         .center_y()
-        .ml(-8.)
         .child(button)
 }
 
 fn picks(s: &State) -> El {
-    let look = &s.look;
-    let label = s.tr("Settings");
-    let mut list = menu::menu(look, PICK, &label, PICKER, 236.)
-        .modal(true, |s: &mut State| s.post().send(super::close_dropdown))
-        .modal_wheel_outside(true)
-        .anchored_fit(PICKER, Side::Bottom, Align::Start, 4.);
-    let mut rows = col()
-        .key("preferences-picks-rows")
-        .w_full()
-        .shrink()
-        .min_h(0.)
-        .scroll(ScrollSpec {
-            stick_bottom: false,
-        });
+    let mut list = dropdown::List::new("preferences-picks-rows", dropdown::MAX_WIDTH, "option");
     for section in &SECTIONS {
-        if section.starts {
-            rows = rows.child(menu::line(look));
-        }
         let (tab, name) = (section.tab, s.tr(section.name));
         let key = format!("preferences-pick-{}", tab as usize);
         let chosen = s.preferences.tab == tab;
-        if chosen {
-            list = list.focus_group_active(&key);
-        }
-        let of = Item {
-            glyph: Some(section.glyph),
-            chosen: Some(chosen),
-            ..Item::default()
-        };
-        rows = rows.child(menu::item(look, Say::new(&key, &name), of).on_press(
-            move |s: &mut State| {
+        list.add(
+            &s.look,
+            Say::new(&key, &name),
+            &key,
+            "",
+            chosen,
+            move |s, _| {
                 super::close_dropdown(s);
                 jump(s, tab);
             },
-        ));
+        );
     }
-    let still = s.wheel.reduced.get() || s.preferences.by_keys;
-    let list = list.child(menu::guarded(rows));
-    motion::pop(crate::frosted::Surface::Menu.apply(s, list), still)
+    let (rows, lines) = list.parts(false);
+    // Every section is there at once where the window has the room.
+    let rows = rows.max_h(f32::INFINITY);
+    dropdown::Sheet {
+        key: PICK,
+        label: &s.tr("Settings"),
+        role: "listbox",
+        side: Align::Start,
+        wide: 200.,
+        page: "",
+        close: super::close_dropdown,
+        inside: vec![parts::menu::guarded(rows)],
+        lines,
+    }
+    .show(s, true)
 }
 
 /// The field for a search in the settings.

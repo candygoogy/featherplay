@@ -128,6 +128,8 @@ fn every_section_of_the_menu_is_reached_in_a_low_window() {
     press(&mut rt, Key::Text("p".into()));
     let playback = format!("preferences-pick-{}", Tab::Playback as usize);
     assert_eq!(rt.presented_focus_key(), Some(playback.as_str()));
+    // The row lies on the button, where a press right after it opened closes it again.
+    rt.frame(0.25);
     let (x, y) = rt.find(&playback).unwrap();
     rt.touch(1, rune::TouchPhase::Started, x, y, rt.clock());
     rt.touch(1, rune::TouchPhase::Ended, x, y, rt.clock() + 0.05);

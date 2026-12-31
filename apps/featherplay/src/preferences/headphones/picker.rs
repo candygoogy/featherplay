@@ -7,17 +7,17 @@ use featherplay_controller::task;
 use featherplay_core::{tr, trn};
 use rune::{Align, El, FocusGroupAxis, Key, KeyEvent, TextEdit, Tx, col, el, row, text};
 
-use super::{
-    BUTTON, Edit, Form, MODEL, State, close_dropdown, open_dropdown, panel, selected, send,
-};
+use super::{Edit, Form, MODEL, State, close_dropdown, open_dropdown, selected, send};
 use crate::search::{SearchBox, search_box};
 use crate::ui::motion;
+use crate::ui::parts::dropdown::{self, INSET, Lines, PAD};
 use crate::ui::parts::pop::Aimed as _;
 use crate::ui::parts::{self, Glyph, Say, felt, menu, target};
 use crate::ui::tokens::Type;
 
 const SEARCH: &str = "headphone-search";
 const MATCHES: &str = "headphone-matches";
+const CHOSEN: &str = "headphone-model";
 const CHANGE: &str = "headphone-change";
 const CURVES: &str = "headphone-curves";
 const OPRA: &str = "https://github.com/opra-project/OPRA";
@@ -56,6 +56,7 @@ pub(super) fn show(s: &mut State, tx: &mut Tx) {
     let mut picker = Box::<Picker>::default();
     if selected(s).is_some() {
         picker.page = Page::Saved;
+        tx.focus_when_shown(CHOSEN, tx.focus_visible());
     }
     let opening = Arc::downgrade(&picker.opening);
     s.preferences.sound.picker = Some(picker);
@@ -142,7 +143,7 @@ fn turn(s: &mut State, tx: &mut Tx, page: Page) {
                         .position(|c| c.curve_id == choice.curve_id)
                 })
                 .unwrap_or_default();
-            tx.focus_when_shown(format!("headphone-curve-{at}"), true);
+            tx.focus_when_shown(format!("headphone-curve-{at}"), tx.focus_visible());
             picker.page = page;
             return;
         }
@@ -202,13 +203,36 @@ impl Picker {
 
     pub(super) fn view(&self, f: &Form<'_>) -> El {
         let wide = f.page.clamp(220., 396.);
-        let label = f.tr("Headphones");
-        let body = panel("headphone-picker", &label, BUTTON, wide, f.s);
-        let (key, page) = match (&self.page, selected(f.s)) {
-            (Page::Saved, Some(choice)) => ("headphone-summary", self.saved(f, choice)),
-            (Page::Curves, Some(choice)) => ("headphone-options", self.alternatives(f, choice)),
-            _ => ("headphone-results", self.find(f, wide)),
+        let (page, mut inside, lines) = match (&self.page, selected(f.s)) {
+            (Page::Saved, Some(choice)) => self.saved(f, choice),
+            (Page::Curves, Some(choice)) => self.alternatives(f, choice),
+            _ => self.find(f, wide),
         };
+        inside.push(
+            el().key("headphone-line")
+                .h(1.)
+                .mx(PAD)
+                .my(5.)
+                .fill(f.look.hair),
+        );
+        inside.push(self.source(f, wide));
+        let label = f.tr("Headphones");
+        let sheet = dropdown::Sheet {
+            key: "headphone-picker",
+            label: &label,
+            role: "dialog",
+            side: Align::End,
+            wide,
+            page,
+            close: close_dropdown,
+            inside,
+            lines,
+        };
+        sheet.show(f.s, false)
+    }
+
+    /// Where the list comes from, and how much of it there is.
+    fn source(&self, f: &Form<'_>, wide: f32) -> El {
         let link = felt(
             target(f.look, Say::new("headphone-opra", "OPRA"), true),
             0.97,
@@ -229,7 +253,7 @@ impl Picker {
                 .group_color(f.look.ink),
         )
         .help(OPRA)
-        .on_press(|s: &mut State| super::super::open_link(s, OPRA));
+        .on_press(pressed(|s, _| super::super::open_link(s, OPRA)));
         let note = self
             .catalogue
             .as_ref()
@@ -252,7 +276,8 @@ impl Picker {
                 )
             });
         let source = if note.is_some() && (self.capped || wide < 340.) {
-            link
+            // Its own inset lies outside the edge of the rows.
+            link.ml(-4.)
         } else {
             row()
                 .center_y()
@@ -269,38 +294,17 @@ impl Picker {
                 )
                 .child(link)
         };
-        let footer = row()
+        row()
+            .key("headphone-source")
             .w_full()
-            .px(6.)
+            .px(PAD)
             .gap(6.)
             .center_y()
             .child(source)
-            .children(note);
-        // The footer belongs to the new list. If it travels independently
-        // from the old height, the credit crosses the incoming rows.
-        let contents = col()
-            .key(key)
-            .w_full()
-            .shrink()
-            .min_h(0.)
-            .child(page.shrink().min_h(0.))
-            .child(el().h(1.).mx(6.).my(5.).fill(f.look.hair))
-            .child(footer);
-        body.child(motion::answers(contents, f.still))
+            .children(note)
     }
 
-    fn find(&self, f: &Form<'_>, wide: f32) -> El {
-        let output = match f
-            .s
-            .preferences
-            .sound
-            .output
-            .as_deref()
-            .map(|state| &state.output)
-        {
-            Some(super::ActiveOutput::Local { name, .. }) => super::output_name(name),
-            _ => tr!("Output device"),
-        };
+    fn find(&self, f: &Form<'_>, wide: f32) -> Held {
         let label = tr!("Search by brand or model");
         let keys = SearchBox {
             bar: "headphone-field",
@@ -310,7 +314,7 @@ impl Picker {
             hint: label,
             open: false,
         };
-        let field = search_box(f.s, wide - 24., &self.edit, keys, clear, |input| {
+        let field = search_box(f.s, wide - 2. * INSET, &self.edit, keys, clear, |input| {
             input
                 .label(label)
                 .autofocus()
@@ -324,11 +328,16 @@ impl Picker {
                 })
                 .on_input_key(typed)
         });
-        let mut rows = list(MATCHES).role("listbox").label(f.tr("Headphones"));
+        let mut rows = dropdown::rows(MATCHES)
+            .min_h(dropdown::held(f.s, "search"))
+            .role("listbox")
+            .label(f.tr("Headphones"));
         if self.hits.is_empty() {
             let status = if self.failed {
                 f.note(&f.tr("The headphone list is unavailable."))
             } else if self.catalogue.is_none() {
+                // The first five come into the room they have already.
+                rows = rows.min_h(5. * 36. + 4. * 3.);
                 motion::waiting(f.note(&f.tr("Loading…")).key("headphone-loading"))
             } else {
                 col()
@@ -340,12 +349,12 @@ impl Picker {
                     ))
                     .child(f.note(tr!("Try the model number or a shorter name.")))
             };
-            rows = rows.child(status.role("status").px(10.).py(12.));
+            rows = rows.child(status.role("status").px(PAD).py(9.));
         }
         for (i, hit) in self.hits.iter().enumerate() {
             let key = format!("headphone-hit-{i}");
             let current = selected(f.s).is_some_and(|p| p.display_name() == hit.display_name);
-            let mut item = entry(f, &key, &hit.display_name)
+            let mut item = dropdown::row(f.look, Say::new(&key, &hit.display_name))
                 .role("option")
                 .a11y_selected(i == self.at)
                 .tab_index(-1)
@@ -356,8 +365,11 @@ impl Picker {
                 .children(current.then(|| Glyph::Check.el(18., f.look.ink)))
                 .on_aimed_press(
                     move |s| result(s, i).map(|hit| hit.id),
-                    move |s, _| pick(s, i),
+                    pressed(move |s, _| pick(s, i)),
                 );
+            if current {
+                item = item.description(f.tr("In use"));
+            }
             if i == self.at {
                 item = item.fill(f.look.tone_hover);
                 if let Some(edge) = f.look.edge {
@@ -366,21 +378,16 @@ impl Picker {
             }
             rows = rows.child(item);
         }
-        col()
-            .key("headphone-find")
-            .w_full()
-            .gap(6.)
-            .child(col().px(8.).pt(6.).child(title(f, output)))
-            .child(field.mx(4.))
-            .child(rows)
+        let field = col().key("headphone-find").mb(INSET).child(field);
+        ("search", vec![field, rows], Lines::default())
     }
 
-    fn saved(&self, f: &Form<'_>, choice: &super::HeadphoneSelection) -> El {
+    fn saved(&self, f: &Form<'_>, choice: &super::HeadphoneSelection) -> Held {
         let name = choice.display_name();
-        let mut rows = list("headphone-saved-rows")
-            .focus_group()
-            .focus_group_axis(FocusGroupAxis::Vertical)
-            .focus_group_wrap(true);
+        let mut list = dropdown::List::new("headphone-saved-rows", room(f), "menuitemradio");
+        list.add(f.look, Say::new(CHOSEN, &name), CHOSEN, "", true, |s, _| {
+            close_dropdown(s)
+        });
         let curve = self
             .curves
             .iter()
@@ -395,59 +402,48 @@ impl Picker {
             || loading && choice.curve_count > 1
         {
             let label = tr!("Change curve");
-            let action = entry(f, CURVES, label)
+            let words = col()
+                .grow(1.)
+                .min_w(0.)
+                .flex_basis(0.)
+                .child(parts::words(label, Type::Text, f.look.ink))
+                .children((!credit.is_empty()).then(|| f.note(&credit).wrap_anywhere()));
+            let action = dropdown::row(f.look, Say::new(CURVES, label))
+                .role("menuitem")
                 .description(&credit)
-                .child(two_lines(f, label, &credit))
-                .child(Glyph::Right.el(18., f.look.ink2));
-            rows = rows.child(if loading {
+                .child(words)
+                .child(list.end(Glyph::Right.el(18., f.look.ink2)));
+            list.push(if loading {
                 action
                     .key("headphone-loading-curve")
                     .disabled(true)
                     .busy(true)
             } else {
-                action.on_press(|s: &mut State, tx: &mut Tx| turn(s, tx, Page::Curves))
+                action.on_press(pressed(|s, tx| turn(s, tx, Page::Curves)))
             });
         } else {
-            rows = rows.child(f.note(&credit).px(10.).py(6.));
+            list.push(f.note(&credit).px(PAD).py(6.));
         }
         if self.failed {
-            rows = rows.child(
-                f.note(tr!("The headphone list is unavailable."))
-                    .px(10.)
-                    .py(6.),
-            );
+            let why = tr!("The headphone list is unavailable.");
+            list.push(f.note(why).px(PAD).py(6.));
         } else {
-            rows = rows.child(
-                menu::item(
-                    f.look,
-                    Say::new(CHANGE, tr!("Change model")),
-                    menu::Row {
-                        glyph: Some(Glyph::Search),
-                        ..Default::default()
-                    },
-                )
-                .on_press(|s: &mut State, tx: &mut Tx| turn(s, tx, Page::Search)),
-            );
+            let change = action(f, CHANGE, tr!("Change model"), Glyph::Search);
+            list.push(change.on_press(pressed(|s, tx| turn(s, tx, Page::Search))));
         }
-        rows = rows.child(
-            menu::item(
-                f.look,
-                Say::new("headphone-forget", tr!("Forget this model")),
-                menu::Row {
-                    glyph: Some(Glyph::Close),
-                    ..Default::default()
-                },
-            )
-            .on_press(|s: &mut State| choose(s, Edit::Forget)),
+        let forget = action(
+            f,
+            "headphone-forget",
+            tr!("Forget this model"),
+            Glyph::Close,
         );
-        col()
-            .key("headphone-saved")
-            .w_full()
-            .child(col().padding(8.).child(title(f, &name)))
-            .child(menu::guarded(rows))
+        list.push(forget.on_press(pressed(|s, _| choose(s, Edit::Forget))));
+        let (rows, lines) = list.parts(true);
+        let rows = grouped(rows.role("menu").label(f.tr("Headphones")));
+        ("saved", vec![rows], lines)
     }
 
-    fn alternatives(&self, f: &Form<'_>, choice: &super::HeadphoneSelection) -> El {
+    fn alternatives(&self, f: &Form<'_>, choice: &super::HeadphoneSelection) -> Held {
         let back = felt(
             target(f.look, Say::new("headphone-back", tr!("Back")), true),
             0.96,
@@ -456,19 +452,18 @@ impl Picker {
         .radius(16.)
         .hover_fill(f.look.hover)
         .child(Glyph::Left.el(18., f.look.ink))
-        .on_press(|s: &mut State, tx: &mut Tx| turn(s, tx, Page::Saved));
+        .on_press(pressed(|s, tx| turn(s, tx, Page::Saved)));
         let head = row()
+            .key("headphone-head")
             .center_y()
-            .gap(6.)
-            .py(4.)
+            .gap(4.)
+            .pl(5.)
+            .pr(PAD)
+            .pb(4.)
             .child(back)
             .child(title(f, &choice.display_name()));
-        let mut rows = list("headphone-alternatives")
-            .role("listbox")
-            .label(tr!("Other curves"))
-            .focus_group()
-            .focus_group_axis(FocusGroupAxis::Vertical)
-            .focus_group_wrap(true);
+        let mut list = dropdown::List::new("headphone-alternatives", f.page, "option");
+        let mut chosen = None;
         for (i, curve) in self.curves.iter().enumerate() {
             let key = format!("headphone-curve-{i}");
             let on = curve.curve_id == choice.curve_id;
@@ -483,57 +478,70 @@ impl Picker {
             } else {
                 (measurement, credit)
             };
-            let mut item = entry(f, &key, &name)
-                .description(&details)
-                .role("option")
-                .a11y_selected(on)
-                .child(two_lines(f, &name, &details))
-                .on_press(move |s: &mut State| {
-                    if let Some(choice) = selected(s)
-                        && let Some(picker) = &s.preferences.sound.picker
-                        && picker.page == Page::Curves
-                        && let Some(curve) = picker.curves.get(i)
-                    {
-                        choose(
-                            s,
-                            Edit::Choose {
-                                vendor: choice.vendor.clone(),
-                                model: choice.model.clone(),
-                                curve_id: Some(curve.curve_id.clone()),
-                            },
-                        );
-                    }
-                });
+            let say = Say::new(&key, &name);
+            list.add(f.look, say, &curve.curve_id, &details, on, move |s, _| {
+                if let Some(choice) = selected(s)
+                    && let Some(picker) = &s.preferences.sound.picker
+                    && picker.page == Page::Curves
+                    && let Some(curve) = picker.curves.get(i)
+                {
+                    choose(
+                        s,
+                        Edit::Choose {
+                            vendor: choice.vendor.clone(),
+                            model: choice.model.clone(),
+                            curve_id: Some(curve.curve_id.clone()),
+                        },
+                    );
+                }
+            });
             if on {
-                rows = rows.focus_group_active(&key);
-                item = item
-                    .fill(f.look.hover)
-                    .child(Glyph::Check.el(18., f.look.ink));
+                chosen = Some(key);
             }
-            rows = rows.child(item);
         }
-        col()
-            .key("headphone-other")
-            .w_full()
-            .gap(4.)
-            .child(head)
-            .child(menu::guarded(rows))
+        // The button goes on saying the model, whichever curve it has.
+        let (mut rows, lines) = list.parts(false);
+        if let Some(key) = chosen {
+            rows = rows.focus_group_active(key);
+        }
+        let rows = grouped(rows.role("listbox").label(tr!("Other curves")));
+        ("curves", vec![head, rows], lines)
     }
 }
 
-fn list(key: &str) -> El {
-    crate::ui::low_scroll(key).w_full().max_h(296.)
+/// A page: its name, what is on it, and its answers.
+type Held = (&'static str, Vec<El>, Lines);
+
+/// As much as the name has on the button.
+pub(super) fn room(f: &Form<'_>) -> f32 {
+    f.col.min(340.)
 }
 
-fn entry(f: &Form<'_>, key: &str, name: &str) -> El {
-    felt(target(f.look, Say::new(key, name), true), 0.99)
-        .w_full()
-        .min_h(42.)
-        .px(10.)
-        .py(6.)
-        .gap(10.)
-        .radius(8.)
-        .hover_fill(f.look.hover)
+fn grouped(rows: El) -> El {
+    menu::guarded(
+        rows.focus_group()
+            .focus_group_axis(FocusGroupAxis::Vertical)
+            .focus_group_wrap(true),
+    )
+}
+
+fn pressed(act: impl Fn(&mut State, &mut Tx) + 'static) -> impl Fn(&mut State, &mut Tx) + 'static {
+    move |s, tx| {
+        if !dropdown::again(s, tx) {
+            act(s, tx);
+        }
+    }
+}
+
+fn action(f: &Form<'_>, key: &str, name: &str, glyph: Glyph) -> El {
+    dropdown::row(f.look, Say::new(key, name))
+        .role("menuitem")
+        .child(glyph.el(18., f.look.ink2))
+        .child(
+            parts::words(name, Type::Text, f.look.ink)
+                .min_w(0.)
+                .grow(1.),
+        )
 }
 
 fn title(f: &Form<'_>, name: &str) -> El {
@@ -545,16 +553,6 @@ fn title(f: &Form<'_>, name: &str) -> El {
         .shrink()
         .min_w(0.)
         .grow(1.)
-}
-
-fn two_lines(f: &Form<'_>, name: &str, detail: &str) -> El {
-    col()
-        .grow(1.)
-        .min_w(0.)
-        .flex_basis(0.)
-        .gap(2.)
-        .child(parts::words(name, Type::RowTitle, f.look.ink).wrap_anywhere())
-        .children((!detail.is_empty()).then(|| f.note(detail).wrap_anywhere()))
 }
 
 fn join(a: &str, b: &str) -> String {

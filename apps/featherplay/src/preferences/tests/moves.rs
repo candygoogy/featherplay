@@ -84,6 +84,324 @@ fn tap(rt: &mut Runtime<State>, key: &str) {
     rt.pointer_up(x, y);
 }
 
+#[test]
+fn a_double_click_on_an_answer_only_chooses_it() {
+    let _scope = HeadlessScopeGuard::enter();
+    for (tab, name, answer) in [
+        (Tab::Playback, "Volume step", 3),
+        (Tab::Sound, "Output device", 2),
+        (Tab::General, "Language", 0),
+    ] {
+        let button = format!("pref-{name}");
+        let row = format!("{button}-{answer}");
+        let choose = |clicks: usize, gap: usize| {
+            let mut rt = moving(tab, |s| {
+                super::super::plugged(s, &["One", "Two", "Three", "Four"]);
+            });
+            let at = button.clone();
+            rt.update(move |_, tx| tx.scroll_key_to(&*at, 250.));
+            while rt.frame(FRAME) {}
+            tap(&mut rt, &button);
+            for _ in 0..120 {
+                rt.frame(FRAME);
+            }
+            let [x, y, w, h] = rt.presented(&row).unwrap().0;
+            let (x, y) = (x + w * 0.8, y + h / 2.);
+            rt.pointer_move(x, y);
+            for _ in 0..clicks {
+                rt.pointer_down(x, y);
+                rt.pointer_up(x, y);
+                for _ in 0..gap {
+                    rt.frame(FRAME);
+                }
+            }
+            for _ in 0..120 {
+                rt.frame(FRAME);
+            }
+            assert!(rt.find("dropdown-spent").is_none(), "{name}");
+            rt
+        };
+        let once = choose(1, 3).state.settings.clone();
+        for gap in [3, 10] {
+            let mut rt = choose(2, gap);
+            assert!(rt.state.settings == once, "{name} after {gap} frames");
+            assert_eq!(rt.state.preferences.dropdown, None, "{name}");
+            // Its place is free again.
+            tap(&mut rt, &button);
+            rt.frame(FRAME);
+            assert_eq!(rt.state.preferences.dropdown, Some(name));
+        }
+    }
+}
+
+#[test]
+fn dropdown_keys_move_the_focus_until_enter_commits() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut rt = window(|s| s.preferences.tab = Tab::General);
+    rt.update(|_, tx| tx.focus("pref-Language", true));
+    settle(&mut rt);
+    let original = rt.state.settings.language.clone();
+    for key in [Key::Up, Key::Down, Key::Text(" ".into()), Key::Enter] {
+        press(&mut rt, key);
+        assert_eq!(rt.state.preferences.dropdown, Some("Language"));
+        press(&mut rt, Key::Home);
+        assert_eq!(rt.presented_focus_key(), Some("pref-Language-0"));
+        press(&mut rt, Key::Down);
+        assert_eq!(rt.presented_focus_key(), Some("pref-Language-1"));
+        press(&mut rt, Key::End);
+        assert_ne!(rt.presented_focus_key(), Some("pref-Language-1"));
+        press(&mut rt, Key::Text("e".into()));
+        assert_eq!(rt.presented_focus_key(), Some("pref-Language-1"));
+        press(&mut rt, Key::Escape);
+        assert_eq!(rt.presented_focus_key(), Some("pref-Language"));
+        assert_eq!(rt.state.settings.language, original);
+    }
+    press(&mut rt, Key::Enter);
+    press(&mut rt, Key::Home);
+    press(&mut rt, Key::Down);
+    press(&mut rt, Key::Enter);
+    assert_eq!(rt.state.settings.language, "en");
+    assert_eq!(rt.presented_focus_key(), Some("pref-Language"));
+}
+
+#[test]
+fn dropdown_press_is_for_the_device_where_it_began() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut rt = window(|s| {
+        s.preferences.tab = Tab::Sound;
+        s.settings.output_device = None;
+        plugged(s, &["Studio", "Monitor"]);
+        s.preferences.devices[1].name = "Studio".into();
+    });
+    rt.click("pref-Output device");
+    settle(&mut rt);
+    let (x, y) = rt.find("pref-Output device-1").unwrap();
+    rt.pointer_move(x, y);
+    rt.pointer_down(x, y);
+    rt.update(|s, _| s.preferences.devices.swap(0, 1));
+    settle(&mut rt);
+    rt.pointer_up(x, y);
+    settle(&mut rt);
+    assert_eq!(rt.state.preferences.dropdown, Some("Output device"));
+    assert_eq!(rt.state.settings.output_device, None);
+    rt.click("pref-Output device-1");
+    settle(&mut rt);
+    assert_eq!(rt.state.settings.output_device.as_deref(), Some("Monitor"));
+}
+
+#[test]
+fn dropdown_keeps_a_wrapped_name_whole_above_the_player() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut rt = moving(Tab::Sound, |s| {
+        s.settings.zoom = 150;
+        s.settings.output_device =
+            Some("The listening room wireless headphones with studio monitoring".into());
+        plugged(s, &["Kitchen", "Desk", "Studio", "Monitor", "Speakers"]);
+    });
+    rt.set_viewport((480., 660.), 1.);
+    rt.update(|_, tx| tx.scroll_key_to("pref-Output device", 115.));
+    for _ in 0..60 {
+        rt.frame(FRAME);
+    }
+    let [_, _, width, height] = rt.presented("dropdown-value").unwrap().0;
+    assert!(height >= 40., "the name needs two or more lines");
+    tap(&mut rt, "pref-Output device");
+    let mut moving = 0;
+    for _ in 0..60 {
+        rt.frame(FRAME);
+        if let Some(([_, _, w, h], a)) = rt.presented("dropdown-caption")
+            && a > 0.9
+        {
+            assert!((width - w).abs() < 1. && (height - h).abs() < 1.);
+            moving += 1;
+        }
+    }
+    assert!(moving > 3, "the name should travel with the pill");
+    let [x, y, w, h] = rt.presented(form::LIST).unwrap().0;
+    let [_, bottom, _, _] = rt.presented("player-bar").unwrap().0;
+    let [_, _, window, _] = rt.presented("page-body").unwrap().0;
+    assert!(x >= 0. && x + w <= window && y >= crate::chrome::HEIGHT && y + h <= bottom);
+    let [_, top, _, high] = rt.presented("pref-Output device-6").unwrap().0;
+    assert!(top >= y && top + high <= y + h);
+}
+
+#[test]
+fn dropdown_escape_keeps_the_name_where_it_was_midway() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut rt = moving(Tab::General, |s| s.settings.language = "en".into());
+    let top = rt.presented("dropdown-value").unwrap().0[1];
+    tap(&mut rt, "pref-Language");
+    for _ in 0..9 {
+        rt.frame(FRAME / 2.);
+    }
+    let position = |rt: &Runtime<State>| rt.presented("dropdown-caption").unwrap().0[1];
+    let turning = position(&rt);
+    assert!(turning > top + 18., "the name never left the button");
+    rt.key(Key::Escape.into());
+    rt.key_up(Key::Escape.into());
+    rt.frame(FRAME / 2.);
+    let leaving = position(&rt);
+    assert!((turning - leaving).abs() < 12., "{turning} to {leaving}");
+}
+
+#[test]
+fn dropdown_reverses_without_rebuilding_the_page_as_it_moves() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut rt = moving(Tab::General, |_| {});
+    let key = "pref-Language";
+    tap(&mut rt, key);
+    for _ in 0..3 {
+        rt.frame(FRAME);
+    }
+    tap(&mut rt, key);
+    for _ in 0..3 {
+        rt.frame(FRAME);
+    }
+    assert!(rt.state.preferences.dropdown.is_none());
+    tap(&mut rt, key);
+    for _ in 0..3 {
+        rt.frame(FRAME);
+    }
+    let views = rt.stats.commits;
+    for _ in 0..60 {
+        rt.frame(FRAME);
+    }
+    assert_eq!(rt.stats.commits, views);
+    assert_eq!(rt.state.preferences.dropdown, Some("Language"));
+    assert!(!rt.frame(0.1));
+    press(&mut rt, Key::Escape);
+    for _ in 0..60 {
+        rt.frame(FRAME);
+    }
+    assert!(!rt.frame(0.1));
+    assert!(rt.state.front.dropdown.borrow().is_none());
+}
+
+/// How much of the ink of what has this key is there.
+fn ink(rt: &Runtime<State>, key: &str) -> f32 {
+    let leaves = format!("{key}-leaves");
+    let mut all = rt.elements().into_iter();
+    all.find(|e| e.path.ends_with(key) || e.path.ends_with(&leaves))
+        .map_or(0., |e| e.opacity * e.layer_opacity)
+}
+
+#[test]
+fn dropdown_shows_its_answers_as_it_grows_and_until_it_is_small() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut rt = moving(Tab::General, |_| {});
+    let row = "pref-Language-1";
+    tap(&mut rt, "pref-Language");
+    for _ in 0..4 {
+        rt.frame(FRAME);
+    }
+    assert!(ink(&rt, row) > 0.8, "an empty surface: {}", ink(&rt, row));
+    assert!(ink(&rt, "dropdown-cut") > 0.9);
+    while rt.frame(FRAME) {}
+    // At rest it would cut a hole into the page round the list.
+    assert_eq!(ink(&rt, "dropdown-cut"), 0.);
+    rt.key(Key::Escape.into());
+    rt.key_up(Key::Escape.into());
+    for _ in 0..3 {
+        rt.frame(FRAME);
+    }
+    assert!(ink(&rt, row) > 0.5, "gone at once: {}", ink(&rt, row));
+}
+
+#[test]
+fn dropdown_takes_an_answer_home_from_any_distance_as_fast() {
+    let _scope = HeadlessScopeGuard::enter();
+    let names = ["One", "Two", "Three", "Four", "Five", "Six", "Seven"];
+    let mut took = Vec::new();
+    for at in [1, 7] {
+        let mut rt = moving(Tab::Sound, |s| {
+            s.settings.output_device = None;
+            plugged(s, &names);
+        });
+        tap(&mut rt, "pref-Output device");
+        while rt.frame(FRAME) {}
+        tap(&mut rt, &format!("pref-Output device-{at}"));
+        let mut frames = 0;
+        while rt.state.front.dropdown.borrow().is_some() {
+            rt.frame(FRAME / 2.);
+            frames += 1;
+            assert!(frames < 120, "{at} never got home");
+        }
+        assert_eq!(
+            rt.state.settings.output_device.as_deref(),
+            Some(names[at - 1])
+        );
+        took.push(frames);
+    }
+    assert!(took[1] <= took[0] + 4, "{took:?}");
+}
+
+#[test]
+fn a_second_tap_of_a_finger_beside_an_answer_changes_nothing() {
+    use rune::TouchPhase::{Ended, Started};
+
+    let _scope = HeadlessScopeGuard::enter();
+    let choose = |taps: usize| {
+        let mut rt = moving(Tab::Playback, |_| {});
+        let button = "pref-Volume step";
+        rt.update(move |_, tx| tx.scroll_key_to(button, 250.));
+        while rt.frame(FRAME) {}
+        tap(&mut rt, button);
+        for _ in 0..120 {
+            rt.frame(FRAME);
+        }
+        let [x, y, w, h] = rt.presented("pref-Volume step-3").unwrap().0;
+        for n in 0..taps {
+            let (x, y) = (x + w * 0.8, y + h / 2. + 12. * n as f32);
+            rt.touch(1, Started, x, y, 1. + 0.2 * n as f64);
+            rt.touch(1, Ended, x, y, 1.05 + 0.2 * n as f64);
+            for _ in 0..12 {
+                rt.frame(FRAME);
+            }
+        }
+        for _ in 0..120 {
+            rt.frame(FRAME);
+        }
+        rt.state.settings.clone()
+    };
+    let once = choose(1);
+    assert_ne!(
+        once.volume_step,
+        featherplay_store::Settings::default().volume_step
+    );
+    assert!(choose(2) == once);
+}
+
+#[test]
+fn a_double_press_on_a_dropdown_takes_no_answer() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut rt = moving(Tab::General, |s| {
+        s.settings.close_action = featherplay_store::CloseAction::Ask;
+    });
+    // So low that it opens upwards, with another answer over the button.
+    rt.set_viewport((1100., 600.), 1.);
+    let button = "pref-When I close the window";
+    rt.update(move |_, tx| tx.scroll_key_to(button, 400.));
+    for _ in 0..60 {
+        rt.frame(FRAME);
+    }
+    let [x, y, w, h] = rt.presented(button).unwrap().0;
+    let (x, y) = (x + w / 2., y + h / 2.);
+    rt.pointer_move(x, y);
+    for _ in 0..2 {
+        rt.pointer_down(x, y);
+        rt.pointer_up(x, y);
+        for _ in 0..4 {
+            rt.frame(FRAME);
+        }
+    }
+    while rt.frame(FRAME) {}
+    assert_eq!(rt.state.preferences.dropdown, None);
+    assert_eq!(
+        rt.state.settings.close_action,
+        featherplay_store::CloseAction::Ask
+    );
+}
+
 /// The arrow turns back while the list goes, whatever closes it.
 #[test]
 fn an_arrow_turns_back_with_its_list() {

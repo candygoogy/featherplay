@@ -505,35 +505,12 @@ fn side_by_side(choices: impl IntoIterator<Item = El>) -> El {
         .children(choices)
 }
 
-/// The row reaches past the pills on both sides. Its trailing mark keeps the
-/// same measure even before the first choice.
 fn choice_row(s: &State, say: Say<'_>, chosen: bool) -> El {
-    let look = &s.look;
-    let mark = row().size(16., 16.).radius(8.).center();
-    let check = mark
-        .clone()
-        .fill(look.solid)
-        .child(Glyph::Check.el(14., look.on_solid));
-    let ring = mark
-        .border(1.5, look.ink3)
-        .child(motion::lit(check, chosen, s.wheel.reduced.get()))
-        .a11y_hidden();
-    let style = if chosen { Type::RowTitle } else { Type::Text };
-    let label = parts::say(say.name, style, look.ink)
-        .grow(1.)
-        .min_w(0.)
-        .help_when_truncated(say.name);
-    let base = parts::target(look, say, true)
-        .role("menuitemradio")
-        .checked(chosen)
-        .w_full()
-        .min_h(height::MENU)
-        .px(ROW_REACH)
-        .gap(12.)
-        .radius(radius::FIELD)
-        .hover(look.hover)
-        .press(look.tone_hover);
-    motion::row(base).child(label).child(ring)
+    let row = menu::Row {
+        chosen: Some(chosen),
+        ..menu::Row::default()
+    };
+    menu::item(&s.look, say, row)
 }
 
 fn current_entry(s: &State) -> Option<featherplay_core::queue::EntryId> {

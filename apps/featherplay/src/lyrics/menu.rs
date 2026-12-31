@@ -386,7 +386,7 @@ fn sizes(s: &State) -> El {
         let on = s.settings.lyrics_size == size;
         let label = s.tr(name);
         let key = format!("lyrics-size-{name}");
-        let ink = if on { look.ink } else { look.ink2 };
+        let ink = if on { look.on_solid } else { look.ink2 };
         let base = parts::target(look, Say::new(&key, &label), true)
             .role("menuitemradio")
             .checked(on)
@@ -394,7 +394,7 @@ fn sizes(s: &State) -> El {
             .radius(14.)
             .hover(look.hover)
             .help(&*label);
-        let base = if on { base.fill(look.tone) } else { base };
+        let base = if on { base.fill(look.solid) } else { base };
         base.child(parts::say(short, Type::Button, ink))
             .on_press(move |s: &mut State| change(s, Change::LyricsSize(size)))
     };

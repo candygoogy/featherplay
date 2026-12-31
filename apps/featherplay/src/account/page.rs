@@ -2,12 +2,11 @@
 //! to show, so it can be looked at without one.
 
 use featherplay_core::{text::plain, tr};
-use rune::{Align, El, Side, Tx, col, el, row};
+use rune::{Align, El, Tx, col, el, row};
 
 use crate::State;
 use crate::ui::motion;
-use crate::ui::parts::menu::{self, Row as Item};
-use crate::ui::parts::{Glyph, Inks, Say, button, felt, say, target, words};
+use crate::ui::parts::{Glyph, Inks, Say, button, dropdown, felt, say, target, words};
 use crate::ui::tokens::{Type, lifted, radius};
 
 /// What a control of the page asks for.
@@ -346,20 +345,11 @@ impl Draw<'_> {
             let mut end = row().key("account-end").w_full().center_y().child(open);
             if more {
                 let other = s.tr(/* tr */ "Another browser");
-                let which = button::round(
-                    look,
-                    Inks::plain(look),
-                    button::Spot::Tool,
-                    Say::new("account-which", &other),
-                    Glyph::Down,
-                    if of.which {
-                        button::On::Tone
-                    } else {
-                        button::On::Never
-                    },
-                )
-                .expanded(of.which);
-                let mut which = on(which, self.revision, Act::Which(!of.which));
+                let (say, revision) = (Say::new("account-which", &other), self.revision);
+                let which = dropdown::compact(s, say, Glyph::Down, of.which);
+                let mut which = dropdown::opens(which, move |s, tx| {
+                    super::act(s, tx, revision, Act::Which(true));
+                });
                 if of.which {
                     which = which.portal("home-popup", self.which(list, first));
                 }
@@ -396,21 +386,26 @@ impl Draw<'_> {
         let s = self.s;
         let revision = self.revision;
         let label = s.tr("Another browser");
-        let mut panel = menu::menu(&s.look, "account-browsers", &label, "account-which", 240.)
-            .modal(true, |s: &mut State| s.post().send(super::close_menu))
-            .modal_wheel_outside(true)
-            .anchored_fit("account-which", Side::Bottom, Align::End, 4.);
+        let mut names = dropdown::List::new(
+            "account-browsers-rows",
+            dropdown::MAX_WIDTH,
+            "menuitemradio",
+        );
         for (i, browser) in list.iter().enumerate().filter(|(_, b)| !b.blocked) {
             let key = format!("account-browser-{i}");
-            let of = Item {
-                chosen: Some(i == first),
-                ..Item::default()
-            };
-            let item = menu::item(&s.look, Say::new(&key, browser.name), of);
-            panel = panel.child(on(item, revision, Act::Browser(i)));
+            let say = Say::new(&key, browser.name);
+            names.add(&s.look, say, browser.name, "", i == first, move |s, tx| {
+                super::act(s, tx, revision, Act::Browser(i));
+            });
         }
-        let panel = crate::frosted::Surface::Menu.apply(s, menu::scrolling(panel));
-        motion::pop(panel, s.wheel.reduced.get())
+        names.show(
+            s,
+            "account-browsers",
+            &label,
+            Align::End,
+            "menu",
+            super::close_menu,
+        )
     }
 
     fn route(&self, key: &str, name: &str, detail: &str, glyph: El, act: Act, arrow: bool) -> El {

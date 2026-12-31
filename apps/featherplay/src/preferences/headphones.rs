@@ -11,7 +11,7 @@ use featherplay_controller::controller::{
     HeadphoneStatus as Status, UiEvent,
 };
 use featherplay_core::tr;
-use rune::{Align, El, HasPopup, Side, Tx, col, el, row as line};
+use rune::{Align, El, Side, Tx, col, el, row as line};
 
 use super::form::{Form, Row};
 use super::table::Entry;
@@ -20,7 +20,7 @@ use crate::Page;
 use crate::ui::parts::pop::Aimed as _;
 use crate::ui::parts::slide::{Kind, Range, Shown, Slid, Slide, slide};
 use crate::ui::parts::slots::{self, Ground, Slots};
-use crate::ui::parts::{self, Can, Glyph, Inks, Say, felt, float, pop, target};
+use crate::ui::parts::{self, Can, Inks, Say, felt, float, pop, target};
 use crate::ui::tokens::Type;
 use crate::ui::{figures, motion};
 
@@ -34,6 +34,8 @@ const COMPARE: &str = "pref-compare";
 pub(super) struct Sound {
     output: Option<Box<HeadphoneState>>,
     generation: u64,
+    /// Another output closed its menu, and may have no button to go back to.
+    cut_off: bool,
     pub(super) picker: Option<Box<picker::Picker>>,
     watch: Option<Box<path::Watch>>,
     strength: Option<Box<Strength>>,
@@ -137,6 +139,7 @@ pub(super) fn event(s: &mut State, event: &UiEvent) {
             {
                 if s.preferences.dropdown == Some(MODEL) {
                     s.preferences.dropdown = None;
+                    sound.cut_off = true;
                 }
                 sound.picker = None;
                 sound.strength = None;
@@ -162,6 +165,13 @@ pub(super) fn event(s: &mut State, event: &UiEvent) {
 pub(super) fn poll(s: &mut State, tx: &mut Tx) {
     if tx.focused() == Some(COMPARE) && selected(s).is_some_and(|p| p.strength == 0) {
         tx.focus("pref-strength", tx.focus_visible());
+    }
+    if std::mem::take(&mut s.preferences.sound.cut_off)
+        && description(s, s.preferences.sound.output.as_deref())
+            .safe
+            .is_none()
+    {
+        tx.focus_when_shown("pref-Output device", tx.focus_visible());
     }
     let sound = &s.preferences.sound;
     if sound.picker.is_none() && sound.watch.is_none() {
@@ -282,34 +292,8 @@ pub(super) fn row(f: &Form<'_>, e: &Entry) -> Row {
     let name = &of.answers;
     let open = s.preferences.dropdown == Some(MODEL);
     let label = e.label(s);
-    let look = f.look;
-    let mut button = target(look, Say::new(BUTTON, &label), false)
-        .has_popup(HasPopup::Dialog)
-        .expanded(open)
-        .a11y_value(name)
-        .max_w(f.col.min(340.))
-        .shrink()
-        .h(32.)
-        .radius(16.)
-        .pl(12.)
-        .pr(8.)
-        .gap(6.)
-        .fill(if open { look.tone_hover } else { look.tone })
-        .hover_fill(look.tone_hover)
-        .child(Glyph::Headphones.el(18., look.ink))
-        .child(motion::answers(
-            parts::say(name, Type::Button, look.ink)
-                .key(name)
-                .shrink()
-                .min_w(0.)
-                .help_when_truncated(name),
-            f.still,
-        ))
-        .child(motion::Arrow::new(16.).el(look.ink2, open, f.still));
-    if let Some(edge) = look.edge {
-        button = button.border(1., edge);
-    }
-    let mut button = felt(button, 0.97).on_press(picker::show);
+    let button = parts::dropdown::dialog(s, Say::new(BUTTON, &label), name, picker::room(f), open);
+    let mut button = parts::dropdown::opens(button, picker::show);
     if open && let Some(picker) = &sound.picker {
         button = button.portal("home-popup", picker.view(f));
     }

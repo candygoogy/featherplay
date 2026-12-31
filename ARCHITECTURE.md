@@ -485,6 +485,16 @@ Under `apps/featherplay/src/`, start with these modules.
   `ui/parts.rs` and `ui/parts/` have the shared parts of the new design, each drawn once from
   those files: buttons, sliders, menus, notices, rows, cards and covers. The player bar is
   made from them. The probe's gallery (`probe/gallery.rs`) shows each of them alone.
+  `ui/parts/dropdown.rs` draws every choice that opens a list, from Settings to
+  sign-in. A choice among the commands of a menu is a `menu::item`, which marks the chosen
+  row the same way (`dropdown::badge`).
+  The page keeps the control and its focus target. What opens (`Sheet`) is laid out once,
+  at its final size, with its top on the button. While it opens and closes, `Flight::paint`
+  moves the edge, the selected name and the ground under it between the button and the
+  chosen row, and shows each row as the edge passes it. A sheet can hold more than answers
+  and have several pages (the headphones in Settings > Sound), which change in the same
+  place. The closing picture takes no input, and the place of an answer that was clicked
+  takes the second press of a double click.
   `ui/parts/dialog.rs` sets the frame, heading, artwork and actions for questions. In a low
   window what a question says scrolls (`dialog::question`). Its answers stay in view, and so
   does what has the focus.
@@ -978,7 +988,8 @@ saved id that matches nothing (a device unplugged, or 0.11.0's ALSA names) opens
 In Settings > Sound, `preferences/headphones.rs` follows `UiEvent::Headphones`.
 The controller selects the profile by the open stream’s stable `ActiveOutput::local_key()`,
 including during fallback. A missing key or a network speaker leaves the control unavailable.
-`headphones/picker.rs` opens the embedded OPRA list on the blocking pool. A weak
+`headphones/picker.rs` puts the search, the saved model and its curves on the dropdown's
+`Sheet`, and opens the embedded OPRA list on the blocking pool. A weak
 reference to each opening discards late results. The window holds the list only
 while the picker is open and sends the vendor, model and optional curve ID to the controller.
 The single comparison switch sends `SetCompare`. Strength and comparison leave the

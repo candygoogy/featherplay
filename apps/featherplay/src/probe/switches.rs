@@ -653,7 +653,7 @@ impl Popup {
     }
 
     fn check(&self) {
-        if matches!(self.name, "" | "opens") {
+        if matches!(self.name, "" | "opens" | "bloom") {
             return self.grows();
         }
         self.fades();
@@ -782,7 +782,7 @@ popups! {
 
 popups! {
     POPUPS popups:
-    sort_menu "library" "browse-sort" false None, "browse-sort-menu" "opens";
+    sort_menu "library" "browse-sort" false None, "browse-sort-menu" "bloom";
     shortcut_menu "home" "home-shortcut-0" true None, "home-shortcut-actions" "opens";
     sidebar_menu "home" "liked-songs" true None, "sidebar-menu" "opens";
     lyrics_menu "still-lyrics" "lyrics-menu" false None, "lyrics-settings" "opens";

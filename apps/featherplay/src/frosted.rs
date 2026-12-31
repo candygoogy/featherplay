@@ -16,6 +16,7 @@ use rune::el::ElFlags;
 use rune::{Color, Cx, El, Live, RenderTier, Tx};
 
 use crate::ui::motion::{self, Glides, Swell, Tick, speed};
+use crate::ui::parts::dropdown;
 use crate::{State, ui::Theme};
 
 mod soft;
@@ -39,6 +40,8 @@ const PANEL: f32 = 0.85;
 /// one is on its way from it or to it.
 #[derive(Default)]
 pub(crate) struct Front {
+    pub(crate) dropdown: dropdown::Active,
+    pub(crate) spent: Cell<Option<dropdown::Spent>>,
     keys: RefCell<Vec<String>>,
     /// What this view opened for a moment.
     brief: RefCell<Vec<String>>,
@@ -119,6 +122,7 @@ fn available<S: 'static>(cx: &Cx<S>, t: &Theme) -> bool {
 
 /// Resolve once per view, before building any of the sheets.
 pub(crate) fn begin(s: &State, cx: &Cx<State>) {
+    dropdown::begin(s);
     s.front.brief.borrow_mut().clear();
     s.frosted.set(
         s.settings.frosted_glass
@@ -219,7 +223,7 @@ pub(crate) fn one(s: &State, mut root: El) -> El {
             }
         });
         soft::keep(&mut s.front.softs.borrow_mut(), &mut root);
-        return root;
+        return dropdown::keep(s, root);
     }
     // Where each is drawn, which for a portal is where its layer lies.
     let mut shown: Vec<(usize, usize, String)> = Vec::new();
@@ -275,7 +279,7 @@ pub(crate) fn one(s: &State, mut root: El) -> El {
     s.front.keys.replace(front);
     s.front.hands.borrow_mut().retain(|hand| hand.there.get());
     soft::keep(&mut s.front.softs.borrow_mut(), &mut root);
-    root
+    dropdown::keep(s, root)
 }
 
 /// What `one` does with a surface, for the one that is built after it.
@@ -339,7 +343,7 @@ fn hold(s: &State, el: &mut El, has: bool) {
 
 /// Whether something that was closed is still to be seen.
 pub(crate) fn leaves(s: &State) -> bool {
-    s.front.softs.borrow().iter().any(soft::Soft::leaves)
+    dropdown::leaves(s) || s.front.softs.borrow().iter().any(soft::Soft::leaves)
 }
 
 /// Hand the glass over. True when a blur has to come or go, which takes a view.
@@ -348,6 +352,7 @@ pub(crate) fn poll(s: &State, tx: &mut Tx) -> bool {
     let keys = s.front.keys.borrow();
     let mut softs = s.front.softs.borrow_mut();
     let [mut dirty, mut moves] = soft::step(&mut softs, tick, !s.art.unseen, tx.focus_visible());
+    dirty |= dropdown::poll(s, tx);
     let mut paper = s.front.paper.get();
     if s.frosted.get() {
         paper.step(s.controls.colours_move(), speed::MARK, tick, !reduced);
@@ -857,9 +862,10 @@ mod tests {
     }
 
     /// How much of each part of a surface shows, by its place in it. A picture of
-    /// it counts as the surface itself.
+    /// it counts as the surface itself. What only cuts the paint of a dropdown shows nothing.
     fn parts(rt: &Runtime<State>, key: &str) -> std::collections::BTreeMap<String, f32> {
         let all = rt.elements().into_iter();
+        let all = all.filter(|e| !e.path.contains("/dropdown-cut"));
         all.filter_map(|e| {
             let path = e.path.replace("-leaves", "");
             let at = path.find(key)?;
@@ -869,8 +875,8 @@ mod tests {
     }
 
     /// Pane, edge, shadow and words of a dialog leave as one thing. The rows of a menu go as
-    /// its ground does, which only gets smaller. None of them shows more of itself again on
-    /// its way out. With glass and without.
+    /// its ground does, which only gets smaller. The returning value and arrow do the
+    /// opposite. Neither direction should turn back. With glass and without.
     #[test]
     fn nothing_on_a_surface_stays_behind_or_comes_back_while_it_leaves() {
         let _scope = HeadlessScopeGuard::enter();
@@ -947,10 +953,19 @@ mod tests {
                     let least = left.iter().map(|one| one.0).fold(1., f32::min);
                     for (part, seen) in &now {
                         let was = last.get(part).copied().unwrap_or(1.);
-                        assert!(
-                            *seen <= was + 0.001,
-                            "{what}, {frame}: {part} {was} to {seen}"
-                        );
+                        let returning = part.starts_with("preferences-options/dropdown-caption")
+                            || part.starts_with("preferences-options/dropdown-chevron");
+                        if returning {
+                            assert!(
+                                *seen + 0.001 >= was,
+                                "{what}, {frame}: {part} {was} to {seen}"
+                            );
+                        } else {
+                            assert!(
+                                *seen <= was + 0.001,
+                                "{what}, {frame}: {part} {was} to {seen}"
+                            );
+                        }
                     }
                     assert!(
                         left.is_empty() || most - least < 0.02 || key != "confirm-quit",
@@ -1003,8 +1018,9 @@ mod tests {
             })
             .collect();
         let [x, y, w, h] = *way.last().expect("Skip silence did not open");
-        let (_, button) = rt.find("pref-Skip silence").unwrap();
-        assert!(y + h < button, "it opens downwards: {y} {h} {button}");
+        let [_, top, _, high] = rt.presented("pref-Skip silence").unwrap().0;
+        assert!(y < top, "it opens downwards: {y} {h} {top}");
+        assert!((y + h - top - high).abs() < 1., "the bottom edge moved");
         for [left, top, wide, high] in &way {
             assert!(
                 *left > x - 1.

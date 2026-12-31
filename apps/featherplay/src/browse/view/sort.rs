@@ -1,8 +1,10 @@
 //! A single sort control beside Find. The menu lives outside the scroll clip.
-use rune::{Align, El, FocusGroupAxis, Key, Side, icon};
+#[cfg(all(test, feature = "probe"))]
+use rune::Key;
+use rune::{Align, El};
 
 use super::{Open, PlaylistSort, SortDirection, State};
-use crate::ui::{Icon, face, hit, line, motion, target};
+use crate::ui::parts::{Can, Glyph, Say, dropdown};
 
 const ANCHOR: &str = "browse-sort";
 type Choice = (PlaylistSort, &'static str);
@@ -86,19 +88,20 @@ fn chosen(s: &State) -> String {
     name
 }
 
-/// Reserve the longest label so Find stays put. Give up the arrow's
-/// extra space before replacing the label with an icon.
+/// Reserve the longest label including a reversal so Find stays put.
 pub(super) fn wide(s: &State, width: f32) -> f32 {
-    let measure = |text: &str| {
-        let word = crate::ui::parts::slots::wide(text, crate::ui::font(14., 600.), 12.);
-        18. + 8. + word + 8. + 16.
-    };
-    let name = s.tr("Custom order");
-    let bare = if show_order(s).is_some() {
-        measure(&s.tr(direction(true))).max(measure(&s.tr(direction(false))))
-    } else {
-        measure(&name)
-    };
+    let measure = dropdown::width;
+    let reversed = |name| measure(&format!("{} \u{2193}", s.tr(name)));
+    let bare = choices(s)
+        .iter()
+        .map(|(_, label)| reversed(label))
+        .chain(
+            show_order(s)
+                .into_iter()
+                .flat_map(|_| [false, true])
+                .map(|date| measure(&s.tr(direction(date)))),
+        )
+        .fold(0., f32::max);
     if s.browse.content.podcast {
         let hide = crate::ui::parts::slots::wide(
             &s.tr("Hide played"),
@@ -113,7 +116,7 @@ pub(super) fn wide(s: &State, width: f32) -> f32 {
     }
     let room = width - FIELD - 8.;
     if room >= bare {
-        return bare.max(measure(&format!("{name} ↓"))).min(room);
+        return bare;
     }
     // Beside the sidebar Find can yield one button's width for the name.
     if s.class() != crate::ui::size::Class::Narrow && room + 36. >= bare {
@@ -123,76 +126,30 @@ pub(super) fn wide(s: &State, width: f32) -> f32 {
 }
 
 pub(super) fn button(s: &State, width: f32) -> El {
-    static SORT: rune::Icon = rune::Icon {
-        name: "featherplay-sort",
-        view: 24.,
-        body: r#"<path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M7 5 V19 M4 16 L7 19 L10 16 M14 7 H20 M14 12 H18 M14 17 H16"/>"#,
-    };
-    let t = &s.theme;
     let name = chosen(s);
     let label = s.tr("Sort by");
     let expanded = s.browse.order.open.is_some();
-    let busy = busy(s);
-    let base = target(t, ANCHOR, &label)
-        .role("combobox")
-        .a11y_value(&name)
-        .expanded(expanded)
-        .fill(if expanded { t.active } else { t.selected() });
-    let mut button = face(
-        t,
-        base,
-        18.,
-        0.96,
-        (t.overlay(0.06, 0.05), t.overlay(0.16, 0.13)),
-    )
-    .h(36.)
-    .gap(8.)
-    .child(icon(&SORT, 18.).color(t.text))
-    .on_key(|s: &mut State, e, _| {
-        if e.key == Key::Down && e.mods == rune::Mods::ALT {
-            open(s);
-            return true;
-        }
-        false
-    })
-    .aria_disabled(busy)
-    .busy(busy)
-    .on_press(open);
+    let say = Say::new(ANCHOR, &label).can(if busy(s) { Can::Busy } else { Can::Yes });
     let size = wide(s, width);
-    if size == 36. {
-        button = button.w(size).help(t.tooltip(&format!("{label} · {name}")));
+    let button = if size == 36. {
+        dropdown::compact(s, say, Glyph::Sort, expanded)
+            .a11y_value(&name)
+            .help(s.theme.tooltip(&format!("{label} · {name}")))
     } else {
-        button = button
-            .px(12.)
-            .w(size)
-            .child(
-                line(&name, 14., 600., t.text)
-                    .grow(1.)
-                    .min_w(0.)
-                    .shrink()
-                    .help_when_truncated(&name),
-            )
-            .child(motion::Arrow::plain(16.).el(t.text, expanded, s.wheel.reduced.get()));
-    }
-    button
+        dropdown::trigger(s, say, &name, size, expanded).w(size)
+    };
+    // On a show the two neighbouring controls share the same top and baseline.
+    let button = if s.browse.content.podcast {
+        button.h(36.)
+    } else {
+        button
+    };
+    dropdown::opens(button, |s, _| open(s))
 }
 
 pub(super) fn menu(s: &State) -> El {
-    let t = &s.theme;
     let generation = s.browse.generation;
-    let mut panel = crate::ui::transient_popup(close)
-        .key("browse-sort-menu")
-        .w(208.)
-        .padding(6.)
-        .radius(12.)
-        .anchored_fit(ANCHOR, Side::Bottom, Align::End, 4.)
-        .focus_return(ANCHOR)
-        .hit()
-        .role("menu")
-        .label(s.tr("Sort by"))
-        .focus_group()
-        .focus_group_axis(FocusGroupAxis::Vertical)
-        .focus_group_wrap(true);
+    let mut list = dropdown::List::new("browse-sort-menu-rows", dropdown::MAX_WIDTH, "menuitem");
     let show = show_order(s);
     let dates = show
         .into_iter()
@@ -211,47 +168,43 @@ pub(super) fn menu(s: &State) -> El {
             None => format!("order-{sort:?}"),
         };
         let name = if active { chosen(s) } else { s.tr(label) };
-        let mut item = hit(t, &key, &name)
-            .role("menuitem")
-            .focus_ring(2., -2., s.look.ink)
-            .a11y_selected(active)
-            .h(36.)
-            .px(10.)
-            .gap(8.)
-            .child(
-                line(&name, 14., 400., t.text)
-                    .grow(1.)
-                    .min_w(0.)
-                    .help_when_truncated(&name),
-            );
-        if active {
-            panel = panel.focus_group_active(&key);
-            item = item.child(Icon::Check.element(18., t.text));
-        }
-        panel = panel.child(item.on_press(move |s: &mut State| {
-            if s.browse.generation != generation || s.browse.order.open.is_none() {
-                return;
-            }
-            close(s);
-            if let Some(oldest) = date {
-                use crate::browse::podcasts::{self, Read};
-                podcasts::read(s, Read::Order(oldest));
-                return;
-            }
-            let order = &mut s.browse.order;
-            // Rune also permits reversing a playlist order by picking it again.
-            order.direction = if order.sort == sort && order.direction == SortDirection::Ascending {
-                SortDirection::Descending
-            } else {
-                SortDirection::Ascending
-            };
-            order.sort = sort;
-            super::reorder(s);
-        }));
+        list.add(
+            &s.look,
+            Say::new(&key, &name),
+            &key,
+            "",
+            active,
+            move |s, _| {
+                if s.browse.generation != generation || s.browse.order.open.is_none() {
+                    return;
+                }
+                close(s);
+                if let Some(oldest) = date {
+                    use crate::browse::podcasts::{self, Read};
+                    podcasts::read(s, Read::Order(oldest));
+                    return;
+                }
+                let order = &mut s.browse.order;
+                // Rune also permits reversing a playlist order by picking it again.
+                order.direction =
+                    if order.sort == sort && order.direction == SortDirection::Ascending {
+                        SortDirection::Descending
+                    } else {
+                        SortDirection::Ascending
+                    };
+                order.sort = sort;
+                super::reorder(s);
+            },
+        );
     }
-    let panel = crate::ui::parts::menu::scrolling(panel);
-    let panel = crate::frosted::Surface::Menu.apply(s, s.look.menu(panel));
-    crate::ui::motion::pop(panel, s.wheel.reduced.get())
+    list.show(
+        s,
+        "browse-sort-menu",
+        &s.tr("Sort by"),
+        Align::End,
+        "menu",
+        close,
+    )
 }
 
 #[cfg(all(test, feature = "probe"))]
