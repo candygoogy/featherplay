@@ -114,26 +114,45 @@ impl DeflatedLibrary {
 /// callers hold it for good. At most the shaders the app draws with, not the archives.
 #[cfg(target_os = "windows")]
 fn inflated(deflated: &'static [u8], len: usize) -> Option<&'static [u8]> {
-    static KEPT: RwLock<Vec<(usize, &'static [u8])>> = RwLock::new(Vec::new());
-    let id = deflated.as_ptr() as usize;
-    let kept = |all: &[(usize, &'static [u8])]| all.iter().find(|k| k.0 == id).map(|k| k.1);
-    if let Some(blob) = kept(&KEPT.read()) {
-        return Some(blob);
+    static KEPT: Kept = Kept::new();
+    KEPT.get(deflated.as_ptr() as usize, || {
+        let mut blob = Vec::with_capacity(len);
+        flate2::Decompress::new(false)
+            .decompress_vec(deflated, &mut blob, flate2::FlushDecompress::Finish)
+            .ok()?;
+        (blob.len() == len && len >= DXBC_MIN_LEN && &blob[..4] == DXBC_MAGIC).then_some(blob)
+    })
+}
+
+/// Blobs by number, each made once and kept for good.
+#[cfg(target_os = "windows")]
+#[doc(hidden)]
+pub struct Kept(RwLock<Vec<(usize, &'static [u8])>>);
+
+#[cfg(target_os = "windows")]
+impl Kept {
+    #[allow(clippy::new_without_default)]
+    pub const fn new() -> Self {
+        Self(RwLock::new(Vec::new()))
     }
-    let mut all = KEPT.write();
-    if let Some(blob) = kept(&all) {
-        return Some(blob);
+
+    /// `make` runs without the lock: a worker below normal priority makes most of them, and on a
+    /// busy PC a frame that needs another one would wait until that worker gets a processor. When
+    /// two threads make the same one, the first stays and the other is dropped.
+    pub fn get(&self, id: usize, make: impl FnOnce() -> Option<Vec<u8>>) -> Option<&'static [u8]> {
+        let kept = |all: &[(usize, &'static [u8])]| all.iter().find(|k| k.0 == id).map(|k| k.1);
+        if let Some(blob) = kept(&self.0.read()) {
+            return Some(blob);
+        }
+        let blob = make()?.into_boxed_slice();
+        let mut all = self.0.write();
+        if let Some(first) = kept(&all) {
+            return Some(first);
+        }
+        let blob: &'static [u8] = Box::leak(blob);
+        all.push((id, blob));
+        Some(blob)
     }
-    let mut blob = Vec::with_capacity(len);
-    flate2::Decompress::new(false)
-        .decompress_vec(deflated, &mut blob, flate2::FlushDecompress::Finish)
-        .ok()?;
-    if blob.len() != len || len < DXBC_MIN_LEN || &blob[..4] != DXBC_MAGIC {
-        return None;
-    }
-    let blob: &'static [u8] = Box::leak(blob.into_boxed_slice());
-    all.push((id, blob));
-    Some(blob)
 }
 
 #[cfg(target_os = "windows")]

@@ -20,8 +20,8 @@ pub use cache::{
     decode_cache_blob, encode_cache_blob,
 };
 pub use pso::{
-    DX12_PSO_LOCK, Dx12ComputePipeline, Dx12ComputePipelineDescriptor, Dx12FragmentState,
-    Dx12RenderPipeline, Dx12RenderPipelineDescriptor, Dx12VertexState,
+    CompileTurn, DX12_PSO_LOCK, Dx12ComputePipeline, Dx12ComputePipelineDescriptor,
+    Dx12FragmentState, Dx12RenderPipeline, Dx12RenderPipelineDescriptor, Dx12VertexState,
 };
 
 use std::num::NonZeroU32;

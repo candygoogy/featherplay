@@ -50,9 +50,19 @@ dependency.
 2. On Windows `build.rs` deflates the two large archives of precompiled Direct3D 12 shaders, each
    shader by itself, and `builtin_dxbc/mod.rs` inflates a shader when a pipeline first asks for
    it. The exe is 1.05 MB smaller. The archives in the repository and the tables stay upstream's.
+   No lock is held while a shader is inflated, for the reason below.
 
-The test for the first needs a graphics card, so CI doesn't run it:
-`cargo test -p rune-gpu --test d3d11_present`.
+3. On Windows a frame doesn't wait for Rune's pipeline worker (`CompileTurn` in
+   `src/dx12/pipeline/pso.rs`). Direct3D 12 pipelines are compiled one at a time in the whole
+   process, or a system library can crash. Right after the first picture a worker below normal
+   priority compiles about 13 of them, while the first frames need a few small ones of their own.
+   On a busy PC Windows can leave that worker without a processor while it holds the lock, and the
+   window then stood still for up to three seconds. Now a thread below normal is lifted to normal
+   until it lets go of the lock, and it starts no pipeline while a frame has some to make.
+
+The test for the first needs a graphics card, and the vendored crate isn't part of the workspace,
+so CI runs neither: `cargo test -p rune-gpu --test d3d11_present` and, for the other two,
+`cargo test -p rune-gpu --test waits`.
 
 ## When to drop it
 
@@ -60,4 +70,5 @@ When Rune presents this way itself, or when AMD's driver no longer polls. To che
 Rune revision, start the player with `RUNE_D3D11_PRESENT=0`, let it draw a few pictures, and look
 at the processor time of an idle window. If it's near zero, remove the `[patch]` entry and this
 folder. Until then a new Rune revision needs this folder copied from it again, with the changes on
-top. The second change goes with the folder, so weigh its 1.05 MB then.
+top. The second and third change go with the folder, so weigh them then: the third is still needed as
+long as Rune's pinned pipelines are compiled below normal priority under the lock that frames take.

@@ -5,7 +5,12 @@
 #![allow(unsafe_code)]
 
 use std::ptr;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
+
+use rune_win32::Win32::System::Threading::{
+    GetCurrentThread, GetThreadPriority, SetThreadPriority, THREAD_PRIORITY_NORMAL,
+};
 
 use crate::win_com::d3d12::*;
 use crate::win_com::{D3D_PRIMITIVE_TOPOLOGY, DXGI_FORMAT, DXGI_FORMAT_UNKNOWN, DXGI_SAMPLE_DESC};
@@ -28,6 +33,81 @@ const MAX_COLOR_TARGETS: usize = 8;
 /// Prevents the `dxilconv.dll+0xB28E5` LLVM `ManagedStatic<PassRegistry>` `DenseMap` concurrent
 /// initialization crash when multiple threads compile DXBC pipelines simultaneously.
 pub static DX12_PSO_LOCK: Mutex<()> = Mutex::new(());
+
+/// Holds [`DX12_PSO_LOCK`], at normal priority or above, and a frame's threads get it first.
+///
+/// Rune's worker for the pinned pipelines runs below normal, right after the first picture, when
+/// frames still need small pipelines of their own. On a busy PC such a thread can be left without
+/// a processor for seconds, and a frame that waits for the lock then waits just as long. So it's
+/// lifted before it asks for the lock and lowered again once it let go. A frame's pipelines also
+/// come several in a row, so the worker starts none until the last of them is `APART` ago. No frame
+/// waits for what the worker makes: until then it draws with the general pipelines.
+#[doc(hidden)]
+pub struct CompileTurn {
+    lock: Option<MutexGuard<'static, ()>>,
+    lifted_from: Option<i32>,
+}
+
+/// How many threads that weren't lifted hold the lock or wait for it, and when one last let go.
+static AHEAD: Mutex<(usize, Option<Instant>)> = Mutex::new((0, None));
+
+/// The pipelines of one frame are less than this apart.
+const APART: Duration = Duration::from_millis(10);
+
+impl CompileTurn {
+    pub fn take() -> Self {
+        // SAFETY: `GetCurrentThread` returns the calling thread's pseudo-handle. A failed read is
+        // a large number, which leaves the priority alone.
+        let lifted_from = unsafe {
+            let was = GetThreadPriority(GetCurrentThread());
+            (was < THREAD_PRIORITY_NORMAL
+                && SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_NORMAL) != 0)
+                .then_some(was)
+        };
+        if lifted_from.is_none() {
+            ahead().0 += 1;
+        } else {
+            loop {
+                let rest = match *ahead() {
+                    (0, None) => break,
+                    (0, Some(last)) => APART.saturating_sub(last.elapsed()),
+                    _ => APART,
+                };
+                if rest.is_zero() {
+                    break;
+                }
+                std::thread::sleep(rest);
+            }
+        }
+        Self {
+            lock: Some(DX12_PSO_LOCK.lock().unwrap_or_else(|e| e.into_inner())),
+            lifted_from,
+        }
+    }
+
+    /// The threads that a lifted one lets go first.
+    pub fn ahead() -> usize {
+        ahead().0
+    }
+}
+
+impl Drop for CompileTurn {
+    fn drop(&mut self) {
+        self.lock = None;
+        if let Some(was) = self.lifted_from {
+            // SAFETY: the calling thread's pseudo-handle. The guard can't change threads, as a
+            // `MutexGuard` isn't `Send`.
+            unsafe { SetThreadPriority(GetCurrentThread(), was) };
+        } else {
+            let mut ahead = ahead();
+            *ahead = (ahead.0 - 1, Some(Instant::now()));
+        }
+    }
+}
+
+fn ahead() -> MutexGuard<'static, (usize, Option<Instant>)> {
+    AHEAD.lock().unwrap_or_else(|e| e.into_inner())
+}
 
 /// Vertex stage descriptor for [`Dx12RenderPipelineDescriptor`].
 pub struct Dx12VertexState<'a> {
@@ -346,7 +426,7 @@ impl Dx12RenderPipeline {
 
         // Serialize raw PSO creation process-wide to prevent `dxilconv.dll+0xB28E5` crash!
         let raw: ID3D12PipelineState = {
-            let _pso_guard = DX12_PSO_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+            let _pso_guard = CompileTurn::take();
             let cached = match (cache, cache_name.as_ref()) {
                 (Some(c), Some(name)) => {
                     // SAFETY: `name` is NUL-terminated and all pointers inside `pso_desc` remain
@@ -434,7 +514,7 @@ impl Dx12ComputePipeline {
             format_pso_name(&digest)
         });
         let raw: ID3D12PipelineState = {
-            let _pso_guard = DX12_PSO_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+            let _pso_guard = CompileTurn::take();
             let cached = match (cache, cache_name.as_ref()) {
                 (Some(c), Some(name)) => {
                     // SAFETY: `name` is NUL-terminated and all pointers inside `pso_desc` remain

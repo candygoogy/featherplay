@@ -1202,7 +1202,8 @@ memory for a packet that follows the bytes the stream really has),
 `vendor/cpal` (its ALSA host opening a PCM it doesn't list, such as a sound-server output by
 name, stopping WASAPI output wakeups while paused, and sleeping the PulseAudio worker while
 corked) and `vendor/rune-gpu` (Direct3D 12 pictures shown through Direct3D 11 on AMD cards, whose
-driver otherwise keeps a core busy while the window is idle). Each `VENDORED.md` lists its changes by number.
+driver otherwise keeps a core busy while the window is idle, and frames that never wait for a
+pipeline worker without a processor). Each `VENDORED.md` lists its changes by number.
 
 ## Where things live
 
