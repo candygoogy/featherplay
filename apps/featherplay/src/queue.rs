@@ -180,6 +180,11 @@ fn select(s: &mut State, tab: Tab) {
     crate::lyrics::sync(s);
 }
 
+/// Whether the last update only filled in somebody's picture beside a comment.
+pub(crate) fn comment_picture_in_place(s: &mut State) -> bool {
+    comments::landed_in_place(s)
+}
+
 #[cfg(feature = "probe")]
 pub(crate) fn preview_lyrics(s: &mut State) {
     s.settings.nowplaying_side_open = true;

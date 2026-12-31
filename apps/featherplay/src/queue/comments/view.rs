@@ -791,7 +791,11 @@ fn comment(s: &State, t: &Thread, page: &Page, n: usize, row_id: u64, generation
         let fold = (long && !s.wheel.reduced.get()).then(|| format!("paragraph-{row_id}"));
         // Keep the remaining lines behind the moving edge until the native
         // five-line clamp can take over without leaving a blank paragraph.
+        // Reading a height builds the whole page again when the row first
+        // appears. One that nobody has unfolded keeps to its five lines.
+        let unfolded = expanded || t.unfolded.contains(&r.id);
         let closing = !expanded
+            && unfolded
             && fold.as_ref().is_some_and(|key| {
                 rune::memo::layout_with(key, move |r| r[3] > short + 0.1) == Some(true)
             });
@@ -824,16 +828,17 @@ fn comment(s: &State, t: &Thread, page: &Page, n: usize, row_id: u64, generation
         let body = motion::answers(body, s.wheel.reduced.get());
         content = content.child(if let Some(key) = fold {
             let body_height = format!("{key}-text");
-            let height = rune::memo::layout_with(&body_height, |r| r[3]).unwrap_or(short);
-            motion::fits(
-                col()
-                    .key(key)
-                    .w_full()
-                    .clip_y()
-                    .child(col().key(body_height).w_full().shrink_by(0.).child(body)),
-                if expanded { height } else { height.min(short) },
-                false,
-            )
+            let height =
+                unfolded.then(|| rune::memo::layout_with(&body_height, |r| r[3]).unwrap_or(short));
+            let body = col().key(body_height).w_full().shrink_by(0.).child(body);
+            let room = col().key(key).w_full().clip_y();
+            match height {
+                Some(height) => {
+                    let height = if expanded { height } else { height.min(short) };
+                    motion::fits(room.child(body), height, false)
+                }
+                None => motion::fits_most(room, body, short),
+            }
         } else {
             body
         });
@@ -858,6 +863,7 @@ fn comment(s: &State, t: &Thread, page: &Page, n: usize, row_id: u64, generation
                                 && !t.long.remove(&id)
                             {
                                 t.long.insert(id.clone());
+                                t.unfolded.insert(id.clone());
                             }
                         }),
                 ),

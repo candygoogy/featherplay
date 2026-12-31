@@ -264,6 +264,9 @@ Under `apps/featherplay/src/`, start with these modules.
   discovers the exact recording’s section with a field mask, then follows its opaque
   cursors. The converter joins rows by entity keys. Account, queue entry and view
   changes invalidate late responses. Avatars bypass the cover cache and disk.
+  An avatar that arrives fills the picture its row already draws, without a new view.
+  A long comment reads its height in the view only once someone has unfolded it:
+  such a read builds the whole window again for each row that scrolls in.
   The editor holds up to eight in-memory drafts by sign-in, channel, recording
   and target. Public actions bypass the controller’s retry queues. They re-read
   the target form and compare the active Music and WEB channel IDs before one

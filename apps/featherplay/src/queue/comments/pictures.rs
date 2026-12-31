@@ -4,7 +4,8 @@ use crate::ui::{
     parts::{list, say},
     tokens::Type,
 };
-use rune::{El, Pixels};
+use rune::{El, Pixels, el};
+use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
@@ -34,8 +35,16 @@ pub(super) struct Pictures {
     done: VecDeque<(String, Option<Pixels>)>,
     waiting: VecDeque<String>,
     loading: HashMap<String, Pending>,
+    /// What the tiles draw whose picture is on its way. It fills them in without a new view.
+    empty: RefCell<HashMap<String, Pixels>>,
+    /// The last answer is on screen by itself.
+    in_place: bool,
 }
 impl Pictures {
+    #[cfg(all(test, feature = "probe"))]
+    pub(super) fn waits(&self) -> bool {
+        !self.waiting.is_empty()
+    }
     pub(super) fn cancel(&mut self) {
         self.waiting.clear();
         self.loading.clear();
@@ -56,7 +65,8 @@ pub(super) fn avatar(s: &State, url: Option<&str>, name: &str, side: f32) -> El 
             s.look.light.ink,
         )
     };
-    let Some(url) = url.filter(|_| !cfg!(feature = "probe")) else {
+    // The offline player only knows the pictures of its own long discussion.
+    let Some(url) = url.filter(|u| !cfg!(feature = "probe") || u.starts_with("made-up-")) else {
         return tile.child(fallback());
     };
     let d = &s.queue.comments;
@@ -72,24 +82,36 @@ pub(super) fn avatar(s: &State, url: Option<&str>, name: &str, side: f32) -> El 
     }
     let generation = d.generation;
     let url = url.to_owned();
-    tile.child(fallback())
-        .on_visible(move |s: &mut State, visible, tx| {
-            if current(s, generation)
-                && let Some(t) = s.queue.comments.thread.as_mut()
-            {
-                let p = &mut t.pictures;
-                if visible {
-                    if !p.loading.contains_key(&url) && !p.waiting.contains(&url) {
-                        p.waiting.push_back(url.clone())
-                    }
-                } else {
-                    p.waiting.retain(|u| u != &url);
-                    p.loading.remove(&url);
+    let mut tile = tile.child(fallback());
+    if let Some(t) = &d.thread {
+        let mut empty = t.pictures.empty.borrow_mut();
+        // A clear dot rather than no picture: Rune would draw that anew in every frame.
+        let pixels = empty
+            .entry(url.clone())
+            .or_insert_with(|| Pixels::from_rgba(1, 1, vec![0; 4]));
+        let picture = el().absolute(0., 0.).size(side, side).radius(side / 2.);
+        tile = tile.child(picture.pixels(pixels).a11y_hidden());
+    }
+    tile.on_visible(move |s: &mut State, visible, tx| {
+        if current(s, generation)
+            && let Some(t) = s.queue.comments.thread.as_mut()
+        {
+            let p = &mut t.pictures;
+            if visible {
+                if !p.done.iter().any(|(u, _)| *u == url)
+                    && !p.loading.contains_key(&url)
+                    && !p.waiting.contains(&url)
+                {
+                    p.waiting.push_back(url.clone())
                 }
-                start(s, generation);
+            } else {
+                p.waiting.retain(|u| u != &url);
+                p.loading.remove(&url);
             }
-            tx.live_only();
-        })
+            start(s, generation);
+        }
+        tx.live_only();
+    })
 }
 
 fn start(s: &mut State, generation: u64) {
@@ -125,20 +147,57 @@ fn start(s: &mut State, generation: u64) {
                     if !current(s, generation) {
                         return;
                     }
-                    let Some(t) = s.queue.comments.thread.as_mut() else {
-                        return;
-                    };
-                    let p = &mut t.pictures;
-                    p.loading.remove(&url);
-                    if p.done.len() == 96 {
-                        p.done.pop_front();
-                    }
-                    p.done.push_back((url, picture));
+                    land(s, url, picture);
                     start(s, generation);
                 });
             })),
         );
     }
+}
+
+fn land(s: &mut State, url: String, picture: Option<Pixels>) {
+    let Some(t) = s.queue.comments.thread.as_mut() else {
+        return;
+    };
+    let p = &mut t.pictures;
+    p.loading.remove(&url);
+    let waiting = p.empty.get_mut().remove(&url);
+    let (picture, in_place) = match (picture, waiting) {
+        // The letter stays, which stands there already.
+        (None, waiting) => (None, waiting.is_some()),
+        // The letter would show through until the next view.
+        (Some(new), Some(shown)) if new.with_rgba(|_, _, rgba| opaque(rgba)) == Some(true) => {
+            new.with_rgba(|w, h, rgba| shown.set(w, h, rgba.to_vec()));
+            (Some(shown), true)
+        }
+        (new, _) => (new, false),
+    };
+    p.in_place = in_place;
+    if p.done.len() == 96 {
+        p.done.pop_front();
+    }
+    p.done.push_back((url, picture));
+}
+
+fn opaque(rgba: &[u8]) -> bool {
+    rgba.as_chunks::<4>().0.iter().all(|dot| dot[3] == 255)
+}
+
+/// Whether the last update only filled in a picture, which needs no new view.
+pub(in crate::queue) fn landed_in_place(s: &mut State) -> bool {
+    let t = s.queue.comments.thread.as_mut();
+    t.is_some_and(|t| std::mem::take(&mut t.pictures.in_place))
+}
+
+/// Answers for the picture that was asked for first. Whether one was.
+#[cfg(all(test, feature = "probe"))]
+pub(super) fn answer(s: &mut State, picture: Pixels) -> bool {
+    let t = s.queue.comments.thread.as_mut();
+    let Some(url) = t.and_then(|t| t.pictures.waiting.pop_front()) else {
+        return false;
+    };
+    land(s, url, Some(picture));
+    true
 }
 
 async fn fetch(pool: &Pool, url: &str) -> Option<Pixels> {

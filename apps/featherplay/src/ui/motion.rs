@@ -306,17 +306,34 @@ pub(crate) fn opens(el: El, open: bool, reduced: bool) -> El {
 
 /// A list gets as high as what is on it now. It has to have a key.
 pub(crate) fn fits(el: El, high: f32, reduced: bool) -> El {
-    let to = HIGHS.with_borrow_mut(|all| {
-        all.retain(|_, to| Arc::strong_count(&to.source) > 1);
-        let to = all.entry(key_of(&el)).or_insert_with(|| Live::new(high));
-        if !reduced {
-            to.set(high);
-        } else if to.get() != high {
-            to.snap(high);
-        }
-        to.clone()
-    });
+    let to = kept_high(&el, high);
+    if !reduced {
+        to.set(high);
+    } else if to.get() != high {
+        to.snap(high);
+    }
     moves("fits", el.live_height(to.smooth(OPEN)))
+}
+
+/// The same for what is as high as its content, but no higher than `most`. The
+/// height comes from the drawing and asks for no view.
+pub(crate) fn fits_most(el: El, content: El, most: f32) -> El {
+    let to = kept_high(&el, most);
+    let drawn = to.clone();
+    let content = content.on_layout_any_exact(move |[_, _, _, high], tx| {
+        drawn.set(high.min(most));
+        tx.live_only();
+    });
+    moves("fits", el.child(content).live_height(to.smooth(OPEN)))
+}
+
+/// The height kept by this key, or a new one.
+fn kept_high(el: &El, high: f32) -> Live<f32> {
+    HIGHS.with_borrow_mut(|all| {
+        all.retain(|_, to| Arc::strong_count(&to.source) > 1);
+        let to = all.entry(key_of(el)).or_insert_with(|| Live::new(high));
+        to.clone()
+    })
 }
 
 /// How long a row is that [`spans`], kept for the same reason.

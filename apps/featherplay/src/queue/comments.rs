@@ -1,11 +1,14 @@
 //! One discussion, requested only while the listener can see it.
 pub(crate) mod compose;
+#[cfg(feature = "probe")]
+pub(crate) mod long;
 mod pictures;
 mod view;
 use super::{State, Tab, tab, there};
 use featherplay_controller::{catalog::Source, controller::UiEvent, task};
 use featherplay_core::{model::TrackId, queue::EntryId};
 use featherplay_ytm::comments::{Comment, Cursor, Failure, Page};
+pub(in crate::queue) use pictures::landed_in_place;
 use std::collections::{HashSet, VecDeque};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -80,6 +83,8 @@ struct Thread {
     // IDs only. A stale continuation can repeat a removed row or its children.
     removed: VecDeque<String>,
     long: HashSet<String>,
+    /// They were shown whole at some time, and may still be on their way back.
+    unfolded: HashSet<String>,
     open: Option<(String, String)>,
     pictures: pictures::Pictures,
 }
@@ -101,6 +106,7 @@ impl Thread {
             posted: HashSet::new(),
             removed: VecDeque::new(),
             long: HashSet::new(),
+            unfolded: HashSet::new(),
             open: None,
             pictures: Default::default(),
         }

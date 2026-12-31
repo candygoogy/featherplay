@@ -275,6 +275,7 @@ pub(super) fn start(page: &str, dark: bool) -> Result<State, String> {
             | "desktop-lyrics"
             | "queue"
             | "comments"
+            | "long-comments"
             | "comments-no-channel"
     ) {
         let tracks = fixtures.radio().map_err(|e| e.to_string())?;
@@ -307,13 +308,16 @@ pub(super) fn start(page: &str, dark: bool) -> Result<State, String> {
             home::library(&mut s.home, &albums, featherplay_store::LibraryList::Albums);
             home::preview_returning(&mut s)?;
         }
-        "queue" | "comments" | "comments-no-channel" => {
+        "queue" | "comments" | "long-comments" | "comments-no-channel" => {
             s.settings.queue_open = true;
             s.queue_layout(true);
             s.toggle_queue();
             if page != "queue" {
                 crate::queue::comments::preview(&mut s);
                 wait(&mut s, |s| Ok(crate::queue::comments::ready(s)))?;
+                if page == "long-comments" {
+                    crate::queue::comments::long::fill(&mut s, 12);
+                }
                 if page == "comments-no-channel" {
                     crate::queue::comments::without_channel(&mut s);
                 }
@@ -687,6 +691,8 @@ pub(crate) mod journeys;
 mod long_list;
 #[cfg(test)]
 mod long_pages;
+#[cfg(test)]
+mod long_text;
 #[cfg(test)]
 mod motion;
 #[cfg(test)]

@@ -1428,7 +1428,8 @@ impl State {
                 | self.search.stayed_in_place()
                 | std::mem::take(&mut self.home.portrait_only)
                 | std::mem::take(&mut self.lyrics.quiet_reply)
-                | std::mem::take(&mut self.song.in_place);
+                | std::mem::take(&mut self.song.in_place)
+                | queue::comment_picture_in_place(self);
             changed |= !in_place;
             if i == 63 {
                 (self.post.wake)();
