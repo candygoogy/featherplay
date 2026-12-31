@@ -17,7 +17,7 @@ pub(crate) mod comments;
 mod discography;
 mod episode;
 mod explicit;
-pub use episode::{Notes, episode_page};
+pub use episode::{NoteLink, NoteSpan, NoteStyle, Notes, episode_page};
 mod explore;
 mod history;
 mod home;

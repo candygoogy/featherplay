@@ -118,7 +118,7 @@ fn ensure<F: Future<Output = Result<Notes, ApiError>> + Send + 'static>(
 }
 
 fn has_content(n: &Notes) -> bool {
-    !n.times.is_empty() || !n.text.trim().is_empty() || !n.links.is_empty()
+    !n.times.is_empty() || !n.text.trim().is_empty()
 }
 
 fn current(s: &State) -> Option<&Listening> {
@@ -275,35 +275,21 @@ pub(crate) fn view(s: &State, panel: bool, ink: Color, bottom: f32) -> El {
                     .mb(8.),
             );
         }
-        body = body.child(
-            parts::words(&n.text, Type::Text, ink.alpha(0.9))
-                .w_full()
-                .wrap_anywhere(),
-        );
-    }
-    for (i, url) in n.links.iter().enumerate() {
         let id = read.id.clone();
-        let link = hit(&s.theme, &format!("playing-link-{i}"), url)
-            .role("link")
-            .mx(-10.)
-            .px(10.)
-            .min_h(36.)
-            .gap(8.)
-            .child(crate::ui::Icon::Link.element(18., ink))
-            .child(
-                parts::words(url, Type::Text, ink)
-                    .grow(1.)
-                    .min_w(0.)
-                    .wrap_anywhere(),
-            )
-            .on_press(move |s: &mut State| {
+        body = body.child(super::notes::text(
+            n,
+            "playing-notes-text",
+            ink,
+            ink.alpha(0.9),
+            ink,
+            move |s, i| {
                 if still_playing(s, &id)
-                    && let Some(url) = notes(s).and_then(|n| n.links.get(i)).cloned()
+                    && let Some(url) = notes(s).and_then(|n| n.links.get(i)).map(|l| l.url.clone())
                 {
                     crate::preferences::open_link(s, &url);
                 }
-            });
-        body = body.child(link);
+            },
+        ));
     }
     let list = crate::ui::scroll(&format!("playing-notes-{}", read.id.0))
         .w_full()
@@ -479,5 +465,71 @@ mod tests {
             }
         }
         assert!(!has_content(&Notes::default()));
+    }
+
+    #[test]
+    fn playing_notes_links_stay_inline_and_open_the_full_target() {
+        use rune::{Key, Mods};
+        let _scope = HeadlessScopeGuard::enter();
+        let mut s = crate::probe::start("still-listening-now-playing", true).unwrap();
+        s.settings.lyrics = false;
+        s.settings.nowplaying_side_open = false;
+        // A late answer gives the link a line box while the text is still
+        // transparent and moving into the window.
+        s.browse.listening = None;
+        let notes = s.hold_reply(sync);
+        let mut rt = still(s, (1100., 900.));
+        rt.update(move |s, _| notes(s));
+        wait_for(&mut rt, "visible playing notes links", |rt| {
+            rt.presented("playing-notes-text")
+                .is_some_and(|(_, ink)| ink == 1.)
+                && rt.find("playing-notes-text-link-0").is_some()
+        });
+        assert!(rt.find("playing-link-0").is_none());
+        let tree = rt.accessibility_tree();
+        let link_node = tree
+            .nodes
+            .iter()
+            .find_map(|(_, n)| (n.author_id() == Some("playing-notes-text-link-0")).then_some(n))
+            .expect("inline link missing from Now playing accessibility tree");
+        assert_eq!(format!("{:?}", link_node.role()), "Link");
+        assert_eq!(
+            link_node.label(),
+            Some("https://example.org/soundings/V4Ijq...")
+        );
+        assert_eq!(
+            link_node.url(),
+            Some("https://example.org/soundings/V4Ijq987654")
+        );
+
+        let _ = crate::preferences::take_opened_link();
+        rt.click("playing-notes-text-link-0");
+        rt.frame(0.);
+        assert_eq!(
+            crate::preferences::take_opened_link().as_deref(),
+            Some("https://example.org/soundings/V4Ijq987654")
+        );
+
+        rt.update(|_, tx| tx.focus("playing-time-4", true));
+        rt.frame(0.);
+        crate::probe::press(
+            &mut rt,
+            rune::KeyEvent {
+                key: Key::Tab,
+                mods: Mods::NONE,
+            },
+        );
+        assert_eq!(rt.presented_focus_key(), Some("playing-notes-text-link-0"));
+        crate::probe::press(
+            &mut rt,
+            rune::KeyEvent {
+                key: Key::Enter,
+                mods: Mods::NONE,
+            },
+        );
+        assert_eq!(
+            crate::preferences::take_opened_link().as_deref(),
+            Some("https://example.org/soundings/V4Ijq987654")
+        );
     }
 }

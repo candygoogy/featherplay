@@ -829,7 +829,19 @@ fn step_minutes(minutes: u32, longer: bool) -> u32 {
     next.unwrap_or(minutes.min(DiscordOptions::MAX_MINUTES))
 }
 
+#[cfg(all(test, feature = "probe"))]
+std::thread_local! {
+    static LAST_OPENED_LINK: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(all(test, feature = "probe"))]
+pub(crate) fn take_opened_link() -> Option<String> {
+    LAST_OPENED_LINK.with(|cell| cell.borrow_mut().take())
+}
+
 pub(crate) fn open(s: &mut State, url: &str) {
+    #[cfg(all(test, feature = "probe"))]
+    LAST_OPENED_LINK.with(|cell| *cell.borrow_mut() = Some(url.to_owned()));
     let url = url.to_owned();
     let open = move || featherplay_platform::open::url(&url).is_ok();
     opens(s, open, /* tr */ "Couldn't open the link.");

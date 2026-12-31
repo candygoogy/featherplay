@@ -4890,13 +4890,12 @@ fn podcast_order_find_more_details_and_chapter() {
     wait_for(&mut rt, "chapters", |rt| {
         rt.find("episode-time-1").is_some()
     });
-    assert!(rt.find("episode-link-0").is_some());
+    assert!(rt.find("episode-link-0").is_none());
+    assert!(rt.find("episode-notes-text-link-0").is_some());
     let [x, _, w, _] = rt.presented("episode-notes").unwrap().0;
-    for key in ["episode-time-1", "episode-link-0"] {
-        let [left, _, width, _] = rt.presented(key).unwrap().0;
-        let reach = crate::ui::tokens::space::ROW_REACH;
-        assert_eq!((left, width), (x - reach, w + 2. * reach));
-    }
+    let [left, _, width, _] = rt.presented("episode-time-1").unwrap().0;
+    let reach = crate::ui::tokens::space::ROW_REACH;
+    assert_eq!((left, width), (x - reach, w + 2. * reach));
     let mut actions = rt.state.transport.capture_actions();
     rt.click("episode-time-1");
     rt.state.transport.restore_actions();
@@ -4909,6 +4908,114 @@ fn podcast_order_find_more_details_and_chapter() {
     wait_for(&mut rt, "back to the filtered show", |rt| {
         playlist_order(&rt.state) == Some([5].as_slice())
     });
+}
+
+#[cfg(feature = "probe")]
+#[test]
+fn episode_notes_underline_links_and_keep_the_surrounding_weight() {
+    use featherplay_ytm::convert::{NoteLink, NoteSpan, NoteStyle, Notes};
+    use rune::{PaintCommand, tooling::HeadlessScopeGuard};
+    let _scope = HeadlessScopeGuard::enter();
+    let mut s = crate::probe::start("episode", true).unwrap();
+    let text = "Ship log\nThe log and log";
+    s.browse.content.notes = Some(Box::new(Notes {
+        text: text.into(),
+        links: text
+            .match_indices("log")
+            .map(|(i, label)| NoteLink {
+                range: i..i + label.len(),
+                url: format!("https://example.org/{i}"),
+            })
+            .collect(),
+        styles: vec![
+            NoteSpan {
+                range: 0..8,
+                style: NoteStyle::Heading,
+            },
+            NoteSpan {
+                range: 9..16,
+                style: NoteStyle::Bold,
+            },
+        ],
+        ..Notes::default()
+    }));
+    let mut rt = still(s, (1100., 900.));
+    let frame = rt.frame_snapshot(0.).snapshot;
+    let links: Vec<_> = frame
+        .commands
+        .iter()
+        .filter_map(|cmd| match cmd {
+            PaintCommand::Text(run) if run.key.as_deref() == Some("episode-notes-text") => {
+                assert_eq!(run.underline.is_some(), run.link_url.is_some());
+                run.link_url.as_ref().map(|_| run.style.weight)
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(links, [700., 600., 400.]);
+}
+
+#[cfg(feature = "probe")]
+#[test]
+fn episode_notes_inline_links_are_reachable_by_mouse_keyboard_and_screen_reader() {
+    use rune::{Key, Mods, tooling::HeadlessScopeGuard};
+    let _scope = HeadlessScopeGuard::enter();
+    let mut rt = still(
+        crate::probe::start("episode", true).unwrap(),
+        (1100., 1100.),
+    );
+    wait_for(&mut rt, "episode notes", |rt| {
+        rt.find("episode-notes-text-link-0").is_some()
+    });
+    assert!(rt.find("episode-link-0").is_none());
+    assert!(
+        !rt.elements()
+            .iter()
+            .any(|e| !e.exiting && e.text.as_deref() == Some("Links")),
+        "stray Links heading remained on the episode page"
+    );
+    let tree = rt.accessibility_tree();
+    let link_node = tree
+        .nodes
+        .iter()
+        .find_map(|(_, n)| (n.author_id() == Some("episode-notes-text-link-0")).then_some(n))
+        .expect("inline link missing from accessibility tree");
+    assert_eq!(format!("{:?}", link_node.role()), "Link");
+    assert_eq!(
+        link_node.label(),
+        Some("https://example.org/soundings/V4Ijq...")
+    );
+    assert_eq!(
+        link_node.url(),
+        Some("https://example.org/soundings/V4Ijq987654")
+    );
+
+    // Clicking the shortened inline link opens its full verified target.
+    let _ = crate::preferences::take_opened_link();
+    rt.click("episode-notes-text-link-0");
+    rt.frame(0.);
+    assert_eq!(
+        crate::preferences::take_opened_link().as_deref(),
+        Some("https://example.org/soundings/V4Ijq987654")
+    );
+
+    // Tabbing from the last chapter reaches the inline links with keyboard focus and Enter opens them.
+    rt.update(|_, tx| tx.focus("episode-time-4", true));
+    rt.frame(0.);
+    type_key(&mut rt, Key::Tab, Mods::NONE);
+    assert_eq!(rt.presented_focus_key(), Some("episode-notes-text-link-0"));
+    type_key(&mut rt, Key::Enter, Mods::NONE);
+    assert_eq!(
+        crate::preferences::take_opened_link().as_deref(),
+        Some("https://example.org/soundings/V4Ijq987654")
+    );
+    type_key(&mut rt, Key::Tab, Mods::NONE);
+    assert_eq!(rt.presented_focus_key(), Some("episode-notes-text-link-1"));
+    type_key(&mut rt, Key::Enter, Mods::NONE);
+    assert_eq!(
+        crate::preferences::take_opened_link().as_deref(),
+        Some("https://example.com/archive/lightship_01")
+    );
 }
 
 #[cfg(feature = "probe")]

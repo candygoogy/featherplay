@@ -8,6 +8,7 @@ pub(crate) mod flight;
 mod liked;
 pub(crate) mod listening;
 mod marks;
+pub(crate) mod notes;
 mod plays;
 pub(crate) mod podcasts;
 pub(crate) mod rows;

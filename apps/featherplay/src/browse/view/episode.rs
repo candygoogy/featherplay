@@ -127,51 +127,40 @@ pub(super) fn body(s: &State, notes: &Notes) -> El {
                 });
             list = list.child(item);
         }
+        if notes.chapters && notes.text.trim().is_empty() {
+            return motion::answers(page.child(list).key("episode-notes"), s.wheel.reduced.get());
+        }
         page = page.child(list.mb(12.));
     }
     page = page.child(section(t, &s.tr("Episode notes")));
-    let text = if notes.text.trim().is_empty() {
-        s.tr("No notes for this episode")
-    } else {
-        notes.text.clone()
-    };
-    page = page.child(
-        parts::words(&text, Type::Text, t.text)
+    let notes_body = if notes.text.trim().is_empty() {
+        parts::words(&s.tr("No notes for this episode"), Type::Text, t.text)
             .max_w(520.)
-            .wrap_anywhere(),
-    );
-    if !notes.links.is_empty() {
-        page = page.child(section(t, &s.tr("Links")).mt(12.));
-        for (i, url) in notes.links.iter().enumerate() {
-            let link = hit(t, &format!("episode-link-{i}"), url)
-                .role("link")
-                .mx(-space::ROW_REACH)
-                .px(space::ROW_REACH)
-                .min_h(36.)
-                .gap(8.)
-                .child(Icon::Link.element(18., t.dim))
-                .child(
-                    parts::words(url, Type::Text, t.text)
-                        .grow(1.)
-                        .min_w(0.)
-                        .wrap_anywhere(),
-                )
-                .on_press(move |s: &mut State| {
-                    if s.browse.generation == generation
-                        && let Some(url) = s
-                            .browse
-                            .content
-                            .notes
-                            .as_ref()
-                            .and_then(|n| n.links.get(i))
-                            .cloned()
-                    {
-                        crate::preferences::open_link(s, &url);
-                    }
-                });
-            page = page.child(link);
-        }
-    }
+            .wrap_anywhere()
+    } else {
+        super::super::notes::text(
+            notes,
+            "episode-notes-text",
+            t.text,
+            t.text,
+            s.look.ink,
+            move |s, i| {
+                if s.browse.generation == generation
+                    && let Some(url) = s
+                        .browse
+                        .content
+                        .notes
+                        .as_ref()
+                        .and_then(|n| n.links.get(i))
+                        .map(|l| l.url.clone())
+                {
+                    crate::preferences::open_link(s, &url);
+                }
+            },
+        )
+        .max_w(520.)
+    };
+    page = page.child(notes_body);
     motion::answers(page.key("episode-notes"), s.wheel.reduced.get())
 }
 

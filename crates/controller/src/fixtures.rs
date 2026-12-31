@@ -572,23 +572,39 @@ impl Fixtures {
         if id.0 == "soundings05" {
             return Ok((t, convert::Notes::default()));
         }
-        let mut notes=convert::Notes{
-            text:"For fifty years the lightship marked a shifting sandbank in the North Sea. We join her last crew on deck and listen to the sound that guided ships through the fog.\n\nField recordings by June Hale. Visit the maritime archive for photographs from the voyage.".into(),
-            links:vec!["https://example.org/archive".into()],..Default::default()
-        };
+        let mut runs = vec![
+            serde_json::json!({"text": "Originally broadcast: *Jun 14, 2024*\nArchive edition by *Harbour Radio* (_North Sea Desk_)\n\n# *Original Description*\n🔔 Follow for weekly dispatches: "}),
+            serde_json::json!({"text": "https://example.org/soundings/V4Ijq...", "navigationEndpoint": {"urlEndpoint": {"url": "https://example.org/soundings/V4Ijq987654"}}}),
+            serde_json::json!({"text": "\n🎧 Photographs & logbook: "}),
+            serde_json::json!({"text": "https://example.com/archive/lightship_01", "navigationEndpoint": {"urlEndpoint": {"url": "https://example.com/archive/lightship_01"}}}),
+            serde_json::json!({"text": "\n\n## Field notes\n5 * 3 * 2 nautical miles off the coast, #maritime weather_log @harbour_desk\n* Lantern room recordings by June Hale\nPlain address with underscores: https://example.com/_a_b_"}),
+        ];
         if id.0.ends_with("00") {
-            notes.chapters = true;
-            notes.times = [
-                (0, "Leaving the harbour"),
-                (268, "A floating lighthouse"),
-                (787, "Inside the lantern room"),
-                (1572, "The last watch"),
-                (2391, "Back on shore"),
-            ]
-            .into_iter()
-            .map(|(at, label)| (std::time::Duration::from_secs(at), label.into()))
-            .collect();
+            runs.push(serde_json::json!({"text": "\n\n"}));
+            for (clock, secs, label) in [
+                ("0:00", 0u64, " Leaving the harbour\n"),
+                ("4:28", 268, " A floating lighthouse\n"),
+                ("13:07", 787, " Inside the lantern room\n"),
+                ("26:12", 1572, " The last watch\n"),
+                ("39:51", 2391, " Back on shore"),
+            ] {
+                runs.push(serde_json::json!({
+                    "text": clock,
+                    "navigationEndpoint": {"watchEndpoint": {"videoId": &id.0, "startTimeSeconds": secs}},
+                }));
+                runs.push(serde_json::json!({"text": label}));
+            }
         }
+        let raw = serde_json::json!({"contents":{"twoColumnBrowseResultsRenderer":{
+            "tabs":[{"tabRenderer":{"content":{"sectionListRenderer":{"contents":[{"musicResponsiveHeaderRenderer":{
+                "title":{"simpleText": &t.title},
+                "buttons":[{"buttonRenderer":{"navigationEndpoint":{"watchEndpoint":{"videoId": &id.0}}}}],
+                "progress":{"musicPlaybackProgressRenderer":{"durationText":{"simpleText":"42:18"}}}
+            }}]}}}}],
+            "secondaryContents":{"sectionListRenderer":{"contents":[{"musicDescriptionShelfRenderer":{"description":{"runs": runs}}}]}}
+        }}})
+        .to_string();
+        let (_, notes) = convert::episode_page(&raw, id)?;
         Ok((t, notes))
     }
 

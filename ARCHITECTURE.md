@@ -143,7 +143,8 @@ Under `apps/featherplay/src/`, start with these modules.
   A show keeps its next shelf with the visit. `browse/podcasts.rs` requests one
   page on Load more or starts a new order from a matching service menu. The
   queue keeps the order at Play. Only the small `Track.episode` reference goes
-  into a session. Opening details reads the notes in `ytm/src/convert/episode.rs`.
+  into a session. Opening details reads and formats the notes and inline links
+  in `ytm/src/convert/episode.rs`, drawn by `browse/notes.rs`.
   A chapter selection reaches the controller as one action so a new episode
   can resolve at that time without seeking the previous track.
   `browse/view/library.rs` is the Library's page, one
