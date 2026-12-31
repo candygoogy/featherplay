@@ -6,6 +6,100 @@ Notable changes to featherplay, newest first. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- In **Settings > Sound**, choose a headphone model for each output and compare **Original** and **Tuned** at about the same loudness. **Sound path** shows what reaches the device.
+- Play live YouTube stations from search or a link. After a pause, playback resumes live.
+- Organize playlists in folders in the sidebar and Library. Deleting a folder keeps every playlist.
+  You can include folder names and playlist IDs when you save your settings to a file.
+- Remove a playlist, album or artist from **Recent** in the sidebar with ✕, `Delete` or its menu.
+  An older row may take its place. Choose **Clear** to remove all of Recent. Both actions offer **Undo** and leave your library alone.
+
+### Changed
+
+- **Playlist menu** and **Album menu** on a page open at the button, with the same commands and order as in the sidebar. For selected songs, the playlist's menu shows only their commands.
+- The sidebar puts **Pinned** and **Recent** under their own headings. What your library doesn't have says **Not saved** or **Not subscribed**, and its menu can add it.
+- Dropdowns in Settings, Charts, Library, playlists, podcasts and sign-in open from the current choice. The selected row has a check at the end, and long names wrap. In a narrow window, the section name in **Settings** is one of them.
+- The account menu, **Play on**, **Playback speed** and **Sleep timer** mark what is chosen in the same way as a dropdown.
+- When you close the window while music plays, the question gives the song and its artist a line each. The **Remember my choice** switch sits below both answers.
+- Your name and the gear for **Settings** share the last row of the sidebar, which leaves more room for playlists. Your name opens the account menu.
+- Hover over an empty search field to see its keyboard shortcut, including in **Settings**.
+- Covers look sharp sooner when you open **Now playing**. On a slow connection, the extra detail fades in.
+- In **Now playing**, titles under the cover wrap more evenly across two lines.
+- Close an update to keep it for later. **Update** now has its own row in the sidebar, above your name, and **What's new** is a link in **About**.
+- In the side panel, lyrics move together, and lines sung close together stay in view when they fit.
+- The lyrics buttons show a speech bubble with quotation marks, including **Back to the line** in the side panel.
+- Keep your place when opening lyrics from the side panel or when a correction arrives. **Translate** and **Romanize** sit beside **Lyrics** while the words are open.
+- Music pages start beside the sidebar. Covers fill the available width and fade at the edge where a shelf continues.
+- Loading shapes follow the page colour and leave room for covers, text and controls, including the artist’s name and top songs.
+- **Library**, search, episodes and **Moods & genres** show loading shapes too. Songs and covers fill the window, and the page moves less when they arrive.
+- On a first start with an account, **Home** shows the place of its first pick and a row of covers while it loads, so the shortcuts stay where they are.
+- The **Comments** tab keeps sorting and the count together. Replies and long comments open in place, and **More** appears on hover or focus.
+- Choose ⓘ beside a setting, a low-contrast theme warning or **Sitting this one out** to read more without moving the page; a soft edge shows where to scroll. Clicking the setting's switch changes it and closes the card in one go.
+- **Like** and **Lyrics** are spaced evenly with the playback buttons in the player bar.
+- Linked names underline on hover and keyboard focus. **Newest** and **Most in here** highlight the whole row.
+- Press Enter on an artist in **Now playing** or the player bar to open their page with **Play** focused.
+
+### Fixed
+
+- A double click on an answer in a dropdown only chooses it, and leaves what is beneath the list alone.
+- Lists and Home scroll more smoothly when the mouse moves a little as you turn its wheel.
+- Opening a podcast, playlist, album or artist keeps the cover in place while the page loads.
+- Keyboard focus stays on a playlist's **Playlist menu** button when its songs arrive.
+- If the tray goes away and comes back while the window asks before closing, Enter no longer lands on **Close featherplay**.
+- When a live station ends on its own, the **End of song** sleep timer finishes with it instead of stopping the next song.
+- In **Listen together**, your **End of song** timer keeps you paused even if the host pauses before switching songs.
+- On Windows, running a portable copy or using its `--unregister` option leaves the installed player's Start menu shortcut, startup setting and `featherplay://` links alone.
+- On Windows, an interrupted update keeps a playable copy. If files are in use during removal, you can close them and try again from Settings.
+- Long comments scroll inside the editor. Opening a reply brings its buttons into view. A saved reply names its recipient and takes you back to the right comment, even in a long discussion.
+- Screen readers explain why **Post**, **Reply** or **Save** is disabled and report it as busy only while sending.
+- Songs without comments say **No comments yet** and live stations say that comments are unavailable, instead of **Couldn't load comments**.
+- Deleting a comment keeps keyboard focus in the discussion. Voting leaves the date visible.
+- **Remove from library** appears in a saved playlist’s menu while the owner is being checked and becomes available when the check finishes.
+- On Windows, the window no longer freezes for up to a few seconds just after it opens while the PC is busy.
+- Scrolling through a long **Home** feed stutters less when many covers load at once.
+- Library keeps your place as playlists and albums load, even if you scroll or resize the window at the same time.
+- On Windows, scrolling with a high-resolution mouse wheel no longer slows down and then surges halfway through a steady spin.
+- Library, long playlists, comments and full-page lyrics scroll more evenly on a fast screen.
+- Partway down a page, opening or closing **Up next** keeps the song you were reading in place in Search, on artist pages and in playlists.
+- Hovering over the tray icon shows the current song position even while the window is hidden.
+- Small buttons give their labels and arrows more room on hover and keyboard focus. Comment thumbs stay aligned as counts change.
+- Switching songs in the website demo takes less time.
+- The mini player centres the song title and artist beside the cover, even when the title wraps.
+- When you skip twice quickly, cached lyrics in the mini player now fade in at the same time as on the song page.
+- The ⋯ menu on the song page stays where you opened it while you try **Cover and words**, **Words alone** and **Cover**. With the keyboard, the focus ring stays on your choice.
+- On the website, Firefox keeps your place when you reload a scrolled page and the font arrives late.
+- A playlist drag now lands on the intended row even when a cover loads and a key is pressed as you let go.
+- On Linux, the player bar shows the full playback error beside **Try again** in an 800-point window.
+- The arrows on artist pages move a whole page of albums even just after a resize.
+- A song dropped into **Up next** stays in the gap you chose if playback advances as you let go.
+- A delayed key press on **Undo** or **Close** can no longer act on a new message. A message that briefly disappeared stays ready to use.
+- After a short message without buttons, such as **Link copied**, the **Undo** of your last change to Up next, folders, Shortcuts, Recent or your library returns.
+- In a narrow window, messages also show while the sidebar is open.
+- In **Room details**, pressing Escape in a guest's menu returns to that guest's button.
+- **Word by word** follows Arabic and Hebrew from right to left, including on lines that mix languages.
+- **Word by word** keeps the line timing when the words consistently come several seconds early or late and there are enough of them to compare.
+- Short songs can keep their original Japanese or Korean lyrics when some lines in the closest LRCLIB match are romanized.
+- Turning off **Skip silence** takes effect on the current song. In **Listen together**, it also rests for the host while someone listens along, and its seek-bar marks return when you're alone again.
+- During long instrumental breaks, **Live lyrics** on Discord now return to the usual song card even without a blank line in the lyrics.
+- **Live lyrics** on Discord clear the old line sooner after a seek when **Time** is set to **No time** or a song has no length, move to the next song without waiting after an unanswered first line, and retry a refused cover as soon as the limit allows.
+- If a song ends while Last.fm or ListenBrainz is still connecting, featherplay keeps the listen. If it can’t tell whose account is connected, it asks again without waiting for another song.
+- If switching to another Last.fm or ListenBrainz account fails, you can try again without losing the previous login.
+- If Last.fm or ListenBrainz can’t be disconnected because your PC keeps the saved login, Settings now says so and lets you try again.
+- Reconnecting while another program holds the scrobble queue’s file no longer sends the same listens twice.
+- Clearing **Listening stats** during a ListenBrainz import keeps songs you play afterwards. Imported listens stay cleared even if you close the app right away.
+- Without a saved account choice, the account switcher marks the Google account the session actually uses instead of a brand channel.
+- Searches started from Quick search, Settings or Library now appear in the search box's recent searches right away.
+- Disabled **Save** and **Clear** buttons in **Up next** are no longer announced as busy by screen readers.
+- In **Settings**, the Discord **Minutes** stepper now announces its translated name to screen readers.
+- In **Settings > Playback**, unblocking the last blocked artist now closes the empty list, keeps keyboard focus on the page, and stops **Blocked artists** from staying in unrelated Settings searches.
+- In **Quick search** while following a **Listen together** room, pressing Enter or clicking an artist, album, playlist or show now opens its page, and songs no longer show **Open**.
+- In **Settings > General**, failing to change startup at sign-in now says so instead of mentioning an app menu entry.
+- On Linux, the window now provides its own icon to Wayland desktops that support it (such as KDE Plasma 6.3 and newer) and to X11, so the AppImage and .tar.gz show featherplay's logo in the taskbar without a desktop entry.
+- Episode notes now show headings, bold and italic text, and inline links.
+- Colour emoji, missing across the Linux app since 0.14.0, are back in titles, comments, lyrics and episode notes.
+- On Linux, featherplay now picks up a desktop keyring that starts after it, restoring saved sign-ins automatically when the keyring appears within a minute and saving new sign-ins once it is running.
+
 ## [0.14.0] - 2026-12-30
 
 ### Highlights
