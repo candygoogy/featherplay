@@ -355,7 +355,6 @@ impl Scene {
         self.layout.get().map_or(Class::Wide, |layout| layout.class)
     }
 
-    #[cfg(all(test, feature = "probe"))]
     pub(crate) fn moving(&self) -> bool {
         self.slides.get().moving()
     }

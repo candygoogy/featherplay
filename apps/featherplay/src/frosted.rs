@@ -372,7 +372,12 @@ pub(crate) fn poll(s: &State, tx: &mut Tx) -> bool {
         }
         hand.cover.step(!has, speed::MARK, tick, !reduced);
         moves |= hand.cover.moving();
-        dirty |= hand.blurs.get() && (paused || !has && !hand.cover.moving());
+        // Under a cover that hides it the blur can stay until the scene rests,
+        // which takes a view of its own.
+        let hidden = !has && !hand.cover.moving();
+        let waits = hidden && !paused && s.scene.moving();
+        moves |= hand.blurs.get() && waits;
+        dirty |= hand.blurs.get() && (paused || hidden) && !waits;
         hand.draw(paper);
         if hand.key == BAR {
             light(s).set(LIGHT + (1. - LIGHT) * hand.cover.value());

@@ -1,6 +1,8 @@
 //! Home and Now playing share a blurred, tone-mapped sleeve. Its backing
 //! pixels stay small and independent of window size and zoom.
 
+use std::thread::{self, JoinHandle};
+
 use image::{GenericImageView, Rgba, RgbaImage, imageops};
 use rune::{Color, El, Pixels, el};
 
@@ -61,12 +63,28 @@ impl Field {
     }
 }
 
+/// Which picture a `Pixels` holds.
+type Signature = (u64, u64);
+
 /// The bar and the song page start with the same small copy of the playing
 /// sleeve. Keep just that copy, even when the full picture leaves the cache.
 #[derive(Default)]
 pub(super) struct Sample {
-    of: Option<(u64, u64)>,
+    of: Option<Signature>,
     image: RgbaImage,
+    /// The same of a sharper cover, on its way before anything asks for it.
+    ahead: Option<(Signature, JoinHandle<Option<RgbaImage>>)>,
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How many of them this thread made itself.
+    static MADE: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
+pub(super) fn made() -> usize {
+    MADE.get()
 }
 
 impl Sample {
@@ -78,13 +96,35 @@ impl Sample {
         // A sharper cover may arrive in the same Pixels handle.
         let of = pixels.signature();
         if self.of != Some(of) {
-            self.image = pixels.with_rgba(|w, h, bytes| {
-                let image = image::ImageBuffer::<Rgba<u8>, _>::from_raw(w, h, bytes)?;
-                Some(triangle(&image, SIDE as u32))
-            })??;
+            let ahead = self.ahead.take().filter(|(ahead, _)| *ahead == of);
+            let ahead = ahead.and_then(|(_, made)| made.join().ok().flatten());
+            self.image = match ahead {
+                Some(image) => image,
+                None => pixels.with_rgba(|w, h, bytes| {
+                    #[cfg(test)]
+                    MADE.set(MADE.get() + 1);
+                    let image = image::ImageBuffer::<Rgba<u8>, _>::from_raw(w, h, bytes)?;
+                    Some(triangle(&image, SIDE as u32))
+                })??,
+            };
             self.of = Some(of);
         }
         Some(patches(&self.image, soft))
+    }
+
+    /// Make it on another thread, so that a page that opens later only takes it.
+    pub(super) fn prepare(&mut self, pixels: &Pixels) {
+        let of = pixels.signature();
+        if self.of == Some(of) || self.ahead.as_ref().is_some_and(|(ahead, _)| *ahead == of) {
+            return;
+        }
+        let pixels = pixels.clone();
+        let made = thread::spawn(move || {
+            // The window may draw the picture meanwhile, so give it back at once.
+            let copy = pixels.with_rgba(|w, h, bytes| RgbaImage::from_raw(w, h, bytes.to_vec()));
+            Some(triangle(&copy??, SIDE as u32))
+        });
+        self.ahead = Some((of, made));
     }
 }
 
@@ -257,6 +297,33 @@ fn a_large_sleeve_keeps_the_same_colours_and_row_pixels() {
     for n in [48, 64, 104, 224] {
         let expected = imageops::resize(&image, n, n, imageops::FilterType::Triangle);
         assert!(triangle(&image, n) == expected, "at {n} px");
+    }
+}
+
+#[test]
+fn a_sample_made_ahead_is_the_same_and_only_for_its_picture() {
+    let pixels = Pixels::default();
+    let mut ahead = Sample::default();
+    for (side, prepared) in [(448, false), (600, true)] {
+        let image = RgbaImage::from_fn(side, side, |x, y| {
+            Rgba([x as u8, y as u8, (x * y) as u8, side as u8])
+        });
+        if !prepared {
+            ahead.prepare(&pixels);
+        }
+        pixels.set(side, side, image.into_raw());
+        if prepared {
+            ahead.prepare(&pixels);
+        }
+        let before = made();
+        let light = ahead.light(&pixels, false).unwrap();
+        assert_eq!(made() - before, usize::from(!prepared), "{side}");
+        let mut plain = Sample::default();
+        assert!(light == plain.light(&pixels, false).unwrap());
+        assert_eq!(ahead.image, plain.image, "{side}");
+        // It is here now, so there is nothing to prepare.
+        ahead.prepare(&pixels);
+        assert!(ahead.ahead.is_none());
     }
 }
 

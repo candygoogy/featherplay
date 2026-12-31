@@ -1493,3 +1493,28 @@ fn check_upgrade<const WIDTH: u32, const SMALL: u32>() {
         assert_eq!(small.signature(), cover.for_pixels(40).signature());
     }
 }
+
+/// The page takes the song's colours in the first frame of its movement, which
+/// has no time to scale the whole cover.
+#[cfg(feature = "probe")]
+#[test]
+fn a_song_that_opens_finds_its_colours_prepared() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let mut state = crate::probe::start("still-home", true).unwrap();
+    state.player.as_mut().unwrap().playing = false;
+    let mut rt = crate::browse::tests::window(state, (1280., 800.));
+    crate::probe::ceilings::settle(&mut rt);
+    // As when a sharper cover has come in since the bar took its light.
+    *rt.state.art.sample.get_mut() = super::field::Sample::default();
+    rt.update(|_, _| {});
+    rt.frame(0.);
+    let made = super::field::made();
+    let (x, y) = rt.find("bar-cover").unwrap();
+    rt.pointer_move(x, y);
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(1. / 60.);
+    assert!(rt.state.scene.song_there());
+    assert!(rt.state.song.inks().is_some());
+    assert_eq!(super::field::made(), made);
+}

@@ -216,3 +216,74 @@ fn up_next_and_the_sidebar_commit_only_where_they_start_turn_and_rest() {
         ),
     ]);
 }
+
+/// Its words come in where they are sung. Going there takes no second view:
+/// the first one drew all there is.
+#[test]
+fn opening_the_words_builds_the_window_once() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut state = super::super::start("still-home", true).unwrap();
+    state.settings.reduce_motion = ReduceMotion::Off;
+    state.player.as_mut().unwrap().playing = false;
+    state.player.as_mut().unwrap().position = std::time::Duration::from_secs(73);
+    let mut rt = counting_window(state, (1568., 980.), true, 1.);
+    // The covers and the words load once.
+    Popup::press(&mut rt, "bar-lyrics", false);
+    frames_to_rest(&mut rt, "open words", false);
+    super::super::wait(&mut rt.state, |s| Ok(crate::lyrics::ready(s))).unwrap();
+    rt.key(Key::Escape.into());
+    rt.key_up(Key::Escape.into());
+    frames_to_rest(&mut rt, "close words", false);
+
+    let (x, y) = rt.find("bar-lyrics").unwrap();
+    rt.pointer_move(x, y);
+    rt.pointer_down(x, y);
+    super::settle(&mut rt);
+    let builds = rt.stats.rebuilds;
+    rt.pointer_up(x, y);
+    rt.frame(STEP);
+    assert_eq!(rt.stats.rebuilds - builds, 1, "views to open the words");
+    let words = |rt: &Runtime<State>| {
+        let nodes = &rt.core().tree.nodes;
+        let keys = nodes.iter().filter_map(|node| node.key.as_deref());
+        let list = keys
+            .filter(|key| key.starts_with("lyrics-page-"))
+            .find_map(|key| rt.scroll_offset_f64(key));
+        list.expect("the words").1
+    };
+    let first = words(&rt);
+    assert!(first > 100., "they began at {first}");
+    frames_to_rest(&mut rt, "open words again", false);
+    assert!(
+        (words(&rt) - first).abs() < 1.,
+        "they moved on from {first}"
+    );
+}
+
+/// Glass that the opening page has covered costs no view of its own on the
+/// way: the one the page takes at rest drops the blur.
+#[test]
+fn covered_glass_takes_no_view_while_the_song_moves() {
+    let _scope = HeadlessScopeGuard::enter();
+    let views = [false, true].map(|glass| {
+        let state = super::super::start("still-home", true).unwrap();
+        let mut rt = super::frosted_window(state, (1568., 980.), true);
+        rt.update(|s, _| s.settings.frosted_glass = glass);
+        super::settle(&mut rt);
+        let mut views = Vec::new();
+        // The covers it shows load once.
+        for open in [true, false, true, false] {
+            let builds = rt.stats.rebuilds;
+            if open {
+                Popup::press(&mut rt, "bar-cover", false);
+            } else {
+                rt.key(Key::Escape.into());
+                rt.key_up(Key::Escape.into());
+            }
+            frames_to_rest(&mut rt, "song", false);
+            views.push(rt.stats.rebuilds - builds);
+        }
+        views.split_off(2)
+    });
+    assert_eq!(views[0], views[1], "views to open and close the song");
+}

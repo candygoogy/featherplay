@@ -179,7 +179,10 @@ impl Page {
         let list = (host.scroll)(&set.key)
             .on_pointer_move_local(move |s: &mut S, _, tx| points(s, true, tx))
             .on_hover_change(move |s: &mut S, over, tx| points(s, over, tx))
-            .on_mount(move |_: &mut S, tx| tx.scroll_to_instant(viewport(id), 0., start))
+            .on_mount(move |_: &mut S, tx| {
+                tx.scroll_to_instant(viewport(id), 0., start);
+                tx.live_only();
+            })
             .on_scroll_offset_state(move |s: &mut S, pos, tx| {
                 let by_hand = matches!(pos.source, ScrollSource::Direct | ScrollSource::Momentum);
                 if pos.source != ScrollSource::None {

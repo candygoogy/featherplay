@@ -20,6 +20,8 @@ const PAUSE: f64 = 1.1;
 const CHIP: f32 = 44.;
 /// The rail goes this long after the page stopped.
 const LINGER: f64 = 0.9;
+/// A rail that nobody sees waits this long for a view that something else asks for.
+const LATE: f64 = 0.3;
 const RAIL: f32 = 18.;
 const LEAST: f32 = 36.;
 const WAKE: WakeKey = WakeKey::new(u64::from_be_bytes(*b"letters "));
@@ -40,6 +42,8 @@ struct Rail {
     size: Rc<Cell<[f32; 2]>>,
     /// The same when the rail was last built.
     built: Cell<[f32; 2]>,
+    /// When it has waited long enough for that.
+    late: Option<f64>,
     /// The thumb's place, as a share of its way.
     at: Rc<Cell<f32>>,
     offset: Live<[f32; 2]>,
@@ -67,6 +71,7 @@ impl Default for Rail {
         Self {
             size: Rc::default(),
             built: Cell::default(),
+            late: None,
             at: Rc::default(),
             offset: Live::new([0.; 2]),
             way: Rc::default(),
@@ -391,11 +396,22 @@ pub(super) fn poll(s: &mut State, tx: &mut Tx) -> bool {
     } else if on && now < rail.until {
         next = next.min(rail.until);
     }
+    // The rail is as long as the page asks, which it does once it is laid out.
+    // While the page comes in it can't be seen, and needs no view of its own.
+    let stale = !away && rail.built.get() != rail.size.get();
+    let unseen = !on && !rail.swell.moving();
+    let late = rail.late.unwrap_or(now + LATE);
+    if stale && unseen && now < late {
+        rail.late = Some(late);
+        next = next.min(late);
+    } else {
+        rail.late = None;
+        dirty |= stale;
+    }
     if next.is_finite() {
         tx.wake_at_key(WAKE, next);
     }
-    // The rail is as long as the page asks, which it does once it is laid out.
-    dirty | (!away && rail.built.get() != rail.size.get())
+    dirty
 }
 
 /// How far down the page a card may begin and still be read.
@@ -419,6 +435,40 @@ mod tests {
             assert!(!place(&rt.state, top).is_empty());
         }
         assert_eq!(library::WALKS.get(), walks);
+    }
+
+    /// Its length is known a frame after the page is there. Nobody sees it
+    /// then, so it takes no view of its own until the page has come in.
+    #[cfg(feature = "probe")]
+    #[test]
+    fn a_rail_that_nobody_sees_waits_for_the_page_to_come_in() {
+        let _scope = rune::tooling::HeadlessScopeGuard::enter();
+        let mut rt = crate::browse::tests::opened("albums");
+        crate::probe::ceilings::settle(&mut rt);
+        let rail = |rt: &rune::Runtime<State>| {
+            let rail = &rt.state.browse.shelf.letters.rail;
+            (rail.built.get(), rail.size.get())
+        };
+        let (_, full) = rail(&rt);
+        assert_eq!(rail(&rt).0, full);
+        let shorter = [full[0] - 40., full[1]];
+        rt.state.browse.shelf.letters.rail.built.set(shorter);
+        let builds = rt.stats.rebuilds;
+        for _ in 0..12 {
+            rt.step_headless(1. / 60.);
+        }
+        assert_eq!(rt.stats.rebuilds, builds, "a view for a rail nobody sees");
+        for _ in 0..12 {
+            rt.step_headless(1. / 60.);
+        }
+        assert_eq!(rt.stats.rebuilds, builds + 1);
+        assert_eq!(rail(&rt).0, full);
+
+        // One that is seen takes it at once.
+        rt.state.browse.shelf.letters.rail.over = true;
+        rt.state.browse.shelf.letters.rail.built.set(shorter);
+        rt.step_headless(1. / 60.);
+        assert_eq!(rail(&rt).0, full);
     }
 
     /// A name counts from its start before the artist does, and "The" is no

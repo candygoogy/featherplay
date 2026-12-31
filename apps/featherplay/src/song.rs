@@ -218,6 +218,15 @@ impl Song {
         self.light.trim();
     }
 
+    /// The page takes this song's colours in the frame it starts to open in.
+    fn prepare(s: &State) {
+        let made = s.song.made.as_ref().and_then(|made| made.sleeve.as_ref());
+        let sleeve = s.controls.flow.sleeve();
+        if let Some(url) = sleeve.filter(|url| made != Some(*url)) {
+            art::prepare_light(s, url);
+        }
+    }
+
     fn colour(s: &mut State) -> bool {
         let t = &s.theme;
         let plain = t.high_contrast || t.system || t.themed;
@@ -428,6 +437,9 @@ pub(crate) fn poll(s: &mut State, tx: &mut Tx) -> bool {
     let there = s.scene.song_there() && !s.hidden;
     if !there || window[0] == 0. {
         s.song.there = false;
+        if !s.hidden {
+            Song::prepare(s);
+        }
         return lyrics::poll_page(s, tx, None);
     }
     let dirty = Song::colour(s);

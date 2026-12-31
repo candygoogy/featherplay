@@ -1123,6 +1123,14 @@ pub(crate) fn light_cells(s: &State, url: &str, soft: bool) -> Option<crate::ui:
     s.art.sample.borrow_mut().light(pixels, soft)
 }
 
+/// Have what `light_cells` reads from this cover ready before it is asked for.
+pub(crate) fn prepare_light(s: &State, url: &str) {
+    let cover = s.art.entries.get(url).and_then(|e| e.ready.as_ref());
+    if let Some(pixels) = cover.and_then(|cover| cover.pixels.get()) {
+        s.art.sample.borrow_mut().prepare(pixels);
+    }
+}
+
 pub(crate) fn playing_colours(s: &State) -> Option<(rune::Color, u32)> {
     if let Some(frame) = turn::frame(s) {
         return Some((frame.dominant, frame.accent));
