@@ -104,7 +104,8 @@ pub(super) fn videos(s: &State, mut page: El, width: f32, videos: &Videos) -> El
     let i = usize::from(music);
     let reduced = s.wheel.reduced.get();
     let body = if i < groups.len() {
-        motion::answers(list(i), reduced)
+        // Its rows are made later and would take the fade on from the list itself.
+        motion::answers(col().w_full().child(list(i)), reduced)
     } else if !videos.youtube.ready() {
         status(s, videos, VideoSource::YouTube)
     } else {

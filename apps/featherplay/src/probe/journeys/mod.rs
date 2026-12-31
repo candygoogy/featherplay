@@ -270,3 +270,18 @@ fn a_new_song_leaves_nothing_behind_at_rest() {
     let steps = [(Wheel(108), 3), (Skip, 13), (Click("dismiss-notice"), 4)];
     play("still-home", &steps).unwrap();
 }
+
+#[test]
+fn a_returned_shelf_rests_when_the_window_gets_narrow() {
+    for press in ["home", "library", "queue"] {
+        let steps = [
+            (Hold, 9),
+            (Click("explore"), 1),
+            (Click("forward"), 3),
+            (Width(800), 0),
+            (Click(press), 0),
+            (Click("lyrics-immersive"), 2),
+        ];
+        play("still-library", &steps).unwrap();
+    }
+}

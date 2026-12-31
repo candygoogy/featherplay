@@ -215,9 +215,11 @@ pub(super) fn list(s: &State, width: f32, full: f32, sheet: bool, edges: list::S
             },
             move |s: &State, i| {
                 if i == count {
-                    col().pt(32.).child(super::view::more(s, width))
+                    motion::still(col().pt(32.).child(super::view::more(s, width)))
                 } else {
-                    let block = shelf(s, i, width, full, sheet, &edges);
+                    // The list can fade in as a whole. Its rows are made later and
+                    // would take that on, so a changed shelf would fade too.
+                    let block = motion::still(shelf(s, i, width, full, sheet, &edges));
                     if s.home.tab != Tab::Feed
                         || i < s.home.after_listen_again
                         || s.browse.episodes.recent.is_empty()
@@ -227,7 +229,7 @@ pub(super) fn list(s: &State, width: f32, full: f32, sheet: bool, edges: list::S
                     }
                     // The slot anchors the scroll. Only the shelf inside it
                     // changes when Continue listening is hidden or restored.
-                    col().w_full().child(motion::pane(block, false))
+                    motion::still(col().w_full().child(motion::pane(block, false)))
                 }
             },
         )
