@@ -2,8 +2,9 @@
 
     every_test_ran.py <folder>
 
-The folder holds what each part uploaded: nextest's JUnit report of the tests it ran, and from
-one part `all.json`, nextest's list of the whole run made without the split.
+The folder holds what each part uploaded: a report of the tests it ran (nextest's `junit.xml`
+or Playwright's `ran.json`), and one `all.json`, the same tool's list of the whole run made
+without the split.
 """
 
 import json
@@ -31,6 +32,28 @@ def ran(junit):
     ]
 
 
+def browser_tests(report, results=False):
+    """The tests in a report, or only those that have a result and weren't skipped."""
+
+    def under(suite):
+        for spec in suite.get("specs", []):
+            for test in spec["tests"]:
+                if not results or any(result["status"] != "skipped" for result in test["results"]):
+                    yield f"{test['projectName']} {spec['file']}:{spec['line']} {spec['id']}"
+        for inner in suite.get("suites", []):
+            yield from under(inner)
+
+    return [name for suite in report["suites"] for name in under(suite)]
+
+
+def read(path):
+    text = path.read_text(encoding="utf-8")
+    if path.suffix == ".xml":
+        return ran(text)
+    report = json.loads(text)
+    return browser_tests(report, path.name == "ran.json") if "suites" in report else listed(report)
+
+
 def problems(expected, parts):
     count = Counter(name for part in parts for name in part)
     if not expected:
@@ -42,11 +65,11 @@ def problems(expected, parts):
 
 def main(folder):
     lists = sorted(Path(folder).rglob("all.json"))
-    reports = sorted(Path(folder).rglob("junit.xml"))
+    reports = sorted([*Path(folder).rglob("junit.xml"), *Path(folder).rglob("ran.json")])
     if len(lists) != 1:
         sys.exit(f"::error::expected one full list of tests, found {len(lists)}")
-    expected = listed(json.loads(lists[0].read_text(encoding="utf-8")))
-    parts = [ran(report.read_text(encoding="utf-8")) for report in reports]
+    expected = set(read(lists[0]))
+    parts = [read(report) for report in reports]
     print(f"{len(expected)} tests, run by {len(parts)} machines: {[len(p) for p in parts]}")
     found = list(problems(expected, parts))
     for problem in found:

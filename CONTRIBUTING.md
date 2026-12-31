@@ -530,7 +530,9 @@ pnpm test       # Playwright, against a fresh build
 pnpm budget     # page weight, after a build
 ```
 
-`.github/workflows/site.yml` runs the same build, unit tests, budget and browser tests.
+`.github/workflows/site.yml` runs the same build, unit tests, budget and browser tests,
+the last in 17 parts at once. Its last check compares them with the full list, so a new spec
+is never left out.
 
 ## Commits
 

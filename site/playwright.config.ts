@@ -21,7 +21,8 @@ const engines = ["**/journey.spec.ts", "**/opening.spec.ts", "**/first-picture.s
 const software = process.platform === "win32" ? { launchOptions: { args: ["--use-angle=d3d11-warp"] } } : {};
 
 // On CI (a smaller, shared Linux runner, .github/workflows/site.yml): twice the waits, one
-// retry with a trace, and an HTML report the workflow uploads when a test fails.
+// retry with a trace, an HTML report the workflow uploads when a test fails, and the list of
+// what ran, from which it checks that its parts left nothing out.
 const ci = !!process.env.CI;
 // In Site both browser projects use the same files that passed the weight budget.
 const build = process.env.SITE_PREBUILT === "1" ? "" : "pnpm run build && ";
@@ -32,7 +33,7 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: ci,
   retries: ci ? 1 : 0,
-  reporter: ci ? [["list"], ["html", { open: "never", outputFolder: "./playwright-report" }]] : [["list"]],
+  reporter: ci ? [["list"], ["html", { open: "never", outputFolder: "./playwright-report" }], ["json", { outputFile: "./ran.json" }]] : [["list"]],
   outputDir: "./test-results",
   expect: { timeout: ci ? 10_000 : 5_000 },
   use: {

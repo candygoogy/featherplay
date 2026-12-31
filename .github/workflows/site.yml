@@ -6,9 +6,9 @@ name: Site
 
 on:
   push:
-    paths: ["site/**", "crates/streams/src/sidecars.rs", ".github/workflows/site.yml"]
+    paths: ["site/**", "crates/streams/src/sidecars.rs", ".github/workflows/site.yml", ".github/scripts/every_test_ran.py"]
   pull_request:
-    paths: ["site/**", "crates/streams/src/sidecars.rs", ".github/workflows/site.yml"]
+    paths: ["site/**", "crates/streams/src/sidecars.rs", ".github/workflows/site.yml", ".github/scripts/every_test_ran.py"]
   workflow_dispatch:
 
 permissions:
@@ -66,6 +66,17 @@ jobs:
           pnpm exec wrangler versions upload --name featherplay-site --keep-vars --dry-run --outdir .wrangler/bundle
           pnpm exec wrangler versions upload .wrangler/bundle/music.js --no-bundle --name featherplay-site --keep-vars --dry-run
 
+      - name: List the browser tests
+        run: pnpm exec playwright test --project=chromium --project=timing --list --reporter=json > all.json
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site-ran-all
+          path: site/all.json
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
       # Every test job takes these files, and they are the ones that go live.
       - name: Upload the site and its Worker
         id: site
@@ -82,9 +93,10 @@ jobs:
 
   # Several runners at once, each with a part of about the same length. The specs that time animations
   # (playwright.config.ts, project "timing") keep one worker, alone on their runner: another test beside
-  # them would share its few cores and stretch the frames being measured. (The pages and `motion` are whatever the
-  # others leave, so a new file is never missed.)
+  # them would share its few cores and stretch the frames being measured. The parts `motion` and `pages`
+  # are whatever the others leave, so a new file is never missed, and `every` checks that.
   test:
+    name: test (${{ matrix.part }})
     needs: build
     concurrency:
       group: site-test-${{ matrix.part }}-${{ github.ref }}-${{ github.ref == 'refs/heads/main' && github.sha || 'latest' }}
@@ -93,12 +105,23 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { part: colours, run: "--project=chromium tests/glass.spec.ts" }
-          - { part: pages-1, run: "--project=chromium --grep-invert 'glass[.]spec' --shard=1/2" }
-          - { part: pages-2, run: "--project=chromium --grep-invert 'glass[.]spec' --shard=2/2" }
-          - { part: opening, run: "--project=timing tests/journey.spec.ts tests/speed.spec.ts" }
-          - { part: story, run: "--project=timing tests/story.spec.ts tests/scene.spec.ts tests/still.spec.ts tests/sound.spec.ts" }
-          - { part: motion, run: "--project=timing --grep-invert '(journey|speed|story|scene|still|sound)[.]spec'" }
+          - { part: opening-1, run: "--project=timing --fully-parallel --workers=1 tests/journey.spec.ts tests/speed.spec.ts tests/customise.spec.ts --shard=1/4" }
+          - { part: opening-2, run: "--project=timing --fully-parallel --workers=1 tests/journey.spec.ts tests/speed.spec.ts tests/customise.spec.ts --shard=2/4" }
+          - { part: opening-3, run: "--project=timing --fully-parallel --workers=1 tests/journey.spec.ts tests/speed.spec.ts tests/customise.spec.ts --shard=3/4" }
+          - { part: opening-4, run: "--project=timing --fully-parallel --workers=1 tests/journey.spec.ts tests/speed.spec.ts tests/customise.spec.ts --shard=4/4" }
+          - { part: story-1, run: "--project=timing --fully-parallel --workers=1 tests/story.spec.ts tests/scene.spec.ts --shard=1/3" }
+          - { part: story-2, run: "--project=timing --fully-parallel --workers=1 tests/story.spec.ts tests/scene.spec.ts --shard=2/3" }
+          - { part: story-3, run: "--project=timing --fully-parallel --workers=1 tests/story.spec.ts tests/scene.spec.ts --shard=3/3" }
+          - { part: motion-1, run: "--project=timing --fully-parallel --workers=1 --grep-invert '(journey|speed|customise|story|scene)[.]spec' --shard=1/4" }
+          - { part: motion-2, run: "--project=timing --fully-parallel --workers=1 --grep-invert '(journey|speed|customise|story|scene)[.]spec' --shard=2/4" }
+          - { part: motion-3, run: "--project=timing --fully-parallel --workers=1 --grep-invert '(journey|speed|customise|story|scene)[.]spec' --shard=3/4" }
+          - { part: motion-4, run: "--project=timing --fully-parallel --workers=1 --grep-invert '(journey|speed|customise|story|scene)[.]spec' --shard=4/4" }
+          - { part: colours-1, run: "--project=chromium tests/glass.spec.ts tests/opening.spec.ts tests/first.spec.ts tests/notes.spec.ts --shard=1/2" }
+          - { part: colours-2, run: "--project=chromium tests/glass.spec.ts tests/opening.spec.ts tests/first.spec.ts tests/notes.spec.ts --shard=2/2" }
+          - { part: pages-1, run: "--project=chromium --grep-invert '(glass|opening|first|notes)[.]spec' --shard=1/4" }
+          - { part: pages-2, run: "--project=chromium --grep-invert '(glass|opening|first|notes)[.]spec' --shard=2/4" }
+          - { part: pages-3, run: "--project=chromium --grep-invert '(glass|opening|first|notes)[.]spec' --shard=3/4" }
+          - { part: pages-4, run: "--project=chromium --grep-invert '(glass|opening|first|notes)[.]spec' --shard=4/4" }
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -158,6 +181,15 @@ jobs:
       - name: Browser tests
         run: pnpm exec playwright test ${{ matrix.run }}
 
+      - name: What ran
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site-ran-${{ matrix.part }}
+          path: site/ran.json
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
       - name: Upload the Playwright report
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -168,8 +200,26 @@ jobs:
             site/test-results/
           retention-days: 14
 
+  # The parts together ran every browser test exactly once.
+  every:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: site-ran-*
+          path: ran
+
+      - run: python3 .github/scripts/every_test_ran.py ran
+
   deploy:
-    needs: [build, test]
+    needs: [build, every]
     if: >-
       github.repository == 'candygoogy/featherplay' && github.ref == 'refs/heads/main' &&
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
