@@ -7,15 +7,15 @@ msgstr ""
 "Language: \n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#: ../../crates/controller/src/controller.rs:1501
+#: ../../crates/controller/src/controller.rs:1505
 msgid "Sound output changed. Check volume, then press Play."
 msgstr ""
 
-#: ../../crates/controller/src/controller.rs:1506
+#: ../../crates/controller/src/controller.rs:1510
 msgid "No sound output found. Connect speakers or headphones."
 msgstr ""
 
-#: ../../crates/controller/src/controller.rs:1511
+#: ../../crates/controller/src/controller.rs:1515
 msgid "The sound output didn't open. Press play to try again, or pick another output device in Settings."
 msgstr ""
 
@@ -183,11 +183,11 @@ msgstr ""
 msgid "Queue"
 msgstr ""
 
-#: ../../crates/controller/src/controller/queue.rs:462 src/home/shortcuts/menu.rs:635 src/queue/related.rs:196 src/queue/tests.rs:519
+#: ../../crates/controller/src/controller/queue.rs:463 src/home/shortcuts/menu.rs:635 src/queue/related.rs:196 src/queue/tests.rs:519
 msgid "{} radio"
 msgstr ""
 
-#: ../../crates/controller/src/controller/queue.rs:708 src/preferences/tests.rs:750 src/queue/panel.rs:457 src/queue/panel.rs:745
+#: ../../crates/controller/src/controller/queue.rs:710 src/preferences/tests.rs:750 src/queue/panel.rs:457 src/queue/panel.rs:745
 msgid "Autoplay"
 msgstr ""
 
@@ -267,7 +267,7 @@ msgstr ""
 msgid "Songs can't play. featherplay may need an update."
 msgstr ""
 
-#: ../../crates/core/src/failure.rs:252 src/browse/rows.rs:959 src/controls/words.rs:279 src/controls/words.rs:366 src/queue/song.rs:164
+#: ../../crates/core/src/failure.rs:252 src/browse/rows.rs:962 src/controls/words.rs:296 src/controls/words.rs:383 src/queue/song.rs:164
 msgid "This song isn't available."
 msgstr ""
 
@@ -327,7 +327,7 @@ msgstr ""
 msgid "Play song"
 msgstr ""
 
-#: ../../crates/integrations/src/discord.rs:34 src/playing.rs:386 src/radio.rs:27 src/radio/tests.rs:53 src/radio/tests.rs:140
+#: ../../crates/integrations/src/discord.rs:34 src/playing.rs:386 src/radio.rs:27 src/radio/tests.rs:53 src/radio/tests.rs:179
 msgid "Paused"
 msgstr ""
 
@@ -335,7 +335,7 @@ msgstr ""
 msgid "Unknown title"
 msgstr ""
 
-#: ../../crates/integrations/src/tooltip.rs:21 ../../crates/platform/src/common/tray.rs:292 ../../crates/platform/src/common/tray.rs:370 src/controls/bar.rs:745 src/controls/parity.rs:59 src/controls/parity.rs:93 src/controls/parity.rs:1447 src/controls/words.rs:30 src/lyrics/strip.rs:165 src/lyrics/strip.rs:730 src/mini/seek.rs:102 src/mini/view.rs:165 src/mini/view.rs:370 src/mini/view.rs:441 src/preferences/headphones/path.rs:225 src/song.rs:759
+#: ../../crates/integrations/src/tooltip.rs:21 ../../crates/platform/src/common/tray.rs:298 ../../crates/platform/src/common/tray.rs:378 src/controls/bar.rs:747 src/controls/parity.rs:59 src/controls/parity.rs:93 src/controls/parity.rs:1447 src/controls/words.rs:31 src/lyrics/strip.rs:165 src/lyrics/strip.rs:730 src/mini/seek.rs:102 src/mini/view.rs:165 src/mini/view.rs:370 src/mini/view.rs:441 src/preferences/headphones/path.rs:225 src/song.rs:759
 msgid "Nothing playing"
 msgstr ""
 
@@ -351,143 +351,143 @@ msgstr ""
 msgid "paused at {}"
 msgstr ""
 
-#: ../../crates/platform/src/common/tray.rs:85
+#: ../../crates/platform/src/common/tray.rs:90
 msgid "Unlock desktop lyrics"
 msgstr ""
 
-#: ../../crates/platform/src/common/tray.rs:87 ../../crates/platform/src/tray_menu.rs:89 src/lyrics/menu.rs:567 src/preferences/rows.rs:218 src/preferences/table.rs:303 src/preferences/table.rs:763 src/preferences/tests.rs:897 src/preferences/tests/each.rs:48
+#: ../../crates/platform/src/common/tray.rs:92 ../../crates/platform/src/tray_menu.rs:89 src/lyrics/menu.rs:567 src/preferences/rows.rs:218 src/preferences/table.rs:303 src/preferences/table.rs:763 src/preferences/tests.rs:897 src/preferences/tests/each.rs:48
 msgid "Lock desktop lyrics"
 msgstr ""
 
-#: ../../crates/platform/src/common/tray.rs:102 src/rooms/page.rs:675 src/rooms/tests/interactions.rs:487
+#: ../../crates/platform/src/common/tray.rs:107 src/rooms/page.rs:675 src/rooms/tests/interactions.rs:487
 msgid "End the room"
 msgstr ""
 
-#: ../../crates/platform/src/common/tray.rs:104 ../../crates/platform/src/tray_menu.rs:94 src/rooms/page.rs:677
+#: ../../crates/platform/src/common/tray.rs:109 ../../crates/platform/src/tray_menu.rs:94 src/rooms/page.rs:677
 msgid "Leave the room"
 msgstr ""
 
-#: ../../crates/platform/src/common/tray.rs:248 src/controls/more.rs:221 src/menus.rs:868
+#: ../../crates/platform/src/common/tray.rs:254 src/controls/more.rs:221 src/menus.rs:868
 msgid "Repeat"
 msgstr ""
 
-#: ../../crates/platform/src/common/tray.rs:252 ../../crates/platform/src/common/tray.rs:269 src/controls/more.rs:218
+#: ../../crates/platform/src/common/tray.rs:258 ../../crates/platform/src/common/tray.rs:275 src/controls/more.rs:218
 msgid "The list"
 msgstr ""
 
-#: ../../crates/platform/src/common/tray.rs:253 ../../crates/platform/src/common/tray.rs:270 src/controls/more.rs:219
+#: ../../crates/platform/src/common/tray.rs:259 ../../crates/platform/src/common/tray.rs:276 src/controls/more.rs:219
 msgid "This song"
 msgstr ""
 
-#: ../../crates/platform/src/common/tray.rs:268 src/controls/more.rs:217 src/controls/more.rs:258 src/home/shortcuts.rs:3223 src/preferences/equalizer.rs:101 src/preferences/headphones/path.rs:243 src/preferences/headphones/path.rs:249 src/preferences/headphones/path.rs:273 src/preferences/headphones/path.rs:276 src/preferences/rows.rs:97 src/preferences/rows.rs:108 src/preferences/rows.rs:166 src/preferences/rows.rs:276 src/preferences/rows.rs:297 src/probe/gallery/moves.rs:127 src/probe/gallery/parts.rs:222 src/probe/gallery/parts.rs:684 src/ui/parts/choice.rs:630
+#: ../../crates/platform/src/common/tray.rs:274 src/controls/more.rs:217 src/controls/more.rs:258 src/home/shortcuts.rs:3223 src/preferences/equalizer.rs:101 src/preferences/headphones/path.rs:243 src/preferences/headphones/path.rs:249 src/preferences/headphones/path.rs:273 src/preferences/headphones/path.rs:276 src/preferences/rows.rs:97 src/preferences/rows.rs:108 src/preferences/rows.rs:166 src/preferences/rows.rs:276 src/preferences/rows.rs:297 src/probe/gallery/moves.rs:127 src/probe/gallery/parts.rs:222 src/probe/gallery/parts.rs:684 src/ui/parts/choice.rs:630
 msgid "Off"
 msgstr ""
 
-#: ../../crates/platform/src/common/tray.rs:293 ../../crates/platform/src/common/tray.rs:311 ../../crates/platform/src/windows/taskbar.rs:190 src/browse.rs:782 src/browse/tests.rs:3861 src/browse/tests.rs:3867 src/browse/tests.rs:3876 src/browse/tests.rs:3885 src/browse/view.rs:626 src/browse/view/collection.rs:292 src/browse/view/episode.rs:56 src/browse/view/found.rs:340 src/browse/view/picks.rs:489 src/controls/bar.rs:506 src/home/band.rs:966 src/home/shortcuts.rs:2007 src/home/shortcuts/menu.rs:407 src/home/shortcuts/menu/tests.rs:105 src/home/shortcuts/menu/tests.rs:122 src/i18n/labels.rs:80 src/menus/card.rs:150 src/menus/song.rs:94 src/menus/song.rs:115 src/mini/view.rs:477 src/playing.rs:414 src/probe/gallery/moves.rs:99 src/probe/gallery/parts.rs:324 src/probe/gallery/parts.rs:390 src/probe/gallery/parts.rs:434 src/probe/gallery/parts.rs:453 src/probe/gallery/parts.rs:462 src/probe/interactions.rs:159 src/probe/interactions.rs:624 src/queue/song.rs:187 src/queue/song.rs:188 src/quick.rs:1128 src/quick/view.rs:863 src/search/view.rs:834
+#: ../../crates/platform/src/common/tray.rs:299 ../../crates/platform/src/common/tray.rs:318 ../../crates/platform/src/windows/taskbar.rs:193 src/browse.rs:782 src/browse/tests.rs:3861 src/browse/tests.rs:3867 src/browse/tests.rs:3876 src/browse/tests.rs:3885 src/browse/view.rs:626 src/browse/view/collection.rs:292 src/browse/view/episode.rs:56 src/browse/view/found.rs:340 src/browse/view/picks.rs:489 src/controls/bar.rs:508 src/home/band.rs:966 src/home/shortcuts.rs:2007 src/home/shortcuts/menu.rs:407 src/home/shortcuts/menu/tests.rs:105 src/home/shortcuts/menu/tests.rs:122 src/i18n/labels.rs:80 src/menus/card.rs:150 src/menus/song.rs:94 src/menus/song.rs:115 src/mini/view.rs:477 src/playing.rs:414 src/probe/gallery/moves.rs:99 src/probe/gallery/parts.rs:324 src/probe/gallery/parts.rs:390 src/probe/gallery/parts.rs:434 src/probe/gallery/parts.rs:453 src/probe/gallery/parts.rs:462 src/probe/interactions.rs:159 src/probe/interactions.rs:624 src/queue/song.rs:187 src/queue/song.rs:188 src/quick.rs:1128 src/quick/view.rs:863 src/search/view.rs:834
 msgid "Play"
 msgstr ""
 
-#: ../../crates/platform/src/common/tray.rs:296 ../../crates/platform/src/common/tray.rs:315 src/album_actions.rs:406 src/browse/rows.rs:846 src/browse/rows.rs:1174 src/browse/view/picks.rs:515 src/controls/more.rs:40 src/controls/parity.rs:538 src/controls/parity.rs:542 src/home/band.rs:1088 src/imports/tests.rs:1203 src/menus/song.rs:125 src/mini/view.rs:404 src/probe/gallery/parts.rs:279 src/probe/gallery/parts.rs:351 src/probe/gallery/parts.rs:433 src/queue/comments/compose.rs:1341
+#: ../../crates/platform/src/common/tray.rs:303 ../../crates/platform/src/common/tray.rs:323 src/album_actions.rs:406 src/browse/rows.rs:849 src/browse/rows.rs:1177 src/browse/view/picks.rs:515 src/controls/more.rs:40 src/controls/parity.rs:538 src/controls/parity.rs:542 src/home/band.rs:1088 src/imports/tests.rs:1215 src/menus/song.rs:125 src/mini/view.rs:404 src/probe/gallery/parts.rs:279 src/probe/gallery/parts.rs:351 src/probe/gallery/parts.rs:433 src/queue/comments/compose.rs:1341
 msgid "Like"
 msgstr ""
 
-#: ../../crates/platform/src/common/tray.rs:306 src/radio.rs:41 src/radio/tests.rs:37 src/radio/tests.rs:141
+#: ../../crates/platform/src/common/tray.rs:313 src/radio.rs:41 src/radio/tests.rs:37 src/radio/tests.rs:180
 msgid "Resume live"
 msgstr ""
 
-#: ../../crates/platform/src/common/tray.rs:307 src/browse/rows.rs:1538 src/radio.rs:29 src/radio/tests.rs:39
+#: ../../crates/platform/src/common/tray.rs:314 src/browse/rows.rs:1541 src/radio.rs:29 src/radio/tests.rs:39
 msgid "Station ended"
 msgstr ""
 
-#: ../../crates/platform/src/common/tray.rs:308 src/browse/view.rs:508 src/radio.rs:30 src/radio/tests.rs:40
+#: ../../crates/platform/src/common/tray.rs:315 src/browse/view.rs:508 src/radio.rs:30 src/radio/tests.rs:40
 msgid "No longer live"
 msgstr ""
 
-#: ../../crates/platform/src/common/tray.rs:309 src/account/live/tests.rs:373 src/account/page.rs:655 src/account/page.rs:685 src/account/page.rs:704 src/browse/listening.rs:184 src/browse/tests.rs:1146 src/browse/tests.rs:1152 src/browse/view.rs:1086 src/browse/view.rs:1103 src/browse/view.rs:1124 src/browse/view.rs:1152 src/browse/view/episode.rs:232 src/browse/view/found.rs:153 src/browse/view/library.rs:1522 src/browse/view/removal.rs:668 src/controls/bar.rs:783 src/controls/parity.rs:1328 src/controls/parity.rs:1427 src/controls/words.rs:274 src/home/quiet.rs:130 src/imports/page.rs:879 src/imports/page.rs:886 src/imports/row.rs:516 src/lyrics/lookup.rs:1096 src/lyrics/lookup.rs:1139 src/lyrics/menu.rs:530 src/lyrics/page/view.rs:553 src/lyrics/view.rs:120 src/menus.rs:663 src/messages/tests.rs:134 src/messages/tests.rs:555 src/playing.rs:413 src/playlists/dialog.rs:89 src/playlists/dialog.rs:92 src/playlists/sheet.rs:291 src/preferences/announcement.rs:178 src/preferences/recovery.rs:247 src/preferences/recovery.rs:257 src/preferences/update.rs:361 src/preferences/update.rs:400 src/preferences/update.rs:410 src/probe/gallery/parts.rs:487 src/probe/gallery/parts.rs:804 src/probe/gallery/parts.rs:1024 src/queue/comments/view.rs:113 src/queue/panel.rs:285 src/queue/panel.rs:361 src/queue/tuning.rs:208 src/radio.rs:46 src/radio/tests.rs:38 src/radio/tests.rs:41 src/song.rs:1002
+#: ../../crates/platform/src/common/tray.rs:316 src/account/live/tests.rs:373 src/account/page.rs:655 src/account/page.rs:685 src/account/page.rs:704 src/browse/listening.rs:184 src/browse/tests.rs:1146 src/browse/tests.rs:1152 src/browse/view.rs:1086 src/browse/view.rs:1103 src/browse/view.rs:1124 src/browse/view.rs:1152 src/browse/view/episode.rs:232 src/browse/view/found.rs:153 src/browse/view/library.rs:1529 src/browse/view/removal.rs:668 src/controls/bar.rs:785 src/controls/parity.rs:1328 src/controls/parity.rs:1427 src/controls/words.rs:291 src/home/quiet.rs:130 src/imports/page.rs:879 src/imports/page.rs:886 src/imports/row.rs:516 src/lyrics/lookup.rs:1096 src/lyrics/lookup.rs:1139 src/lyrics/menu.rs:530 src/lyrics/page/view.rs:553 src/lyrics/view.rs:120 src/menus.rs:663 src/messages/tests.rs:134 src/messages/tests.rs:555 src/playing.rs:413 src/playlists/dialog.rs:89 src/playlists/dialog.rs:92 src/playlists/sheet.rs:291 src/preferences/announcement.rs:178 src/preferences/recovery.rs:247 src/preferences/recovery.rs:257 src/preferences/update.rs:361 src/preferences/update.rs:400 src/preferences/update.rs:410 src/probe/gallery/parts.rs:487 src/probe/gallery/parts.rs:804 src/probe/gallery/parts.rs:1024 src/queue/comments/view.rs:113 src/queue/panel.rs:285 src/queue/panel.rs:361 src/queue/tuning.rs:208 src/radio.rs:46 src/radio/tests.rs:38 src/radio/tests.rs:41 src/song.rs:1002
 msgid "Try again"
 msgstr ""
 
-#: ../../crates/platform/src/common/tray.rs:310 ../../crates/platform/src/windows/taskbar.rs:188 src/browse.rs:782 src/browse/tests.rs:3860 src/browse/tests.rs:3866 src/browse/tests.rs:3875 src/browse/view/collection.rs:292 src/browse/view/episode.rs:54 src/controls/bar.rs:505 src/controls/panels/speakers.rs:117 src/controls/panels/speakers.rs:346 src/home/band.rs:874 src/i18n/labels.rs:81 src/imports/row.rs:743 src/imports/row.rs:777 src/mini/view.rs:475 src/playing.rs:412 src/probe/gallery/moves.rs:99 src/probe/gallery/parts.rs:390 src/probe/interactions.rs:171 src/radio.rs:49 src/radio/tests.rs:33 src/radio/tests.rs:34 src/radio/tests.rs:35 src/radio/tests.rs:36
+#: ../../crates/platform/src/common/tray.rs:317 ../../crates/platform/src/windows/taskbar.rs:191 src/browse.rs:782 src/browse/tests.rs:3860 src/browse/tests.rs:3866 src/browse/tests.rs:3875 src/browse/view/collection.rs:292 src/browse/view/episode.rs:54 src/controls/bar.rs:507 src/controls/panels/speakers.rs:117 src/controls/panels/speakers.rs:346 src/home/band.rs:874 src/i18n/labels.rs:81 src/imports/row.rs:743 src/imports/row.rs:777 src/mini/view.rs:475 src/playing.rs:412 src/probe/gallery/moves.rs:99 src/probe/gallery/parts.rs:390 src/probe/interactions.rs:171 src/radio.rs:49 src/radio/tests.rs:33 src/radio/tests.rs:34 src/radio/tests.rs:35 src/radio/tests.rs:36
 msgid "Pause"
 msgstr ""
 
-#: ../../crates/platform/src/common/tray.rs:315 src/browse/view/library.rs:1602
+#: ../../crates/platform/src/common/tray.rs:323 src/browse/view/library.rs:1609
 msgid "Liked"
 msgstr ""
 
-#: ../../crates/platform/src/common/tray.rs:329
+#: ../../crates/platform/src/common/tray.rs:337
 msgid "Add 15 min"
 msgstr ""
 
-#: ../../crates/platform/src/common/tray.rs:330 src/controls/panels.rs:772
+#: ../../crates/platform/src/common/tray.rs:338 src/controls/panels.rs:772
 msgid "Turn off"
 msgstr ""
 
-#: ../../crates/platform/src/common/tray.rs:334
+#: ../../crates/platform/src/common/tray.rs:342
 msgid "Pause in 15 min"
 msgstr ""
 
-#: ../../crates/platform/src/common/tray.rs:335
+#: ../../crates/platform/src/common/tray.rs:343
 msgid "Pause in 30 min"
 msgstr ""
 
-#: ../../crates/platform/src/common/tray.rs:336
+#: ../../crates/platform/src/common/tray.rs:344
 msgid "Pause in 45 min"
 msgstr ""
 
-#: ../../crates/platform/src/common/tray.rs:337
+#: ../../crates/platform/src/common/tray.rs:345
 msgid "Pause in 1 hour"
 msgstr ""
 
-#: ../../crates/platform/src/common/tray.rs:342
+#: ../../crates/platform/src/common/tray.rs:350
 msgid "Pause at the end of this episode"
 msgstr ""
 
-#: ../../crates/platform/src/common/tray.rs:344
+#: ../../crates/platform/src/common/tray.rs:352
 msgid "Pause at the end of this song"
 msgstr ""
 
-#: ../../crates/platform/src/common/tray.rs:349
+#: ../../crates/platform/src/common/tray.rs:357
 msgid "Pause at the end of this album"
 msgstr ""
 
-#: ../../crates/platform/src/common/tray.rs:350
+#: ../../crates/platform/src/common/tray.rs:358
 msgid "Pause at the end of this list"
 msgstr ""
 
-#: ../../crates/platform/src/common/tray.rs:356
+#: ../../crates/platform/src/common/tray.rs:364
 msgid "Sleep timer · {}"
 msgstr ""
 
-#: ../../crates/platform/src/common/tray.rs:357 ../../crates/platform/src/tray_menu.rs:77 src/controls/more.rs:271 src/controls/panels.rs:408 src/controls/parity.rs:617 src/controls/parity.rs:624 src/preferences/rows.rs:129 src/preferences/table.rs:183 src/preferences/table.rs:189 src/preferences/table.rs:819 src/preferences/tests/each.rs:33 src/probe/gallery/parts.rs:222
+#: ../../crates/platform/src/common/tray.rs:365 ../../crates/platform/src/tray_menu.rs:77 src/controls/more.rs:271 src/controls/panels.rs:408 src/controls/parity.rs:617 src/controls/parity.rs:624 src/preferences/rows.rs:129 src/preferences/table.rs:183 src/preferences/table.rs:189 src/preferences/table.rs:819 src/preferences/tests/each.rs:33 src/probe/gallery/parts.rs:222
 msgid "Sleep timer"
 msgstr ""
 
-#: ../../crates/platform/src/linux/tray.rs:212 ../../crates/platform/src/tray_menu.rs:63 ../../crates/platform/src/tray_menu.rs:200 ../../crates/platform/src/windows/taskbar.rs:197 src/controls/bar.rs:491 src/controls/more.rs:178 src/mini/view.rs:551 src/preferences/editor.rs:738 src/preferences/editor.rs:860 src/preferences/rows.rs:370 src/preferences/table.rs:585 src/preferences/table.rs:756 src/preferences/tests/each.rs:186 src/preferences/tests/moves.rs:332 src/probe/journeys/world.rs:559
+#: ../../crates/platform/src/linux/tray.rs:212 ../../crates/platform/src/tray_menu.rs:63 ../../crates/platform/src/tray_menu.rs:201 ../../crates/platform/src/windows/taskbar.rs:195 src/controls/bar.rs:491 src/controls/more.rs:178 src/mini/view.rs:556 src/preferences/editor.rs:738 src/preferences/editor.rs:860 src/preferences/rows.rs:370 src/preferences/table.rs:585 src/preferences/table.rs:756 src/preferences/tests/each.rs:186 src/preferences/tests/moves.rs:332 src/probe/journeys/world.rs:559 src/radio/tests.rs:93 src/radio/tests.rs:100 src/radio/tests.rs:119
 msgid "Previous"
 msgstr ""
 
-#: ../../crates/platform/src/linux/tray.rs:213 ../../crates/platform/src/tray_menu.rs:64 ../../crates/platform/src/tray_menu.rs:201 ../../crates/platform/src/windows/taskbar.rs:192 src/controls/bar.rs:532 src/home/band.rs:870 src/lyrics/discord.rs:197 src/lyrics/discord.rs:213 src/mini/view.rs:562 src/preferences/editor.rs:737 src/preferences/editor.rs:859 src/preferences/rows.rs:369 src/preferences/table.rs:584 src/preferences/table.rs:756 src/preferences/tests/each.rs:185 src/preferences/tests/moves.rs:329 src/preferences/tests/ways.rs:314 src/probe/gallery/parts.rs:367 src/probe/gallery/parts.rs:371 src/probe/gallery/parts.rs:702 src/probe/interactions.rs:126 src/probe/journeys/world.rs:260 src/probe/journeys/world.rs:558 src/radio/tests.rs:60 src/radio/tests.rs:96 src/radio/tests.rs:109 src/ui/motion.rs:1518 src/ui/motion.rs:1541
+#: ../../crates/platform/src/linux/tray.rs:213 ../../crates/platform/src/tray_menu.rs:64 ../../crates/platform/src/tray_menu.rs:202 ../../crates/platform/src/windows/taskbar.rs:199 src/controls/bar.rs:534 src/home/band.rs:870 src/lyrics/discord.rs:197 src/lyrics/discord.rs:213 src/mini/view.rs:567 src/preferences/editor.rs:737 src/preferences/editor.rs:859 src/preferences/rows.rs:369 src/preferences/table.rs:584 src/preferences/table.rs:756 src/preferences/tests/each.rs:185 src/preferences/tests/moves.rs:329 src/preferences/tests/ways.rs:314 src/probe/gallery/parts.rs:367 src/probe/gallery/parts.rs:371 src/probe/gallery/parts.rs:702 src/probe/interactions.rs:126 src/probe/journeys/world.rs:260 src/probe/journeys/world.rs:558 src/radio/tests.rs:60 src/radio/tests.rs:135 src/radio/tests.rs:148 src/ui/motion.rs:1518 src/ui/motion.rs:1541
 msgid "Next"
 msgstr ""
 
-#: ../../crates/platform/src/linux/tray.rs:216 ../../crates/platform/src/tray_menu.rs:67 ../../crates/platform/src/tray_menu.rs:202 src/browse/view/collection.rs:426 src/browse/view/collection.rs:430 src/browse/view/library.rs:1669 src/controls/more.rs:203 src/controls/words.rs:228 src/home/shortcuts.rs:2008 src/home/shortcuts/menu.rs:410 src/home/shortcuts/menu/tests.rs:105 src/home/shortcuts/menu/tests.rs:122 src/menus.rs:867 src/menus/card.rs:153 src/probe/gallery/parts.rs:218 src/probe/gallery/parts.rs:344 src/probe/gallery/parts.rs:345 src/probe/gallery/parts.rs:452 src/probe/gallery/parts.rs:700
+#: ../../crates/platform/src/linux/tray.rs:216 ../../crates/platform/src/tray_menu.rs:67 ../../crates/platform/src/tray_menu.rs:203 src/browse/view/collection.rs:426 src/browse/view/collection.rs:430 src/browse/view/library.rs:1676 src/controls/more.rs:203 src/controls/words.rs:245 src/home/shortcuts.rs:2008 src/home/shortcuts/menu.rs:410 src/home/shortcuts/menu/tests.rs:105 src/home/shortcuts/menu/tests.rs:122 src/menus.rs:867 src/menus/card.rs:153 src/probe/gallery/parts.rs:218 src/probe/gallery/parts.rs:344 src/probe/gallery/parts.rs:345 src/probe/gallery/parts.rs:452 src/probe/gallery/parts.rs:700
 msgid "Shuffle"
 msgstr ""
 
-#: ../../crates/platform/src/linux/tray.rs:223 ../../crates/platform/src/tray_menu.rs:76 ../../crates/platform/src/tray_menu.rs:206 src/album_actions.rs:408 src/controls/more.rs:46 src/controls/words.rs:225 src/menus/song.rs:138 src/mini/view.rs:417 src/probe/gallery/parts.rs:217 src/probe/gallery/parts.rs:360
+#: ../../crates/platform/src/linux/tray.rs:223 ../../crates/platform/src/tray_menu.rs:76 ../../crates/platform/src/tray_menu.rs:207 src/album_actions.rs:408 src/controls/more.rs:46 src/controls/words.rs:242 src/menus/song.rs:138 src/mini/view.rs:417 src/probe/gallery/parts.rs:217 src/probe/gallery/parts.rs:360
 msgid "Not for me"
 msgstr ""
 
-#: ../../crates/platform/src/linux/tray.rs:233 ../../crates/platform/src/tray_menu.rs:82 ../../crates/platform/src/tray_menu.rs:207 src/lyrics/menu.rs:561 src/lyrics/strip.rs:528 src/menus.rs:875 src/preferences/rows.rs:54 src/preferences/rows.rs:213 src/preferences/table.rs:299 src/preferences/table.rs:305 src/preferences/table.rs:306 src/preferences/table.rs:760 src/preferences/table.rs:823 src/preferences/tests.rs:132 src/preferences/tests.rs:904 src/preferences/tests/each.rs:47 src/probe/gallery/parts.rs:219
+#: ../../crates/platform/src/linux/tray.rs:233 ../../crates/platform/src/tray_menu.rs:82 ../../crates/platform/src/tray_menu.rs:208 src/lyrics/menu.rs:561 src/lyrics/strip.rs:528 src/menus.rs:875 src/preferences/rows.rs:54 src/preferences/rows.rs:213 src/preferences/table.rs:299 src/preferences/table.rs:305 src/preferences/table.rs:306 src/preferences/table.rs:760 src/preferences/table.rs:823 src/preferences/tests.rs:132 src/preferences/tests.rs:904 src/preferences/tests/each.rs:47 src/probe/gallery/parts.rs:219
 msgid "Desktop lyrics"
 msgstr ""
 
-#: ../../crates/platform/src/linux/tray.rs:246 ../../crates/platform/src/tray_menu.rs:97 ../../crates/platform/src/tray_menu.rs:208
+#: ../../crates/platform/src/linux/tray.rs:246 ../../crates/platform/src/tray_menu.rs:97 ../../crates/platform/src/tray_menu.rs:209
 msgid "Show featherplay"
 msgstr ""
 
-#: ../../crates/platform/src/linux/tray.rs:247 ../../crates/platform/src/tray_menu.rs:98 ../../crates/platform/src/tray_menu.rs:209 src/menus.rs:914
+#: ../../crates/platform/src/linux/tray.rs:247 ../../crates/platform/src/tray_menu.rs:98 ../../crates/platform/src/tray_menu.rs:210 src/menus.rs:914
 msgid "Quit"
 msgstr ""
 
@@ -495,7 +495,7 @@ msgstr ""
 msgid "WebView2 isn't available ({}). Paste from any browser instead."
 msgstr ""
 
-#: src/account.rs:154 src/account/menu.rs:28 src/account/page.rs:691 src/account/page.rs:708 src/preferences/table.rs:643 src/queue/comments/compose.rs:832 src/shell/sheet.rs:68 src/shell/sheet.rs:419 src/shell/sidebar.rs:827
+#: src/account.rs:154 src/account/menu.rs:28 src/account/page.rs:691 src/account/page.rs:708 src/preferences/table.rs:643 src/queue/comments/compose.rs:832 src/shell/sheet.rs:68 src/shell/sheet.rs:419 src/shell/sidebar.rs:825
 msgid "Account"
 msgstr ""
 
@@ -507,7 +507,7 @@ msgstr ""
 msgid "High"
 msgstr ""
 
-#: src/account/browser/profile.rs:49 src/account/browser/profile.rs:136 src/account/browser/profile.rs:171 src/account/browser/profile.rs:186 src/account/browser/profile.rs:187 src/account/browser/profile.rs:215 src/account/page.rs:565 src/account/page.rs:571 src/browse/view.rs:408 src/browse/view/library.rs:735 src/browse/view/library.rs:1061 src/preferences/window.rs:115 src/probe/gallery/parts.rs:616
+#: src/account/browser/profile.rs:49 src/account/browser/profile.rs:136 src/account/browser/profile.rs:171 src/account/browser/profile.rs:186 src/account/browser/profile.rs:187 src/account/browser/profile.rs:215 src/account/page.rs:565 src/account/page.rs:571 src/browse/view.rs:408 src/browse/view/library.rs:742 src/browse/view/library.rs:1068 src/preferences/window.rs:115 src/probe/gallery/parts.rs:616
 msgid "Default"
 msgstr ""
 
@@ -519,75 +519,75 @@ msgstr ""
 msgid "Couldn't switch accounts. Choose another account."
 msgstr ""
 
-#: src/account/live.rs:292
+#: src/account/live.rs:287
 msgid "Switching accounts…"
 msgstr ""
 
-#: src/account/live.rs:293
+#: src/account/live.rs:288
 msgid "Signing out…"
 msgstr ""
 
-#: src/account/live.rs:413
+#: src/account/live.rs:408
 msgid "That sign-in didn't work"
 msgstr ""
 
-#: src/account/live.rs:469 src/account/page.rs:944
+#: src/account/live.rs:464 src/account/page.rs:944
 msgid "featherplay couldn't save your sign-in. It lasts until featherplay closes."
 msgstr ""
 
-#: src/account/live.rs:481
+#: src/account/live.rs:476
 msgid "Signed in"
 msgstr ""
 
-#: src/account/live.rs:488 src/account/live.rs:498
+#: src/account/live.rs:483 src/account/live.rs:493
 msgid "Your unsent comment was cleared."
 msgstr ""
 
-#: src/account/live.rs:492
+#: src/account/live.rs:487
 msgid "Your session expired"
 msgstr ""
 
-#: src/account/live.rs:495 src/account/live/tests.rs:375 src/account/page.rs:650 src/browse/tests.rs:1134 src/home/quiet.rs:91 src/home/quiet.rs:118 src/menus.rs:700 src/playlists/copy/tests.rs:471 src/playlists/tests.rs:761 src/preferences/recovery.rs:241 src/preferences/rows.rs:398 src/shell/sidebar.rs:827
+#: src/account/live.rs:490 src/account/live/tests.rs:375 src/account/page.rs:650 src/browse/tests.rs:1134 src/home/quiet.rs:91 src/home/quiet.rs:118 src/menus.rs:700 src/playlists/copy/tests.rs:471 src/playlists/tests.rs:761 src/preferences/recovery.rs:241 src/preferences/rows.rs:398 src/shell/sidebar.rs:825 src/shell/sidebar.rs:1157
 msgid "Sign in"
 msgstr ""
 
-#: src/account/live.rs:512
+#: src/account/live.rs:507
 msgid "Your unsent comment was cleared. Sign in again to restore your library."
 msgstr ""
 
-#: src/account/live.rs:514
+#: src/account/live.rs:509
 msgid "Sign in again to restore your library."
 msgstr ""
 
-#: src/account/live.rs:622 src/rooms.rs:351 src/state.rs:1018
+#: src/account/live.rs:617 src/rooms.rs:351 src/state.rs:1020
 msgid "The player stopped working. Restart featherplay."
 msgstr ""
 
-#: src/account/live.rs:727
+#: src/account/live.rs:722
 msgid "The proxy in Settings needs a username and password. featherplay won't hand those to a browser, or sign in around the proxy. Paste from any browser below, or use a proxy without a password."
 msgstr ""
 
-#: src/account/live.rs:732
+#: src/account/live.rs:727
 msgid "The previous sign-in window is still closing. Try again shortly."
 msgstr ""
 
-#: src/account/live.rs:773 src/account/live/frame.rs:263 src/account/preview.rs:94
+#: src/account/live.rs:768 src/account/live/frame.rs:263 src/account/preview.rs:94
 msgid "It closed before you finished signing in. Try again when you're ready."
 msgstr ""
 
-#: src/account/live.rs:775
+#: src/account/live.rs:770
 msgid "Sign-in timed out. Try again."
 msgstr ""
 
-#: src/account/live.rs:777
+#: src/account/live.rs:772
 msgid "This browser blocked sign-in. Try another browser."
 msgstr ""
 
-#: src/account/live.rs:780
+#: src/account/live.rs:775
 msgid "Couldn't sign in. Try again or choose another browser."
 msgstr ""
 
-#: src/account/live.rs:791 src/account/live/frame.rs:95 src/account/live/frame.rs:220 src/account/live/frame.rs:265
+#: src/account/live.rs:786 src/account/live/frame.rs:95 src/account/live/frame.rs:220 src/account/live/frame.rs:265
 msgid "The sign-in window didn't open"
 msgstr ""
 
@@ -611,7 +611,7 @@ msgstr ""
 msgid "Address: {}"
 msgstr ""
 
-#: src/account/live/frame.rs:333 src/account/live/frame.rs:427 src/browse/view.rs:365 src/browse/view.rs:460 src/browse/view.rs:869 src/browse/view/collection.rs:655 src/browse/view/episode.rs:222 src/browse/view/library.rs:1326 src/home/shelves.rs:387 src/i18n/labels.rs:52 src/playlists/dialog.rs:322 src/stats/page.rs:73 src/stats/settings.rs:83
+#: src/account/live/frame.rs:333 src/account/live/frame.rs:427 src/browse/view.rs:365 src/browse/view.rs:460 src/browse/view.rs:869 src/browse/view/collection.rs:655 src/browse/view/episode.rs:222 src/browse/view/library.rs:1333 src/home/shelves.rs:387 src/i18n/labels.rs:52 src/playlists/dialog.rs:322 src/stats/page.rs:73 src/stats/settings.rs:83
 msgid "Loading"
 msgstr ""
 
@@ -871,27 +871,27 @@ msgstr ""
 msgid "Can't reach the music service. Your sign-in is still saved."
 msgstr ""
 
-#: src/account/page.rs:905 src/browse.rs:734 src/browse/liked/tests.rs:162 src/browse/liked/tests.rs:317 src/browse/liked/tests.rs:447 src/browse/tests.rs:1454 src/browse/view/collection.rs:348 src/home/shortcuts.rs:1671 src/home/shortcuts/menu.rs:63 src/shell/sidebar.rs:1029 src/shell/sidebar.rs:1172
+#: src/account/page.rs:905 src/browse.rs:734 src/browse/liked/tests.rs:162 src/browse/liked/tests.rs:317 src/browse/liked/tests.rs:447 src/browse/tests.rs:1454 src/browse/view/collection.rs:348 src/home/shortcuts.rs:1671 src/home/shortcuts/menu.rs:63 src/shell/sidebar.rs:1071 src/shell/sidebar.rs:1323
 msgid "Liked songs"
 msgstr ""
 
-#: src/account/page.rs:905 src/browse/data.rs:268 src/browse/data.rs:705 src/browse/data.rs:752 src/browse/data.rs:754 src/browse/data.rs:835 src/browse/tests.rs:27 src/browse/tests.rs:113 src/browse/tests.rs:3637 src/browse/view/found.rs:19 src/browse/view/library.rs:755 src/home/shortcuts/sidebar.rs:456
+#: src/account/page.rs:905 src/browse/data.rs:268 src/browse/data.rs:705 src/browse/data.rs:752 src/browse/data.rs:754 src/browse/data.rs:835 src/browse/tests.rs:27 src/browse/tests.rs:113 src/browse/tests.rs:3637 src/browse/view/found.rs:19 src/browse/view/library.rs:762 src/home/shortcuts/sidebar.rs:456
 msgid "Albums"
 msgstr ""
 
-#: src/account/page.rs:905 src/browse/data.rs:270 src/browse/data.rs:764 src/browse/data.rs:839 src/browse/view/found.rs:23 src/browse/view/library.rs:758
+#: src/account/page.rs:905 src/browse/data.rs:270 src/browse/data.rs:764 src/browse/data.rs:839 src/browse/view/found.rs:23 src/browse/view/library.rs:765
 msgid "Podcasts"
 msgstr ""
 
-#: src/account/page.rs:906 src/browse/data.rs:267 src/browse/data.rs:764 src/browse/data.rs:838 src/browse/tests.rs:30 src/browse/tests.rs:113 src/browse/view/found.rs:22 src/browse/view/library.rs:754 src/browse/view/library/folders.rs:276 src/home/shortcuts/sidebar.rs:455 src/probe/gallery/parts.rs:1179 src/probe/gallery/parts.rs:1182
+#: src/account/page.rs:906 src/browse/data.rs:267 src/browse/data.rs:764 src/browse/data.rs:838 src/browse/tests.rs:30 src/browse/tests.rs:113 src/browse/view/found.rs:22 src/browse/view/library.rs:761 src/browse/view/library/folders.rs:276 src/home/shortcuts/sidebar.rs:455 src/probe/gallery/parts.rs:1179 src/probe/gallery/parts.rs:1182
 msgid "Playlists"
 msgstr ""
 
-#: src/account/page.rs:906 src/browse/data.rs:269 src/browse/data.rs:836 src/browse/tests.rs:28 src/browse/tests.rs:113 src/browse/view/found.rs:20 src/browse/view/library.rs:756 src/home/shortcuts/sidebar.rs:457 src/stats/page.rs:231
+#: src/account/page.rs:906 src/browse/data.rs:269 src/browse/data.rs:836 src/browse/tests.rs:28 src/browse/tests.rs:113 src/browse/view/found.rs:20 src/browse/view/library.rs:763 src/home/shortcuts/sidebar.rs:457 src/stats/page.rs:231
 msgid "Artists"
 msgstr ""
 
-#: src/account/page.rs:906 src/home/band.rs:1435 src/home/view.rs:40 src/home/view.rs:394 src/preferences/table.rs:652 src/shell/sheet.rs:64 src/shell/sidebar.rs:957
+#: src/account/page.rs:906 src/home/band.rs:1435 src/home/view.rs:40 src/home/view.rs:394 src/preferences/table.rs:652 src/shell/sheet.rs:64 src/shell/sidebar.rs:998 src/shell/sidebar.rs:1187
 msgid "History"
 msgstr ""
 
@@ -939,7 +939,7 @@ msgstr ""
 msgid "Remove all “Not for me”"
 msgstr ""
 
-#: src/album_actions.rs:175 src/album_actions.rs:232 src/album_actions.rs:270 src/desktop/live/tray.rs:87 src/menus.rs:341 src/undo.rs:82
+#: src/album_actions.rs:175 src/album_actions.rs:232 src/album_actions.rs:270 src/desktop/live/tray.rs:87 src/menus.rs:341 src/undo.rs:81
 msgid "Sign in to rate songs"
 msgstr ""
 
@@ -1107,7 +1107,7 @@ msgstr ""
 msgid "This window can't use Mica."
 msgstr ""
 
-#: src/art/tests.rs:1104 src/preferences/file.rs:416
+#: src/art/tests.rs:1139 src/preferences/file.rs:416
 msgid "{} and {}"
 msgstr ""
 
@@ -1115,11 +1115,11 @@ msgstr ""
 msgid "Liked videos"
 msgstr ""
 
-#: src/browse.rs:2171 src/browse/view/library.rs:874 src/browse/view/library.rs:1250 src/home/quiet.rs:259 src/home/shortcuts/sidebar.rs:654 src/home/shortcuts/sidebar.rs:1481 src/menus/card.rs:560 src/playlists/copy.rs:514 src/playlists/dialog.rs:684 src/probe/interactions.rs:416 src/shell/sheet.rs:65 src/shell/sidebar.rs:956 src/shell/sidebar.rs:1386
+#: src/browse.rs:2193 src/browse/view/library.rs:881 src/browse/view/library.rs:1257 src/home/quiet.rs:259 src/home/shortcuts/sidebar.rs:654 src/home/shortcuts/sidebar.rs:1481 src/menus/card.rs:560 src/playlists/copy.rs:514 src/playlists/dialog.rs:684 src/probe/interactions.rs:416 src/shell/sheet.rs:65 src/shell/sidebar.rs:997 src/shell/sidebar.rs:1537
 msgid "Library"
 msgstr ""
 
-#: src/browse.rs:2185 src/browse/data.rs:747 src/shell/sheet.rs:81 src/stats/tops.rs:94
+#: src/browse.rs:2207 src/browse/data.rs:747 src/shell/sheet.rs:81 src/stats/tops.rs:94
 msgid "Top songs"
 msgstr ""
 
@@ -1139,7 +1139,7 @@ msgstr ""
 msgid "From YouTube"
 msgstr ""
 
-#: src/browse/data.rs:499 src/browse/data.rs:499 src/browse/view/collection.rs:338 src/browse/view/library.rs:2020 src/home/quiet.rs:190 src/home/shortcuts.rs:1677 src/lyrics/lookup.rs:2176 src/preferences/services/card.rs:33 src/search.rs:445 src/search.rs:445 src/stats/tops.rs:527 src/stats/tops.rs:540
+#: src/browse/data.rs:499 src/browse/data.rs:499 src/browse/view/collection.rs:338 src/browse/view/library.rs:2028 src/home/quiet.rs:190 src/home/shortcuts.rs:1677 src/lyrics/lookup.rs:2176 src/preferences/services/card.rs:33 src/search.rs:445 src/search.rs:445 src/stats/tops.rs:527 src/stats/tops.rs:540
 msgid "Album"
 msgstr ""
 
@@ -1159,11 +1159,11 @@ msgstr ""
 msgid "Episodes"
 msgstr ""
 
-#: src/browse/data.rs:761 src/browse/data.rs:837 src/browse/liked.rs:133 src/browse/liked/tests.rs:445 src/browse/rows.rs:408 src/browse/rows.rs:718 src/browse/tests.rs:29 src/browse/view/found.rs:21
+#: src/browse/data.rs:761 src/browse/data.rs:837 src/browse/liked.rs:133 src/browse/liked/tests.rs:445 src/browse/rows.rs:411 src/browse/rows.rs:721 src/browse/tests.rs:29 src/browse/view/found.rs:21
 msgid "Videos"
 msgstr ""
 
-#: src/browse/data.rs:762 src/browse/rows.rs:408 src/browse/rows.rs:718
+#: src/browse/data.rs:762 src/browse/rows.rs:411 src/browse/rows.rs:721
 msgid "Live performances"
 msgstr ""
 
@@ -1175,7 +1175,7 @@ msgstr ""
 msgid "Fans might also like"
 msgstr ""
 
-#: src/browse/data.rs:834 src/browse/liked.rs:133 src/browse/tests.rs:26 src/browse/view.rs:609 src/browse/view/found.rs:18 src/browse/view/library.rs:757 src/imports/page.rs:1332 src/ui/parts/slots.rs:191
+#: src/browse/data.rs:834 src/browse/liked.rs:133 src/browse/tests.rs:26 src/browse/view.rs:609 src/browse/view/found.rs:18 src/browse/view/library.rs:764 src/imports/page.rs:1332 src/ui/parts/slots.rs:191
 msgid "Songs"
 msgstr ""
 
@@ -1195,7 +1195,7 @@ msgstr ""
 msgid "No videos here"
 msgstr ""
 
-#: src/browse/listening.rs:138 src/browse/listening.rs:144 src/browse/listening.rs:441 src/browse/rows.rs:1017 src/queue.rs:96
+#: src/browse/listening.rs:138 src/browse/listening.rs:144 src/browse/listening.rs:441 src/browse/rows.rs:1020 src/queue.rs:96
 msgid "Notes"
 msgstr ""
 
@@ -1207,7 +1207,7 @@ msgstr ""
 msgid "Couldn't load episode notes"
 msgstr ""
 
-#: src/browse/listening.rs:210 src/browse/view/found.rs:142 src/browse/view/library.rs:1468 src/browse/view/library.rs:1563 src/browse/view/library.rs:1978 src/browse/view/library/folders.rs:392 src/controls/words.rs:149 src/playing.rs:400 src/playing.rs:895 src/playing.rs:898 src/preferences/headphones/path.rs:174 src/preferences/headphones/picker.rs:332 src/queue/comments/compose/question.rs:121 src/queue/comments/view.rs:261 src/queue/comments/view.rs:726 src/queue/panel.rs:306 src/queue/tuning.rs:126 src/shell.rs:981
+#: src/browse/listening.rs:210 src/browse/view/found.rs:142 src/browse/view/library.rs:1475 src/browse/view/library.rs:1570 src/browse/view/library.rs:1986 src/browse/view/library/folders.rs:392 src/controls/words.rs:166 src/playing.rs:400 src/playing.rs:895 src/playing.rs:898 src/preferences/headphones/path.rs:174 src/preferences/headphones/picker.rs:332 src/queue/comments/compose/question.rs:121 src/queue/comments/view.rs:261 src/queue/comments/view.rs:726 src/queue/panel.rs:306 src/queue/tuning.rs:126 src/shell.rs:988
 msgid "Loading…"
 msgstr ""
 
@@ -1261,85 +1261,85 @@ msgstr ""
 msgid "Played to {}"
 msgstr ""
 
-#: src/browse/rows.rs:543 src/home/rail.rs:370 src/queue/tuning.rs:167
+#: src/browse/rows.rs:546 src/home/rail.rs:370 src/queue/tuning.rs:167
 msgid "Scroll left"
 msgstr ""
 
-#: src/browse/rows.rs:544 src/home/rail.rs:368 src/probe/behind.rs:83 src/queue/tuning.rs:175 src/shell/sheet.rs:217
+#: src/browse/rows.rs:547 src/home/rail.rs:368 src/probe/behind.rs:83 src/queue/tuning.rs:175 src/shell/sheet.rs:217
 msgid "Scroll right"
 msgstr ""
 
-#: src/browse/rows.rs:580 src/browse/view/artist.rs:26 src/browse/view/library.rs:2022 src/browse/view/sort.rs:17 src/home/shelves.rs:34 src/home/shortcuts.rs:1675 src/home/shortcuts.rs:2944 src/home/shortcuts.rs:2962 src/playlists/copy.rs:51 src/preferences/aside.rs:290 src/preferences/services/card.rs:31 src/search.rs:448 src/search.rs:448
+#: src/browse/rows.rs:583 src/browse/view/artist.rs:26 src/browse/view/library.rs:2030 src/browse/view/sort.rs:17 src/home/shelves.rs:34 src/home/shortcuts.rs:1675 src/home/shortcuts.rs:2944 src/home/shortcuts.rs:2962 src/playlists/copy.rs:51 src/preferences/aside.rs:290 src/preferences/services/card.rs:31 src/search.rs:448 src/search.rs:448
 msgid "Artist"
 msgstr ""
 
-#: src/browse/rows.rs:589 src/browse/view/artist.rs:26 src/browse/view/collection.rs:336 src/browse/view/library.rs:2030 src/search.rs:444 src/search.rs:444
+#: src/browse/rows.rs:592 src/browse/view/artist.rs:26 src/browse/view/collection.rs:336 src/browse/view/library.rs:2038 src/search.rs:444 src/search.rs:444
 msgid "Podcast"
 msgstr ""
 
-#: src/browse/rows.rs:591 src/browse/view/collection.rs:340 src/browse/view/library.rs:2033 src/home/quiet.rs:191 src/home/shortcuts.rs:1678 src/quick.rs:1006 src/search.rs:449 src/search.rs:449
+#: src/browse/rows.rs:594 src/browse/view/collection.rs:340 src/browse/view/library.rs:2041 src/home/quiet.rs:191 src/home/shortcuts.rs:1678 src/quick.rs:1006 src/search.rs:449 src/search.rs:449
 msgid "Playlist"
 msgstr ""
 
-#: src/browse/rows.rs:602 src/browse/view/library.rs:2191 src/browse/view/library.rs:2250 src/browse/view/library.rs:2378 src/home/band.rs:1271 src/home/shelves.rs:637 src/home/shelves.rs:817 src/home/shortcuts.rs:1876 src/search/view.rs:632
+#: src/browse/rows.rs:605 src/browse/view/library.rs:2199 src/browse/view/library.rs:2258 src/browse/view/library.rs:2386 src/home/band.rs:1271 src/home/shelves.rs:637 src/home/shelves.rs:817 src/home/shortcuts.rs:1876 src/search/view.rs:632
 msgid "Play {}"
 msgstr ""
 
-#: src/browse/rows.rs:609 src/browse/view/artist.rs:123 src/browse/view/episode.rs:74 src/browse/view/found.rs:346 src/controls/bar.rs:613 src/controls/panels.rs:406 src/home.rs:992 src/home.rs:1007 src/home/quiet.rs:199 src/home/shelves.rs:530 src/home/view.rs:182 src/imports/page.rs:1158 src/imports/page.rs:1228 src/lyrics/menu.rs:98 src/lyrics/menu.rs:607 src/probe/ceilings/transitions.rs:168 src/probe/gallery/parts.rs:216 src/probe/gallery/parts.rs:288 src/probe/gallery/parts.rs:325 src/probe/gallery/parts.rs:421 src/probe/gallery/parts.rs:754 src/probe/gallery/tests.rs:303 src/queue/comments/view.rs:751 src/stats/tops.rs:206
+#: src/browse/rows.rs:612 src/browse/view/artist.rs:123 src/browse/view/episode.rs:74 src/browse/view/found.rs:346 src/controls/bar.rs:615 src/controls/panels.rs:406 src/home.rs:992 src/home.rs:1007 src/home/quiet.rs:199 src/home/shelves.rs:530 src/home/view.rs:182 src/imports/page.rs:1158 src/imports/page.rs:1228 src/lyrics/menu.rs:98 src/lyrics/menu.rs:607 src/probe/ceilings/transitions.rs:168 src/probe/gallery/parts.rs:216 src/probe/gallery/parts.rs:288 src/probe/gallery/parts.rs:325 src/probe/gallery/parts.rs:421 src/probe/gallery/parts.rs:754 src/probe/gallery/tests.rs:303 src/queue/comments/view.rs:751 src/stats/tops.rs:206
 msgid "More"
 msgstr ""
 
-#: src/browse/rows.rs:700 src/menus/song.rs:289 src/queue/song.rs:171
+#: src/browse/rows.rs:703 src/menus/song.rs:289 src/queue/song.rs:171
 msgid "Skipped: explicit"
 msgstr ""
 
-#: src/browse/rows.rs:701 src/browse/tests.rs:1436 src/menus/song.rs:288 src/queue/song.rs:170
+#: src/browse/rows.rs:704 src/browse/tests.rs:1436 src/menus/song.rs:288 src/queue/song.rs:170
 msgid "Skipped: you blocked this artist"
 msgstr ""
 
-#: src/browse/rows.rs:733 src/preferences/file.rs:1077 src/preferences/file.rs:1093 src/preferences/file.rs:1253 src/preferences/file.rs:1297 src/preferences/rows.rs:254 src/preferences/rows.rs:284 src/preferences/services.rs:466 src/preferences/services.rs:571 src/preferences/startup_apps.rs:176
+#: src/browse/rows.rs:736 src/preferences/file.rs:1077 src/preferences/file.rs:1093 src/preferences/file.rs:1253 src/preferences/file.rs:1297 src/preferences/rows.rs:254 src/preferences/rows.rs:284 src/preferences/services.rs:466 src/preferences/services.rs:571 src/preferences/startup_apps.rs:176
 msgid "Unavailable"
 msgstr ""
 
-#: src/browse/rows.rs:831 src/browse/view/picks.rs:506 src/home/band.rs:1094 src/home/shortcuts/menu.rs:432 src/home/shortcuts/menu/tests.rs:138 src/menus/aside.rs:553 src/menus/card.rs:534 src/menus/song.rs:232 src/playlists.rs:875 src/playlists/bar.rs:15 src/playlists/dialog.rs:360 src/probe/gallery/parts.rs:275
+#: src/browse/rows.rs:834 src/browse/view/picks.rs:506 src/home/band.rs:1094 src/home/shortcuts/menu.rs:432 src/home/shortcuts/menu/tests.rs:138 src/menus/aside.rs:553 src/menus/card.rs:534 src/menus/song.rs:232 src/playlists.rs:875 src/playlists/bar.rs:15 src/playlists/dialog.rs:360 src/probe/gallery/parts.rs:275
 msgid "Add to playlist"
 msgstr ""
 
-#: src/browse/rows.rs:844 src/browse/rows.rs:1172 src/controls/more.rs:40 src/controls/parity.rs:526 src/controls/parity.rs:545 src/controls/parity.rs:1560 src/home/band.rs:1088 src/menus/song.rs:125 src/mini/view.rs:404 src/probe/gallery/parts.rs:277 src/probe/gallery/parts.rs:355 src/queue/comments/compose.rs:1300
+#: src/browse/rows.rs:847 src/browse/rows.rs:1175 src/controls/more.rs:40 src/controls/parity.rs:526 src/controls/parity.rs:545 src/controls/parity.rs:1560 src/home/band.rs:1088 src/menus/song.rs:125 src/mini/view.rs:404 src/probe/gallery/parts.rs:277 src/probe/gallery/parts.rs:355 src/queue/comments/compose.rs:1300
 msgid "Remove like"
 msgstr ""
 
-#: src/browse/rows.rs:989 src/browse/view/episode.rs:37 src/home/shortcuts.rs:3226 src/home/shortcuts.rs:3233
+#: src/browse/rows.rs:992 src/browse/view/episode.rs:37 src/home/shortcuts.rs:3226 src/home/shortcuts.rs:3233
 msgid "Played"
 msgstr ""
 
-#: src/browse/rows.rs:1136 src/controls/more.rs:143 src/menus/song.rs:152 src/preferences/recovery.rs:562
+#: src/browse/rows.rs:1139 src/controls/more.rs:143 src/menus/song.rs:152 src/preferences/recovery.rs:562
 msgid "Episode details"
 msgstr ""
 
-#: src/browse/rows.rs:1194 src/browse/tests.rs:4948 src/menus/song.rs:159
+#: src/browse/rows.rs:1197 src/browse/tests.rs:4948 src/menus/song.rs:159
 msgid "Mark as unplayed"
 msgstr ""
 
-#: src/browse/rows.rs:1196 src/browse/tests.rs:4946 src/menus/song.rs:162
+#: src/browse/rows.rs:1199 src/browse/tests.rs:4946 src/menus/song.rs:162
 msgid "Mark as played"
 msgstr ""
 
-#: src/browse/rows.rs:1365 src/home.rs:1510 src/home.rs:1523
+#: src/browse/rows.rs:1368 src/home.rs:1510 src/home.rs:1523
 msgid "Today"
 msgstr ""
 
-#: src/browse/rows.rs:1366
+#: src/browse/rows.rs:1369
 msgid "Yesterday"
 msgstr ""
 
-#: src/browse/rows.rs:1367
+#: src/browse/rows.rs:1370
 msgid "{n} day ago"
 msgid_plural "{n} days ago"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/browse/rows.rs:1508 src/browse/rows.rs:1512 src/browse/tests.rs:2571 src/imports/words.rs:61 src/radio.rs:24
+#: src/browse/rows.rs:1511 src/browse/rows.rs:1515 src/browse/tests.rs:2571 src/imports/words.rs:61 src/radio.rs:24
 msgid "Live"
 msgstr ""
 
@@ -1351,7 +1351,7 @@ msgstr ""
 msgid "Couldn't remove the songs."
 msgstr ""
 
-#: src/browse/tests.rs:896 src/browse/view/found.rs:17 src/browse/view/library.rs:753 src/browse/view/library.rs:1024 src/ui/parts/choice.rs:507
+#: src/browse/tests.rs:896 src/browse/view/found.rs:17 src/browse/view/library.rs:760 src/browse/view/library.rs:1031 src/ui/parts/choice.rs:507
 msgid "All"
 msgstr ""
 
@@ -1359,19 +1359,19 @@ msgstr ""
 msgid "Can't reach the music service"
 msgstr ""
 
-#: src/browse/tests.rs:1324 src/browse/view/artist.rs:238 src/browse/view/removal.rs:668 src/folders.rs:331 src/folders.rs:1277 src/folders.rs:1288 src/folders/interface/tests.rs:207 src/home/shortcuts.rs:2180 src/home/shortcuts.rs:2466 src/home/shortcuts/drops.rs:672 src/home/shortcuts/drops.rs:1087 src/home/shortcuts/recent.rs:270 src/home/shortcuts/recent/tests.rs:175 src/home/shortcuts/recent/tests.rs:176 src/home/shortcuts/recent/tests.rs:199 src/home/shortcuts/recent/tests.rs:216 src/home/shortcuts/recent/tests.rs:312 src/home/shortcuts/recent/tests.rs:478 src/home/shortcuts/recent/tests.rs:570 src/home/shortcuts/recent/tests.rs:1362 src/home/shortcuts/recent/tests.rs:1513 src/i18n/labels.rs:12 src/imports.rs:726 src/imports/tests.rs:73 src/imports/tests.rs:612 src/imports/tests.rs:1685 src/menus.rs:890 src/menus.rs:1011 src/menus/tests.rs:272 src/menus/tests.rs:273 src/messages/card.rs:60 src/messages/tests.rs:55 src/messages/tests.rs:79 src/messages/tests.rs:156 src/messages/tests.rs:176 src/messages/tests.rs:219 src/messages/tests.rs:252 src/messages/tests.rs:385 src/messages/tests.rs:551 src/messages/tests.rs:552 src/messages/tests.rs:553 src/messages/tests.rs:554 src/playlists.rs:732 src/playlists.rs:833 src/playlists/copy/tests.rs:32 src/playlists/copy/tests.rs:187 src/playlists/copy/tests.rs:483 src/playlists/dialog.rs:728 src/playlists/marks.rs:565 src/preferences/file.rs:892 src/probe/gallery/parts.rs:458 src/probe/gallery/parts.rs:780 src/queue.rs:502 src/queue/entries.rs:783 src/scene/tests.rs:1184 src/state.rs:1322 src/undo.rs:107
+#: src/browse/tests.rs:1324 src/browse/view/artist.rs:238 src/browse/view/removal.rs:668 src/folders.rs:331 src/folders.rs:1277 src/folders.rs:1288 src/folders/interface/tests.rs:207 src/home/shortcuts.rs:2180 src/home/shortcuts.rs:2466 src/home/shortcuts/drops.rs:672 src/home/shortcuts/drops.rs:1087 src/home/shortcuts/recent.rs:270 src/home/shortcuts/recent/tests.rs:175 src/home/shortcuts/recent/tests.rs:176 src/home/shortcuts/recent/tests.rs:199 src/home/shortcuts/recent/tests.rs:216 src/home/shortcuts/recent/tests.rs:312 src/home/shortcuts/recent/tests.rs:478 src/home/shortcuts/recent/tests.rs:570 src/home/shortcuts/recent/tests.rs:1362 src/home/shortcuts/recent/tests.rs:1513 src/i18n/labels.rs:12 src/imports.rs:726 src/imports/tests.rs:73 src/imports/tests.rs:612 src/imports/tests.rs:1697 src/menus.rs:890 src/menus.rs:1011 src/menus/tests.rs:272 src/menus/tests.rs:273 src/messages/card.rs:60 src/messages/tests.rs:55 src/messages/tests.rs:79 src/messages/tests.rs:156 src/messages/tests.rs:176 src/messages/tests.rs:219 src/messages/tests.rs:252 src/messages/tests.rs:385 src/messages/tests.rs:551 src/messages/tests.rs:552 src/messages/tests.rs:553 src/messages/tests.rs:554 src/playlists.rs:732 src/playlists.rs:833 src/playlists/copy/tests.rs:32 src/playlists/copy/tests.rs:187 src/playlists/copy/tests.rs:483 src/playlists/dialog.rs:728 src/playlists/marks.rs:565 src/preferences/file.rs:892 src/probe/gallery/parts.rs:458 src/probe/gallery/parts.rs:780 src/queue.rs:502 src/queue/entries.rs:783 src/scene/tests.rs:1184 src/state.rs:1324 src/undo.rs:107
 msgid "Undo"
 msgstr ""
 
-#: src/browse/tests.rs:1692 src/browse/view/library.rs:776 src/playlists/tests.rs:2697 src/playlists/tests.rs:2774
+#: src/browse/tests.rs:1692 src/browse/view/library.rs:783 src/playlists/tests.rs:2697 src/playlists/tests.rs:2774
 msgid "List"
 msgstr ""
 
-#: src/browse/tests.rs:1692 src/browse/view/library.rs:777 src/lyrics/menu.rs:401 src/preferences/rows.rs:20 src/preferences/window.rs:752
+#: src/browse/tests.rs:1692 src/browse/view/library.rs:784 src/lyrics/menu.rs:401 src/preferences/rows.rs:20 src/preferences/window.rs:752
 msgid "Small"
 msgstr ""
 
-#: src/browse/tests.rs:2475 src/controls/bar.rs:603 src/controls/more.rs:130 src/frosted.rs:706 src/home/band.rs:1166 src/home/band.rs:1170 src/menus.rs:870 src/probe/gallery/parts.rs:701 src/probe/interactions.rs:175 src/queue/panel.rs:165 src/queue/panel.rs:672 src/queue/panel.rs:746 src/queue/tabs.rs:12 src/queue/tabs.rs:32 src/rooms/page.rs:729 src/stage.rs:286
+#: src/browse/tests.rs:2475 src/controls/bar.rs:605 src/controls/more.rs:130 src/frosted.rs:706 src/home/band.rs:1166 src/home/band.rs:1170 src/menus.rs:870 src/probe/gallery/parts.rs:701 src/probe/interactions.rs:175 src/queue/panel.rs:165 src/queue/panel.rs:672 src/queue/panel.rs:746 src/queue/tabs.rs:12 src/queue/tabs.rs:32 src/rooms/page.rs:729 src/stage.rs:286
 msgid "Up next"
 msgstr ""
 
@@ -1391,11 +1391,11 @@ msgstr ""
 msgid "Links"
 msgstr ""
 
-#: src/browse/tests.rs:5610 src/home/band.rs:1013 src/home/quiet.rs:258 src/imports.rs:655 src/imports/files.rs:265 src/imports/library.rs:55 src/imports/tests.rs:1689 src/messages/card.rs:61 src/messages/tests.rs:550 src/playlists.rs:692 src/playlists/copy/tests.rs:482 src/playlists/tests.rs:1361 src/preferences/headphones/path.rs:79 src/preferences/rows.rs:138 src/preferences/rows.rs:264 src/preferences/rows.rs:395 src/preferences/tests/file.rs:54 src/probe/gallery/parts.rs:663 src/queue/comments/view.rs:1012 src/quick.rs:1118 src/quick.rs:1128 src/quick.rs:1137 src/quick/view.rs:704 src/quick/view.rs:828 src/quick/view.rs:865 src/quick/view.rs:896 src/search/view.rs:836
+#: src/browse/tests.rs:5610 src/home/band.rs:1013 src/home/quiet.rs:258 src/imports.rs:655 src/imports/files.rs:265 src/imports/library.rs:55 src/imports/tests.rs:1701 src/messages/card.rs:61 src/messages/tests.rs:550 src/playlists.rs:692 src/playlists/copy/tests.rs:482 src/playlists/tests.rs:1361 src/preferences/headphones/path.rs:79 src/preferences/rows.rs:138 src/preferences/rows.rs:264 src/preferences/rows.rs:395 src/preferences/tests/file.rs:54 src/probe/gallery/parts.rs:663 src/queue/comments/view.rs:1012 src/quick.rs:1118 src/quick.rs:1128 src/quick.rs:1137 src/quick/view.rs:704 src/quick/view.rs:828 src/quick/view.rs:865 src/quick/view.rs:896 src/search/view.rs:836
 msgid "Open"
 msgstr ""
 
-#: src/browse/view.rs:398 src/browse/view/library.rs:1080 src/browse/view/library.rs:1251 src/browse/view/sort.rs:130 src/browse/view/sort.rs:203 src/queue/comments/view.rs:425
+#: src/browse/view.rs:398 src/browse/view/library.rs:1087 src/browse/view/library.rs:1258 src/browse/view/sort.rs:130 src/browse/view/sort.rs:203 src/queue/comments/view.rs:425
 msgid "Sort by"
 msgstr ""
 
@@ -1407,7 +1407,7 @@ msgstr ""
 msgid "Most popular"
 msgstr ""
 
-#: src/browse/view.rs:411 src/browse/view/library.rs:742
+#: src/browse/view.rs:411 src/browse/view/library.rs:749
 msgid "A to Z"
 msgstr ""
 
@@ -1477,7 +1477,7 @@ msgid_plural "{n} episodes"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/browse/view.rs:623 src/browse/view/collection.rs:566 src/browse/view/library.rs:2032 src/home/shelves.rs:47 src/home/shortcuts.rs:1681 src/i18n.rs:187 src/i18n.rs:202 src/messages/words.rs:25 src/playlists.rs:386 src/playlists.rs:905 src/playlists/dialog.rs:81 src/playlists/dialog.rs:449 src/queue/panel.rs:483 src/queue/song.rs:574
+#: src/browse/view.rs:623 src/browse/view/collection.rs:566 src/browse/view/library.rs:2040 src/home/shelves.rs:47 src/home/shortcuts.rs:1681 src/i18n.rs:187 src/i18n.rs:202 src/messages/words.rs:25 src/playlists.rs:386 src/playlists.rs:905 src/playlists/dialog.rs:81 src/playlists/dialog.rs:449 src/queue/panel.rs:483 src/queue/song.rs:574
 msgid "{n} song"
 msgid_plural "{n} songs"
 msgstr[0] ""
@@ -1505,7 +1505,7 @@ msgid_plural "{n} songs aren't available"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/browse/view.rs:719 src/browse/view/library.rs:1377 src/browse/view/library.rs:1518
+#: src/browse/view.rs:719 src/browse/view/library.rs:1384 src/browse/view/library.rs:1525
 msgid "The music service didn't answer. Nothing is lost."
 msgstr ""
 
@@ -1529,7 +1529,7 @@ msgstr ""
 msgid "{} of {} songs loaded."
 msgstr ""
 
-#: src/browse/view.rs:772 src/browse/view.rs:1077 src/browse/view/library.rs:1520
+#: src/browse/view.rs:772 src/browse/view.rs:1077 src/browse/view/library.rs:1527
 msgid "Only part of this list loaded."
 msgstr ""
 
@@ -1557,7 +1557,7 @@ msgstr ""
 msgid "Find in playlist"
 msgstr ""
 
-#: src/browse/view.rs:1032 src/browse/view/library.rs:1154 src/browse/view/removal.rs:445 src/controls/sliders.rs:293 src/imports/words.rs:174
+#: src/browse/view.rs:1032 src/browse/view/library.rs:1161 src/browse/view/removal.rs:445 src/controls/sliders.rs:293 src/imports/words.rs:174
 msgid "{} of {}"
 msgstr ""
 
@@ -1629,7 +1629,7 @@ msgstr ""
 msgid "No episodes found"
 msgstr ""
 
-#: src/browse/view.rs:1236 src/browse/view/library.rs:1441 src/i18n/labels.rs:63 src/preferences/page.rs:1118 src/quick/view.rs:793
+#: src/browse/view.rs:1236 src/browse/view/library.rs:1448 src/i18n/labels.rs:63 src/preferences/page.rs:1118 src/quick/view.rs:793
 msgid "No matches"
 msgstr ""
 
@@ -1645,11 +1645,11 @@ msgstr ""
 msgid "No singles or EPs yet"
 msgstr ""
 
-#: src/browse/view.rs:1241 src/browse/view/library.rs:1397
+#: src/browse/view.rs:1241 src/browse/view/library.rs:1404
 msgid "No albums yet"
 msgstr ""
 
-#: src/browse/view.rs:1242 src/browse/view/library.rs:1407 src/browse/view/library.rs:1412 src/home/shortcuts/menu.rs:699 src/menus/card.rs:598
+#: src/browse/view.rs:1242 src/browse/view/library.rs:1414 src/browse/view/library.rs:1419 src/home/shortcuts/menu.rs:699 src/menus/card.rs:598
 msgid "No songs yet"
 msgstr ""
 
@@ -1751,179 +1751,179 @@ msgstr ""
 msgid "Top result"
 msgstr ""
 
-#: src/browse/view/library.rs:737
+#: src/browse/view/library.rs:744
 msgid "Recent first"
 msgstr ""
 
-#: src/browse/view/library.rs:743
+#: src/browse/view/library.rs:750
 msgid "Z to A"
 msgstr ""
 
-#: src/browse/view/library.rs:744
+#: src/browse/view/library.rs:751
 msgid "By artist"
 msgstr ""
 
-#: src/browse/view/library.rs:745 src/browse/view/sort.rs:70
+#: src/browse/view/library.rs:752 src/browse/view/sort.rs:70
 msgid "Newest first"
 msgstr ""
 
-#: src/browse/view/library.rs:778 src/lyrics/menu.rs:401 src/preferences/rows.rs:20 src/preferences/window.rs:752
+#: src/browse/view/library.rs:785 src/lyrics/menu.rs:401 src/preferences/rows.rs:20 src/preferences/window.rs:752
 msgid "Medium"
 msgstr ""
 
-#: src/browse/view/library.rs:779 src/lyrics/menu.rs:401 src/preferences/rows.rs:20 src/preferences/window.rs:752
+#: src/browse/view/library.rs:786 src/lyrics/menu.rs:401 src/preferences/rows.rs:20 src/preferences/window.rs:752
 msgid "Large"
 msgstr ""
 
-#: src/browse/view/library.rs:1043
+#: src/browse/view/library.rs:1050
 msgid "Find in this list"
 msgstr ""
 
-#: src/browse/view/library.rs:1066 src/browse/view/library.rs:1426
+#: src/browse/view/library.rs:1073 src/browse/view/library.rs:1433
 msgid "Find podcasts"
 msgstr ""
 
-#: src/browse/view/library.rs:1093 src/browse/view/library.rs:1252 src/preferences/rows.rs:40 src/preferences/table.rs:477 src/preferences/tests/each.rs:142 src/probe/gallery/parts.rs:634
+#: src/browse/view/library.rs:1100 src/browse/view/library.rs:1259 src/preferences/rows.rs:40 src/preferences/table.rs:477 src/preferences/tests/each.rs:142 src/probe/gallery/parts.rs:634
 msgid "Card size"
 msgstr ""
 
-#: src/browse/view/library.rs:1098 src/browse/view/library/folders.rs:411 src/home/shortcuts/sidebar.rs:1203
+#: src/browse/view/library.rs:1105 src/browse/view/library/folders.rs:411 src/home/shortcuts/sidebar.rs:1203
 msgid "Folder options"
 msgstr ""
 
-#: src/browse/view/library.rs:1110 src/imports/library.rs:147
+#: src/browse/view/library.rs:1117 src/imports/library.rs:147
 msgid "Create or import"
 msgstr ""
 
-#: src/browse/view/library.rs:1135 src/browse/view/library.rs:2704
+#: src/browse/view/library.rs:1142 src/browse/view/library.rs:2712
 msgid "Find in your library"
 msgstr ""
 
-#: src/browse/view/library.rs:1136 src/probe/interactions.rs:448
+#: src/browse/view/library.rs:1143 src/probe/interactions.rs:448
 msgid "Find in playlists"
 msgstr ""
 
-#: src/browse/view/library.rs:1137
+#: src/browse/view/library.rs:1144
 msgid "Find in albums"
 msgstr ""
 
-#: src/browse/view/library.rs:1138
+#: src/browse/view/library.rs:1145
 msgid "Find in artists"
 msgstr ""
 
-#: src/browse/view/library.rs:1139
+#: src/browse/view/library.rs:1146
 msgid "Find in songs"
 msgstr ""
 
-#: src/browse/view/library.rs:1140
+#: src/browse/view/library.rs:1147
 msgid "Find in podcasts"
 msgstr ""
 
-#: src/browse/view/library.rs:1203 src/chrome/windows.rs:378 src/chrome/windows.rs:680 src/chrome/windows.rs:733 src/i18n/labels.rs:24 src/lyrics/options.rs:398 src/menus.rs:834 src/messages/card.rs:575 src/mini/view.rs:293 src/playlists/dialog.rs:372 src/probe/gallery/parts.rs:420 src/probe/gallery/parts.rs:810 src/quick/view.rs:406 src/shell/sidebar.rs:917
+#: src/browse/view/library.rs:1210 src/chrome/windows.rs:378 src/chrome/windows.rs:680 src/chrome/windows.rs:733 src/i18n/labels.rs:24 src/lyrics/options.rs:398 src/menus.rs:834 src/messages/card.rs:575 src/mini/view.rs:293 src/playlists/dialog.rs:372 src/probe/gallery/parts.rs:420 src/probe/gallery/parts.rs:810 src/quick/view.rs:406 src/shell/sidebar.rs:958
 msgid "Close"
 msgstr ""
 
-#: src/browse/view/library.rs:1342 src/home/quiet.rs:465
+#: src/browse/view/library.rs:1349 src/home/quiet.rs:465
 msgid "Sign in to see your library"
 msgstr ""
 
-#: src/browse/view/library.rs:1343
+#: src/browse/view/library.rs:1350
 msgid "Your likes, playlists and albums come with your music account."
 msgstr ""
 
-#: src/browse/view/library.rs:1346
+#: src/browse/view/library.rs:1353
 msgid "Plays without an account"
 msgstr ""
 
-#: src/browse/view/library.rs:1376 src/home/quiet.rs:467
+#: src/browse/view/library.rs:1383 src/home/quiet.rs:467
 msgid "Your library didn't load"
 msgstr ""
 
-#: src/browse/view/library.rs:1387 src/home/quiet.rs:466 src/probe/gallery/parts.rs:1042
+#: src/browse/view/library.rs:1394 src/home/quiet.rs:466 src/probe/gallery/parts.rs:1042
 msgid "Your library starts here"
 msgstr ""
 
-#: src/browse/view/library.rs:1388
+#: src/browse/view/library.rs:1395
 msgid "Save an album or like a song, and it shows up here."
 msgstr ""
 
-#: src/browse/view/library.rs:1392 src/playlists/dialog.rs:280 src/probe/gallery/parts.rs:1060
+#: src/browse/view/library.rs:1399 src/playlists/dialog.rs:280 src/probe/gallery/parts.rs:1060
 msgid "No playlists yet"
 msgstr ""
 
-#: src/browse/view/library.rs:1393
+#: src/browse/view/library.rs:1400
 msgid "Make one, or save one you like."
 msgstr ""
 
-#: src/browse/view/library.rs:1398
+#: src/browse/view/library.rs:1405
 msgid "Press Save on an album and it shows up here."
 msgstr ""
 
-#: src/browse/view/library.rs:1402
+#: src/browse/view/library.rs:1409
 msgid "No artists yet"
 msgstr ""
 
-#: src/browse/view/library.rs:1403
+#: src/browse/view/library.rs:1410
 msgid "Subscribe to an artist and they show up here."
 msgstr ""
 
-#: src/browse/view/library.rs:1408
+#: src/browse/view/library.rs:1415
 msgid "Press the heart on a song and it shows up here."
 msgstr ""
 
-#: src/browse/view/library.rs:1413
+#: src/browse/view/library.rs:1420
 msgid "Save a song to your library and it shows up here."
 msgstr ""
 
-#: src/browse/view/library.rs:1417
+#: src/browse/view/library.rs:1424
 msgid "No podcasts yet"
 msgstr ""
 
-#: src/browse/view/library.rs:1418
+#: src/browse/view/library.rs:1425
 msgid "Podcasts saved on YouTube or YouTube Music appear here.\nIf the creator didn't mark a show as a podcast, check Playlists."
 msgstr ""
 
-#: src/browse/view/library.rs:1424 src/folders/interface.rs:442 src/home/shortcuts/drops.rs:493 src/home/shortcuts/sidebar.rs:560 src/home/shortcuts/sidebar.rs:833 src/playlists/sheet.rs:370 src/probe/gallery/parts.rs:1064 src/shell/sidebar.rs:1173
+#: src/browse/view/library.rs:1431 src/folders/interface.rs:442 src/home/shortcuts/drops.rs:493 src/home/shortcuts/sidebar.rs:560 src/home/shortcuts/sidebar.rs:833 src/playlists/sheet.rs:370 src/probe/gallery/parts.rs:1064 src/shell/sidebar.rs:1324
 msgid "New playlist"
 msgstr ""
 
-#: src/browse/view/library.rs:1429 src/controls/bar.rs:788 src/home/view.rs:278
+#: src/browse/view/library.rs:1436 src/controls/bar.rs:790 src/home/view.rs:278
 msgid "Find music"
 msgstr ""
 
-#: src/browse/view/library.rs:1433
+#: src/browse/view/library.rs:1440
 msgid "To begin with"
 msgstr ""
 
-#: src/browse/view/library.rs:1442 src/home/shortcuts/sidebar.rs:592 src/i18n/labels.rs:45 src/preferences/rows.rs:261 src/preferences/services.rs:576 src/queue/panel.rs:561 src/queue/panel.rs:726 src/search/view.rs:758 src/search/view.rs:763
+#: src/browse/view/library.rs:1449 src/home/shortcuts/sidebar.rs:592 src/i18n/labels.rs:45 src/preferences/rows.rs:261 src/preferences/services.rs:576 src/queue/panel.rs:561 src/queue/panel.rs:726 src/search/view.rs:758 src/search/view.rs:763
 msgid "Clear"
 msgstr ""
 
-#: src/browse/view/library.rs:1442
+#: src/browse/view/library.rs:1449
 msgid "Search everywhere"
 msgstr ""
 
-#: src/browse/view/library.rs:1457
+#: src/browse/view/library.rs:1464
 msgid "It may be under another kind, or not in your library."
 msgstr ""
 
-#: src/browse/view/library.rs:1603 src/imports/page.rs:1024 src/imports/page.rs:1068 src/messages/card.rs:58 src/playlists/copy/tests.rs:462
+#: src/browse/view/library.rs:1610 src/imports/page.rs:1024 src/imports/page.rs:1068 src/messages/card.rs:58 src/playlists/copy/tests.rs:462
 msgid "In your library"
 msgstr ""
 
-#: src/browse/view/library.rs:1968 src/imports/page.rs:1250 src/imports/questions.rs:124
+#: src/browse/view/library.rs:1976 src/imports/page.rs:1250 src/imports/questions.rs:124
 msgid "All {}"
 msgstr ""
 
-#: src/browse/view/library.rs:1999 src/browse/view/library.rs:2001
+#: src/browse/view/library.rs:2007 src/browse/view/library.rs:2009
 msgid "More for {}"
 msgstr ""
 
-#: src/browse/view/library.rs:2037 src/controls/parity.rs:1731 src/desktop/live.rs:651 src/lyrics/lookup.rs:2035 src/lyrics/lookup.rs:2050 src/lyrics/lookup.rs:2278 src/queue/comments/view.rs:466 src/search.rs:441 src/search.rs:441
+#: src/browse/view/library.rs:2045 src/controls/parity.rs:1731 src/desktop/live.rs:652 src/lyrics/lookup.rs:2035 src/lyrics/lookup.rs:2050 src/lyrics/lookup.rs:2278 src/queue/comments/view.rs:466 src/search.rs:441 src/search.rs:441
 msgid "Song"
 msgstr ""
 
-#: src/browse/view/library.rs:2400 src/browse/view/library.rs:2486
+#: src/browse/view/library.rs:2408 src/browse/view/library.rs:2494
 msgid "Last added album"
 msgstr ""
 
@@ -1959,7 +1959,7 @@ msgstr[1] ""
 msgid "Clear selection"
 msgstr ""
 
-#: src/browse/view/picks.rs:478 src/i18n/labels.rs:101 src/lyrics/immersive.rs:328 src/lyrics/immersive.rs:341 src/menus.rs:909 src/probe/input_regressions.rs:672 src/quick/view.rs:414 src/song.rs:1034
+#: src/browse/view/picks.rs:478 src/i18n/labels.rs:101 src/lyrics/immersive.rs:328 src/lyrics/immersive.rs:341 src/menus.rs:909 src/probe/input_regressions.rs:761 src/quick/view.rs:414 src/song.rs:1034
 msgid "Esc"
 msgstr ""
 
@@ -2119,51 +2119,51 @@ msgstr ""
 msgid "Minimise"
 msgstr ""
 
-#: src/controls/bar.rs:477 src/controls/more.rs:186 src/mini/view.rs:516
+#: src/controls/bar.rs:477 src/controls/more.rs:186 src/mini/view.rs:521
 msgid "Back 15 seconds"
 msgstr ""
 
-#: src/controls/bar.rs:504
+#: src/controls/bar.rs:506
 msgid "Pause for you"
 msgstr ""
 
-#: src/controls/bar.rs:508 src/i18n.rs:178 src/i18n/labels.rs:78 src/menus.rs:863 src/mini/view.rs:480 src/preferences/editor.rs:793 src/probe/gallery/parts.rs:391
+#: src/controls/bar.rs:510 src/i18n.rs:178 src/i18n/labels.rs:78 src/menus.rs:863 src/mini/view.rs:480 src/preferences/editor.rs:793 src/probe/gallery/parts.rs:391
 msgid "Space"
 msgstr ""
 
-#: src/controls/bar.rs:535 src/mini/view.rs:500 src/queue/panel.rs:235
+#: src/controls/bar.rs:537 src/mini/view.rs:505 src/queue/panel.rs:235
 msgid "Nothing up next"
 msgstr ""
 
-#: src/controls/bar.rs:550 src/controls/more.rs:192 src/mini/view.rs:523
+#: src/controls/bar.rs:552 src/controls/more.rs:192 src/mini/view.rs:528
 msgid "Forward 30 seconds"
 msgstr ""
 
-#: src/controls/bar.rs:603
+#: src/controls/bar.rs:605
 msgid "Close Up next"
 msgstr ""
 
-#: src/controls/bar.rs:704 src/song.rs:972
+#: src/controls/bar.rs:706 src/song.rs:972
 msgid "Lyrics are off in Settings"
 msgstr ""
 
-#: src/controls/bar.rs:743 src/controls/parity.rs:91 src/controls/parity.rs:143 src/controls/words.rs:193 src/folders.rs:1146 src/folders.rs:1153
+#: src/controls/bar.rs:745 src/controls/parity.rs:91 src/controls/parity.rs:143 src/controls/words.rs:210 src/folders.rs:1146 src/folders.rs:1153
 msgid "Offline"
 msgstr ""
 
-#: src/controls/bar.rs:779 src/rooms.rs:322
+#: src/controls/bar.rs:781 src/rooms.rs:322
 msgid "Room details"
 msgstr ""
 
-#: src/controls/bar.rs:856 src/home/band.rs:332 src/i18n.rs:181 src/i18n.rs:183
+#: src/controls/bar.rs:858 src/home/band.rs:332 src/i18n.rs:181 src/i18n.rs:183
 msgid "Now playing: {}"
 msgstr ""
 
-#: src/controls/bar.rs:858 src/lyrics/immersive.rs:374 src/lyrics/immersive.rs:387 src/lyrics/immersive.rs:388 src/lyrics/menu.rs:87 src/song.rs:1030
+#: src/controls/bar.rs:860 src/lyrics/immersive.rs:374 src/lyrics/immersive.rs:387 src/lyrics/immersive.rs:388 src/lyrics/menu.rs:87 src/song.rs:1030
 msgid "Exit full screen"
 msgstr ""
 
-#: src/controls/bar/aside.rs:28 src/imports/tests.rs:1177 src/preferences/services/card.rs:59 src/preferences/services/card.rs:314 src/preferences/tests.rs:593
+#: src/controls/bar/aside.rs:28 src/imports/tests.rs:1189 src/preferences/services/card.rs:59 src/preferences/services/card.rs:314 src/preferences/tests.rs:593
 msgid "Listening to {}"
 msgstr ""
 
@@ -2187,7 +2187,7 @@ msgstr ""
 msgid "Speed"
 msgstr ""
 
-#: src/controls/more.rs:259 src/controls/panels.rs:262 src/controls/parity.rs:688 src/controls/words.rs:204 src/desktop/live.rs:397
+#: src/controls/more.rs:259 src/controls/panels.rs:262 src/controls/parity.rs:688 src/controls/words.rs:221 src/desktop/live.rs:398
 msgid "Fading out"
 msgstr ""
 
@@ -2231,19 +2231,19 @@ msgstr ""
 msgid "Shuffle off"
 msgstr ""
 
-#: src/controls/order.rs:147 src/controls/parity.rs:963 src/mini.rs:1017
+#: src/controls/order.rs:147 src/controls/parity.rs:963 src/mini.rs:1019
 msgid "Repeat off"
 msgstr ""
 
-#: src/controls/order.rs:148 src/controls/parity.rs:964 src/controls/words.rs:234 src/mini.rs:1018
+#: src/controls/order.rs:148 src/controls/parity.rs:964 src/controls/words.rs:251 src/mini.rs:1020
 msgid "Repeat the list"
 msgstr ""
 
-#: src/controls/order.rs:149 src/controls/parity.rs:965 src/controls/words.rs:232 src/mini.rs:1019
+#: src/controls/order.rs:149 src/controls/parity.rs:965 src/controls/words.rs:249 src/mini.rs:1021
 msgid "Repeat this song"
 msgstr ""
 
-#: src/controls/panels.rs:265 src/controls/panels.rs:683 src/controls/parity.rs:682 src/desktop/live.rs:399
+#: src/controls/panels.rs:265 src/controls/panels.rs:683 src/controls/parity.rs:682 src/desktop/live.rs:400
 msgid "No time estimate yet"
 msgstr ""
 
@@ -2379,7 +2379,7 @@ msgstr ""
 msgid "Open firewall settings"
 msgstr ""
 
-#: src/controls/panels/speakers.rs:293 src/i18n.rs:180 src/i18n.rs:194 src/i18n.rs:200 src/i18n.rs:200 src/preferences/frame.rs:184 src/preferences/frame.rs:525 src/preferences/frame.rs:587 src/shell/sidebar.rs:1055 src/shell/sidebar.rs:1171 src/stats/page.rs:35
+#: src/controls/panels/speakers.rs:293 src/i18n.rs:180 src/i18n.rs:194 src/i18n.rs:200 src/i18n.rs:200 src/preferences/frame.rs:184 src/preferences/frame.rs:525 src/preferences/frame.rs:587 src/shell/sidebar.rs:887 src/shell/sidebar.rs:1227 src/shell/sidebar.rs:1229 src/stats/page.rs:35
 msgid "Settings"
 msgstr ""
 
@@ -2395,7 +2395,7 @@ msgstr ""
 msgid "Mute"
 msgstr ""
 
-#: src/controls/parity.rs:872 src/controls/sliders.rs:677 src/controls/words.rs:197
+#: src/controls/parity.rs:872 src/controls/sliders.rs:677 src/controls/words.rs:214
 msgid "Muted"
 msgstr ""
 
@@ -2407,15 +2407,15 @@ msgstr ""
 msgid "Now playing"
 msgstr ""
 
-#: src/controls/parity.rs:1296 src/controls/words.rs:151
+#: src/controls/parity.rs:1296 src/controls/words.rs:168
 msgid "Buffering…"
 msgstr ""
 
-#: src/controls/parity.rs:1323 src/controls/parity.rs:1414 src/controls/parity.rs:1421 src/controls/words.rs:276
+#: src/controls/parity.rs:1323 src/controls/parity.rs:1414 src/controls/parity.rs:1421 src/controls/words.rs:293
 msgid "Couldn't play it."
 msgstr ""
 
-#: src/controls/parity.rs:1426 src/controls/words.rs:274 src/controls/words.rs:365 src/playing.rs:390 src/playing.rs:402
+#: src/controls/parity.rs:1426 src/controls/words.rs:291 src/controls/words.rs:382 src/playing.rs:390 src/playing.rs:402
 msgid "Couldn't play this song."
 msgstr ""
 
@@ -2443,15 +2443,15 @@ msgstr ""
 msgid "Volume muted"
 msgstr ""
 
-#: src/controls/words.rs:28 src/imports/tests.rs:1204
+#: src/controls/words.rs:29 src/imports/tests.rs:1216
 msgid "You're listening to a song from an import"
 msgstr ""
 
-#: src/controls/words.rs:33 src/mini.rs:388 src/quick.rs:327
+#: src/controls/words.rs:34 src/mini.rs:390 src/quick.rs:327
 msgid "{} chooses the songs"
 msgstr ""
 
-#: src/controls/words.rs:36 src/queue/panel.rs:248
+#: src/controls/words.rs:37 src/queue/panel.rs:248
 msgid "Only {} can change this"
 msgstr ""
 
@@ -2459,61 +2459,61 @@ msgstr ""
 msgid "Nothing before this station"
 msgstr ""
 
-#: src/controls/words.rs:182
+#: src/controls/words.rs:199
 msgid "Connecting to {}…"
 msgstr ""
 
-#: src/controls/words.rs:185
+#: src/controls/words.rs:202
 msgid "On {}"
 msgstr ""
 
-#: src/controls/words.rs:188
+#: src/controls/words.rs:205
 msgid "Lost {}"
 msgstr ""
 
-#: src/controls/words.rs:207
+#: src/controls/words.rs:224
 msgid "Pauses in {} min"
 msgstr ""
 
-#: src/controls/words.rs:208
+#: src/controls/words.rs:225
 msgid "Pauses after this chapter"
 msgstr ""
 
-#: src/controls/words.rs:210
+#: src/controls/words.rs:227
 msgid "Pauses after this episode"
 msgstr ""
 
-#: src/controls/words.rs:212
+#: src/controls/words.rs:229
 msgid "Pauses after this song"
 msgstr ""
 
-#: src/controls/words.rs:213
+#: src/controls/words.rs:230
 msgid "Pauses after this album"
 msgstr ""
 
-#: src/controls/words.rs:214
+#: src/controls/words.rs:231
 msgid "Pauses after this list"
 msgstr ""
 
-#: src/controls/words.rs:277 src/playing.rs:403 src/playlists/dialog.rs:90 src/playlists/dialog.rs:343
+#: src/controls/words.rs:294 src/playing.rs:403 src/playlists/dialog.rs:90 src/playlists/dialog.rs:343
 msgctxt "short"
 msgid "Try again"
 msgstr ""
 
-#: src/controls/words.rs:279
+#: src/controls/words.rs:296
 msgid "Next song"
 msgstr ""
 
-#: src/controls/words.rs:280
+#: src/controls/words.rs:297
 msgid "Not available."
 msgstr ""
 
-#: src/controls/words.rs:280
+#: src/controls/words.rs:297
 msgctxt "short"
 msgid "Next song"
 msgstr ""
 
-#: src/controls/words.rs:359
+#: src/controls/words.rs:376
 msgid "Now playing: {}, {}"
 msgstr ""
 
@@ -2521,15 +2521,15 @@ msgstr ""
 msgid "Right-click the tray icon to show the window or quit."
 msgstr ""
 
-#: src/desktop/live.rs:291 src/desktop/live.rs:626
+#: src/desktop/live.rs:291 src/desktop/live.rs:627
 msgid "featherplay is still playing in the tray"
 msgstr ""
 
-#: src/desktop/live.rs:293 src/desktop/live.rs:627
+#: src/desktop/live.rs:293 src/desktop/live.rs:628
 msgid "featherplay is still running in the tray"
 msgstr ""
 
-#: src/desktop/live.rs:403 src/home.rs:1055 src/ui/times.rs:52
+#: src/desktop/live.rs:404 src/home.rs:1055 src/ui/times.rs:52
 msgid "{} min left"
 msgstr ""
 
@@ -2673,7 +2673,7 @@ msgstr ""
 msgid "Drop a playlist here"
 msgstr ""
 
-#: src/frosted.rs:699 src/frosted.rs:718 src/frosted.rs:831 src/home/shortcuts/sidebar.rs:1533 src/i18n/labels.rs:51 src/messages/tests.rs:174 src/messages/tests.rs:219 src/messages/tests.rs:385 src/messages/tests.rs:459 src/messages/tests.rs:485 src/probe/switches.rs:504 src/queue/entries.rs:780 src/state.rs:2117 src/state.rs:2138
+#: src/frosted.rs:699 src/frosted.rs:718 src/frosted.rs:831 src/home/shortcuts/sidebar.rs:1533 src/i18n/labels.rs:51 src/messages/tests.rs:174 src/messages/tests.rs:219 src/messages/tests.rs:385 src/messages/tests.rs:459 src/messages/tests.rs:485 src/probe/switches.rs:504 src/queue/entries.rs:780 src/state.rs:2119 src/state.rs:2140
 msgid "Saved"
 msgstr ""
 
@@ -2681,7 +2681,7 @@ msgstr ""
 msgid "Episode menu"
 msgstr ""
 
-#: src/home.rs:1476 src/home/view.rs:81 src/i18n/labels.rs:105 src/preferences/tests/safety.rs:426 src/shell/sidebar.rs:954 src/shell/sidebar.rs:1170
+#: src/home.rs:1476 src/home/view.rs:81 src/i18n/labels.rs:105 src/preferences/tests/safety.rs:426 src/shell/sidebar.rs:995 src/shell/sidebar.rs:1322
 msgid "Home"
 msgstr ""
 
@@ -2898,7 +2898,7 @@ msgstr ""
 msgid "Rename…"
 msgstr ""
 
-#: src/home/shortcuts/menu.rs:505 src/home/shortcuts/menu/tests.rs:106 src/imports/tests.rs:74 src/imports/tests.rs:613 src/imports/tests.rs:1100 src/imports/tests.rs:1688 src/playlists/copy.rs:398 src/playlists/copy/tests.rs:120 src/playlists/copy/tests.rs:188 src/playlists/copy/tests.rs:484
+#: src/home/shortcuts/menu.rs:505 src/home/shortcuts/menu/tests.rs:106 src/imports/tests.rs:74 src/imports/tests.rs:613 src/imports/tests.rs:1100 src/imports/tests.rs:1700 src/playlists/copy.rs:398 src/playlists/copy/tests.rs:120 src/playlists/copy/tests.rs:188 src/playlists/copy/tests.rs:484
 msgid "Delete…"
 msgstr ""
 
@@ -2992,7 +2992,7 @@ msgstr ""
 msgid "Not subscribed"
 msgstr ""
 
-#: src/home/view.rs:43 src/shell/sheet.rs:63 src/shell/sidebar.rs:955
+#: src/home/view.rs:43 src/shell/sheet.rs:63 src/shell/sidebar.rs:996
 msgid "Explore"
 msgstr ""
 
@@ -3208,7 +3208,7 @@ msgstr ""
 msgid "Search {}"
 msgstr ""
 
-#: src/i18n/labels.rs:55 src/preferences/window.rs:694 src/probe/input_regressions.rs:1028
+#: src/i18n/labels.rs:55 src/preferences/window.rs:694 src/probe/input_regressions.rs:1117
 msgid "Zoom in"
 msgstr ""
 
@@ -3469,7 +3469,7 @@ msgid_plural "{n} imports couldn't be read. Restart featherplay to try again."
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/imports.rs:429 src/imports/tests.rs:1436
+#: src/imports.rs:429 src/imports/tests.rs:1448
 msgid "Couldn't save your changes to this import. featherplay tries again."
 msgstr ""
 
@@ -4316,15 +4316,15 @@ msgstr ""
 msgid "This is the title"
 msgstr ""
 
-#: src/imports/row.rs:52 src/imports/tests.rs:1641 src/preferences/playback.rs:100 src/quick.rs:955 src/quick.rs:963 src/quick.rs:991 src/quick/view.rs:251 src/quick/view.rs:774 src/search/view.rs:862
+#: src/imports/row.rs:52 src/imports/tests.rs:1653 src/preferences/playback.rs:100 src/quick.rs:955 src/quick.rs:963 src/quick.rs:991 src/quick/view.rs:251 src/quick/view.rs:774 src/search/view.rs:862
 msgid "Searching…"
 msgstr ""
 
-#: src/imports/row.rs:53 src/imports/tests.rs:1642
+#: src/imports/row.rs:53 src/imports/tests.rs:1654
 msgid "Can't reach the music service. Try again."
 msgstr ""
 
-#: src/imports/row.rs:54 src/imports/tests.rs:1643
+#: src/imports/row.rs:54 src/imports/tests.rs:1655
 msgid "Nothing found. Try fewer words."
 msgstr ""
 
@@ -4336,7 +4336,7 @@ msgstr ""
 msgid "Is it this one?"
 msgstr ""
 
-#: src/imports/row.rs:62 src/imports/tests.rs:1638
+#: src/imports/row.rs:62 src/imports/tests.rs:1650
 msgid "Check the playlist. Choose a song here only if you want to add it again."
 msgstr ""
 
@@ -4512,7 +4512,7 @@ msgstr ""
 msgid "Wait until the last playlist is made"
 msgstr ""
 
-#: src/imports/tests.rs:1478 src/playlists/dialog.rs:576
+#: src/imports/tests.rs:1490 src/playlists/dialog.rs:576
 msgid "Choose at least one song."
 msgstr ""
 
@@ -4810,7 +4810,7 @@ msgstr ""
 msgid "featherplay seems to be running already, but it isn't answering. End it and start it again, or restart your PC."
 msgstr ""
 
-#: src/lyrics.rs:681 src/mini/view.rs:589
+#: src/lyrics.rs:681 src/mini/view.rs:594
 msgid "Hide lyrics"
 msgstr ""
 
@@ -4818,7 +4818,7 @@ msgstr ""
 msgid "Show large lyrics"
 msgstr ""
 
-#: src/lyrics.rs:685 src/lyrics/regressions.rs:577 src/mini/view.rs:589 src/preferences/rows.rs:190 src/preferences/table.rs:264 src/preferences/table.rs:271 src/preferences/table.rs:275 src/preferences/table.rs:280 src/preferences/table.rs:287 src/preferences/table.rs:292 src/preferences/table.rs:295 src/preferences/table.rs:298 src/preferences/table.rs:302 src/preferences/table.rs:311 src/preferences/table.rs:821 src/preferences/tests.rs:227 src/preferences/tests/each.rs:40
+#: src/lyrics.rs:685 src/lyrics/regressions.rs:577 src/mini/view.rs:594 src/preferences/rows.rs:190 src/preferences/table.rs:264 src/preferences/table.rs:271 src/preferences/table.rs:275 src/preferences/table.rs:280 src/preferences/table.rs:287 src/preferences/table.rs:292 src/preferences/table.rs:295 src/preferences/table.rs:298 src/preferences/table.rs:302 src/preferences/table.rs:311 src/preferences/table.rs:821 src/preferences/tests.rs:227 src/preferences/tests/each.rs:40
 msgid "Show lyrics"
 msgstr ""
 
@@ -5126,7 +5126,7 @@ msgstr ""
 msgid "Search LRCLIB yourself"
 msgstr ""
 
-#: src/lyrics/strip.rs:166 src/lyrics/strip.rs:729 src/lyrics/view.rs:360 src/mini/view.rs:636 src/song.rs:976
+#: src/lyrics/strip.rs:166 src/lyrics/strip.rs:729 src/lyrics/view.rs:360 src/mini/view.rs:641 src/song.rs:976
 msgid "Play a song to see its lyrics here"
 msgstr ""
 
@@ -5318,7 +5318,7 @@ msgstr ""
 msgid "Ctrl+R"
 msgstr ""
 
-#: src/menus.rs:869 src/menus.rs:919 src/probe/input_regressions.rs:757
+#: src/menus.rs:869 src/menus.rs:919 src/probe/input_regressions.rs:846
 msgid "Ctrl+L"
 msgstr ""
 
@@ -5334,7 +5334,7 @@ msgstr ""
 msgid "Lyrics in full screen"
 msgstr ""
 
-#: src/menus.rs:877 src/menus.rs:919 src/probe/input_regressions.rs:664 src/probe/input_regressions.rs:757 src/ui/parts/keys.rs:131 src/ui/parts/keys.rs:132
+#: src/menus.rs:877 src/menus.rs:919 src/probe/input_regressions.rs:753 src/probe/input_regressions.rs:846 src/ui/parts/keys.rs:131 src/ui/parts/keys.rs:132
 msgid "Ctrl+= / + / - / 0"
 msgstr ""
 
@@ -5342,7 +5342,7 @@ msgstr ""
 msgid "Lyrics text size"
 msgstr ""
 
-#: src/menus.rs:882 src/probe/input_regressions.rs:665
+#: src/menus.rs:882 src/probe/input_regressions.rs:754
 msgid "Ctrl+Shift+Plus / Minus"
 msgstr ""
 
@@ -5378,7 +5378,7 @@ msgstr ""
 msgid "Keyboard shortcuts"
 msgstr ""
 
-#: src/menus.rs:933 src/probe/input_regressions.rs:720
+#: src/menus.rs:933 src/probe/input_regressions.rs:809
 msgid "Media keys"
 msgstr ""
 
@@ -5390,7 +5390,7 @@ msgstr ""
 msgid "Play, pause or skip"
 msgstr ""
 
-#: src/menus.rs:969 src/probe/input_regressions.rs:698
+#: src/menus.rs:969 src/probe/input_regressions.rs:787
 msgid "Global hotkeys are off. Turn them on in Settings > Keyboard."
 msgstr ""
 
@@ -5492,11 +5492,11 @@ msgstr ""
 msgid "Added to queue"
 msgstr ""
 
-#: src/mini/live.rs:531
+#: src/mini/live.rs:532
 msgid "featherplay mini player"
 msgstr ""
 
-#: src/mini/live.rs:627
+#: src/mini/live.rs:628
 msgid "The mini player is unavailable on this desktop."
 msgstr ""
 
@@ -5512,15 +5512,15 @@ msgstr ""
 msgid "Keep on top"
 msgstr ""
 
-#: src/mini/view.rs:662
+#: src/mini/view.rs:667
 msgid "Collapse to compact"
 msgstr ""
 
-#: src/mini/view.rs:682 src/quick/view.rs:537 src/quick/view.rs:690 src/quick/view.rs:882
+#: src/mini/view.rs:687 src/quick/view.rs:537 src/quick/view.rs:690 src/quick/view.rs:882
 msgid "Open in featherplay"
 msgstr ""
 
-#: src/mini/view.rs:686
+#: src/mini/view.rs:691
 msgid "Not synced. Scroll to read."
 msgstr ""
 
@@ -6907,7 +6907,7 @@ msgstr ""
 msgid "Discord"
 msgstr ""
 
-#: src/preferences/rows.rs:28 src/preferences/table.rs:236 src/preferences/tests/each.rs:167 src/preferences/tests/fits.rs:261 src/preferences/tests/safety.rs:417 src/preferences/tests/safety.rs:441 src/preferences/tests/ways.rs:18 src/probe/input_regressions.rs:1025
+#: src/preferences/rows.rs:28 src/preferences/table.rs:236 src/preferences/tests/each.rs:167 src/preferences/tests/fits.rs:261 src/preferences/tests/safety.rs:417 src/preferences/tests/safety.rs:441 src/preferences/tests/ways.rs:18 src/probe/input_regressions.rs:1114
 msgid "Balance"
 msgstr ""
 
@@ -7075,7 +7075,7 @@ msgstr ""
 msgid "Even out loudness"
 msgstr ""
 
-#: src/preferences/rows.rs:172 src/preferences/table.rs:233 src/preferences/tests/each.rs:36 src/preferences/tests/edits.rs:303 src/probe/input_regressions.rs:1024
+#: src/preferences/rows.rs:172 src/preferences/table.rs:233 src/preferences/tests/each.rs:36 src/preferences/tests/edits.rs:303 src/probe/input_regressions.rs:1113
 msgid "Mono"
 msgstr ""
 
@@ -7159,7 +7159,7 @@ msgstr ""
 msgid "Clear every play kept on this PC? This can't be undone."
 msgstr ""
 
-#: src/preferences/rows.rs:264 src/preferences/table.rs:347 src/preferences/tests/each.rs:173 src/shell/sheet.rs:66 src/shell/sidebar.rs:958 src/stats/page.rs:32 src/stats/page.rs:168
+#: src/preferences/rows.rs:264 src/preferences/table.rs:347 src/preferences/tests/each.rs:173 src/shell/sheet.rs:66 src/shell/sidebar.rs:999 src/stats/page.rs:32 src/stats/page.rs:168
 msgid "Stats"
 msgstr ""
 
@@ -7183,7 +7183,7 @@ msgstr ""
 msgid "System"
 msgstr ""
 
-#: src/preferences/rows.rs:276 src/probe/input_regressions.rs:1027 src/ui/parts/choice.rs:630
+#: src/preferences/rows.rs:276 src/probe/input_regressions.rs:1116 src/ui/parts/choice.rs:630
 msgid "On"
 msgstr ""
 
@@ -8620,6 +8620,10 @@ msgstr ""
 msgid "Show more"
 msgstr ""
 
+#: src/probe/input_regressions.rs:556 src/shell.rs:654
+msgid "You can change this later in Settings > General."
+msgstr ""
+
 #: src/probe/interactions.rs:198 src/queue/picks.rs:455 src/queue/song.rs:471
 msgid "Remove from queue"
 msgstr ""
@@ -9535,14 +9539,6 @@ msgstr ""
 msgid "Remember my choice"
 msgstr ""
 
-#: src/shell.rs:726
-msgid "The tray is unavailable."
-msgstr ""
-
-#: src/probe/input_regressions.rs:556 src/shell.rs:654
-msgid "You can change this later in Settings > General."
-msgstr ""
-
 #: src/shell.rs:656
 msgid "featherplay will ask again next time."
 msgstr ""
@@ -9563,6 +9559,10 @@ msgstr ""
 msgid "You can reopen it from the tray."
 msgstr ""
 
+#: src/shell.rs:726
+msgid "The tray is unavailable."
+msgstr ""
+
 #: src/shell.rs:742
 msgid "Quit featherplay"
 msgstr ""
@@ -9575,19 +9575,15 @@ msgstr ""
 msgid "Hide the window without changing playback"
 msgstr ""
 
-#: src/shell/sidebar.rs:829
-msgid "Your playlists go here"
-msgstr ""
-
-#: src/shell/sidebar.rs:1057
+#: src/shell/sidebar.rs:1098
 msgid "Update"
 msgstr ""
 
-#: src/state.rs:1317
+#: src/state.rs:1319
 msgid "Marked as played"
 msgstr ""
 
-#: src/state.rs:1319
+#: src/state.rs:1321
 msgid "Marked as unplayed"
 msgstr ""
 

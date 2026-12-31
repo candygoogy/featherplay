@@ -667,7 +667,7 @@ fn footer_in_view(rt: &Runtime<State>) {
     let (_, account_y) = rt.find("account").expect("visible account");
     let (_, player_y) = rt.find("play").unwrap_or((0., 600. / rt.zoom()));
     assert!(
-        settings_y < account_y && account_y < player_y,
+        settings_y <= account_y && account_y < player_y,
         "footer {settings_y}, {account_y}, bar {player_y}"
     );
 }

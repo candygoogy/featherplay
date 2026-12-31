@@ -1537,7 +1537,7 @@ fn after_a_copied_link_a_removed_shortcut_can_still_come_back() {
 #[test]
 fn undo_goes_back_to_the_end_of_a_list_that_fitted_meanwhile() {
     let _scope = HeadlessScopeGuard::enter();
-    for (pins, height, all) in [(4, 760., true), (1, 840., false)] {
+    for (pins, height, all) in [(4, 712., true), (1, 792., false)] {
         let (mut rt, scroller) = scrolled(pins, height, 0.);
         let (was, rows) = (top(&rt, scroller), ids(&rt.state));
         if all {

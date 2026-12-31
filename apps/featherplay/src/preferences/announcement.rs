@@ -266,8 +266,10 @@ fn a_deferred_update_keeps_the_foot_in_place() {
             rt.click("sidebar");
             rt.step_headless(0.25);
         }
-        let settings @ [x, y, w, h] = rt.presented("settings").unwrap().0;
-        let account = rt.presented("account").unwrap().0;
+        let settings @ [_, gear, ..] = rt.presented("settings").unwrap().0;
+        let account @ [x, row, w, h] = rt.presented("account").unwrap().0;
+        // A rail has the gear above the picture.
+        let y = gear.min(row);
         let top = drawer.then(|| rt.presented("sidebar-pages").unwrap().0[1]);
         let release = Release {
             version: "99.0.0".into(),

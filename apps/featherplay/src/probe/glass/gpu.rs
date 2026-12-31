@@ -501,7 +501,7 @@ fn the_dark_panel_shadow_has_no_wide_steps() {
 }
 
 #[test]
-fn the_sidebar_words_sit_level_with_the_gear_and_photo() {
+fn the_sidebar_words_sit_level_with_the_icons_and_photo() {
     let _scope = HeadlessScopeGuard::enter();
     let s = crate::probe::start("home-returning", true).unwrap();
     let config = HeadlessStepperConfig::default()
@@ -510,10 +510,10 @@ fn the_sidebar_words_sit_level_with_the_gear_and_photo() {
     let mut rig = Rig::new(s, config).unwrap();
     rig.rest();
     let frame = rig.pixels();
-    for key in ["settings", "account"] {
+    for key in ["history", "account"] {
         let [_, y, _, h] = rig.rt().presented(key).unwrap().0;
         let mid = ((y + h * 0.5) * 1.5) as u32;
-        // Read the ink beside the icon, including the handle but clear of the chevron.
+        // Read the ink beside the icon, clear of the gear.
         let mut ink =
             (mid - 30..mid + 30).filter(|&y| (70..260).any(|x| frame.pixel(x, y).unwrap()[1] > 85));
         let top = ink.next().unwrap();

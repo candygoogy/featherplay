@@ -11,9 +11,8 @@ use rune::{Color, El, Live, Tx, WakeKey, col, el, row};
 
 use crate::ui::motion::{self, Followers, Swell, Tick, speed};
 use crate::ui::parts::navigation::{self as nav, HIGH, NAME, WORD};
-use crate::ui::parts::{Glyph, Inks, Say, button, opening, say};
+use crate::ui::parts::{Glyph, Inks, Say, button, opening};
 use crate::ui::size::Class;
-use crate::ui::tokens::Type;
 use crate::ui::{self, Icon};
 use crate::{Page, State, browse, chrome, home, preferences, search};
 
@@ -28,8 +27,7 @@ const TOP: f32 = 8.;
 /// From choosing a page in the drawer until that goes.
 const LINGER: f64 = 0.09;
 const LEAVE: WakeKey = WakeKey::new(u64::from_be_bytes(*b"drawer  "));
-const ACCOUNT_HIGH: f32 = 48.;
-const FOOT: f32 = BREAK + HIGH + ACCOUNT_HIGH + 8.;
+const FOOT: f32 = BREAK + HIGH + 8.;
 
 /// Where each movement is: from the full width to the rail, the drawer from
 /// outside the window, its scrim and the space for Update.
@@ -825,11 +823,9 @@ fn account(s: &State, fold: &Fold, rows: &SidebarRows, selected: bool) -> El {
     let look = &s.look;
     let identity = crate::account::named(s);
     let label = s.tr(if s.signed_in { "Account" } else { "Sign in" });
-    let (name, photo, handle) = identity.unwrap_or((&label, None, None));
-    let invitation = (!s.signed_in).then(|| s.tr("Your playlists go here"));
-    let detail = handle.or(invitation.as_deref());
+    let (name, photo) = identity.unwrap_or((&label, None));
     let ink = nav::ink(look, selected);
-    // Keep the gear's centre as the sidebar folds, with five points clear
+    // Keep the picture's centre as the sidebar folds, with five points clear
     // between a portrait and the column of names in the open sidebar.
     let (side, face) = if identity.is_none() {
         (
@@ -850,42 +846,22 @@ fn account(s: &State, fold: &Fold, rows: &SidebarRows, selected: bool) -> El {
         row().mount_whole().child(el)
     };
     let menu = crate::account::popover(s);
-    let face = el().size(WORD, ACCOUNT_HIGH).shrink_by(0.).child(fold.icon(
+    let face = el().size(WORD, HIGH).shrink_by(0.).child(fold.icon(
         comes("account-face", face),
         nav::ICON + (20. - side) * 0.5,
-        (ACCOUNT_HIGH - side) * 0.5,
+        (HIGH - side) * 0.5,
     ));
     let of = Say::new("account", name);
-    let button = rows.row(s, of, selected, menu.is_some()).h(ACCOUNT_HIGH);
     let mut base = rows
-        .with_name(button, of, face, || {
-            let title = say(name, Type::RowTitle, if selected { ink } else { look.ink })
-                .w_full()
-                .help_when_truncated(name);
-            let mut labels = col().min_w(0.).grow(1.).child(title);
-            if let Some(detail) = detail {
-                labels = labels.child(
-                    say(detail, Type::Time, ink)
-                        .w_full()
-                        .help_when_truncated(detail),
-                );
-            }
-            let mut line = row()
+        .with_name(rows.row(s, of, selected, menu.is_some()), of, face, || {
+            let title = nav::title(look, name, selected).w_full();
+            // As far as the gear.
+            let title = row()
                 .min_w(0.)
                 .grow(1.)
-                .pr(8.)
-                .gap(4.)
-                .center_y()
-                .child(nav::level(s, labels));
-            if s.signed_in {
-                let arrow = if menu.is_some() {
-                    Glyph::Down
-                } else {
-                    Glyph::Up
-                };
-                line = line.child(arrow.el(16., ink));
-            }
-            comes("account-name", line.a11y_hidden()).grow(1.).min_w(0.)
+                .pr(ROW - nav::END + 4.)
+                .child(nav::level(s, title).min_w(0.).grow(1.));
+            comes("account-name", title).grow(1.).min_w(0.)
         })
         .label(label.as_str())
         .on_press(crate::account::open);
@@ -893,23 +869,88 @@ fn account(s: &State, fold: &Fold, rows: &SidebarRows, selected: bool) -> El {
         base = base.expanded(menu.is_some());
         if identity.is_some() {
             base = base.description(name);
-            if !fold.labelled()
-                && let Some(handle) = handle
-            {
-                base = base.help_row(handle);
-            }
         }
     } else {
         // Sign in leads to a page. An account menu only expands.
         base = base.a11y_selected(selected);
-        if let Some(detail) = detail {
-            base = base.description(detail);
-        }
     }
     match menu {
         Some(menu) => base.portal("home-popup", menu),
         None => base,
     }
+}
+
+/// Settings, at the end of the account's row. A rail has no room for it there, and gets a row
+/// above the picture. It is the same button for the keyboard and changes places unseen.
+fn gear(s: &State, fold: &Fold, rows: &SidebarRows, page: Page) -> El {
+    let look = &s.look;
+    let name = s.tr("Settings");
+    let of = Say::new("settings", &name);
+    let selected = page == Page::Settings;
+    let gear = if fold.labelled() {
+        let reverse = look.edge.is_some();
+        let ink = nav::ink(look, selected);
+        let inks = Inks {
+            ink: if selected { ink } else { look.ink },
+            ink2: ink,
+            ..Inks::plain(look)
+        };
+        let gear = button::marked(
+            look,
+            inks,
+            button::Spot::Row,
+            of,
+            button::On::Never,
+            |size, ink| Icon::Settings.element(size, ink),
+        );
+        let gear = match (selected, reverse) {
+            (true, true) => gear.fill(look.ink),
+            (true, false) => gear.fill(look.tone),
+            // In high contrast the chosen row under it is reversed.
+            (false, true) if page == Page::Account => gear.fill(look.ground),
+            (false, _) => gear,
+        };
+        fold.fade()
+            .on(gear.pin(Some(nav::END), None, None, Some(4.)))
+    } else {
+        let ink = nav::ink(look, selected);
+        let picture =
+            Icon::Settings
+                .element(20., ink)
+                .group_color(if selected { ink } else { look.ink });
+        let gear = rows.named(s, of, icon_of(fold, picture), selected).pin(
+            Some(0.),
+            None,
+            None,
+            Some(HIGH),
+        );
+        // Let the line over it go by first.
+        if fold.moves {
+            gear.live_opacity(&fold.follow(|at| opening::over(at.fold, [0.6, 1.])))
+        } else {
+            gear
+        }
+    };
+    gear.a11y_selected(selected)
+        .on_press(|s: &mut State| s.navigate(Page::Settings))
+}
+
+/// The account and Settings: one row, or two in a rail, which grow up from the player bar.
+fn last(s: &State, fold: &Fold, rows: &SidebarRows, page: Page) -> El {
+    let account = account(s, fold, rows, page == Page::Account).pin(Some(0.), None, None, Some(0.));
+    let gear = gear(s, fold, rows, page);
+    let high = |fold: f32| HIGH * (1. + fold);
+    let base = el().key("sidebar-foot").w(fold.row()).shrink_by(0.);
+    let base = if fold.moves {
+        base.live_height(&fold.follow(move |at| high(at.fold)))
+    } else {
+        base.h(high(fold.fold))
+    };
+    base.children(if fold.labelled() {
+        [account, gear]
+    } else {
+        [gear, account]
+    })
 }
 
 /// The name of the app over a drawer that covers the top row, and the way out.
@@ -971,12 +1012,13 @@ fn navigation(
         } else {
             0.
         };
-    // Use the taller layout to choose the scroller. Folding must not move
-    // a focused row into a different list.
+    // Use the taller layout to choose the scroller, with a rail's row for the
+    // gear. Folding must not move a focused row into a different list.
     let head = home::sidebar_head(s, fold);
     let update = preferences::announcement::later(s);
     let extra = if update { HIGH } else { 0. };
-    let available = height - foot - top - FOOT;
+    let rail = if title_end.is_some() { 0. } else { HIGH };
+    let available = height - foot - top - FOOT - rail;
     // Keep at least one full link above Update at 150%, without shifting
     // the first link when the offer comes or goes.
     let short = available < 2. * HIGH;
@@ -1052,7 +1094,6 @@ fn navigation(
             .child(line)
             .a11y_hidden()
     };
-    let settings = link(&("settings", "Settings", Icon::Settings, Page::Settings));
     let offer = (update || fold.now.offer > 0.).then(|| {
         let name = s.tr("Update");
         let arrow = Glyph::ArrowUp.el(20., look.ink2).group_color(look.ink);
@@ -1068,7 +1109,7 @@ fn navigation(
             show.inert().a11y_hidden()
         }
     });
-    let account = account(s, fold, &rows, library == Page::Account);
+    let last = last(s, fold, &rows, library);
     let space = if head.is_some() { HEAD } else { 0. };
     top = top
         .children(pages.iter().map(link))
@@ -1104,40 +1145,151 @@ fn navigation(
         .live_opacity(&fold.follow(|at| opening::over(at.offer, [0.7, 0.99])));
     base.child(if short { split().h(6.) } else { split() })
         .child(place)
-        .child(settings)
-        .child(account)
+        .child(last)
 }
 
 #[cfg(all(test, feature = "probe"))]
 #[test]
-fn the_account_lines_up_with_settings_above_the_bar_in_a_short_window() {
+fn the_account_and_the_gear_share_the_last_row_and_a_rail_has_them_one_above_the_other() {
     use rune::tooling::HeadlessScopeGuard;
 
     let _scope = HeadlessScopeGuard::enter();
-    for width in [1100., 900., 560.] {
-        let s = crate::probe::start("still-home-returning", true).unwrap();
-        let size = (width, 480.);
-        let mut rt = crate::browse::tests::still(s, size);
-        if width == 560. {
-            rt.click("sidebar");
-            rt.settle_all();
+    for (signed_in, name) in [(true, "Listener"), (false, "Sign in")] {
+        for width in [1100., 900., 560.] {
+            let mut s = crate::probe::start("still-home-returning", true).unwrap();
+            s.signed_in = signed_in;
+            let size = (width, 480.);
+            let mut rt = crate::browse::tests::still(s, size);
+            if width == 560. {
+                rt.click("sidebar");
+                rt.settle_all();
+            }
+            let at = |key| rt.presented(key).unwrap().0;
+            let [x, y, w, h] = at("account");
+            assert_eq!(h, HIGH);
+            assert_eq!(y + h + 8., crate::controls::outer(size)[1]);
+            let rail = width == 900.;
+            let gear = if rail {
+                [x, y - HIGH, w, HIGH]
+            } else {
+                [x + nav::END, y + 4., 32., 32.]
+            };
+            assert_eq!(at("settings"), gear, "{width}");
+            let all = rt.elements();
+            let words = |text: &str| {
+                let mut all = all.iter().filter(|e| e.path.contains("sidebar-panel"));
+                all.find(|e| e.text.as_deref() == Some(text))
+            };
+            let left = words(name).map(|e| e.rect[0]);
+            assert_eq!(left, (!rail).then_some(x + WORD));
+            // As quiet as the pages above it, and nothing under it.
+            let ink = |text| words(text).map(|e| e.text_color);
+            assert_eq!(ink(name), ink("History"));
+            assert!(words("@listener").is_none());
+            if signed_in {
+                let left = if rail { nav::RAIL_ICON } else { nav::ICON };
+                let face = at("account-face-Listener");
+                assert_eq!(face, [x + left - 2., y + 8., 24., 24.]);
+            }
         }
-        let at = |key| rt.presented(key).unwrap().0;
-        let [x, y, w, h] = at("account");
-        assert_eq!(h, 48.);
-        assert_eq!(at("settings"), [x, y - HIGH, w, HIGH]);
-        assert_eq!(y + h + 8., crate::controls::outer(size)[1]);
-        let rail = width == 900.;
-        let left = if rail { nav::RAIL_ICON } else { nav::ICON };
-        assert_eq!(
-            at("account-face-Listener"),
-            [x + left - 2., y + 12., 24., 24.]
-        );
-        let label = rt
-            .elements()
-            .into_iter()
-            .find(|e| e.text.as_deref() == Some("Listener") && e.rect[0] < FULL);
-        assert_eq!(label.map(|e| e.rect[0]), (!rail).then_some(x + WORD));
+    }
+}
+
+#[cfg(all(test, feature = "probe"))]
+#[test]
+fn the_name_and_the_gear_are_two_buttons_that_light_up_and_open_by_themselves() {
+    use rune::{Env, Key, Runtime, tooling::HeadlessScopeGuard};
+
+    let _scope = HeadlessScopeGuard::enter();
+    let window = || {
+        let s = crate::probe::start("still-home-returning", true).unwrap();
+        let mut rt = super::app(s).headless_runtime((1280., 800.), Env::new(true, 1.));
+        rt.set_system_reduced_motion(true);
+        rt.frame(0.);
+        rt
+    };
+    let mut rt = window();
+    let lit = |rt: &Runtime<State>, key: &str| {
+        let mut all = rt.elements().into_iter();
+        all.any(|e| e.hover > 0.5 && e.key.as_deref() == Some(key))
+    };
+    // The end of the row belongs to the gear alone.
+    for (key, across, expected) in [
+        ("account", 60., [true, false]),
+        ("settings", 16., [false, true]),
+    ] {
+        let [x, y, _, h] = rt.presented(key).unwrap().0;
+        rt.pointer_move(x + across, y + h * 0.5);
+        rt.frame(0.3);
+        let now = ["account", "settings"].map(|key| lit(&rt, key));
+        assert_eq!(now, expected, "over {key}");
+    }
+    let gear = rt.find_by_role("button", "Settings").unwrap();
+    assert_eq!(gear.key.as_deref(), Some("settings"));
+    assert_eq!(gear.help.as_deref(), Some("Settings"));
+    assert!(!gear.path.contains("(account)"), "a button in a button");
+
+    rt.update(|_, tx| tx.focus("account", true));
+    rt.frame(0.);
+    crate::probe::press(&mut rt, Key::Tab);
+    assert_eq!(rt.presented_focus_key(), Some("settings"));
+    crate::probe::press(&mut rt, Key::Enter);
+    assert_eq!(rt.state.page, Page::Settings);
+    assert!(rt.presented("account-menu").is_none());
+
+    let mut rt = window();
+    rt.click("account");
+    rt.frame(0.);
+    assert!(rt.presented("account-menu").is_some());
+    assert_eq!(rt.state.page, Page::Home);
+}
+
+/// The gear fades at the end of the row and comes again above the picture. It is never seen on
+/// its way through the name, and the keyboard stays on it.
+#[cfg(all(test, feature = "probe"))]
+#[test]
+fn the_gear_changes_places_out_of_sight_while_the_foot_grows() {
+    use featherplay_store::ReduceMotion;
+    use rune::{Env, Runtime, tooling::HeadlessScopeGuard};
+
+    let _scope = HeadlessScopeGuard::enter();
+    let mut s = crate::probe::start("still-home-returning", true).unwrap();
+    s.settings.reduce_motion = ReduceMotion::Off;
+    let mut rt = super::app(s).headless_runtime((1280., 800.), Env::new(true, 1.));
+    rt.frame(0.);
+    rt.frame(0.5);
+    rt.update(|_, tx| tx.focus("settings", true));
+    rt.frame(0.);
+    let row = rt.presented("account").unwrap().0;
+    let foot = |rt: &Runtime<State>| rt.presented("sidebar-foot").unwrap().0;
+    for (folds, end) in [(true, 2. * HIGH), (false, HIGH)] {
+        rt.key(rune::KeyEvent {
+            key: rune::Key::Command('b'),
+            mods: crate::probe::PRIMARY,
+        });
+        let (mut was, mut high) = (rt.presented("settings").unwrap(), foot(&rt)[3]);
+        for frame in 0..60 {
+            rt.frame(1. / 120.);
+            let what = format!("frame {frame}, folds {folds}");
+            let now = rt.presented("settings").unwrap();
+            let moved = (0..2).any(|i| (now.0[i] - was.0[i]).abs() > 0.5);
+            assert!(
+                !moved || now.1.max(was.1) < 0.25,
+                "seen moving: {what}, {was:?} {now:?}"
+            );
+            was = now;
+            let [_, y, _, h] = foot(&rt);
+            assert!(
+                (y + h - row[1] - row[3]).abs() < 0.1,
+                "its end moves: {what}"
+            );
+            let grows = if folds { h - high } else { high - h };
+            assert!((-0.01..14.).contains(&grows), "from {high} to {h}: {what}");
+            high = h;
+            assert_eq!(rt.presented("account").unwrap().0[1], row[1], "{what}");
+            assert_eq!(rt.presented_focus_key(), Some("settings"), "{what}");
+        }
+        assert_eq!((high, was.1), (end, 1.));
     }
 }
 
@@ -1168,14 +1320,13 @@ fn navigation_and_saved_music_share_the_same_columns_and_close_up_in_the_rail() 
     let all = rt.elements();
     for (key, name, left) in [
         ("home", "Home", 12. + WORD),
-        ("settings", "Settings", 12. + WORD),
         ("liked-songs", "Liked songs", 12. + NAME),
         ("sidebar-create", "New playlist", 12. + NAME),
     ] {
         let [x, y, w, h] = rt.presented(key).unwrap().0;
         let right = if key == "sidebar-create" {
             let [fx, fy, fw, fh] = rt.presented("sidebar-new-folder").unwrap().0;
-            assert_eq!([fx, fy - y, fw, fh], [184., 4., 32., 32.]);
+            assert_eq!([fx, fy - y, fw, fh], [12. + nav::END, 4., 32., 32.]);
             assert!(x + w < fx);
             168.
         } else {
@@ -1224,7 +1375,7 @@ fn navigation_and_saved_music_share_the_same_columns_and_close_up_in_the_rail() 
     // In a short window the page links and music share a scroller.
     for width in [1100., 480.] {
         let s = crate::probe::start("still-home-returning", true).unwrap();
-        let mut rt = crate::browse::tests::still(s, (width, 600.));
+        let mut rt = crate::browse::tests::still(s, (width, 552.));
         if width == 480. {
             rt.click("sidebar");
         }

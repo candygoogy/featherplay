@@ -2786,7 +2786,7 @@ mod tests {
             let mut s = crate::probe::start("home-returning", true).unwrap();
             s.settings.sidebar_short = true;
             change_all(&mut s, (1..=count).map(album).collect(), Command::Pin, None);
-            let mut rt = crate::browse::tests::still(s, (wide, 600.));
+            let mut rt = crate::browse::tests::still(s, (wide, 552.));
             if wide < 1000. {
                 rt.click("sidebar");
             }

@@ -853,7 +853,7 @@ pub(crate) fn sidebar(s: &State, drawn: SidebarRows, room: Option<f32>) -> El {
                     &s.tr("New folder"),
                     Glyph::Folder.el(18., look.ink2).group_color(look.ink),
                 )
-                .absolute(WIDE - ROW + 4., 4.)
+                .absolute(nav::END, 4.)
                 .on_press(|s: &mut State, tx: &mut Tx| {
                     folders::begin(s, tx, Surface::Sidebar, None, None)
                 });
@@ -1114,7 +1114,7 @@ fn more(s: &State, key: &str, name: &str) -> El {
         s.look.ink,
         Glyph::More,
     )
-    .absolute(WIDE - 34., 4.)
+    .absolute(nav::END, 4.)
     .group_opacity(0., 1.)
     .hover_fill(s.look.hover)
 }
@@ -1306,7 +1306,7 @@ fn sidebar_item(
     let away = (dots.is_none() && drawn.fade.is_some() && removable(s, &place)).then(|| {
         let (source, place) = (source.clone(), place.clone());
         super::menu::close_button(s, &row_key(list, entry))
-            .absolute(WIDE - 34., 4.)
+            .absolute(nav::END, 4.)
             .group_opacity(0., 1.)
             // The keyboard sees that this one can go, and has Delete for it.
             .group_focus_within(key)
@@ -1437,7 +1437,7 @@ fn sidebar_item(
         } else {
             look.ink3
         };
-        let pin = Icon::Pin.element(14., ink).absolute(WIDE - 22., 13.);
+        let pin = Icon::Pin.element(14., ink).absolute(nav::END + 9., 13.);
         let pin = if dots.is_some() {
             pin.group_opacity(1., 0.)
         } else {

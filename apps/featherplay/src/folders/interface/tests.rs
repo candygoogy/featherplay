@@ -371,7 +371,7 @@ fn keyboard_deletion_focuses_the_following_row() {
 #[test]
 fn resting_on_a_folder_holds_the_edge_and_keeps_the_target_clear() {
     let _scope = HeadlessScopeGuard::enter();
-    let mut rt = still(crate::probe::start("folders", true).unwrap(), (1100., 920.));
+    let mut rt = still(crate::probe::start("folders", true).unwrap(), (1100., 872.));
     // Let the virtual rows mount before lifting one of them.
     rt.frame(0.25);
     let target = list(&rt.state)[1].id.clone();

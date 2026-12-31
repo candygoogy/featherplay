@@ -55,6 +55,8 @@ Under `apps/featherplay/src/`, start with these modules.
   `ui/parts/navigation.rs` draws a selection across the row. Each mark fades in place.
   Page links and saved music share the same width and label tracks through a fold.
   Once the tabs fade, the list closes the space under Liked songs.
+  The gear for Settings ends the account's row, or has a row above the picture in a rail.
+  Its key stays the same, so it keeps the focus. It changes places while it can't be seen.
   `ui/parts/tabs.rs` draws a line on the chosen tab itself, measured from its name.
   Changing views replaces that line along with the contents. A filter fills its own
   button. Filter groups let an arrow choose the next item and keep focus there while

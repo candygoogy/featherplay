@@ -20,8 +20,8 @@ pub(crate) struct Account {
 /// A cover of the examples, in the place of somebody's photo.
 const PHOTO: &str = "demo://watching-seabirds-soar";
 
-pub(crate) fn named(s: &State) -> Option<(&str, Option<&str>, Option<&str>)> {
-    (s.signed_in && !s.account.unnamed).then_some(("Listener", Some(PHOTO), Some("@listener")))
+pub(crate) fn named(s: &State) -> Option<(&str, Option<&str>)> {
+    (s.signed_in && !s.account.unnamed).then_some(("Listener", Some(PHOTO)))
 }
 
 pub(crate) fn preview(s: &mut State, step: &str) {

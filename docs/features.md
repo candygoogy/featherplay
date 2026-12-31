@@ -784,7 +784,7 @@ All off until you turn them on, except Match song volumes.
   and offers **Install update**, which opens it in your desktop's installer while featherplay
   keeps playing. If there's no installer, featherplay shows the `apt`, `dnf`, `zypper` or `pisi` command to copy.
   Choose **What's new** to read the release notes. To wait, close the update card with **×**.
-  Choose **Update** above **Settings** in the sidebar to bring the card back.
+  Choose **Update** near the end of the sidebar to bring the card back.
 - **Draw with** (Settings > General) lets you choose **Graphics card** (the
   default) or **Processor** while music plays. The setting names the one that
   draws the window. Without a graphics card, the player uses the processor.
@@ -854,10 +854,10 @@ All off until you turn them on, except Match song volumes.
   If you pause, your sleep timer ends, a device disconnects or your own connection
   stops playback, you stay in the room. Press **Play** or **Catch up** to follow the host again.
 - Your name in the sidebar opens a menu with your Google account's channels, **Switch Google
-  account** and **Sign out**. While you're signed in, what you play goes in your
-  account's History, as on the web and the phone. Turn this off
-  under Settings > Account > **Add what I play to my history**. See [Signing in](signing-in.md)
-  for what you can clear when you sign out.
+  account** and **Sign out**. The gear beside it opens **Settings**.
+  While you're signed in, what you play goes in your account's History, as on the web and
+  the phone. Turn this off under Settings > Account > **Add what I play to my history**.
+  See [Signing in](signing-in.md) for what you can clear when you sign out.
 
 ## Make it yours
 

@@ -9574,10 +9574,6 @@ msgstr "Ocultar na bandeja"
 msgid "Hide the window without changing playback"
 msgstr "Oculta a janela sem alterar a reprodução"
 
-#: src/shell/sidebar.rs:677
-msgid "Your playlists go here"
-msgstr "Veja suas playlists"
-
 #: src/shell/sidebar.rs:780
 msgid "Explore"
 msgstr "Explorar"

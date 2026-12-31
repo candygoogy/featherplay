@@ -13,6 +13,8 @@ pub(crate) const WORD: f32 = 35.;
 pub(crate) const ICON: f32 = 8.;
 pub(crate) const RAIL_ICON: f32 = (NAME - 20.) / 2.;
 pub(crate) const HIGH: f32 = 40.;
+/// The left of a button at the end of a row, 32 wide. What else ends a row has its middle there.
+pub(crate) const END: f32 = 174.;
 
 pub(crate) fn ink(look: &Look, selected: bool) -> Color {
     if selected { lit(look) } else { look.ink2 }

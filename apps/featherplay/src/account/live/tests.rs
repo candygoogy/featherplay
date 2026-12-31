@@ -489,9 +489,13 @@ fn the_photo_of_the_account_is_asked_for_everywhere() {
         let photo = photo.unwrap_or_else(|| panic!("no photo in {place}"));
         assert_eq!((photo.rect[2], photo.radius), (side, side * 0.5), "{place}");
     }
-    assert!(all.iter().any(|e| {
-        e.path.contains("sidebar-panel") && e.text.as_deref() == Some("@listener") && !e.text_cut
-    }));
+    // The menu says which account of that name it is, the row does not.
+    let handles = all
+        .iter()
+        .filter(|e| e.text.as_deref() == Some("@listener"));
+    let mut handles = handles.map(|e| e.path.as_str());
+    assert!(handles.clone().any(|path| path.contains("account-menu")));
+    assert!(!handles.any(|path| path.contains("sidebar-panel") && !path.contains("account-menu")));
 }
 
 /// Several identities, asked for by a session without a choice of its own.
