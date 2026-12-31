@@ -144,12 +144,13 @@ fn the_two_line_title_under_the_cover_shares_the_words() {
         let mut s = crate::probe::start("still-now-playing", true).unwrap();
         s.player.as_mut().unwrap().current.as_mut().unwrap().title = name.as_str().into();
         let rt = crate::probe::reduced(s, (1100., 800.));
-        let width = rt.presented("now-title").unwrap().0[2];
-        let lines = rune::text::measure_line_metrics(&name, heading(22., 28.), Some(width));
-        if lines.len() == 1 {
+        let [_, _, width, height] = rt.presented("now-title").unwrap().0;
+        if height < 1.5 * 28. {
             continue;
         }
-        assert_eq!(lines.len(), 2);
+        // (A pixel more: the width is the words' own, and rounding could break them again.)
+        let lines = rune::text::measure_line_metrics(&name, heading(22., 28.), Some(width + 1.));
+        assert_eq!(lines.len(), 2, "{name:?} at {width} x {height}");
         let last = &name[lines[1].range.clone()];
         assert!(
             last.split_whitespace().count() > 1,
