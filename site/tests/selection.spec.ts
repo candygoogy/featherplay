@@ -258,9 +258,11 @@ test("light ink is screened and dark ink multiplied, so the text keeps its colou
   await expect(page.locator(".sel-layer[data-blend='screen'] > span")).toHaveCount(0);
   // ...and white ones on its deep field in the dark.
   await page.emulateMedia({ colorScheme: "dark" });
-  await page.waitForTimeout(600);
-  await selectIn(page, "[data-piece='lyrics'] [data-lc-lines]");
-  await expect(page.locator(".sel-layer[data-blend='screen'] > span").first()).toBeVisible();
+  // (The ink is read as the text is selected: on a slow PC the theme can still be fading then.)
+  await expect(async () => {
+    await selectIn(page, "[data-piece='lyrics'] [data-lc-lines]");
+    await expect(page.locator(".sel-layer[data-blend='screen'] > span").first()).toBeVisible({ timeout: 600 });
+  }).toPass({ timeout: 8000 });
   await expect(page.locator(".sel-layer[data-blend='multiply'] > span")).toHaveCount(0);
   for (const blend of ["multiply", "screen"]) {
     expect(await page.locator(`.sel-layer[data-blend='${blend}']`).evaluate((el) => getComputedStyle(el).mixBlendMode)).toBe(blend);
