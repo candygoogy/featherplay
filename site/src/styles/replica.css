@@ -322,8 +322,8 @@
     background: var(--panel);
   }
 
-  /* Sidebar: the pages, the liked songs, the library's three tabs and their lists, Settings and
-     the account. Icons and tiles stand on one line, which is the rail's middle too, so folding
+  /* Sidebar: the pages, the liked songs, the library's three tabs and their lists, the account
+     and Settings. Icons and tiles stand on one line, which is the rail's middle too, so folding
      only takes the words. A row's ground lies 12 px in from its sides. */
   .sidebar {
     position: relative;
@@ -456,7 +456,7 @@
   /* As in the full sidebar, the folder folds away with New playlist's label. */
   .new-folder {
     position: absolute;
-    left: 184px;
+    left: 186px;
     width: 32px;
     height: 32px;
     place-items: center;
@@ -476,12 +476,13 @@
     padding-bottom: 8px;
     background: var(--side);
   }
+  /* The name, and the gear at the end of its row. */
   .account {
     display: flex;
     align-items: center;
-    height: 48px;
-    padding: 0 20px 0 18px;
-    line-height: 18px;
+    height: 40px;
+    padding: 0 21px 0 18px;
+    font-weight: 600;
   }
   .account img {
     flex: none;
@@ -490,15 +491,12 @@
     transition: translate var(--t-panel) var(--ease-drawer);
   }
   .account span {
-    display: grid;
     flex: 1;
   }
-  .account b {
-    color: var(--text);
-    font-weight: 600;
-  }
-  .account small {
-    font-size: 12px;
+  /* On the rail the gear is above the picture instead. */
+  .side-item.rail-gear {
+    height: 0;
+    opacity: 0;
   }
 
   /* The search field, in the top row at the page's edge: 460 px at most, its end 48 px clear of
@@ -2520,8 +2518,15 @@
     & .chips {
       display: none;
     }
-    & :is(.side-item > svg, .tb-brand, .account img) {
+    & :is(.side-item > svg, .tb-brand) {
       translate: 4px 0;
+    }
+    & .account img {
+      translate: 6px 0;
+    }
+    & .rail-gear {
+      height: 40px;
+      opacity: 1;
     }
   }
   /* Beside the forced rail the toggle opens the full sidebar over the page, which stays where it
@@ -2553,11 +2558,18 @@
       opacity: 0;
       visibility: hidden;
     }
-    & :is(.side-item > svg, .tb-brand, .account img) {
+    & :is(.side-item > svg, .tb-brand) {
       translate: 4px 0;
+    }
+    & .account img {
+      translate: 6px 0;
     }
     & .side-list {
       translate: 0 -49px;
+    }
+    & .rail-gear {
+      height: 40px;
+      opacity: 1;
     }
   }
   /* Only while it slides (replica.ts sets data-side-slide; never with reduced motion). */
@@ -2578,6 +2590,16 @@
     transition:
       opacity 90ms var(--ease-out),
       visibility 0s 90ms;
+  }
+  /* The one gear goes with the name before the other comes, and never crosses it. */
+  &[data-side-slide] .rail-gear {
+    transition:
+      height var(--t-panel) var(--ease-drawer),
+      opacity 90ms var(--ease-out);
+  }
+  &[data-side-slide][data-rail="true"] .rail-gear {
+    transition-delay: 40ms, 160ms;
+    transition-duration: var(--t-panel), 140ms;
   }
 }
 /* Under 952 px Up next has no room beside the page: the song's page takes the width, and Up
