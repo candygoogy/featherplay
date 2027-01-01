@@ -69,9 +69,9 @@ fn 110 apps/featherplay/src/browse/view.rs find
 fn 222 apps/featherplay/src/browse/view.rs groups
 fn 210 apps/featherplay/src/browse/view.rs results
 fn 192 apps/featherplay/src/browse/view.rs view
-fn 165 apps/featherplay/src/browse/view/artist.rs header
-fn 221 apps/featherplay/src/browse/view/collection.rs header
-fn 129 apps/featherplay/src/browse/view/found.rs head
+fn 160 apps/featherplay/src/browse/view/artist.rs header
+fn 212 apps/featherplay/src/browse/view/collection.rs header
+fn 122 apps/featherplay/src/browse/view/found.rs head
 fn 116 apps/featherplay/src/browse/view/library.rs card
 fn 116 apps/featherplay/src/browse/view/library.rs grid
 fn 101 apps/featherplay/src/browse/view/library.rs line_of

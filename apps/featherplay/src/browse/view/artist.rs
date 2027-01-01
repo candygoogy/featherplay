@@ -5,14 +5,10 @@ use rune::{El, col, row};
 
 use super::{
     Action, Detail, State, Toggle,
-    collection::{Layout, pill, play_width},
+    collection::{Layout, pill, play_width, tool},
     menus, play_all,
 };
-use crate::ui::{
-    Icon, muted,
-    parts::{Glyph, Say, list},
-    title,
-};
+use crate::ui::{Icon, muted, parts::Glyph, title};
 
 pub(super) fn header(s: &State, layout: Layout) -> El {
     let b = &s.browse;
@@ -117,30 +113,25 @@ pub(super) fn header(s: &State, layout: Layout) -> El {
             }
         }));
     }
+    let side = if wide { 40. } else { 36. };
     actions = actions.child(
-        list::tool(
-            &s.look,
-            Say::new("artist-more", &s.tr("More")),
-            Glyph::More,
-            None,
-            false,
-        )
-        .fill(t.selected())
-        .on_press(menus::opener::button(move |s: &mut State| {
-            let b = &s.browse;
-            if b.generation != generation {
-                return;
-            }
-            let (Some(Detail::Artist(id)), Some(src)) = (&b.detail, &b.source) else {
-                return;
-            };
-            let item = HomeItem::Artist(ArtistSummary {
-                id: id.clone(),
-                name: b.content.title.clone(),
-                thumbnail: b.content.cover.clone(),
-            });
-            menus::open_card(s, item, src.clone());
-        })),
+        tool(s, "artist-more", &s.tr("More"), Glyph::More, side).on_press(menus::opener::button(
+            move |s: &mut State| {
+                let b = &s.browse;
+                if b.generation != generation {
+                    return;
+                }
+                let (Some(Detail::Artist(id)), Some(src)) = (&b.detail, &b.source) else {
+                    return;
+                };
+                let item = HomeItem::Artist(ArtistSummary {
+                    id: id.clone(),
+                    name: b.content.title.clone(),
+                    thumbnail: b.content.cover.clone(),
+                });
+                menus::open_card(s, item, src.clone());
+            },
+        )),
     );
     let mut head = layout.head(cover.a11y_hidden(), info, actions);
     if !layout.stacked
@@ -239,4 +230,20 @@ fn subscribe(s: &mut State, channel: ArtistId, on: bool, artist: ArtistSummary) 
             }
         },
     );
+}
+
+#[cfg(all(test, feature = "probe"))]
+#[test]
+fn header_tools_match_the_play_button() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    for (page, width, play, more) in [
+        ("search", 1100., "search-play", "search-more"),
+        ("artist", 2560., "browse-play-0", "artist-more"),
+        ("artist", 480., "browse-play-0", "artist-more"),
+    ] {
+        let s = crate::probe::start(page, true).unwrap();
+        let rt = crate::browse::tests::still(s, (width, 1440.));
+        let height = |key| rt.presented(key).unwrap().0[3];
+        assert_eq!(height(play), height(more), "{page} at {width}");
+    }
 }
