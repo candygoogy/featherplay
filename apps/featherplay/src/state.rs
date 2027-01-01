@@ -1523,7 +1523,10 @@ impl State {
         // window that is hidden or covered.
         let song = self.song.refresh(tx);
         if (news || song) && !self.art.unseen {
-            tx.animated();
+            // What a key has just opened is there at once, also with news.
+            if !self.scene.by_key {
+                tx.animated();
+            }
             if self.wheel.reduced.get() {
                 // Land layout changes, but let a waiting line keep its delay.
                 // An unprompted commit would skip even enter_in_instant.

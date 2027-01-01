@@ -701,17 +701,28 @@ fn a_key_opens_up_next_at_once_after_the_pointer_too() {
     for _ in 0..60 {
         d.rt.frame(1. / 60.);
     }
-    assert!(!d.rt.state.queue_visible());
-    let key = KeyEvent::from(Key::Text("u".into()));
-    d.rt.key(key.clone());
-    d.rt.key_up(key);
-    d.rt.frame(0.05);
-    let there = d.rt.presented("queue-tab-lyrics").unwrap();
-    for _ in 0..60 {
-        d.rt.frame(1. / 60.);
+    for news in [false, true] {
+        assert!(!d.rt.state.queue_visible());
+        if news {
+            // What lands with it has motion of its own.
+            d.rt.state.post().send(|_| ());
+        }
+        let key = KeyEvent::from(Key::Text("u".into()));
+        d.rt.key(key.clone());
+        d.rt.key_up(key.clone());
+        d.rt.frame(0.05);
+        let there = d.rt.presented("queue-tab-lyrics").unwrap();
+        for _ in 0..60 {
+            d.rt.frame(1. / 60.);
+        }
+        assert_eq!(Some(there), d.rt.presented("queue-tab-lyrics"), "{news}");
+        assert!(d.rt.find("queue-tab-lyrics").is_some());
+        d.rt.key(key.clone());
+        d.rt.key_up(key);
+        for _ in 0..60 {
+            d.rt.frame(1. / 60.);
+        }
     }
-    assert_eq!(Some(there), d.rt.presented("queue-tab-lyrics"));
-    assert!(d.rt.find("queue-tab-lyrics").is_some());
 }
 
 #[test]
