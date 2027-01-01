@@ -144,19 +144,14 @@ which fails if the binary is over 50 MB or needs a glibc newer than 2.35), and c
 **draft** release. The ARM64 exe is built beside its tests; the installers, the checksums and
 the draft wait until those have passed. The draft has:
 
-- `featherplay.exe` and `featherplay.exe.sha256` (x64)
-- `featherplay-setup-X.Y.Z.exe` and `featherplay-setup-X.Y.Z.exe.sha256` (x64)
-- `featherplay-arm64.exe` and `featherplay-arm64.exe.sha256`
-- `featherplay-setup-X.Y.Z-arm64.exe` and `featherplay-setup-X.Y.Z-arm64.exe.sha256`
-- `featherplay-x86_64.AppImage` and `featherplay-x86_64.AppImage.sha256` (Linux)
-- `featherplay-x86_64.tar.gz` and `featherplay-x86_64.tar.gz.sha256` (Linux)
-- `featherplay-aarch64.AppImage` and `featherplay-aarch64.AppImage.sha256` (Linux, ARM64)
-- `featherplay-aarch64.tar.gz` and `featherplay-aarch64.tar.gz.sha256` (Linux, ARM64)
-- `featherplay_X.Y.Z_amd64.deb` and `featherplay-X.Y.Z.x86_64.rpm`, each with its `.sha256`
+- `featherplay.exe` and `featherplay-setup-X.Y.Z.exe` (Windows, x64)
+- `featherplay-arm64.exe` and `featherplay-setup-X.Y.Z-arm64.exe` (Windows, ARM64)
+- `featherplay-x86_64.AppImage` and `featherplay-x86_64.tar.gz` (Linux)
+- `featherplay-aarch64.AppImage` and `featherplay-aarch64.tar.gz` (Linux, ARM64)
+- `featherplay_X.Y.Z_amd64.deb` and `featherplay-X.Y.Z.x86_64.rpm`
   (Linux packages, `packaging/linux/build-packages.sh`)
-- `featherplay_X.Y.Z_arm64.deb` and `featherplay-X.Y.Z.aarch64.rpm`, each with its `.sha256`
-  (Linux packages, ARM64)
-- `featherplay-X.Y.Z.x86_64.pisi` and its `.sha256` (Pisi Linux, x86_64 only)
+- `featherplay_X.Y.Z_arm64.deb` and `featherplay-X.Y.Z.aarch64.rpm` (Linux packages, ARM64)
+- `featherplay-X.Y.Z.x86_64.pisi` (Pisi Linux, x86_64 only)
 - `featherplay-x86_64.AppImage.zsync`, for AppImageUpdate (the AppImage's update information points to it)
 - `featherplay-aarch64.AppImage.zsync`, the same for the ARM64 AppImage
 - `SHA256SUMS.txt`, covering all thirteen, the two `.zsync` files and `THIRD_PARTY.md`, so
@@ -236,7 +231,7 @@ purge featherplay` leaves nothing in `/usr`. The `.rpm` gets no hand check: the 
 `distros` job installs it on Fedora, and weekly on openSUSE too (`rpm -qlp` and `rpm -qpR` show its files and dependencies). The
 Pisi Linux rig runs `pisi install`, checks the window and updater marker, then runs
 `pisi rm featherplay`. The aarch64 files are tested by the workflow
-only (the release notes say so); there's no hand check for them.
+only; there's no hand check for them.
 
 ### Sign it
 
@@ -335,7 +330,7 @@ Scoop, `packaging/scoop/featherplay.json`: set `version`, and the `64bit` and `a
 and `hash` (the portable exes' lines), then open a pull request to
 [ScoopInstaller/Extras](https://github.com/ScoopInstaller/Extras)
 adding it as `bucket/featherplay.json`. Once Extras has it, its `checkver` and `autoupdate`
-pick up later releases from `featherplay.exe.sha256`.
+pick up later releases from `SHA256SUMS.txt`.
 
 Commit the manifest changes here as well.
 

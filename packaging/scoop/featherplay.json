@@ -27,13 +27,13 @@
             "64bit": {
                 "url": "https://github.com/candygoogy/featherplay/releases/download/v$version/featherplay.exe",
                 "hash": {
-                    "url": "$url.sha256"
+                    "url": "$baseurl/SHA256SUMS.txt"
                 }
             },
             "arm64": {
                 "url": "https://github.com/candygoogy/featherplay/releases/download/v$version/featherplay-arm64.exe#/featherplay.exe",
                 "hash": {
-                    "url": "https://github.com/candygoogy/featherplay/releases/download/v$version/featherplay-arm64.exe.sha256"
+                    "url": "$baseurl/SHA256SUMS.txt"
                 }
             }
         }
