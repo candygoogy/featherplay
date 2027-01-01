@@ -211,17 +211,21 @@ pub(crate) fn rows(key: &str) -> El {
 /// A row on the surface, whatever it is for.
 pub(crate) fn row(look: &Look, say: Say<'_>) -> El {
     let response = motion::fade(motion::HOVER);
-    target(look, say, true)
+    let row = target(look, say, true)
         .w_full()
         .min_h(36.)
         .py(7.)
         .px(PAD)
         .gap(10.)
         .radius(18.)
-        .hover(look.hover)
-        .press(look.ink.alpha(0.16))
-        .hover_motion(response, response)
-        .focus_ring(2., -2., look.ink)
+        .focus_ring(2., -2., look.ink);
+    if say.live() {
+        row.hover(look.hover)
+            .press(look.ink.alpha(0.16))
+            .hover_motion(response, response)
+    } else {
+        row
+    }
 }
 
 /// The row keeps the caller's role and activation. The chosen value and
@@ -371,30 +375,6 @@ impl List {
                 Color::TRANSPARENT
             }),
         };
-        let name = say.name;
-        self.wide = self
-            .wide
-            .max((width(name) - SPACE).min(self.room) + ROW_SPACE + 10.);
-        let title = label(name, self.room, look.ink)
-            .font(if chosen { Type::RowTitle } else { Type::Text }.style())
-            .live_text_color(&line.ink)
-            .live_opacity(&line.show)
-            .live_offset(&line.ride);
-        let mut words = col()
-            .grow(1.)
-            .min_w(0.)
-            .child(col().w_full().drawn_rect_into(&line.title).child(title));
-        if !small.is_empty() {
-            words = words.child(
-                super::words(small, Type::SecondLine, look.ink2)
-                    .live_text_color(&line.quiet)
-                    .live_offset(&line.ride),
-            );
-        }
-        let check = Glyph::Check
-            .el(CHECK, look.on_solid)
-            .live_opacity(&line.check)
-            .live_offset(&line.end);
         let row = row(look, say);
         let row = if chosen {
             let ring = look.on_solid;
@@ -408,19 +388,18 @@ impl List {
             .role(role)
             .fill(line.fill.get())
             .live_fill(&line.fill)
-            .drawn_rect_into(&line.rect)
-            .child(words)
-            .child(check);
-        let row = if small.is_empty() {
-            row
-        } else {
-            row.description(small)
-        };
+            .drawn_rect_into(&line.rect);
+        let row = self.content(row, look, say, &line, small, chosen);
         let row = if role == "menuitemradio" {
             row.checked(chosen)
         } else {
             row.a11y_selected(chosen)
         };
+        self.lines.all.push(line);
+        if !say.live() {
+            self.rows.children.push(row);
+            return;
+        }
         let identity = Rc::<str>::from(identity);
         let row = row.on_aimed_press(
             move |_| identity.clone(),
@@ -434,8 +413,69 @@ impl List {
                 act(s, tx);
             },
         );
-        self.lines.all.push(line);
         self.rows.children.push(row);
+    }
+
+    fn content(
+        &mut self,
+        row: El,
+        look: &Look,
+        say: Say<'_>,
+        line: &Line,
+        small: &str,
+        chosen: bool,
+    ) -> El {
+        let name = say.name;
+        let wide = (width(name) - SPACE).min(self.room) + ROW_SPACE + 10.;
+        let ink = if say.live() { look.ink } else { look.ink3 };
+        let mut title = label(name, self.room, ink)
+            .font(if chosen { Type::RowTitle } else { Type::Text }.style())
+            .live_opacity(&line.show)
+            .live_offset(&line.ride);
+        if say.live() {
+            title = title.live_text_color(&line.ink);
+        }
+        let check = Glyph::Check
+            .el(CHECK, look.on_solid)
+            .live_opacity(&line.check);
+        let hint = match say.can {
+            Can::No(why) => why,
+            _ => say.hint,
+        };
+        if !hint.is_empty() {
+            let style = Type::SecondLine;
+            let size = slots::wide(hint, style.style(), 0.) + 2.;
+            self.wide = self.wide.max((wide + size + 22.).min(MAX_WIDTH));
+            let end = super::words(hint, style, look.ink2)
+                .w(size)
+                .shrink()
+                .min_w(0.)
+                .live_text_color(&line.quiet)
+                .live_offset(&line.end);
+            return row
+                .description(hint)
+                .child(col().drawn_rect_into(&line.title).child(title))
+                .child(check.live_offset(&line.ride))
+                .child(rune::row().grow(1.).min_w(0.).justify_end().child(end));
+        }
+        self.wide = self.wide.max(wide);
+        let mut words = col()
+            .grow(1.)
+            .min_w(0.)
+            .child(col().w_full().drawn_rect_into(&line.title).child(title));
+        if !small.is_empty() {
+            words = words.child(
+                super::words(small, Type::SecondLine, look.ink2)
+                    .live_text_color(&line.quiet)
+                    .live_offset(&line.ride),
+            );
+        }
+        let row = row.child(words).child(check.live_offset(&line.end));
+        if small.is_empty() {
+            row
+        } else {
+            row.description(small)
+        }
     }
 
     #[cfg(feature = "probe")]

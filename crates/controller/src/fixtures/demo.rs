@@ -595,6 +595,7 @@ impl Demo {
             handle: None,
             byline: None,
             has_channel: false,
+            premium: None,
             photo: None,
             account: None,
             active: true,

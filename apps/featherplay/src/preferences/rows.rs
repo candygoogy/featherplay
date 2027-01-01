@@ -4,7 +4,7 @@ use featherplay_controller::controller::Change;
 use featherplay_integrations::together::Control;
 use featherplay_store::{
     BarVisualizer, CloseAction, DesktopLyrics, Loudness, LyricsSize, MiniCorner, ReduceMotion,
-    Settings, SkipSilence, StreamingQuality, StripSize,
+    Settings, SkipSilence, StripSize,
 };
 
 use super::aside::Side;
@@ -27,6 +27,7 @@ pub(super) fn row(f: &Form<'_>, e: &Entry) -> Row {
         "Equalizer" => equalizer::equalizer,
         "Balance" => playback::balance,
         "Output device" => playback::output,
+        "Streaming quality" => playback::quality,
         "Tuned for your headphones" => super::headphones::row,
         "Sound path" => super::headphones::path_row,
         "Scrobble to Last.fm" => services::lastfm,
@@ -170,15 +171,6 @@ fn plain(f: &Form<'_>, e: &Entry) -> Row {
             |_, v| Change::Loudness(v),
         ),
         "Mono" => f.toggle(e, |p| p.mono, Change::Mono),
-        "Streaming quality" => f.pick(
-            e,
-            p.streaming_quality,
-            [
-                (StreamingQuality::High, "High"),
-                (StreamingQuality::Standard, "Standard"),
-            ],
-            |_, v| Change::StreamingQuality(v),
-        ),
         DEVICE_CHANGE => f.toggle(
             e,
             |p| p.keep_playing_on_output_device_change,

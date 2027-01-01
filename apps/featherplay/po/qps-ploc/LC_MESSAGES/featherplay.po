@@ -7080,6 +7080,34 @@ msgstr "[Even out loudness]"
 msgid "Mono"
 msgstr "[Mono]"
 
+#: src/preferences/playback.rs:45 src/preferences/tests/moves.rs:160
+msgid "Sign in with Premium"
+msgstr "[Sign in with Premium]"
+
+#: src/preferences/playback.rs:46
+msgid "256 kbps"
+msgstr "[256 kbps]"
+
+#: src/preferences/playback.rs:47
+msgid "Needs YouTube Music Premium"
+msgstr "[Needs YouTube Music Premium]"
+
+#: src/preferences/playback.rs:54 src/preferences/tests/moves.rs:173
+msgid "Premium"
+msgstr "[Premium]"
+
+#: src/preferences/playback.rs:55
+msgid "up to 160 kbps"
+msgstr "[up to 160 kbps]"
+
+#: src/preferences/playback.rs:56
+msgid "128 kbps"
+msgstr "[128 kbps]"
+
+#: src/preferences/playback.rs:73
+msgid "Songs are requested with your account. If that fails, they play in High."
+msgstr "[Songs are requested with your account. If that fails, they play in High.]"
+
 #: src/preferences/rows.rs:173 src/preferences/table.rs:244 src/preferences/tests/each.rs:118
 msgid "Streaming quality"
 msgstr "[Streaming quality]"

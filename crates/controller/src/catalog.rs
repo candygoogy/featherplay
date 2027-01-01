@@ -716,7 +716,7 @@ fn unreachable() -> ApiError {
 /// A playlist removal's id, its playlist's bare id and the entries it takes out.
 type Removal = (u64, String, Vec<EntryId>);
 
-/// Bind the offline folder lookup to exactly the credential restored or saved.
+/// Bind offline folders and Premium status to the credential restored or saved.
 /// A renewed credential will verify the owner again on the next connection.
 pub(crate) fn login_cache(paths: &featherplay_store::Paths, header: &str) -> LibraryCache {
     let mut hash = Sha256::new();

@@ -161,7 +161,7 @@ fn 105 apps/featherplay/src/playlists/tests.rs song_picker_wraps_over_virtual_ro
 fn 118 apps/featherplay/src/preferences/frame.rs sections
 fn 211 apps/featherplay/src/preferences/page.rs setting_row
 fn 106 apps/featherplay/src/preferences/page.rs view
-fn 339 apps/featherplay/src/preferences/rows.rs plain
+fn 330 apps/featherplay/src/preferences/rows.rs plain
 fn 188 apps/featherplay/src/preferences/services/card.rs view
 fn 114 apps/featherplay/src/preferences/tests.rs a_list_opens_with_its_chosen_entry_in_view
 fn 116 apps/featherplay/src/preferences/tests.rs a_setting_that_waits_for_another_one_says_so_and_leads_there

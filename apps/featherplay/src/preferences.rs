@@ -481,6 +481,22 @@ pub(crate) fn connected(s: &mut State, on: bool) {
 /// more than a press to get to.
 #[cfg(feature = "probe")]
 pub(crate) fn preview_section(s: &mut State, name: &str) -> bool {
+    if let Some(plan) = name.strip_prefix("quality-") {
+        s.account.unnamed = true;
+        s.signed_in = plan != "out";
+        s.account.premium = match plan {
+            "premium" | "available" => Some(true),
+            "ended" | "free" => Some(false),
+            "out" | "unknown" => None,
+            _ => return false,
+        };
+        if matches!(plan, "premium" | "ended") {
+            s.settings.streaming_quality = featherplay_store::StreamingQuality::Premium;
+        }
+        let (tab, entry) = table::find("Streaming quality").unwrap();
+        page::land(s, tab, entry);
+        return true;
+    }
     let p = &mut s.settings;
     let special = match name {
         "Proxy login" => {

@@ -391,12 +391,13 @@ proptest! {
         balance in -10i8..=10,
         zoom in prop::sample::select(Settings::ZOOMS.to_vec()),
         speed in prop::sample::select(Settings::SPEEDS.to_vec()),
+        streaming_quality in prop::sample::select(vec![StreamingQuality::Premium, StreamingQuality::High, StreamingQuality::Standard]),
         rgb in 0..=0xffffffu32,
         private in "private-.{0,40}",
     ) {
         let mut original = Settings { proxy: private.clone(), ..Settings::default() };
         let source = Settings {
-            equalizer_bands: bands, balance, zoom, playback_speed: speed,
+            equalizer_bands: bands, balance, zoom, playback_speed: speed, streaming_quality,
             custom_accent: AccentColour(rgb), language: private, ..different()
         };
         let bytes = serde_json::to_vec(&File::capture(&source).document).unwrap();

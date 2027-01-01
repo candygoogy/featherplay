@@ -68,6 +68,13 @@ fn each_identity_keeps_its_own_lists() {
     // An identity that never saved anything has nothing, and so has another list.
     assert_eq!(read("1"), None);
     assert_eq!(cache.load::<Vec<Track>>("", LibraryList::Albums), None);
+    let login = |id| LibraryCache::for_login(&home.paths(), [id; 32]);
+    login(1).remember_premium("0", true).unwrap();
+    assert_eq!(login(1).premium("0"), Some(true));
+    assert_eq!(login(1).premium("1"), None);
+    assert_eq!(login(2).premium("0"), None);
+    login(1).forget_fetched().unwrap();
+    assert_eq!(login(1).premium("0"), None);
 }
 
 #[test]

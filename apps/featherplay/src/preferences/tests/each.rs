@@ -115,7 +115,7 @@ const ANSWERS: &[(&str, &str, Edit)] = &[
         p.listen_together_everyone = true;
     }),
     ("Even out loudness", "2", |p| p.loudness = Loudness::Strong),
-    ("Streaming quality", "1", |p| {
+    ("Streaming quality", "2", |p| {
         p.streaming_quality = StreamingQuality::Standard;
     }),
     ("Translation language", "1", |p| {

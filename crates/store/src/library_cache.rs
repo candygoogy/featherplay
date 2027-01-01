@@ -61,6 +61,8 @@ pub enum LibraryList {
     /// Account key and login fingerprint, so an offline restart can open the right folders.
     /// Older players may change the saved login without clearing this entry.
     FolderOwner,
+    /// Last known Music Premium entitlement for this login and identity.
+    Premium,
     /// Home's feed as last fetched, so Home shows at once at the next start.
     Home,
 }
@@ -87,12 +89,14 @@ impl LibraryList {
             LibraryList::ArtistPages => "artist-pages.json",
             LibraryList::Picked => "picked.json",
             LibraryList::FolderOwner => "folder-owner.json",
+            LibraryList::Premium => "premium.json",
             LibraryList::Home => "home.json",
         }
     }
 
     fn max_bytes(self) -> usize {
         match self {
+            LibraryList::Premium => 512,
             LibraryList::Picked | LibraryList::ConfirmedPlaylists | LibraryList::FolderOwner => {
                 MAX_SHORT
             }
@@ -106,7 +110,7 @@ impl LibraryList {
         !Self::FETCHED.contains(&self)
     }
 
-    const FETCHED: [Self; 10] = [
+    const FETCHED: [Self; 11] = [
         Self::Liked,
         Self::Songs,
         Self::Playlists,
@@ -116,6 +120,7 @@ impl LibraryList {
         Self::Podcasts,
         Self::LikedCounts,
         Self::FolderOwner,
+        Self::Premium,
         Self::Home,
     ];
 
@@ -178,18 +183,42 @@ impl LibraryCache {
     }
 
     /// A slot such as "0" can belong to a different account after a login change.
-    /// An old unbound owner or a changed login requires a fresh lookup.
-    pub fn folder_owner(&self, identity: &str) -> Option<String> {
+    fn for_current_login<T: DeserializeOwned>(
+        &self,
+        identity: &str,
+        list: LibraryList,
+    ) -> Option<T> {
         let login = self.permit.login?;
-        let (saved, owner): ([u8; 32], String) = self.load(identity, LibraryList::FolderOwner)?;
-        (login == saved).then_some(owner)
+        let (saved, value): ([u8; 32], T) = self.load(identity, list)?;
+        (login == saved).then_some(value)
     }
 
-    pub fn remember_folder_owner(&self, identity: &str, owner: &str) -> io::Result<()> {
+    fn remember<T: Serialize>(
+        &self,
+        identity: &str,
+        list: LibraryList,
+        value: T,
+    ) -> io::Result<()> {
         let Some(login) = self.permit.login else {
             return Ok(());
         };
-        self.save(identity, LibraryList::FolderOwner, &(login, owner))
+        self.save(identity, list, &(login, value))
+    }
+
+    pub fn folder_owner(&self, identity: &str) -> Option<String> {
+        self.for_current_login(identity, LibraryList::FolderOwner)
+    }
+
+    pub fn remember_folder_owner(&self, identity: &str, owner: &str) -> io::Result<()> {
+        self.remember(identity, LibraryList::FolderOwner, owner)
+    }
+
+    pub fn premium(&self, identity: &str) -> Option<bool> {
+        self.for_current_login(identity, LibraryList::Premium)
+    }
+
+    pub fn remember_premium(&self, identity: &str, premium: bool) -> io::Result<()> {
+        self.remember(identity, LibraryList::Premium, premium)
     }
 
     pub fn revoke(&self) {
@@ -392,6 +421,7 @@ mod tests {
             LibraryList::Podcasts,
             LibraryList::LikedCounts,
             LibraryList::FolderOwner,
+            LibraryList::Premium,
             LibraryList::Home,
         ];
         for list in fetched {
