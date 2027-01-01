@@ -609,8 +609,8 @@ impl AudioEngine {
         self.send(Msg::FadeOut(fade));
     }
 
-    /// A play may come in a moment (the pointer rests on a song): while paused, an output
-    /// stopped `WAKE_AFTER` or more starts now, playing silence, so the play doesn't wait
+    /// A play may come in a moment (the window opens, the pointer rests on a song): while
+    /// paused, an output that is new or stopped `WAKE_AFTER` or more starts now, playing silence, so the play doesn't wait
     /// ~85 ms for the device to wake. It stops again `STOP_AFTER` later unless something
     /// plays. Paused or stopped a short while, it does nothing.
     pub fn wake(&self) {

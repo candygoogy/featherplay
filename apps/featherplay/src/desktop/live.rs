@@ -330,8 +330,10 @@ pub(crate) fn show(s: &mut State) {
         s.desktop.waiting_for_tray = None;
     }
     if let Some(window) = &s.desktop.window {
-        s.desktop.hidden = false;
         window.open();
+        if std::mem::take(&mut s.desktop.hidden) {
+            crate::prepare::wake(s);
+        }
         crate::art::wake(s);
     }
 }

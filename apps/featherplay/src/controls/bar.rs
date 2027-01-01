@@ -524,6 +524,7 @@ fn transport(b: &Tools<'_>, p: &Places, whys: &Whys) -> Vec<El> {
             s.controls.shape(move |m, shape| draw(m.play, shape))
         });
         let play = lid(s, "play", play, top).absolute(play_x - side * 0.5, top);
+        let play = crate::prepare::play(play);
         out.push(if heard {
             play.on_press(crate::imports::listened)
         } else if player.is_some() && can == Can::Yes {

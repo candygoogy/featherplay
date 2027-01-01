@@ -561,7 +561,7 @@ impl Frame {
                 middle - self.layout.steps[0] - TOOL * 0.5,
                 self.layout.buttons - 20.,
             ),
-            presses(play, can_play, Command::Toggle)
+            presses(wakes::<T>(play, playing), can_play, Command::Toggle)
                 .absolute(middle - PLAY * 0.5, self.layout.buttons - PLAY * 0.5),
             presses(
                 step("mini-next", "Next", Glyph::Next, next),
@@ -700,6 +700,19 @@ fn plain_note<T: Target>(look: &Look) -> El {
                 .help_when_truncated(said),
         )
         .child(full)
+}
+
+/// As `prepare::play` in the main window.
+fn wakes<T: Target>(play: El, playing: bool) -> El {
+    if playing {
+        return play;
+    }
+    play.on_hover_change(|m: &mut T, inside, tx| {
+        tx.live_only();
+        if inside {
+            m.issue(Command::Wake);
+        }
+    })
 }
 
 #[cfg(all(test, feature = "probe"))]

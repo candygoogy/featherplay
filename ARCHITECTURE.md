@@ -829,6 +829,10 @@ fallback. Now playing uses the same reading in the title’s tooltip and
 accessible description. Premium prepares the queue and skips stream lookups
 for page and hover hints.
 
+Windows lets a sound device sleep after a few idle seconds, and the next play waits
+for it. `Action::WakeOutput` starts it early with a second of silence: when the window
+opens, and while paused when the pointer rests on a song or reaches Play.
+
 `Effect::Resolve(id)` starts a resolve on tokio (`spawn_resolve` in
 `crates/controller/src/controller/streams.rs`). It calls `YtDlpResolver`
 (`crates/streams/src/ytdlp.rs`), whose order of steps is in `crates/streams/src/chain.rs`

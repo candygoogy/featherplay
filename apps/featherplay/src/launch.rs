@@ -236,7 +236,10 @@ fn player(launch: Launch) -> Result<(), String> {
             crate::quick::attach(s, overlays.clone());
             if tray {
                 desktop::start_in_tray(s, overlays);
-            } else if !quiet {
+                return;
+            }
+            crate::prepare::wake(s);
+            if !quiet {
                 desktop::request(s, launch.ask);
             }
         });

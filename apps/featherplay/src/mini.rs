@@ -177,6 +177,8 @@ enum Command {
     Retry,
     Line(usize),
     Previous,
+    /// The pointer is on Play.
+    Wake,
     Toggle,
     Next,
     Rate(LikeStatus),
@@ -236,6 +238,9 @@ fn apply(s: &mut State, command: Command) {
         Command::Seek(ms) => s.seek(ms),
         Command::SeekBy(delta) => s.seek_by(delta),
         Command::Volume(turned) => controls::turn_volume(s, turned),
+        Command::Wake => {
+            s.send(Action::WakeOutput);
+        }
         Command::Previous | Command::Toggle | Command::Next => {
             if s.current().is_some() {
                 s.send(match command {
