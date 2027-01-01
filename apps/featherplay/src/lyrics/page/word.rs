@@ -394,16 +394,24 @@ impl Band {
             .size(self.width, band)
             .radius(band * 0.5)
             .shadow(0., HALO[1] * em, inks[1]);
-        el().absolute(x, -room)
+        let light = el()
+            .absolute(x, -room)
             .size(wide, height + 2. * room)
             .inert()
-            .a11y_hidden()
-            .clip_fade_x_edges(left, right)
-            .origin(side, 0.5)
-            .live_w_frac(&self.reach)
-            .live_opacity(&self.glow)
-            .child(wide_glow)
-            .child(soft(letters, HALO[0] * em, inks[0]).absolute(at, room))
+            .a11y_hidden();
+        let light = if self.edges.is_empty() {
+            light
+        } else {
+            light
+                .clip_fade_x_edges(left, right)
+                .origin(side, 0.5)
+                .live_w_frac(&self.reach)
+        };
+        // Fading the pair together needs a surface the size of the whole glow.
+        let close = soft(letters, HALO[0] * em, inks[0]).absolute(at, room);
+        light
+            .child(wide_glow.live_opacity(&self.glow))
+            .child(close.live_opacity(&self.glow))
     }
 
     /// The row in the ink of the voice, over the row in its own. The two are
