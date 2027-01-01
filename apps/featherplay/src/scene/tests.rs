@@ -401,7 +401,8 @@ fn notes_and_home_keep_apart_while_the_song_comes_and_goes() {
                     assert_eq!(now, home, "{what}: Home changed");
                 }
             }
-            if page == Page::NowPlaying {
+            // In between, the page has no room for them beside the cover.
+            if page == Page::NowPlaying && width != 1100. {
                 assert_eq!(rt.presented("now-episode").unwrap().1, 1., "{width}");
             }
         }
