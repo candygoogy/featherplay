@@ -10,6 +10,7 @@ use crate::ui::parts::choice::Turn;
 use crate::ui::tokens::{height, radius};
 
 pub(crate) const WIDTH: f32 = 240.;
+pub(super) const INSET: f32 = 8.;
 /// A panel with a head, such as the sleep timer.
 pub(crate) const PANEL: f32 = 296.;
 
@@ -47,7 +48,7 @@ pub(crate) fn on(base: El, key: &str, label: &str, trigger: &str, wide: f32) -> 
         .role("menu")
         .label(label)
         .w(wide)
-        .padding(8.)
+        .padding(INSET)
         .focus_return(trigger)
         .focus_group()
         .focus_group_axis(FocusGroupAxis::Vertical)

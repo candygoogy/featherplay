@@ -382,10 +382,10 @@ fn dropdown_shows_its_answers_as_it_grows_and_until_it_is_small() {
         rt.frame(FRAME);
     }
     assert!(ink(&rt, row) > 0.8, "an empty surface: {}", ink(&rt, row));
-    assert!(ink(&rt, "dropdown-cut") > 0.9);
+    assert!(ink(&rt, "menu-cut") > 0.9);
     while rt.frame(FRAME) {}
     // At rest it would cut a hole into the page round the list.
-    assert_eq!(ink(&rt, "dropdown-cut"), 0.);
+    assert_eq!(ink(&rt, "menu-cut"), 0.);
     rt.key(Key::Escape.into());
     rt.key_up(Key::Escape.into());
     for _ in 0..3 {

@@ -168,10 +168,10 @@ fn set(s: &mut State, open: Option<Open>) {
             if let Some(open) = last.filter(|last| last.panel != next.panel)
                 && s.controls.pop.shown()
             {
-                let rows = s.controls.pop.turn(reduced);
+                let (rows, seen) = s.controls.pop.turn(reduced);
                 // A very early reversal can arrive before any new row was
                 // visible. Keep the picture that was actually on screen.
-                if rows.strongest() >= 0.4 || s.controls.last_panel.is_none() {
+                if seen >= 0.4 || s.controls.last_panel.is_none() {
                     s.controls.last_panel = Some(Box::new(Closing {
                         open,
                         countdown: None,

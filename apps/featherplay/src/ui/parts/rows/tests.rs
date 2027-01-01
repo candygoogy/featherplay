@@ -107,11 +107,11 @@ fn rows(rt: &Rt, menu: &Menu) -> (Option<[f32; 4]>, Seen) {
     let [name, ground, _] = menu.keys;
     let (mut under, mut rows) = (None, Seen::new());
     let all = rt.elements();
-    // A dropdown shows its rows only inside this, which takes no part in clips.
-    const INSIDE: &str = "/dropdown-inside/";
+    // A menu shows its rows only inside this, which takes no part in clips.
+    const INSIDE: &str = "/menu-inside/";
     let masks: Vec<_> = all
         .iter()
-        .filter(|e| e.key.as_deref() == Some("dropdown-seen"))
+        .filter(|e| e.key.as_deref() == Some("menu-seen"))
         .filter_map(|e| Some((e.path.split_once(INSIDE)?.0.to_owned(), e.rect)))
         .collect();
     for mut e in all {
@@ -466,6 +466,28 @@ fn only_the_words_fade_with_reduced_motion_and_nothing_waits_while_hidden() {
         crate::probe::press(&mut rt, Key::Enter);
         assert!(rt.presented("more-speed").unwrap().1 > 0.99);
         assert_eq!(rt.presented("bar-popup-ground"), Some(ground));
+    }
+}
+
+#[test]
+fn more_never_shows_an_empty_ground() {
+    let _scope = HeadlessScopeGuard::enter();
+    let menu = &MENUS[0];
+    let mut rt = window(menu.page, menu.size);
+    press(&mut rt, "more");
+    for frame in 0..120 {
+        if frame == 60 {
+            crate::probe::press(&mut rt, Key::Escape);
+        }
+        rt.frame(1. / 120.);
+        let (ground, items) = rows(&rt, menu);
+        let [_, y, _, h] = ground.unwrap_or_default();
+        if h > 60. {
+            let ink = items
+                .values()
+                .any(|(_, [_, top, _, high], seen)| *seen > 0.1 && top + high > y && *top < y + h);
+            assert!(ink, "empty at frame {frame}, ground {ground:?}");
+        }
     }
 }
 

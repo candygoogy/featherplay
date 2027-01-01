@@ -467,11 +467,11 @@ Under `apps/featherplay/src/`, start with these modules.
   keys do. `ui/parts/opening.rs` is the movement of what opens out of a button: the volume, Up
   next and every menu of the bar, of a song and of a card. What Up next holds rides with the
   corner that leads, and its `Parts` show names and what ends a row once there is room for
-  them. A menu lies in its last place from its first frame to its last, and nothing cuts it. Only
-  its ground grows and shrinks, and each row can be seen as far as that lies under it
-  (`ui/parts/rows.rs`), also while somebody scrolls. There is no copy of it as it opens, so focus,
-  pointer and lists are as they are later. A clip would keep the presses from a row, and so would
-  no opacity at all, which is why it never has less than `LEAST`. The ground takes no presses:
+  them. A menu lies in its last place from its first frame to its last. Menus and dropdowns
+  share a rounded mask (`ui/parts/rows.rs`) that cuts the paint at the edge of the moving
+  ground. The rows follow its width in both directions. Once it settles the mask and its
+  separate layer go away. Focus, presses and scrolling work across the whole list from the
+  start, even where the edge has yet to reach. The ground takes no presses:
   beside what the menu will be they close it. Closing goes the same way back, with the last build
   of the menu under another name, since Rune gives the focus back once the menu itself has gone.
   When a menu moves to another anchor, `menu::keep_row` restores the focused command
