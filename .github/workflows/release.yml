@@ -45,12 +45,12 @@ name: Release
 #   featherplay-<version>.x86_64.rpm         Fedora, x86_64
 #   featherplay-<version>.aarch64.rpm        Fedora, aarch64
 #   featherplay-<version>.x86_64.pisi        Pisi Linux, x86_64 only
-#   <each of the above>.sha256               its `sha256sum` line (Scoop's autoupdate reads featherplay.exe.sha256)
 #   featherplay-<arch>.AppImage.zsync        for AppImageUpdate, which each AppImage's update
 #                                            information points to (x86_64 and aarch64)
-#   SHA256SUMS.txt                           all of them, plus THIRD_PARTY.md: `sha256sum -c SHA256SUMS.txt`
+#   SHA256SUMS.txt                           all of them, plus THIRD_PARTY.md: `sha256sum -c SHA256SUMS.txt`.
+#                                            Scoop's autoupdate reads it too
 #   THIRD_PARTY.md                           the licence notices, which a portable exe needs beside it
-# The release notes list each file's SHA256 as well. One more file is added by hand, never
+# One more file is added by hand, never
 # here: SHA256SUMS.txt.minisig, the maintainer's signature on SHA256SUMS.txt, made on their
 # PC with a key GitHub never sees (packaging/sign-release.sh, RELEASING.md step 4). The
 # installed app's updater won't download a release without it.
@@ -555,39 +555,29 @@ jobs:
           done
           linux+=("featherplay-$VERSION.x86_64.pisi")
           files=(featherplay.exe "$setup" featherplay-arm64.exe "$setup_arm64" "${linux[@]}")
-          for f in "${files[@]}"; do
-            sha256sum "$f" > "$f.sha256"
-          done
-          # The .zsync files are in SHA256SUMS.txt but get no .sha256 of their own.
           sha256sum "${files[@]}" "${zsync[@]}" THIRD_PARTY.md > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
       - name: Release notes
         shell: bash
         run: |
-          setup="featherplay-setup-$VERSION.exe"
-          setup_arm64="featherplay-setup-$VERSION-arm64.exe"
+          repo="https://github.com/$GITHUB_REPOSITORY"
+          link() { echo "[$1]($repo/releases/download/v$VERSION/$2)"; }
+          row() { echo "| $1 | $2 | ${3:-} |"; }
           {
-            echo "featherplay $VERSION for Windows 10 and 11, x64 and ARM64."
+            echo "## Download"
             echo
-            echo "- \`$setup\`: the installer for x64 PCs (per user, no admin prompt). It also runs on ARM64 Windows 11, under emulation."
-            echo "- \`$setup_arm64\`: the installer for ARM64 PCs, such as Snapdragon laptops."
-            echo "- \`featherplay.exe\` (x64) and \`featherplay-arm64.exe\` (ARM64): the portable exes. Keep \`THIRD_PARTY.md\` with them; it holds the licence notices."
+            row "" "x64 (most PCs)" "ARM64"
+            row "---" "---" "---"
+            row "**Windows 10 and 11**" "**$(link Installer "featherplay-setup-$VERSION.exe")**" "$(link Installer "featherplay-setup-$VERSION-arm64.exe")"
+            row "Windows, portable" "$(link .exe featherplay.exe)" "$(link .exe featherplay-arm64.exe)"
+            row "**Linux** (experimental)" "**$(link AppImage featherplay-x86_64.AppImage)**" "$(link AppImage featherplay-aarch64.AppImage)"
+            row "Ubuntu, Debian" "$(link .deb "featherplay_${VERSION}_amd64.deb")" "$(link .deb "featherplay_${VERSION}_arm64.deb")"
+            row "Fedora, openSUSE" "$(link .rpm "featherplay-$VERSION.x86_64.rpm")" "$(link .rpm "featherplay-$VERSION.aarch64.rpm")"
+            row "Pisi Linux" "$(link .pisi "featherplay-$VERSION.x86_64.pisi")"
+            row "Linux, plain files" "$(link .tar.gz featherplay-x86_64.tar.gz)" "$(link .tar.gz featherplay-aarch64.tar.gz)"
             echo
-            echo "Linux (experimental), for Ubuntu 22.04, Debian 12, Fedora 36 and openSUSE Leap 16.0 or newer, openSUSE Tumbleweed, and Pisi Linux:"
-            echo
-            echo "- \`featherplay-x86_64.AppImage\`: for x86_64 PCs. Make it executable and run it. It updates itself."
-            echo "- \`featherplay_${VERSION}_amd64.deb\` (Ubuntu, Debian) and \`featherplay-$VERSION.x86_64.rpm\` (Fedora, openSUSE): the same program as a package, installed with \`sudo apt install ./featherplay_${VERSION}_amd64.deb\`, \`sudo dnf install ./featherplay-$VERSION.x86_64.rpm\` or \`sudo zypper install ./featherplay-$VERSION.x86_64.rpm\`."
-            echo "- \`featherplay-$VERSION.x86_64.pisi\` (Pisi Linux, x86_64 only). Install it with \`sudo pisi install ./featherplay-$VERSION.x86_64.pisi\`."
-            echo "- For all three packages, **Install update** opens the desktop installer or shows the command to copy."
-            echo "- \`featherplay-x86_64.tar.gz\`: the same program as plain files, with a README on installing it. It tells you about updates but doesn't install them."
-            echo "- \`featherplay-aarch64.AppImage\`, \`featherplay_${VERSION}_arm64.deb\`, \`featherplay-$VERSION.aarch64.rpm\` and \`featherplay-aarch64.tar.gz\`: the same for 64-bit ARM (aarch64). Experimental, tested automatically only."
-            echo
-            echo "SHA256:"
-            echo
-            echo '```'
-            cat dist/SHA256SUMS.txt
-            echo '```'
+            echo "[Installing on Linux]($repo/blob/v$VERSION/docs/linux.md) · [Checksums]($repo/releases/download/v$VERSION/SHA256SUMS.txt) · [Licence notices]($repo/releases/download/v$VERSION/THIRD_PARTY.md), to keep with a portable copy"
             if [ -n "$MISSING_KEYS" ]; then
               echo
               echo "**Built without the secrets $MISSING_KEYS.** Without the Last.fm key and secret, Last.fm needs your own API key in this build; without the Discord client ID, Discord status is unavailable."
@@ -628,18 +618,12 @@ jobs:
           version=${GITHUB_REF_NAME#v}
           setup="featherplay-setup-$version.exe"
           setup_arm64="featherplay-setup-$version-arm64.exe"
-          linux=()
-          for f in dist/featherplay-*.AppImage dist/featherplay-*.tar.gz dist/featherplay_*.deb \
-            dist/featherplay-*.rpm; do
-            linux+=("$f" "$f.sha256")
-          done
-          linux+=("dist/featherplay-$version.x86_64.pisi" "dist/featherplay-$version.x86_64.pisi.sha256")
-          linux+=(dist/featherplay-*.AppImage.zsync)
+          linux=(dist/featherplay-*.AppImage dist/featherplay-*.tar.gz dist/featherplay_*.deb
+            dist/featherplay-*.rpm "dist/featherplay-$version.x86_64.pisi"
+            dist/featherplay-*.AppImage.zsync)
           gh release create "$GITHUB_REF_NAME" \
-            "dist/featherplay.exe" "dist/featherplay.exe.sha256" \
-            "dist/$setup" "dist/$setup.sha256" \
-            "dist/featherplay-arm64.exe" "dist/featherplay-arm64.exe.sha256" \
-            "dist/$setup_arm64" "dist/$setup_arm64.sha256" \
+            "dist/featherplay.exe" "dist/featherplay-arm64.exe" \
+            "dist/$setup" "dist/$setup_arm64" \
             "${linux[@]}" \
             "dist/SHA256SUMS.txt" "dist/THIRD_PARTY.md" \
             --repo "$GITHUB_REPOSITORY" \
