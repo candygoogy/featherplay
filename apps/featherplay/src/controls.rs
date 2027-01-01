@@ -83,6 +83,9 @@ pub(crate) struct Controls {
     followers: Followers<Moves>,
     pub(crate) flow: Flow,
     light: light::Light,
+    /// Rune has one help look for the whole window. Only the bar and Up next are lit.
+    bar_tip: bool,
+    pub(crate) queue_tip: bool,
     /// Where the cover and Shuffle are along the bar, from the last view.
     along: Cell<[f32; 2]>,
     order: order::Order,

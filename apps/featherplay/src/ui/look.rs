@@ -204,6 +204,35 @@ impl Look {
         self.pop().paint(base.fill(self.float))
     }
 
+    /// Only small surfaces over the song borrow its hue. Leave room for
+    /// colour on white and keep the contrast of both lines and the keys.
+    pub(crate) fn tip(mut self, tone: Color) -> Self {
+        let Some(band) = self.light.band else {
+            return self;
+        };
+        let [_, a, b, _] = tone.to_oklab();
+        if a.hypot(b) <= super::light::GREY {
+            return self;
+        }
+        let old = self.float;
+        let l = old.to_oklab()[0].min(0.98);
+        let fill = Color::from_oklab_mapped([l, a * 0.5, b * 0.5, 1.]);
+        let keep = |ink, was, now| readable_at(contrast(ink, was), ink, band.dark(), &[now]);
+        let main = keep(self.ink, old, fill);
+        let second = keep(self.ink2, old, fill);
+        let (key, next) = (laid(old, self.tone), laid(fill, self.tone));
+        let second = readable_at(contrast(self.ink2, key), second, band.dark(), &[next]);
+        if contrast(main, fill) >= contrast(self.ink, old)
+            && contrast(second, fill) >= contrast(self.ink2, old)
+            && contrast(second, next) >= contrast(self.ink2, key)
+        {
+            self.float = fill;
+            self.ink = main;
+            self.ink2 = second;
+        }
+        self
+    }
+
     /// Up next is a step lighter than the song's current colour on the bar.
     pub(crate) fn panel(&self, tone: Color) -> Color {
         let Some(band) = self.light.band else {

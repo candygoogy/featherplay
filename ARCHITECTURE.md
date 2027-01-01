@@ -545,6 +545,9 @@ Under `apps/featherplay/src/`, start with these modules.
   `ui/parts.rs` and `ui/parts/` have the shared parts of the new design, each drawn once from
   those files: buttons, sliders, menus, notices, rows, cards and covers. The player bar is
   made from them. The probe's gallery (`probe/gallery.rs`) shows each of them alone.
+  Rune fades the tips in and out and skips the wait between neighbouring buttons.
+  It has one tip style per window. Over the bar and Up next, `Look::tip` borrows the
+  song's hue for the tip, time stamp and volume surface, preserving text contrast.
   `ui/parts/cover.rs` draws a light rim inside dark discs on artwork. The veil
   follows the same hover group as the buttons, including keyboard focus.
   A button that shades the whole picture needs no separate rim.

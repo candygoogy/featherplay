@@ -69,7 +69,7 @@ pub(super) fn view(s: &State, p: &Places, at: [f32; 2], still: bool) -> Option<[
     let inset = (SIZE.0 - side) * 0.5;
     let from = [inset, SIZE.1 - SIZE.0 + inset, side, side];
     let sheet = |ground, inside| follow.sheet(from, SIZE, SIZE.0 * 0.5, ground, inside);
-    let ground = float::small(look, SIZE.0 * 0.5).key("volume-capsule");
+    let ground = float::small(&look.tip(super::tone(s)), SIZE.0 * 0.5).key("volume-capsule");
     let ground = sheet(ground, el()).key("volume-ground").absolute(left, top);
     let cover = |drawn: El| {
         // The knob rises with the top edge, and shows once there is room.
@@ -167,7 +167,7 @@ pub(super) fn number(s: &State, p: &Places) -> Option<El> {
     let middle = p.more() + TOOL.0 * 0.5;
     let wide = float::stamp_width(&said, "").min(p.width);
     let x = (middle - wide * 0.5).clamp(0., p.width - wide);
-    let stamp = float::stamp(&s.look, &said, "")
+    let stamp = float::stamp(&s.look.tip(super::tone(s)), &said, "")
         .key("bar-level")
         .w(wide)
         .absolute(x, -CLEAR - float::STAMP)
