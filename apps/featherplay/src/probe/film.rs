@@ -142,6 +142,7 @@ impl Film {
                 self.stepper.runtime_mut().wheel(x, y, -by);
             }
             "queue" => self.change(State::toggle_queue),
+            "online" => self.change(browse::recovery::online),
             "comments" => {
                 crate::queue::comments::compose::moment(
                     &mut self.stepper.runtime_mut().state,

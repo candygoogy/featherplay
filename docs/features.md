@@ -66,6 +66,11 @@ If YouTube asks you to wait, **Post** becomes available again when the wait ends
 
 ## Find your music
 
+- If a connection drops while loading Home, Explore, search results, Library,
+  a playlist, album, artist or the first page of a podcast, leave the page open.
+  The player tries again a few times, sooner if it notices you're back online.
+  In Library, only the shelves that got no answer are tried again. You can
+  still choose **Try again**. In the **Videos** tab, retry each source separately.
 - Without an account, you can search, browse artists, albums and public playlists, start a
   radio and read lyrics. Sign in for your Library, likes and History across devices.
 - On Home, resume the song you left off on or click its cover to open Now playing. Browse

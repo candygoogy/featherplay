@@ -1560,7 +1560,12 @@ fn trouble(s: &State, width: f32) -> Option<El> {
         return None;
     }
     let name = names.join(", ");
-    let why = if let Some(e) = b.error.as_ref().filter(|e| e.refused()) {
+    let why = if let Some(e) = b
+        .error
+        .as_ref()
+        .or(b.tried.as_ref())
+        .filter(|e| e.refused())
+    {
         s.tr(Trouble::of(e).title)
     } else if b
         .content
@@ -1572,18 +1577,23 @@ fn trouble(s: &State, width: f32) -> Option<El> {
     } else {
         s.tr("Only part of this list loaded.")
     };
-    let again = s.tr("Try again");
     let button = if let Some(act) = b
         .error
         .as_ref()
+        .or(b.tried.as_ref())
         .and_then(|e| Trouble::of(e).action(s, "browse-login", false))
     {
         act
-    } else if b.loading() {
+    } else if b.loading() && b.tried.is_none() {
         el()
     } else {
-        button::pill(&s.look, Say::new("browse-retry", &again), false, None)
-            .on_press(super::super::retry_shelves)
+        home::try_with(
+            s,
+            "browse-retry",
+            b.loading(),
+            false,
+            super::super::retry_shelves,
+        )
     };
     let note = crate::ui::parts::quiet::part(
         &s.look,
@@ -1636,7 +1646,7 @@ fn body(s: &State, m: &Measure) -> El {
     } else {
         base = base.child(grid(s, m, blocks));
     }
-    if broken && trouble.is_none() {
+    if (broken || b.tried.is_some()) && trouble.is_none() {
         base = base.child(failure(s).w(m.grid));
     }
     base.children(trouble).children(waiting(s, m.grid, None))
@@ -1761,7 +1771,7 @@ fn songs(s: &State, m: &Measure) -> El {
     if total == 0 && (!busy || again) {
         return page.child(arrived(s, broken || again));
     }
-    if broken {
+    if broken || again {
         page = page.child(failure(s).w(m.grid));
     }
     if total == 0 {

@@ -208,6 +208,9 @@ pub(super) fn ensure(s: &mut State, kind: Kind) {
             let Ok((list, read)) = result else {
                 return;
             };
+            if read.complete {
+                browse::recovery::online(s);
+            }
             received(s, slot, list, read, asked);
         },
     );

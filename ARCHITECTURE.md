@@ -169,6 +169,15 @@ Under `apps/featherplay/src/`, start with these modules.
   alike. `tried` keeps an error on the page while its request is made again, and
   `ui/parts/quiet.rs` draws the sleeve and the words, and a small one for a page that
   stands while its next part or its renewal did not come.
+  `browse/recovery.rs` watches one visible read that got no answer
+  (`ApiError::unanswered`). Home and Explore use the Home request ID.
+  Search, details and Library use the Browse generation. The next try waits
+  5, 15 or 45 seconds. A network notice or a successful catalogue read can
+  bring it forward. Leaving the page or changing accounts drops the wait.
+  Hiding the window cancels it and showing it allows one more try.
+  Library keeps eligibility on each failed shelf and reuses the website
+  grid when only Music needs another read. The saved login's reconnect
+  schedule, split video search and later podcast pages are separate.
   `browse.rs` handles the
   library, lists and search results. For Back and Forward, `browse/ahead.rs` keeps
   completed answers for up to six recent searches, for five minutes. Each visit has
