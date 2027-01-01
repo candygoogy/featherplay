@@ -88,7 +88,7 @@ fn 177 apps/featherplay/src/controls/more.rs view
 fn 105 apps/featherplay/src/controls/order.rs button
 fn 114 apps/featherplay/src/controls/panels.rs sleep
 fn 101 apps/featherplay/src/controls/parity.rs every_credit_opens_its_own_page_without_playing
-fn 336 apps/featherplay/src/controls/parity.rs every_state_keeps_the_places_and_more_holds_the_rest
+fn 323 apps/featherplay/src/controls/parity.rs every_state_keeps_the_places_and_more_holds_the_rest
 fn 101 apps/featherplay/src/controls/parity.rs home_names_the_release_only_for_the_song_it_belongs_to
 fn 108 apps/featherplay/src/desktop/live/tray.rs handle
 fn 181 apps/featherplay/src/folders/interface.rs draw
@@ -99,7 +99,7 @@ fn 124 apps/featherplay/src/home/band.rs details
 fn 408 apps/featherplay/src/home/band.rs hero
 fn 110 apps/featherplay/src/home/rail.rs impl Rail::view
 fn 189 apps/featherplay/src/home/rail.rs tests::home_wheel_and_arrows_move_the_cards_without_taking_vertical_scroll
-fn 247 apps/featherplay/src/home/shelves.rs card
+fn 243 apps/featherplay/src/home/shelves.rs card
 fn 106 apps/featherplay/src/home/shelves.rs heading
 fn 113 apps/featherplay/src/home/shelves.rs shelf
 fn 110 apps/featherplay/src/home/shortcuts.rs change_all
@@ -201,7 +201,7 @@ fn 117 apps/featherplay/src/shell/sidebar.rs impl Layout::new
 fn 171 apps/featherplay/src/shell/sidebar.rs navigation
 fn 109 apps/featherplay/src/shell/sidebar.rs navigation_and_saved_music_share_the_same_columns_and_close_up_in_the_rail
 fn 105 apps/featherplay/src/song.rs title
-fn 188 apps/featherplay/src/song.rs view
+fn 170 apps/featherplay/src/song.rs view
 fn 110 apps/featherplay/src/song/ground.rs impl Light::paint
 fn 194 apps/featherplay/src/song/measure.rs impl Measures::new
 fn 112 apps/featherplay/src/song/tests.rs the_next_songs_colours_take_their_time_over_the_last_ones

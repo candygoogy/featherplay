@@ -1109,6 +1109,29 @@ fn every_song_that_starts_is_told_once() {
     }
 }
 
+fn tips_stand_over_their_buttons(rt: &mut Runtime<State>) {
+    // The words belong to the song's whole target, whose tip stands above all of it.
+    for (key, on) in [
+        ("bar-error", "bar-current"),
+        ("like", "like"),
+        ("bar-lyrics", "bar-lyrics"),
+    ] {
+        let (x, y) = rt.find(key).unwrap();
+        rt.pointer_move(x, y);
+        rt.frame(0.);
+        rt.frame(rt.core().help_delay + 0.5);
+        rt.frame(0.5);
+        let (_, [left, top, w, h]) = rt
+            .help_tooltip()
+            .unwrap_or_else(|| panic!("no tip for {key}"));
+        let gap = rt.presented(on).unwrap().0[1] - top - h;
+        assert!((6. ..=10.).contains(&gap), "{key}: its tip is {gap} away");
+        assert!(left <= x && x <= left + w, "{key}");
+        rt.pointer_leave();
+        rt.frame(0.5);
+    }
+}
+
 /// The bar goes from the left, by eye and by Tab. Whatever happens and at any
 /// zoom, nothing in it goes to another place, and what a width leaves out is in
 /// More, in one order.
@@ -1427,26 +1450,7 @@ fn every_state_keeps_the_places_and_more_holds_the_rest() {
     }
     assert!(shows(&rt, &rt.state.tr("Couldn't play this song.")));
     assert!(shows(&rt, &rt.state.tr("Try again")));
-    // The words belong to the song's whole target, whose tip stands above all of it.
-    for (key, on) in [
-        ("bar-error", "bar-current"),
-        ("like", "like"),
-        ("bar-lyrics", "bar-lyrics"),
-    ] {
-        let (x, y) = rt.find(key).unwrap();
-        rt.pointer_move(x, y);
-        rt.frame(0.);
-        rt.frame(rt.core().help_delay + 0.5);
-        rt.frame(0.5);
-        let (_, [left, top, w, h]) = rt
-            .help_tooltip()
-            .unwrap_or_else(|| panic!("no tip for {key}"));
-        let gap = rt.presented(on).unwrap().0[1] - top - h;
-        assert!((6. ..=10.).contains(&gap), "{key}: its tip is {gap} away");
-        assert!(left <= x && x <= left + w, "{key}");
-        rt.pointer_leave();
-        rt.frame(0.5);
-    }
+    tips_stand_over_their_buttons(&mut rt);
     let mut empty = playing;
     empty.current = None;
     for width in [800., 851., 852., 1040., 1100.] {
