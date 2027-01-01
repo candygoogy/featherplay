@@ -487,6 +487,11 @@ impl YtDlpResolver {
             return;
         };
         if client == SIGNED {
+            if self.quality() == Quality::Premium
+                && query_param(url, "itag").as_deref() == Some("251")
+            {
+                self.chain.premium.refused(id, 251);
+            }
             log::info!(
                 "resolve {}: a signed-in URL was refused at byte {at_byte}",
                 id.0
@@ -699,8 +704,11 @@ impl YtDlpResolver {
                             return crate::chain::routed(Ok(stream));
                         }
                     }
-                    // Keep the ordinary clients first at High. If they fail, this
-                    // same account answer can supply the last step too.
+                    // This is already the first choice at High. Asking again can
+                    // only delay playback or settle for a lower quality.
+                    Ok(stream) if stream.itag == 251 && stream.available_at.is_none() => {
+                        return crate::chain::routed(Ok(stream));
+                    }
                     other => signed = Some(other),
                 }
             }
@@ -799,6 +807,9 @@ impl Steps for Live<'_> {
     }
 
     async fn signed(&self, id: &TrackId) -> Option<Result<ResolvedStream, NativeError>> {
+        if self.r.chain.premium.high_refused(id) {
+            return None;
+        }
         if let Some(answer) = &self.signed {
             return Some(answer.clone());
         }

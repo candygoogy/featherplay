@@ -1002,9 +1002,7 @@ fn client_server(visionos: String, ios: String, tv: String) -> (String, Arc<Mute
 
 const BOT: &str = r#"{"playabilityStatus":{"status":"LOGIN_REQUIRED","reason":"Sign in to confirm you're not a bot"}}"#;
 
-#[tokio::test]
-async fn a_song_visionos_calls_unavailable_gets_ungated_aac_and_its_playlist() {
-    let master = "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/2012345678";
+fn producer_player(master: &str) -> String {
     let mut ios: Value =
         serde_json::from_str(&VISIONOS_PLAYER.replace("c=VISIONOS", "c=IOS_PRODUCER")).unwrap();
     let data = &mut ios["streamingData"];
@@ -1013,7 +1011,17 @@ async fn a_song_visionos_calls_unavailable_gets_ungated_aac_and_its_playlist() {
         .as_array_mut()
         .unwrap()
         .retain(|f| f["itag"] == 140);
-    let (base, asked) = client_server(VISIONOS_REFUSAL.into(), ios.to_string(), tv_player());
+    ios.to_string()
+}
+
+#[tokio::test]
+async fn a_song_visionos_calls_unavailable_gets_ungated_aac_and_its_playlist() {
+    let master = "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/2012345678";
+    let (base, asked) = client_server(
+        VISIONOS_REFUSAL.into(),
+        producer_player(master),
+        tv_player(),
+    );
     let (r, _dir) = seeded_asking("kids", &base, clients::ORDER);
     for quality in [Quality::High, Quality::Standard] {
         let s = r.resolve(VIDEO, quality).await.unwrap();

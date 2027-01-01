@@ -807,12 +807,13 @@ only the controller loop ever touches the player.
 ### 3. The resolver chain finds a stream URL
 
 With **Premium** selected and confirmed for the current identity, the native
-signed-in web player runs first. One player answer supplies 774 (Opus) or,
-when missing, 141 (AAC). Neither carries a playlist. A media 403 on 774
-requests 141 once more as the account. A refusal of 141, a gated answer or a
-failed Premium lookup goes straight to the High chain below. A rate limit
-stops there. If only High formats were available, the same answer can supply
-the last account step after the ordinary clients fail. The resolver
+signed-in web player runs first. One player answer supplies 774 (Opus), 141
+(AAC) or, if neither is available, ungated 251 (High Opus), in that order.
+A media 403 on 774 requests 141 once more as the account. A refusal of 141
+or 251 sends the song to the ordinary clients. A refused account 251 also
+rules out another account request for that song. A gated answer or failed
+Premium lookup goes to the High chain below. A rate limit stops there.
+The same answer can still supply AAC after the ordinary clients fail. The resolver
 remembers refused formats per song for 30 minutes or until the route or
 quality changes. These two format changes leave the usual expiry retries
 available and resume from the playhead or seek target.
