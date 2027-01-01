@@ -404,33 +404,34 @@ fn a_second_tap_of_a_finger_beside_an_answer_changes_nothing() {
 
 #[test]
 fn a_double_press_on_a_dropdown_takes_no_answer() {
+    use featherplay_store::CloseAction::{Ask, Tray};
+
     let _scope = HeadlessScopeGuard::enter();
-    let mut rt = moving(Tab::General, |s| {
-        s.settings.close_action = featherplay_store::CloseAction::Ask;
-    });
-    // So low that it opens upwards, with another answer over the button.
-    rt.set_viewport((1100., 600.), 1.);
-    let button = "pref-When I close the window";
-    rt.update(move |_, tx| tx.scroll_key_to(button, 400.));
-    for _ in 0..60 {
-        rt.frame(FRAME);
-    }
-    let [x, y, w, h] = rt.presented(button).unwrap().0;
-    let (x, y) = (x + w / 2., y + h / 2.);
-    rt.pointer_move(x, y);
-    for _ in 0..2 {
-        rt.pointer_down(x, y);
-        rt.pointer_up(x, y);
-        for _ in 0..4 {
+    let choose = |gap: f64, dx: f32| {
+        let mut rt = moving(Tab::General, |s| s.settings.close_action = Ask);
+        // So low that it opens upwards, with the tray answer over the button.
+        rt.set_viewport((1100., 600.), 1.);
+        let button = "pref-When I close the window";
+        rt.update(move |_, tx| tx.scroll_key_to(button, 400.));
+        for _ in 0..60 {
             rt.frame(FRAME);
         }
-    }
-    while rt.frame(FRAME) {}
-    assert_eq!(rt.state.preferences.dropdown, None);
-    assert_eq!(
-        rt.state.settings.close_action,
-        featherplay_store::CloseAction::Ask
-    );
+        let [x, y, w, h] = rt.presented(button).unwrap().0;
+        let (x, y) = (x + w / 2., y + h / 2.);
+        tap(&mut rt, button);
+        for _ in 0..10 {
+            rt.frame(gap / 10.);
+        }
+        rt.pointer_move(x + dx, y);
+        rt.pointer_down(x + dx, y);
+        rt.pointer_up(x + dx, y);
+        while rt.frame(FRAME) {}
+        assert_eq!(rt.state.preferences.dropdown, None);
+        rt.state.settings.close_action
+    };
+    assert_eq!([0.07, 0.27, 0.45].map(|gap| choose(gap, 0.)), [Ask; 3]);
+    assert_eq!(choose(0.07, 12.), Tray);
+    assert_eq!(choose(0.55, 0.), Tray);
 }
 
 /// The arrow turns back while the list goes, whatever closes it.

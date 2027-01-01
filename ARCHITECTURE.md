@@ -532,11 +532,15 @@ Under `apps/featherplay/src/`, start with these modules.
   sign-in. A choice among the commands of a menu is a `menu::item`, which marks the chosen
   row the same way (`dropdown::badge`).
   The page keeps the control and its focus target. What opens (`Sheet`) is laid out once,
-  at its final size, with its top on the button. While it opens and closes, `Flight::paint`
+  at its final size, anchored to the button's layout so its press animation cannot move the list.
+  While it opens and closes, `Flight::paint`
   moves the edge, the selected name and the ground under it between the button and the
-  chosen row, and shows each row as the edge passes it. A sheet can hold more than answers
+  chosen row, and shows each row as the edge passes it. Row backgrounds and the search
+  field follow the moving edge without rewrapping the text. A sheet can hold more than answers
   and have several pages (the headphones in Settings > Sound), which change in the same
-  place. The closing picture takes no input, and the place of an answer that was clicked
+  place. Dropdowns and menus share `pop::Presses` to recognise the opening double click
+  across controls. A second press there closes the dropdown. Moving to another answer
+  starts a new press. The closing picture takes no input, and the place of an answer that was clicked
   takes the second press of a double click.
   `ui/parts/dialog.rs` sets the frame, heading, artwork and actions for questions. In a low
   window what a question says scrolls (`dialog::question`). Its answers stay in view, and so
