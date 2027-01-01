@@ -1005,7 +1005,7 @@ fn late_library_kinds_follow_the_card_in_sight() {
         for update in [
             Update::Shelf(1, Content::single(albums)),
             Update::Shelf(0, Content::single(playlists)),
-            Update::ShelfFailed(3),
+            Update::ShelfFailed(3, ApiError::Network("offline".into())),
             Update::End(Err(ApiError::Network("offline".into()))),
         ] {
             rt.update(|s, _| send(s, update));
@@ -3509,7 +3509,7 @@ fn the_library_uses_the_whole_page_without_saved_albums() {
         full(&mut rt);
         for reply in [
             Update::Shelf(1, Content::single(Rows::Cards(vec![]))),
-            Update::ShelfFailed(1),
+            Update::ShelfFailed(1, ApiError::Network("offline".into())),
         ] {
             rt.update(|s, _| drop(s.hold_reply(refresh)));
             full(&mut rt);

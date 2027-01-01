@@ -142,6 +142,8 @@ pub(super) struct Web {
     /// Share a read in flight across both shelves and the sidebar. The last
     /// consumer drops the answer, so a later visit asks for a fresh one.
     grid: std::sync::Weak<Grid>,
+    // A Music retry must not repeat a website request that may have been refused.
+    pub(super) fallback: Option<Arc<Grid>>,
     tasks: Vec<(Tab, tokio::task::JoinHandle<()>)>,
 }
 
@@ -159,6 +161,7 @@ impl Web {
     }
 
     pub(super) fn cancel(&mut self, content: &mut Content) {
+        self.fallback = None;
         for (tab, task) in self.tasks.drain(..) {
             task.abort();
             if content.all
@@ -213,6 +216,14 @@ pub(super) fn start_web(s: &mut State, source: &Arc<Source>, tab: Tab) -> Option
         let (music, cache) = match reply {
             MusicReply::Rows(music, cache) => (music, cache),
             MusicReply::Fallback(music, send) => {
+                if music.error.as_ref().is_some_and(ApiError::unanswered) {
+                    let kept = grid.clone();
+                    post.send(move |s| {
+                        if s.browse.generation == generation {
+                            s.browse.web.fallback = Some(kept);
+                        }
+                    });
+                }
                 let _ = send.send(web.merge(music, tab == Tab::Podcasts));
                 return;
             }

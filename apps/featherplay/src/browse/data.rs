@@ -224,12 +224,13 @@ pub(super) enum Fill {
     /// An unsuccessful refresh still leaves the last answer in place.
     Failed {
         known: bool,
+        unanswered: bool,
     },
 }
 
 impl Fill {
     pub(super) fn known(self) -> bool {
-        !matches!(self, Self::Waiting | Self::Failed { known: false })
+        !matches!(self, Self::Waiting | Self::Failed { known: false, .. })
     }
 
     pub(super) fn refresh(self) -> Self {
@@ -240,9 +241,20 @@ impl Fill {
         }
     }
 
-    pub(super) fn fail(&mut self) {
+    pub(super) fn unanswered(self) -> bool {
+        matches!(
+            self,
+            Self::Failed {
+                unanswered: true,
+                ..
+            }
+        )
+    }
+
+    pub(super) fn fail(&mut self, unanswered: bool) {
         *self = Self::Failed {
             known: self.known(),
+            unanswered,
         };
     }
 

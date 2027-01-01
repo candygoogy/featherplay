@@ -154,6 +154,14 @@ pub(crate) struct Home {
 }
 
 impl Home {
+    pub(crate) fn recoverable(&self, page: Page) -> Option<(u64, bool)> {
+        let loading = self.loading();
+        (self.tab.page() == page
+            && (self.error.as_ref().is_some_and(ApiError::unanswered)
+                || loading && self.tried.is_some()))
+        .then_some((self.request_id, loading))
+    }
+
     pub(crate) fn shelves(&self) -> &[HomeShelf] {
         match self.tab {
             Tab::Feed => &self.feed.shelves,
@@ -616,6 +624,19 @@ struct Delivery {
     cache: Option<cache::Cache>,
 }
 
+fn received(s: &mut State, reply: &mut Reply, asked: Instant) {
+    match reply {
+        Reply::Feed(feed) | Reply::FeedFirst(feed) | Reply::FeedSecond(Some(feed)) => {
+            s.browse.saves.shelves(&mut feed.shelves, asked);
+        }
+        Reply::Discovery(rows) => s.browse.saves.shelves(rows, asked),
+        Reply::Charts(data) => s.browse.saves.shelves(&mut data.shelves, asked),
+        Reply::FeedSecond(None) => return,
+        Reply::History(_) | Reply::Moods(_) => {}
+    }
+    crate::browse::recovery::online(s);
+}
+
 fn deliver(
     s: &mut State,
     meta: Delivery,
@@ -651,13 +672,8 @@ fn deliver(
         }
         return;
     }
-    match &mut result {
-        Ok(Reply::Feed(feed) | Reply::FeedFirst(feed) | Reply::FeedSecond(Some(feed))) => {
-            s.browse.saves.shelves(&mut feed.shelves, meta.asked);
-        }
-        Ok(Reply::Discovery(rows)) => s.browse.saves.shelves(rows, meta.asked),
-        Ok(Reply::Charts(data)) => s.browse.saves.shelves(&mut data.shelves, meta.asked),
-        _ => {}
+    if let Ok(reply) = &mut result {
+        received(s, reply, meta.asked);
     }
     if meta.charts && s.home.tab != Tab::Charts {
         if let Ok(Reply::Charts(data)) = result {
@@ -674,7 +690,9 @@ fn deliver(
         }
         return;
     }
-    if !meta.append && !matches!(result, Ok(Reply::FeedSecond(_))) {
+    if meta.append {
+        s.home.tried = None;
+    } else if !matches!(result, Ok(Reply::FeedSecond(_))) {
         s.home.back = s.home.tried.take().is_some();
         s.home.late = s.browse.shelf.coming.seen();
     }
@@ -847,7 +865,7 @@ fn request(s: &mut State, append: bool) {
 }
 
 /// Ask again, and leave what went wrong on the page until the answer comes.
-fn retry(s: &mut State) {
+pub(crate) fn retry(s: &mut State) {
     let tried = s.home.error.clone();
     if matches!(&*s.source(), Source::Unreachable) {
         s.send(featherplay_controller::controller::Action::Reconnect);

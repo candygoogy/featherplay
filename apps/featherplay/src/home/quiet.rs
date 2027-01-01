@@ -124,7 +124,7 @@ pub(crate) fn again(s: &State, key: &str, trying: bool, go: fn(&mut State)) -> E
 }
 
 pub(crate) fn try_with(s: &State, key: &str, trying: bool, solid: bool, go: fn(&mut State)) -> El {
-    let label = if trying {
+    let label = if trying && s.page_retry.is_none() {
         s.tr(/* tr */ "Trying…")
     } else {
         s.tr("Try again")
@@ -286,7 +286,7 @@ fn preview_part(s: &mut State, next: bool, what: &str) -> Result<(), String> {
     if next {
         s.home.feed.more.get_or_insert_with(|| "next".into());
     }
-    let lost = Some(ApiError::Network("offline".into()));
+    let lost = Some(ApiError::Network("error sending request".into()));
     match what {
         "offline" => s.home.error = lost,
         "waiting" | "trying" => {
@@ -319,7 +319,7 @@ pub(crate) fn preview(s: &mut State, what: &str) -> Result<(), String> {
     super::library(&mut s.home, &artists, LibraryList::Artists);
     s.home.invalidate();
     s.home.feed = Default::default();
-    let lost = Some(ApiError::Network("offline".into()));
+    let lost = Some(ApiError::Network("error sending request".into()));
     match what {
         "offline" => s.home.error = lost,
         "trying" => {

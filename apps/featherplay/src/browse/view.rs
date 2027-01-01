@@ -1136,7 +1136,7 @@ pub(super) fn retry(s: &mut State) {
 
 fn failure(s: &State) -> El {
     let t = &s.theme;
-    let error = s.browse.error.as_ref();
+    let error = s.browse.error.as_ref().or(s.browse.tried.as_ref());
     let msg = match error {
         Some(ApiError::SignInRequired) => "Sign in to see this.",
         Some(ApiError::AuthExpired) => "Your session has ended. Sign in to see this.",
@@ -1157,7 +1157,12 @@ fn failure(s: &State) -> El {
     if let Some(act) = error.and_then(|e| Trouble::of(e).action(s, "browse-login", true)) {
         line = line.child(act);
     } else {
-        line = line.child(button(t, "browse-retry", &s.tr("Try again"), false).on_press(retry));
+        let again = button(t, "browse-retry", &s.tr("Try again"), false);
+        line = line.child(if s.browse.loading() {
+            again.aria_disabled(true).busy(true)
+        } else {
+            again.on_press(retry)
+        });
     }
     line
 }

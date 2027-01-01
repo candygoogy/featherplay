@@ -11,6 +11,7 @@ mod marks;
 pub(crate) mod notes;
 mod plays;
 pub(crate) mod podcasts;
+pub(crate) mod recovery;
 pub(crate) mod rows;
 mod saves;
 #[cfg(test)]
@@ -1056,7 +1057,7 @@ pub(crate) fn preview(s: &mut State, what: &str) -> Result<(), String> {
     }
     b.tried = None;
     b.error = match what {
-        "offline" => Some(ApiError::Network("offline".into())),
+        "offline" => Some(ApiError::Network("error sending request".into())),
         "failed" => Some(ApiError::Parse("cut short".into())),
         "out" => {
             s.signed_in = false;
@@ -1459,10 +1460,10 @@ fn start_shelves(s: &mut State, generation: u64, source: Arc<Source>) {
     let mut reads = tokio::task::JoinSet::new();
     for (i, tab) in Tab::SHELVES.into_iter().enumerate() {
         let group = &s.browse.content.groups[i];
-        if !group.fill.pending() {
+        if !group.fill.pending() && !group.fill.unanswered() {
             continue;
         }
-        let shown = group.rows.len() != 0 || group.fill == Fill::Refreshing;
+        let shown = group.rows.len() != 0 || group.fill != Fill::Waiting;
         let cache = cache::reserve(s, &source, &Request::Library(tab), shown);
         let web = cache::start_web(s, &source, tab);
         let (source, post) = (source.clone(), s.post());
@@ -1486,7 +1487,7 @@ fn start_shelves(s: &mut State, generation: u64, source: Arc<Source>) {
                 if matches!(error, ApiError::AuthExpired | ApiError::SignInRequired) {
                     emit(Update::End(Err(error.clone())));
                 } else {
-                    emit(Update::ShelfFailed(i));
+                    emit(Update::ShelfFailed(i, error.clone()));
                 }
             }
             result
@@ -1495,10 +1496,11 @@ fn start_shelves(s: &mut State, generation: u64, source: Arc<Source>) {
     }
     let post = s.post();
     s.browse.task = Some(task::boxed_on(&s.transport.runtime, async move {
-        let mut result = Ok(());
+        let mut result: Result<(), ApiError> = Ok(());
         while let Some(read) = reads.join_next().await {
             if let Ok(Err(error)) = read
-                && (result.is_ok() || matches!(error, ApiError::ConsentRequired))
+                && (result.as_ref().err().is_none_or(ApiError::unanswered)
+                    || matches!(error, ApiError::ConsentRequired))
             {
                 result = Err(error);
             }
@@ -1559,7 +1561,7 @@ enum Update {
     Web(Tab, Content, bool, Arc<cache::Grid>),
     /// One of the lists of All.
     Shelf(usize, Content),
-    ShelfFailed(usize),
+    ShelfFailed(usize, ApiError),
     Videos(VideoSource, Result<Vec<Track>, ApiError>, Option<String>),
     Part(PlaylistPart),
     ShowRest(Box<featherplay_ytm::PlaylistRest>),
@@ -1710,6 +1712,11 @@ fn receive(s: &mut State, generation: u64, origin: Arc<Source>, update: Update) 
         }
         return;
     }
+    if matches!(&update, Update::Loaded(data) | Update::Shelf(_, data) if !data.preview && !data.partial)
+        || matches!(&update, Update::Part(_) | Update::Videos(_, Ok(_), _))
+    {
+        recovery::online(s);
+    }
     if active {
         // A show wins over the ordinary playlist in the joined rows.
         if let Some((asked, web)) = grid.as_ref().and_then(|read| read.get()) {
@@ -1814,9 +1821,9 @@ fn receive(s: &mut State, generation: u64, origin: Arc<Source>, update: Update) 
                 note_page(s);
             }
         }
-        Update::ShelfFailed(i) if active && b.content.all => {
+        Update::ShelfFailed(i, error) if active && b.content.all => {
             b.web.finish(Tab::SHELVES[i]);
-            b.content.groups[i].fill.fail();
+            b.content.groups[i].fill.fail(error.unanswered());
         }
         Update::Shelf(i, mut data) if active && b.content.all => {
             let (cached, complete) = (data.preview, !data.partial);
@@ -1981,7 +1988,7 @@ fn receive(s: &mut State, generation: u64, origin: Arc<Source>, update: Update) 
                 if b.content.all {
                     for group in &mut b.content.groups {
                         if group.fill.pending() {
-                            group.fill.fail();
+                            group.fill.fail(false);
                         }
                     }
                     let part = |g: &data::Group| g.fill.broken();

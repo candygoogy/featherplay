@@ -112,6 +112,7 @@ pub(crate) struct State {
     palette: ui::motion::Palette,
     pub browse: Box<browse::Browse>,
     pub home: Box<home::Home>,
+    pub page_retry: Option<Box<browse::recovery::Recovery>>,
     pub search: search::Search,
     pub queue: queue::Queue,
     pub playing: crate::playing::Playing,
@@ -295,6 +296,7 @@ impl State {
             gallery: None,
             browse: Default::default(),
             home: Default::default(),
+            page_retry: None,
             search: Default::default(),
             queue: Default::default(),
             playing: Default::default(),
@@ -1135,6 +1137,7 @@ impl State {
         // No poll may have run since the window went out of sight.
         self.notice_hidden(tx);
         if self.hidden {
+            browse::recovery::poll(self);
             // Before the covers go too, so that the later line shows the difference.
             #[cfg(not(feature = "probe"))]
             crate::unseen::say(self, "graphics given back");
@@ -1586,6 +1589,7 @@ impl State {
             dirty |= crate::appearance::poll(self, tx);
         }
         dirty |= self.notice_hidden(tx);
+        dirty |= browse::recovery::poll(self);
         let hidden = self.hidden;
         #[cfg(not(feature = "probe"))]
         crate::unseen::poll(self, tx);
