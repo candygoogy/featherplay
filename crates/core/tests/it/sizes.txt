@@ -21,7 +21,7 @@ file 2885 apps/featherplay/src/playlists/tests.rs
 file 3127 apps/featherplay/src/queue/comments/compose.rs
 file 1523 apps/featherplay/src/rooms/page.rs
 file 1879 apps/featherplay/src/search/view.rs
-file 1608 apps/featherplay/src/shell/sidebar.rs
+file 1606 apps/featherplay/src/shell/sidebar.rs
 file 2235 apps/featherplay/src/state.rs
 file 1620 apps/featherplay/src/ui/motion.rs
 file 1648 crates/audio/src/dsp/mod.rs
@@ -199,7 +199,7 @@ fn 180 apps/featherplay/src/shell/sheet.rs every_page_begins_as_far_below_the_ed
 fn 101 apps/featherplay/src/shell/sidebar.rs a_fold_keeps_its_labels_rows_and_place
 fn 117 apps/featherplay/src/shell/sidebar.rs impl Layout::new
 fn 171 apps/featherplay/src/shell/sidebar.rs navigation
-fn 111 apps/featherplay/src/shell/sidebar.rs navigation_and_saved_music_share_the_same_columns_and_close_up_in_the_rail
+fn 109 apps/featherplay/src/shell/sidebar.rs navigation_and_saved_music_share_the_same_columns_and_close_up_in_the_rail
 fn 105 apps/featherplay/src/song.rs title
 fn 188 apps/featherplay/src/song.rs view
 fn 110 apps/featherplay/src/song/ground.rs impl Light::paint

@@ -1343,11 +1343,9 @@ fn navigation_and_saved_music_share_the_same_columns_and_close_up_in_the_rail() 
             .unwrap();
         assert_eq!(label.rect[0], left, "{key}");
     }
-    let [_, y, ..] = rt.presented("liked-songs").unwrap().0;
-    assert_eq!(
-        rt.presented("sidebar-create").unwrap().0[1],
-        y + HIGH + HEAD
-    );
+    let at = |key| rt.presented(key).unwrap().0;
+    assert_eq!(at("sidebar-create")[1], at("liked-songs")[1] + HIGH + HEAD);
+    assert_eq!(at("sidebar-lists")[0], at("sidebar-new-folder")[0]);
     rt.click("sidebar");
     // The fold follows the app's clock, outside Rune's own animation tracks.
     for _ in 0..40 {
