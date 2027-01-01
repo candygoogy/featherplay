@@ -891,9 +891,10 @@ mod tests {
             assert_eq!(on(&rt), all[i..=i]);
         }
         let sent = std::iter::from_fn(|| sent.try_recv().ok());
-        let more = sent
-            .into_iter()
-            .find(|a| !matches!(a, PlayerAction::Prepare(_) | PlayerAction::Prefetch { .. }));
+        let more = sent.into_iter().find(|a| {
+            use PlayerAction::{Prefetch, Prepare, WakeOutput};
+            !matches!(a, Prepare(_) | Prefetch { .. } | WakeOutput)
+        });
         assert!(more.is_none(), "a press did more than pick: {more:?}");
         rt.state.transport.restore_actions();
         assert!(rt.find("picked-queue").is_some());
