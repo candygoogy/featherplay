@@ -11,7 +11,7 @@ use super::*;
 use crate::controls::artists;
 use crate::ui::motion;
 use crate::ui::parts::choice::field;
-use crate::ui::parts::list::black;
+use crate::ui::parts::cover::disc;
 use crate::ui::parts::pop::Aimed as _;
 use crate::ui::parts::{Can, Glyph, Say, button, say, target, words as text};
 use crate::ui::size::Class;
@@ -753,13 +753,11 @@ fn cover(s: &State, at: usize, one: usize, offer: &Offer, plays: bool) -> El {
         .radius(corner)
         .center()
         .fill(Color::BLACK.alpha(0.65))
+        .group_press()
+        .press_fill(Color::BLACK.alpha(0.88))
         .child(glyph.el(18., Color::WHITE));
-    let small = row()
+    let small = disc(row(), 18.)
         .absolute(COVER - 21., COVER - 21.)
-        .size(18., 18.)
-        .radius(9.)
-        .center()
-        .fill(black().alpha(0.72))
         .child(Glyph::Play.el(10., Color::WHITE));
     let (veil, small) = if plays {
         (veil, small.opacity(0.))
@@ -767,10 +765,16 @@ fn cover(s: &State, at: usize, one: usize, offer: &Offer, plays: bool) -> El {
         (veil.group_opacity(0., 1.), small.group_opacity(1., 0.))
     };
     let track = track.clone();
-    target(&s.look, Say::new(&key, &name), false)
+    let button = target(&s.look, Say::new(&key, &name), false);
+    let button = if s.theme.hover_held {
+        button
+    } else {
+        button.hover_group()
+    };
+    motion::row(button)
         .size(COVER, COVER)
         .radius(corner)
-        .hover_group()
+        .press_group()
         .child(picture.absolute(0., 0.))
         .child(small)
         .child(veil)

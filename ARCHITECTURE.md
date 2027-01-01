@@ -535,6 +535,9 @@ Under `apps/featherplay/src/`, start with these modules.
   `ui/parts.rs` and `ui/parts/` have the shared parts of the new design, each drawn once from
   those files: buttons, sliders, menus, notices, rows, cards and covers. The player bar is
   made from them. The probe's gallery (`probe/gallery.rs`) shows each of them alone.
+  `ui/parts/cover.rs` draws a light rim inside dark discs on artwork. The veil
+  follows the same hover group as the buttons, including keyboard focus.
+  A button that shades the whole picture needs no separate rim.
   `ui/parts/dropdown.rs` draws every choice that opens a list, from Settings to
   sign-in. A choice among the commands of a menu is a `menu::item`, which marks the chosen
   row the same way (`dropdown::badge`).

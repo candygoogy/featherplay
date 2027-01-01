@@ -1886,16 +1886,14 @@ fn tile(s: &State, i: usize, cell: f32, size: f32, shows: bool) -> El {
     let picture = row().size(size, size).center().clip_corners(shape);
     let mut art = row().size(size, size);
     art = art.child(picture.child(artwork(s, i, d, 6.)));
+    let play_key = format!("home-shortcut-play-{i}");
     if current {
         let (diam, at) = if size >= 104. { (24., 6.) } else { (20., 4.) };
         art = art.child(
-            row()
+            parts::cover::disc(row(), diam)
                 .absolute(at, size - at - diam)
-                .size(diam, diam)
-                .radius(diam / 2.)
-                .center()
-                .fill(Color::BLACK.alpha(0.65))
                 .group_opacity(1., 0.)
+                .group_focus_within(play_key.as_str())
                 .child(Icon::NowPlaying.element(diam - 6., Color::WHITE)),
         );
     }
@@ -1908,7 +1906,7 @@ fn tile(s: &State, i: usize, cell: f32, size: f32, shows: bool) -> El {
             Icon::Play
         };
         let source = s.source();
-        let key = format!("home-shortcut-play-{i}");
+        let key = play_key;
         // As the picture is, with an artist's own circle.
         let round = if inset > 0. { [size / 2.; 4] } else { shape };
         let veil = row()
@@ -1922,7 +1920,7 @@ fn tile(s: &State, i: usize, cell: f32, size: f32, shows: bool) -> El {
         let veil = if s.holds(&key) {
             veil
         } else {
-            veil.group_opacity(0., 1.)
+            veil.group_opacity(0., 1.).group_focus_within(key.as_str())
         };
         let button = parts::keeps(target(t, &key, &label), &key)
             .absolute(0., 0.)

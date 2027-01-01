@@ -13,6 +13,7 @@ use rune::{Color, El, col, el, row};
 use super::{origin, shelves, shortcuts};
 use crate::ui::light::Band;
 use crate::ui::look::laid;
+use crate::ui::parts::cover;
 use crate::ui::parts::pop::Aimed as _;
 use crate::ui::tokens::{radius, space};
 use crate::ui::{
@@ -378,27 +379,16 @@ fn hero(s: &State, width: f32, narrowest: f32, queue: bool) -> Option<El> {
             }
         }));
         if !t.hover_held {
-            area = motion::row(area.hover(t.overlay(0.051, 0.039)).hover_group_pointer());
+            area = motion::row(area.hover(t.overlay(0.051, 0.039)).hover_group());
         }
         card = card.child(
-            area.press_group()
-                .child(image.radius(0.))
-                .child(crate::ui::parts::cover::pressed(&s.look, (cover, size), 0.))
-                .child(
-                    row()
-                        .absolute(0., 0.)
-                        .size(cover, size)
-                        .center()
+            area.press_group().child(image.radius(0.)).child(
+                cover::veil((cover, size), 0., false).center().child(
+                    cover::disc(row(), 40.)
                         .group_opacity(0., 1.)
-                        .child(
-                            row()
-                                .size(40., 40.)
-                                .radius(20.)
-                                .center()
-                                .fill(Color::BLACK.alpha(0.65))
-                                .child(Icon::Up.element(20., Color::WHITE)),
-                        ),
+                        .child(Icon::Up.element(20., Color::WHITE)),
                 ),
+            ),
         );
     } else if let Some((i, item)) = pick {
         let generation = s.home.generation;

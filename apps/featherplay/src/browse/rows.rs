@@ -15,8 +15,8 @@ use super::marks::{Line, Sought};
 use super::{Action, Page, Pick, PlaylistSort, Rows, State, Tab, data, playlist, playlist_rows};
 use crate::carry::{self, Carry, Lifted};
 use crate::prepare;
-use crate::ui::parts::list;
 use crate::ui::parts::pop::Aimed as _;
+use crate::ui::parts::{Say, list};
 use crate::ui::tokens::{Type, radius, space};
 use crate::ui::{Icon, Theme, body, face, line, motion, parts, target, track_duration_at};
 
@@ -594,7 +594,6 @@ fn card(s: &State, item: &HomeItem, size: f32, pick: Pick, shelf: bool) -> El {
         HomeItem::Track(track) => (s.cover(track, size), data::artists(&track.artists)),
     };
     let name = plain(data::card_name(item));
-    use crate::ui::parts::Say;
     let frame = super::view::frame(item);
     let menu = move |s: &mut State| pick.activate(s, Action::Menu);
     let play = (!s.following()).then(|| {
@@ -612,6 +611,7 @@ fn card(s: &State, item: &HomeItem, size: f32, pick: Pick, shelf: bool) -> El {
     crate::playing::tell(s, &mut label, playing);
     let face = list::Card {
         side: size,
+        hover_held: s.theme.hover_held,
         playing,
         frame,
         by: &plain(&caption),

@@ -2270,6 +2270,7 @@ fn cover_of(
     }
     let card = Card {
         side,
+        hover_held: s.theme.hover_held,
         frame: of.frame,
         playing,
         by: &by.text,
