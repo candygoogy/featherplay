@@ -60,13 +60,11 @@ function linesWithSource(song: Song): HTMLLIElement[] {
 }
 
 /** A song row as the app's SongRow draws it, cloned from the Up next list's own markup. */
-function songRow(template: HTMLElement, song: Song, current: boolean, playing: boolean): HTMLElement {
+function songRow(template: HTMLElement, song: Song, current: boolean): HTMLElement {
   const row = template.cloneNode(true) as HTMLElement;
   row.dataset.play = song.id;
   row.dataset.row = song.id;
   row.ariaCurrent = current ? "true" : null;
-  // Its own verb, not the template's: the current song's row pauses it while it plays.
-  $(row, "[data-row-verb]")!.textContent = current && playing ? "Pause " : "Play ";
   const img = row.querySelector("img")!;
   img.src = song.cover;
   img.loading = "eager";
@@ -86,7 +84,7 @@ function bindReplica(root: HTMLElement, player: Player) {
   // only drawn: the title bar's window buttons, with nothing to press.
   const inWindow = !!root.closest("[data-window]");
   if (!inWindow) {
-    for (const el of $$<HTMLButtonElement>(root, '[data-act="minimise"], [data-act="maximise"], [data-act="close"]')) {
+    for (const el of $$<HTMLButtonElement>(root, ".caption button")) {
       el.disabled = true;
       el.setAttribute("aria-hidden", "true");
       el.tabIndex = -1;
@@ -222,8 +220,11 @@ function bindReplica(root: HTMLElement, player: Player) {
     const stride = rail.closest(".home") ? 188 : 212; // cover plus the 20 px gap
     let turn = 0;
     const update = () => {
+      const focused = document.activeElement;
       left.disabled = rail.scrollLeft < 1;
       right.disabled = rail.scrollWidth - rail.clientWidth - rail.scrollLeft < 1;
+      if (focused === right && right.disabled) left.focus({ preventScroll: true });
+      if (focused === left && left.disabled) right.focus({ preventScroll: true });
     };
     rail.addEventListener("scroll", update);
     new ResizeObserver(([entry]) => {
@@ -419,7 +420,7 @@ function bindReplica(root: HTMLElement, player: Player) {
     }
     if (target.dataset.play) {
       // The current song's row toggles it, as the app's cover play button does.
-      if (player.state.song?.id === target.dataset.play && target.matches(".row")) player.toggle();
+      if (target.matches(".row[aria-current]")) player.toggle();
       else player.play(target.dataset.play);
       return;
     }
@@ -549,7 +550,7 @@ function bindReplica(root: HTMLElement, player: Player) {
     list.replaceChildren(
       ...ids
         .flatMap((id) => songs.filter((s) => s.id === id))
-        .map((s) => songRow(rowTemplate, s, s.id === current, player.state.playing)),
+        .map((s) => songRow(rowTemplate, s, s.id === current)),
     );
     if (at >= 0) ((list.children[at] ?? list.lastElementChild ?? $(root, ".play")) as HTMLElement).focus();
   };
@@ -672,7 +673,7 @@ function bindReplica(root: HTMLElement, player: Player) {
       setAll(root, "[data-bar-duration]", (el) => (el.textContent = formatTime(song.durationMs)));
       setAll(root, "[data-comments]", (el) => (el.hidden = el.dataset.comments !== song.id));
       setAll(root, "[data-similar]", (el) => (el.textContent = `Similar to ${song.title}`));
-      setAll(root, "[data-row]", (el) => (el.ariaCurrent = el.dataset.row === song.id ? "true" : null));
+      setAll(root, "[data-row], .song-shelf .card", (el) => (el.ariaCurrent = el.dataset.play === song.id ? "true" : null));
       // Replacing a focused row or lyric would drop the keyboard back onto the page.
       const related = $(root, "[data-related-list]")!;
       if (related.contains(document.activeElement) || sideLines.contains(document.activeElement)) focusQueueTab();
@@ -696,17 +697,11 @@ function bindReplica(root: HTMLElement, player: Player) {
       setGlow(song.colour);
     }
 
-    if (s.playing !== last.playing || songChanged) {
-      // The current row's button pauses it while it plays (as the app's cover button).
-      for (const verb of $$(root, "[data-row-verb]")) {
-        const row = verb.closest<HTMLElement>("[data-row]");
-        verb.textContent = row?.dataset.row === song?.id && s.playing ? "Pause " : "Play ";
-      }
-    }
     if (s.playing !== last.playing) {
       root.dataset.playing = String(s.playing);
-      setAll(root, "[data-play-label]", (el) => el.setAttribute("aria-label", s.playing ? "Pause" : "Play"));
-      setAll(root, "[data-play-text]", (el) => (el.textContent = s.playing ? "Pause" : "Play"));
+      const label = s.playing ? "Pause" : "Play";
+      $(root, "[data-play-label]")!.ariaLabel = label;
+      $(root, "[data-play-text]")!.textContent = label;
       last.second = undefined;
     }
 
@@ -897,7 +892,7 @@ function bindReplica(root: HTMLElement, player: Player) {
     }
 
     if (view === "search" && (s.query !== last.query || (s.result?.id ?? null) !== last.result)) {
-      $(root, "[data-search-result]")!.replaceChildren(...(s.result ? [songRow(rowTemplate, s.result, s.result.id === song?.id, s.playing)] : []));
+      $(root, "[data-search-result]")!.replaceChildren(...(s.result ? [songRow(rowTemplate, s.result, s.result.id === song?.id)] : []));
       $(root, "[data-search-empty]")!.hidden = !!s.result || !s.query;
       if (searchInput.value !== s.query) searchInput.value = s.query;
       last.query = s.query;
@@ -940,6 +935,10 @@ export function bindReplicas(): Player | null {
   if (shared) return shared;
   const hero = $(document, "[data-replica]");
   if (!hero) return null;
+  const active = (on: boolean) => document.documentElement.toggleAttribute("data-inactive", !on);
+  active(document.hasFocus());
+  window.addEventListener("focus", () => active(true));
+  window.addEventListener("blur", () => active(false));
   const player = createPlayer(songs, {
     initial: {
       songId: hero.dataset.song,
