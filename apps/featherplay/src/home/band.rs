@@ -474,7 +474,7 @@ fn hero(s: &State, width: f32, narrowest: f32, queue: bool) -> Option<El> {
             .absolute(x, y)
             .w(room)
             .gap(gap)
-            .child(head)
+            .child(col().h(CAPTION).justify_center().child(head))
             .child(title.key("home-title").w_full())
             .child(credits);
         let count = queue::own(player).count();
@@ -638,14 +638,7 @@ fn hero(s: &State, width: f32, narrowest: f32, queue: bool) -> Option<El> {
         card = card.child(
             upcoming(s, rail, secondary, size)
                 .key("home-upcoming")
-                .absolute(
-                    at - space::ROW_REACH,
-                    if size >= 250. {
-                        28.
-                    } else {
-                        (size - 176.) * 0.5
-                    },
-                ),
+                .absolute(at - space::ROW_REACH, y),
         );
     }
     let card = card.child(outline((width, size), edge));
@@ -1243,7 +1236,7 @@ fn upcoming(s: &State, width: f32, secondary: Color, size: f32) -> El {
     let t = &s.theme;
     let count: usize = 3;
     let queued = s.player.as_ref().map_or(0, |p| p.upcoming.len());
-    let mut header = row().h(20.).px(space::ROW_REACH).center_y().child(
+    let mut header = row().h(CAPTION).px(space::ROW_REACH).center_y().child(
         // The line is 20 high, and what can be pressed in it 24.
         hit(t, "home-next", &s.tr("Up next"))
             .grow(1.)
@@ -1467,7 +1460,14 @@ fn starting_and_stopping_keep_the_home_cover_and_shortcuts_in_place() {
             }
         }
         if w >= 1040. {
-            assert!(rt.presented("home-upcoming").is_some(), "{w}: preview");
+            let all = rt.elements();
+            let caption = |path: &str| {
+                let text = all
+                    .iter()
+                    .find(|e| e.path.contains(path) && e.text.is_some());
+                text.unwrap().rect[1]
+            };
+            assert_eq!(caption("/home-song/"), caption("/home-next/"), "{w}");
             let height = rt.presented("home-now").unwrap().0[3];
             for _ in 0..2 {
                 rt.update(|s, _| s.toggle_queue());

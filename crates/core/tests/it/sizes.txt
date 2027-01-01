@@ -96,7 +96,7 @@ fn 103 apps/featherplay/src/frosted.rs tests::nothing_on_a_surface_stays_behind_
 fn 107 apps/featherplay/src/home.rs request
 fn 199 apps/featherplay/src/home/band.rs actions
 fn 124 apps/featherplay/src/home/band.rs details
-fn 426 apps/featherplay/src/home/band.rs hero
+fn 419 apps/featherplay/src/home/band.rs hero
 fn 110 apps/featherplay/src/home/rail.rs impl Rail::view
 fn 189 apps/featherplay/src/home/rail.rs tests::home_wheel_and_arrows_move_the_cards_without_taking_vertical_scroll
 fn 249 apps/featherplay/src/home/shelves.rs card
