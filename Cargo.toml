@@ -148,6 +148,9 @@ getrandom = "=0.4.3"
 rspolib = "=0.1.2"
 
 [patch.crates-io]
+# The catalogue already uses HTTP/1.1. Avoid enabling HTTP/2 for every reqwest client.
+# See vendor/ytmapi-rs/VENDORED.md.
+ytmapi-rs = { path = "vendor/ytmapi-rs" }
 # The pure-Rust Opus decoder with its naive DFT swapped for rustfft (4-5x realtime to ~325x).
 # See vendor/opus-decoder/VENDORED.md.
 opus-decoder = { path = "vendor/opus-decoder" }
