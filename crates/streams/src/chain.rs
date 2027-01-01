@@ -383,8 +383,8 @@ impl Chain {
 
     /// In order:
     ///
-    /// 1. The native step (visionOS, a TV, the embedded client, each while it's on:
-    ///    `crate::health`). Skipped for `NATIVE_REFUSED_FOR` after the song's URL was
+    /// 1. The native clients in `native::clients::ORDER`, subject to client health and
+    ///    the visionOS answer. Skipped for `NATIVE_REFUSED_FOR` after the song's URL was
     ///    refused twice (`refused`), or its native one at its check, or missing.
     /// 2. The embedded client through yt-dlp, when step 1 failed on our side. Skipped when
     ///    the client said no to the video itself (not embeddable), and while the client is

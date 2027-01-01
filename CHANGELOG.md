@@ -27,6 +27,8 @@ Notable changes to featherplay, newest first. The format follows
 - On Windows, a maximised window no longer shrinks and grows again when you leave full screen.
 - Round buttons on cover art have a thin light edge. The picture dims as the controls appear, including when you reach them by keyboard.
 - The lyrics timing controls line up with Play. The words stop above the controls, even when they take two rows.
+- Songs made for kids can start sooner. When the first player says a song is
+  unavailable, featherplay tries an AAC stream at both Standard and High quality.
 - When you're signed in, featherplay gives your account one chance to play a song
   YouTube refused to visitors before it skips the song or greys it out.
 - When YouTube refuses a song's audio file, featherplay can keep playing from the same

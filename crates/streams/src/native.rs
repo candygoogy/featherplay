@@ -14,10 +14,9 @@
 //!   (`prepare`), and with no player of the page's variant at all, only a client that needs
 //!   one waits for it (`Inner::player_for`).
 //! - A resolve asks the clients of `clients::ORDER` one after the other, with the kept
-//!   page's visitor, until one gives a stream: the visionOS app (no ads before the song,
-//!   URLs without challenges, so no player needed), then a TV (`TVHTML5`: URLs that play
-//!   to the end, mostly after ~5 s of ads, which a resolve ahead waits out), then the
-//!   embedded player (SABR only since 2026-12-14). It skips a client that's off
+//!   page's visitor. It asks visionOS first. Only the bare "This video is not available"
+//!   refusal adds IOS_PRODUCER before the TV and embedded clients. Both app clients
+//!   supply direct URLs without an ad gate. It skips a client that's off
 //!   (`crate::health`: refused URLs, failing answers, answers without URLs) and checks the
 //!   URL of one on probation before it hands it over (`Inner::checked`). An age check ends
 //!   the resolve at once (no anonymous client plays the song), and a bot check from any
@@ -112,9 +111,7 @@ pub(crate) enum NativeError {
     /// The format wanted came without a URL (a SABR-only answer). yt-dlp gets the whole
     /// resolve, as for `Failed`; the same song tends to get such answers again.
     NoUrl(String),
-    /// visionOS and another client both said the song isn't available (`VISIONOS_REFUSAL`,
-    /// `EMBED_REFUSAL`): YouTube won't give it to any client but its own music web player
-    /// now. visionOS's words.
+    /// visionOS and another client both refused the song. Keep visionOS's words.
     NotAvailable(String),
 }
 
@@ -285,6 +282,13 @@ struct Health {
     solver_timeouts: HashMap<PlayerKey, u32>,
 }
 
+/// A direct file has no ad gate to wait out after a first-byte refusal.
+pub(crate) fn direct_client(name: &str) -> bool {
+    clients::ORDER
+        .iter()
+        .any(|c| c.name == name && c.sts == Sts::None)
+}
+
 /// Whether a client's answer without a stream is the song's doing rather than the client's:
 /// made for kids, no such format, DRM, an age check, or "This video is unavailable" (for
 /// one song: `Clients::answered`). A sign-in it asks for otherwise ("confirm you're
@@ -302,10 +306,8 @@ pub(crate) fn song_not_client(e: &NativeError) -> bool {
     }
 }
 
-/// How visionOS refuses a song itself, in its `UNPLAYABLE` reason: "This video is not
-/// available". Since 2026-11-11 YouTube answers so for some songs to every client but its
-/// music web player, which needs PO tokens (`NativeError::NotAvailable`).
-const VISIONOS_REFUSAL: &[&str] = &["this video is not available"];
+/// The bare visionOS refusal for kids' songs. A longer reason can name a region.
+const VISIONOS_REFUSAL: &str = "this video is not available";
 /// How the embedded client refuses the same songs: "Video unavailable". It says so of a
 /// video that can't be embedded too, so it counts only after visionOS's refusal.
 const EMBED_REFUSAL: &[&str] = &["not available", "unavailable"];
@@ -726,9 +728,22 @@ impl Inner {
         });
     }
 
-    /// Whether any client of `order` is on.
+    fn can_ask(&self, client: &Client, refused: Option<&str>) -> bool {
+        if client.name == clients::IOS_PRODUCER.name {
+            let reason = refused.and_then(|m| m.strip_prefix("UNPLAYABLE: "));
+            if !reason.is_some_and(|r| {
+                r.trim_end_matches('.')
+                    .eq_ignore_ascii_case(VISIONOS_REFUSAL)
+            }) {
+                return false;
+            }
+        }
+        self.clients.on(client.name)
+    }
+
+    /// The producer client alone cannot start a resolve.
     fn any_on(&self) -> bool {
-        self.order.iter().any(|c| self.clients.on(c.name))
+        self.order.iter().any(|c| self.can_ask(c, None))
     }
 
     /// A resolve from the kept page, and the page its answer came from (`Ready::page`).
@@ -771,7 +786,7 @@ impl Inner {
         // for the same install again in this resolve.
         let mut no_player = false;
         for &client in self.order {
-            if !self.clients.on(client.name) || (no_player && client.sts != Sts::None) {
+            if !self.can_ask(client, refused.as_deref()) || (no_player && client.sts != Sts::None) {
                 continue;
             }
             let (player, sts) = match self.player_for(client, &mut ready).await {
@@ -834,7 +849,7 @@ impl Inner {
                     if crate::chain::bot_check(&e).is_some() {
                         bot.get_or_insert_with(|| e.clone());
                     }
-                    if client.name == VISIONOS && unplayable(&e, VISIONOS_REFUSAL) {
+                    if client.name == VISIONOS && unplayable(&e, &[VISIONOS_REFUSAL]) {
                         refused = Some(m.clone());
                     }
                     last = Some((client.name, e));
@@ -986,7 +1001,7 @@ impl Inner {
         // A gate counts from the answer, not from the solved challenges.
         let answered = SystemTime::now();
         let pending =
-            request::player_response(&body, video, quality.itags(), client.name == VISIONOS)
+            request::player_response(&body, video, quality.itags(), client.sts == Sts::None)
                 .inspect_err(|e| {
                     if matches!(e, NativeError::Failed(_) | NativeError::NoUrl(_)) {
                         forget();

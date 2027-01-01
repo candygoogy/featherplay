@@ -776,6 +776,12 @@ fn a_refusal_from_a_visitor_dropped_already_counts_once() {
     assert_eq!(r.health_epoch(), epoch, "nothing new");
     r.refused(&id, fresh, 262_144);
     assert!(!r.usable(fresh), "a fresh visitor's refusal turns it off");
+
+    let ios = "https://r1.example/videoplayback?c=IOS_PRODUCER&id=4";
+    r.clients.issued(ios, 3);
+    r.refused(&id, ios, 0);
+    assert!(!r.usable(ios), "a first-byte refusal drops the iOS visitor");
+    assert!(r.clients.on_probation("IOS_PRODUCER"));
 }
 
 #[test]

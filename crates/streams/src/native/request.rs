@@ -159,7 +159,7 @@ pub(super) fn player_response(
     body: &str,
     video: &str,
     wanted: &[u32],
-    visionos: bool,
+    allow_hls: bool,
 ) -> Result<Pending, NativeError> {
     let lenient::ObjectOnly(mut v) =
         serde_json::from_str::<lenient::ObjectOnly<PlayerResponse>>(body)
@@ -201,7 +201,7 @@ pub(super) fn player_response(
         .as_mut()
         .and_then(|sd| sd.hls_manifest_url.take())
         .filter(|url| {
-            visionos
+            allow_hls
                 && url.len() <= 8192
                 && reqwest::Url::parse(url).is_ok_and(|u| featherplay_proxy::media_url(&u))
         });

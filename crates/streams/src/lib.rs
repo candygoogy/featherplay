@@ -249,6 +249,8 @@ impl ResolvedStream {
 pub enum Via {
     /// The native request as the visionOS app (a URL without challenges).
     NativeVisionOs,
+    /// A direct AAC stream from the iOS producer client.
+    NativeIosProducer,
     /// The native request as the embedded client, its challenges solved in QuickJS.
     NativeEmbedded,
     /// The native request as a TV (`TVHTML5`), its challenges solved in QuickJS.
@@ -270,6 +272,7 @@ impl Via {
     pub fn label(self) -> &'static str {
         match self {
             Via::NativeVisionOs => "native visionOS",
+            Via::NativeIosProducer => "native IOS_PRODUCER",
             Via::NativeEmbedded => "native embedded (QuickJS)",
             Via::NativeTv => "native TV (QuickJS)",
             Via::NativeSigned => "native signed in (QuickJS)",

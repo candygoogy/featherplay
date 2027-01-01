@@ -11,7 +11,7 @@ use crate::chain::{Chain, Check, Probed, Reach, Steps};
 use crate::expiry::query_param;
 use crate::health::{Clients, SIGNED};
 use crate::lenient;
-use crate::native::{EMBEDDED, NativeError, NativeResolver, VISIONOS};
+use crate::native::{EMBEDDED, NativeError, NativeResolver, direct_client};
 use crate::sidecars::{Installer, tail};
 use crate::{
     Ahead, Downloads, Preprocessor, Quality, ResolveError, ResolvedStream, Sidecars, SignedPlayer,
@@ -200,9 +200,8 @@ const EMBEDDED_ARGS: &str =
 /// rules of `Chain::resolve`:
 ///
 /// 1. The native step, asked from Rust (`native`: one request per client, ~0.3 s once the
-///    player is cached): visionOS, then a TV, then the embedded player, each while it's on
-///    (`crate::health`). It needs no helper: the player's challenges run in the QuickJS
-///    built in.
+///    player is cached). A visionOS refusal can add IOS_PRODUCER before the TV and
+///    embedded clients. The player's challenges run in the built-in QuickJS.
 /// 2. The embedded client through yt-dlp (`EMBEDDED_ARGS`, ~2.6 s), while that client is
 ///    on: off for hours once its answers have no URLs (SABR only, since 2026-12-14).
 /// 3. yt-dlp's default clients, with no `--extractor-args`, so they follow yt-dlp's own
@@ -508,7 +507,7 @@ impl YtDlpResolver {
                 n.refused();
             }
         } else {
-            if client == VISIONOS
+            if direct_client(&client)
                 && self.clients.page_of(url).is_some()
                 && let Some(n) = &self.native
                 && !n.drop_visitor(url)
@@ -845,14 +844,14 @@ impl Steps for Live<'_> {
     }
 
     /// A far check's verdict goes to its client's health (`Clients::checked`), as the
-    /// native step's when the native step gave the URL; a refused first byte of a visionOS
+    /// native step's when the native step gave the URL; a refused first byte of a direct
     /// URL counts as a refusal (`Clients::refused_at_start`). Whether it was a far check is
     /// what the check did, not whether one would be made now.
     fn checked(&self, url: &str, probed: Probed) {
         let Some(client) = query_param(url, "c") else {
             return;
         };
-        if client == VISIONOS
+        if direct_client(&client)
             && probed.check == Check::Refused
             && self.r.clients.page_of(url).is_some()
             && let Some(n) = &self.r.native
@@ -864,8 +863,8 @@ impl Steps for Live<'_> {
                 let native = self.r.clients.page_of(url).is_some();
                 self.r.clients.checked(&client, url, probed, native);
             }
-            Reach::First if client == VISIONOS && probed.check == Check::Refused => {
-                self.r.clients.refused_at_start(VISIONOS);
+            Reach::First if direct_client(&client) && probed.check == Check::Refused => {
+                self.r.clients.refused_at_start(&client);
             }
             Reach::First => {}
         }
