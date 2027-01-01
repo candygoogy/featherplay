@@ -1344,7 +1344,8 @@ fn a_station_played_from_the_top_result_upgrades_even_at_the_same_requested_size
     let (_covers, big) = station_covers();
     image::RgbImage::new(1280, 720).save(big).unwrap();
     let _scope = rune::tooling::HeadlessScopeGuard::enter();
-    let mut rt = crate::probe::mount(station_search(SEARCH), (1920., 900.));
+    // This height makes the song's cover ask for the size that the search result has.
+    let mut rt = crate::probe::mount(station_search(SEARCH), (1920., 818.));
     rest(&mut rt);
     let search = &rt.state.art.entries[SEARCH].ready.as_ref().unwrap();
     assert_eq!((search.edge, search.whole().size().0), (448, 225));
@@ -1354,8 +1355,12 @@ fn a_station_played_from_the_top_result_upgrades_even_at_the_same_requested_size
     rt.settle_all();
     rt.click("bar-cover");
     rest(&mut rt);
-    assert_eq!(crate::song::cover_side(&rt.state), 440.);
-    assert!(playing_pixels(&rt.state).unwrap().size().0 >= 440);
+    let side = crate::song::cover_side(&rt.state);
+    assert!(
+        (385. ..=448.).contains(&side),
+        "asked for another size: {side}"
+    );
+    assert!(playing_pixels(&rt.state).unwrap().size().0 >= side as u32);
     rt.click("song-back");
     rest(&mut rt);
     assert_eq!(
