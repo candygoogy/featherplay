@@ -1427,10 +1427,10 @@ Builds says which builds compile the crate in: all four, Windows (x64 and ARM64)
 | yoke | 0.8.4 | Unicode-3.0 | all |
 | yoke-derive | 0.8.4 | Unicode-3.0 | all |
 | ytmapi-rs | 0.3.3 | MIT | all |
-| zbus | 6.10.0 | MIT | Linux |
+| zbus | 6.12.0 | MIT | Linux |
 | zbus-secret-service-keyring-store | 2.0.0 | MIT OR Apache-2.0 | Linux |
-| zbus_macros | 6.10.0 | MIT | Linux |
-| zbus_utils | 6.2.1 | MIT | Linux |
+| zbus_macros | 6.12.0 | MIT | Linux |
+| zbus_utils | 6.3.0 | MIT | Linux |
 | zcheapstr | 1.4.0 | MIT | Linux |
 | zerofrom | 0.1.8 | Unicode-3.0 | all |
 | zerofrom-derive | 0.1.8 | Unicode-3.0 | all |
@@ -1440,7 +1440,6 @@ Builds says which builds compile the crate in: all four, Windows (x64 and ARM64)
 | zerovec-derive | 0.11.7 | Unicode-3.0 | all |
 | zip | 9.1.0 | MIT | all |
 | zmij | 1.0.23 | MIT | all |
-| zocket | 0.2.2 | MIT | Linux |
 | zocket | 0.3.0 | MIT | Linux |
 | zruntime | 0.2.5 | MIT | Linux |
 | zruntime | 0.3.1 | MIT | Linux |
@@ -7055,7 +7054,7 @@ DEALINGS IN THE SOFTWARE.
 
 ### MIT License
 
-Used by: zbus 6.10.0, zbus_macros 6.10.0, zbus_utils 6.2.1
+Used by: zbus 6.12.0, zbus_macros 6.12.0, zbus_utils 6.3.0
 
 ```
 Copyright (c) 2024 Zeeshan Ali Khan & zbus contributors
@@ -7187,7 +7186,7 @@ DEALINGS IN THE SOFTWARE.
 
 ### MIT License
 
-Used by: zocket 0.2.2, zocket 0.3.0
+Used by: zocket 0.3.0
 
 ```
 Copyright (c) 2026 Zeeshan Ali Khan & zocket contributors
