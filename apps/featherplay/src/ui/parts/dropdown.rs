@@ -12,6 +12,7 @@ use rune::{Align, Key, Live, ScrollFade, ScrollSpec, Side, Tx};
 
 use super::opening::{LEAST, between, over};
 use super::pop::Aimed as _;
+use super::rows::ALONE;
 use super::*;
 use crate::ui::contrast;
 use crate::ui::look::laid;
@@ -34,8 +35,6 @@ const LANDED: f32 = 0.008;
 const HANDOFF: f32 = 0.3;
 /// How near its ground gets to a new answer before the surface closes.
 const NEAR: f32 = 9.;
-/// Not quite 1, so that what is on it is drawn as one before it goes on the page.
-const ALONE: f32 = 0.999;
 const BOUNDS: &str = "dropdown-space";
 type Rect = [f32; 4];
 
@@ -658,23 +657,6 @@ impl Sheet<'_> {
             .live_opacity(&f.seat_ink)
             .inert()
             .a11y_hidden();
-        // The edge uncovers only the paint. A clip would also keep the pointer
-        // from what is still to come, and some are faster than the edge.
-        let cut = el()
-            .key("dropdown-cut")
-            .pin(Some(0.), Some(0.), Some(0.), Some(0.))
-            .blend_mode(rune::BlendMode::DstIn)
-            .live_opacity(&f.cut)
-            .inert()
-            .a11y_hidden()
-            .child(
-                el().key("dropdown-seen")
-                    .absolute(0., 0.)
-                    .size(1., 1.)
-                    .radius(CORNER)
-                    .fill(Color::BLACK)
-                    .live_rect(&f.ground),
-            );
         f.lines = self.lines;
         let across = || col().w_full().min_h(0.).shrink();
         let mut held = across().padding(INSET);
@@ -700,13 +682,13 @@ impl Sheet<'_> {
             held = held.child(part);
         }
         f.seats.truncate(n);
-        let mut inside = across().key("dropdown-inside").clip_rounded(CORNER);
+        let mut inside = across().key("menu-inside").clip_rounded(CORNER);
         if !reduced {
             inside = inside.live_opacity(&f.whole).child(mark);
         }
         inside = inside.child(held);
         if !reduced {
-            inside = inside.child(cut);
+            inside = inside.child(rows::cut(&f.ground, &f.cut, CORNER));
         }
         let mut panel = crate::ui::transient_popup(self.close)
             .key(key)

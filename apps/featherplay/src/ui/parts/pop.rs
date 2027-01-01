@@ -10,8 +10,8 @@ use std::time::{Duration, Instant};
 
 use rune::{BoolHandler, El, PointerButton, PointerEvent, Tx, el};
 
-use super::opening::{Opening, between, there, uncovered};
-use super::rows::Rows;
+use super::opening::{LEAST, Opening, across, between, over, there, uncovered};
+use super::rows::{self, Rows};
 use crate::State;
 use crate::ui::motion::{Followers, Swell, Tick, speed};
 
@@ -272,10 +272,10 @@ struct Places {
 }
 
 impl Places {
-    /// Where it will be, and where it is.
-    fn at(self, at: &At) -> [[f32; 4]; 2] {
+    /// The ground in window coordinates.
+    fn at(self, at: &At) -> [f32; 4] {
         let to = between(self.was, self.to, at.turn);
-        [to, uncovered(self.from, to, at.open[0])]
+        uncovered(self.from, to, at.open[0])
     }
 }
 
@@ -306,18 +306,6 @@ impl Pop {
             open: self.opening.at(),
             turn: self.turn.value(),
         }
-    }
-
-    fn follow(&self) {
-        let (at, places) = (self.at(), self.places.get());
-        let [_, now] = places.at(&at);
-        let ink = there(at.open[0]) * at.open[1];
-        let snap = self.opening.open()
-            && !self.opening.moving()
-            && !self.turn.moving()
-            && !self.rows.moving();
-        self.rows.reach(now, places.to, ink, snap);
-        self.followers.at(&at);
     }
 
     /// Where the control is that it hangs on, or was before that went.
@@ -356,9 +344,6 @@ impl Pop {
         self.news.set(Some(!at_once));
         if at_once {
             self.opening.jump(true);
-            // A key can reopen it while a row is still fading in.
-            let full = self.places.get().to;
-            self.rows.reach(full, full, 1., true);
         } else if reduced {
             self.opening.step(true, Tick::NONE, true);
         }
@@ -368,7 +353,8 @@ impl Pop {
     }
 
     /// Another list takes its place, from the size that it has now.
-    pub(crate) fn turn(&mut self, reduced: bool) -> Rows {
+    pub(crate) fn turn(&mut self, reduced: bool) -> (Rows, f32) {
+        let seen = self.turn.value();
         self.news.set(Some(true));
         let mut places = self.places.get();
         places.was = between(places.was, places.to, self.turn.value());
@@ -377,10 +363,8 @@ impl Pop {
         if reduced {
             self.opening.jump(true);
             self.turn = Swell::there();
-        } else {
-            self.opening.reink();
         }
-        std::mem::take(&mut self.rows)
+        (std::mem::take(&mut self.rows), seen)
     }
 
     pub(crate) fn turning(&self) -> bool {
@@ -392,21 +376,16 @@ impl Pop {
     pub(crate) fn leaving(&self, window: (f32, f32), rows: &Rows, mut old: El) -> El {
         let now = self.at();
         let places = self.places.clone();
-        let shape = self.followers.live(&now, move |at| places.get().at(at)[1]);
+        let shape = self.followers.live(&now, move |at| places.get().at(at));
         let places = self.places.clone();
         let back = self.followers.live(&now, move |at| {
-            let [x, y, ..] = places.get().at(at)[1];
+            let [x, y, ..] = places.get().at(at);
             [-x, -y]
         });
-        let incoming = self.rows.clone();
-        let ink = self.followers.live(&now, move |at| {
-            if at.turn == 1. {
-                0.
-            } else {
-                (1. - incoming.strongest()).powi(2) * there(at.open[0])
-            }
-        });
-        rows.show(&mut old, false);
+        let ink = self
+            .followers
+            .live(&now, |at| (1. - at.turn) * there(at.open[0]));
+        rows.show(&mut old, false, true);
         crate::frosted::plain(&mut old);
         el().size(window.0, window.1)
             .absolute(0., 0.)
@@ -424,7 +403,7 @@ impl Pop {
         if places.to != to {
             places.to = to;
             self.places.set(places);
-            self.follow();
+            self.followers.at(&self.at());
         }
     }
 
@@ -457,19 +436,10 @@ impl Pop {
             self.turn.step(true, speed::REVEAL, tick, travel);
         }
         let at = self.at();
-        let places = self.places.get();
-        let [_, now] = places.at(&at);
-        let ink = there(at.open[0]) * at.open[1];
-        let snap = self.opening.open()
-            && !self.opening.moving()
-            && !self.turn.moving()
-            && !self.rows.moving();
-        self.rows
-            .step(now, places.to, ink, tick.now, open, travel && !snap);
         if at != was {
             self.followers.at(&at);
         }
-        if self.opening.moving() || (self.turn.moving() || self.rows.moving()) && self.shown() {
+        if self.opening.moving() || self.turn.moving() && self.shown() {
             tx.wake_after(Duration::ZERO);
         }
         shown && !self.shown()
@@ -531,16 +501,38 @@ impl Pop {
         places.from = from.unwrap_or(places.from);
         self.places.set(places);
         self.followers.clear();
-        self.follow();
-        self.rows.show(&mut inside, open);
+        self.rows.show(&mut inside, open, true);
         let (now, held) = (self.at(), self.places.clone());
-        let shape = self.followers.live(&now, move |at| held.get().at(at)[1]);
-        let there = self.followers.live(&now, |at| there(at.open[0]));
+        let shape = self.followers.live(&now, move |at| held.get().at(at));
+        // The button may lie outside the menu, even behind the player bar.
+        // Bring in the ground as it reaches the first line of content.
+        let held = self.places.clone();
+        let there = self.followers.live(&now, move |at| {
+            let places = held.get();
+            let under = rows::covered(places.at(at), places.to, 1);
+            there(at.open[0]) * over(under, [super::menu::INSET + 1., CORNER * 2.])
+        });
+        let moving = |at: &At| at.open[0] < 1. || at.turn < 1.;
+        let cut = self.followers.live(&now, move |at| f32::from(moving(at)));
+        let ink = self.followers.live(&now, move |at| {
+            let [size, fade] = at.open;
+            // Keep the words with the width in both directions. At full size
+            // reduced motion still brings them in with a short fade.
+            if moving(at) {
+                (across(size) * at.turn).clamp(LEAST, rows::ALONE)
+            } else {
+                fade.max(LEAST)
+            }
+        });
         let all = |el: El| el.absolute(0., 0.).size(window.0, window.1);
         let ground = all(ground).radius(CORNER).live_rect(&shape);
-        let layer = all(el())
-            .child(ground.live_opacity(&there))
-            .child(inside.absolute(rest[0], rest[1]));
+        let layer = all(el()).child(ground.live_opacity(&there)).child(
+            all(el())
+                .key("menu-inside")
+                .live_opacity(&ink)
+                .child(inside.absolute(rest[0], rest[1]))
+                .child(rows::cut(&shape, &cut, CORNER)),
+        );
         if open {
             layer
         } else {

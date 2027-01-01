@@ -211,7 +211,7 @@ impl Soft {
 
     /// Its look is on a ground of its own under it, which grows and shrinks.
     fn grow(&self, mut el: El) -> El {
-        self.rows.show(&mut el, self.open);
+        self.rows.show(&mut el, self.open, false);
         let end = if self.open { "" } else { "-leaves" };
         let mut ground = rune::el().key(format!("{}-ground{end}", self.surface)).pin(
             Some(0.),

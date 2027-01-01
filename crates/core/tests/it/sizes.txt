@@ -214,7 +214,7 @@ fn 109 apps/featherplay/src/transport.rs impl Transport::launch
 fn 202 apps/featherplay/src/ui/look.rs impl Look::build
 fn 122 apps/featherplay/src/ui/parts/choice.rs the_names_stand_still_while_the_knob_goes_gives_and_is_dragged
 fn 249 apps/featherplay/src/ui/parts/dropdown.rs impl Flight::paint
-fn 159 apps/featherplay/src/ui/parts/dropdown.rs impl Sheet < '_ >::show
+fn 145 apps/featherplay/src/ui/parts/dropdown.rs impl Sheet < '_ >::show
 fn 102 apps/featherplay/src/ui/parts/list.rs card
 fn 191 apps/featherplay/src/ui/parts/list.rs song_with
 fn 104 apps/featherplay/src/ui/parts/rows/tests.rs stands

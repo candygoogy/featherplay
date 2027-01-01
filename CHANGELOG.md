@@ -19,6 +19,7 @@ Notable changes to featherplay, newest first. The format follows
 
 ### Fixed
 
+- Menus keep their words and cover in view as they open and close.
 - On Search and artist pages the arrows dim at the ends of a shelf. Keyboard focus stays on the available arrow.
 - Short windows put the cover above the list so Play stays visible when you zoom in.
 - Search filters take less room and keep Podcasts and Episodes together when the last filter would wrap alone.

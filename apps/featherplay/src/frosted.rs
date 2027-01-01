@@ -869,10 +869,10 @@ mod tests {
     }
 
     /// How much of each part of a surface shows, by its place in it. A picture of
-    /// it counts as the surface itself. What only cuts the paint of a dropdown shows nothing.
+    /// it counts as the surface itself. What only cuts the paint of a menu shows nothing.
     fn parts(rt: &Runtime<State>, key: &str) -> std::collections::BTreeMap<String, f32> {
         let all = rt.elements().into_iter();
-        let all = all.filter(|e| !e.path.contains("/dropdown-cut"));
+        let all = all.filter(|e| !e.path.contains("/menu-cut"));
         all.filter_map(|e| {
             let path = e.path.replace("-leaves", "");
             let at = path.find(key)?;

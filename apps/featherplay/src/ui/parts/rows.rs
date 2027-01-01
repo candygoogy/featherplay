@@ -6,11 +6,32 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use rune::{El, Live, el};
+use rune::{Color, El, Live, el};
 
 use super::opening::{LEAST, over};
 use crate::ui::motion::{Trail, speed};
 
+/// Just below 1 so the mask has a layer of its own and leaves the page alone.
+pub(super) const ALONE: f32 = 0.999;
+
+pub(super) fn cut(ground: &Live<[f32; 4]>, active: &Live<f32>, corner: f32) -> El {
+    el().key("menu-cut")
+        .pin(Some(0.), Some(0.), Some(0.), Some(0.))
+        .blend_mode(rune::BlendMode::DstIn)
+        .live_opacity(active)
+        .inert()
+        .a11y_hidden()
+        .child(
+            el().key("menu-seen")
+                .absolute(0., 0.)
+                .size(1., 1.)
+                .radius(corner)
+                .fill(Color::BLACK)
+                .live_rect(ground),
+        )
+}
+
+/// Anchored popups carry their ground and shadow in the list itself.
 /// The shares of a row's width and of its height that lie on the ground while the row comes.
 /// None of it stands outside.
 const WIDE: [f32; 2] = [0.94, 1.];
@@ -46,12 +67,11 @@ struct All {
 pub(crate) struct Rows(Rc<All>);
 
 impl Rows {
-    /// Let each of them follow the ground. What is not `open` any more is only its last
-    /// picture, with its lists where they were.
-    pub(crate) fn show(&self, on: &mut El, open: bool) {
+    /// A masked menu only needs the scroll offsets for its closing picture.
+    pub(crate) fn show(&self, on: &mut El, open: bool, masked: bool) {
         let back = self.0.left.replace(!open) && open;
         let mut n = [0; 2];
-        self.walk(on, (None, false), (open, back), &mut n);
+        self.walk(on, (None, masked), (open, back), &mut n);
         self.0.rows.borrow_mut().truncate(n[0]);
     }
 
@@ -135,16 +155,6 @@ impl Rows {
         self.draw();
     }
 
-    /// The outgoing list holds until the new one has ink on the ground.
-    pub(crate) fn strongest(&self) -> f32 {
-        self.0
-            .rows
-            .borrow()
-            .iter()
-            .map(|row| row.seen.get())
-            .fold(0., f32::max)
-    }
-
     /// Whether any row is still fading up behind the ground edge.
     pub(crate) fn moving(&self) -> bool {
         self.0.rows.borrow().iter().any(|row| row.rise.moving())
@@ -219,7 +229,7 @@ fn come(now: [f32; 4], full: [f32; 4], at: [f32; 4]) -> f32 {
 }
 
 /// How much of a row lies on the ground, from side to side or from its top to its foot.
-fn covered(on: [f32; 4], at: [f32; 4], i: usize) -> f32 {
+pub(super) fn covered(on: [f32; 4], at: [f32; 4], i: usize) -> f32 {
     let end = (on[i] + on[i + 2]).min(at[i] + at[i + 2]);
     (end - on[i].max(at[i])).max(0.)
 }

@@ -110,11 +110,6 @@ impl Opening {
         self.ink.step(open, 0., Tick::NONE, false);
     }
 
-    /// Something else is on it, which comes in as the first did.
-    pub(crate) fn reink(&mut self) {
-        self.ink = Swell::default();
-    }
-
     pub(crate) fn open(&self) -> bool {
         self.size.open()
     }
@@ -193,11 +188,15 @@ pub(crate) fn between(from: [f32; 4], to: [f32; 4], k: f32) -> [f32; 4] {
     std::array::from_fn(|i| from[i] + (to[i] - from[i]) * k)
 }
 
+pub(super) fn across(k: f32) -> f32 {
+    1. - (1. - k).powi(4)
+}
+
 /// The box of a menu on its way. It is wide before it is high, so that its first row
 /// is there almost at once.
 pub(crate) fn uncovered(from: [f32; 4], to: [f32; 4], k: f32) -> [f32; 4] {
     let [_, y, _, h] = between(from, to, k);
-    let [x, _, w, _] = between(from, to, 1. - (1. - k).powi(4));
+    let [x, _, w, _] = between(from, to, across(k));
     [x, y, w, h]
 }
 
