@@ -645,6 +645,8 @@ fn the_picker_grows_below_new_playlist_and_scrolls_to_the_last_choices() {
         ((480., 400.), true),
     ] {
         let mut s = crate::probe::start("playlist", true).unwrap();
+        // The library's own answer knows none of the playlists made up here.
+        crate::probe::wait(&mut s, |s| Ok(crate::home::settled(s))).unwrap();
         s.settings.language = "pt-BR".into();
         crate::i18n::Language::new(&s.settings);
         let song = s.browse_visible_song(0).unwrap().clone();
@@ -919,7 +921,9 @@ fn failed_rename() -> (rune::Runtime<State>, PlaylistSummary) {
     sidebar_edit(&mut s, &row.id.0, false);
     s.playlists.draft = TextEdit::new("Withdrawn proposal");
     dialog::submit(&mut s);
-    crate::probe::wait(&mut s, |s| Ok(!editing(s, &row.id.0))).unwrap();
+    // The library's own answer would bring the playlist back.
+    let ready = |s: &State| Ok(!editing(s, &row.id.0) && crate::home::settled(s));
+    crate::probe::wait(&mut s, ready).unwrap();
     (browse::tests::still(s, (1100., 760.)), row)
 }
 
@@ -2141,7 +2145,8 @@ fn sidebar_playlist_edits_confirm_the_current_library_target_without_opening_it(
         while rt.state.home.sidebar_playlist(id) != expected {
             assert!(Instant::now() < deadline, "waiting for {id}");
             std::thread::park_timeout(Duration::from_millis(2));
-            rt.frame(0.005);
+            // What leaves meanwhile must not get further for a slow answer.
+            rt.frame(0.);
         }
         assert_eq!(rt.state.page, Page::Home);
     }

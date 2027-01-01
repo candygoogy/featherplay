@@ -585,7 +585,9 @@ pub(super) fn preview(s: &mut State, lists: Vec<(PlaylistId, Holds)>) {
         has.map(|(list, _)| list.clone()).collect()
     };
     let found = (0..marks.songs.len()).map(of).collect();
-    answered(s, marks.asked, Ok(found));
+    // The service's own answer would replace this one.
+    s.playlists.marks.asked += 1;
+    answered(s, s.playlists.marks.asked, Ok(found));
 }
 
 #[cfg(test)]

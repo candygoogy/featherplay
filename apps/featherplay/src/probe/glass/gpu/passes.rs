@@ -18,13 +18,13 @@ fn the_clock_alone_blurs_nothing_again() {
         let config = HeadlessStepperConfig::default().size(1280., 800.);
         let mut rig = Rig::new(s, config).unwrap_or_else(|why| panic!("{why}"));
         rig.rest();
-        let started = start_playing(rig.rt(), 30_000);
+        start_playing(rig.rt(), 30_000);
         // The first time round, a figure that was never drawn may cost one.
         let mut again = 0;
         for _ in 0..2 {
             again = 0;
             for frame in 0..60 {
-                set_song_ms(rig.rt(), started, 42_000 + frame * 100);
+                set_song_ms(rig.rt(), 42_000 + frame * 100);
                 let before = rig.stepper.renderer().backdrop_blur_pyramid_epoch();
                 rig.step();
                 let after = rig.stepper.renderer().backdrop_blur_pyramid_epoch();

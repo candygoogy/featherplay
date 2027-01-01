@@ -369,6 +369,8 @@ fn a_value_that_is_typed_stays_until_it_is_saved_or_taken_back() {
     rt.update(|s, _| s.settings.local_api_port = 13579);
     settle(&mut rt);
     assert!(shown(&rt).contains("13579"));
+    // What Home asked for before builds this page too, whenever it comes.
+    crate::probe::journeys::desk::landed(&mut rt);
     let commits = rt.stats.commits;
     settle(&mut rt);
     assert_eq!(rt.stats.commits, commits, "a field at rest builds the page");

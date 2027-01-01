@@ -71,21 +71,29 @@ impl Desk {
         assert!(y >= top && y + h <= top + high, "{name} at {y}");
     }
 
-    /// Until the list is another one than this.
+    /// Until the list is another one than this, and the edit that made it is through.
+    /// The player can show the list first.
     fn changed(&mut self, was: &[TrackId]) {
         let ids = |s: &State| -> Vec<_> {
             let coming = &s.player.as_ref().unwrap().upcoming;
             coming.iter().map(|t| t.id.clone()).collect()
         };
-        probe::wait(&mut self.rt.state, |s| Ok(ids(s) != was)).unwrap();
+        probe::wait(
+            &mut self.rt.state,
+            |s| Ok(ids(s) != was && Self::through(s)),
+        )
+        .unwrap();
         self.settle();
     }
 
     /// Until the last edit is through, whatever came of it.
     fn answered(&mut self) {
-        let through = |s: &State| s.player.as_ref().unwrap().queue.answered == s.queue.asked;
-        probe::wait(&mut self.rt.state, |s| Ok(through(s))).unwrap();
+        probe::wait(&mut self.rt.state, |s| Ok(Self::through(s))).unwrap();
         self.settle();
+    }
+
+    fn through(s: &State) -> bool {
+        s.player.as_ref().unwrap().queue.answered == s.queue.asked
     }
 
     /// The songs here end after 10 s, and a slow run takes longer than that.

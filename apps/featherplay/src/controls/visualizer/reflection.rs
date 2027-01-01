@@ -562,6 +562,10 @@ mod tests {
                     crate::probe::press(&mut rt, Key::Tab);
                     assert_eq!(rt.presented_focus_key(), Some("lyrics-immersive"));
                 }
+                // A cover that lands later would wake the window too.
+                rt.frame(0.);
+                let covers = |rt: &rune::Runtime<State>| crate::art::perf_ready(&rt.state);
+                crate::browse::tests::wait_for(&mut rt, "covers", covers);
                 for _ in 0..110 {
                     rt.frame(0.04);
                 }

@@ -340,6 +340,8 @@ fn every_credit_opens_its_own_page_without_playing() {
             );
             assert!(sent(&mut actions).is_empty());
         }
+        // The page gives the focus to its Play button when it comes.
+        crate::browse::tests::wait_for(&mut rt, "artist", |rt| !rt.state.browse.loading());
         let mut player = rt.state.player.clone().unwrap();
         let track = player.current.as_mut().unwrap();
         let names = [

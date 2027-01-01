@@ -250,6 +250,8 @@ mod tests {
         let mut s = crate::probe::start("still-now-playing", true).unwrap();
         s.settings.nowplaying_side_open = true;
         let mut rt = crate::probe::mount(s, (1100., 800.));
+        // A cover that lands lets go of the line slowly.
+        crate::browse::tests::wait_for(&mut rt, "covers", |rt| crate::art::perf_ready(&rt.state));
         for reduced in [false, true] {
             rt.set_system_reduced_motion(reduced);
             rt.frame(0.);

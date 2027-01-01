@@ -2622,7 +2622,8 @@ mod tests {
     fn the_shelves_are_where_they_were_when_home_is_opened_again() {
         let _scope = rune::tooling::HeadlessScopeGuard::enter();
         for width in [860., 1100., 1440.] {
-            let s = crate::probe::start("still-home", true).unwrap();
+            let mut s = crate::probe::start("still-home", true).unwrap();
+            crate::probe::wait(&mut s, |s| Ok(crate::home::settled(s))).unwrap();
             let mut rt = crate::browse::tests::window(s, (width, 760.));
             let rest = |rt: &mut rune::Runtime<State>| {
                 for _ in 0..90 {

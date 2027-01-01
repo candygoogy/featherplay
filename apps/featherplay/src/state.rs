@@ -344,6 +344,15 @@ impl State {
         self.post.clone()
     }
 
+    /// The song is here now, however long the test took to get to it.
+    #[cfg(all(test, feature = "probe"))]
+    pub(crate) fn song_is_at(&mut self, ms: u64) {
+        if let Some(p) = self.player.as_mut() {
+            p.position = Duration::from_millis(ms);
+            self.sampled = Instant::now();
+        }
+    }
+
     /// Hold a fixture request's reply across a change of account, without
     /// depending on how quickly the worker answers or draining other posts.
     #[cfg(all(test, feature = "probe"))]
@@ -1776,6 +1785,12 @@ fn line_only_lyrics_leave_the_clock_asleep_between_changes() {
     use rune::{App, AppSpec, Env, tooling::HeadlessScopeGuard};
     let _scope = HeadlessScopeGuard::enter();
     let mut s = crate::probe::start("still-lyrics", true).unwrap();
+    // An answer that is still on its way would wake the window.
+    let read = |s: &State| {
+        let lines = crate::lyrics::ready(s) && s.lyrics.next_cue(0, false).is_some();
+        Ok(lines && crate::home::settled(s))
+    };
+    crate::probe::wait(&mut s, read).unwrap();
     // Use the real clock poll without mounting the independently animated
     // transport. The opening line is well over a second away.
     s.position_ms = 0;

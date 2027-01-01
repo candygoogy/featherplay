@@ -97,7 +97,7 @@ fn open(page: &str, width: f32) -> (Runtime<State>, art::Held) {
     // The page and the sidebar load before they ask for all their covers. What
     // comes later changes what can be pressed. No time passes meanwhile.
     let deadline = Instant::now() + Duration::from_secs(10);
-    while art::perf_ready(&rt.state) || !home::settled(&rt.state) {
+    while art::perf_ready(&rt.state) || !home::settled(&rt.state) || rt.state.stats.waiting() {
         assert!(
             Instant::now() < deadline,
             "{page} did not load, or asked for no covers"

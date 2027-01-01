@@ -124,7 +124,14 @@ fn enter(s: &mut State) {
     let hold = s.stats.hold.take();
     task::boxed_on(&s.transport.runtime, async move {
         let count = task::blocking(move || {
-            let now = Now::current();
+            // On the first morning of a month the demo has no plays in it yet, so the
+            // tests count on an evening late in one.
+            let now = if cfg!(all(test, feature = "probe")) {
+                let day = featherplay_store::stats::days_from_civil(2026, 11, 25);
+                Now((day * 24 + 20) * 3600)
+            } else {
+                Now::current()
+            };
             #[cfg(feature = "probe")]
             {
                 let tracks = match demo.as_deref() {

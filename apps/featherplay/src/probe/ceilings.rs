@@ -90,7 +90,7 @@ pub(super) fn attach_demo_track(s: &mut State, start_ms: u64) {
     })));
 }
 
-pub(super) fn start_playing(rt: &mut Runtime<State>, start_ms: u64) -> Instant {
+pub(super) fn start_playing(rt: &mut Runtime<State>, start_ms: u64) {
     let mut p = rt.state.player.clone().expect("missing player state");
     p.playing = true;
     p.audible = true;
@@ -101,26 +101,21 @@ pub(super) fn start_playing(rt: &mut Runtime<State>, start_ms: u64) -> Instant {
     }
     // As from the controller: the next frame builds a view.
     rt.update(|s, _| s.event(UiEvent::Player(p)));
-    let started = Instant::now();
     rt.frame(0.);
     for _ in 0..30 {
-        set_song_ms(rt, started, start_ms);
+        set_song_ms(rt, start_ms);
         rt.frame(STEP);
     }
     // Re-anchor at start_ms after settling the initial play-button morph.
     let mut p = rt.state.player.clone().unwrap();
     p.position = Duration::from_millis(start_ms);
     rt.update(|s, _| s.event(UiEvent::Player(p)));
-    let started = Instant::now();
     rt.frame(0.);
-    started
 }
 
-pub(super) fn set_song_ms(rt: &mut Runtime<State>, started: Instant, target_ms: u64) {
+pub(super) fn set_song_ms(rt: &mut Runtime<State>, target_ms: u64) {
     let target_ms = target_ms.max(rt.state.position_ms);
-    if let Some(p) = rt.state.player.as_mut() {
-        p.position = Duration::from_millis(target_ms).saturating_sub(started.elapsed());
-    }
+    rt.state.song_is_at(target_ms);
 }
 
 /// Ten seconds of playback from `start_ms`, with a look at every frame. Returns
@@ -132,12 +127,11 @@ fn play_ten_seconds(
     label: &str,
     mut look: impl FnMut(&Runtime<State>),
 ) -> u64 {
-    let started = start_playing(rt, start_ms);
+    start_playing(rt, start_ms);
     let (first, from) = (rt.stats.commits, rt.state.position_ms);
     for frame in 1..=600 {
         set_song_ms(
             rt,
-            started,
             start_ms + (f64::from(frame) * 1000. / 60.).round() as u64,
         );
         rt.step_headless(STEP);

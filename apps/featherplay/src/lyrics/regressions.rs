@@ -909,7 +909,7 @@ fn the_lyrics_beside_the_song_lie_on_its_colour() {
         let mut rt = crate::shell::app(s).headless_runtime((1280., 800.), Env::new(dark, 1.));
         rt.frame(0.);
         rt.click("queue-tab-lyrics");
-        wait_for(&mut rt, "lyric-0");
+        wait_lines(&mut rt);
         for kind in ["timed", "plain", "looking", "failed", "none"] {
             rt.update(|s, _| preview_words(s, kind));
             rt.frame(0.6);
@@ -930,7 +930,7 @@ fn a_miss_allows_manual_search_in_the_side_tab_and_only_a_choice_offers_recovery
     s.settings.lyrics_word_timed = true;
     let mut rt = crate::probe::mount(s, (1280., 800.));
     rt.click("queue-tab-lyrics");
-    wait_for(&mut rt, "lyric-0");
+    wait_lines(&mut rt);
     rt.frame(0.6);
     // The lines stay in place when the last word provider returns empty.
     rt.update(|s, _| {
@@ -3252,6 +3252,32 @@ fn more_open(size: (f32, f32)) -> Runtime<State> {
     rt
 }
 
+/// Two steps can come in one frame, and a cover can land in that frame too.
+#[test]
+fn both_steps_count_when_a_cover_lands_with_them() {
+    let _scope = HeadlessScopeGuard::enter();
+    for lands in [false, true] {
+        let held = crate::art::Held::new();
+        let mut rt = more_open((480., 760.));
+        press(&mut rt, Key::Home);
+        rt.frame(0.5);
+        assert_eq!(rt.presented_focus_key(), Some("lyrics-look-both"));
+        if lands {
+            held.land(&rt.state);
+        }
+        crate::probe::tap(&mut rt, Key::Right);
+        crate::probe::tap(&mut rt, Key::Right);
+        rt.frame(1. / 60.);
+        rt.frame(1. / 60.);
+        assert_eq!(
+            rt.presented_focus_key(),
+            Some("lyrics-look-cover"),
+            "{lands}"
+        );
+        assert!(!showing(&rt.state), "{lands}");
+    }
+}
+
 /// The menu and every row in it, where they are drawn. Only the line under the
 /// chosen layout goes with that.
 fn more_rows(all: &[rune::ElementInfo]) -> Vec<(String, [f32; 4])> {
@@ -3298,6 +3324,8 @@ fn more_stays(size: (f32, f32)) {
         // Every layout from every other one.
         for (at, to) in [(0, 1), (1, 2), (2, 1), (1, 0), (0, 2), (2, 0)] {
             let look = LOOKS[to];
+            // Each layout asks for covers of its own.
+            crate::probe::journeys::desk::landed(&mut rt);
             if !keys {
                 rt.click(look);
             } else {

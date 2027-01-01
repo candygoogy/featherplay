@@ -106,12 +106,12 @@ fn the_next_line_lights_up_without_a_view_of_the_whole_window() {
     let mut s = super::start("still-lyrics", true).unwrap();
     lyrics::preview_words(&mut s, "long");
     let mut rt = window(s);
-    let started = start_playing(&mut rt, 20_500);
+    start_playing(&mut rt, 20_500);
     let mut ms = 20_500.;
     let mut play = |rt: &mut Runtime<State>, frames| {
         for _ in 0..frames {
             ms += 1000. / 60.;
-            set_song_ms(rt, started, ms as u64);
+            set_song_ms(rt, ms as u64);
             rt.frame(1. / 60.);
         }
     };

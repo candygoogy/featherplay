@@ -39,7 +39,8 @@ impl Gate {
 }
 
 /// Wait until the runtime has nothing on its way but the `rest` that always
-/// runs. A task that only waits for a timer joins those.
+/// runs. A task that only waits for a timer joins those. One that the window
+/// waits for does not: reading a file or a cover leaves the workers idle too.
 pub(super) fn answered(s: &State, rest: &mut usize) {
     const STUCK: Duration = Duration::from_millis(40);
     let alive = || s.transport.runtime.metrics().num_alive_tasks();
@@ -48,9 +49,13 @@ pub(super) fn answered(s: &State, rest: &mut usize) {
     while count > *rest {
         std::thread::park_timeout(Duration::from_micros(200));
         let now = alive();
-        if now != count {
+        if now != count || !idle(s) {
             (count, since) = (now, Instant::now());
-        } else if since.elapsed() > STUCK && ready(s) {
+        } else if since.elapsed() > STUCK {
+            if waits(s) {
+                // Its answer may also be there, and then it takes a frame.
+                return;
+            }
             *rest = count;
         }
         assert!(
@@ -60,10 +65,42 @@ pub(super) fn answered(s: &State, rest: &mut usize) {
     }
 }
 
+/// Take all that the window has asked for, and let it come to rest again. Each answer
+/// builds a view, whenever it comes. Time stands still if there is none, so whatever
+/// else the window does is left for the test to see. Says how many tasks run on.
+pub(crate) fn landed(rt: &mut rune::Runtime<State>) -> usize {
+    let started = Instant::now();
+    let mut rest = 0;
+    loop {
+        answered(&rt.state, &mut rest);
+        let heard = rt.state.heard;
+        rt.frame(0.);
+        if rt.state.heard == heard && !waits(&rt.state) {
+            return rest;
+        }
+        crate::probe::switches::rest(rt);
+        assert!(
+            started.elapsed() < Duration::from_secs(20),
+            "the answers never came"
+        );
+    }
+}
+
+/// Whether the window still waits for something it has asked for.
+pub(super) fn waits(s: &State) -> bool {
+    !crate::art::perf_ready(s)
+        || s.browse.loading()
+        || !crate::home::settled(s)
+        || (s.page == crate::Page::Stats && s.stats.waiting())
+}
+
 /// Answers wait in the window's own queue once their task has ended, so a
-/// task that still runs is what counts.
-fn ready(s: &State) -> bool {
-    s.transport.runtime.metrics().global_queue_depth() == 0
+/// task that still runs is what counts. A slow one keeps its worker awake.
+fn idle(s: &State) -> bool {
+    let metrics = s.transport.runtime.metrics();
+    // Tokio's count is odd while the worker is parked.
+    let parked = |worker| metrics.worker_park_unpark_count(worker) % 2 == 1;
+    metrics.global_queue_depth() == 0 && (0..metrics.num_workers()).all(parked)
 }
 
 pub(super) struct Desk {

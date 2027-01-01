@@ -549,6 +549,12 @@ fn request_first(s: &mut State, tx: &mut Tx) {
     }
 }
 
+/// Whether the suggestions are for all that was typed, not for the letters before.
+#[cfg(all(test, feature = "probe"))]
+pub(crate) fn answered(s: &State) -> bool {
+    !s.search.pending && s.search.shown_for == s.search.edit.text.trim()
+}
+
 fn play(s: &mut State, index: usize, tx: &mut Tx) {
     if current(s)
         && let Some(result) = s.search.shown.results.get(index)

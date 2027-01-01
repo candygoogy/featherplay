@@ -370,6 +370,10 @@ fn a_pressed_cover_gets_darker_and_stays_where_it_is() {
             at.map(|i| f32::from(pixels[i])).sum::<f32>()
         };
         rt.frame(0.);
+        // One that comes in during the press gets lighter by itself.
+        crate::browse::tests::wait_for(&mut rt, "covers", |rt| {
+            crate::home::settled(&rt.state) && crate::art::perf_ready(&rt.state)
+        });
         let (x, y) = rt.find("card-cover").unwrap();
         rt.pointer_move(x, y);
         for _ in 0..40 {

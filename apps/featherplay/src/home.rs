@@ -1375,6 +1375,7 @@ mod tests {
         use crate::browse::tests::{still, wait_for};
         let _scope = rune::tooling::HeadlessScopeGuard::enter();
         let mut s = crate::probe::start("explore", true).unwrap();
+        crate::probe::wait(&mut s, perf_ready).unwrap();
         with_moods(&mut s);
         let mut rt = still(s, (800., 670.));
         rt.click("tab-moods");
@@ -1425,6 +1426,8 @@ mod tests {
         let _scope = rune::tooling::HeadlessScopeGuard::enter();
         let places = [480., 1280.].map(|width| {
             let mut s = crate::probe::start("explore", true).unwrap();
+            // A tile opens nothing before the page has had its first answer.
+            crate::probe::wait(&mut s, crate::home::perf_ready).unwrap();
             let mut groups = s.transport.catalog.fixtures().unwrap().moods().unwrap();
             let group = &mut groups[0];
             group.moods = group.moods.iter().cycle().take(90).cloned().collect();

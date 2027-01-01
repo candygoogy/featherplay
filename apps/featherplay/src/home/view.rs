@@ -588,9 +588,11 @@ fn local_episodes_stay_while_the_first_load_fails_above_them() {
 fn a_failed_refresh_does_not_move_the_shelves() {
     let _scope = rune::tooling::HeadlessScopeGuard::enter();
     let mut rt = quiet::tests::window("home", |_| {});
+    // The rows above the shelves can come after them.
     crate::browse::tests::wait_for(&mut rt, "shelves", |rt| {
-        rt.presented("home-shelves").is_some()
+        crate::home::settled(&rt.state) && rt.presented("home-shelves").is_some()
     });
+    rt.settle_all();
     let y = rt.presented("home-shelves").unwrap().0[1];
     rt.update(|s, _| s.home.error = Some(ApiError::Network("offline".into())));
     rt.frame(0.);
@@ -690,14 +692,16 @@ fn history_keeps_controls_with_the_song_on_a_wide_screen() {
 #[cfg(all(test, feature = "probe"))]
 #[test]
 fn genres_and_history_come_where_their_places_stood() {
-    use crate::browse::tests::{half_a_second, sized, still};
+    use crate::browse::tests::{half_a_second, sized, still, wait_for};
     let _scope = rune::tooling::HeadlessScopeGuard::enter();
     for width in [480., 1100., 2560.] {
         let s = crate::probe::start("still-explore", true).unwrap();
         let mut rt = still(s, (width, 1000.));
         rt.click("tab-moods");
+        let key = "mood-0-0";
+        wait_for(&mut rt, key, |rt| rt.find(key).is_some());
         half_a_second(&mut rt);
-        let tile = rt.presented("mood-0-0").unwrap().0;
+        let tile = rt.presented(key).unwrap().0;
         let mut kept = None;
         rt.update(|s, _| super::preview_wait(s, &mut kept));
         half_a_second(&mut rt);
@@ -707,7 +711,7 @@ fn genres_and_history_come_where_their_places_stood() {
         let s = crate::probe::start("still-history", true).unwrap();
         let mut rt = still(s, (width, 1000.));
         let key = "history-play-0";
-        crate::browse::tests::wait_for(&mut rt, key, |rt| rt.find(key).is_some());
+        wait_for(&mut rt, key, |rt| rt.find(key).is_some());
         half_a_second(&mut rt);
         let song = rt.presented(key).unwrap().0;
         let mut kept = None;

@@ -102,10 +102,13 @@ impl World {
         let mut rt = shell::app(s).headless_runtime(size, Env::new(true, 1.));
         rt.pointer_move(ASIDE.0, ASIDE.1);
         crate::probe::switches::rest(&mut rt);
+        // The way back is compared with this, so all of it has to be there.
+        desk::landed(&mut rt);
         // The kinds in the Library keep the order they arrived in, which the
         // workers decide anew on every visit.
         rt.update(|s, _| crate::browse::in_tab_order(s));
         crate::probe::switches::rest(&mut rt);
+        let tasks = desk::landed(&mut rt);
         let mut w = Self {
             look: Look::new(&rt, size),
             rt,
@@ -115,12 +118,11 @@ impl World {
             moving: false,
             chose: false,
             size,
-            tasks: 0,
+            tasks,
             lines: lines.collect(),
             begun,
             _scope: scope,
         };
-        w.tasks = w.rt.state.transport.runtime.metrics().num_alive_tasks();
         w.look = Look::new(&w.rt, size);
         w.begun.picture = audit::picture(&w.look);
         w
@@ -458,7 +460,8 @@ impl World {
             self.desk.take();
             let commits = self.rt.stats.commits;
             let drew = self.frame()?;
-            quiet = if drew || self.rt.stats.commits != commits {
+            let waits = desk::waits(&self.rt.state);
+            quiet = if drew || waits || self.rt.stats.commits != commits {
                 0
             } else {
                 quiet + 1

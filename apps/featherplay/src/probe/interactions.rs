@@ -562,8 +562,9 @@ fn keyboard_search_accepts_a_completion_and_releases_focus() {
         press(&mut rt, Key::Text(letter.into()));
     }
     assert!(counted(&mut rt).is_empty());
+    // It is there for fewer letters too, and those are not counted.
     wait(&mut rt, "artist completion", |rt| {
-        rt.find_by_role("option", "josh woodward").is_ok()
+        crate::search::answered(&rt.state) && rt.find_by_role("option", "josh woodward").is_ok()
     });
     // Once the typing rests, and only once.
     let mut lines = counted(&mut rt);

@@ -1624,10 +1624,27 @@ fn an_empty_filter_keeps_pause_and_resume_for_the_playing_list() {
     }
 }
 
+/// What was asked for, which is one change of the queue and nothing else. The page also
+/// prepares the songs in sight and tells of its episodes, whenever they come.
+#[cfg(feature = "probe")]
+fn queue_edit(
+    actions: &mut tokio::sync::mpsc::UnboundedReceiver<featherplay_controller::controller::Action>,
+) -> QueueAction {
+    use featherplay_controller::controller::Action::{EpisodeCards, Prefetch, Prepare, QueueFrom};
+    let mut asked = std::iter::from_fn(|| actions.try_recv().ok())
+        .filter(|a| !matches!(a, Prepare(_) | Prefetch { .. } | EpisodeCards(..)));
+    let edit = match asked.next() {
+        Some(QueueFrom(edit, ..)) => edit,
+        other => panic!("not a change of the queue: {other:?}"),
+    };
+    let more: Vec<_> = asked.collect();
+    assert!(more.is_empty(), "also asked for {more:?}");
+    edit
+}
+
 #[cfg(feature = "probe")]
 #[test]
 fn filtering_podcasts_opens_the_matching_read_only_show_and_plays_its_episodes() {
-    use featherplay_controller::controller::Action;
     use rune::{Key, tooling::HeadlessScopeGuard};
 
     let _scope = HeadlessScopeGuard::enter();
@@ -1663,15 +1680,12 @@ fn filtering_podcasts_opens_the_matching_read_only_show_and_plays_its_episodes()
     let mut actions = rt.state.transport.capture_actions();
     rt.click("browse-play-0");
     rt.state.transport.restore_actions();
-    let Ok(Action::QueueFrom(
-        QueueAction::PlayFrom {
-            tracks,
-            start: 0,
-            radio: false,
-            from,
-        },
-        ..,
-    )) = actions.try_recv()
+    let QueueAction::PlayFrom {
+        tracks,
+        start: 0,
+        radio: false,
+        from,
+    } = queue_edit(&mut actions)
     else {
         panic!("Play should start the show in episode order");
     };
@@ -1969,9 +1983,9 @@ fn a_mix_card_waits_for_a_still_pointer_and_hands_the_first_page_to_the_click() 
         (left - card[0]).abs() < 1. && (top - card[1]).abs() < 1. && (side - card[2]).abs() < 1.,
         "{card:?} vs {left} {top} {side}"
     );
-    wait_for(&mut rt, "whole mix", |rt| {
-        rt.state.page == Page::List && perf_ready(&rt.state).unwrap()
-    });
+    // No frame passes meanwhile, or a slow answer would outlast the flight.
+    assert_eq!(rt.state.page, Page::List);
+    rt.update(|s, _| settle_detail(s));
     assert_eq!(playlist(&rt.state).unwrap().tracks.len(), 8);
     assert_eq!(f.reads("playlist_mix"), before + 2);
     rt.frame(0.06);
@@ -4704,8 +4718,9 @@ fn episode_details_keep_the_cover_from_the_show_on_the_playable_track() {
         1
     );
     rt.click("browse-details-0-0");
+    // Its last answer tells the player of the episode too.
     wait_for(&mut rt, "episode page", |rt| {
-        rt.find("episode-time-1").is_some()
+        rt.find("episode-time-1").is_some() && !rt.state.browse.loading()
     });
     assert_eq!(rt.state.browse.content.cover.as_deref(), Some(square));
     assert_eq!(
@@ -5014,7 +5029,6 @@ fn show_controls_say_which_episode_they_open() {
 #[cfg(feature = "probe")]
 #[test]
 fn podcast_order_find_more_details_and_chapter() {
-    use featherplay_controller::controller::Action;
     use rune::{Key, tooling::HeadlessScopeGuard};
     let _scope = HeadlessScopeGuard::enter();
     let mut rt = still(crate::probe::start("podcast", true).unwrap(), (1280., 900.));
@@ -5050,7 +5064,7 @@ fn podcast_order_find_more_details_and_chapter() {
     let mut actions = rt.state.transport.capture_actions();
     rt.click("episode-time-1");
     rt.state.transport.restore_actions();
-    let Ok(Action::QueueFrom(QueueAction::Chapter(t, at), ..)) = actions.try_recv() else {
+    let QueueAction::Chapter(t, at) = queue_edit(&mut actions) else {
         panic!("missing chapter selection")
     };
     assert_eq!(t.id.0, "soundings00");
@@ -5455,10 +5469,11 @@ fn a_playing_show_only_follows_its_own_page_in_an_untouched_queue() {
             rt.frame(0.);
         }
         rt.click("browse-play-0");
+        // The song shows before the queue has answered, and only then is a page for it.
         wait_for(&mut rt, "playing the show", |rt| {
-            rt.state
-                .current()
-                .is_some_and(|t| t.id.0.starts_with("soundings"))
+            let s = &rt.state;
+            s.current().is_some_and(|t| t.id.0.starts_with("soundings"))
+                && s.player.as_ref().unwrap().queue.answered == s.queue.asked
         });
         if case == "last" {
             wait_for(&mut rt, "next page in the queue", |rt| {

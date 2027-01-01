@@ -779,6 +779,9 @@ mod tests {
     }
 
     fn rest(rt: &mut Runtime<State>) {
+        // A cover wakes the window when it lands.
+        rt.frame(0.);
+        crate::browse::tests::wait_for(rt, "covers", |rt| crate::art::perf_ready(&rt.state));
         for _ in 0..60 {
             rt.frame(1. / 60.);
         }

@@ -923,6 +923,10 @@ mod tests {
     fn home_keeps_few_shelves_out_of_sight_and_still_asks_ahead_for_covers() {
         let _scope = rune::tooling::HeadlessScopeGuard::enter();
         let mut rt = long(1600.);
+        // An answer that lands builds the page anew, and what is mounted then depends
+        // on how far the wheel had come. So the covers it still asks for wait.
+        crate::probe::journeys::desk::landed(&mut rt);
+        let _covers = crate::art::Held::new();
         let [x, top, w, h] = rt.presented("home-feed").unwrap().0;
         let (mut most, mut least) = (0, f32::MAX);
         for _ in 0..60 {
@@ -1078,6 +1082,8 @@ mod tests {
         song.id.0 = "card-only".into();
         s.home.feed.shelves[0].items[0] = HomeItem::Track(song);
         let mut rt = crate::browse::tests::window(s, (1280., 1440.));
+        // An answer that lands moves the shelves under it.
+        crate::probe::journeys::desk::landed(&mut rt);
         let mut sent = rt.state.transport.capture_actions();
         let mut edits = || {
             std::iter::from_fn(|| sent.try_recv().ok())

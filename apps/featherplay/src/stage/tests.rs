@@ -388,6 +388,7 @@ fn explore_and_history_share_the_page_edge_on_both_sides_of_a_fold() {
         ),
     ] {
         let mut s = crate::probe::start(page, true).unwrap();
+        crate::probe::wait(&mut s, crate::home::perf_ready).unwrap();
         s.settings.queue_open = false;
         s.settings.reduce_motion = ReduceMotion::Off;
         let mut rt = crate::shell::app(s).headless_runtime((1100., 960.), Env::new(true, 1.));

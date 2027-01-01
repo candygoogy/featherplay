@@ -339,8 +339,7 @@ fn a_cue_without_input_changes_the_selection_and_pause_leaves_no_wake() {
     play(&rt, start, true);
     rt.frame(0.);
     let before = sung(&rt.state).0.unwrap();
-    let started = Instant::now();
-    super::ceilings::set_song_ms(&mut rt, started, cue + 1);
+    super::ceilings::set_song_ms(&mut rt, cue + 1);
     rt.frame(FRAME);
     let after = sung(&rt.state).0.unwrap();
     assert_ne!(before, after);

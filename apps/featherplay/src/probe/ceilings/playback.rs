@@ -60,12 +60,12 @@ fn a_line_beside_home_follows_without_building_home_twice() {
     // In the middle of the song the next line must move the scroll position.
     let mut rt = counting_window(state, (1568., 980.), true, 1.);
     let start = 73_050;
-    let started = start_playing(&mut rt, start);
+    start_playing(&mut rt, start);
     let cue = rt.state.lyrics.next_change(start, false).unwrap();
     let offset = |rt: &Runtime<State>| rt.scroll_offset_f64("lyrics-lines").unwrap().1;
     let before = offset(&rt);
     let builds = rt.state.scene.builds.get();
-    set_song_ms(&mut rt, started, cue + 1);
+    set_song_ms(&mut rt, cue + 1);
     for _ in 0..12 {
         rt.frame(STEP);
     }
@@ -93,10 +93,10 @@ fn synced_lyrics_commit_at_most_6_times_in_10_seconds() {
 }
 
 /// How many times three seconds of the song woke the window.
-fn three_seconds(rt: &mut Runtime<State>, started: std::time::Instant) -> usize {
+fn three_seconds(rt: &mut Runtime<State>) -> usize {
     let mut wakes = BTreeSet::new();
     for frame in 1..=180 {
-        set_song_ms(rt, started, START_MS + frame * 1_000 / 60);
+        set_song_ms(rt, START_MS + frame * 1_000 / 60);
         if let Some(at) = rt.wake_deadline().filter(|&at| at <= rt.clock() + STEP) {
             wakes.insert((at * 1e6) as u64);
         }
@@ -123,8 +123,8 @@ fn words_under_the_sheet_ask_for_no_frames() {
         rt.frame(STEP);
     }
     assert!(rt.state.queue_sheet_open(), "the sheet did not open");
-    let started = start_playing(&mut rt, START_MS);
-    let wakes = three_seconds(&mut rt, started);
+    start_playing(&mut rt, START_MS);
+    let wakes = three_seconds(&mut rt);
     assert!(wakes <= 110, "{wakes} wakes in 3 s under the sheet");
 }
 
@@ -137,10 +137,10 @@ fn a_window_out_of_sight_rests_its_motion() {
     state.settings.bar_visualizer = BarVisualizer::Blocks;
     state.player.as_mut().unwrap().playing = false;
     let mut rt = counting_window(state, (1280., 800.), true, 1.);
-    let started = start_playing(&mut rt, START_MS);
+    start_playing(&mut rt, START_MS);
     assert!(crate::controls::listens(&rt.state));
     rt.set_live_visible(false);
-    let wakes = three_seconds(&mut rt, started);
+    let wakes = three_seconds(&mut rt);
     assert!(wakes <= 12, "{wakes} wakes in 3 s out of sight");
     assert!(
         !crate::controls::listens(&rt.state),
@@ -166,7 +166,7 @@ fn the_clock_keeps_time_under_another_window_and_rests_in_the_tray() {
     let mut state = super::super::start("still-home", true).unwrap();
     state.player.as_mut().unwrap().playing = false;
     let mut rt = counting_window(state, (1280., 800.), true, 1.);
-    let started = start_playing(&mut rt, START_MS);
+    start_playing(&mut rt, START_MS);
     rt.set_live_visible(false);
     rt.frame(0.);
     // Run only when asked. Polling at 60 Hz would move the next deadline
@@ -177,11 +177,7 @@ fn the_clock_keeps_time_under_another_window_and_rests_in_the_tray() {
     while let Some(at) = rt.wake_deadline().filter(|at| *at <= start + 3.) {
         let wait = at - rt.clock();
         assert!(wait > 0. && covered < 30);
-        set_song_ms(
-            &mut rt,
-            started,
-            from + ((at - start) * 1000.).round() as u64,
-        );
+        set_song_ms(&mut rt, from + ((at - start) * 1000.).round() as u64);
         rt.frame(wait);
         covered += 1;
     }
@@ -192,7 +188,7 @@ fn the_clock_keeps_time_under_another_window_and_rests_in_the_tray() {
     assert!(rt.wake_deadline().is_none());
     rt.set_live_visible(true);
     rt.update(|s, _| s.desktop.hidden = false);
-    set_song_ms(&mut rt, started, START_MS + 6_000);
+    set_song_ms(&mut rt, START_MS + 6_000);
     rt.frame(STEP);
     assert!(clock_current(&rt));
     assert!(
@@ -212,9 +208,9 @@ fn the_discord_card_keeps_the_time() {
     // The card's wakes keep to the wall clock: here it follows the frames.
     rt.set_wall_time(std::time::SystemTime::now());
     rt.update(|_, tx| tx.scroll_key_to("pref-discord-preview", 200.));
-    let started = start_playing(&mut rt, START_MS);
+    start_playing(&mut rt, START_MS);
     for frame in 1..=150 {
-        set_song_ms(&mut rt, started, START_MS + frame * 1_000 / 60);
+        set_song_ms(&mut rt, START_MS + frame * 1_000 / 60);
         rt.frame(STEP);
     }
     let sec = rt.state.position_ms / 1_000;

@@ -342,6 +342,7 @@ fn page_menus_wait_until_the_row_clears_the_player() {
             key.to_owned()
         };
         let mut rt = crate::probe::reduced(state, (1100., 1280.));
+        crate::browse::tests::wait_for(&mut rt, page, |rt| crate::home::settled(&rt.state));
         if page == "stats" {
             crate::browse::tests::wait_for(&mut rt, "periods", |rt| rt.find("stats-all").is_some());
             rt.click("stats-all");

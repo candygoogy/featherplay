@@ -116,6 +116,10 @@ fn an_output_reply_only_redraws_sound_and_its_search_results() {
     look_for(&mut rt, "");
     open(&mut rt, Tab::Sound);
     assert!(!quiet_sound_update(&rt.state, &speaker));
+    // What Home asked for as the app began is news of its own.
+    crate::browse::tests::wait_for(&mut rt, "Home and its covers", |rt| {
+        crate::home::settled(&rt.state) && crate::art::perf_ready(&rt.state)
+    });
     rt.state.show(crate::Page::Home);
     send.send(speaker).unwrap();
     assert!(!rt.state.drain());
@@ -237,6 +241,9 @@ fn the_headphones_open_from_their_button_and_stay_there() {
         travels += i32::from(now[3] > h + 4. && now[3] < panel(&rt)[3] - 4.);
     }
     assert!(travels >= 2, "it was there at once");
+    // The curves are read on another thread.
+    wait_for(&mut rt, "headphone-curves");
+    while rt.frame(1. / 60.) {}
     here(&rt);
     let said = rt.elements().into_iter().filter(|e| {
         let ink = e.opacity * e.layer_opacity;
@@ -277,6 +284,8 @@ fn the_headphones_stay_on_their_side_in_a_low_window() {
     });
     while rt.frame(1. / 60.) {}
     rt.click(MODEL);
+    // The curves are read on another thread.
+    wait_for(&mut rt, "headphone-curves");
     while rt.frame(1. / 60.) {}
     let panel = |rt: &Runtime<State>| rt.presented("headphone-picker").unwrap().0;
     let [_, top, _, high] = panel(&rt);

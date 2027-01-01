@@ -1691,7 +1691,7 @@ fn a_press_on_a_coming_song_never_plays_the_one_that_took_its_place() {
 #[cfg(all(test, feature = "probe"))]
 #[test]
 fn the_pick_comes_where_its_places_stood() {
-    use crate::browse::tests::{half_a_second, sized, still};
+    use crate::browse::tests::{half_a_second, sized, still, wait_for};
     let _scope = rune::tooling::HeadlessScopeGuard::enter();
     for shortcuts in [true, false] {
         for width in [480., 1100., 1700., 2560.] {
@@ -1699,6 +1699,7 @@ fn the_pick_comes_where_its_places_stood() {
             s.settings.shortcuts = shortcuts;
             s.player.as_mut().unwrap().current = None;
             let mut rt = still(s, (width, 1000.));
+            wait_for(&mut rt, "Home", |rt| crate::home::settled(&rt.state));
             half_a_second(&mut rt);
             let keys = ["home-feature", "home-shelves"];
             let shown = keys.map(|key| rt.presented(key).unwrap().0);

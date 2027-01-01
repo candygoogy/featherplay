@@ -281,7 +281,7 @@ fn a_cover_fills_in_its_waiting_tile_and_the_playing_or_last_one_builds_a_view()
 
     let _scope = HeadlessScopeGuard::enter();
     let held = Held::new();
-    let state = crate::probe::start("still-home", true).unwrap();
+    let state = quiet_home();
     let mut spec = AppSpec::without_init("test", (300., 100.), |s: &State, _| {
         let up = &s.player.as_ref().unwrap().upcoming;
         rune::row()
@@ -350,14 +350,22 @@ fn crowd(s: &mut State) {
     }
 }
 
+/// Home with all it asked for, which would build views of its own.
+#[cfg(feature = "probe")]
+fn quiet_home() -> State {
+    let mut state = crate::probe::start("still-home", true).unwrap();
+    crate::probe::wait(&mut state, |s| Ok(crate::home::settled(s))).unwrap();
+    // It reads more about the song.
+    state.signed_in = false;
+    state
+}
+
 /// A row of covers that a view has asked for, each with its request. None has
 /// arrived, nor will it by itself.
 #[cfg(feature = "probe")]
 fn waiting_row<const N: usize>() -> (rune::Runtime<State>, [(Arc<str>, u64); N]) {
     let held = Held::new();
-    let mut state = crate::probe::start("still-home", true).unwrap();
-    // Home reads more about the song, which would build a view of its own.
-    state.signed_in = false;
+    let state = quiet_home();
     let mut spec = rune::AppSpec::without_init("test", (400., 100.), |s: &State, _| {
         s.art.begin_view();
         let up = &s.player.as_ref().unwrap().upcoming;
@@ -959,7 +967,7 @@ fn a_large_window_keeps_every_cover_it_shows_until_the_page_is_left() {
 fn a_cover_that_never_loads_is_asked_for_once() {
     const MISSING: &str = "demo://missing-cover";
     let _scope = rune::tooling::HeadlessScopeGuard::enter();
-    let state = crate::probe::start("still-home", true).unwrap();
+    let state = quiet_home();
     let mut spec = rune::AppSpec::without_init("test", (100., 100.), |s: &State, _| {
         s.art.begin_view();
         s.image(Some(MISSING), 96.)
