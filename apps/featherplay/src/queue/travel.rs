@@ -76,6 +76,11 @@ impl Travel {
         self.mark.set([HOLD - 4. - MARK, y, MARK, long]);
     }
 
+    #[cfg(all(test, feature = "probe"))]
+    pub(super) fn offset(&self) -> f32 {
+        self.at.offset[1]
+    }
+
     fn at_home(&self) -> bool {
         (self.at.offset[1] - self.home.min(self.at.max[1])).abs() < 1.
     }
@@ -154,6 +159,9 @@ pub(crate) fn scrolled(s: &mut State, id: &str, at: ScrollPos, tx: &mut Tx) {
     // The word for the way back comes and goes with a build of its own.
     if same && !moved {
         tx.live_only();
+    } else if !same && !s.wheel.reduced.get() {
+        // Rune shows at once what a list moving by itself changes.
+        tx.animated();
     }
 }
 
@@ -182,7 +190,7 @@ pub(super) fn poll(s: &mut State, tx: &mut Tx, visible: bool) {
 pub(super) fn return_home(s: &mut State, tx: &mut Tx) {
     s.wheel.stop();
     s.queue.travel.homing = true;
-    tx.scroll_to_y(UP_NEXT, home(s));
+    tx.scroll_to(UP_NEXT, 0., home(s));
 }
 
 /// Show the earlier songs and go up to the newest, or put them away again.
@@ -273,6 +281,9 @@ pub(super) fn back(s: &State, end: f32) -> Option<El> {
         .justify_center()
         .items_end()
         .child(button);
-    // Nothing but its opacity, with and without reduced motion.
-    Some(motion::pane(line, true))
+    Some(if s.wheel.reduced.get() {
+        motion::pane(line, true)
+    } else {
+        motion::selection(line, false)
+    })
 }
