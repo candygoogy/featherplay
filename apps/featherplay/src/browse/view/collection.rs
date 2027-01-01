@@ -427,16 +427,7 @@ pub(super) fn header(s: &State, layout: Layout) -> El {
                 (if room >= 380. {
                     pill(t, "browse-shuffle", &s.tr("Shuffle"), Icon::Shuffle, false)
                 } else {
-                    list::tool(
-                        &s.look,
-                        Say::new("browse-shuffle", &s.tr("Shuffle")),
-                        Glyph::Shuffle,
-                        None,
-                        false,
-                    )
-                    .size(side, side)
-                    .radius(side / 2.)
-                    .fill(t.selected())
+                    tool(s, "browse-shuffle", &s.tr("Shuffle"), Glyph::Shuffle, side)
                 })
                 .on_press(move |s: &mut State| first.activate(s, Action::Shuffle)),
                 can_start,
@@ -611,6 +602,13 @@ pub(super) fn tools(s: &State, width: f32, choice: Option<&super::liked::Choice>
         }
     }
     bar
+}
+
+pub(super) fn tool(s: &State, key: &str, name: &str, glyph: Glyph, side: f32) -> El {
+    list::tool(&s.look, Say::new(key, name), glyph, None, false)
+        .size(side, side)
+        .radius(side / 2.)
+        .fill(s.theme.selected())
 }
 
 pub(super) fn pill(t: &Theme, id: &str, label: &str, glyph: Icon, solid: bool) -> El {

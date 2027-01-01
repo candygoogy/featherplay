@@ -1,6 +1,6 @@
 use super::{
     SearchFilter, State,
-    collection::{Layout, pill},
+    collection::{Layout, pill, tool},
     data::{VideoPart, VideoSource, Videos},
     menus, rows,
 };
@@ -360,15 +360,8 @@ pub(super) fn head(s: &State, layout: Layout) -> El {
                 .on_press(move |s: &mut State| act(s, super::Action::Cover)),
         );
     }
-    let more = list::tool(
-        &s.look,
-        Say::new("search-more", &s.tr("More")),
-        Glyph::More,
-        None,
-        false,
-    )
-    .fill(s.theme.selected())
-    .on_press(menus::opener::button(menu));
+    let more = tool(s, "search-more", &s.tr("More"), Glyph::More, 40.)
+        .on_press(menus::opener::button(menu));
     layout.head(
         el().size(side, side).child(cover),
         info,
