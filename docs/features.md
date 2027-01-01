@@ -521,12 +521,16 @@ rest** again to continue with that visibility.
   default) highlights the sung words, in the mini player too. Point at the lines or scroll
   to bring the others into focus. High contrast turns these effects off on the song's
   page and in the side panel. Your choice returns when you turn high contrast off.
-- **Translate** adds a translation under each line. **Romanize** adds Latin letters for
-  lyrics in another script. Both are off by default. Open the lyrics on the song's
-  page to find the buttons beside **Lyrics**. If the window is too narrow, look
-  in **More**. Both are also in Settings > Lyrics. You can set **Translation language** before you turn
-  on Translate. With both on, the pronunciation sits just under the sung words and the
-  translation comes last. Both follow your **Text size** on the song page.
+- On the song page, open **Lyrics**, then **Pronunciation and translation** beside
+  **More**. Choose **Pronunciation** to see Latin letters under a line written in
+  another script. Choose **Translation** to see its meaning. Both start off.
+  In Settings > Lyrics these are **Romanize** and **Translate**. You can set
+  **Translation language** before you turn on Translate.
+  The pronunciation lights up with the words. When a long line turns to its
+  second phrase, the translation stays in place. If the words and pronunciation
+  don't match closely enough, the reading lights up across the whole line.
+  Scroll to read ahead with the translations visible. Select a timed line to
+  play from there or **Back to the line** to follow the voice again.
   Desktop lyrics shows them under the current line too.
   In the side panel, changes to readings and translations wait for the lines
   to stop moving, for up to one second.
@@ -542,13 +546,13 @@ rest** again to continue with that visibility.
   capitalization, spacing and punctuation around words. When you change languages,
   the previous translation stays while you wait. If it disappears because the
   new translation failed, choose **Try again** on the message.
-  On the song page, dots under a button mean a request is still in progress.
-  You can turn it off while you wait. If a request fails, use the button
-  with the retry arrow or choose **Try again** on the message. If the retry
-  fails too, press the button to turn the setting off. If Google is limiting
+  Dots beside an option in the menu mean a request is in progress.
+  You can turn it off while you wait. If a request fails, use the retry
+  arrow in the menu or choose **Try again** on the message. If the retry
+  fails too, choose the option to turn it off. If Google is limiting
   requests, the message explains the pause and lets you turn the setting off.
   Reopening the lyrics on the same song won't repeat the notice.
-  When no pronunciation is available, the button's tip says so. If some
+  When no pronunciation is available, the menu says so. If some
   readings arrived, they stay on screen without a warning. Reopening the
   lyrics can fill gaps the service left unanswered.
   Copying and setting times keep the original lines, including uncertain replies.

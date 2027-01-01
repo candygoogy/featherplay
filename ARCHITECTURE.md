@@ -345,6 +345,13 @@ Under `apps/featherplay/src/`, start with these modules.
   `lyrics/page/back.rs` is the way back to the line that is sung, once someone has read ahead.
   `lyrics/mount.rs` hands it the song, the clock and the inks. `lyrics/menu.rs` holds what can
   be done with the words, and `lyrics/immersive.rs` full screen and the page's keys.
+  The language menu and More share the same row of tools. The language
+  menu reads the requests already held by `lyrics/lookup.rs`.
+  `parallel::pronunciation` matches a reading to timed words once. When
+  the match is uncertain, the whole reading uses a single time span.
+  `page/phrases.rs` chooses a shared break in two long rows. The voice
+  and reading slide inside their own clips while the translation stays put.
+  Scrolling restores all rows and leaves playback alone.
   On Windows, `crates/platform/src/windows/window/fullscreen.rs` intercepts the move to the
   restore size that Windows requests before maximising. It saves those bounds for
   Restore and lets a normal window go straight to its old size.
