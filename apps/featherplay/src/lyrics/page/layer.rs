@@ -273,6 +273,7 @@ impl Set {
             layout: Layout {
                 blocks: Vec::new(),
                 focus: None,
+                opens: false,
                 total: 0.,
             },
             lives: Vec::new(),

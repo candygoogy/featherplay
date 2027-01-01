@@ -869,6 +869,10 @@ fn lines_at_rest_are_drawn_as_if_they_followed_their_values() {
             }
             let [fixed, live] = &both;
             assert!(!live.state.page.still);
+            if name == "blue-both-36000" {
+                // With just the original, no extra rows should animate between verses.
+                assert!(!fixed.state.page.layer.as_ref().unwrap().settles());
+            }
             rested += usize::from(fixed.state.page.still);
             if frame % 5 != 0 {
                 continue;

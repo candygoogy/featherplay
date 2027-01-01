@@ -31,6 +31,24 @@ struct Bind {
 }
 
 impl Bind {
+    fn unsharp(
+        self,
+        mut line: El,
+        letters: &El,
+        blur: [f32; 2],
+        inks: &Inks,
+        focus: &[Live<f32>; 3],
+    ) -> El {
+        for (n, ink) in [inks.soft, inks.softer].into_iter().enumerate() {
+            let strength = &focus[n + 1];
+            if !self.fixed || strength.get() > 0. {
+                let copy = word::soft(letters.clone(), 2. * blur[n], ink);
+                line = line.child(self.opacity(copy.absolute(0., 0.), strength));
+            }
+        }
+        line
+    }
+
     fn opacity(self, el: El, live: &Live<f32>) -> El {
         if self.fixed {
             el.opacity(live.get())
@@ -238,13 +256,14 @@ impl Page {
             fixed: self.still && !sung,
         };
         let middle = set.place.middle && !verse.answer;
-        let mut group = el()
-            .size(width, block.h)
-            .origin(
-                if middle { 0.5 } else { f32::from(right) },
-                block.pivot() / block.h,
-            )
-            .live_scale(&lives.scale);
+        let group = || {
+            el().size(width, block.h)
+                .origin(
+                    if middle { 0.5 } else { f32::from(right) },
+                    block.pivot() / block.h,
+                )
+                .live_scale(&lives.scale)
+        };
         // One row in all its strengths: sharp, and twice out of focus.
         let left = |wide: f32, right: bool| match (middle, right) {
             (true, _) => (width - wide) / 2.,
@@ -253,20 +272,15 @@ impl Page {
         };
         let glows = words.timed && self.effects && !self.reduced;
         let blurs = glows && set.place.blur != [0.; 2];
-        let unsharp = |mut line: El, letters: &El, alpha: f32| {
-            if blurs {
-                for (n, ink) in [inks.soft, inks.softer].into_iter().enumerate() {
-                    let copy =
-                        word::soft(letters.clone(), 2. * set.place.blur[n], ink.alpha(alpha));
-                    let copy = copy.absolute(0., 0.);
-                    line = line.child(bind.opacity(copy, &lives.focus[n + 1]));
-                }
-            }
-            line
-        };
         let rows = &block.words;
         let style = song::face(rows.size, words.timed, verse.script);
-        let mut original = el().absolute(0., 0.).size(width, rows.end());
+        let mut original = if block.rolling {
+            el().absolute(0., -rows.y)
+                .size(width, rows.end())
+                .live_offset(&lives.roll[0])
+        } else {
+            group()
+        };
         for (r, range) in rows.list.iter().enumerate() {
             let value = &verse.words.text[range.clone()];
             let size = [rows.wide[r], rows.height];
@@ -288,7 +302,9 @@ impl Page {
             if glows && let Some((run, halo)) = run.zip(inks.halo) {
                 line = line.child(run.halo(letters.clone(), rows.height, halo));
             }
-            line = unsharp(line, &letters, 1.);
+            if blurs {
+                line = bind.unsharp(line, &letters, set.place.blur, inks, &lives.focus);
+            }
             if let Some(run) = run {
                 line = run.paint(line, own, letters, rows.height, [inks.voice, inks.ahead]);
             } else {
@@ -307,14 +323,16 @@ impl Page {
             // even when one wraps across more lines than the other.
             original = layer.wording.draw(original, line, (i, r), self.reduced);
         }
-        if block.rolling {
-            original = el()
-                .absolute(0., rows.y)
-                .size(width, rows.height)
-                .clip_y()
-                .child(original.absolute(0., -rows.y).live_offset(&lives.roll[0]));
-        }
-        group = group.child(original);
+        let mut group = if block.rolling {
+            group().child(
+                el().absolute(0., rows.y)
+                    .size(width, rows.height)
+                    .clip_y()
+                    .child(original),
+            )
+        } else {
+            original
+        };
         let leaving = self
             .removing
             .as_ref()
