@@ -677,25 +677,38 @@ impl YtDlpResolver {
             )));
         }
         let quality = self.quality();
+        let mut signed = None;
         if quality == Quality::Premium
             && let Some(native) = &self.native
             && let Some(ask) = &self.signed
         {
             let wanted = self.chain.premium.formats(id);
             if !wanted.is_empty()
-                && let Some(Ok(stream)) = crate::js::for_player(
+                && let Some(answer) = crate::js::for_player(
                     ahead.is_none(),
                     native.resolve_signed(&id.0, wanted, ask, session),
                 )
                 .await
-                && stream.available_at.is_none()
             {
-                return crate::chain::routed(Ok(stream));
+                match answer {
+                    Err(e) if e.rate_limit().is_some() => {
+                        return Err(ResolveError::Network(e.to_string()));
+                    }
+                    Ok(stream) if wanted.contains(&stream.itag) => {
+                        if stream.available_at.is_none() {
+                            return crate::chain::routed(Ok(stream));
+                        }
+                    }
+                    // Keep the ordinary clients first at High. If they fail, this
+                    // same account answer can supply the last step too.
+                    other => signed = Some(other),
+                }
             }
         }
         let steps = Live {
             r: self,
             session,
+            signed,
             quality,
             aside: matches!(ahead, Some((_, Ahead::Maybe))),
         };
@@ -743,6 +756,7 @@ impl Drop for Waiting<'_> {
 struct Live<'a> {
     r: &'a YtDlpResolver,
     session: Option<u64>,
+    signed: Option<Result<ResolvedStream, NativeError>>,
     /// Read once when the resolve starts.
     quality: Quality,
     /// A song prepared in case it's clicked (`Ahead::Maybe`): its native failure doesn't
@@ -785,6 +799,9 @@ impl Steps for Live<'_> {
     }
 
     async fn signed(&self, id: &TrackId) -> Option<Result<ResolvedStream, NativeError>> {
+        if let Some(answer) = &self.signed {
+            return Some(answer.clone());
+        }
         let ask = self.r.signed.as_ref()?;
         self.r
             .native

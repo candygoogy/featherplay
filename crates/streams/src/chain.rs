@@ -168,7 +168,7 @@ pub(crate) struct Chain {
     /// this route's IP hit a bot-check `LOGIN_REQUIRED` and the signed-in fallback worked.
     bot_checked_until: Mutex<Option<Instant>>,
     /// Account attempts already made for this login and song, including in-flight ones.
-    last: Mutex<HashSet<(u64, TrackId)>>,
+    last: Mutex<(u64, HashSet<TrackId>)>,
     /// Held by a resolve ahead while it runs yt-dlp, so they run one at a time.
     ahead: Semaphore,
 }
@@ -552,11 +552,13 @@ impl Chain {
             }
             ahead = None;
         }
-        let ytdlp = self.ytdlp_steps(s, id, embedded.then_some(doubt), by_song, ahead, offline);
         if offline {
-            self.beside_native_again(s, id, doubt, ytdlp).await
+            self.beside_native_again(s, id, doubt, embedded, by_song, ahead)
+                .await
         } else {
-            ytdlp.await
+            let check = embedded.then_some(doubt);
+            self.ytdlp_steps(s, id, check, by_song, &mut ahead, false)
+                .await
         }
     }
 
@@ -567,11 +569,11 @@ impl Chain {
         id: &TrackId,
         check_embedded: Option<bool>,
         by_song: bool,
-        mut ahead: Option<&Notify>,
+        ahead: &mut Option<&Notify>,
         offline: bool,
     ) -> Result<ResolvedStream, ResolveError> {
         if let Some(doubt) = check_embedded {
-            let turn = self.turn(&mut ahead).await;
+            let turn = self.turn(ahead).await;
             let answer = self.embedded_answer(s, id).await;
             drop(turn);
             let two = self.embedded_ready(s, answer, doubt).await;
@@ -579,7 +581,7 @@ impl Chain {
                 return r;
             }
         }
-        let turn = self.turn(&mut ahead).await;
+        let turn = self.turn(ahead).await;
         let t = Instant::now();
         let answer = Self::default_answer(s, id, "").await;
         if let Some(m) = answer.as_ref().err().and_then(ytdlp_age_check) {
@@ -594,7 +596,7 @@ impl Chain {
         let mut result = Self::default_ready(s, id, answer, t).await;
         if matches!(result, Err(ResolveError::ToolFailed { .. })) && s.update().await {
             // The retry is worth it even if the update fails (a transient error).
-            let turn = self.turn(&mut ahead).await;
+            let turn = self.turn(ahead).await;
             let t = Instant::now();
             let answer = Self::default_answer(s, id, " (after yt-dlp -U)").await;
             drop(turn);
@@ -608,7 +610,7 @@ impl Chain {
         }
         match result {
             // While the native retries run beside us there is no final refusal yet.
-            Err(e) if !offline => self.last_try(s, id, e, ahead).await,
+            Err(e) if !offline => self.last_try(s, id, e, *ahead).await,
             other => other,
         }
     }
@@ -664,7 +666,9 @@ impl Chain {
         s: &impl Steps,
         id: &TrackId,
         doubt: bool,
-        ytdlp: impl Future<Output = Result<ResolvedStream, ResolveError>>,
+        embedded: bool,
+        by_song: bool,
+        mut ahead: Option<&Notify>,
     ) -> Result<ResolvedStream, ResolveError> {
         let again = async {
             tokio::time::timeout(NATIVE_AGAIN_FOR, self.native_again(s, id, doubt))
@@ -672,53 +676,58 @@ impl Chain {
                 .ok()
                 .flatten()
         };
-        tokio::pin!(again, ytdlp);
-        // `again` has ended.
-        let mut tried = false;
-        let stream = loop {
-            tokio::select! {
+        let (refused, result) = {
+            let check = embedded.then_some(doubt);
+            let ytdlp = self.ytdlp_steps(s, id, check, by_song, &mut ahead, true);
+            tokio::pin!(again, ytdlp);
+            let mut failure = None;
+            let retry = tokio::select! {
                 biased;
-                stream = &mut again, if !tried => match stream {
-                    Some(stream) => break stream,
-                    None => tried = true,
-                },
-                r = &mut ytdlp => match r {
-                    Err(e) if !tried => match again.await {
-                        Some(stream) => break stream,
-                        None => return Err(e),
-                    },
-                    r => return r,
-                },
-            }
+                retry = &mut again => retry,
+                result = &mut ytdlp => match result {
+                    Err(e) if !e.is_rate_limit() => {
+                        failure = Some(e);
+                        again.await
+                    }
+                    other => return other,
+                }
+            };
+            let refused = match retry {
+                Some(One::Plays(stream)) => {
+                    self.take_fallback_reason(id);
+                    return Ok(stream);
+                }
+                Some(One::Ends(e)) if e.is_rate_limit() => return Err(e),
+                Some(One::Ends(ResolveError::Unavailable(_)) | One::NotEmbeddable) => true,
+                _ => false,
+            };
+            let result = match failure {
+                Some(e) => Err(e),
+                None => ytdlp.await,
+            };
+            (refused, result)
         };
-        // It plays natively after all: no yt-dlp reason for the log.
-        self.take_fallback_reason(id);
-        Ok(stream)
+        match result {
+            Err(e) if refused => self.last_try(s, id, e, ahead).await,
+            other => other,
+        }
     }
 
     /// Step 1 again after each of `NATIVE_AGAIN`'s pauses while its request gets no
-    /// answer: its URL once it opens (and, in doubt, plays), else `None`. Any other answer
-    /// ends the tries, and yt-dlp decides.
-    async fn native_again(
-        &self,
-        s: &impl Steps,
-        id: &TrackId,
-        doubt: bool,
-    ) -> Option<ResolvedStream> {
+    /// answer. Keep an explicit refusal distinct from an exhausted connection retry.
+    async fn native_again(&self, s: &impl Steps, id: &TrackId, doubt: bool) -> Option<One> {
         for (n, pause) in NATIVE_AGAIN.into_iter().enumerate() {
             tokio::time::sleep(pause).await;
             let stream = match self.answer(s.native_again(id).await?, id) {
                 Answer::Now(stream) | Answer::Gated(stream) => stream,
                 Answer::Done(One::Offline) => continue,
-                Answer::Done(_) => return None,
+                Answer::Done(one) => return Some(one),
             };
-            return match self.native_ready(s, id, stream, doubt).await {
-                One::Plays(stream) => {
-                    log::info!("resolve {}: natively after all, try {}", id.0, n + 2);
-                    Some(stream)
-                }
-                _ => None,
-            };
+            let one = self.native_ready(s, id, stream, doubt).await;
+            if matches!(one, One::Plays(_)) {
+                log::info!("resolve {}: natively after all, try {}", id.0, n + 2);
+            }
+            return Some(one);
         }
         None
     }
@@ -775,6 +784,7 @@ impl Chain {
                 self.fall_back(id, "yt-dlp's URL came before the native one".into());
                 return Some(Ok(stream));
             }
+            Err(Two::Failed(e)) if e.is_rate_limit() => return Some(Err(e)),
             Err(two) => (native.await, Some(two)),
         };
         match one {
@@ -826,25 +836,19 @@ impl Chain {
         tokio::select! {
             biased;
             one = &mut wait => one,
-            Some(stream) = &mut fresh => {
-                log::info!("resolve {}: a fresh native answer came without ads", id.0);
-                One::Plays(stream)
-            }
+            Some(one) = &mut fresh => one,
         }
     }
 
-    /// `Steps::native_fresh`'s URL if it opens at once (and, in doubt, plays), else `None`.
-    async fn fresh_step(
-        &self,
-        s: &impl Steps,
-        id: &TrackId,
-        doubt: bool,
-    ) -> Option<ResolvedStream> {
+    /// Only an immediately playable URL or a rate limit ends the wait.
+    async fn fresh_step(&self, s: &impl Steps, id: &TrackId, doubt: bool) -> Option<One> {
         let stream = match s.native_fresh(id).await? {
             Ok(stream) => stream,
             Err(e) => {
                 log::info!("resolve {} [fresh] failed: {e}", id.0);
-                return None;
+                return e
+                    .rate_limit()
+                    .map(|m| One::Ends(ResolveError::Network(m.to_owned())));
             }
         };
         if let Some(gate) = gate_left(&stream) {
@@ -855,7 +859,8 @@ impl Chain {
             log::info!("resolve {} [fresh] its URL was refused at its check", id.0);
             return None;
         }
-        Some(stream)
+        log::info!("resolve {}: a fresh native answer came without ads", id.0);
+        Some(One::Plays(stream))
     }
 
     /// Step 1's answer, before its gate and check.
@@ -1044,8 +1049,14 @@ impl Chain {
             return Err(ResolveError::Deferred);
         }
         // Reserve before awaiting so a cancelled request still counts.
-        if !self.last.lock_or_recover().insert((session, id.clone())) {
-            return Err(anonymous);
+        {
+            let mut last = self.last.lock_or_recover();
+            if session > last.0 {
+                *last = (session, HashSet::new());
+            }
+            if session != last.0 || !last.1.insert(id.clone()) {
+                return Err(anonymous);
+            }
         }
         match s.signed(id).await {
             Some(Ok(stream)) => {
@@ -1058,7 +1069,10 @@ impl Chain {
                 let error = signed_failed("last signed-in request", e);
                 // Only a dropped connection gets another turn on the player's bounded retries.
                 if matches!(error, ResolveError::Network(_)) && !error.is_rate_limit() {
-                    self.last.lock_or_recover().remove(&(session, id.clone()));
+                    let mut last = self.last.lock_or_recover();
+                    if session == last.0 {
+                        last.1.remove(id);
+                    }
                 }
                 Err(error)
             }

@@ -184,10 +184,44 @@ impl YtMusic {
     /// refusals. Reports nothing to history. A guest sends nothing.
     #[inline(never)]
     pub fn stream_player<'a>(&'a self, id: &'a str, sts: u64) -> Boxed<'a, String> {
-        Box::pin(async move {
-            let query = PlayerQuery { id, sts: Some(sts) };
-            self.account_post(&Post::of(&query)).await
-        })
+        const PLAYER: &str =
+            "https://music.youtube.com/youtubei/v1/player?alt=json&prettyPrint=false";
+        Box::pin(self.stream_player_at(PLAYER, id, sts))
+    }
+
+    // The usual account reader can renew and replay a refusal. Playback needs
+    // one answer, including its HTTP status even when there is no JSON body.
+    pub(super) async fn stream_player_at(
+        &self,
+        url: &str,
+        id: &str,
+        sts: u64,
+    ) -> Result<String, ApiError> {
+        let (_, http, token) = self.account_snapshot()?;
+        let mut body = PlayerQuery { id, sts: Some(sts) }.header();
+        body.insert("context".into(), serde_json::json!({
+            "client": {"clientName": "WEB_REMIX", "clientVersion": token.client_version(), "user": {}}
+        }));
+        let request = super::http::signed_request(http.post(url).json(&body), &token)?;
+        let answer = request
+            .send()
+            .await
+            .map_err(|e| ApiError::Network(e.without_url().to_string()))?;
+        let status = answer.status();
+        if !status.is_success() {
+            return Err(crate::convert::code_error(status.as_u16().into()));
+        }
+        let raw = super::http::sized_body(answer).await?;
+        let body = crate::convert::strip_xssi(&raw);
+        if body.contains(r#""error""#)
+            && let Some(code) = super::http::error_code(body)
+        {
+            return Err(crate::convert::code_error(code));
+        }
+        if super::http::denied(body) {
+            return Err(super::refusal());
+        }
+        Ok(raw)
     }
 
     /// Takes one play off the account's history by its "Remove from history" token (in

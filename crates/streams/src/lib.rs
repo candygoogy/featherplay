@@ -58,7 +58,11 @@ pub type SignedPlayer = Box<
 pub enum SignedError {
     /// No answer: DNS, connect, a timeout, a cut connection.
     Network(String),
-    /// Anything else: a refused session, an answer that didn't parse.
+    /// The account was denied access.
+    Refused,
+    /// No more clients should be tried.
+    RateLimited,
+    /// Any other failure, including a reply that could not be read.
     Other(String),
 }
 
@@ -66,6 +70,8 @@ impl fmt::Display for SignedError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             SignedError::Network(m) | SignedError::Other(m) => f.write_str(m),
+            SignedError::Refused => f.write_str("the account request was refused"),
+            SignedError::RateLimited => f.write_str("HTTP 429"),
         }
     }
 }
@@ -220,7 +226,7 @@ pub struct ResolvedStream {
     pub via: Via,
 }
 
-/// The Premium format of a refused file, including one restored from disk.
+/// The Premium format of a refused file.
 pub fn premium_format(url: &str) -> Option<u32> {
     url.split(['?', '&']).find_map(|part| match part {
         "itag=774" => Some(774),
@@ -399,6 +405,7 @@ fn rate_limited(lower: &str) -> bool {
         "answered 429",
         "http error 429",
         "http 429",
+        "api error code 429",
         "too many requests",
         "rate-limit",
         "rate limited",

@@ -32,7 +32,7 @@ impl YtMusic {
     /// transfer says nothing about the login. Never put a redirect URL in an error.
     pub(super) async fn check_account(&self, check: Check<'_>) -> Option<Evidence> {
         let (_, http, token) = self.account_snapshot().ok()?;
-        let mut request = match check {
+        let request = match check {
             Check::Switcher(url) => http.get(url),
             Check::Menu(url) => http.post(url).json(&serde_json::json!({
                 "context": { "client": {
@@ -42,13 +42,11 @@ impl YtMusic {
             #[cfg(test)]
             Check::Recorded(url, _) => http.get(url),
         };
-        for (name, value) in token.headers().ok()? {
-            // Let reqwest negotiate compression and set the JSON content type.
-            if !matches!(name, "Accept-Encoding" | "Content-Type") {
-                request = request.header(name, value.as_ref());
-            }
-        }
-        let answer = request.send().await.ok()?;
+        let answer = http::signed_request(request, &token)
+            .ok()?
+            .send()
+            .await
+            .ok()?;
         let status = answer.status();
         if !matches!(status.as_u16(), 200 | 401 | 403) {
             return None;

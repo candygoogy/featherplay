@@ -5,7 +5,7 @@ use std::time::Duration;
 use featherplay_core::model::MAX_ANSWER;
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use ytmapi_rs::YtMusicBuilder;
-use ytmapi_rs::auth::BrowserToken;
+use ytmapi_rs::auth::{AuthToken, BrowserToken};
 
 use super::{AUTH_USER, PAGE_ID};
 use crate::convert::map_error;
@@ -147,7 +147,7 @@ pub(super) fn guest_reply(raw: String) -> Result<String, ApiError> {
 }
 
 /// The `error.code` of an answer, if it's an error.
-fn error_code(raw: &str) -> Option<u64> {
+pub(super) fn error_code(raw: &str) -> Option<u64> {
     #[derive(serde::Deserialize)]
     struct Reply {
         error: Option<Code>,
@@ -200,6 +200,19 @@ pub(super) fn refusal_reason(raw: &str) -> String {
 /// refused session (401/403). Error answers are small; a page isn't parsed for it.
 pub(super) fn refused(raw: &str) -> bool {
     raw.len() <= MAX_ERROR_BYTES && error_code(raw).is_some_and(|c| c != 401 && c != 403)
+}
+
+pub(super) fn signed_request(
+    mut request: reqwest::RequestBuilder,
+    token: &BrowserToken,
+) -> Result<reqwest::RequestBuilder, ApiError> {
+    for (name, value) in token.headers().map_err(map_error)? {
+        // Let reqwest negotiate compression and set the JSON content type.
+        if !matches!(name, "Accept-Encoding" | "Content-Type") {
+            request = request.header(name, value.as_ref());
+        }
+    }
+    Ok(request)
 }
 
 /// The ytmapi-rs client for a signed-in identity with `token`, over that identity's

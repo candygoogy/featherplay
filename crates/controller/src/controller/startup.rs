@@ -67,14 +67,22 @@ fn signed_player(catalog: Catalog) -> featherplay_streams::SignedPlayer {
             if expected.is_some_and(|session| session != api.session_number()) {
                 return None;
             }
-            Some(api.stream_player(&video, sts).await.map_err(|e| match e {
-                featherplay_ytm::ApiError::Network(_) => {
-                    featherplay_streams::SignedError::Network(e.to_string())
-                }
-                e => featherplay_streams::SignedError::Other(e.to_string()),
-            }))
+            Some(api.stream_player(&video, sts).await.map_err(signed_error))
         })
     })
+}
+
+fn signed_error(e: featherplay_ytm::ApiError) -> featherplay_streams::SignedError {
+    use featherplay_streams::SignedError;
+    if e.too_many() {
+        SignedError::RateLimited
+    } else if e.refused() {
+        SignedError::Refused
+    } else if e.unanswered() {
+        SignedError::Network(e.to_string())
+    } else {
+        SignedError::Other(e.to_string())
+    }
 }
 
 impl Controller {
@@ -672,6 +680,16 @@ mod tests {
     use std::cell::RefCell;
 
     use super::*;
+
+    #[test]
+    fn only_a_missing_answer_can_release_a_signed_attempt() {
+        use featherplay_streams::SignedError::*;
+        let map = |why: &str| signed_error(featherplay_ytm::ApiError::Network(why.into()));
+        assert_eq!(map("YouTube Music refused the request"), Refused);
+        assert_eq!(map("API error code 429"), RateLimited);
+        assert!(matches!(map("API error code 500"), Other(_)));
+        assert!(matches!(map("error sending request"), Network(_)));
+    }
 
     #[tokio::test]
     async fn a_last_try_cannot_follow_a_change_of_account() {

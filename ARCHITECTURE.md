@@ -810,7 +810,9 @@ With **Premium** selected and confirmed for the current identity, the native
 signed-in web player runs first. One player answer supplies 774 (Opus) or,
 when missing, 141 (AAC). Neither carries a playlist. A media 403 on 774
 requests 141 once more as the account. A refusal of 141, a gated answer or a
-failed Premium lookup goes straight to the High chain below. The resolver
+failed Premium lookup goes straight to the High chain below. A rate limit
+stops there. If only High formats were available, the same answer can supply
+the last account step after the ordinary clients fail. The resolver
 remembers refused formats per song for 30 minutes or until the route or
 quality changes. These two format changes leave the usual expiry retries
 available and resume from the playhead or seek target.
@@ -917,15 +919,19 @@ song the player waits on after 2, 8 and 30 s (`NETWORK_RETRIES` in `controller/s
 never keeps it as unavailable, and then stops on it (`FailKind::Network`). Rate limits
 from the native request, yt-dlp or the audio server stop immediately until Play.
 
-A final anonymous refusal at playback gives the signed-in account one try per song
-and session (`Chain::last_try`). Only the player's request for the current or next
-song qualifies. Previews have no session for this step. Hints leave the decision to
-playback (`ResolveError::Deferred`) unless the player already took over. The chain
-records the attempt before sending it, so cancellation still counts. A dropped
-connection releases the attempt for the player's bounded retries. A refusal keeps
-the anonymous message. A rate limit or unreadable answer is reported once. If the
-anonymous clients refuse again, their answer stands. Signing in clears earlier
-refusal marks so the queue can try those songs with the account.
+A final anonymous refusal at High or Standard gives the signed-in account one
+try per song and identity in the session (`Chain::last_try`). Only the player's
+request for the current or next song qualifies. It sends the song ID even with
+play history off, independently of reporting a play. Previews have no session
+for this step. Hints defer it (`ResolveError::Deferred`) until the player takes
+over. The chain records the attempt before sending it, so cancellation still
+counts. A dropped connection releases the attempt for the player's bounded
+retries. The request reads the status and body once, without the account
+reader's renewal retry.
+A refusal keeps the anonymous message. A rate limit or unreadable answer is
+reported once. If the anonymous clients refuse again, their answer stands.
+Signing in clears earlier refusal marks so the queue can try those songs with
+the account.
 
 After a network stop during playback, `controller/recovery.rs` waits up to two minutes
 for one system notice of Internet access (Windows NetworkInformation or NetworkManager
