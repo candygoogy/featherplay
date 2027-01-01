@@ -132,7 +132,7 @@ fn 121 apps/featherplay/src/lyrics/page/back.rs impl Back::view
 fn 273 apps/featherplay/src/lyrics/page/mod.rs impl Page::poll
 fn 112 apps/featherplay/src/lyrics/page/tests.rs a_reader_goes_ahead_and_comes_back_with_a_line
 fn 122 apps/featherplay/src/lyrics/page/tests.rs reading_ahead_survives_added_rows_and_the_song_catching_up
-fn 159 apps/featherplay/src/lyrics/page/view.rs impl Page::line
+fn 143 apps/featherplay/src/lyrics/page/view.rs impl Page::line
 fn 125 apps/featherplay/src/lyrics/page/view.rs impl Page::set
 fn 102 apps/featherplay/src/lyrics/page/word.rs light
 fn 162 apps/featherplay/src/lyrics/regressions.rs a_better_answer_keeps_the_line_being_read_and_only_fades_the_correction
