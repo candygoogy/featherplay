@@ -130,7 +130,7 @@ fn up_next(s: &State, source: Arc<Source>, room: Room) -> El {
     let mut list = scroll(travel::UP_NEXT)
         .w_full()
         .clip_fade(0., 6., 0., room.fade)
-        .scroll_margin(room.end + 8.);
+        .scroll_margin(room.end + 8. + travel::under(s));
     list = crate::wheel::past_bar(s, list, room.end);
     let mut top = above;
     if pinned {
@@ -192,7 +192,7 @@ fn up_next(s: &State, source: Arc<Source>, room: Room) -> El {
         }
         list = list.children(more.map(|more| s.queue.making.after(coming, more)));
     }
-    let end = el().w_full().h(room.end).a11y_hidden();
+    let end = el().w_full().h(room.end + travel::under(s)).a11y_hidden();
     if card(s) {
         list = crate::ui::parts::menu::guarded(list);
     }

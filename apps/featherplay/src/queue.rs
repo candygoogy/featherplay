@@ -581,6 +581,17 @@ fn dismiss_offer(s: &mut State) {
     }
 }
 
+fn added(picks: &[Track]) -> String {
+    use featherplay_core::trn;
+    let episode = |t: &&Track| crate::controls::order::is_episode(Some(*t));
+    let n = picks.len();
+    match picks.iter().filter(episode).count() {
+        0 => trn!("{n} song you added" | "{n} songs you added" % n),
+        e if e == n => trn!("{n} episode you added" | "{n} episodes you added" % n),
+        _ => trn!("{n} item you added" | "{n} items you added" % n),
+    }
+}
+
 fn offer_picks(s: &mut State, now: &QueueInfo) {
     use featherplay_core::{text::plain, trn};
     let station = now.station;
@@ -603,7 +614,7 @@ fn offer_picks(s: &mut State, now: &QueueInfo) {
         let n = songs.len();
         let name = match songs.as_slice() {
             [one] => plain(&one.display_title()).into_owned(),
-            _ => trn!("{n} song you added" | "{n} songs you added" % n),
+            all => added(all),
         };
         let event = if s.rooms.view.as_ref().is_some_and(|v| v.host) {
             trn!("Removed from the room queue" | "Removed from the room queue" % n)

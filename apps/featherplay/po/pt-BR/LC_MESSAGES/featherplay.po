@@ -9146,8 +9146,8 @@ msgid "Related"
 msgstr "Relacionadas"
 
 #: src/queue/travel.rs:251
-msgid "Back to the next song"
-msgstr "Voltar à próxima música"
+msgid "Back to Up next"
+msgstr "Voltar para A seguir"
 
 #: src/quick.rs:556 src/quick.rs:767
 msgid "Plays after it"
@@ -13250,6 +13250,16 @@ msgstr "Não foi possível desconectar {}. Tente de novo."
 
 msgid "Did you mean {}?"
 msgstr "Você quis dizer {}?"
+
+msgid "{n} episode you added"
+msgid_plural "{n} episodes you added"
+msgstr[0] "{n} episódio adicionado por você"
+msgstr[1] "{n} episódios adicionados por você"
+
+msgid "{n} item you added"
+msgid_plural "{n} items you added"
+msgstr[0] "{n} item adicionado por você"
+msgstr[1] "{n} itens adicionados por você"
 
 msgid "{n} song you added"
 msgid_plural "{n} songs you added"

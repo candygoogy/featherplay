@@ -783,6 +783,16 @@ fn the_way_back_rises_when_the_next_song_is_out_of_sight_and_sinks_on_a_press() 
     // `settle_all` leaves a list that glides where it is.
     let rest = |rt: &mut rune::Runtime<State>| (0..120).for_each(|_| _ = rt.frame(1. / 60.));
     rest(&mut rt);
+    rt.update(|_, tx| tx.scroll_to_instant(super::travel::UP_NEXT, 0., f32::MAX));
+    rest(&mut rt);
+    let last = super::panel::upcoming_slot(rt.state.player.as_ref().unwrap().upcoming.len() - 1);
+    let [_, y, _, h] = rt.presented(&last).expect("the last row").0;
+    let back = rt.presented("queue-back").unwrap().0[1];
+    assert!(
+        y + h <= back,
+        "the last row ends at {}, under the way back at {back}",
+        y + h
+    );
     let far = rt.state.queue.travel.offset();
     rt.click("queue-back");
     rt.frame(1. / 60.);

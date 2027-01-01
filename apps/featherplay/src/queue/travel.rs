@@ -22,6 +22,9 @@ pub(crate) fn is_list(key: &str) -> bool {
 const HOLD: f32 = 14.;
 const MARK: f32 = 3.;
 const SHORTEST: f32 = 28.;
+/// The height of the way back, and the room over and under it.
+const BACK: f32 = 34.;
+const GAP: f32 = 6.;
 
 pub(super) struct Travel {
     at: ScrollPos,
@@ -256,14 +259,23 @@ pub(super) fn mark(s: &State, list: &'static str, width: f32, margin: f32, rail:
         )
 }
 
+fn away(s: &State) -> Option<bool> {
+    s.queue.travel.away.filter(|_| tab(s) == Tab::UpNext)
+}
+
+/// The room under the last row, so that the way back never lies on it.
+pub(super) fn under(s: &State) -> f32 {
+    away(s).map_or(0., |_| BACK + 2. * GAP)
+}
+
 /// The way back, when the next song is far out of sight.
 pub(super) fn back(s: &State, end: f32) -> Option<El> {
-    let above = s.queue.travel.away.filter(|_| tab(s) == Tab::UpNext)?;
+    let above = away(s)?;
     let look = &s.look;
-    let label = s.tr(/* tr */ "Back to the next song");
+    let label = s.tr(/* tr */ "Back to Up next");
     let glyph = if above { Glyph::Rise } else { Glyph::Fall };
     let button = parts::target(look, Say::new("queue-back", &label), false)
-        .h(34.)
+        .h(BACK)
         .px(14.)
         .gap(8.)
         .radius(17.)
@@ -277,7 +289,7 @@ pub(super) fn back(s: &State, end: f32) -> Option<El> {
         .absolute(0., 0.)
         .w_full()
         .h_full()
-        .pb(end + 6.)
+        .pb(end + GAP)
         .justify_center()
         .items_end()
         .child(button);
