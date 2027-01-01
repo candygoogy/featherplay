@@ -777,6 +777,14 @@ impl Steps for Live<'_> {
         self.session
     }
 
+    fn has_signed_answer(&self) -> bool {
+        match &self.signed {
+            Some(Ok(_)) => true,
+            Some(Err(NativeError::Skip(m))) => m.starts_with("UNPLAYABLE"),
+            _ => false,
+        }
+    }
+
     async fn native(&self, id: &TrackId) -> Option<Result<ResolvedStream, NativeError>> {
         let native = self.r.native.as_ref()?;
         Some(if self.aside {

@@ -60,6 +60,8 @@ pub enum SignedError {
     Network(String),
     /// The account was denied access.
     Refused,
+    /// The login failed before the account could answer about the song.
+    SignInRequired,
     /// No more clients should be tried.
     RateLimited,
     /// Any other failure, including a reply that could not be read.
@@ -71,6 +73,7 @@ impl fmt::Display for SignedError {
         match self {
             SignedError::Network(m) | SignedError::Other(m) => f.write_str(m),
             SignedError::Refused => f.write_str("the account request was refused"),
+            SignedError::SignInRequired => f.write_str("the account requires sign-in"),
             SignedError::RateLimited => f.write_str("HTTP 429"),
         }
     }

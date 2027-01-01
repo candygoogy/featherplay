@@ -1091,6 +1091,9 @@ impl Inner {
             Err(crate::SignedError::Refused) => {
                 return Some(Err(NativeError::Skip("account request refused".into())));
             }
+            Err(crate::SignedError::SignInRequired) => {
+                return Some(Err(NativeError::Skip("LOGIN_REQUIRED".into())));
+            }
             Err(crate::SignedError::Network(e)) => {
                 return Some(Err(network(format!("signed-in player API: {e}"))));
             }

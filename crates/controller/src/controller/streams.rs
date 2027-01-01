@@ -13,9 +13,9 @@
 //! resolve that started before and answers with one is asked again. The queue's next
 //! tracks are then resolved again ahead, the next one first. The current track plays on.
 //!
-//! A song YouTube answers is unavailable isn't asked again for `UNAVAILABLE_FOR`: not ahead,
-//! and not for the player's preload, which gets the same answer at once. Only the player
-//! waiting to play the song (a click on it, Next, the queue reaching it) asks again.
+//! A song YouTube answers is unavailable isn't asked again for `UNAVAILABLE_FOR` ahead
+//! or on preload. The queue also passes over a recent song refusal on its way through.
+//! Picking the song or retrying it asks again.
 //!
 //! A song YouTube refuses ("This video is not available", `ResolveError::is_refusal`) is
 //! marked for the rest of the session instead (`refuse`): never resolved ahead, passed over
@@ -32,6 +32,7 @@
 mod ahead;
 mod quality;
 mod saved;
+mod unavailable;
 
 use std::collections::VecDeque;
 use std::sync::Arc;
@@ -48,6 +49,7 @@ use tokio::task::AbortHandle;
 use featherplay_streams::premium_format;
 pub(super) use saved::SAVED_STREAMS;
 use saved::{SavedFile, address};
+pub(super) use unavailable::Direction;
 
 use super::{Controller, Msg};
 
@@ -618,18 +620,6 @@ impl Streams {
             self.mark_changed();
         }
         self.refused.drain(..).map(|(id, ..)| id).collect()
-    }
-
-    /// The answer to the player's resolve of `id` without asking YouTube: its "unavailable"
-    /// of a moment ago, for a preload or a load while paused, rather than ~4 s of yt-dlp.
-    /// The player waiting to play the song (a click on it, Next, the queue reaching it) asks
-    /// again.
-    fn unavailable_for(&self, player: &Player, id: &TrackId) -> Option<ResolveError> {
-        if waits_to_play(player, id) {
-            return None;
-        }
-        let why = self.known_unavailable(id, Instant::now())?;
-        Some(ResolveError::Unavailable(why.to_string()))
     }
 
     /// Whether a refused preload of `id` is resolved again ahead: not when it was one of

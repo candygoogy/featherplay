@@ -129,6 +129,10 @@ pub(crate) trait Steps: Sync {
     fn waits_at_gate(&self, _id: &TrackId) {}
     /// The active login for a last try at playback. A preview has none.
     fn session(&self) -> Option<u64>;
+    /// Premium can already have an answer without spending a last request.
+    fn has_signed_answer(&self) -> bool {
+        false
+    }
     /// The native step as the signed-in account, if there is one.
     async fn signed(&self, _id: &TrackId) -> Option<Result<ResolvedStream, NativeError>> {
         None
@@ -1045,6 +1049,7 @@ impl Chain {
             return Err(anonymous);
         };
         if let Some(urgent) = ahead
+            && !s.has_signed_answer()
             && !asked(urgent).await
         {
             return Err(ResolveError::Deferred);
@@ -1065,7 +1070,8 @@ impl Chain {
                 wait_gate(&stream).await;
                 Ok(stream)
             }
-            None | Some(Err(NativeError::Skip(_) | NativeError::NotAvailable(_))) => Err(anonymous),
+            None | Some(Err(NativeError::NotAvailable(_))) => Err(anonymous),
+            Some(Err(NativeError::Skip(m))) => Err(account_challenge(&m).unwrap_or(anonymous)),
             Some(Err(e)) => {
                 let error = signed_failed("last signed-in request", e);
                 // Only a dropped connection gets another turn on the player's bounded retries.
@@ -1149,30 +1155,14 @@ impl Chain {
                 wait_gate(&stream).await;
                 Ok(stream)
             }
-            Err(NativeError::Skip(m)) if age_words(&m) => {
-                remember(&self.age_gated, id);
-                log::info!(
-                    "resolve {}: bot check, and the account may not play this age-restricted song",
-                    id.0
-                );
-                Err(ResolveError::AgeRestricted {
-                    signed_in: true,
-                    message: m,
-                })
-            }
-            Err(NativeError::Skip(m))
-                if bot_words(&m) || m.to_ascii_lowercase().starts_with("login_required") =>
-            {
-                log::warn!(
-                    "resolve {}: bot check, and the signed-in request was rejected too",
-                    id.0
-                );
-                Err(ResolveError::BotCheck {
-                    signed_in: true,
-                    message: m,
-                })
-            }
             Err(NativeError::Skip(m)) => {
+                if let Some(check) = account_challenge(&m) {
+                    if matches!(check, ResolveError::AgeRestricted { .. }) {
+                        remember(&self.age_gated, id);
+                    }
+                    log::info!("resolve {}: bot check, account verification required", id.0);
+                    return Some(Err(check));
+                }
                 log::info!(
                     "resolve {}: bot check, signed-in resolve unavailable: {m}",
                     id.0
@@ -1465,6 +1455,23 @@ fn opens_in(gate: Duration) -> String {
 /// Why a URL whose gate is past `MAX_GATE_WAIT` isn't waited for.
 fn too_long(gate: Duration) -> String {
     format!("{}, too long a wait", opens_in(gate))
+}
+
+/// An account check cannot confirm an anonymous client's refusal of the song.
+fn account_challenge(message: &str) -> Option<ResolveError> {
+    if age_words(message) {
+        return Some(ResolveError::AgeRestricted {
+            signed_in: true,
+            message: message.to_owned(),
+        });
+    }
+    let bot = bot_words(message);
+    (bot || message.to_ascii_lowercase().starts_with("login_required")).then(|| {
+        ResolveError::BotCheck {
+            signed_in: bot,
+            message: message.to_owned(),
+        }
+    })
 }
 
 /// A signed-in resolve that failed for a reason other than the account's own refusal

@@ -1134,6 +1134,7 @@ impl Controller {
     /// an effect gives one: a tick usually gives none.
     fn feed(&mut self, first: Input) {
         let mut inputs = VecDeque::new();
+        let mut direction = None;
         let mut next = Some(first);
         while let Some(input) = next.take().or_else(|| inputs.pop_front()) {
             let input = if self.settings.prefer_song_versions {
@@ -1165,6 +1166,11 @@ impl Controller {
             let before = may_switch.then(|| self.player.queue().tuning().cloned());
             let previous_entry = self.player.queue().current_id();
             let seek = matches!(input, Input::SeekTo(_) | Input::Previous);
+            // A missing URL on Load gives StreamExpired in this same batch.
+            // Keep the reason we reached the song through that retry.
+            if !matches!(input, Input::StreamExpired) {
+                direction = streams::Direction::for_input(&input);
+            }
             let rules = self.player.rules();
             let effects = self.player.handle(with_likes(input, &self.likes));
             let moved = previous_entry != self.player.queue().current_id();
@@ -1192,7 +1198,14 @@ impl Controller {
             if restore {
                 self.session_file.restored(&self.player);
             }
-            run_effects(effects, &mut inputs, |effect| self.effect(effect));
+            run_effects(effects, &mut inputs, |effect| {
+                if let (Some(direction), Effect::Resolve(id)) = (direction, &effect)
+                    && let Some(reply) = self.unavailable_on_move(id, direction)
+                {
+                    return Some(reply);
+                }
+                self.effect(effect)
+            });
             // A refusal or filter can change the show's next read without
             // changing the queue or producing a StateChanged effect.
             if rules != self.player.rules()
