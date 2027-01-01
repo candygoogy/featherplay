@@ -348,6 +348,9 @@ Under `apps/featherplay/src/`, start with these modules.
   On Windows, `crates/platform/src/windows/window/fullscreen.rs` intercepts the move to the
   restore size that Windows requests before maximising. It saves those bounds for
   Restore and lets a normal window go straight to its old size.
+  `song/measure.rs` centres the timing strip on the bar's Play button where it fits.
+  `lyrics/mount.rs` ends the scrollable words and their fade above the measured
+  strip, including when its controls wrap or the page shows only two lines.
   A line of the page at rest is drawn from fixed values. It follows its `Live` values only while
   something moves, as Rune paints what follows one again in every frame.
   `song::words` is the one answer to whether the lines can be seen on that page. Tapping,

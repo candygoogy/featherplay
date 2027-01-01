@@ -37,7 +37,7 @@ pub(crate) use menu::open_song_menu;
 pub(crate) use menu::{Stand, chooser, line_menu, timing, to_clipboard, tools};
 #[cfg(all(test, feature = "probe"))]
 pub(crate) use mount::page_list;
-pub(crate) use mount::{page_opacity, page_place, page_view, poll_page};
+pub(crate) use mount::{page_opacity, page_place, page_view, poll_page, raised};
 #[cfg(all(test, feature = "probe"))]
 pub(crate) use options::open as choose;
 pub(crate) use panel::{

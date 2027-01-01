@@ -16,7 +16,7 @@ file 1570 apps/featherplay/src/home/shortcuts/sidebar.rs
 file 1704 apps/featherplay/src/imports/tests.rs
 file 2644 apps/featherplay/src/lyrics/lookup.rs
 file 1744 apps/featherplay/src/lyrics/motion.rs
-file 3404 apps/featherplay/src/lyrics/regressions.rs
+file 3401 apps/featherplay/src/lyrics/regressions.rs
 file 2885 apps/featherplay/src/playlists/tests.rs
 file 3127 apps/featherplay/src/queue/comments/compose.rs
 file 1523 apps/featherplay/src/rooms/page.rs
@@ -203,7 +203,7 @@ fn 109 apps/featherplay/src/shell/sidebar.rs navigation_and_saved_music_share_th
 fn 105 apps/featherplay/src/song.rs title
 fn 188 apps/featherplay/src/song.rs view
 fn 110 apps/featherplay/src/song/ground.rs impl Light::paint
-fn 198 apps/featherplay/src/song/measure.rs impl Measures::new
+fn 194 apps/featherplay/src/song/measure.rs impl Measures::new
 fn 112 apps/featherplay/src/song/tests.rs the_next_songs_colours_take_their_time_over_the_last_ones
 fn 154 apps/featherplay/src/song/tests.rs the_song_and_its_controls_stay_clear_of_up_next
 fn 112 apps/featherplay/src/stage.rs next

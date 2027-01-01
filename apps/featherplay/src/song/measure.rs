@@ -22,8 +22,35 @@ pub(crate) struct Room {
     pub look: Look,
     pub letters: LyricsSize,
     pub full: bool,
+    /// Height reserved for the timing controls above the bar.
+    pub timing: f32,
     /// Up next is out as a card.
     pub card: bool,
+}
+
+impl Room {
+    fn bottom(self, foot: f32) -> f32 {
+        let bottom = self.window[1] - foot;
+        if self.look == Look::Both && self.timing > 0. {
+            bottom - 10. - self.timing
+        } else {
+            bottom
+        }
+    }
+
+    fn strip(self, subject: f32, across: f32, foot: f32) -> [f32; 3] {
+        let play = crate::controls::play_middle(self.window[0]);
+        // Up next can leave too little room even for a wrapped strip.
+        let middle = if self.card && across - play < 128. {
+            across / 2.
+        } else if self.timing == 0. {
+            subject
+        } else {
+            play
+        };
+        let half = middle.min(across - middle) - EDGE;
+        [middle, foot - 10., 2. * half]
+    }
 }
 
 /// The window's own row at the top, with the way back and the tools.
@@ -68,7 +95,7 @@ pub(crate) struct Measures {
     pub title: [f32; 3],
     pub words: Place,
     /// The strip that times the words: its middle, its foot, and the most it
-    /// may take. It stands on the lines it moves, or else on the cover.
+    /// may take. With no words it stands on the cover.
     pub strip: [f32; 3],
     /// The card stands where the words would.
     pub hidden: bool,
@@ -91,6 +118,7 @@ impl Measures {
             letters,
             full,
             card,
+            ..
         } = room;
         let class = Class::of(w);
         let small = class == Class::Narrow;
@@ -132,10 +160,12 @@ impl Measures {
                 (102. + 6. * large + 6. * huge, 28. + 5. * large)
             }
         };
+        let bottom = room.bottom(foot);
         cover = if small {
             68.
         } else {
-            cover.min(free - info - 12.).max(88.)
+            let least = if bottom < h - foot { 68. } else { 88. };
+            cover.min(bottom - TOP - info - 12.).max(least)
         };
         // In a low window the name can be wider than the cover. Measure
         // the gap to the lyrics from the wider of the two.
@@ -158,13 +188,13 @@ impl Measures {
         }
         let left = ((w - column - gap - wide * 0.84) / 2.).round();
         let mut x = left.min(end - column - gap - wide).max(pad);
-        let mut y = (TOP + ((free - cover - info) / 2.).max(4.)).round();
+        let mut y = (TOP + ((bottom - TOP - cover - info) / 2.).max(4.)).round();
         if look == Look::Both && !small && !low {
             // Cover, name and buttons are one group. It stands in the middle
             // between the window's top and the bar. A second line of the name
             // grows down and moves nothing.
             let group = cover + info + BUTTONS + EDGE;
-            let most = h - foot - group - EDGE - second;
+            let most = bottom - group - EDGE - second;
             let middle = (h - foot - group) / 2.;
             y = middle.min(most).max(TOP + 4.).round();
         }
@@ -224,23 +254,16 @@ impl Measures {
         let below = look != Look::Alone
             && !small
             && !low
-            && title[1] + text + ABOVE + BUTTONS <= h - foot - EDGE;
+            && title[1] + text + ABOVE + BUTTONS <= bottom - EDGE;
         let [words_x, words_y, wide, size] = words;
         // As much as the halo needs, or it would be cut flat.
         let side = SIDE.max(size * 1.5).min(words_x);
         let tall = h - foot - words_y + if full { 40. } else { 0. };
         let hidden = look == Look::Cover || card && !beside && look != Look::Alone;
-        let strip = if hidden {
-            [x + cover / 2., y + cover - 10., across - 24.]
+        let strip = if look == Look::Cover {
+            room.strip(x + cover / 2., across, y + cover)
         } else {
-            let middle = words_x + wide / 2.;
-            let room = if look == Look::Both && !small {
-                let left = words_x - gap / 2.;
-                2. * (middle - left).min(end + 20. - middle)
-            } else {
-                across - 24.
-            };
-            [middle, h - foot - 10., room]
+            room.strip(words_x + wide / 2., across, h - foot)
         };
         Self {
             cover: [x, y, cover],
