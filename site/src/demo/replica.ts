@@ -213,6 +213,7 @@ function bindReplica(root: HTMLElement, player: Player) {
   }).observe(searchInput);
   // Fit whole covers below 1200 px (ui/size.rs, fit_covers). Add a column
   // before the spare space would stretch a cover by more than 24 px.
+  const fits: (() => void)[] = [];
   setAll(root, ".song-shelf", (rail) => {
     const head = rail.previousElementSibling!;
     const [left, right] = $$<HTMLButtonElement>(head, "button");
@@ -226,13 +227,17 @@ function bindReplica(root: HTMLElement, player: Player) {
       if (focused === left && left.disabled) right.focus({ preventScroll: true });
     };
     rail.addEventListener("scroll", update);
-    new ResizeObserver(([entry]) => {
-      const span = entry.contentRect.width + 20;
+    const fit = () => {
+      const width = parseFloat(getComputedStyle(head).width);
+      if (!(width > 0)) return; // hidden
+      const span = width + 20;
       const count = under(1200) ? Math.max(Math.round(span / stride), Math.ceil(span / (stride + 24))) : 0;
       rail.style.setProperty("--step", `${count ? span / count : stride}px`);
       turn = count ? span : Math.floor(span / stride) * stride;
       update();
-    }).observe(head);
+    };
+    fits.push(fit);
+    new ResizeObserver(fit).observe(head);
     left.onclick = () => rail.scrollBy(-turn, 0);
     right.onclick = () => rail.scrollBy(turn, 0);
   });
@@ -617,6 +622,7 @@ function bindReplica(root: HTMLElement, player: Player) {
         const name = pane.dataset.pane;
         pane.hidden = name === "now" ? browse : name !== view;
       }
+      for (const fit of fits) fit(); // before the page is drawn
       setAll(root, "[data-page]", (el) => (el.ariaCurrent = el.dataset.page === view && !el.hasAttribute("data-liked-link") ? "page" : null));
       // (No sidebar in a narrow window: the search field.)
       keepFocus(browse ? ".side-item, [data-search-input]" : ".back");
