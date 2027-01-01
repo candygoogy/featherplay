@@ -24,26 +24,28 @@ use windows::Win32::UI::Shell::{
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, CreateIconFromResourceEx, DestroyIcon, GA_ROOT, GW_HWNDPREV, GW_OWNER,
     GWL_EXSTYLE, GetAncestor, GetClassNameW, GetCursorPos, GetForegroundWindow, GetWindow,
-    GetWindowLongPtrW, GetWindowRect, HC_ACTION, HHOOK, HICON, ICON_BIG, ICON_SMALL, IsIconic,
-    IsWindow, IsWindowVisible, LR_DEFAULTCOLOR, MONITORINFOF_PRIMARY, MSG, MSLLHOOKSTRUCT,
-    PM_NOREMOVE, PM_REMOVE, PeekMessageW, PostMessageW, SC_CLOSE, SC_MINIMIZE, SC_RESTORE,
-    SET_WINDOW_POS_FLAGS, SIZE_MINIMIZED, SPI_GETCLIENTAREAANIMATION, SWP_FRAMECHANGED,
+    GetWindowLongPtrW, GetWindowPlacement, GetWindowRect, HC_ACTION, HHOOK, HICON, ICON_BIG,
+    ICON_SMALL, IsIconic, IsWindow, IsWindowVisible, LR_DEFAULTCOLOR, MONITORINFOF_PRIMARY, MSG,
+    MSLLHOOKSTRUCT, PM_NOREMOVE, PM_REMOVE, PeekMessageW, PostMessageW, SC_CLOSE, SC_MINIMIZE,
+    SC_RESTORE, SET_WINDOW_POS_FLAGS, SIZE_MINIMIZED, SPI_GETCLIENTAREAANIMATION, SWP_FRAMECHANGED,
     SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW,
     SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SendMessageW, SetForegroundWindow, SetWindowPos,
     SetWindowsHookExW, SystemParametersInfoW, UnhookWindowsHookEx, WH_MOUSE_LL, WINDOW_EX_STYLE,
-    WINDOWPOS, WM_CLOSE, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_LBUTTONDOWN, WM_MBUTTONDOWN,
-    WM_MOUSEACTIVATE, WM_NCDESTROY, WM_POINTERACTIVATE, WM_POINTERDOWN, WM_RBUTTONDOWN, WM_SETICON,
-    WM_SETTINGCHANGE, WM_SIZE, WM_SYSCOMMAND, WM_WINDOWPOSCHANGING, WM_XBUTTONDOWN, WS_EX_TOPMOST,
-    WS_OVERLAPPEDWINDOW, WindowFromPoint,
+    WINDOWPLACEMENT, WINDOWPOS, WM_CLOSE, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_LBUTTONDOWN,
+    WM_MBUTTONDOWN, WM_MOUSEACTIVATE, WM_NCDESTROY, WM_POINTERACTIVATE, WM_POINTERDOWN,
+    WM_RBUTTONDOWN, WM_SETICON, WM_SETTINGCHANGE, WM_SIZE, WM_SYSCOMMAND, WM_WINDOWPOSCHANGING,
+    WM_XBUTTONDOWN, WS_EX_TOPMOST, WS_OVERLAPPEDWINDOW, WindowFromPoint,
 };
 
 pub use crate::common::window::*;
 
 mod cover;
+mod fullscreen;
 mod jump;
-pub use jump::{prepare_jumps, proposed_size};
 mod title_bar;
 pub use cover::{CoverWatch, watch_cover};
+pub use fullscreen::leave_full_screen;
+pub use jump::{prepare_jumps, proposed_size};
 pub use title_bar::{CaptionState, caption_button, contrast, own_title_bar, set_own_title_bar};
 
 /// A window, as the window functions take it: here its HWND. Made from the windowing
@@ -797,6 +799,16 @@ unsafe extern "system" fn press_hook(code: i32, wparam: WPARAM, lparam: LPARAM) 
 pub fn is_minimised(h: Handle) -> bool {
     // SAFETY: a handle-only call; a stale handle reads as not minimised.
     unsafe { IsIconic(h.hwnd()) }.as_bool()
+}
+
+fn placement(hwnd: HWND) -> windows::core::Result<WINDOWPLACEMENT> {
+    let mut p = WINDOWPLACEMENT {
+        length: size_of::<WINDOWPLACEMENT>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: a live window and an initialised placement buffer.
+    unsafe { GetWindowPlacement(hwnd, &mut p) }?;
+    Ok(p)
 }
 
 /// The frame Windows draws round a titled, resizable window's client area at `scale` (the

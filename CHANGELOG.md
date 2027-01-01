@@ -15,6 +15,7 @@ Notable changes to featherplay, newest first. The format follows
 
 - The headphone search field and highlighted row stay inside the list as it opens and closes. The list stays still once open.
 - Double-clicking a dropdown closes it without changing the setting, even with a slower double click.
+- On Windows, a maximised window no longer shrinks and grows again when you leave full screen.
 
 ## [0.14.1] - 2026-12-31
 
