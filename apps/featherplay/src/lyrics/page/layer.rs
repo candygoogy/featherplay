@@ -12,7 +12,9 @@ use super::{Body, Inks, Stage, light, song, viewport, word};
 use crate::scene::smooth;
 use crate::ui::motion::{Motion, Trail, speed};
 
-const SMALL: f32 = 0.93;
+mod appear;
+
+const SMALL: f32 = 0.86;
 /// Where on the way to the next song its words begin.
 const COMES: f32 = 0.3;
 /// A line farther away than this share of the height is not travelled to: the
@@ -170,6 +172,9 @@ pub(super) struct Lives {
     /// What a sung row leaves of its own ink.
     pub rest: Vec<Live<f32>>,
     pub second: [Live<Color>; 2],
+    pub plate: Vec<Live<f32>>,
+    pub reading: Vec<Live<Color>>,
+    pub roll: [Live<[f32; 2]>; 2],
     /// How much of the line is seen sharp, a little blurred and blurred.
     pub focus: [Live<f32>; 3],
     pub scale: Live<f32>,
@@ -205,6 +210,7 @@ pub(super) struct Set {
     /// The blocks that are built.
     pub built: std::ops::Range<usize>,
     pub runs: Vec<word::Run>,
+    pub readings: Vec<word::Run>,
     /// From the place before, while the same rows move to another.
     pub slide: Option<[f32; 2]>,
     pub slid: Live<[f32; 2]>,
@@ -266,6 +272,7 @@ impl Set {
             place,
             layout: Layout {
                 blocks: Vec::new(),
+                focus: None,
                 total: 0.,
             },
             lives: Vec::new(),
@@ -278,6 +285,7 @@ impl Set {
             dissolve: None,
             built: 0..0,
             runs: Vec::new(),
+            readings: Vec::new(),
             slide: None,
             slid: Live::new([0.; 2]),
             clips: [0, 1].map(|_| Live::new([0.; 4])),
@@ -288,7 +296,9 @@ impl Set {
 
     pub fn lay(&mut self, body: &Body, [romanized, translated]: [bool; 2]) {
         let Some(words) = body.words() else { return };
+        let focus = self.layout.focus;
         self.layout = Layout::new(words, &self.place, romanized, translated);
+        self.layout.compose(focus);
         self.lives = self
             .layout
             .blocks
@@ -301,6 +311,19 @@ impl Set {
                     .map(|_| Live::new(Color::TRANSPARENT))
                     .collect(),
                 rest: block.words.list.iter().map(|_| Live::new(1.)).collect(),
+                plate: block
+                    .romanized
+                    .iter()
+                    .flat_map(|ro| &ro.list)
+                    .map(|_| Live::new(1.))
+                    .collect(),
+                reading: block
+                    .romanized
+                    .iter()
+                    .flat_map(|ro| &ro.list)
+                    .map(|_| Live::new(Color::TRANSPARENT))
+                    .collect(),
+                roll: [0, 1].map(|_| Live::new([0.; 2])),
                 second: [0, 1].map(|_| Live::new(Color::TRANSPARENT)),
                 focus: [1., 0., 0.].map(Live::new),
                 scale: Live::new(1.),
@@ -314,6 +337,7 @@ impl Set {
             })
             .collect();
         self.runs.clear();
+        self.readings.clear();
         self.built = 0..0;
     }
 
@@ -338,7 +362,7 @@ impl Set {
             _ => (0., p.inner(), block.h),
         };
         let right = matches!(block.kind, Kind::Line(i)
-            if words.is_some_and(|w| w.verses[i].script == song::Script::Right));
+            if words.is_some_and(|w| w.verses[i].answer || w.verses[i].script == song::Script::Right));
         let left = match (p.middle, right) {
             (true, _) => (p.inner() - wide) * 0.5,
             (_, true) => p.inner() - wide,
@@ -416,7 +440,7 @@ impl Set {
                     blocks[o].translated.as_ref().zip(block.translated.as_ref())
             {
                 let left = was[o].meaning.as_ref().map_or(0., |(_, at)| at.get()[1]);
-                let by = left + before.y - after.y;
+                let by = left + (before.y - blocks[o].shift()) - (after.y - block.shift());
                 if by.abs() > 0.05 {
                     lives.meaning = Some((by, Live::new([0., by])));
                 }
@@ -614,14 +638,14 @@ impl Layer {
             set.place = place;
             // The height decides where the lines begin.
             let shares = set.share;
-            let runs = std::mem::take(&mut set.runs);
+            let focus = set.layout.focus;
             let lead = Kind::Line(self.lit.lead.unwrap_or(0));
             let before = set.layout.find(lead).map(|i| set.layout.blocks[i].y);
             set.layout = match self.body.words() {
                 Some(words) => Layout::new(words, &place, extras[0], extras[1]),
                 None => set.layout,
             };
-            set.runs = runs;
+            set.layout.compose(focus);
             set.share = shares;
             set.built = 0..0;
             set.stop();
@@ -755,6 +779,8 @@ impl Layer {
             return;
         };
         for set in &mut self.sets {
+            set.readings
+                .retain(|r| self.voices.iter().any(|v| v.0 == r.line));
             set.runs
                 .retain(|r| self.voices.iter().any(|v| v.0 == r.line));
             for &(i, _) in &self.voices {
@@ -768,12 +794,13 @@ impl Layer {
                 let rows = &set.layout.blocks[at].words;
                 set.runs.extend(word::light(
                     i,
-                    verse,
+                    (&verse.words.text, &verse.parts),
                     rows,
                     song::face(rows.size, true, verse.script),
                     &set.lives[at].rest,
                     verse.script == song::Script::Right,
                 ));
+                set.pronunciation(words, i, at);
             }
         }
     }
@@ -913,7 +940,7 @@ impl Layer {
                         live.set(inks.voice);
                     }
                     lives.second[0].set(inks.quiet);
-                    lives.second[1].set(inks.read);
+                    lives.second[1].set(inks.read.mix(inks.voice, 0.65));
                     continue;
                 }
                 let sung = self.emphasis(i, clock);
@@ -932,8 +959,20 @@ impl Layer {
                         run.shine(now, held, sung * glow);
                     }
                 }
+                for (row, ink) in lives.reading.iter().enumerate() {
+                    let run = set.readings.iter().find(|r| r.line == i && r.row == row);
+                    ink.set(if run.is_none_or(word::Run::done) {
+                        voice
+                    } else {
+                        ahead
+                    });
+                }
                 lives.second[0].set(ahead);
-                lives.second[1].set(meaning);
+                lives.second[1].set(if set.place.row {
+                    meaning
+                } else {
+                    meaning.mix(inks.voice, sung * 0.78)
+                });
                 let blurs = stage.effects && set.place.blur != [0.; 2];
                 let [soft, softer] = if blurs && !stage.reduced {
                     blur(k).map(|share| share * (1. - reading))
@@ -1165,7 +1204,14 @@ impl Layer {
         }
         let (mut wait, mut turned) = (f64::INFINITY, false);
         let halo = stage.effects && !stage.reduced && stage.inks.halo.is_some();
-        for run in self.sets.iter().flat_map(|set| &set.runs) {
+        for set in &self.sets {
+            wait = wait.min(set.roll(stage));
+        }
+        for run in self
+            .sets
+            .iter()
+            .flat_map(|set| set.runs.iter().chain(&set.readings))
+        {
             let (more, other) = run.step(now, stage.reduced);
             // The halo of a held note goes on for a moment after it.
             let glows = halo && run.held(now) > 0.;
@@ -1383,6 +1429,7 @@ impl Layer {
         let runs = set
             .runs
             .iter()
+            .chain(&set.readings)
             .filter(|_| visible)
             .filter_map(|r| r.next(stage.position_ms));
         let dots = self.lit.gap.filter(|&i| {

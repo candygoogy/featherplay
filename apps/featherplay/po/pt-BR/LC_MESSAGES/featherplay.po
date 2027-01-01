@@ -5019,12 +5019,12 @@ msgid "No different translation to show."
 msgstr "Não há uma tradução diferente para mostrar."
 
 #: src/lyrics/menu.rs:139
-msgid "Translation unavailable. Press to turn off Translate."
-msgstr "Tradução indisponível. Pressione para desativar Traduzir."
+msgid "Translation unavailable. Press to turn it off."
+msgstr "Tradução indisponível. Pressione para desativar."
 
 #: src/lyrics/menu.rs:139
-msgid "Pronunciation unavailable. Press to turn off Romanize."
-msgstr "Pronúncia indisponível. Pressione para desativar Romanizar."
+msgid "Pronunciation unavailable. Press to turn it off."
+msgstr "Pronúncia indisponível. Pressione para desativar."
 
 #: src/lyrics/menu.rs:139
 msgid "Show pronunciation in Latin letters. Google Translate may receive lines in other scripts."
@@ -5039,8 +5039,16 @@ msgid "Retry pronunciation"
 msgstr "Buscar a pronúncia de novo"
 
 #: src/lyrics/menu.rs:64
-msgid "Translate to {}"
-msgstr "Traduzir para {}"
+msgid "Pronunciation and translation"
+msgstr "Pronúncia e tradução"
+
+#: src/lyrics/menu.rs
+msgid "Pronunciation"
+msgstr "Pronúncia"
+
+#: src/lyrics/menu.rs
+msgid "In Latin letters"
+msgstr "Em letras latinas"
 
 #: src/lyrics/menu.rs:65
 msgid "Send the lyrics to Google Translate and show the translation under each line."

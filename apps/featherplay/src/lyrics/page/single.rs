@@ -248,7 +248,14 @@ impl Scene {
                 list,
             };
             rest = rows.list.iter().map(|_| Live::new(1.)).collect();
-            runs = word::light(i, verse, &rows, style, &rest, script == Script::Right);
+            runs = word::light(
+                i,
+                (&verse.words.text, &verse.parts),
+                &rows,
+                style,
+                &rest,
+                script == Script::Right,
+            );
         }
         let under = match shown.under {
             Under::None => "",

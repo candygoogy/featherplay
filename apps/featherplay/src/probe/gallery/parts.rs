@@ -400,21 +400,31 @@ pub(super) const ENTRIES: &[Entry] = &[
                 (
                     "on",
                     REST,
-                    (Glyph::Translate, "Translate", On::Tone, Can::Yes),
+                    (
+                        Glyph::Translate,
+                        "Pronunciation and translation",
+                        On::Tone,
+                        Can::Yes,
+                    ),
                 ),
                 (
                     "on, hover",
                     OVER,
-                    (Glyph::Translate, "Translate", On::Tone, Can::Yes),
+                    (
+                        Glyph::Translate,
+                        "Pronunciation and translation",
+                        On::Tone,
+                        Can::Yes,
+                    ),
                 ),
                 (
                     "dimmed",
                     REST,
                     (
-                        Glyph::Roman,
-                        "Romanize",
+                        Glyph::Lyrics,
+                        "Lyrics",
                         On::Off,
-                        Can::No("These lyrics are in Latin letters"),
+                        Can::No("Lyrics are off in Settings"),
                     ),
                 ),
                 ("rest", REST, (Glyph::Close, "Close", On::Never, Can::Yes)),

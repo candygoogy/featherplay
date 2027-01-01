@@ -4870,10 +4870,6 @@ msgstr ""
 msgid "Full screen"
 msgstr ""
 
-#: src/lyrics/menu.rs:118
-msgid "Translate to {}"
-msgstr ""
-
 #: src/lyrics/menu.rs:128 src/preferences/rows.rs:195 src/preferences/table.rs:284 src/preferences/tests.rs:233 src/preferences/tests.rs:713 src/preferences/tests.rs:731 src/preferences/tests.rs:753 src/preferences/tests/each.rs:44 src/probe/gallery/parts.rs:415 src/search/view.rs:1139
 msgid "Romanize"
 msgstr ""
@@ -4884,14 +4880,6 @@ msgstr ""
 
 #: src/lyrics/menu.rs:139
 msgid "Getting pronunciation…"
-msgstr ""
-
-#: src/lyrics/menu.rs:145
-msgid "Translation unavailable. Press to turn off Translate."
-msgstr ""
-
-#: src/lyrics/menu.rs:146
-msgid "Pronunciation unavailable. Press to turn off Romanize."
 msgstr ""
 
 #: src/lyrics/menu.rs:147
@@ -4912,6 +4900,26 @@ msgstr ""
 
 #: src/lyrics/menu.rs:157
 msgid "Retry pronunciation"
+msgstr ""
+
+#: src/lyrics/menu.rs:88 src/lyrics/menu.rs:130 src/probe/gallery/parts.rs:403 src/probe/gallery/parts.rs:408
+msgid "Pronunciation and translation"
+msgstr ""
+
+#: src/lyrics/menu.rs:158
+msgid "Pronunciation"
+msgstr ""
+
+#: src/lyrics/menu.rs:173
+msgid "Translation unavailable. Press to turn it off."
+msgstr ""
+
+#: src/lyrics/menu.rs:174
+msgid "Pronunciation unavailable. Press to turn it off."
+msgstr ""
+
+#: src/lyrics/menu.rs:201
+msgid "In Latin letters"
 msgstr ""
 
 #: src/lyrics/menu.rs:247

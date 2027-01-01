@@ -12,7 +12,7 @@ pub(super) fn toggle(s: &mut State) {
     if !exit_immersive(s) && s.page.is_stage() && s.settings.lyrics {
         s.lyrics.small = s.song.width() < 800.;
         s.lyrics.immersive = true;
-        s.lyrics.menu = false;
+        super::menu::close(s);
     }
 }
 
@@ -259,8 +259,11 @@ pub(crate) fn immersive_key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> boo
             return true;
         }
         if s.lyrics.menu {
-            s.lyrics.menu = false;
-            match s.lyrics.asked.take() {
+            let asked = s.lyrics.asked.take();
+            let language = s.lyrics.language;
+            super::menu::close(s);
+            match asked {
+                None if language => tx.focus(super::menu::LANGUAGE, true),
                 Some((_, line)) => tx.focus(line.key, true),
                 None => tx.focus(TRIGGER, true),
             }

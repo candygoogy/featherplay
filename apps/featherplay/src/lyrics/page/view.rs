@@ -2,7 +2,9 @@
 use rune::{El, Key, Live, PointerPress, ScrollSource, Tx, col, el, row, text};
 
 use super::layer::{Layer, Set};
-use super::place::{Block, Kind, Place, Rows};
+use super::place::{Block, Kind, Place};
+
+mod annotation;
 use super::{Body, Host, Inks, Page, key, song, viewport, word};
 use crate::lyrics::Act;
 use crate::ui::look::Look;
@@ -228,13 +230,14 @@ impl Page {
         let block = &set.layout.blocks[n];
         let lives = &set.lives[n];
         let width = set.place.inner();
-        let right = verse.script == song::Script::Right;
+        let rtl = verse.script == song::Script::Right;
+        let right = rtl || verse.answer;
         let on = layer.lit.lines.contains(&i);
         let sung = on || set.runs.iter().any(|run| run.line == i);
         let bind = Bind {
             fixed: self.still && !sung,
         };
-        let middle = set.place.middle;
+        let middle = set.place.middle && !verse.answer;
         let mut group = el()
             .size(width, block.h)
             .origin(
@@ -263,10 +266,11 @@ impl Page {
         };
         let rows = &block.words;
         let style = song::face(rows.size, words.timed, verse.script);
+        let mut original = el().absolute(0., 0.).size(width, rows.end());
         for (r, range) in rows.list.iter().enumerate() {
             let value = &verse.words.text[range.clone()];
             let size = [rows.wide[r], rows.height];
-            let letters = word::row(value, style, size, right).a11y_hidden();
+            let letters = word::row(value, style, size, rtl).a11y_hidden();
             let own = bind.color(letters.clone().color(inks.softer), &lives.ink[r]);
             let own = bind.opacity(own, &lives.focus[0]);
             let own = if words.timed {
@@ -292,7 +296,7 @@ impl Page {
                     own,
                     rows.size,
                     size,
-                    right,
+                    rtl,
                     (!bind.fixed).then_some(&lives.rest[r]),
                 ));
                 if on && words.timed && crate::ui::look::underline_lyrics(inks.voice, inks.ahead) {
@@ -301,66 +305,33 @@ impl Page {
             }
             // The outgoing row and its replacement must share the pivot
             // even when one wraps across more lines than the other.
-            group = layer.wording.draw(group, line, (i, r), self.reduced);
+            original = layer.wording.draw(original, line, (i, r), self.reduced);
         }
+        if block.rolling {
+            original = el()
+                .absolute(0., rows.y)
+                .size(width, rows.height)
+                .clip_y()
+                .child(original.absolute(0., -rows.y).live_offset(&lives.roll[0]));
+        }
+        group = group.child(original);
         let leaving = self
             .removing
             .as_ref()
             .and_then(|out| out.from.get(i))
             .copied()
             .unwrap_or_default();
-        let added =
-            |rows: &Option<Rows>,
-             flow: &Option<song::Flow>,
-             face: fn(f32) -> rune::TextStyle,
-             alpha: f32,
-             (live, there, going): (&Live<rune::Color>, &Live<f32>, bool)| {
-                let (Some(rows), Some(flow)) = (rows, flow) else {
-                    return Vec::new();
-                };
-                let rtl = song::Script::of(&flow.text) == song::Script::Right;
-                let row = |(r, range): (usize, &std::ops::Range<usize>)| {
-                    let size = [rows.wide[r], rows.height];
-                    let letters = word::row(&flow.text[range.clone()], face(rows.size), size, rtl);
-                    let letters = letters.a11y_hidden();
-                    let line = el()
-                        .absolute(left(size[0], right), rows.y + rows.height * r as f32)
-                        .size(size[0], size[1]);
-                    let own = bind.color(letters.clone().color(inks.softer), live);
-                    let line =
-                        unsharp(line, &letters, alpha).child(bind.opacity(own, &lives.focus[0]));
-                    if going || there.get() < 1. {
-                        line.live_opacity(there)
-                    } else {
-                        line
-                    }
-                };
-                rows.list.iter().enumerate().map(row).collect()
-            };
-        let ([first, second], [latin, other]) = (&lives.second, &lives.added);
-        let latin = (first, latin, leaving[0].is_some());
-        let other = (second, other, leaving[1].is_some());
-        let latin = added(
-            &block.romanized,
-            &verse.romanized,
-            song::romanized,
-            1.,
-            latin,
-        );
-        let other = added(
-            &block.translated,
-            &verse.translated,
-            song::translated,
-            0.86,
-            other,
-        );
-        group = group.children(latin);
-        for row in other {
-            group = group.child(match &lives.meaning {
-                Some((_, at)) => bind.offset(row, at),
-                None => row,
-            });
-        }
+        let extras = annotation::RowsUnder {
+            set,
+            n,
+            i,
+            verse,
+            bind,
+            inks,
+            timed: words.timed,
+            right,
+        };
+        group = extras.draw(group, leaving.map(|out| out.is_some()));
         let mut shown = super::layer::added(&layer.body, block);
         for (row, going) in shown.iter_mut().zip(leaving) {
             if going.is_some() {

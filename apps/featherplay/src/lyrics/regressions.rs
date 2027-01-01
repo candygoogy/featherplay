@@ -1040,6 +1040,8 @@ fn language_controls_explain_requests_and_retry_once_without_disabling_the_switc
             rt.state.said().is_some(),
             "{preview} should have a short explanation"
         );
+        rt.click("lyrics-language");
+        arrive(&mut rt);
         rt.click(key);
         arrive(&mut rt);
         assert_eq!(lookup::progress(&rt.state, kind), Progress::Idle);
@@ -1049,6 +1051,7 @@ fn language_controls_explain_requests_and_retry_once_without_disabling_the_switc
         arrive(&mut rt);
         assert!(rt.state.said().is_none(), "one notice per song");
         assert_eq!(lookup::progress(&rt.state, kind), Progress::Unavailable);
+        assert!(rt.find(key).is_some());
         rt.click(key);
         arrive(&mut rt);
         assert_eq!(rt.state.settings.lyrics_translation, kind.is_none());
@@ -1104,11 +1107,13 @@ fn a_retry_during_a_pause_explains_the_wait_and_can_turn_romanize_off() {
     rt.click("dismiss-notice");
     settle(&mut rt);
     assert!(rt.state.said().is_none());
+    rt.click("lyrics-language");
+    settle(&mut rt);
     rt.click("lyrics-romanization-toggle");
     settle(&mut rt);
     assert!(rt.state.said().unwrap().contains("limiting requests"));
     assert_eq!(lookup::progress(&rt.state, None), first);
-    // Pressed in More, whose panel would cover the message.
+    // The menu would cover the message.
     rt.update(|s, _| {
         let Progress::Retry(id) = first else {
             unreachable!()
@@ -1134,6 +1139,8 @@ fn a_pending_reading_can_be_cancelled_and_an_echo_is_not_an_error() {
     s.settings.nowplaying_side_open = false;
     let mut rt = crate::probe::mount(s, (480., 720.));
     rt.update(|s, _| preview_words(s, "reading-wait"));
+    rt.frame(0.);
+    rt.click("lyrics-language");
     let dots = |rt: &Runtime<State>| {
         rt.elements().into_iter().any(|e| {
             e.key.as_deref() == Some("lyrics-romanization-toggle-waiting")
@@ -1178,7 +1185,7 @@ fn disabling_lyrics_closes_the_view_and_blocks_buttons_and_shortcuts() {
     for key in [
         "queue-tab-lyrics",
         "lyrics-immersive",
-        "lyrics-translation-toggle",
+        "lyrics-language",
         "lyrics-look-both",
         "lyrics-choose",
         "lyrics-copy",
@@ -1595,7 +1602,7 @@ fn up_next_takes_the_language_controls_away_without_moving_more() {
     s.settings.reduce_motion = featherplay_store::ReduceMotion::Off;
     let mut rt = with_lines(s, (1100., 760.));
     arrive(&mut rt);
-    let button = "lyrics-translation-toggle";
+    let button = "lyrics-language";
     let at = rt.presented(button).unwrap().0;
     let group = |rt: &Runtime<State>| {
         let [x, y, w, h] = rt.presented("now-tools").unwrap().0;
@@ -1617,7 +1624,9 @@ fn up_next_takes_the_language_controls_away_without_moving_more() {
             .elements()
             .into_iter()
             .find(|e| e.key.as_deref() == Some(button))?;
-        assert_eq!(node.rect, at);
+        // The whole pill travels with the cover. Its slots stay fixed.
+        let [x, y, ..] = rt.presented("now-tools").unwrap().0;
+        assert_eq!(node.rect, [x + 48., y, at[2], at[3]]);
         Some(node.opacity)
     };
     turn(&mut rt);
@@ -2472,7 +2481,7 @@ fn closing_the_lyrics_keeps_only_the_ink_until_it_has_faded() {
                 let mut ids = ids.filter(|id| {
                     id.starts_with("lyrics-page-")
                         || id.ends_with("ization-toggle")
-                        || *id == "lyrics-translation-toggle"
+                        || *id == "lyrics-language"
                 });
                 assert_eq!(ids.next(), None, "outgoing action at {step}");
                 let rows = rt
@@ -2512,8 +2521,7 @@ fn closing_the_lyrics_keeps_only_the_ink_until_it_has_faded() {
             } else {
                 assert!(fades >= hz / 10, "{fades} fading frames at {hz} Hz");
                 assert!(line_key(&rt).is_none());
-                assert!(rt.find("lyrics-translation-toggle").is_none());
-                assert!(rt.find("lyrics-romanization-toggle").is_none());
+                assert!(rt.find("lyrics-language").is_none());
             }
         }
     }
@@ -2593,7 +2601,7 @@ fn the_first_frame_of_lyrics_keeps_the_full_cover() {
     let i = core.presented_index("now-cover").unwrap();
     let image = core.scene.presented(core.tree.nodes[i].id).unwrap();
     assert!(image.rect.w >= shown[2]);
-    // The label reverses its contrast as soon as the button is selected.
+    // The switch takes its selected colour as soon as the page opens.
     let on = fill(&rt);
     assert_ne!(on, off);
     arrive(&mut rt);
@@ -2601,45 +2609,7 @@ fn the_first_frame_of_lyrics_keeps_the_full_cover() {
     assert!(rt.presented("now-cover").unwrap().0[2] < 100.);
 }
 
-#[test]
-fn languages_stand_beside_lyrics_and_more_keeps_its_place() {
-    let _scope = HeadlessScopeGuard::enter();
-    for width in [480., 1100., 2560.] {
-        let mut s = crate::probe::start("still-now-playing", true).unwrap();
-        s.settings.nowplaying_side_open = false;
-        let mut rt = with_lines(s, (width, 760.));
-        rt.update(|s, _| preview_words(s, "original"));
-        arrive(&mut rt);
-        let switch = "song-lyrics";
-        let [translate, romanize] = ["lyrics-translation-toggle", "lyrics-romanization-toggle"];
-        let more = "lyrics-menu";
-        let before = rt.presented(more).unwrap().0;
-        let lyrics = rt.presented(switch).unwrap().0;
-        assert!(rt.find(translate).is_none() && rt.find(romanize).is_none());
-        rt.click(switch);
-        arrive(&mut rt);
-        let [a, b, c] = [switch, translate, romanize].map(|key| rt.presented(key).unwrap().0);
-        assert_eq!(a, lyrics);
-        assert!(a[0] + a[2] <= b[0] && b[0] + b[2] <= c[0]);
-        for r in [b, c] {
-            assert_eq!(r[1] + r[3] / 2., a[1] + a[3] / 2.);
-        }
-        let open = rt.presented(more).unwrap().0;
-        if width < 800. {
-            assert_eq!(open, before);
-            assert!(c[0] + c[2] <= open[0]);
-        } else {
-            assert!(open[1] > rt.presented("now-title").unwrap().0[1]);
-        }
-        let tools = rt.presented("now-tools").unwrap().0;
-        for key in [translate, romanize] {
-            rt.click(key);
-            arrive(&mut rt);
-            assert_eq!(rt.presented(more).unwrap().0, open);
-            assert_eq!(rt.presented("now-tools").unwrap().0, tools);
-        }
-    }
-}
+mod languages;
 
 #[test]
 fn nothing_lies_over_the_cover_or_its_title_on_the_way() {

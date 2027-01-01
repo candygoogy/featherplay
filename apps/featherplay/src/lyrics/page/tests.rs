@@ -11,6 +11,8 @@ use super::travel::Trips;
 use super::*;
 use crate::ui::motion::Tick;
 
+mod phrases;
+
 #[test]
 fn original_reading_and_meaning_keep_their_order_and_room_when_wrapped() {
     let _scope = HeadlessScopeGuard::enter();
@@ -33,15 +35,16 @@ fn original_reading_and_meaning_keep_their_order_and_room_when_wrapped() {
         let a = &block.words;
         let b = block.romanized.as_ref().unwrap();
         let c = block.translated.as_ref().unwrap();
-        assert!(a.size > b.size && b.size > c.size);
+        assert!(a.size > c.size && c.size > b.size);
+        assert_eq!(b.size, (size * 0.42).max(14.));
         assert!(b.list.len() > 1 && c.list.len() > 1);
         assert!(a.end() < b.y && b.end() < c.y && c.end() < block.h);
         let between = block.h - c.end() + a.y;
         assert!(b.y - a.end() < between && c.y - b.end() < between);
         let [reading, meaning] = song::additions(size, false);
-        assert!(reading.weight > meaning.weight && meaning.weight >= 400.);
+        assert_eq!((reading.weight, meaning.weight), (600., 600.));
         let [small_reading, small_meaning] = song::additions(size, true);
-        assert!(reading.size > small_reading.size && meaning.size > small_meaning.size);
+        assert!(meaning.size > reading.size && meaning.size > small_meaning.size);
         assert!(small_reading.size > small_meaning.size);
 
         // The extra rows may run off the foot, but never push the voice into a fade.
@@ -54,8 +57,11 @@ fn original_reading_and_meaning_keep_their_order_and_room_when_wrapped() {
             "{size}: {y}"
         );
     }
+}
 
-    // More rows of timed words than fit even without the additions. Seek both ways.
+#[test]
+fn tall_voices_seek_both_ways_even_when_their_meaning_cannot_fit() {
+    let _scope = HeadlessScopeGuard::enter();
     for (look, reduced, by_word) in [
         ("quick-both-0-paused", false, true),
         ("quick-both-0-paused", true, true),

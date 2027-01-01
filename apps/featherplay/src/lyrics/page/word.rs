@@ -9,7 +9,7 @@ use std::cell::Cell;
 use rune::{Color, El, Live, TextStyle, el, text};
 
 use super::place::Rows;
-use super::song::Verse;
+use super::song::Piece;
 
 /// The soft edge of the light, in em.
 const SOFT: f32 = 0.32;
@@ -73,7 +73,7 @@ struct Band {
 /// each row's own ink.
 pub(super) fn light(
     line: usize,
-    verse: &Verse,
+    (text, parts): (&str, &[Piece]),
     rows: &Rows,
     style: TextStyle,
     base: &[Live<f32>],
@@ -81,7 +81,7 @@ pub(super) fn light(
 ) -> Vec<Run> {
     let mut runs = Vec::new();
     for (n, range) in rows.list.iter().enumerate() {
-        let source = &verse.words.text[range.clone()];
+        let source = &text[range.clone()];
         let long = rune::text::advance(source, style);
         let direction = if from_right {
             rune::Direction::Rtl
@@ -96,7 +96,7 @@ pub(super) fn light(
             em: rows.size,
             width,
             from_right,
-            done: Cell::new(verse.parts.is_empty()),
+            done: Cell::new(parts.is_empty()),
             lit: Live::new(0.),
             front: Live::new(0.),
             stop: Live::new(0.),
@@ -107,7 +107,7 @@ pub(super) fn light(
             marks: Cell::new(false),
         };
         let mut bands = vec![band(from_right, base[n].clone())];
-        for part in &verse.parts {
+        for part in parts {
             let a = part.bytes.start.max(range.start);
             let b = part.bytes.end.min(range.end);
             if a >= b {
@@ -135,7 +135,7 @@ pub(super) fn light(
                 end: at(b),
             });
         }
-        if bands[0].edges.is_empty() && !verse.parts.is_empty() {
+        if bands[0].edges.is_empty() && !parts.is_empty() {
             continue;
         }
         if bands.len() > 1 {

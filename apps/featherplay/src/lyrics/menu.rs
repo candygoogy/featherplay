@@ -1,6 +1,4 @@
-//! Translate and pronunciation stand beside Lyrics. Full screen and More
-//! stand under the title where they fit. In narrow windows the language
-//! controls move into More together, alongside timing and lyrics search.
+//! Song tools and the two menus they open.
 use featherplay_controller::controller::Change;
 use featherplay_core::tr;
 use featherplay_store::LyricsSize;
@@ -19,6 +17,7 @@ use crate::{Page, State, menus, queue};
 
 pub(super) const TRIGGER: &str = "lyrics-menu";
 pub(super) const FULL: &str = "lyrics-immersive";
+pub(super) const LANGUAGE: &str = "lyrics-language";
 const MENU: &str = "lyrics-settings";
 const WIDTH: f32 = 316.;
 
@@ -37,9 +36,8 @@ pub(crate) struct Stand {
     /// Under the song's title, not beside Back.
     pub under: bool,
     pub full: bool,
-    /// Language controls that fit beside Lyrics.
-    pub slots: usize,
-    pub shown: bool,
+    pub reserve: bool,
+    pub language: bool,
     pub resized: bool,
 }
 
@@ -52,35 +50,22 @@ pub(super) struct Hangs {
     side: Side,
 }
 
-/// The page's buttons: what changes the words, and what changes the page. The
-/// menu of More belongs to the page, as every layout has its own place for the button.
-pub(crate) fn tools(s: &State, stand: Stand, inks: Inks) -> ([Vec<El>; 2], Option<El>) {
+pub(crate) fn languages(s: &State) -> bool {
+    s.settings.lyrics
+        && s.live().is_none()
+        && !crate::browse::listening::episode(s)
+        && s.lyrics
+            .sheet
+            .as_ref()
+            .is_some_and(|sheet| !sheet.lines.is_empty() || !sheet.plain.is_empty())
+}
+
+pub(crate) fn tools(s: &State, stand: Stand, inks: Inks) -> (Vec<El>, Option<El>) {
     let button = |key: &str, name: &str, hint: &str, glyph, on| {
         let say = Say::new(key, name).hint(hint);
         round(&s.look, inks, Spot::Song, say, glyph, on).help_side(Side::Bottom)
     };
     let l = &s.lyrics;
-    // Their places are free. They need no wait for a neighbour to move.
-    let comes = |button| motion::seat(button, true, stand.resized).enter_delay(0.);
-    let mut own = Vec::new();
-    let words = l
-        .sheet
-        .as_ref()
-        .is_some_and(|sheet| !sheet.lines.is_empty() || !sheet.plain.is_empty());
-    let roman = l.non_latin;
-    let languages = stand.shown
-        && words
-        && s.settings.lyrics
-        && s.live().is_none()
-        && !crate::browse::listening::episode(s);
-    // Keep the language pair together. More and full screen keep their places.
-    let overflow = languages && stand.slots < 1 + usize::from(roman);
-    if languages && !overflow {
-        own.push(comes(language_control(s, true, Some(inks))));
-        if roman {
-            own.push(comes(language_control(s, false, Some(inks))));
-        }
-    }
     let mut out = Vec::new();
     if stand.full {
         let (name, glyph) = if super::immersive(s) {
@@ -93,7 +78,30 @@ pub(crate) fn tools(s: &State, stand: Stand, inks: Inks) -> ([Vec<El>; 2], Optio
                 .on_press(|s: &mut State| immersive::toggle(s)),
         );
     }
-    let open = l.menu && l.asked.is_none();
+    let language = l.menu && l.language;
+    if stand.language {
+        let on = language
+            || s.settings.lyrics_translation
+            || l.non_latin && s.settings.lyrics_romanization;
+        let button = button(
+            LANGUAGE,
+            &s.tr("Pronunciation and translation"),
+            "",
+            Glyph::Translate,
+            if on { On::Tone } else { On::Never },
+        )
+        .has_popup(rune::HasPopup::Menu)
+        .expanded(language)
+        .on_press(|s: &mut State| {
+            s.lyrics.asked = None;
+            s.lyrics.menu = !s.lyrics.menu || !s.lyrics.language;
+            s.lyrics.language = s.lyrics.menu;
+        });
+        out.push(motion::seat(button, true, stand.resized).enter_delay(0.));
+    } else if stand.reserve {
+        out.push(el().size(44., 44.));
+    }
+    let open = l.menu && !language && l.asked.is_none();
     let on = if open { On::Tone } else { On::Never };
     let more = button(TRIGGER, &s.tr("More"), "", Glyph::More, on)
         .has_popup(rune::HasPopup::Menu)
@@ -101,35 +109,55 @@ pub(crate) fn tools(s: &State, stand: Stand, inks: Inks) -> ([Vec<El>; 2], Optio
         .on_press(|s: &mut State| {
             s.lyrics.asked = None;
             s.lyrics.hangs = None;
-            s.lyrics.menu = !s.lyrics.menu;
+            s.lyrics.menu = !s.lyrics.menu || s.lyrics.language;
+            s.lyrics.language = false;
         });
     out.push(more);
-    let menu = open.then(|| panel(s, stand.under, overflow.then_some(roman)));
-    ([own, out], menu)
+    let menu = if language && stand.language {
+        Some(language_menu(s, stand.under))
+    } else {
+        open.then(|| panel(s, stand.under))
+    };
+    (out, menu)
 }
 
-/// The button and its row in More always say and do the same thing. A request
-/// never disables a switch, so it can still be cancelled while waiting.
-fn language_control(s: &State, translation: bool, inks: Option<Inks>) -> El {
+fn language_menu(s: &State, above: bool) -> El {
+    let (from, side, align) = if above {
+        ("now-tools", Side::Top, Align::Start)
+    } else {
+        (LANGUAGE, Side::Bottom, Align::End)
+    };
+    let label = s.tr("Pronunciation and translation");
+    let base = menu::menu(&s.look, "lyrics-languages", &label, LANGUAGE, 252.)
+        .anchored_fit(from, side, align, 8.)
+        .padding(6.)
+        .modal(true, |s: &mut State| s.post().send(close))
+        .modal_wheel_outside(true)
+        .children(s.lyrics.non_latin.then(|| language_control(s, false)))
+        .child(language_control(s, true));
+    motion::pop(
+        crate::frosted::Surface::Menu.apply(s, base),
+        s.wheel.reduced.get(),
+    )
+}
+
+/// Keep the switch available to cancel an outstanding request.
+fn language_control(s: &State, translation: bool) -> El {
     use lookup::Progress;
-    let (key, name, on, kind, glyph, hint, toggle) = if translation {
+    let (key, name, on, kind, toggle) = if translation {
         (
             "lyrics-translation-toggle",
-            tr!("Translate to {}", language(s)),
+            s.tr("Translation"),
             s.settings.lyrics_translation,
             Some(lookup::language(&s.settings.lyrics_translation_target)),
-            Glyph::Translate,
-            "T",
             translate as fn(&mut State),
         )
     } else {
         (
             "lyrics-romanization-toggle",
-            s.tr("Romanize"),
+            s.tr("Pronunciation"),
             s.settings.lyrics_romanization,
             None,
-            Glyph::Roman,
-            "",
             romanize as fn(&mut State),
         )
     };
@@ -142,8 +170,8 @@ fn language_control(s: &State, translation: bool, inks: Option<Inks>) -> El {
         }
         (Progress::Retry(_), true) => "Couldn't translate the lyrics.",
         (Progress::Retry(_), false) => "Couldn't get the pronunciation.",
-        (Progress::Unavailable, true) => "Translation unavailable. Press to turn off Translate.",
-        (Progress::Unavailable, false) => "Pronunciation unavailable. Press to turn off Romanize.",
+        (Progress::Unavailable, true) => /* tr */ "Translation unavailable. Press to turn it off.",
+        (Progress::Unavailable, false) => /* tr */ "Pronunciation unavailable. Press to turn it off.",
         (Progress::Unchanged, true) => "No different translation to show.",
         (Progress::Unchanged, false) => "No pronunciation available for these lyrics.",
         (_, true) => "Send the lyrics to Google Translate and show the translation under each line.",
@@ -161,47 +189,42 @@ fn language_control(s: &State, translation: bool, inks: Option<Inks>) -> El {
     };
     let say = Say::new(key, &name);
     let waiting = progress == Progress::Waiting;
-    let control = if let Some(inks) = inks {
-        let hint = if retry { "" } else { hint };
-        let lit = if retry {
-            On::Never
-        } else if on {
-            On::Tone
+    let ink = s.look.ink;
+    let face = || {
+        let icon = if translation {
+            Glyph::Translate.el(20., ink)
         } else {
-            On::Off
+            parts::say("あ", Type::RowTitle, ink)
         };
-        let control = round(&s.look, inks, Spot::Song, say.hint(hint), glyph, lit)
-            .help_side(Side::Bottom)
-            .help_row(&*why);
-        if waiting {
-            let dots = Glyph::More
-                .el(14., inks.ink)
-                .absolute(15., 26.)
-                .a11y_hidden();
-            control.child(motion::waiting(dots.key(format!("{key}-waiting"))))
-        } else if retry {
-            let mark = Glyph::Refresh
-                .el(14., inks.ink)
-                .absolute(28., 2.)
-                .a11y_hidden();
-            control.child(motion::seat(
-                mark.key(format!("{key}-retry")),
-                true,
-                s.wheel.reduced.get(),
-            ))
-        } else {
-            control
-        }
-    } else {
-        let row = Row {
-            turn: (!retry).then(|| Turn::of(s, key, on)),
-            glyph: retry.then_some(Glyph::Refresh),
-            small: &why,
-            ..Row::default()
-        };
-        menu::item(&s.look, say, row)
+        el().size(20., 20.).center().child(icon)
     };
-    let control = control.busy(waiting).description(&*why);
+    let detail = s.tr("In Latin letters");
+    let small = match progress {
+        Progress::Idle if translation => language(s),
+        Progress::Idle => &detail,
+        _ => &why,
+    };
+    let row = Row {
+        face: Some(&face),
+        small,
+        ..Row::default()
+    };
+    let mut control = menu::item(&s.look, say, row)
+        .busy(waiting)
+        .description(&*why)
+        .help_row(&*why);
+    if retry {
+        control = control.child(Glyph::Refresh.el(18., ink).key(format!("{key}-retry")));
+    } else {
+        control = Turn::feels(control.role("menuitemcheckbox").checked(on), key);
+        if waiting {
+            control = control.child(motion::waiting(
+                Glyph::More.el(18., ink).key(format!("{key}-waiting")),
+            ));
+        } else if on {
+            control = control.child(Glyph::Check.el(18., ink));
+        }
+    }
     if let Progress::Retry(id) = progress {
         control.on_press(move |s: &mut State| lookup::retry_translation(s, kind, id))
     } else {
@@ -229,6 +252,7 @@ fn language(s: &State) -> &'static str {
 
 pub(super) fn close(s: &mut State) {
     s.lyrics.menu = false;
+    s.lyrics.language = false;
     s.lyrics.asked = None;
 }
 
@@ -429,7 +453,7 @@ pub(crate) fn to_clipboard(text: &str) {
     }
 }
 
-fn panel(s: &State, above: bool, languages: Option<bool>) -> El {
+fn panel(s: &State, above: bool) -> El {
     let look = &s.look;
     let l = &s.lyrics;
     let settings = &s.settings;
@@ -464,12 +488,6 @@ fn panel(s: &State, above: bool, languages: Option<bool>) -> El {
             rows.push(item(FULL, /* tr */ "Full screen", "F11", |s, _| {
                 immersive::toggle(s);
             }));
-        }
-        if let Some(roman) = languages {
-            rows.push(language_control(s, true, None));
-            if roman {
-                rows.push(language_control(s, false, None));
-            }
         }
         rows.extend([menu::line(look), sizes(s)]);
         for (key, name, on, edit) in [

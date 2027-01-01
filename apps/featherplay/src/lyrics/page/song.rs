@@ -103,25 +103,24 @@ pub(super) fn face(size: f32, timed: bool, script: Script) -> TextStyle {
 }
 
 pub(super) fn romanized(size: f32) -> TextStyle {
-    TextStyle::new(size, 575.).family(Family::Named("Manrope"))
+    TextStyle::new(size, 600.).family(Family::Named("Manrope"))
 }
 
 pub(super) fn translated(size: f32) -> TextStyle {
-    crate::ui::font(size, 400.)
+    crate::ui::font(size, 600.).tracking(-0.012 * size)
 }
 
-/// The pronunciation stays close to the sung line, in its Latin typeface.
-/// The meaning is a smaller line of ordinary reading text.
 pub(crate) fn additions(em: f32, compact: bool) -> [TextStyle; 2] {
-    // Keep the existing line breaks in Up next, the mini player and the desktop strip.
-    let (reading, meaning) = if compact {
-        ((em * 0.58).max(14.), (em * 0.48).max(13.))
-    } else {
-        ((em * 0.63).max(15.), (em * 0.52).max(14.))
-    };
-    let reading = reading.min(em * 0.85).max(13.);
-    let meaning = meaning.min(reading - 1.);
-    [romanized(reading), translated(meaning)]
+    if compact {
+        // Up next, the mini player and the desktop strip use a tighter stack.
+        let reading = (em * 0.58).max(14.).min(em * 0.85).max(13.);
+        let meaning = (em * 0.48).max(13.).min(reading - 1.);
+        return [romanized(reading), translated(meaning)];
+    }
+    [
+        romanized((em * 0.42).max(14.)),
+        translated((em * 0.56).max(16.)),
+    ]
 }
 
 pub(super) struct Verse {
@@ -130,10 +129,12 @@ pub(super) struct Verse {
     /// Empty between verses of plain lyrics.
     pub words: Flow,
     pub script: Script,
+    pub answer: bool,
     pub start: f64,
     /// When the voice ends, if the lyrics tell.
     pub end: Option<f64>,
     pub parts: Vec<Piece>,
+    pub reading: Vec<Piece>,
     pub romanized: Option<Flow>,
     pub translated: Option<Flow>,
 }
@@ -347,12 +348,22 @@ impl Words {
         }
     }
 
+    pub(crate) fn with_answers(mut self, answers: &[bool]) -> Self {
+        for verse in &mut self.verses {
+            verse.answer = answers.get(verse.line).copied().unwrap_or_default();
+        }
+        self
+    }
+
     /// What stands under the lines, by the lyrics' own count of them.
     pub(crate) fn with_added(mut self, latin: &[Option<String>], other: &[Option<String>]) -> Self {
         let of = |rows: &[Option<String>], i: usize| rows.get(i).cloned().flatten();
         for verse in &mut self.verses {
             // A syllable at the end of a row must not lose its hyphen's other half.
             let line = of(latin, verse.line).map(|l| l.replace('-', "\u{2011}"));
+            verse.reading = line
+                .as_deref()
+                .map_or_else(Vec::new, |text| verse.match_reading(text));
             verse.romanized = line.map(|l| Flow::new(l, std::iter::empty(), romanized));
             let line = of(other, verse.line);
             verse.translated = line.map(|l| Flow::new(l, std::iter::empty(), translated));
@@ -445,6 +456,29 @@ fn voiced(start: f64, parts: &[Piece], next: Option<f64>) -> Option<f64> {
 }
 
 impl Verse {
+    fn match_reading(&self, text: &str) -> Vec<Piece> {
+        if self.parts.len() < 2 {
+            return Vec::new();
+        }
+        let parts: Vec<_> = self
+            .parts
+            .iter()
+            .map(|p| &self.words.text[p.bytes.clone()])
+            .collect();
+        let Some(spans) = featherplay_lyrics::parallel::pronunciation(&parts, text) else {
+            return Vec::new();
+        };
+        spans
+            .into_iter()
+            .zip(&self.parts)
+            .map(|(bytes, p)| Piece {
+                bytes,
+                start: p.start,
+                end: p.end,
+            })
+            .collect()
+    }
+
     fn new(
         line: usize,
         text: &str,
@@ -463,9 +497,11 @@ impl Verse {
             line,
             words,
             script,
+            answer: false,
             start,
             end,
             parts,
+            reading: Vec::new(),
             romanized: None,
             translated: None,
         }

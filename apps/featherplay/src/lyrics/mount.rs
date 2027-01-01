@@ -95,7 +95,7 @@ fn body(s: &State) -> Body {
     let words = if lines.is_empty() {
         Words::plain(&key, &sheet.plain)
     } else {
-        Words::new(&key, lines, &sheet.words, l.timing, length(s))
+        Words::new(&key, lines, &sheet.words, l.timing, length(s)).with_answers(&sheet.answers)
     };
     let foot = !sheet.credit.is_empty() || sheet.by.is_some() || l.tapped;
     let words = words
@@ -299,6 +299,7 @@ fn drawn(s: &State) -> El {
             let of = s.lyrics.mount.of();
             if stands(s, of) {
                 s.lyrics.asked = Some((of, line));
+                s.lyrics.language = false;
                 s.lyrics.menu = true;
             }
         },

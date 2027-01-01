@@ -61,7 +61,7 @@ impl Place {
         let [first, last] = self.ends;
         [
             (first - self.size * 0.4).clamp(10., 130.),
-            (self.h - last - FOOT).clamp(12., 110.),
+            (self.h - last - FOOT).clamp(if self.window[0] < 800. { 32. } else { 72. }, 110.),
         ]
     }
 
@@ -128,17 +128,23 @@ impl Rows {
         compact: bool,
     ) -> [Option<Self>; 2] {
         let [ro, tr] = song::additions(em, compact);
+        let inside = if compact { 0. } else { ro.size * 0.7 };
+        let y = end + if compact { em * 0.045 } else { ro.size * 0.74 };
         let latin = verse
             .romanized
             .as_ref()
             .filter(|_| reading)
-            .map(|flow| Self::new(flow, end + em * 0.045, width, ro, 1.4));
-        let top = latin.as_ref().map_or(end, Self::end) + em * 0.09;
+            .map(|flow| Self::new(flow, y, (width - inside * 2.).max(1.), ro, 1.4));
+        let top = if compact {
+            latin.as_ref().map_or(end, Self::end) + em * 0.09
+        } else {
+            latin.as_ref().map_or(end, |r| r.end() + ro.size * 0.35) + tr.size * 0.39
+        };
         let other = verse
             .translated
             .as_ref()
             .filter(|_| meaning)
-            .map(|flow| Self::new(flow, top, width, tr, 1.4));
+            .map(|flow| Self::new(flow, top, width, tr, if compact { 1.4 } else { 1.31 }));
         [latin, other]
     }
 
@@ -171,16 +177,35 @@ pub(super) struct Block {
     pub words: Rows,
     pub romanized: Option<Rows>,
     pub translated: Option<Rows>,
+    pub cut: Option<f64>,
+    pub showing: [bool; 2],
+    pub rolling: bool,
 }
 
 impl Block {
+    pub fn voice_end(&self) -> f32 {
+        if self.rolling {
+            self.words.y + self.words.height
+        } else {
+            self.words.end()
+        }
+    }
+
+    pub fn shift(&self) -> f32 {
+        if self.rolling {
+            self.words.height + self.romanized.as_ref().map_or(0., |r| r.height)
+        } else {
+            0.
+        }
+    }
+
     // Scale around the original text. Adding a translation below it must
     // not change the point the text grows from.
     pub fn pivot(&self) -> f32 {
         if self.words.list.is_empty() {
             self.h * 0.5
         } else {
-            (self.words.y + self.words.end()) * 0.5
+            self.words.y + (self.voice_end() - self.words.y) * 0.5
         }
     }
 }
@@ -190,11 +215,54 @@ impl Block {
 pub(super) struct Layout {
     pub blocks: Vec<Block>,
     pub total: f32,
+    pub focus: Option<usize>,
 }
 
 impl Layout {
-    pub fn new(song: &Words, place: &Place, romanized: bool, translated: bool) -> Self {
+    fn line(
+        song: &Words,
+        place: &Place,
+        [romanized, translated]: [bool; 2],
+        airy: bool,
+        i: usize,
+        share: f32,
+    ) -> Set {
         let width = place.inner();
+
+        let verse = &song.verses[i];
+        let mut em = place.size * if song.timed { share } else { 0.9 };
+        if airy && place.pair.is_some() {
+            em = em.max(17.);
+        }
+        if verse.words.text.is_empty() {
+            return (em * 0.8, Rows::default(), [None, None]);
+        }
+        let pad = em
+            * match (song.timed, airy) {
+                (false, true) => 0.32,
+                (false, false) => 0.1,
+                _ if place.middle => 0.3,
+                (true, true) if place.row => 0.42,
+                (true, _) => 0.4,
+            };
+        let (scale, leading) = verse.script.size(song.timed);
+        let words = {
+            let style = song::face(em * scale, song.timed, verse.script);
+            Rows::new(&verse.words, pad, width, style, leading)
+        };
+        let added = Rows::additions(
+            verse,
+            [romanized, translated],
+            em,
+            width,
+            words.end(),
+            place.row,
+        );
+        let end = added.iter().flatten().next_back().unwrap_or(&words).end();
+        (end + pad, words, added)
+    }
+
+    pub fn new(song: &Words, place: &Place, romanized: bool, translated: bool) -> Self {
         let airy = song.verses.iter().any(|v| {
             (romanized && v.romanized.is_some()) || (translated && v.translated.is_some())
         });
@@ -208,45 +276,16 @@ impl Layout {
                 words,
                 romanized,
                 translated,
+                cut: None,
+                showing: [true; 2],
+                rolling: false,
             });
             y += h;
         };
         if !song.timed {
             add(Kind::Note, NOTE, Rows::default(), None, None);
         }
-        let line = |i: usize, share: f32| -> Set {
-            let verse = &song.verses[i];
-            let mut em = place.size * if song.timed { share } else { 0.84 };
-            if airy && place.pair.is_some() {
-                em = em.max(17.);
-            }
-            if verse.words.text.is_empty() {
-                return (em * 0.8, Rows::default(), [None, None]);
-            }
-            let pad = em
-                * match (song.timed, airy) {
-                    (false, true) => 0.32,
-                    (false, false) => 0.1,
-                    _ if place.middle => 0.3,
-                    (true, false) => 0.4,
-                    (true, true) => 0.42,
-                };
-            let (scale, leading) = verse.script.size(song.timed);
-            let words = {
-                let style = song::face(em * scale, song.timed, verse.script);
-                Rows::new(&verse.words, pad, width, style, leading)
-            };
-            let added = Rows::additions(
-                verse,
-                [romanized, translated],
-                em,
-                width,
-                words.end(),
-                place.row,
-            );
-            let end = added.iter().flatten().next_back().unwrap_or(&words).end();
-            (end + pad, words, added)
-        };
+        let line = |i, share| Self::line(song, place, [romanized, translated], airy, i, share);
         let gap = |i: usize| song.gap_before(i).filter(|_| song.timed);
         let mut lines: Vec<Set> = (0..song.verses.len()).map(|i| line(i, 1.)).collect();
         if let Some([top, foot]) = place.room() {
@@ -284,7 +323,10 @@ impl Layout {
         }
         for (i, (h, words, [ro, tr])) in lines.into_iter().enumerate() {
             if let Some(gap) = gap(i) {
-                let h = place.size * DOTS;
+                let mut h = place.size * DOTS;
+                if i == 0 && !place.row && !place.middle {
+                    h = h.min((place.ends[0] - words.y).max(place.size));
+                }
                 add(Kind::Gap(gap), h, Rows::default(), None, None);
             }
             add(Kind::Line(i), h, words, ro, tr);
@@ -302,9 +344,17 @@ impl Layout {
                 words: Rows::default(),
                 romanized: None,
                 translated: None,
+                cut: None,
+                showing: [true; 2],
+                rolling: false,
             };
             blocks.insert(last + 1, block);
         }
+        Self::position(blocks, place, song, y)
+    }
+
+    fn position(mut blocks: Vec<Block>, place: &Place, song: &Words, y: f32) -> Self {
+        let width = place.inner();
         let mut texts = blocks.iter().filter(|b| !b.words.list.is_empty());
         let (mut start, mut total) = (0., y);
         if let Some(first) = texts.next() {
@@ -325,7 +375,15 @@ impl Layout {
         for block in &mut blocks {
             block.y += start;
         }
-        Self { total, blocks }
+        let mut layout = Self {
+            total,
+            blocks,
+            focus: None,
+        };
+        if song.timed && !place.row && !place.middle {
+            layout.phrases(song, width);
+        }
+        layout
     }
 
     pub fn find(&self, kind: Kind) -> Option<usize> {
@@ -339,6 +397,7 @@ impl Layout {
         let block = &self.blocks[line];
         let middle = match &block.words {
             rows if place.row && !rows.list.is_empty() => rows.y + rows.height / 2.,
+            _ if self.focus.is_some() => block.pivot(),
             _ => block.h / 2.,
         };
         (block.y + middle - place.h * place.hold)
@@ -359,7 +418,7 @@ impl Layout {
             let [top, bottom] = place.fades();
             let foot = place.pair.unwrap_or(place.h - bottom);
             let first = block.y + words.y;
-            let last = block.y + words.end();
+            let last = block.y + block.voice_end();
             // If the original itself is taller, show its beginning until the
             // voice reaches another row, keeping the last rows together.
             let fits = ((foot - top) / words.height).floor().max(1.) as usize;
