@@ -410,10 +410,13 @@ pub(super) mod tests {
         click(&mut rt, "home-retry");
         assert_eq!(rt.state.home.generation, asked, "asked twice");
 
-        let mut rt = open("more-offline");
+        // Another read's answer would try the page again, so none may be on its way.
+        let mut rt = tall("still-recorded-home", 9000., |_| ());
         wait_for(&mut rt, "the shortcuts", |rt| {
             crate::home::settled(&rt.state)
         });
+        rt.update(|s, _| super::preview(s, "more-offline").unwrap());
+        rt.frame(1. / 60.);
         assert_eq!(says(&rt, title), 1);
         let at = |rt: &Runtime<State>| rt.presented("home-shelves").unwrap().0[..2].to_vec();
         let (stood, place) = (rt.state.home.shelves().len(), at(&rt));
