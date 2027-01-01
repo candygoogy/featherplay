@@ -71,6 +71,13 @@ fn parse_unavailable_maps_error() {
         parse_ytdlp_json("null", SystemTime::now()),
         Err(ResolveError::Unavailable(_))
     ));
+    for why in [
+        "The uploader has not made this video available in your country",
+        "We're processing this video. Check back later.",
+    ] {
+        let e = classify_failure(1, &format!("ERROR: [youtube] x: {why}"));
+        assert!(matches!(e, ResolveError::Unavailable(_)), "{e:?}");
+    }
     // Anything else is a tool failure, which earns an update and a retry.
     let bot = "ERROR: [youtube] x: Sign in to confirm you're not a bot";
     assert!(matches!(

@@ -308,17 +308,22 @@ pub(crate) fn song_not_client(e: &NativeError) -> bool {
 
 /// The bare visionOS refusal for kids' songs. A longer reason can name a region.
 const VISIONOS_REFUSAL: &str = "this video is not available";
+/// YouTube's own reasons, the same for every client and yt-dlp: blocked in this country, or
+/// an upload it hasn't finished.
+pub(crate) const SONG_REFUSALS: [&str; 2] = ["available in your country", "processing this video"];
 /// How the embedded client refuses the same songs: "Video unavailable". It says so of a
 /// video that can't be embedded too, so it counts only after visionOS's refusal.
 const EMBED_REFUSAL: &[&str] = &["not available", "unavailable"];
 
-/// Whether `e` is an `UNPLAYABLE` answer whose reason has one of `words` (lower case).
+/// Whether `e` is an `UNPLAYABLE` answer whose reason has one of `words` (lower case) or
+/// `SONG_REFUSALS`.
 fn unplayable(e: &NativeError, words: &[&str]) -> bool {
     let NativeError::Skip(m) = e else {
         return false;
     };
     let low = m.to_ascii_lowercase();
-    low.starts_with("unplayable") && words.iter().any(|w| low.contains(w))
+    let mut words = words.iter().chain(&SONG_REFUSALS);
+    low.starts_with("unplayable") && words.any(|w| low.contains(w))
 }
 
 impl Health {

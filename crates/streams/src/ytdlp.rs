@@ -167,7 +167,8 @@ pub fn classify_failure(code: i32, stderr: &str) -> ResolveError {
         // A missing format (251 or 140) usually means signature solving broke, not that the
         // track has none: yt-dlp says "Requested format is not available" for either.
         let tool_side = l.contains("http error") || l.contains("requested format");
-        if !tool_side && UNPLAYABLE.iter().any(|p| l.contains(p)) {
+        let mut refused = UNPLAYABLE.iter().chain(&crate::native::SONG_REFUSALS);
+        if !tool_side && refused.any(|p| l.contains(p)) {
             return ResolveError::Unavailable(line.trim_start_matches("ERROR:").trim().to_string());
         }
     }
