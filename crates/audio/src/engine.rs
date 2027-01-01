@@ -113,6 +113,9 @@ pub(crate) enum Msg {
     Subscribe(Sender<AudioEvent>),
     Shutdown,
     // From decoder threads.
+    PlayingHls {
+        voice: u64,
+    },
     Ready {
         voice: u64,
     },

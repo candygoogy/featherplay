@@ -169,6 +169,10 @@ pub enum AudioEvent {
         url: String,
         at_byte: u64,
     },
+    /// The decoder has audio from the backup for this file.
+    PlayingHls {
+        url: String,
+    },
     /// The current track's stream URL was refused (HTTP 403) on a request from `at_byte`
     /// while the bytes before it still play: the sound goes on to there, and `Refused`
     /// follows. Once per load, as the download stops, so the app can resolve the track

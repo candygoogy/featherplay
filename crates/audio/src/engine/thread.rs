@@ -613,6 +613,7 @@ impl Engine {
                 at_byte,
                 backup,
             } => self.refused(voice, at_byte, backup),
+            Msg::PlayingHls { voice } => self.playing_hls(voice),
             Msg::Started { voice } => {
                 if self.is_current(voice) {
                     self.log_first_sound();
@@ -1337,6 +1338,13 @@ impl Engine {
         }
         let url = v.shared.url.clone();
         self.emit(AudioEvent::RefusedAhead { url, at_byte });
+    }
+
+    fn playing_hls(&mut self, voice: u64) {
+        if let Some(v) = self.current.as_ref().filter(|v| v.shared.id == voice) {
+            let url = v.shared.url.clone();
+            self.emit(AudioEvent::PlayingHls { url });
+        }
     }
 
     fn emit(&mut self, ev: AudioEvent) {
