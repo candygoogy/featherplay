@@ -353,18 +353,16 @@ pub(super) fn lid_key(button: &str) -> String {
     format!("{button}-lid")
 }
 
-/// Show a clipped message above the song target, at the bar's top edge.
+/// Show a clipped message whole above itself.
 pub(super) fn cut_label(s: &State, label: El, text: &str) -> El {
     if s.settings.tooltips {
-        label
-            .help_when_truncated(text)
-            .help_anchor(lid_key("bar-current").as_str())
+        label.help_when_truncated(text)
     } else {
         label
     }
 }
 
-/// Marks the bar's top edge over a control, where its tip and its menu begin.
+/// Marks the bar's top edge over a control, where its menu begins.
 pub(super) fn lid(s: &State, key: &str, base: El, top: f32) -> El {
     let lid = lid_key(key);
     let base = if s.settings.tooltips {
@@ -372,7 +370,7 @@ pub(super) fn lid(s: &State, key: &str, base: El, top: f32) -> El {
     } else {
         base.help("")
     };
-    base.help_anchor(lid.as_str()).child(
+    base.child(
         el().key(lid)
             .absolute(0., -top)
             .w_full()
@@ -1126,7 +1124,11 @@ pub(crate) fn bar(s: &State, cx: &mut Cx<State>, lit: Option<Lit>) -> El {
     let p = Places::new(window.0).timed(&end);
     s.controls.window.set(window.0);
     let still = cx.is_reduced_motion();
-    let tips = if s.controls.bar_tip || s.controls.queue_tip {
+    // Up next can close under a still pointer. A listener for that would build
+    // the window once more.
+    let queue_tip = s.controls.queue_tip.get() && s.queue_visible();
+    s.controls.queue_tip.set(queue_tip);
+    let tips = if s.controls.bar_tip || queue_tip {
         look.tip(light::tone(s))
     } else {
         *look
