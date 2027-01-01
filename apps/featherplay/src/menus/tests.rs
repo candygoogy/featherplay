@@ -1199,6 +1199,43 @@ fn a_menu_stands_beside_the_button_it_came_from() {
     }
 }
 
+/// A button over a cover leaves the focus where it was, and its menu came out of that.
+#[test]
+fn a_menu_opens_at_the_button_pressed_and_not_at_the_one_with_the_focus() {
+    let _scope = HeadlessScopeGuard::enter();
+    for (page, tab, size) in [
+        ("search", "search-albums", (961., 1021.)),
+        ("library", "library-albums", (1200., 860.)),
+    ] {
+        let state = crate::probe::start(page, true).unwrap();
+        let mut rt = crate::probe::mount(state, size);
+        rt.click(tab);
+        crate::probe::wait(&mut rt.state, browse::perf_ready).unwrap();
+        rest(&mut rt);
+        let more = match page {
+            "search" => "browse-card-more-0-0".to_owned(),
+            _ => {
+                rt.focus_by_role_in("library-cards", "button", "The Wake");
+                rt.frame(0.);
+                format!("more-{}", rt.presented_focus_key().unwrap())
+            }
+        };
+        rt.update(|_, tx| tx.focus(tab, false));
+        rt.frame(0.);
+        let [x, y, w, h] = rt.presented(&more).expect(&more).0;
+        rt.click(&more);
+        rest(&mut rt);
+        let [left, top, wide, high] = rt.presented("actions-panel").unwrap().0;
+        let apart =
+            |from: f32, size: f32, at: f32, long: f32| (from - at - long).max(at - from - size);
+        let gaps = [apart(left, wide, x, w), apart(top, high, y, h)];
+        assert!(
+            gaps.iter().all(|gap| *gap <= 1.),
+            "{gaps:?} from {more} on {page}"
+        );
+    }
+}
+
 /// The window's own buttons lie in the upper band and take every press there.
 #[test]
 fn no_panel_and_no_dialog_lies_under_the_windows_buttons() {

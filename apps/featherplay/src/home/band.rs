@@ -1138,11 +1138,14 @@ fn actions(s: &State, song: Option<&Track>, pick: Option<(usize, &HomeItem)>, ro
             Icon::More.element(20., t.text),
             true,
         )
-        .on_press(menus::opener::button(move |s: &mut State| {
-            if let Some((track, source)) = resolve(s) {
-                s.open_track_menu(track, source);
-            }
-        }));
+        .on_press(menus::opener::button(
+            "home-now-more",
+            move |s: &mut State| {
+                if let Some((track, source)) = resolve(s) {
+                    s.open_track_menu(track, source);
+                }
+            },
+        ));
         return buttons.child(radio).child(more);
     }
     let liked = menus::rating(s, track) == LikeStatus::Like;

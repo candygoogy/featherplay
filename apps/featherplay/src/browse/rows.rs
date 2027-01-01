@@ -605,7 +605,7 @@ fn card(s: &State, item: &HomeItem, size: f32, pick: Pick, shelf: bool) -> El {
     });
     let key = format!("browse-card-more-{}-{}", pick.group, pick.index);
     let more = list::card_more(Say::new(&key, &s.tr("More")), size)
-        .on_press(crate::menus::opener::button(menu));
+        .on_press(crate::menus::opener::button(&key, menu));
     let playing = crate::playing::item(s, item);
     let mut label = name.to_string();
     crate::playing::tell(s, &mut label, playing);
@@ -849,7 +849,7 @@ fn page_song(s: &State, track: &Track, width: f32, pick: Pick) -> El {
     let word = crate::menus::track_menu_label(track);
     let more = end("menu", word, Glyph::More, buttons::On::Never).on_aimed_press(
         move |s| song.at(s),
-        crate::menus::opener::button(move |s| pick.activate(s, Action::Menu)),
+        crate::menus::opener::button(&song.key("menu"), move |s| pick.activate(s, Action::Menu)),
     );
     let time = track
         .duration
@@ -1242,7 +1242,7 @@ impl Song {
         let key = self.key("menu");
         let menu = tool(&s.theme, &key, label, name, Icon::More)
             .absolute(width - list::ACTION - space::ROW_REACH, 12.)
-            .on_press(crate::menus::opener::button(move |s| {
+            .on_press(crate::menus::opener::button(&key, move |s| {
                 self.activate(s, Action::Menu)
             }));
         parts::revealed(s, menu, &key)

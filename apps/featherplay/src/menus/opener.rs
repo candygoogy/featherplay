@@ -4,10 +4,17 @@
 use crate::State;
 use rune::{PointerPress, Tx};
 
-pub(crate) fn button(action: impl Fn(&mut State) + 'static) -> impl Fn(&mut State, &mut Tx) {
+/// `key` is the button. One over a cover doesn't take the focus, which then stays, and
+/// goes back to, where it was.
+pub(crate) fn button<F: Fn(&mut State) + 'static>(
+    key: &str,
+    action: F,
+) -> impl Fn(&mut State, &mut Tx) + use<F> {
+    let key = key.to_owned();
     move |s, tx| {
         action(s);
-        super::anchor(s, tx);
+        let back = tx.focused().unwrap_or(&key).to_owned();
+        super::anchor_to(s, tx, Some((key.clone(), back)));
     }
 }
 

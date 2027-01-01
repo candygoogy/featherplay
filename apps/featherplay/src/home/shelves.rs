@@ -666,24 +666,20 @@ fn card(s: &State, item: &HomeItem, i: usize, j: usize, layout: Layout, whole: b
     let id: Rc<str> = crate::browse::card_id(item).into();
     let what = move |_: &State| id.clone();
     let key = format!("home-card-{i}-{j}");
+    let more = format!("home-menu-{i}-{j}");
     let song = match item {
         HomeItem::Track(track) if layout.shape == Shape::Songs => Some(track),
         _ => None,
     };
     let tile = match song {
-        Some(track) => song_row(
-            s,
-            track,
-            Say::new(&key, &label),
-            &format!("home-menu-{i}-{j}"),
-            {
-                let what = what.clone();
-                move |more: El| {
-                    more.focusable(whole)
-                        .on_aimed_press(what, crate::menus::opener::button(menu))
-                }
-            },
-        )
+        Some(track) => song_row(s, track, Say::new(&key, &label), &more, {
+            let (what, more) = (what.clone(), more.clone());
+            move |button: El| {
+                button
+                    .focusable(whole)
+                    .on_aimed_press(what, crate::menus::opener::button(&more, menu))
+            }
+        })
         .w(cell + 2. * space::ROW_REACH)
         .mx(-space::ROW_REACH),
         // The cover handles hover and press. Leave the captions on the page.
@@ -761,7 +757,7 @@ fn card(s: &State, item: &HomeItem, i: usize, j: usize, layout: Layout, whole: b
     let play_key = format!("home-play-{i}-{j}");
     let can_play = !s.following() && layout.art >= 48.;
     let options = match item {
-        HomeItem::Track(track) if i == LISTENING => Some((track, format!("home-menu-{i}-{j}"))),
+        HomeItem::Track(track) if i == LISTENING => Some((track, more)),
         _ => None,
     };
     let shade = if can_play || options.is_some() {
@@ -822,7 +818,7 @@ fn card(s: &State, item: &HomeItem, i: usize, j: usize, layout: Layout, whole: b
             .press_fill(Color::BLACK.alpha(0.88))
             .child(Icon::More.element(20., Color::WHITE))
             .help(t.tooltip(&word))
-            .on_aimed_press(what.clone(), crate::menus::opener::button(menu));
+            .on_aimed_press(what.clone(), crate::menus::opener::button(&key, menu));
         tile = tile.child(parts::revealed(s, motion::row(more), &key));
     }
     if can_play {
