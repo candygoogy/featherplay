@@ -124,6 +124,17 @@ impl Gap {
 }
 
 impl QueueAction {
+    /// Says what this window shows or offers. The queue stays as it is, a room's too.
+    pub fn only_here(&self) -> bool {
+        matches!(
+            self,
+            Self::PanelOpen(_)
+                | Self::SidePanelOpen(_)
+                | Self::ForgetUndo(_)
+                | Self::ForgetPicks(_)
+        )
+    }
+
     /// Clear means the songs that were shown. The other edits name theirs.
     pub(super) fn applies_to(&self, displayed: &SharedTracks, current: &SharedTracks) -> bool {
         !matches!(self, Self::Clear) || displayed.ids() == current.ids()

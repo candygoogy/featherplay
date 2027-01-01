@@ -629,19 +629,10 @@ impl Controller {
             Action::Next => Some(together::Press::Next),
             Action::Previous => Some(together::Press::Previous),
             Action::SeekTo(to) => Some(together::Press::Seek(*to)),
-            Action::Queue(
-                QueueAction::PanelOpen(_)
-                | QueueAction::SidePanelOpen(_)
-                | QueueAction::ForgetUndo(_)
-                | QueueAction::ForgetPicks(_),
-            ) => None,
+            Action::Queue(edit) if edit.only_here() => None,
             // A background page from a list started before joining is not a new pick.
-            Action::Queue(QueueAction::Extend { .. }) => {
-                if self.together.guest_in_room() {
-                    return;
-                }
-                None
-            }
+            Action::Queue(QueueAction::Extend { .. }) if self.together.guest_in_room() => return,
+            Action::Queue(QueueAction::Extend { .. }) => None,
             // Stale Undo must not reach the room or cancel a pending selection.
             Action::BackTo { source, .. } if !self.ui.catalog.accepts_write(source) => return,
             Action::Play { .. }
@@ -1078,10 +1069,10 @@ impl Controller {
     }
 
     /// Before an action, a command, a result or an input: what it does finds the position and
-    /// the time heard at most `TICK` old, however slow the ticks are. A new way into the loop
-    /// that tells the window something without one of these starts with it too.
+    /// the time heard just read: the window counts on from it as if it were now. A new way
+    /// into the loop that tells the window something without one of these starts with it too.
     fn catch_up(&mut self) {
-        if self.player.needs_ticks() && self.last_tick.elapsed() >= TICK {
+        if self.player.needs_ticks() && self.last_tick.elapsed() >= Duration::from_millis(20) {
             self.timer_tick();
         }
     }
@@ -2223,7 +2214,7 @@ mod tests {
             assert_eq!(c.player.position(), stale);
             c.last_tick = Instant::now().checked_sub(ago).unwrap();
         };
-        let late = TICK * 2;
+        let late = Duration::from_millis(100); // the seek bar would step back this far
         playing(&mut c, late);
         c.action(volume());
         assert_eq!(c.player.position(), Duration::ZERO, "an action");
