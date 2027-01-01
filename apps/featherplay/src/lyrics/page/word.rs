@@ -3,7 +3,7 @@
 //! Rune shades a text gradient into a picture of every letter, anew for every
 //! change. So the row is drawn in both inks and only clips move over it, one of
 //! them with a soft edge: nothing is shaped, laid out or rasterized per frame.
-//! The halo is the same row once more, blurred: Rune keeps every blurred letter.
+//! Only the close glow needs the shape of each letter. The wide one follows the row.
 use std::cell::Cell;
 
 use rune::{Color, El, Live, TextStyle, el, text};
@@ -386,6 +386,14 @@ impl Band {
             room
         };
 
+        // The wide glow loses the letters' shape. Draw it once per row
+        // instead of caching a large blurred mask for every glyph.
+        let band = em * 0.30;
+        let wide_glow = el()
+            .absolute(at, room + (height - band) * 0.5)
+            .size(self.width, band)
+            .radius(band * 0.5)
+            .shadow(0., HALO[1] * em, inks[1]);
         el().absolute(x, -room)
             .size(wide, height + 2. * room)
             .inert()
@@ -394,9 +402,8 @@ impl Band {
             .origin(side, 0.5)
             .live_w_frac(&self.reach)
             .live_opacity(&self.glow)
-            .children(
-                [1, 0].map(|n| soft(letters.clone(), HALO[n] * em, inks[n]).absolute(at, room)),
-            )
+            .child(wide_glow)
+            .child(soft(letters, HALO[0] * em, inks[0]).absolute(at, room))
     }
 
     /// The row in the ink of the voice, over the row in its own. The two are
