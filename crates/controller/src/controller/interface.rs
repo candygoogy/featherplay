@@ -198,6 +198,7 @@ pub enum Action {
 pub struct PlayerState {
     /// With likes the user changed this session applied.
     pub current: Option<Track>,
+    pub format: Option<super::SoundPathFormat>,
     pub upcoming: SharedTracks,
     /// Audible, or loading with the intent to play: what the buttons show.
     pub playing: bool,

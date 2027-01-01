@@ -244,11 +244,16 @@ fn a_short_gate_is_waited_out() {
     assert!(dec.next().is_some());
 }
 
-/// Neither client uses an ad gate. A 403 must reach the app on the first attempt.
+/// None of these formats uses an ad gate. A 403 must reach the app on the first attempt.
 #[test]
 fn a_refused_url_without_an_ad_gate_fails_at_once() {
     let env = env();
-    for query in ["c=WEB_EMBEDDED_PLAYER&n=x", "n=x&c=VISIONOS"] {
+    for query in [
+        "c=WEB_EMBEDDED_PLAYER&n=x",
+        "n=x&c=VISIONOS",
+        "c=WEB_REMIX&itag=774",
+        "itag=141&c=WEB_REMIX",
+    ] {
         let server = serve(vec![42], 1 << 20, Duration::ZERO);
         server.log.refuse.store(2, Ordering::SeqCst);
         let url = format!("{}?{query}", server.url);

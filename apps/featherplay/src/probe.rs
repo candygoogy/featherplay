@@ -238,6 +238,7 @@ pub(super) fn start(page: &str, dark: bool) -> Result<State, String> {
             161
         });
         s.event(UiEvent::Player(Box::new(PlayerState {
+            format: None,
             current: Some(track.clone()),
             upcoming: upcoming.to_vec().into(),
             playing: page != "queue",

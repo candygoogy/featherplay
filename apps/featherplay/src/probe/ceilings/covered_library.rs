@@ -398,6 +398,7 @@ fn prove_covered_library_unreachable() {
     track.duration = Some(Duration::from_secs(240));
     let q = [track.clone()];
     hist.event(UiEvent::Player(Box::new(PlayerState {
+        format: None,
         current: Some(track),
         upcoming: Default::default(),
         playing: true,

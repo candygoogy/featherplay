@@ -177,6 +177,7 @@ impl Controller {
                 self.unreachable = Some(reconnect);
                 self.end_rating_session();
                 self.ui.catalog.set(Source::Unreachable);
+                self.premium_available(false);
                 (self.ui.events)(UiEvent::Unreachable);
             }
         }

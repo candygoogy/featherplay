@@ -738,7 +738,15 @@ fn sound_path_reads_peaks_only_until_escape_or_hide() {
     open(&mut rt, Tab::Sound);
     actions(&mut rx);
     let reply = UiEvent::SoundPath(Box::new(SoundPath {
-        song: None,
+        song: Some(featherplay_controller::controller::SoundPathSong {
+            title: "A song with a longer title".into(),
+            sample_rate_hz: Some(48000),
+            format: Some(featherplay_controller::controller::SoundPathFormat {
+                quality: featherplay_store::StreamingQuality::Premium,
+                itag: 774,
+                kbps: 256,
+            }),
+        }),
         headphones: SoundPathHeadphones::None,
         equalizer: Default::default(),
         equalizer_bands: None,
@@ -756,12 +764,17 @@ fn sound_path_reads_peaks_only_until_escape_or_hide() {
         settle(&mut rt);
         assert_eq!(actions(&mut rx), [HeadphoneAction::WatchSoundPath(true)]);
         assert!(!quiet_sound_update(&rt.state, &reply));
-        rt.state.event(reply.clone());
+        rt.update(|s, _| s.event(reply.clone()));
         assert!(quiet_sound_update(&rt.state, &reply), "same reading");
         for _ in 0..50 {
             rt.frame(1. / 60.);
         }
         assert_eq!(actions(&mut rx), [HeadphoneAction::RequestSoundPath]);
+        assert!(rt.elements().iter().any(|e| {
+            e.text
+                .as_deref()
+                .is_some_and(|t| t.contains("Premium · Opus · 256\u{a0}kbps"))
+        }));
         if hide {
             rt.update(|s, _| s.desktop.hidden = true);
         } else {

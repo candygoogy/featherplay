@@ -144,11 +144,28 @@ fn the_two_line_title_under_the_cover_shares_the_words() {
         let name = words[..n].join(" ");
         let mut s = crate::probe::start("still-now-playing", true).unwrap();
         s.player.as_mut().unwrap().current.as_mut().unwrap().title = name.as_str().into();
+        s.settings.streaming_quality = featherplay_store::StreamingQuality::Premium;
+        s.player.as_mut().unwrap().format =
+            Some(featherplay_controller::controller::SoundPathFormat {
+                quality: featherplay_store::StreamingQuality::High,
+                itag: 251,
+                kbps: 153,
+            });
         let rt = crate::probe::reduced(s, (1100., 800.));
         let [_, _, width, height] = rt.presented("now-title").unwrap().0;
         if height < 1.5 * 28. {
             continue;
         }
+        let tree = rt.accessibility_tree();
+        let (_, title) = tree
+            .nodes
+            .iter()
+            .find(|(_, n)| n.author_id() == Some("now-title"))
+            .unwrap();
+        assert_eq!(
+            title.description(),
+            Some("Copy name and artist\nHigh · Opus · 153\u{a0}kbps")
+        );
         // (A pixel more: the width is the words' own, and rounding could break them again.)
         let lines = rune::text::measure_line_metrics(&name, heading(22., 28.), Some(width + 1.));
         assert_eq!(lines.len(), 2, "{name:?} at {width} x {height}");

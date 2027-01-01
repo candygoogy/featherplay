@@ -15,6 +15,29 @@ use crate::ui::size::Class;
 use crate::ui::tokens::Type;
 use crate::{Page, State, rooms};
 
+/// Now playing and Sound path share the actual loaded format.
+pub(crate) fn stream_format(
+    format: featherplay_controller::controller::SoundPathFormat,
+) -> Option<String> {
+    use featherplay_store::StreamingQuality;
+    let codec = match format.itag {
+        774 | 251 => "Opus",
+        141 | 140 => "AAC",
+        234 => "AAC · HLS",
+        _ => return None,
+    };
+    let quality = match format.quality {
+        StreamingQuality::Premium => tr!("Premium"),
+        StreamingQuality::High => tr!("High"),
+        StreamingQuality::Standard => tr!("Standard"),
+    };
+    let mut value = format!("{quality} · {codec}");
+    if format.kbps != 0 {
+        value.push_str(&format!(" · {}\u{a0}kbps", format.kbps));
+    }
+    Some(value)
+}
+
 /// Why the bar's controls cannot be used now.
 pub(super) struct Whys {
     song: Option<String>,

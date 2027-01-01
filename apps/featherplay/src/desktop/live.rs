@@ -663,6 +663,7 @@ mod tests {
             explicit: false,
         };
         Box::new(PlayerState {
+            format: None,
             current: Some(song),
             upcoming: Vec::new().into(),
             playing: false,

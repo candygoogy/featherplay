@@ -407,7 +407,12 @@ async fn sound_path_never_borrows_a_previous_songs_figures() {
             p.song.as_ref().is_some_and(|s| s.title == title)
         })
         .await;
-        figures.push((p.song.unwrap().sample_rate_hz, p.loudness.song_gain_db));
+        let song = p.song.unwrap();
+        assert_eq!(
+            song.format.map(|f| (f.quality, f.itag, f.kbps)),
+            (id == "a").then_some((featherplay_store::StreamingQuality::High, 140, 128))
+        );
+        figures.push((song.sample_rate_hz, p.loudness.song_gain_db));
     }
     run.quit();
     assert_eq!(

@@ -2,7 +2,7 @@
 //! peak since the previous read, including between two window frames.
 use featherplay_audio::LimiterReading;
 use featherplay_controller::controller::{
-    SoundPath, SoundPathDevice as Device, SoundPathHeadphones as Phones,
+    SoundPath, SoundPathDevice as Device, SoundPathHeadphones as Phones, SoundPathSong,
 };
 use featherplay_core::tr;
 use featherplay_store::{Equalizer, Loudness};
@@ -214,6 +214,13 @@ fn rate(name: &str, hz: Option<u32>, room: f32) -> String {
     }
 }
 
+fn source_detail(song: &SoundPathSong, room: f32) -> String {
+    let Some(value) = song.format.and_then(crate::controls::stream_format) else {
+        return rate(&song.title, song.sample_rate_hz, room);
+    };
+    detail(&song.title, &rate(&value, song.sample_rate_hz, room), room)
+}
+
 fn steps(path: &SoundPath, wide: f32) -> [(Glyph, &'static str, String); 7] {
     // Panel and list insets, the icon, two gaps and the translated label.
     let room =
@@ -223,7 +230,7 @@ fn steps(path: &SoundPath, wide: f32) -> [(Glyph, &'static str, String); 7] {
     let device_label = tr!("Device");
     let song = path.song.as_ref().map_or_else(
         || tr!("Nothing playing").to_owned(),
-        |song| rate(&song.title, song.sample_rate_hz, room(source)),
+        |song| source_detail(song, room(source)),
     );
     let model = |name: &str, value: &str| detail(name, value, room(headphones));
     let phones = match &path.headphones {

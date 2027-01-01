@@ -70,6 +70,7 @@ pub(super) fn attach_demo_track(s: &mut State, start_ms: u64) {
     all.push(first.clone());
     all.extend_from_slice(upcoming);
     s.event(UiEvent::Player(Box::new(PlayerState {
+        format: None,
         current: Some(first),
         upcoming: upcoming.to_vec().into(),
         playing: false,

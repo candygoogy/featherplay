@@ -476,6 +476,7 @@ mod tests {
 
     fn state() -> PlayerState {
         PlayerState {
+            format: None,
             current: None,
             upcoming: Vec::new().into(),
             playing: true,

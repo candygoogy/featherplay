@@ -664,15 +664,15 @@ impl NativeResolver {
         inner.ask_each(video, quality, ready, false, false).await.0
     }
 
-    /// `video` as the signed-in account's music web player (`Inner::signed`), for a song
-    /// the anonymous clients refused for its age check.
+    /// `video` as the signed-in account's music web player (`Inner::signed`), for Premium or
+    /// when the anonymous clients refused the song.
     pub(crate) async fn resolve_signed(
         &self,
         video: &str,
-        quality: Quality,
+        wanted: &[u32],
         ask: &SignedPlayer,
     ) -> Option<Result<ResolvedStream, NativeError>> {
-        self.inner.signed(video, quality, ask).await
+        self.inner.signed(video, wanted, ask).await
     }
 
     /// Fetches the embed page again in the background once the one in use is old.
@@ -1039,7 +1039,7 @@ impl Inner {
     async fn signed(
         self: &Arc<Self>,
         video: &str,
-        quality: Quality,
+        wanted: &[u32],
         ask: &SignedPlayer,
     ) -> Option<Result<ResolvedStream, NativeError>> {
         let ready = match self.ready(video, None).await {
@@ -1070,7 +1070,12 @@ impl Inner {
         let answered = SystemTime::now();
         Some(
             async {
-                let pending = request::player_response(&body, video, quality.itags(), false)?;
+                let pending = match request::player_response(&body, video, wanted, false) {
+                    Err(NativeError::NoUrl(_)) if wanted == [774, 141] => {
+                        request::player_response(&body, video, &[141], false)?
+                    }
+                    result => result?,
+                };
                 let answers = self.solve(&player, solver, &pending).await?;
                 let stream = finish(pending, &answers, answered)?;
                 Ok(ResolvedStream {

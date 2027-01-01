@@ -18,6 +18,7 @@ use featherplay_streams::{ResolvedStream, Via};
 use serde::{Deserialize, Serialize};
 
 use super::{Controller, FRESH_FOR, KEEP, REFUSED_KEPT, REFUSED_KEPT_FOR, Streams};
+use featherplay_store::StreamingQuality;
 
 /// The streams kept for the next session, in the cache dir (`Streams::saved`).
 pub(crate) const SAVED_STREAMS: &str = "streams.json";
@@ -53,6 +54,7 @@ impl SavedFile {
 /// key by key, leniently.
 #[derive(Serialize)]
 struct SavedFileText<'a> {
+    quality: StreamingQuality,
     streams: Vec<SavedStream<'a>>,
     refused: Vec<SavedRefusal<'a>>,
 }
@@ -86,6 +88,7 @@ struct SavedRefusal<'a> {
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct LoadedFile {
+    quality: StreamingQuality,
     streams: Vec<LoadedStream>,
     refused: Vec<LoadedRefusal>,
 }
@@ -217,7 +220,12 @@ impl Streams {
                 why,
             })
             .collect();
-        serde_json::to_string(&SavedFileText { streams, refused }).unwrap_or_default()
+        serde_json::to_string(&SavedFileText {
+            quality: self.quality,
+            streams,
+            refused,
+        })
+        .unwrap_or_default()
     }
 
     /// Keeps the streams `saved` gave in the last session that stay valid for `FRESH_FOR`
@@ -229,7 +237,11 @@ impl Streams {
         let Ok(file) = serde_json::from_str::<LoadedFile>(text) else {
             return;
         };
-        for s in file.streams {
+        for s in file
+            .streams
+            .into_iter()
+            .filter(|_| file.quality == self.quality)
+        {
             let (Some(id), Some(url), Some(expires_at)) = (
                 s.id,
                 s.url,
@@ -473,6 +485,18 @@ mod tests {
         before.done(&id("endless"), Some(&endless), &[]);
         let mut s = Streams::default();
         s.restore(&before.saved(now), now);
+        for quality in [StreamingQuality::Premium, StreamingQuality::Standard] {
+            let mut other = Streams {
+                quality,
+                ..Streams::default()
+            };
+            other.restore(&before.saved(now), now);
+            assert!(other.fresh(&id("a"), now).is_none());
+            other.done(&id("a"), Some(&from("1.2.3.4", HOURS)), &[]);
+            let mut high = Streams::default();
+            high.restore(&other.saved(now), now);
+            assert!(high.get(&id("a")).is_none());
+        }
         let parts = |x: &ResolvedStream| (x.url.clone(), x.video_title.clone(), x.duration);
         assert_eq!(
             s.fresh(&id("a"), now).map(parts),

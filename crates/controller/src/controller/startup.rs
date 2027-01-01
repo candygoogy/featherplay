@@ -13,9 +13,7 @@ use featherplay_streams::{Downloads, ResolveError, Sidecars, YtDlpResolver};
 use tokio::sync::mpsc;
 
 use super::session_file::SessionSaves;
-use super::{
-    Controller, Msg, Options, UiEvent, UiLink, account, prefs, queue, reconnect, stream_quality,
-};
+use super::{Controller, Msg, Options, UiEvent, UiLink, account, prefs, queue, reconnect};
 use crate::catalog::{Catalog, Source};
 use crate::scrobbler::Scrobblers;
 
@@ -56,9 +54,8 @@ async fn install_helpers(resolver: &super::resolver::Resolver) -> bool {
     }
 }
 
-/// The signed-in account's `player` answer, for an age-restricted song only (the resolver
-/// asks it for nothing else): whichever session is live when it's asked. `None` signed
-/// out, or while the session can't connect.
+/// The signed-in account's `player` answer, for Premium and anonymous refusals.
+/// Only a live session can answer.
 fn signed_player(catalog: Catalog) -> featherplay_streams::SignedPlayer {
     Box::new(move |video, sts| {
         let source = catalog.source();
@@ -143,7 +140,6 @@ impl Controller {
                 })
                 .with_signed_player(signed_player(ui.catalog.clone())),
         );
-        resolver.set_quality(stream_quality(settings.streaming_quality));
         log!("player challenges: {}", featherplay_streams::js_engine());
         // The performance harness's fixtures play nothing: no helpers to fetch or start.
         if opts.fixture_stream.is_none() {

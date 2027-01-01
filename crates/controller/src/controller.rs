@@ -65,8 +65,8 @@ use featherplay_core::scrobble::Alternates;
 use featherplay_core::tr;
 use featherplay_integrations::sponsorblock::{self, Segment};
 use featherplay_integrations::{NowPlaying, UiCommand};
-use featherplay_store::{Loudness, Paths, Settings, SkipSilence, StreamingQuality};
-use featherplay_streams::{Quality, ResolvedStream};
+use featherplay_store::{Loudness, Paths, Settings, SkipSilence};
+use featherplay_streams::ResolvedStream;
 use featherplay_ytm::{Added, YtMusic};
 use tokio::sync::mpsc;
 
@@ -76,7 +76,7 @@ pub use account::{
 pub use aside::Aside;
 pub use headphones::{
     HeadphoneAction, HeadphoneEdit, HeadphoneSelection, HeadphoneState, HeadphoneStatus, SoundPath,
-    SoundPathDevice, SoundPathHeadphones, SoundPathLoudness, SoundPathSong,
+    SoundPathDevice, SoundPathFormat, SoundPathHeadphones, SoundPathLoudness, SoundPathSong,
 };
 pub use interface::{
     Action, Asked, FileProblem, Options, PastListens, PlayerState, SharedTracks, UiEvent, UiLink,
@@ -866,6 +866,8 @@ impl Controller {
             Action::Together(a) => self.together_action(a),
             Action::Headphones(a) => self.headphone_action(a),
             Action::HeadphoneCatalogue(_) => {}
+            // Seeing a row or resting the pointer on it needn't involve the account.
+            Action::Prefetch { .. } | Action::Prepare(_) if self.streams.using_premium() => {}
             Action::Prefetch { id, track } => match track {
                 Some(t) => {
                     self.look_up_song_version(&t);
@@ -1268,6 +1270,7 @@ impl Controller {
     /// The last session's streams that are still good (`Streams::restore`), so a click on
     /// a song played or resolved ahead then needs no resolve (nor its ads' wait).
     fn restore_streams(&mut self) {
+        self.restore_quality();
         let path = self.paths.cache.join(streams::SAVED_STREAMS);
         // At most 200 stream URLs and 300 short refusal messages.
         if let Ok(bytes) = featherplay_store::read_cache(&path, 8 * 1024 * 1024)
@@ -1445,6 +1448,7 @@ impl Controller {
         }
         let state = PlayerState {
             current: queue.current().map(|t| liked(t, &self.likes)),
+            format: self.playing_format(),
             upcoming: self.shown_upcoming.clone(),
             playing: self.player.wants_play(),
             audible: matches!(self.player.status(), Status::Playing) && !self.buffering,
@@ -1615,14 +1619,6 @@ fn prefs(s: &Settings) -> PlaybackPrefs {
 /// The Playback speed setting as the engine and the integrations take it (1.0 is normal).
 fn playback_speed(s: &Settings) -> f32 {
     f32::from(s.playback_speed) / 100.0
-}
-
-/// The resolver's format choice for the Streaming quality setting.
-fn stream_quality(q: StreamingQuality) -> Quality {
-    match q {
-        StreamingQuality::High | StreamingQuality::Premium => Quality::High,
-        StreamingQuality::Standard => Quality::Standard,
-    }
 }
 
 /// The bands the audio bus plays for the Equalizer setting, in dB; `None` when off.
