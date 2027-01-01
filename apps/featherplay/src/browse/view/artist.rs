@@ -116,6 +116,7 @@ pub(super) fn header(s: &State, layout: Layout) -> El {
     let side = if wide { 40. } else { 36. };
     actions = actions.child(
         tool(s, "artist-more", &s.tr("More"), Glyph::More, side).on_press(menus::opener::button(
+            "artist-more",
             move |s: &mut State| {
                 let b = &s.browse;
                 if b.generation != generation {

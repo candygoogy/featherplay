@@ -77,7 +77,7 @@ pub(super) fn header(s: &State, layout: Layout) -> El {
         false,
     )
     .fill(s.theme.selected())
-    .on_press(menus::opener::button(move |s| {
+    .on_press(menus::opener::button("episode-more", move |s| {
         pick.activate(s, Action::Menu)
     }));
     layout.head(art.a11y_hidden(), info, actions.child(more))

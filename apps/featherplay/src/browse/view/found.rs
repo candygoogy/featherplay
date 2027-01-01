@@ -363,7 +363,7 @@ pub(super) fn head(s: &State, layout: Layout) -> El {
         );
     }
     let more = tool(s, "search-more", &s.tr("More"), Glyph::More, 40.)
-        .on_press(menus::opener::button(menu));
+        .on_press(menus::opener::button("search-more", menu));
     layout.head(
         el().size(side, side).child(cover),
         info,

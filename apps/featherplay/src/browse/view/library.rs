@@ -2255,8 +2255,9 @@ fn cover_of(
             .on_press(move |s: &mut State| pick.activate(s, Action::Cover))
             .on_secondary_press(crate::menus::opener::secondary(menu))
     });
-    let more = list::card_more(Say::new(&format!("more-{}", say.key), &of.more()), side)
-        .on_press(crate::menus::opener::button(menu));
+    let key = format!("more-{}", say.key);
+    let more = list::card_more(Say::new(&key, &of.more()), side)
+        .on_press(crate::menus::opener::button(&key, menu));
     // An album ends its line with the year. The others say it in one.
     let album = matches!(item, HomeItem::Album(_));
     let words = Sought::of(s).words;
@@ -2352,8 +2353,9 @@ fn line_of(
                 .group_opacity(1., 0.),
         )
         .children((!taken).then(|| {
+            let key = format!("more-{key}");
             list::over(
-                Say::new(&format!("more-{key}"), &more),
+                Say::new(&key, &more),
                 32.,
                 Color::TRANSPARENT,
                 look.ink,
@@ -2361,7 +2363,7 @@ fn line_of(
             )
             .absolute(64., 0.)
             .group_opacity(0., 1.)
-            .on_press(crate::menus::opener::button(move |s| {
+            .on_press(crate::menus::opener::button(&key, move |s| {
                 pick.activate(s, Action::Menu)
             }))
         }));
