@@ -70,6 +70,8 @@ Under `apps/featherplay/src/`, start with these modules.
   Covers and their placeholders use the full grid width. Song lists,
   History and Stats limit their rows to `ui::size::SONG_COLUMN`.
   Collections measure the cover separately.
+  A short window stacks the header above the songs when the minimum cover
+  would take space reserved for the title, credits, actions and player bar.
   When a cover moves above a list or back beside it, `browse::view`
   keeps the scroll view under the same parent. When the header mounts,
   it adjusts the scroll offset to keep the songs at the same height on
