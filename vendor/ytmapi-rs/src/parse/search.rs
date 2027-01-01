@@ -846,15 +846,16 @@ fn parse_playlist_search_result_from_music_shelf_contents(
 struct FilteredSearchSectionContents(JsonCrawlerOwned);
 struct FilteredSearchMusicShelfContents(JsonCrawlerOwned);
 struct BasicSearchSectionListContents(JsonCrawlerOwned);
-// In this case, we've searched and had no results found.
-// We are being quite explicit here to avoid a false positive.
-// See tests for an example.
-// TODO: Test this function itself.
+// A spelling suggestion can accompany actual results for the typed query.
 fn section_contents_is_empty(section_contents: &mut FilteredSearchSectionContents) -> Result<bool> {
-    Ok(section_contents
-        .0
-        .try_iter_mut()?
-        .any(|item| item.path_exists("/itemSectionRenderer/contents/0/didYouMeanRenderer")))
+    let mut hint = false;
+    for item in section_contents.0.try_iter_mut()? {
+        if item.path_exists(MUSIC_SHELF) {
+            return Ok(false);
+        }
+        hint |= item.path_exists("/itemSectionRenderer/contents/0/didYouMeanRenderer");
+    }
+    Ok(hint)
 }
 
 fn take_continuation_params_from_section_contents(

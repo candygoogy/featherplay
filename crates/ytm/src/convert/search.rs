@@ -21,25 +21,68 @@ use super::home::{card_author, watch_track};
 use super::playlists::{episode_byline, flex_column, playlist_row, runs_of};
 use super::radio::{browse_target, byline};
 use super::{
-    Extra, PLAY_WATCH_ENDPOINT, ROW_THUMBNAILS, Skipped, album_ref, album_summary,
-    bare_playlist_id, best, best_raw, check_error, json, log_left_out, merge_skipped, non_empty,
-    parse_count, parse_duration, process_lenient_value, run_text, text,
+    Extra, PLAY_WATCH_ENDPOINT, ROW_THUMBNAILS, album_ref, album_summary, bare_playlist_id, best,
+    best_raw, check_error, json, log_left_out, merge_skipped, non_empty, parse_count,
+    parse_duration, process_lenient_value, run_text, text,
 };
 use crate::{
     AlbumSummary, ApiError, ArtistSummary, HomeItem, PlaylistSummary, QuerySuggestion,
-    SearchSuggestions, SuggestedResult,
+    SearchFilter, SearchResults, SearchSuggestions, SuggestedResult,
 };
-use ytmapi_rs::auth::BrowserToken;
-use ytmapi_rs::query::Query;
+
+/// Read the hint from this answer before the filtered parser consumes its shelves.
+pub fn search_results(raw: &str, filter: SearchFilter) -> Result<SearchResults, ApiError> {
+    use SearchFilter::*;
+    let value = json(raw)?;
+    check_error(&value)?;
+    let sections = search_sections(&value)
+        .ok_or_else(|| ApiError::Parse("search has no section list".into()))?;
+    let spelling = sections
+        .iter()
+        .flat_map(|section| contents(section.get("itemSectionRenderer")))
+        .find_map(|part| part.get("didYouMeanRenderer"))
+        .and_then(spelling);
+    let mut out = SearchResults::default();
+    if !no_results(sections) {
+        match filter {
+            All => out = all(sections)?,
+            Podcasts => out.podcasts = all(sections)?.podcasts,
+            Episodes => out.episodes = all(sections)?.episodes,
+            Songs => out.songs = search_songs(raw, value)?,
+            Albums => out.albums = search_albums(raw, value)?,
+            Artists => out.artists = search_artists(raw, value)?,
+            Playlists => out.playlists = search_playlists(raw, value)?,
+            Videos => out.songs = shelf_rows(sections).filter_map(search_song_row).collect(),
+        }
+    }
+    out.spelling = spelling;
+    Ok(out)
+}
+
+fn spelling(hint: &Value) -> Option<String> {
+    let query = hint
+        .pointer("/correctedQueryEndpoint/searchEndpoint/query")?
+        .as_str()?
+        .trim();
+    // Reject a long query whole. A clipped spelling would search for different words.
+    if query.is_empty()
+        || query.len() > 1024
+        || query.chars().count() > 256
+        || query.contains(|c: char| {
+            c.is_control() || matches!(c, '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+        })
+    {
+        return None;
+    }
+    Some(query.to_owned())
+}
 
 /// A row ytmapi-rs can't read is read from the raw JSON (`search_song_row`): the Songs
 /// filter also lists music videos, which have no album and no plays column. When both an
 /// explicit and clean song edition appear for the same recording, the explicit song moves
 /// ahead of the clean one without dropping any row or touching video rows.
-pub fn search_songs(raw: &str) -> Result<Vec<Track>, ApiError> {
-    let Some((v, extra)) = results_extra(raw)? else {
-        return Ok(Vec::new());
-    };
+fn search_songs(raw: &str, v: Value) -> Result<Vec<Track>, ApiError> {
+    let extra = Extra::of(&v)?;
     let q: SearchQuery<FilteredSearch<SongsFilter>> = "".into();
     let (songs, skipped): (Vec<SearchResultSong>, _) = process_lenient_value(raw, v, &q)?;
     let songs: Vec<(Track, bool)> = songs
@@ -72,51 +115,10 @@ pub fn search_songs(raw: &str) -> Result<Vec<Track>, ApiError> {
     Ok(prefer_explicit_songs(merged))
 }
 
-/// The Videos filter's rows, read from the raw JSON as `search_song_row` reads a song row:
-/// ytmapi-rs 0.3.3 reads a video's byline by position, which a second artist shifts. Each
-/// track keeps its own type: an upload that isn't a catalog song is a `UserVideo`.
-pub fn search_videos(raw: &str) -> Result<Vec<Track>, ApiError> {
-    let v = json(raw)?;
-    check_error(&v)?;
-    if no_results(&v) {
-        return Ok(Vec::new());
-    }
-    Ok(shelf_rows(&v).filter_map(search_song_row).collect())
-}
-
-/// The rows of a filtered search page's result shelves.
-fn shelf_rows(v: &Value) -> impl Iterator<Item = &Value> {
-    v.pointer("/contents/tabbedSearchResultsRenderer/tabs/0/tabRenderer/content/sectionListRenderer/contents")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|s| s.pointer("/musicShelfRenderer/contents"))
-        .filter_map(Value::as_array)
-        .flatten()
-}
-
-/// Parses a filtered search page once and reads what ytmapi-rs drops (`Extra`); `None` when
-/// the search found nothing (`no_results`).
-fn results_extra(raw: &str) -> Result<Option<(Value, Extra)>, ApiError> {
-    let v = json(raw)?;
-    if no_results(&v) {
-        return Ok(None);
-    }
-    let extra = Extra::of(&v)?;
-    Ok(Some((v, extra)))
-}
-
-/// What ytmapi-rs reads from a filtered search's page, parsed once, or nothing when the
-/// search found nothing (`no_results`), which ytmapi-rs can't read.
-fn results<T, Q>(raw: &str, q: &Q) -> Result<(Vec<T>, Vec<Skipped>), ApiError>
-where
-    Q: Query<BrowserToken, Output = Vec<T>>,
-{
-    let v = json(raw)?;
-    if no_results(&v) {
-        return Ok((Vec::new(), Vec::new()));
-    }
-    process_lenient_value(raw, v, q)
+fn shelf_rows(sections: &[Value]) -> impl Iterator<Item = &Value> {
+    sections
+        .iter()
+        .flat_map(|s| contents(s.get("musicShelfRenderer")))
 }
 
 fn search_sections(value: &Value) -> Option<&[Value]> {
@@ -124,16 +126,15 @@ fn search_sections(value: &Value) -> Option<&[Value]> {
         .and_then(Value::as_array).map(Vec::as_slice)
 }
 
-/// A filtered search that found nothing: its page has no result shelf, only messages ("No
-/// results for …"), which ytmapi-rs 0.3.3 can't read.
-fn no_results(v: &Value) -> bool {
-    search_sections(v).is_some_and(|s| {
-        !s.is_empty()
-            && s.iter().all(|section| {
-                section
-                    .pointer("/itemSectionRenderer/contents")
-                    .and_then(Value::as_array)
-                    .is_some_and(|items| items.iter().all(|i| i.get("messageRenderer").is_some()))
+fn no_results(sections: &[Value]) -> bool {
+    sections.iter().all(|section| {
+        section
+            .pointer("/itemSectionRenderer/contents")
+            .and_then(Value::as_array)
+            .is_some_and(|items| {
+                items.iter().all(|i| {
+                    i.get("messageRenderer").is_some() || i.get("didYouMeanRenderer").is_some()
+                })
             })
     })
 }
@@ -164,10 +165,8 @@ fn search_song_row_explicit(item: &Value) -> Option<(Track, bool)> {
     Some((search_song_row(item)?, explicit))
 }
 
-pub fn search_albums(raw: &str) -> Result<Vec<AlbumSummary>, ApiError> {
-    let Some((v, extra)) = results_extra(raw)? else {
-        return Ok(Vec::new());
-    };
+fn search_albums(raw: &str, v: Value) -> Result<Vec<AlbumSummary>, ApiError> {
+    let extra = Extra::of(&v)?;
     let q: SearchQuery<FilteredSearch<AlbumsFilter>> = "".into();
     let (albums, skipped): (Vec<SearchResultAlbum>, _) = process_lenient_value(raw, v, &q)?;
     log_left_out("search albums", &skipped);
@@ -182,9 +181,9 @@ pub fn search_albums(raw: &str) -> Result<Vec<AlbumSummary>, ApiError> {
     Ok(prefer_explicit(tagged, album_bucket, same_album_edition))
 }
 
-pub fn search_artists(raw: &str) -> Result<Vec<ArtistSummary>, ApiError> {
+fn search_artists(raw: &str, v: Value) -> Result<Vec<ArtistSummary>, ApiError> {
     let q: SearchQuery<FilteredSearch<ArtistsFilter>> = "".into();
-    let (artists, skipped): (Vec<SearchResultArtist>, _) = results(raw, &q)?;
+    let (artists, skipped): (Vec<SearchResultArtist>, _) = process_lenient_value(raw, v, &q)?;
     log_left_out("search artists", &skipped);
     Ok(artists
         .into_iter()
@@ -197,9 +196,9 @@ pub fn search_artists(raw: &str) -> Result<Vec<ArtistSummary>, ApiError> {
 }
 
 /// Podcasts in the results are dropped.
-pub fn search_playlists(raw: &str) -> Result<Vec<PlaylistSummary>, ApiError> {
+fn search_playlists(raw: &str, v: Value) -> Result<Vec<PlaylistSummary>, ApiError> {
     let q: SearchQuery<FilteredSearch<PlaylistsFilter>> = "".into();
-    let (playlists, skipped): (Vec<SearchResultPlaylist>, _) = results(raw, &q)?;
+    let (playlists, skipped): (Vec<SearchResultPlaylist>, _) = process_lenient_value(raw, v, &q)?;
     log_left_out("search playlists", &skipped);
     Ok(playlists
         .into_iter()
@@ -459,13 +458,9 @@ fn browse_result(
 /// The unfiltered response is a card and shelves, all from one request.
 /// Only the card can identify the top result. A new renderer may stand
 /// beside recognised shelves without making them unreadable.
-pub fn search_all(raw: &str) -> Result<crate::SearchResults, ApiError> {
-    let value = json(raw)?;
-    check_error(&value)?;
-    let mut out = crate::SearchResults::default();
-    let sections = search_sections(&value)
-        .ok_or_else(|| ApiError::Parse("search has no section list".into()))?;
-    let mut empty = sections.is_empty() || no_results(&value);
+fn all(sections: &[Value]) -> Result<SearchResults, ApiError> {
+    let mut out = SearchResults::default();
+    let mut empty = false;
     for section in sections {
         if let Some(card) = section.get("musicCardShelfRenderer") {
             out.top = search_card(card);
@@ -480,7 +475,7 @@ pub fn search_all(raw: &str) -> Result<crate::SearchResults, ApiError> {
             empty |= read_shelf(&mut out, section);
         }
     }
-    if !empty && out == crate::SearchResults::default() {
+    if !empty && out == SearchResults::default() {
         return Err(ApiError::Parse("search has no readable results".into()));
     }
     // A card can repeat its own rows in a later shelf. Keep the top

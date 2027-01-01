@@ -2653,12 +2653,14 @@ fn videos_tab_fetches_youtube_only_when_open_dedups_and_drops_late_answers() {
     select_filter(&mut s, SearchFilter::Songs);
     assert!(!s.browse.loading());
     // A late YouTube answer from the old Videos visit is ignored on another tab.
-    receive(
-        &mut s,
-        stale,
-        origin.clone(),
-        Update::Videos(VideoSource::YouTube, Err(ApiError::Network("late".into()))),
-    );
+    let late = || {
+        Update::Videos(
+            VideoSource::YouTube,
+            Err(ApiError::Network("late".into())),
+            None,
+        )
+    };
+    receive(&mut s, stale, origin.clone(), late());
     assert!(s.browse.error.is_none());
     select_filter(&mut s, SearchFilter::Videos);
     assert!(!s.browse.loading());
@@ -2670,14 +2672,9 @@ fn videos_tab_fetches_youtube_only_when_open_dedups_and_drops_late_answers() {
         &mut s,
         stale,
         origin.clone(),
-        Update::Videos(VideoSource::YouTube, Ok(vec![dup_in_yt.clone()])),
+        Update::Videos(VideoSource::YouTube, Ok(vec![dup_in_yt.clone()]), None),
     );
-    receive(
-        &mut s,
-        stale,
-        origin,
-        Update::Videos(VideoSource::YouTube, Err(ApiError::Network("late".into()))),
-    );
+    receive(&mut s, stale, origin, late());
     assert!(s.browse.loading() && s.browse.error.is_none());
     crate::probe::wait(&mut s, perf_ready).unwrap();
     assert_eq!(f.reads("search_all_videos"), reads_before.1 + 2);

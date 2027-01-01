@@ -86,6 +86,8 @@ If YouTube asks you to wait, **Post** becomes available again when the wait ends
   result. With the field empty, select a recent search and press `Delete` to remove it.
   An unrelated playlist edit leaves the highlighted suggestion in place.
   Search results open on **All**, with a top result when YouTube Music provides one.
+  If **Did you mean…?** appears, the results still match what you typed. Choose the
+  suggestion to search with the same filter. **Back** returns to your original words.
   Click the picture or name to open the top result. With the picture focused, press `Enter`.
   Filter by songs, videos, albums, artists, playlists, podcasts or episodes. Videos play as audio.
   Open **Videos** to see YouTube Music's results first, followed by **More from YouTube**.

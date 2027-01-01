@@ -18,6 +18,7 @@ use super::{Detail, Discography, Request, Source, State, Tab, cache};
 
 #[derive(Default)]
 pub(super) struct Content {
+    pub spelling: Option<String>,
     pub top: Option<HomeItem>,
     pub ended_broadcast: bool,
     pub title: String,
@@ -828,39 +829,7 @@ pub(super) async fn load(source: &Source, request: Request) -> Result<Content, A
                 });
             }
             let r = source.search(&query, filter).await?;
-            Content::single(match filter {
-                SearchFilter::All => {
-                    let groups = [
-                        ("Songs", tracks(r.songs)),
-                        ("Albums", cards(r.albums, HomeItem::Album)),
-                        ("Artists", cards(r.artists, HomeItem::Artist)),
-                        ("Videos", tracks(r.videos)),
-                        ("Playlists", cards(r.playlists, HomeItem::Playlist)),
-                        ("Podcasts", cards(r.podcasts, HomeItem::Playlist)),
-                        ("Episodes", tracks(r.episodes)),
-                    ]
-                    .into_iter()
-                    .filter(|(_, rows)| rows.len() > 0)
-                    .map(|(name, rows)| Group {
-                        name,
-                        rows,
-                        fill: Fill::Ready,
-                        more: None,
-                    })
-                    .collect();
-                    return Ok(Content {
-                        groups,
-                        top: r.top,
-                        ..Content::default()
-                    });
-                }
-                SearchFilter::Songs | SearchFilter::Videos => tracks(r.songs),
-                SearchFilter::Albums => cards(r.albums, HomeItem::Album),
-                SearchFilter::Artists => cards(r.artists, HomeItem::Artist),
-                SearchFilter::Playlists => cards(r.playlists, HomeItem::Playlist),
-                SearchFilter::Podcasts => cards(r.podcasts, HomeItem::Playlist),
-                SearchFilter::Episodes => tracks(r.episodes),
-            })
+            search_content(r, filter)
         }
         Request::List(Detail::Episode(id, show)) => {
             let (mut track, notes) = source.episode(&id).await?;
@@ -912,4 +881,45 @@ pub(super) async fn load(source: &Source, request: Request) -> Result<Content, A
             unreachable!("playlist pages are streamed")
         }
     })
+}
+
+fn search_content(r: featherplay_ytm::SearchResults, filter: SearchFilter) -> Content {
+    let rows = match filter {
+        SearchFilter::All => {
+            let groups = [
+                ("Songs", tracks(r.songs)),
+                ("Albums", cards(r.albums, HomeItem::Album)),
+                ("Artists", cards(r.artists, HomeItem::Artist)),
+                ("Videos", tracks(r.videos)),
+                ("Playlists", cards(r.playlists, HomeItem::Playlist)),
+                ("Podcasts", cards(r.podcasts, HomeItem::Playlist)),
+                ("Episodes", tracks(r.episodes)),
+            ]
+            .into_iter()
+            .filter(|(_, rows)| rows.len() > 0)
+            .map(|(name, rows)| Group {
+                name,
+                rows,
+                fill: Fill::Ready,
+                more: None,
+            })
+            .collect();
+            return Content {
+                groups,
+                top: r.top,
+                spelling: r.spelling,
+                ..Content::default()
+            };
+        }
+        SearchFilter::Songs | SearchFilter::Videos => tracks(r.songs),
+        SearchFilter::Albums => cards(r.albums, HomeItem::Album),
+        SearchFilter::Artists => cards(r.artists, HomeItem::Artist),
+        SearchFilter::Playlists => cards(r.playlists, HomeItem::Playlist),
+        SearchFilter::Podcasts => cards(r.podcasts, HomeItem::Playlist),
+        SearchFilter::Episodes => tracks(r.episodes),
+    };
+    Content {
+        spelling: r.spelling,
+        ..Content::single(rows)
+    }
 }

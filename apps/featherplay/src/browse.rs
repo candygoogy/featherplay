@@ -1511,15 +1511,21 @@ fn read_videos(s: &mut State, part: VideoSource, source: Arc<Source>, query: Str
     let generation = s.browse.generation;
     let post = s.post();
     let task = task::boxed_on(&s.transport.runtime, async move {
+        let mut spelling = None;
         let result = match part {
-            VideoSource::Music => source
-                .search(&query, SearchFilter::Videos)
-                .await
-                .map(|r| r.songs),
+            VideoSource::Music => source.search(&query, SearchFilter::Videos).await.map(|r| {
+                spelling = r.spelling;
+                r.songs
+            }),
             VideoSource::YouTube => source.search_youtube_videos(&query).await,
         };
         post.send(move |s: &mut State| {
-            receive(s, generation, source, Update::Videos(part, result))
+            receive(
+                s,
+                generation,
+                source,
+                Update::Videos(part, result, spelling),
+            )
         });
     });
     match part {
@@ -1554,7 +1560,7 @@ enum Update {
     /// One of the lists of All.
     Shelf(usize, Content),
     ShelfFailed(usize),
-    Videos(VideoSource, Result<Vec<Track>, ApiError>),
+    Videos(VideoSource, Result<Vec<Track>, ApiError>, Option<String>),
     Part(PlaylistPart),
     ShowRest(Box<featherplay_ytm::PlaylistRest>),
     End(Result<(), ApiError>),
@@ -1679,7 +1685,7 @@ fn receive(s: &mut State, generation: u64, origin: Arc<Source>, update: Update) 
     let b = &mut s.browse;
     let active = generation == b.generation
         && match &update {
-            Update::Videos(VideoSource::YouTube, _) => b.videos_task.is_some(),
+            Update::Videos(VideoSource::YouTube, ..) => b.videos_task.is_some(),
             _ => b.task.is_some() || web,
         };
     let joined = b
@@ -1718,9 +1724,12 @@ fn receive(s: &mut State, generation: u64, origin: Arc<Source>, update: Update) 
     }
     let playing = s.player.as_ref().and_then(|p| p.current.as_ref());
     match update {
-        Update::Videos(part, result) if active => {
+        Update::Videos(part, result, spelling) if active => {
             match part {
-                VideoSource::Music => b.task = None,
+                VideoSource::Music => {
+                    b.task = None;
+                    b.content.spelling = spelling;
+                }
                 VideoSource::YouTube => b.videos_task = None,
             }
             if part == VideoSource::Music

@@ -648,7 +648,7 @@ pub(crate) fn search(s: &mut State, query: String) {
     submit_query(s, query, SearchFilter::All);
 }
 
-fn submit_query(s: &mut State, query: String, filter: SearchFilter) {
+pub(crate) fn submit_query(s: &mut State, query: String, filter: SearchFilter) {
     if query.is_empty() {
         return;
     }
