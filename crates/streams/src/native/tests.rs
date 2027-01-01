@@ -203,11 +203,15 @@ const VISIONOS_REFUSAL: &str =
 
 /// The embed always refuses this song. The other client's answer varies.
 fn refusing_embed(visionos: &'static str) -> (String, test_server::Log) {
-    let embed = r#"{"playabilityStatus":{"status":"UNPLAYABLE","reason":"Video unavailable"}}"#;
+    refusing(visionos.to_string(), "Video unavailable")
+}
+
+fn refusing(visionos: String, embed: &str) -> (String, test_server::Log) {
+    let embed = VISIONOS_REFUSAL.replace("This video is not available", embed);
     test_server::serve(
         move |method, path, body| match (method, path.split('?').next().unwrap()) {
             ("POST", "/youtubei/v1/player") if body.contains(r#""VISIONOS""#) => {
-                (200, visionos.to_string())
+                (200, visionos.clone())
             }
             ("POST", "/youtubei/v1/player") => (200, embed.to_string()),
             _ => (404, String::new()),
@@ -229,6 +233,17 @@ async fn both_clients_refusing_a_song_is_not_available() {
         NativeError::NotAvailable("UNPLAYABLE: This video is not available".into())
     );
     assert_eq!(log.lock().unwrap().len(), 2, "visionOS, then the embed");
+
+    // Reasons YouTube gives every client.
+    let country = "The uploader has not made this video available in your country";
+    let unfinished = "We're processing this video. Check back later.";
+    for (why, embed) in [(country, "Video unavailable"), (unfinished, unfinished)] {
+        let said = VISIONOS_REFUSAL.replace("This video is not available", why);
+        let (base, _) = refusing(said, embed);
+        let (r, _dir) = seeded_with_visionos("not-available-reason", &base);
+        let e = r.resolve(VIDEO, Quality::High).await.unwrap_err();
+        assert_eq!(e, NativeError::NotAvailable(format!("UNPLAYABLE: {why}")));
+    }
 
     let (base, _) = refusing_embed(VISIONOS_REFUSAL);
     let (r, _dir) = seeded("not-available-embed", &base);

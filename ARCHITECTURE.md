@@ -853,6 +853,8 @@ for page and hover hints.
    A player that keeps failing to download or preprocess transiently backs off for that
    player key for 5 minutes after three failures in a row (leaving visionOS, which needs
    no player, and yt-dlp unaffected), and resets on success or a route change.
+   A song blocked in this country or still being processed (`SONG_REFUSALS`) ends the
+   resolve here: yt-dlp gets the same answer.
    An age check from any client ends the step at once; a bot check from any client is its
    answer when none gives a stream. The step itself goes off for 5 minutes only after three
    embed pages in a row couldn't be fetched; what each client answers is that client's
