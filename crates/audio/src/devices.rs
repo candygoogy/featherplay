@@ -191,8 +191,6 @@ pub(crate) struct Output {
     dead: bool,
     /// When it last started or stopped (opened, for a new one).
     since: Instant,
-    /// It has never started, so its device may be asleep.
-    unused: bool,
     glitches: Arc<Glitches>,
     /// The device's name, for a device output that has one (not a speaker on the network).
     device: Option<String>,
@@ -250,14 +248,9 @@ impl Output {
         (!self.playing).then(|| self.since.elapsed())
     }
 
-    pub fn unused(&self) -> bool {
-        self.unused
-    }
-
     /// Starts or stops the device callback. While stopped, the mixer and its sources don't
-    /// advance, and the device keeps its buffer. Starting again is near-instant within a
-    /// few seconds; once Windows has let the device go idle (8-15 s with nothing playing on
-    /// it, 2026-11-10), the first callback comes ~80-90 ms after the start.
+    /// advance, and the device keeps its buffer. On Windows the first callback comes 80-90 ms
+    /// after a start.
     /// A device stream that failed to start or stop is dead (cpal's stream thread is gone),
     /// and every later call fails too, so the caller opens a new one.
     pub fn set_playing(&mut self, on: bool) -> Result<(), String> {
@@ -280,7 +273,6 @@ impl Output {
                 Stream::Null(n) => n.set_playing(on),
             }
             self.playing = on;
-            self.unused = false;
             self.since = Instant::now();
         }
         Ok(())
@@ -443,7 +435,6 @@ where
         playing: false,
         dead: false,
         since: Instant::now(),
-        unused: true,
         glitches: controls.glitches.clone(),
         device: device_name(&candidate.device),
         active,
@@ -561,7 +552,6 @@ pub(crate) fn open_remote(out: &crate::remote::RemoteOut, controls: &Arc<Control
         playing: false,
         dead: false,
         since: Instant::now(),
-        unused: true,
         glitches: controls.glitches.clone(),
     }
 }
@@ -608,7 +598,6 @@ pub(crate) fn open_null(requested: Option<&str>, controls: &Arc<Controls>) -> Ou
         playing: false,
         dead: false,
         since: Instant::now(),
-        unused: true,
         glitches: controls.glitches.clone(),
     }
 }
