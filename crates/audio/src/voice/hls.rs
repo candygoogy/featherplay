@@ -296,7 +296,8 @@ impl Hls {
         to: Duration,
     ) -> Result<(), Failure> {
         let index = self.series.at(to);
-        if index.abs_diff(piece.index) > 1 {
+        // Decoding can advance into the following piece, never the preceding one.
+        if index < piece.index || index > piece.index + 1 {
             piece = Load::spawn(rt, self.series.clone().fetch(index)).wait(rt, voice)?;
         }
         loop {
@@ -413,6 +414,31 @@ fn aligned(file: &[f32], piece: &[f32], pos: usize, rate: usize) -> usize {
 mod tests {
     use super::*;
     use proptest::prelude::*;
+
+    #[test]
+    fn seeking_back_during_startup_keeps_the_earlier_piece() {
+        let rt = crate::stream_tests::one_worker_rt();
+        let rt = rt.handle();
+        let voice = VoiceShared::new(1, String::new());
+        let load = Load::start(
+            rt,
+            crate::stream_tests::two_piece_playlist(),
+            Duration::from_secs(7),
+        );
+        let rate = SampleRate::new(44_100).unwrap();
+        let mut hls = Hls::start(load, rt, &voice, rate, Duration::from_secs(2)).unwrap();
+        let mut out = Vec::new();
+        let mut frames = 0;
+        loop {
+            out.clear();
+            let more = hls.fill(rt, &voice, &mut out).unwrap();
+            frames += out.len() / 2;
+            if !more {
+                break;
+            }
+        }
+        assert!(frames.abs_diff(8 * 44_100) < 3_528, "{frames} frames");
+    }
 
     #[test]
     fn hls_finds_the_same_sound_either_side_of_the_clock() {

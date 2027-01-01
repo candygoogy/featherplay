@@ -132,6 +132,9 @@ impl<'a> Song<'a> {
                 let rate = SampleRate::new(live::RATE).unwrap();
                 let decoder = Hls::start(load, rt, voice, rate, Duration::ZERO)
                     .map_err(|e| recover(e, &refused))?;
+                if refused.is_some() {
+                    let _ = tx.send(Msg::PlayingHls { voice: voice.id });
+                }
                 let _ = voice.stages.opened.set((Instant::now(), false));
                 Track::Playlist {
                     decoder: Box::new(decoder),
@@ -237,9 +240,17 @@ impl<'a> Song<'a> {
                     decoder: Box::new(hls),
                     refused: self.take_error(),
                 };
+                let _ = self.tx.send(Msg::PlayingHls {
+                    voice: self.voice.id,
+                });
                 Ok(true)
             }
             Err(e) if matches!(e.kind, FailKind::RateLimited | FailKind::ProxyLogin) => Err(e),
+            Err(e) if e.kind == FailKind::Network => {
+                // Drain the file as usual, then report the lost connection at the gap.
+                *self.error.lock_or_recover() = Some(e);
+                Ok(false)
+            }
             _ => {
                 // A failed backup leaves the original failure for the controller at the gap.
                 if let Some(at_byte) = self

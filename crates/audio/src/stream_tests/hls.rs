@@ -14,7 +14,7 @@ fn whole(data: Vec<u8>) -> Server {
 }
 
 // Reframe the existing 44.1 kHz stereo fixture. Split between AAC packets.
-fn manifest(name: &str, pieces: u64, packets: u64, span: f64) -> Server {
+pub(super) fn manifest(name: &str, pieces: u64, packets: u64, span: f64) -> Server {
     use symphonia::core::{io::MediaSourceStream, probe::Hint};
     let source = MediaSourceStream::new(Box::new(Cursor::new(fixture(name))), Default::default());
     let mut reader = symphonia::default::get_probe()
@@ -100,6 +100,36 @@ fn cut_file(webm: bool) -> Server {
 }
 
 #[test]
+fn a_dropped_backup_mid_song_is_a_network_error() {
+    let file = cut_file(true);
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let mut song = src(&file.url);
+    song.mime = "audio/webm".into();
+    song.hls = Some(format!("http://{}/master", listener.local_addr().unwrap()));
+    std::thread::spawn(move || drop(listener.accept().unwrap()));
+    let engine = AudioEngine::new_null(engine_tmp());
+    let events = engine.events();
+    engine.load(song, Duration::ZERO);
+    engine.play();
+    let end = Instant::now() + Duration::from_secs(8);
+    loop {
+        match events
+            .recv_timeout(end.saturating_duration_since(Instant::now()))
+            .unwrap()
+        {
+            AudioEvent::Error(e) => {
+                assert_eq!(e.kind, featherplay_core::failure::FailKind::Network);
+                break;
+            }
+            event @ (AudioEvent::PlayingHls { .. }
+            | AudioEvent::RefusedAhead { .. }
+            | AudioEvent::Refused { .. }) => panic!("{event:?}"),
+            _ => {}
+        }
+    }
+}
+
+#[test]
 fn hls_plays_across_a_refused_mib_and_seeks_both_ways() {
     for webm in [true, false] {
         let file = cut_file(webm);
@@ -125,6 +155,13 @@ fn hls_plays_across_a_refused_mib_and_seeks_both_ways() {
                 },
             );
             assert!(engine.position() > Duration::ZERO);
+            wait_event(
+                &events,
+                Duration::from_secs(3),
+                AudioEvent::PlayingHls {
+                    url: format!("{}?c=VISIONOS", file.url),
+                },
+            );
         }
         let until = Instant::now() + Duration::from_secs(7);
         while engine.position() < Duration::from_secs(5) {

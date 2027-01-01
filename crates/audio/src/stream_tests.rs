@@ -299,6 +299,10 @@ mod overs;
 mod silence;
 mod webm;
 
+pub(super) fn two_piece_playlist() -> String {
+    hls::manifest("tone-10s.m4a", 2, 216, 5.0).url
+}
+
 fn engine_tmp() -> PathBuf {
     PathBuf::from(concat!(
         env!("CARGO_MANIFEST_DIR"),

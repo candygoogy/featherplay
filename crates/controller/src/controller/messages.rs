@@ -618,6 +618,10 @@ impl Controller {
                     self.switching_to_hls(&url, at_byte);
                     return;
                 }
+                AudioEvent::PlayingHls { url } => {
+                    self.playing_hls(&url);
+                    return;
+                }
                 AudioEvent::RefusedAhead { url, at_byte } => {
                     self.refused_ahead(&url, at_byte);
                     return;

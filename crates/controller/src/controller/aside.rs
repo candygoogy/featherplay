@@ -263,6 +263,7 @@ impl Controller {
             | AudioEvent::Joined
             | AudioEvent::RefusedAhead { .. }
             | AudioEvent::SwitchingToHls { .. }
+            | AudioEvent::PlayingHls { .. }
             | AudioEvent::PreloadRefused { .. }
             | AudioEvent::Silences { .. }
             | AudioEvent::OutputChanged(_) => return,

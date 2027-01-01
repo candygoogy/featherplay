@@ -997,7 +997,10 @@ Seeking discards that request. The usual speed, mixer and output paths stay in u
 Live fragments and HLS share the restricted HTTP client, response limits and
 cancellation. Tail and silence scans need a complete file and do not run on a playlist.
 
-Without a playlist, or if it fails, the usual refusal handling applies.
+Sound path switches to 234 only after the playlist decoder has audio. A dropped
+playlist request leaves the buffered file playing to the gap, then reports a
+connection error. Without a playlist, or when both requests are refused, the
+usual refusal handling applies.
 
 - A preloaded voice, which doesn't play and so may never reach the gap, is dropped, and
   `PreloadRefused` is told at once, as for a prefetched start refused. The player's preload

@@ -793,7 +793,7 @@ impl Controller {
             return;
         };
         if self.streams.usable(&prev.url) {
-            if was_heard {
+            if was_heard && self.streams.cache.iter().any(|(_, s)| s.url == prev.url) {
                 // After the load, so the engine no longer has a voice for it.
                 self.audio.prefetch(&prev);
             }
@@ -853,11 +853,7 @@ impl Controller {
     }
 
     pub(super) fn switching_to_hls(&mut self, url: &str, at_byte: u64) {
-        if let (Some(id), loaded) = self.streams.whose_refusal(url, self.current_id()) {
-            if loaded {
-                self.streams.loaded_format =
-                    Some(super::SoundPathFormat::new(self.streams.quality, 234, 0));
-            }
+        if let (Some(id), _) = self.streams.whose_refusal(url, self.current_id()) {
             self.tell_refused(&id, url, at_byte);
             self.streams.forget_url(url);
             self.check_health();

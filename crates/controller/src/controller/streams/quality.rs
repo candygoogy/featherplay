@@ -36,6 +36,19 @@ impl Controller {
         self.streams.loaded_format
     }
 
+    pub(in crate::controller) fn playing_hls(&mut self, url: &str) {
+        if let Some((_, src)) = &self.streams.loaded
+            && src.url == url
+        {
+            self.streams.loaded_format = Some(crate::controller::SoundPathFormat::new(
+                self.streams.quality,
+                234,
+                0,
+            ));
+            self.push_state();
+        }
+    }
+
     /// A refusal for a track left since must leave the current one playing.
     pub(in crate::controller) fn current_refused(
         &mut self,
@@ -112,6 +125,34 @@ impl Controller {
             }
         }
     }
+}
+
+#[cfg(all(test, feature = "test-support"))]
+#[tokio::test]
+async fn an_abandoned_file_is_not_fetched_for_previous() {
+    use super::tests::{HOURS, id, stream};
+    use crate::controller::{source, tests::offline};
+    use std::time::Duration;
+
+    let home = crate::test_home("abandoned-file");
+    let mut c = offline(featherplay_store::Paths::from_home(&home)).await;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let mut a = stream(HOURS);
+    a.url = format!("http://{}/file", listener.local_addr().unwrap());
+    a.hls = Some("https://example.invalid/master".into());
+    c.streams.done(&id("a"), Some(&a), &[]);
+    c.loaded(id("a"), source(&a), true);
+    let file_format = c.streams.loaded_format;
+    c.switching_to_hls(&a.url, 1 << 20);
+    assert!(c.streams.get(&id("a")).is_none());
+    let switching = c.streams.loaded_format;
+    c.playing_hls(&a.url);
+    assert_eq!(c.streams.loaded_format.unwrap().itag, 234);
+    c.loaded(id("b"), source(&stream(HOURS)), false);
+    let fetched = tokio::time::timeout(Duration::from_secs(1), listener.accept())
+        .await
+        .is_ok();
+    assert_eq!((switching, fetched), (file_format, false));
 }
 
 #[cfg(all(test, feature = "test-support"))]
