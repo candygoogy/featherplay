@@ -13,6 +13,7 @@ interface Props {
   home?: boolean;
 }
 const { home = false } = Astro.props;
+const year = new Date().getFullYear();
 
 const groups = [
   {
@@ -101,7 +102,7 @@ const groups = [
       </nav>
     </div>
     <div class="foot-legal">
-      <span>© 2026&nbsp;<a class="fl" href={links.author}>candygoogy</a></span>
+      <span>© {year}&nbsp;<a class="fl" href={links.author}>candygoogy</a></span>
       <p>Free and unofficial. Not made by or affiliated with Google or YouTube.</p>
       <a class="fl" href="/#privacy">Privacy</a>
       <a class="to-top" href="#top" aria-label="Back to top">
