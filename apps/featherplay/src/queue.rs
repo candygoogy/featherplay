@@ -63,6 +63,7 @@ pub(crate) struct Queue {
     tune_offset: f32,
     /// The last one whose Undo nobody can ask for any more.
     forgot: Option<u64>,
+    offer: Option<Offer>,
     dragging: Option<picks::Drag>,
     /// Where a drag from a page is over the list.
     over: Option<drops::Over>,
@@ -155,6 +156,12 @@ pub(crate) fn poll(s: &mut State, tx: &mut rune::Tx) {
 /// Who joins a room no longer has a queue to undo anything in.
 pub(crate) fn poll_undo(s: &mut State) -> bool {
     let left = s.following() && outdated(s, None);
+    if let Some(offer) = &s.queue.offer
+        && let Some(message) = offer.message
+        && (s.following() || s.messages.undo_number() != Some(message))
+    {
+        dismiss_offer(s);
+    }
     let undo = s.player.as_ref().and_then(|p| p.queue.undo);
     if let Some(edit) = undo.filter(|_| undoes(s) != undo && s.queue.forgot != undo)
         && s.send(Action::Queue(QueueAction::ForgetUndo(edit)))
@@ -354,6 +361,7 @@ pub(crate) fn event(s: &mut State, event: &UiEvent) {
             | UiEvent::Identity(_)
             | UiEvent::Unreachable
     ) {
+        dismiss_offer(s);
         s.queue.related.reset();
         if !matches!(event, UiEvent::Account { signed_in: true }) {
             s.queue.tuning_retry = None;
@@ -362,6 +370,12 @@ pub(crate) fn event(s: &mut State, event: &UiEvent) {
     }
     match event {
         UiEvent::Together(next) => {
+            let room = |v: &TogetherView| (v.code.clone(), v.you.clone(), v.host);
+            if s.queue.offer.is_some()
+                && s.rooms.view.as_deref().map(room) != next.as_deref().map(room)
+            {
+                dismiss_offer(s);
+            }
             s.queue.room(s.rooms.view.as_deref(), next.as_deref());
         }
         UiEvent::Account { signed_in } => {
@@ -530,6 +544,7 @@ pub(crate) fn say_done(s: &mut State, now: &QueueInfo) {
         (shown.queue.answered, shown.queue.undo) = (answered, undo);
     }
     outdated(s, undo);
+    offer_picks(s, now);
     if let Some(of) = s.queue.tuning_notice.take_if(|of| Some(of.number) == undo)
         && let Some(message) = of.done
     {
@@ -549,4 +564,65 @@ pub(crate) fn say_done(s: &mut State, now: &QueueInfo) {
             s.tell(plain);
         }
     }
+}
+
+struct Offer {
+    station: u64,
+    message: Option<u64>,
+}
+
+fn dismiss_offer(s: &mut State) {
+    if let Some(offer) = &mut s.queue.offer
+        && let Some(message) = offer.message.take()
+    {
+        let station = offer.station;
+        s.withdraw(message);
+        s.send(Action::Queue(QueueAction::ForgetPicks(station)));
+    }
+}
+
+fn offer_picks(s: &mut State, now: &QueueInfo) {
+    use featherplay_core::{text::plain, trn};
+    let station = now.station;
+    if now.displaced.is_some() && s.queue.offer.as_ref().is_some_and(|o| o.station == station) {
+        return;
+    }
+    if let Some(offer) = s.queue.offer.take()
+        && let Some(message) = offer.message
+    {
+        s.withdraw(message);
+    }
+    let Some(songs) = &now.displaced else { return };
+    let mut offer = Offer {
+        station,
+        message: None,
+    };
+    if s.following() {
+        s.send(Action::Queue(QueueAction::ForgetPicks(station)));
+    } else {
+        let n = songs.len();
+        let name = match songs.as_slice() {
+            [one] => plain(&one.display_title()).into_owned(),
+            _ => trn!("{n} song you added" | "{n} songs you added" % n),
+        };
+        let event = if s.rooms.view.as_ref().is_some_and(|v| v.host) {
+            trn!("Removed from the room queue" | "Removed from the room queue" % n)
+        } else {
+            trn!("Removed from Up next" | "Removed from Up next" % n)
+        };
+        let source = s.source();
+        let message = Message::of(name, event).songs(s, songs.iter());
+        s.tell(message.undo(s.tr("Play next"), move |s| {
+            if !s.following()
+                && s.queue
+                    .offer
+                    .as_ref()
+                    .is_some_and(|o| o.station == station && o.message.is_some())
+            {
+                s.edit_queue(QueueAction::RestorePicks(station), source.clone());
+            }
+        }));
+        offer.message = Some(s.messages.last());
+    }
+    s.queue.offer = Some(offer);
 }

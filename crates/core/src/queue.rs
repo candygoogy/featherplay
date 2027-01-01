@@ -166,6 +166,8 @@ pub struct Queue {
     /// through a shuffle and a list's later tracks (`promised_ahead`), until they play or
     /// the user puts them elsewhere.
     promised: HashSet<EntryId>,
+    /// Only the waiting picks survive a replacement, for the life of its message.
+    displaced: Option<Arc<Vec<Track>>>,
     /// The last edit, while it can be undone.
     undo: Option<undo::Undo>,
     /// Up next was cleared since the list was played: more of it (`extend_list`) is let go.

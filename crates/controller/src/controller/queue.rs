@@ -48,6 +48,9 @@ pub enum QueueAction {
     Undo(u64),
     /// That one is no longer offered to the user, so nothing has to be kept for it.
     ForgetUndo(u64),
+    /// Only the queue that displaced the picks can accept or dismiss its offer.
+    RestorePicks(u64),
+    ForgetPicks(u64),
     /// Asks again for the songs that could not be had (`More::Failed`).
     More,
     PlayNext(Track),
@@ -312,6 +315,7 @@ pub struct QueueInfo {
     /// The number of the edit that Undo takes back, while it does. One that did nothing
     /// never has it.
     pub undo: Option<u64>,
+    pub displaced: Option<Arc<Vec<Track>>>,
     /// The last edit that was refused: its songs or its place were gone, or the account was
     /// another one.
     pub refused: Option<u64>,
@@ -538,6 +542,8 @@ impl Controller {
                     self.input(Input::ForgetUndo);
                 }
             }
+            QueueAction::RestorePicks(station) => self.picks(station, true),
+            QueueAction::ForgetPicks(station) => self.picks(station, false),
             QueueAction::More => self.input(Input::RetryContinuation),
             edit @ (QueueAction::PlayNext(_)
             | QueueAction::PlayNextAll(_)
@@ -664,6 +670,22 @@ impl Controller {
         gap.row(queue.current_id(), row).map(Some)
     }
 
+    fn picks(&mut self, station: u64, play: bool) {
+        let queue = self.player.queue();
+        if queue.station() == station
+            && let Some(songs) = queue.displaced()
+        {
+            if play {
+                self.input(Input::PlayNextAll {
+                    tracks: songs.as_ref().clone(),
+                    after: None,
+                });
+            } else {
+                self.input(Input::ForgetUndo);
+            }
+        }
+    }
+
     fn undo_number(&self) -> Option<u64> {
         let edit = self.player.queue().undoable()?;
         let (last, number) = self.undoes?;
@@ -720,6 +742,7 @@ pub fn queue_info(queue: &Queue, from: &PlayingFrom) -> QueueInfo {
         current: queue.current_id(),
         answered: 0,
         undo: None,
+        displaced: queue.displaced().cloned(),
         refused: None,
         more: More::Nothing,
     }

@@ -279,6 +279,12 @@ Under `apps/featherplay/src/`, start with these modules.
   `queue/related.rs` keeps the answers of the last 32 songs and the requests still on their way,
   so a song is asked about once per account by itself. One that failed is asked for again on a
   later visit, when the song's sound comes through after a stall, or with Try again.
+  Starting a new list or radio keeps just the waiting `picked_ranges` for a
+  **Play next** message. Another play transfers those songs to the new offer.
+  `Queue::station` identifies the replacement even when a radio arrives later.
+  The controller checks that number before restoring or forgetting the picks.
+  Restoration uses `PlayNextAll` so later pages respect the promised order.
+  The offer lives only in memory and expires with the message or a new edit.
   For Undo of songs that were added, removed or moved together, `queue/undo.rs` in `crates/core`
   keeps a second queue that never had it. What is no edit happens to both: a song ends, a late
   page or a radio's songs arrive, something is learned of a song. Undo puts that queue in place
