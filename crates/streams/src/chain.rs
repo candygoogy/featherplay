@@ -3,7 +3,7 @@
 
 mod premium;
 use premium::Premium;
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime};
 
@@ -167,17 +167,10 @@ pub(crate) struct Chain {
     /// Until when resolves skip anonymous steps and go straight to `Steps::signed` because
     /// this route's IP hit a bot-check `LOGIN_REQUIRED` and the signed-in fallback worked.
     bot_checked_until: Mutex<Option<Instant>>,
-    /// Only confirmed refusals reach the account. Keep a failed connection distinct
-    /// from a refusal even if the player asks again.
-    last: Mutex<Vec<LastTry>>,
+    /// Account attempts already made for this login and song, including in-flight ones.
+    last: Mutex<HashSet<(u64, TrackId)>>,
     /// Held by a resolve ahead while it runs yt-dlp, so they run one at a time.
     ahead: Semaphore,
-}
-
-struct LastTry {
-    session: u64,
-    song: TrackId,
-    error: Option<ResolveError>,
 }
 
 impl Default for Chain {
@@ -1050,20 +1043,10 @@ impl Chain {
         {
             return Err(ResolveError::Deferred);
         }
-        // A cancelled resolve has still spent its request. The list only grows, so
-        // a late answer keeps its slot even across a change of login.
-        let slot = {
-            let mut last = self.last.lock_or_recover();
-            if let Some(tried) = last.iter().find(|t| t.session == session && t.song == *id) {
-                return Err(tried.error.clone().unwrap_or(anonymous));
-            }
-            last.push(LastTry {
-                session,
-                song: id.clone(),
-                error: None,
-            });
-            last.len() - 1
-        };
+        // Reserve before awaiting so a cancelled request still counts.
+        if !self.last.lock_or_recover().insert((session, id.clone())) {
+            return Err(anonymous);
+        }
         match s.signed(id).await {
             Some(Ok(stream)) => {
                 self.take_fallback_reason(id);
@@ -1073,7 +1056,10 @@ impl Chain {
             None | Some(Err(NativeError::Skip(_) | NativeError::NotAvailable(_))) => Err(anonymous),
             Some(Err(e)) => {
                 let error = signed_failed("last signed-in request", e);
-                self.last.lock_or_recover()[slot].error = Some(error.clone());
+                // Only a dropped connection gets another turn on the player's bounded retries.
+                if matches!(error, ResolveError::Network(_)) && !error.is_rate_limit() {
+                    self.last.lock_or_recover().remove(&(session, id.clone()));
+                }
                 Err(error)
             }
         }

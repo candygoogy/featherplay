@@ -90,7 +90,7 @@ async fn a_background_refusal_waits_for_the_player() {
 }
 
 #[tokio::test]
-async fn a_network_failure_neither_starts_nor_repeats_the_last_try() {
+async fn an_unanswered_request_neither_starts_nor_spends_the_last_try() {
     let chain = Chain::default();
     let s = Script::default()
         .native(Err(NativeError::Skip("embedding disabled".into())))
@@ -99,14 +99,43 @@ async fn a_network_failure_neither_starts_nor_repeats_the_last_try() {
         .native(Err(refused()))
         .signed(Err(NativeError::Network("connection reset".into())))
         .signed(Ok(signed_stream()));
-    for _ in 0..3 {
+    for _ in 0..2 {
         assert!(matches!(
             within(chain.resolve(&s, &id())).await,
             Err(ResolveError::Network(_))
         ));
     }
     assert_eq!(
-        s.calls(),
-        ["native", "default", "native", "signed", "native"]
+        within(chain.resolve(&s, &id())).await.unwrap().via,
+        Via::NativeSigned
     );
+    assert_eq!(
+        s.calls(),
+        ["native", "default", "native", "signed", "native", "signed"]
+    );
+}
+
+#[tokio::test]
+async fn a_rate_limit_or_unreadable_answer_stops_only_the_first_attempt() {
+    for failure in [
+        NativeError::Network("HTTP 429".into()),
+        NativeError::Failed("player API answered 429".into()),
+        NativeError::Failed("bad JSON".into()),
+    ] {
+        let chain = Chain::default();
+        let s = Script::default()
+            .native(Err(refused()))
+            .native(Err(refused()))
+            .signed(Err(failure))
+            .signed(Ok(signed_stream()));
+        let first = within(chain.resolve(&s, &id())).await.unwrap_err();
+        assert!(first.is_rate_limit() || matches!(first, ResolveError::ToolFailed { .. }));
+        assert!(
+            within(chain.resolve(&s, &id()))
+                .await
+                .unwrap_err()
+                .is_refusal()
+        );
+        assert_eq!(s.calls(), ["native", "signed", "native"]);
+    }
 }
