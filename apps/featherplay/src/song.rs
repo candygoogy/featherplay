@@ -760,6 +760,18 @@ fn heading(size: f32, line: f32) -> TextStyle {
         .tracking(-0.014 * size)
 }
 
+fn title_help(s: &State, track: &Track) -> String {
+    let mut help = s.tr("Copy name and artist");
+    if let Some(player) = &s.player
+        && player.current.as_ref().is_some_and(|t| t.id == track.id)
+        && let Some(format) = player.format.and_then(controls::stream_format)
+    {
+        help.push('\n');
+        help.push_str(&format);
+    }
+    help
+}
+
 /// The title, who it is by and where it is from.
 fn title(s: &State, cx: &mut Cx<State>, m: &Measures, inks: &Inks) -> El {
     let wide = m.title[2];
@@ -785,7 +797,7 @@ fn title(s: &State, cx: &mut Cx<State>, m: &Measures, inks: &Inks) -> El {
         .items_start()
         .children(crate::radio::above_title(s, inks.quiet));
     if !label.trim().is_empty() {
-        let copy = s.tr("Copy name and artist");
+        let copy = title_help(s, track);
         let style = heading(big.0, big.1);
         // A title that needs an ellipsis should keep the whole width.
         let width = if rows == 2

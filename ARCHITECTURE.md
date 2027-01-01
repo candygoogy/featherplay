@@ -803,6 +803,23 @@ only the controller loop ever touches the player.
 
 ### 3. The resolver chain finds a stream URL
 
+With **Premium** selected and confirmed for the current identity, the native
+signed-in web player runs first. One player answer supplies 774 (Opus) or,
+when missing, 141 (AAC). Neither carries a playlist. A media 403 on 774
+requests 141 once more as the account. A refusal of 141, a gated answer or a
+failed Premium lookup goes straight to the High chain below. The resolver
+remembers refused formats per song for 30 minutes or until the route or
+quality changes. These two format changes leave the usual expiry retries
+available and resume from the playhead or seek target.
+
+The controller saves the requested quality for the active account with the
+stream cache. The actual format stays with each song. A change
+drops prepared tracks and supersedes pending lookups while the current voice
+keeps playing. Sound path reads the loaded format and bitrate, including a
+fallback. Now playing uses the same reading in the title’s tooltip and
+accessible description. Premium prepares the queue and skips stream lookups
+for page and hover hints.
+
 `Effect::Resolve(id)` starts a resolve on tokio (`spawn_resolve` in
 `crates/controller/src/controller/streams.rs`). It calls `YtDlpResolver`
 (`crates/streams/src/ytdlp.rs`), whose order of steps is in `crates/streams/src/chain.rs`
@@ -868,13 +885,13 @@ asking with their own version and visitor. A refused check or a second such refu
 refusal of a URL from a visitor dropped already counts for nothing. A check of a gated URL
 is told to the health once, after its recheck. A client whose time off ends comes back on
 probation, and after a time off for refused URLs one refused check turns them off again for
-30 minutes. The signed-in account's client (`WEB_REMIX`) isn't tracked: it's the only route
-for the songs it's asked for. Each time a client goes off or a visitor is dropped,
+30 minutes. The signed-in account's client (`WEB_REMIX`) has no shared health record.
+Each time a client goes off or a visitor is dropped,
 `YtDlpResolver::health_epoch` goes up, and the controller drops the streams `usable` turns
 down (see above). `health.json` is read leniently (a bad entry is skipped, a file over 64 KiB
 ignored) and written as the other saves are, through a temporary file of its own.
 
-Every step asks without the account. A song refused for its age check ("Sign in to
+The ordinary chain starts anonymously. A song refused for its age check ("Sign in to
 confirm your age", "this content is age-restricted") is asked once more as the signed-in
 account, natively: the music web player's `player` request, made by the ytm crate's
 `YtMusic::stream_player` with the session's auth (the controller hands it to the resolver:
@@ -908,7 +925,7 @@ yt-dlp and Deno (which yt-dlp needs) are downloaded on the first run. See
 [Helpers](#the-helpers-yt-dlp-and-deno).
 
 The answer is a `ResolvedStream` (`crates/streams/src/lib.rs`): the URL, the format (itag
-251 Opus/WebM or 140 AAC/MP4), its length, expiry and loudness. It returns to the
+774 or 251 Opus/WebM, 141 or 140 AAC/MP4, or 234 over HLS), its length, expiry and loudness. It returns to the
 controller as `Msg::Resolved`, and on to the player as `Input::Resolved`. A video with
 several audio tracks (its original voices and YouTube's dubs) has each format once per
 track; every step takes the original's (`AdaptiveFormat::track_rank` natively,

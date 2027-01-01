@@ -101,9 +101,10 @@ const UNGATED_CLIENTS: [&str; 2] = ["c=WEB_EMBEDDED_PLAYER", "c=VISIONOS"];
 /// The first chunk of a stream. A 403 is tried again a few times (see `GATE_RETRIES`)
 /// before it counts as an expired URL, except on a URL without an ad gate.
 async fn first_range(client: &reqwest::Client, url: &str) -> Result<reqwest::Response, Failure> {
-    let gated = !url
-        .split_once('?')
-        .is_some_and(|(_, q)| q.split('&').any(|p| UNGATED_CLIENTS.contains(&p)));
+    let gated = !url.split_once('?').is_some_and(|(_, q)| {
+        q.split('&')
+            .any(|p| UNGATED_CLIENTS.contains(&p) || matches!(p, "itag=774" | "itag=141"))
+    });
     let retries: &[Duration] = if gated { &GATE_RETRIES } else { &[] };
     let mut tries = retries.iter();
     loop {

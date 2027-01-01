@@ -30,21 +30,7 @@ fn resolver(home: &std::path::Path) -> YtDlpResolver {
 async fn live_age_restricted_songs_play_signed_in() {
     let home = PathBuf::from(std::env::var("FEATHERPLAY_HOME").expect("set FEATHERPLAY_HOME"));
     let ids = std::env::var("LIVE_AGE_IDS").unwrap_or_else(|_| SONG.into());
-    let path = std::env::var("FEATHERPLAY_COOKIES_FILE").expect("set FEATHERPLAY_COOKIES_FILE");
-    let cookies = std::fs::read_to_string(path).expect("the cookie file");
-    let api = YtMusic::from_cookie_header(cookies.trim())
-        .await
-        .expect("sign in");
-    let signed = resolver(&home).with_signed_player(Box::new(move |video, sts| {
-        let (api, video) = (api.clone(), video.to_string());
-        Box::pin(async move {
-            Some(
-                api.stream_player(&video, sts)
-                    .await
-                    .map_err(|e| featherplay_streams::SignedError::Other(e.to_string())),
-            )
-        })
-    }));
+    let signed = signed(&home, test_account().await);
     let anon = resolver(&home);
     let http = reqwest::Client::new();
     for id in ids.split(',').map(|id| TrackId(id.trim().into())) {
@@ -102,4 +88,72 @@ async fn live_age_restricted_songs_play_signed_in() {
             assert_eq!((status, n), (206, 65536), "{} {range}", id.0);
         }
     }
+}
+
+async fn test_account() -> YtMusic {
+    let path = std::env::var("FEATHERPLAY_COOKIES_FILE").expect("set FEATHERPLAY_COOKIES_FILE");
+    let cookies = std::fs::read_to_string(path).expect("the cookie file");
+    YtMusic::from_cookie_header(cookies.trim())
+        .await
+        .unwrap_or_else(|_| panic!("test account unavailable"))
+}
+
+fn signed(home: &std::path::Path, api: YtMusic) -> YtDlpResolver {
+    resolver(home).with_signed_player(Box::new(move |video, sts| {
+        let (api, video) = (api.clone(), video.to_string());
+        Box::pin(async move {
+            Some(
+                api.stream_player(&video, sts)
+                    .await
+                    .map_err(|e| featherplay_streams::SignedError::Other(e.to_string())),
+            )
+        })
+    }))
+}
+
+/// Read two short ranges through the same HTTP route as the audio engine.
+/// Report only format and transport measurements, never a response or address.
+#[tokio::test]
+#[ignore = "live: needs FEATHERPLAY_HOME and FEATHERPLAY_COOKIES_FILE"]
+async fn live_premium_delivery() {
+    let home = PathBuf::from(std::env::var("FEATHERPLAY_HOME").expect("set FEATHERPLAY_HOME"));
+    let api = test_account().await;
+    let r = signed(&home, api);
+    r.set_quality(featherplay_streams::Quality::Premium);
+    let http = featherplay_proxy::client().build().unwrap();
+    let mut played = 0;
+    for (i, video) in ["QHqxGQrX2FY", "mCkBsSEG440", "2zq9XUwYJ4A"]
+        .iter()
+        .enumerate()
+    {
+        let id = TrackId((*video).into());
+        'format: for _ in 0..3 {
+            let Ok(s) = r.resolve(&id).await else {
+                println!("delivery {i} resolve failed");
+                break;
+            };
+            let (itag, kbps) = (s.itag, s.bitrate_kbps);
+            let webm = s.mime == "audio/webm";
+            for start in [0_u64, 2097152] {
+                let range = format!("bytes={start}-{}", start + 65535);
+                let Ok(answer) = http.get(&s.url).header("Range", range).send().await else {
+                    println!("delivery {i} {itag} connection failed");
+                    break 'format;
+                };
+                let status = answer.status().as_u16();
+                let n = answer.bytes().await.map_or(0, |bytes| bytes.len());
+                println!("delivery {i} {itag} {kbps} webm={webm} {start} {status} {n}");
+                if status == 403 && matches!(itag, 774 | 141) {
+                    r.refused(&id, &s.url, start);
+                    continue 'format;
+                }
+                if (status, n) != (206, 65536) {
+                    break 'format;
+                }
+            }
+            played += 1;
+            break;
+        }
+    }
+    assert_eq!(played, 3);
 }

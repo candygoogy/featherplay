@@ -180,9 +180,8 @@ impl YtMusic {
     }
 
     /// The `player` answer for `id` as the account's web player, raw, its formats' challenges
-    /// made for the player with signature timestamp `sts`: the stream of an age-restricted
-    /// song, which YouTube gives only to a signed-in, age-verified viewer. Reports nothing to
-    /// the history. A guest's is `SignInRequired`, sending nothing. Boxed (`raw_post`).
+    /// made for the player with signature timestamp `sts`. Used for Premium and anonymous
+    /// refusals. Reports nothing to history. A guest sends nothing.
     #[inline(never)]
     pub fn stream_player<'a>(&'a self, id: &'a str, sts: u64) -> Boxed<'a, String> {
         Box::pin(async move {

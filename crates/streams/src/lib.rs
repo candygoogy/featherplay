@@ -40,9 +40,8 @@ pub fn js_engine() -> String {
 
 /// The signed-in account's own `player` request, as the music web player makes it
 /// (`YtDlpResolver::with_signed_player`): the raw answer for the video, asked with the
-/// player's `signatureTimestamp`. `None` while nobody is signed in. Used for songs the
-/// anonymous clients refused for an age check or a network bot check; other resolves stay
-/// anonymous.
+/// player's `signatureTimestamp`. `None` while nobody is signed in. Used for Premium
+/// and for songs refused anonymously for an age check or a network bot check.
 pub type SignedPlayer = Box<
     dyn Fn(&str, u64) -> Pin<Box<dyn Future<Output = Option<Result<String, SignedError>>> + Send>>
         + Send
@@ -216,6 +215,15 @@ pub struct ResolvedStream {
     pub via: Via,
 }
 
+/// The Premium format of a refused file, including one restored from disk.
+pub fn premium_format(url: &str) -> Option<u32> {
+    url.split(['?', '&']).find_map(|part| match part {
+        "itag=774" => Some(774),
+        "itag=141" => Some(141),
+        _ => None,
+    })
+}
+
 impl ResolvedStream {
     /// Use the playlist as the only source. It must never be range-probed as a file.
     pub fn use_hls(&mut self) -> bool {
@@ -240,8 +248,7 @@ pub enum Via {
     NativeEmbedded,
     /// The native request as a TV (`TVHTML5`), its challenges solved in QuickJS.
     NativeTv,
-    /// The native request as the signed-in account's music web player, for an
-    /// age-restricted song; its challenges solved in QuickJS.
+    /// The native request as the signed-in account's music web player.
     NativeSigned,
     /// yt-dlp with the embedded client (step 2).
     YtDlpEmbedded,
@@ -293,6 +300,8 @@ pub enum Ahead {
 /// Which audio format a resolve asks for (`YtDlpResolver::set_quality`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Quality {
+    /// Signed-in formats 774 then 141. Other routes use High.
+    Premium,
     /// Format 251 (Opus in WebM, ~130-160 kbps) when the video has it, else 140.
     #[default]
     High,
@@ -304,7 +313,7 @@ impl Quality {
     /// The formats wanted, best first.
     pub(crate) fn itags(self) -> &'static [u32] {
         match self {
-            Quality::High => &[251, 140],
+            Quality::High | Quality::Premium => &[251, 140],
             Quality::Standard => &[140],
         }
     }

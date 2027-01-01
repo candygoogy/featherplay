@@ -1779,6 +1779,12 @@ fn a_url_refused_midway_resumes_where_the_sound_stopped() {
     assert_eq!(current(&p).as_deref(), Some("a"));
     run(&mut p, Input::Toggle);
     assert!(run(&mut p, ok("a")).contains(&load_at("a", secs(14))));
+
+    let mut p = playing(&["a", "b"]);
+    run(&mut p, tick(secs(14), t0()));
+    run(&mut p, Input::FormatRefused);
+    assert!(stop_of(&run(&mut p, err("a"))).is_some());
+    assert_eq!(current(&p).as_deref(), Some("a"));
 }
 
 /// The new stream of a song refused at 14 s is refused too before it sounds (its load
@@ -1788,6 +1794,13 @@ fn a_url_refused_midway_resumes_where_the_sound_stopped() {
 fn a_reload_refused_before_it_sounds_keeps_its_start() {
     let mut p = playing(&["a", "b"]);
     run(&mut p, tick(secs(14), t0()));
+    // Both Premium formats refused. High still has its ordinary retries.
+    for _ in 0..2 {
+        let fx = run(&mut p, Input::FormatRefused);
+        assert!(fx.contains(&Effect::Resolve(id("a"))));
+        let fx = run(&mut p, ok_until("a", t0() + 6 * HOUR));
+        assert!(fx.contains(&load_at("a", secs(14))));
+    }
     run(&mut p, Input::StreamExpired);
     let fx = run(&mut p, ok_until("a", t0() + 6 * HOUR));
     assert!(fx.contains(&load_at("a", secs(14))), "{fx:?}");

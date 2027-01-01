@@ -194,12 +194,8 @@ type Told = Box<dyn Fn(&TrackId) + Send + Sync>;
 /// ~2.5 s in all instead of ~4 s plus the ~5 s gate of the TV clients.
 const EMBEDDED_ARGS: &str =
     "youtube:player_client=web_embedded;player_skip=webpage,initial_data;skip=hls";
-/// Resolves streams, without cookies (cookies made resolving ~2x slower with the same
-/// result, measured 2026-10-26). Only a song the anonymous clients refuse for its age check
-/// is asked once more as the signed-in account (`with_signed_player`), natively; yt-dlp
-/// never gets the account's cookies. The steps, in the order and with the rules of
-/// `Chain::resolve`:
-///
+/// Premium first asks the signed-in web player. On failure it uses the usual
+/// High routes. Only native requests can use the account. The ordinary steps:
 /// 1. The native step, asked from Rust (`native`: one request per client, ~0.3 s once the
 ///    player is cached): visionOS, then a TV, then the embedded player, each while it's on
 ///    (`crate::health`). It needs no helper: the player's challenges run in the QuickJS
@@ -216,7 +212,7 @@ pub struct YtDlpResolver {
     sidecars: Sidecars,
     chain: Chain,
     native: Option<NativeResolver>,
-    /// The signed-in account's `player` request, for age-restricted songs only.
+    /// The signed-in account's `player` request, for Premium and anonymous refusals.
     signed: Option<SignedPlayer>,
     /// The songs whose resolve waits for the helpers' download now.
     waiting: Mutex<Vec<TrackId>>,
@@ -268,7 +264,7 @@ impl YtDlpResolver {
         }
     }
 
-    fn with_native(sidecars: Sidecars, native: Option<NativeResolver>) -> Self {
+    pub(crate) fn with_native(sidecars: Sidecars, native: Option<NativeResolver>) -> Self {
         let clients = match &native {
             Some(n) => n.clients().clone(),
             None => Arc::new(Clients::load(None)),
@@ -294,12 +290,15 @@ impl YtDlpResolver {
 
     /// The format later resolves ask for; one running keeps the one it started with.
     pub fn set_quality(&self, q: Quality) {
-        self.quality.store(quality_to_u8(q), Ordering::Relaxed);
+        if self.quality.swap(quality_to_u8(q), Ordering::Relaxed) != quality_to_u8(q) {
+            self.chain.premium.clear();
+        }
     }
 
     fn quality(&self) -> Quality {
         match self.quality.load(Ordering::Relaxed) {
             1 => Quality::Standard,
+            2 => Quality::Premium,
             _ => Quality::High,
         }
     }
@@ -319,7 +318,7 @@ impl YtDlpResolver {
         self
     }
 
-    /// How a song the anonymous clients refuse for its age check is asked as the signed-in
+    /// How a Premium song or an anonymous refusal is asked as the signed-in
     /// account: `ask(video, sts)`, the account's own `player` answer (`SignedPlayer`).
     pub fn with_signed_player(mut self, ask: SignedPlayer) -> Self {
         self.signed = Some(ask);
@@ -474,6 +473,10 @@ impl YtDlpResolver {
     /// played is no longer handed over for it (`Clients::unverify`).
     pub fn refused(&self, id: &TrackId, url: &str, at_byte: u64) {
         self.clients.unverify(url);
+        if let Some(itag) = crate::premium_format(url) {
+            self.chain.premium.refused(id, itag);
+            return;
+        }
         if url.starts_with("https://manifest.googlevideo.com/") {
             self.chain.native_refused(id);
             return;
@@ -680,9 +683,26 @@ impl YtDlpResolver {
                 id.0
             )));
         }
+        let quality = self.quality();
+        if quality == Quality::Premium
+            && let Some(native) = &self.native
+            && let Some(ask) = &self.signed
+        {
+            let wanted = self.chain.premium.formats(id);
+            if !wanted.is_empty()
+                && let Some(Ok(stream)) = crate::js::for_player(
+                    ahead.is_none(),
+                    native.resolve_signed(&id.0, wanted, ask),
+                )
+                .await
+                && stream.available_at.is_none()
+            {
+                return crate::chain::routed(Ok(stream));
+            }
+        }
         let steps = Live {
             r: self,
-            quality: self.quality(),
+            quality,
             aside: matches!(ahead, Some((_, Ahead::Maybe))),
         };
         match ahead {
@@ -770,7 +790,7 @@ impl Steps for Live<'_> {
         self.r
             .native
             .as_ref()?
-            .resolve_signed(&id.0, self.quality, ask)
+            .resolve_signed(&id.0, self.quality.itags(), ask)
             .await
     }
 
@@ -958,6 +978,7 @@ fn quality_to_u8(q: Quality) -> u8 {
     match q {
         Quality::High => 0,
         Quality::Standard => 1,
+        Quality::Premium => 2,
     }
 }
 

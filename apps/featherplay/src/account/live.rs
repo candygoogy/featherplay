@@ -417,8 +417,21 @@ pub(crate) fn event(s: &mut State, event: &UiEvent) {
     }
 }
 
-fn cache_premium(s: &State) {
+fn player_premium(s: &mut State, source: &Source, available: bool) {
+    if let Source::Live(api) = source {
+        s.send(Action::Account(AccountAction::Premium(
+            api.session_number(),
+            api.identity().clone(),
+            available,
+        )));
+    }
+}
+
+fn cache_premium(s: &mut State) {
     let source = s.source();
+    if let Some(known) = s.account.premium {
+        player_premium(s, &source, known);
+    }
     let Some((cache, key)) = crate::home::reading(s, &source) else {
         return;
     };
@@ -429,8 +442,12 @@ fn cache_premium(s: &State) {
             let _ = cache.remember_premium(&key, known);
         } else if let Some(saved) = cache.premium(&key) {
             post.send(move |s| {
-                if Arc::ptr_eq(&source, &s.source()) && cache.active() {
-                    s.account.premium.get_or_insert(saved);
+                if Arc::ptr_eq(&source, &s.source())
+                    && cache.active()
+                    && s.account.premium.is_none()
+                {
+                    s.account.premium = Some(saved);
+                    player_premium(s, &source, saved);
                 }
             });
         }

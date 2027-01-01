@@ -30,6 +30,7 @@
 //! `saved.rs` the streams kept for the next session.
 
 mod ahead;
+mod quality;
 mod saved;
 
 use std::collections::VecDeque;
@@ -44,6 +45,7 @@ use featherplay_streams::{Ahead, ResolveError, ResolvedStream};
 use tokio::sync::Notify;
 use tokio::task::AbortHandle;
 
+use quality::premium_url;
 pub(super) use saved::SAVED_STREAMS;
 use saved::{SavedFile, address};
 
@@ -153,6 +155,9 @@ struct NetworkRetry {
 
 #[derive(Default)]
 pub(super) struct Streams {
+    quality: featherplay_store::StreamingQuality,
+    premium: bool,
+    pub(super) loaded_format: Option<super::SoundPathFormat>,
     /// The song asked again after `ResolveError::Network`, and how many times so far.
     network_retry: Option<NetworkRetry>,
     /// Oldest first, one per id.
@@ -349,6 +354,10 @@ impl Streams {
         src: StreamSource,
         heard: bool,
     ) -> Option<(StreamSource, bool)> {
+        self.loaded_format = self
+            .get(&id)
+            .filter(|s| s.url == src.url)
+            .map(|s| super::SoundPathFormat::new(self.quality, s.itag, s.bitrate_kbps));
         let was_heard = std::mem::replace(&mut self.loaded_heard, heard);
         let (_, prev) = self.loaded.replace((id, src))?;
         if self.is_loaded(&prev.url) {
@@ -784,13 +793,8 @@ impl Controller {
         }
     }
 
-    /// A preloaded or prefetched stream's URL was refused (from `at_byte`; at any byte, as
-    /// one served only so far would stop mid-song): the player's kept-aside stream for it
-    /// goes (`Input::StreamsDropped`), so the next track is resolved again and joined on
-    /// again, and a hover's or the restored track's is resolved again ahead, so Play
-    /// needn't wait for the refusal and then the resolve (the restored track, 2026-11-05).
-    /// Refused again soon after, it's left for the player to resolve when it's reached
-    /// (`Input::StreamRefusedAgain`), so a URL refused every time can't loop.
+    /// Rebuild the preload after a refusal. Premium has two distinct formats
+    /// before the ordinary retry limit applies.
     pub(super) fn preload_refused(&mut self, url: &str, at_byte: u64) {
         if let Some((id, stream)) = self.streams.cache.iter_mut().find(|(_, s)| s.url == url)
             && stream.use_hls()
@@ -806,7 +810,7 @@ impl Controller {
             return;
         };
         // Before anything resolves ahead again: a repeat is given up on first.
-        let again = self.streams.again_after_refusal(&id);
+        let again = premium_url(url) || self.streams.again_after_refusal(&id);
         self.tell_refused(&id, url, at_byte);
         // What a client turned off by it issued goes before anything is resolved again.
         self.check_health();
@@ -828,17 +832,22 @@ impl Controller {
         }
     }
 
-    /// The stream `url` of `id` was refused from `at_byte`: told to the resolver, once per
-    /// URL (the playing track's comes ahead, then as its sound stops), unless it was saved
-    /// in the last session (such a URL may just have expired).
+    /// A saved URL can have expired. Its refusal counts only for a Premium
+    /// format change, never against anonymous client health.
     fn tell_refused(&mut self, id: &TrackId, url: &str, at_byte: u64) {
-        if !self.streams.is_from_last_session(id) && self.streams.first_refusal(url) {
+        if (premium_url(url) || !self.streams.is_from_last_session(id))
+            && self.streams.first_refusal(url)
+        {
             self.resolver.refused(id, url, at_byte);
         }
     }
 
     pub(super) fn switching_to_hls(&mut self, url: &str, at_byte: u64) {
-        if let (Some(id), _) = self.streams.whose_refusal(url, self.current_id()) {
+        if let (Some(id), loaded) = self.streams.whose_refusal(url, self.current_id()) {
+            if loaded {
+                self.streams.loaded_format =
+                    Some(super::SoundPathFormat::new(self.streams.quality, 234, 0));
+            }
             self.tell_refused(&id, url, at_byte);
             self.streams.forget_url(url);
             self.check_health();
@@ -868,25 +877,6 @@ impl Controller {
             self.streams.hint(&id, SystemTime::now());
             self.start_hints();
         }
-    }
-
-    /// The current track's sound stopped at the refusal of its stream `url` from `at_byte`
-    /// (`AudioEvent::Refused`). Returns whether `url` is the stream loaded now: one of a
-    /// track left since is told for its own track, and the current one plays on.
-    pub(super) fn current_refused(&mut self, url: &str, at_byte: u64) -> bool {
-        let (id, loaded) = self.streams.whose_refusal(url, self.current_id());
-        let loaded = loaded && self.player.live().is_none();
-        if let Some(id) = id {
-            // The re-resolve must not get the same URL back from the cache.
-            self.streams.forget_url(url);
-            self.tell_refused(&id, url, at_byte);
-            if !loaded {
-                // A track left since: its stream kept aside goes.
-                self.input(Input::StreamsDropped(vec![id]));
-            }
-        }
-        self.check_health();
-        loaded
     }
 
     /// The engine switched to a station or joined a song whose stream is no longer cached.

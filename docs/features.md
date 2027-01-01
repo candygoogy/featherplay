@@ -605,7 +605,11 @@ rest** again to continue with that visibility.
   times shown when an import or update check has to wait.
 - In Settings > Sound > **Streaming quality**, **High** (the default) prefers Opus
   and **Standard** prefers AAC. **Premium** requires a YouTube Music Premium
-  subscription. If it ends, the setting shows High and remembers your Premium choice.
+  subscription. It asks for about 256 kbps using your account, including when
+  preparing upcoming songs. If neither Premium format plays, the song continues
+  in High. Hover over the title in Now playing to see the quality and format.
+  If your subscription ends, the setting shows High and remembers your
+  Premium choice.
   A video YouTube dubs into other languages plays its original audio.
 - In Settings > Playback, **Prefer song versions** plays the song in place of its music
   video when available. **Skip non-music in radio** leaves uploads and podcast episodes
@@ -651,8 +655,9 @@ rest** again to continue with that visibility.
   them. Open the model again for **Change model**, **Change curve** when available,
   or **Forget this model**. Settings > About lists the source and licences.
   Network speakers and outputs the system can’t identify skip headphone correction.
-- **Sound path** on the Sound heading shows the song, headphone tuning, equalizer,
-  loudness, volume, limiter and actual output. If playback falls back to another
+- **Sound path** on the Sound heading shows the song’s playing quality, codec,
+  bitrate when available, headphone tuning, equalizer, loudness, volume, limiter
+  and actual output. If playback falls back to another
   device, that device’s own headphone choice applies. The limiter reports how
   much it reduced peaks since the last reading.
 - A warning to check your connection clears when the same song starts playing again.

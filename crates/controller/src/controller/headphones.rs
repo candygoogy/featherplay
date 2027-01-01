@@ -14,7 +14,9 @@ use std::sync::Arc;
 use featherplay_audio::{
     ActiveOutput, AudioEngine, HeadphoneCorrection, HeadphoneMode, LimiterReading,
 };
-use featherplay_store::{Equalizer, HeadphoneProfiles, Loudness, Paths, SavedHeadphoneProfile};
+use featherplay_store::{
+    Equalizer, HeadphoneProfiles, Loudness, Paths, SavedHeadphoneProfile, StreamingQuality,
+};
 
 use super::speakers::SpeakerOutput;
 use super::{Controller, UiEvent};
@@ -125,6 +127,29 @@ pub struct SoundPath {
 pub struct SoundPathSong {
     pub title: String,
     pub sample_rate_hz: Option<u32>,
+    pub format: Option<SoundPathFormat>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SoundPathFormat {
+    pub quality: StreamingQuality,
+    pub itag: u32,
+    pub kbps: u32,
+}
+
+impl SoundPathFormat {
+    pub(super) fn new(requested: StreamingQuality, itag: u32, kbps: u32) -> Self {
+        let quality = match itag {
+            774 | 141 => StreamingQuality::Premium,
+            140 if requested == StreamingQuality::Standard => StreamingQuality::Standard,
+            _ => StreamingQuality::High,
+        };
+        Self {
+            quality,
+            itag,
+            kbps,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -540,6 +565,7 @@ impl Controller {
             .and_then(|t| self.streams.loaded_for(&self.player.play_id(t)));
         let song = current.map(|t| SoundPathSong {
             title: t.title.clone(),
+            format: loaded.and(self.streams.loaded_format),
             sample_rate_hz: if t.is_live() {
                 self.audio.track_sample_rate(None)
             } else {

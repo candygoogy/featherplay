@@ -58,7 +58,12 @@ can differ from the one you use in featherplay.
   By default featherplay looks up streams without your account. It uses your account
   for age-restricted songs or if YouTube asks you to sign in to confirm you're human.
   If that check succeeds, the player keeps using your account on that route for 30
-  minutes or until you change your proxy or DNS setting. Signed in, a song you play for more
+  minutes or until you change your proxy or DNS setting.
+  If you choose **Premium** in Settings > Sound > Streaming quality, featherplay
+  asks YouTube for each song with your account, including songs prepared from
+  your queue before you play them. YouTube can associate these requests with
+  your account even when you turn off play history.
+  Signed in, a song you play for more
   than a few seconds goes in your account's History, as it does from the web player, with
   **Add what I play to my history** on (Settings > Account, on by default). Off or signed
   out, featherplay reports no plays.

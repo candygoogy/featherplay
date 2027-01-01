@@ -8,7 +8,7 @@ Notable changes to featherplay, newest first. The format follows
 
 ### Added
 
-- **Settings > Sound > Streaming quality** lists Premium, High and Standard with their bitrates. Premium shows why it’s unavailable and becomes selected again when your subscription returns. High remains the default.
+- **Settings > Sound > Streaming quality** now offers about 256 kbps with YouTube Music Premium. Songs use your account for Premium and fall back to High if needed. **Sound path** shows the quality you hear. High remains the default, and featherplay remembers your Premium choice if your subscription lapses.
 
 ### Changed
 

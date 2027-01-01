@@ -12,7 +12,7 @@ use featherplay_store::{
 };
 
 use super::{Service, start_presence};
-use crate::controller::{Controller, UiEvent, compressor, equalizer_bands, stream_quality};
+use crate::controller::{Controller, UiEvent, compressor, equalizer_bands};
 use crate::presence;
 
 /// One settings change. `apply` is shared by the window's copy and the controller's.
@@ -437,8 +437,7 @@ impl Controller {
             Change::PitchFollowsSpeed(on) => self.audio.set_pitch_follows_speed(on),
             // At once, without a fade, and the volume comes back.
             Change::SleepTimer(false) => self.sleep_action(crate::controller::SleepAction::Off),
-            // Streams already resolved keep their format.
-            Change::StreamingQuality(q) => self.resolver.set_quality(stream_quality(q)),
+            Change::StreamingQuality(_) => self.apply_quality(),
             // Heard within a device buffer, mid-song too.
             Change::Equalizer(..) => self.audio.set_equalizer(equalizer_bands(&self.settings)),
             Change::Loudness(l) => self.audio.set_compressor(compressor(l)),

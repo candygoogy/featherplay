@@ -1,6 +1,8 @@
 //! The order of `YtDlpResolver::resolve`'s steps and the rules for skipping one, apart from
 //! the steps themselves (`Steps`), so that each rule is tested without a network or yt-dlp.
 
+mod premium;
+use premium::Premium;
 use std::collections::VecDeque;
 use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime};
@@ -150,6 +152,7 @@ pub(crate) trait Steps: Sync {
 /// What the chain remembers between resolves.
 pub(crate) struct Chain {
     embedded: Mutex<Embedded>,
+    pub(crate) premium: Premium,
     /// Why a resolve didn't come from the native step, by song, until taken.
     fallback: Mutex<VecDeque<(TrackId, String)>>,
     /// Songs that skip the native step, until when (`NATIVE_REFUSED_FOR`).
@@ -171,6 +174,7 @@ impl Default for Chain {
     fn default() -> Self {
         Self {
             embedded: Mutex::default(),
+            premium: Premium::default(),
             fallback: Mutex::default(),
             native_refused: Mutex::default(),
             refused_once: Mutex::default(),
@@ -305,6 +309,7 @@ impl Chain {
         self.native_refused.lock_or_recover().clear();
         self.refused_once.lock_or_recover().clear();
         self.age_gated.lock_or_recover().clear();
+        self.premium.clear();
     }
 
     fn is_bot_checked(&self) -> bool {
@@ -389,8 +394,8 @@ impl Chain {
     ///    refused check too) runs `yt-dlp -U` (`Steps::update`), then step 3 again.
     ///
     /// A video any step refused for its age check is asked once more as the signed-in
-    /// account, natively, and that answer ends the resolve (`signed_step`): the account is
-    /// used for nothing else.
+    /// account, natively, and that answer ends the resolve (`signed_step`): Premium is tried
+    /// separately before this chain.
     ///
     /// A URL with ads before the song (`available_at`) is refused until each could be
     /// skipped (5 s for one, 2026-11-07): it's handed over once its gate has passed and its
@@ -1244,7 +1249,9 @@ fn by(via: Via) -> impl Fn(ResolvedStream) -> ResolvedStream {
 
 /// The resolve's answer, its route recorded: a native stream's host follows "Look up
 /// YouTube directly" again (`featherplay_proxy::doh::stream_route`).
-fn routed(result: Result<ResolvedStream, ResolveError>) -> Result<ResolvedStream, ResolveError> {
+pub(crate) fn routed(
+    result: Result<ResolvedStream, ResolveError>,
+) -> Result<ResolvedStream, ResolveError> {
     if let Ok(stream) = &result {
         featherplay_proxy::doh::stream_route(&stream.url, stream.via.by_yt_dlp());
     }

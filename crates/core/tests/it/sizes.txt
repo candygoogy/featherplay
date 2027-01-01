@@ -26,7 +26,7 @@ file 2235 apps/featherplay/src/state.rs
 file 1620 apps/featherplay/src/ui/motion.rs
 file 1648 crates/audio/src/dsp/mod.rs
 file 1655 crates/audio/src/engine/thread.rs
-file 2522 crates/controller/src/controller.rs
+file 2516 crates/controller/src/controller.rs
 file 2093 crates/controller/src/controller/late_answers.rs
 file 1722 crates/controller/src/controller/streams.rs
 file 3111 crates/controller/src/controller/together.rs
@@ -239,15 +239,15 @@ fn 309 crates/controller/src/controller.rs impl Controller::action
 fn 198 crates/controller/src/controller.rs impl Controller::run_here
 fn 282 crates/controller/src/controller/account.rs impl Controller::account_msg
 fn 117 crates/controller/src/controller/account/settings.rs impl Change::apply
-fn 138 crates/controller/src/controller/account/settings.rs impl Controller::changed
+fn 137 crates/controller/src/controller/account/settings.rs impl Controller::changed
 fn 104 crates/controller/src/controller/account/settings.rs tests::proxy_credentials_stay_with_their_host_when_either_save_fails
 fn 176 crates/controller/src/controller/account/sign_in.rs tests::account_ratings_survive_reconnect_but_not_an_identity_or_login_change
 fn 182 crates/controller/src/controller/effects.rs impl Controller::effect
-fn 540 crates/controller/src/controller/messages.rs impl Controller::message
+fn 538 crates/controller/src/controller/messages.rs impl Controller::message
 fn 142 crates/controller/src/controller/queue.rs impl Controller::queue_action
 fn 106 crates/controller/src/controller/sleep.rs tests::episode_sleep_follows_seeks_fades_and_cancels_when_another_entry_plays
 fn 111 crates/controller/src/controller/startup.rs impl Controller::start_for_test_with_headphones
-fn 286 crates/controller/src/controller/startup.rs impl Controller::start_here
+fn 285 crates/controller/src/controller/startup.rs impl Controller::start_here
 fn 108 crates/controller/src/controller/streams/saved.rs tests::resolved_addresses_reach_saved_cache_within_five_minutes_while_idle
 fn 202 crates/controller/src/controller/together.rs impl Controller::together_follow
 fn 191 crates/controller/src/controller/together.rs impl Controller::together_message
