@@ -1066,6 +1066,8 @@ impl Chain {
         }
         match s.signed(id).await {
             Some(Ok(stream)) => {
+                // Only a refusal stands: this URL ends in a few hours, and the song plays on.
+                self.release_last(session, id);
                 self.take_fallback_reason(id);
                 wait_gate(&stream).await;
                 Ok(stream)
@@ -1076,13 +1078,17 @@ impl Chain {
                 let error = signed_failed("last signed-in request", e);
                 // Only a dropped connection gets another turn on the player's bounded retries.
                 if matches!(error, ResolveError::Network(_)) && !error.is_rate_limit() {
-                    let mut last = self.last.lock_or_recover();
-                    if session == last.0 {
-                        last.1.remove(id);
-                    }
+                    self.release_last(session, id);
                 }
                 Err(error)
             }
+        }
+    }
+
+    fn release_last(&self, session: u64, id: &TrackId) {
+        let mut last = self.last.lock_or_recover();
+        if session == last.0 {
+            last.1.remove(id);
         }
     }
 

@@ -313,9 +313,20 @@ const VISIONOS_REFUSAL: &str = "this video is not available";
 /// YouTube's own reasons, the same for every client and yt-dlp: blocked in this country, or
 /// an upload it hasn't finished.
 pub(crate) const SONG_REFUSALS: [&str; 2] = ["available in your country", "processing this video"];
+/// A song for Premium members. No client plays it without an account, nor does yt-dlp.
+const MEMBERS: &str = "music premium members";
 /// How the embedded client refuses the same songs: "Video unavailable". It says so of a
 /// video that can't be embedded too, so it counts only after visionOS's refusal.
 const EMBED_REFUSAL: &[&str] = &["not available", "unavailable"];
+
+/// The answer (`m`: its words) that ends the search, as no other client here plays the song.
+fn needs_account(e: &NativeError, m: &str) -> Option<NativeError> {
+    if crate::chain::age_check(e).is_some() {
+        return Some(e.clone());
+    }
+    let members = m.to_ascii_lowercase().contains(MEMBERS);
+    members.then(|| NativeError::NotAvailable(m.to_owned()))
+}
 
 /// Whether `e` is an `UNPLAYABLE` answer whose reason has one of `words` (lower case) or
 /// `SONG_REFUSALS`.
@@ -850,7 +861,7 @@ impl Inner {
                     | NativeError::NoUrl(m)
                     | NativeError::NotAvailable(m)) = &e;
                     log::info!("resolve {video}: no {} stream ({m})", client.name);
-                    if crate::chain::age_check(&e).is_some() {
+                    if let Some(e) = needs_account(&e, m) {
                         return (Err(e), Some(ready.page));
                     }
                     if crate::chain::bot_check(&e).is_some() {
