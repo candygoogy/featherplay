@@ -504,25 +504,31 @@ impl Pop {
         self.rows.show(&mut inside, open, true);
         let (now, held) = (self.at(), self.places.clone());
         let shape = self.followers.live(&now, move |at| held.get().at(at));
-        // The button may lie outside the menu, even behind the player bar.
-        // Bring in the ground as it reaches the first line of content.
+        // The button may lie outside the menu, even behind the player bar. The words come
+        // with their share of the ground, and the ground comes whole with the first of
+        // them: half of it would let the page be read through the menu.
+        const SEEN: f32 = 0.1;
         let held = self.places.clone();
-        let there = self.followers.live(&now, move |at| {
+        let words = move |at: &At| {
             let places = held.get();
-            let under = rows::covered(places.at(at), places.to, 1);
-            there(at.open[0]) * over(under, [super::menu::INSET + 1., CORNER * 2.])
-        });
+            let room = rows::covered(places.at(at), places.to, 1);
+            across(at.open[0]) * over(room, [super::menu::INSET, places.to[3] * 0.75])
+        };
+        let share = words.clone();
+        let there = self
+            .followers
+            .live(&now, move |at| f32::from(share(at) > SEEN));
         let moving = |at: &At| at.open[0] < 1. || at.turn < 1.;
         let cut = self.followers.live(&now, move |at| f32::from(moving(at)));
         let ink = self.followers.live(&now, move |at| {
-            let [size, fade] = at.open;
-            // Keep the words with the width in both directions. At full size
-            // reduced motion still brings them in with a short fade.
-            if moving(at) {
-                (across(size) * at.turn).clamp(LEAST, rows::ALONE)
-            } else {
-                fade.max(LEAST)
+            // Reduced motion is at full size at once and still brings the words in
+            // with a short fade.
+            if !moving(at) {
+                return at.open[1].max(LEAST);
             }
+            let words = words(at);
+            let words = if words > SEEN { words } else { words * 0.5 };
+            (words * at.turn).clamp(LEAST, rows::ALONE)
         });
         let all = |el: El| el.absolute(0., 0.).size(window.0, window.1);
         let ground = all(ground).radius(CORNER).live_rect(&shape);
