@@ -9,8 +9,8 @@ file 5863 apps/featherplay/src/browse/tests.rs
 file 2789 apps/featherplay/src/browse/view/library.rs
 file 2202 apps/featherplay/src/controls/parity.rs
 file 1698 apps/featherplay/src/home.rs
-file 1762 apps/featherplay/src/home/band.rs
-file 3246 apps/featherplay/src/home/shortcuts.rs
+file 1752 apps/featherplay/src/home/band.rs
+file 3244 apps/featherplay/src/home/shortcuts.rs
 file 2025 apps/featherplay/src/home/shortcuts/recent/tests.rs
 file 1570 apps/featherplay/src/home/shortcuts/sidebar.rs
 file 1704 apps/featherplay/src/imports/tests.rs
@@ -96,14 +96,14 @@ fn 103 apps/featherplay/src/frosted.rs tests::nothing_on_a_surface_stays_behind_
 fn 107 apps/featherplay/src/home.rs request
 fn 199 apps/featherplay/src/home/band.rs actions
 fn 124 apps/featherplay/src/home/band.rs details
-fn 419 apps/featherplay/src/home/band.rs hero
+fn 408 apps/featherplay/src/home/band.rs hero
 fn 110 apps/featherplay/src/home/rail.rs impl Rail::view
 fn 189 apps/featherplay/src/home/rail.rs tests::home_wheel_and_arrows_move_the_cards_without_taking_vertical_scroll
-fn 249 apps/featherplay/src/home/shelves.rs card
+fn 247 apps/featherplay/src/home/shelves.rs card
 fn 106 apps/featherplay/src/home/shelves.rs heading
 fn 113 apps/featherplay/src/home/shelves.rs shelf
 fn 110 apps/featherplay/src/home/shortcuts.rs change_all
-fn 109 apps/featherplay/src/home/shortcuts.rs tile
+fn 107 apps/featherplay/src/home/shortcuts.rs tile
 fn 115 apps/featherplay/src/home/shortcuts/menu.rs playlist_action
 fn 251 apps/featherplay/src/home/shortcuts/menu.rs view
 fn 106 apps/featherplay/src/home/shortcuts/recent/tests.rs told
@@ -215,7 +215,7 @@ fn 202 apps/featherplay/src/ui/look.rs impl Look::build
 fn 122 apps/featherplay/src/ui/parts/choice.rs the_names_stand_still_while_the_knob_goes_gives_and_is_dragged
 fn 249 apps/featherplay/src/ui/parts/dropdown.rs impl Flight::paint
 fn 159 apps/featherplay/src/ui/parts/dropdown.rs impl Sheet < '_ >::show
-fn 108 apps/featherplay/src/ui/parts/list.rs card
+fn 102 apps/featherplay/src/ui/parts/list.rs card
 fn 191 apps/featherplay/src/ui/parts/list.rs song_with
 fn 104 apps/featherplay/src/ui/parts/rows/tests.rs stands
 fn 127 apps/featherplay/src/ui/parts/slide.rs impl Slide::draw

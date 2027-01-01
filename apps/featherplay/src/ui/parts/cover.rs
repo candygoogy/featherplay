@@ -30,17 +30,38 @@ fn cut(look: &Look, (w, h): (f32, f32), corner: f32, picture: Option<&Pixels>) -
         .border(1., look.edge.unwrap_or(look.rim))
 }
 
-/// What a press does to a cover: it gets darker and stays where it is, as a
-/// picture that shrinks can't stay on its middle and shows a frame round it.
-pub(crate) fn pressed(look: &Look, (w, h): (f32, f32), corner: f32) -> El {
+/// The light edge keeps the dark face distinct even on a black picture.
+pub(crate) fn disc(base: El, side: f32) -> El {
+    base.size(side, side)
+        .radius(side * 0.5)
+        .center()
+        .fill(Color::BLACK.alpha(0.65))
+        .border(1., Color::WHITE.alpha(0.36))
+}
+
+/// A picture that shrinks shows a frame around it. Darken it in place instead.
+fn shade((w, h): (f32, f32), corner: f32, down: f32) -> El {
     let response = motion::fade(motion::HOVER);
-    let dark = look.ink.luminance() > look.ground.luminance();
     el().absolute(0., 0.)
         .size(w, h)
         .radius(corner)
         .group_press()
-        .press_fill(Color::BLACK.alpha(if dark { 0.34 } else { 0.30 }))
+        .press_fill(Color::BLACK.alpha(down))
         .press_motion(response, response)
+}
+
+pub(crate) fn pressed(look: &Look, size: (f32, f32), corner: f32) -> El {
+    let dark = look.ink.luminance() > look.ground.luminance();
+    shade(size, corner, if dark { 0.34 } else { 0.30 })
+}
+
+/// Follow the buttons' hover group, including keyboard focus. A clicked
+/// button can stay on the cover after the pointer has left.
+pub(crate) fn veil(size: (f32, f32), corner: f32, kept: bool) -> El {
+    let ink = Color::BLACK.alpha(0.35);
+    // Keep the group fill while focus changes, or the cover flashes on press.
+    let base = shade(size, corner, 0.48).group_fill(ink);
+    if kept { base.fill(ink) } else { base }
 }
 
 /// The cover of the song that is open: it stands clear of the page.

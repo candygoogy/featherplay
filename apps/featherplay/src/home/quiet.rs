@@ -203,6 +203,7 @@ fn card(s: &State, item: &HomeItem, i: usize, side: f32) -> El {
     crate::playing::tell(s, &mut label, playing);
     let face = Card {
         side,
+        hover_held: s.theme.hover_held,
         frame,
         playing,
         by: &by,

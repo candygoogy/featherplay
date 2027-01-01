@@ -758,12 +758,22 @@ fn card(s: &State, item: &HomeItem, i: usize, j: usize, layout: Layout, whole: b
         }
         _ => artwork(s, item, cell, Some(radius)),
     };
+    let play_key = format!("home-play-{i}-{j}");
+    let can_play = !s.following() && layout.art >= 48.;
+    let options = match item {
+        HomeItem::Track(track) if i == LISTENING => Some((track, format!("home-menu-{i}-{j}"))),
+        _ => None,
+    };
+    let shade = if can_play || options.is_some() {
+        let kept = can_play && playing.is_none() && s.holds(&play_key)
+            || options.as_ref().is_some_and(|(_, key)| s.holds(key));
+        parts::cover::veil((cell, layout.art), radius, kept)
+    } else {
+        veil(s, (cell, layout.art), radius)
+    };
     let depth = s.look.low();
     // The veil's border is the cover's edge, so it lies above the picture.
-    let cover =
-        depth
-            .cast(image.key("card-cover"))
-            .child(depth.rim(veil(s, (cell, layout.art), radius)));
+    let cover = depth.cast(image.key("card-cover")).child(depth.rim(shade));
     let cover = if i == LISTENING
         && let HomeItem::Track(track) = item
         && let Some(at) = crate::browse::rows::episode_position(s, track)
@@ -798,45 +808,33 @@ fn card(s: &State, item: &HomeItem, i: usize, j: usize, layout: Layout, whole: b
     let d = if cell < 152. { 34. } else { 40. };
     let covers = playing.is_some_and(crate::playing::Seen::covers);
     let mut sign = playing.filter(|_| layout.art >= 48.).map(|sign| {
-        sign.round(&format!("home-play-{i}-{j}"), d)
+        sign.round(&play_key, d)
             .absolute(cell - d - inset, layout.art - d - below)
     });
     if !covers {
         tile = tile.children(sign.take());
     }
-    if i == LISTENING
-        && let HomeItem::Track(track) = item
-    {
-        let key = format!("home-menu-{i}-{j}");
+    if let Some((track, key)) = options {
         let word = s.tr(crate::menus::track_menu_label(track));
-        let more = hit(t, &key, &format!("{word} · {name}"))
+        let more = parts::cover::disc(target(t, &key, &format!("{word} · {name}")), 32.)
             .absolute(cell - 32. - inset, inset)
-            .size(32., 32.)
-            .center()
-            .radius(16.)
             .focusable(whole)
-            .fill(Color::BLACK.alpha(0.65))
             .press_fill(Color::BLACK.alpha(0.88))
             .child(Icon::More.element(20., Color::WHITE))
             .help(t.tooltip(&word))
             .on_aimed_press(what.clone(), crate::menus::opener::button(menu));
-        tile = tile.child(parts::revealed(s, more, &key));
+        tile = tile.child(parts::revealed(s, motion::row(more), &key));
     }
-    if !s.following() && layout.art >= 48. {
-        let key = format!("home-play-{i}-{j}");
-        let play = hit(t, &key, &s.tr("Play {}").replace("{}", &name));
+    if can_play {
+        let play = target(t, &play_key, &s.tr("Play {}").replace("{}", &name));
         // It doesn't stay after a press, where the sign is.
         let play = match playing {
-            Some(_) => parts::keeps(play, &key).group_opacity(0., 1.),
-            None => parts::revealed(s, play, &key),
+            Some(_) => parts::keeps(play, &play_key).group_opacity(0., 1.),
+            None => parts::revealed(s, play, &play_key),
         };
-        let mut play = play
+        let mut play = parts::cover::disc(play, d)
             .absolute(cell - d - inset, layout.art - d - below)
-            .size(d, d)
-            .center()
-            .radius(d / 2.)
             .focusable(whole)
-            .fill(Color::BLACK.alpha(0.65))
             .press_fill(Color::BLACK.alpha(0.88))
             .child(Icon::Play.element(d / 2., Color::WHITE))
             .on_secondary_press(crate::menus::opener::secondary(menu))
@@ -853,7 +851,7 @@ fn card(s: &State, item: &HomeItem, i: usize, j: usize, layout: Layout, whole: b
         if !t.hover_held {
             play = play.hover_fill(Color::BLACK.alpha(0.8));
         }
-        tile = tile.child(motion::press(play, 0.96));
+        tile = tile.child(motion::press(motion::row(play), 0.96));
     }
     tile = tile.children(sign);
     if let HomeItem::Playlist(p) = item
@@ -1281,6 +1279,16 @@ mod tests {
         rt.frame(0.);
         rt.frame(0.2);
         assert_eq!(actions(&rt), [1., 1.]);
+        let dimmed = |rt: &rune::Runtime<crate::State>| {
+            rt.elements().iter().any(|e| {
+                e.path.contains("/home-card-2-0/")
+                    && e.rect[2] > 48.
+                    && e.effective_fill
+                        .is_some_and(|c| (0.30..=0.45).contains(&c.a))
+                    && e.opacity > 0.99
+            })
+        };
+        assert!(dimmed(&rt), "Play needs a dimmed cover");
         rt.wheel_event(
             WheelEvent::new(0., -60.)
                 .at(x, y)
@@ -1293,10 +1301,21 @@ mod tests {
         rt.frame(0.);
         rt.frame(0.2);
         assert_eq!(actions(&rt), [0., 1.]);
+        assert!(!dimmed(&rt));
         rt.pointer_move(x + 4., y);
         rt.frame(0.);
         rt.frame(0.2);
         assert_eq!(actions(&rt), [1., 1.]);
+        rt.pointer_move(1., 1.);
+        rt.update(|_, tx| tx.focus("home-play-2-0", true));
+        rt.step_headless(0.2);
+        assert!(dimmed(&rt), "keyboard focus reveals the same cover");
+        let play = rt
+            .elements()
+            .into_iter()
+            .find(|e| e.key.as_deref() == Some("home-play-2-0"))
+            .unwrap();
+        assert!(play.border_color.is_some_and(|rim| rim.a >= 0.35));
     }
 
     #[test]

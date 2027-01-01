@@ -363,6 +363,7 @@ impl Frame {
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Card<'a> {
     pub side: f32,
+    pub hover_held: bool,
     pub frame: Frame,
     pub playing: Option<&'a Seen>,
     pub by: &'a str,
@@ -415,8 +416,9 @@ pub(crate) fn card_play(say: Say<'_>, side: f32) -> El {
 }
 
 pub(crate) fn card_more(say: Say<'_>, side: f32) -> El {
-    let fill = black().alpha(0.56);
-    over(say, over_sides(side).1, fill, Color::WHITE, Glyph::More)
+    let d = over_sides(side).1;
+    let more = over(say, d, Color::TRANSPARENT, Color::WHITE, Glyph::More);
+    super::cover::disc(more, d).press_fill(Color::BLACK.alpha(0.88))
 }
 
 /// The record behind the cover of what plays.
@@ -463,8 +465,7 @@ fn picked(look: &Look, side: f32, frame: Frame, on: bool) -> El {
     base.child(ring)
 }
 
-/// A cover with a name under it. Play and More come over the dark foot of the
-/// cover with the pointer or the keyboard.
+/// A cover with a name under it. The pointer and keyboard both reveal Play and More.
 pub(crate) fn card(
     look: &Look,
     say: Say<'_>,
@@ -491,11 +492,13 @@ pub(crate) fn card(
     }
     art = art.child(cover.opacity(if live { 1. } else { 0.4 }));
     if live {
-        art = art.child(super::cover::pressed(
-            look,
-            (side, side),
-            frame.corner(side),
-        ));
+        let size = (side, side);
+        let corner = frame.corner(side);
+        art = art.child(if of.picked.is_none() && say.can == Can::Yes {
+            super::cover::veil(size, corner, false)
+        } else {
+            super::cover::pressed(look, size, corner)
+        });
     }
     let (big, small) = over_sides(side);
     let (x, y) = if round {
@@ -518,19 +521,7 @@ pub(crate) fn card(
         } else {
             (8., side - small - 10.)
         };
-        let foot = el()
-            .absolute(0., 0.)
-            .size(side, side)
-            .radius(frame.corner(side))
-            .linear_gradient(
-                std::f32::consts::PI,
-                [
-                    (0.6, Color::BLACK.alpha(0.)),
-                    (1., Color::BLACK.alpha(0.42)),
-                ],
-            )
-            .inert();
-        let mut over = el().absolute(0., 0.).size(side, side).child(foot);
+        let mut over = el().absolute(0., 0.).size(side, side);
         if let Some(play) = play {
             over = over.child(play.absolute(x, y));
         }
@@ -562,9 +553,13 @@ pub(crate) fn card(
         });
     }
     let response = motion::fade(motion::HOVER);
-    target(look, say, false)
-        .hover_group()
-        .press_group()
+    let card = target(look, say, false);
+    let card = if of.hover_held {
+        card
+    } else {
+        card.hover_group()
+    };
+    card.press_group()
         .hover_motion(response, response)
         .w(side)
         .h(side + card_text(of.short))
