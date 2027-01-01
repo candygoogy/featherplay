@@ -294,6 +294,11 @@ pub(crate) fn cover_middle(window: (f32, f32)) -> (f32, f32) {
     (x + side * 0.5, y + side * 0.5)
 }
 
+pub(crate) fn play_middle(width: f32) -> f32 {
+    let p = Places::new(width);
+    ((width - p.width) * 0.5).floor() + p.play().0
+}
+
 /// What the song's page lends the bar while it is out.
 pub(crate) struct Lit {
     /// How far the page is out, whose colour the bar takes.

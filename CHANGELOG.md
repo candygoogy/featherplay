@@ -21,6 +21,7 @@ Notable changes to featherplay, newest first. The format follows
 - Double-clicking a dropdown closes it without changing the setting, even with a slower double click.
 - On Windows, a maximised window no longer shrinks and grows again when you leave full screen.
 - Round buttons on cover art have a thin light edge. The picture dims as the controls appear, including when you reach them by keyboard.
+- The lyrics timing controls line up with Play. The words stop above the controls, even when they take two rows.
 
 ## [0.14.1] - 2026-12-31
 

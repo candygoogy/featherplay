@@ -1735,6 +1735,7 @@ fn the_title_and_the_timing_strip_stay_in_the_window() {
             // The smallest window at 150 %.
             (480., 400.),
             (799., 600.),
+            (800., 400.),
             (1100., 760.),
             (1568., 480.),
         ] {
@@ -1774,13 +1775,23 @@ fn the_title_and_the_timing_strip_stay_in_the_window() {
                 arrive(&mut rt);
                 continue;
             };
+            let [left, _, width, _] = at("play").unwrap();
+            let offset = x + wide / 2. - (left + width / 2.);
+            assert!(offset.abs() <= 1., "{name}: strip off Play by {offset}");
+            if look == 0 {
+                let page = page_place(&rt.state).unwrap();
+                assert!(page.y + page.h <= y, "{name}: words under the strip at {y}");
+            }
             // One row, or two with as much in each.
             let row = |key: &str| at(key).unwrap()[1];
             let rows = ["lyrics-later", "lyrics-tap", "lyrics-tap-done"].map(row);
             assert!(row("lyrics-sooner") == rows[0] && rows[1] == rows[2]);
-            assert_eq!(rows[0] == rows[1], w > 480., "{name}: {rows:?}");
-            for key in ["now-title", "now-tools"] {
-                let [a, b, c, d] = at(key).unwrap();
+            assert_eq!(rows[0] == rows[1], w >= 800., "{name}: {rows:?}");
+            assert!(at("now-tools").is_some());
+            for key in ["now-title", "now-artist", "now-from", "now-tools"] {
+                let Some([a, b, c, d]) = at(key) else {
+                    continue;
+                };
                 let apart = x + wide <= a || a + c <= x || y + tall <= b || b + d <= y;
                 assert!(apart, "the strip lies on {key}, {name}");
             }
@@ -2292,60 +2303,46 @@ fn a_press_that_changed_its_meaning_does_nothing() {
 }
 
 #[test]
-fn a_line_beside_the_timing_strip_can_be_tapped() {
+fn only_lines_above_the_timing_strip_can_be_tapped() {
     let _scope = HeadlessScopeGuard::enter();
     let settle = |rt: &mut Runtime<State>| {
         for _ in 0..4 {
             rt.frame(1.);
         }
     };
-    let place = |rt: &Runtime<State>, name: &str| built(rt, name).1;
-    let long = ["example"; 47].join(" ");
     let mut lines = ["X"; 28];
     // Lines that say the same get the same rows.
     lines[6] = "Y";
 
-    // By pointer, level with the strip.
+    // Nothing level with the strip takes a tap, even beside it.
     let mut rt = tapping((740., 600.), 6200, &lines, None);
     settle(&mut rt);
-    let (line, strip) = (place(&rt, "-line-9"), place(&rt, "lyrics-timing"));
-    assert!(
-        line[1] + line[3] > strip[1] && strip[0] > 60.,
-        "{line:?} {strip:?}"
-    );
+    let strip = built(&rt, "lyrics-timing").1;
+    assert!(strip[0] > 60.);
     rt.pointer_down(30., strip[1] + 16.);
     rt.pointer_up(30., strip[1] + 16.);
     rt.frame(0.01);
-    let mut counts = vec![taps(&rt)];
+    assert_eq!(taps(&rt), 0);
+    rt.click(&built(&rt, "-line-6").0);
+    assert_eq!(taps(&rt), 1);
 
-    // The next line, by Enter: beside the strip, and above it with what is
-    // added under the strip.
+    // Enter reads the first row even if its translation runs past the clip.
     let added = [
         "one two three four five six seven eight nine",
         &["other"; 14].join(" "),
     ];
-    let again = ["example"; 23].join(" ");
-    for (size, before, added) in [
-        ((680., 600.), &long, None),
-        ((480., 600.), &again, Some((6, added))),
-    ] {
-        lines[5] = before;
-        let mut rt = tapping(size, 6200, &lines, added);
-        settle(&mut rt);
-        let (line, strip) = (place(&rt, "-line-6"), place(&rt, "lyrics-timing"));
-        assert!(
-            line[1] < strip[1] && line[1] + line[3] > strip[1],
-            "{line:?} {strip:?}"
-        );
-        press(&mut rt, Key::Enter);
-        counts.push(taps(&rt));
-    }
-    assert_eq!(
-        counts, [1; 3],
-        "by pointer, by Enter beside it and above it"
-    );
+    let before = ["example"; 12].join(" ");
+    lines[5] = &before;
+    let mut rt = tapping((480., 600.), 6200, &lines, Some((6, added)));
+    settle(&mut rt);
+    let [_, y, _, h] = built(&rt, "-line-6").1;
+    let edge = built(&rt, "lyrics-timing").1[1];
+    assert!(y < edge && y + h > edge, "{y} + {h}, strip at {edge}");
+    press(&mut rt, Key::Enter);
+    assert_eq!(taps(&rt), 1);
 
     // Behind the strip it can't be read.
+    let long = ["example"; 47].join(" ");
     (lines[5], lines[6]) = (&long, "example example example");
     let mut rt = tapping((680., 600.), 6200, &lines, None);
     settle(&mut rt);

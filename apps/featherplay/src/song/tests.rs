@@ -12,6 +12,7 @@ fn the_cover_keeps_moving_when_up_next_crosses_halfway() {
                     look,
                     letters: featherplay_store::LyricsSize::Medium,
                     full: false,
+                    timing: 0.,
                     card,
                 })
             })

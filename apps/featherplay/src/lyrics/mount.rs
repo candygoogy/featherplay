@@ -148,10 +148,18 @@ pub(crate) fn poll_page(
     let player = s.player.as_deref();
     let raised = raised(s);
     let mut place = measures.words;
-    if let Some(foot) = &mut place.pair {
-        // The two lines, and the last one of all, end above the strip.
-        *foot -= raised;
-        place.ends[1] -= raised;
+    if raised > 0. {
+        // Keep the voice steady while the viewport and its lower fade move up.
+        let bottom = (measures.strip[1] - raised - place.y).max(1.);
+        place.hold = (place.hold * place.h / bottom).min(0.5);
+        place.h = bottom;
+        // A three-row strip at full zoom can leave room for just one row.
+        place.ends[0] = place.ends[0].min(bottom * 0.25);
+        place.ends[1] = place.ends[1].min((bottom - 92.).max(bottom * 0.75));
+        place.size = place.size.min((bottom * 0.4).max(17.));
+        if let Some(foot) = &mut place.pair {
+            *foot = bottom - 6.;
+        }
     }
     let stage = Stage {
         inks,
@@ -193,9 +201,17 @@ pub(crate) fn poll_page(
 
 /// What the strip that times the words takes, as high as it was drawn, with the
 /// gap above it.
-fn raised(s: &State) -> f32 {
+pub(crate) fn raised(s: &State) -> f32 {
     if s.lyrics.fit || s.lyrics.taps.is_some() {
-        s.lyrics.strip_size.0.get()[3].max(52.) + 8.
+        let height = s.lyrics.strip_size.0.get()[3];
+        // On the opening frame, allow for three rows until Rune measures them.
+        let wraps = s.class() == crate::ui::size::Class::Narrow || s.scene.card().open();
+        let rows = if height == 0. && wraps {
+            128.
+        } else {
+            height.max(52.)
+        };
+        rows + 8.
     } else {
         0.
     }

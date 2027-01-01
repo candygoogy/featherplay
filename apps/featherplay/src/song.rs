@@ -323,6 +323,11 @@ fn measure(s: &State, window: [f32; 2], look: Look, card: bool) -> Measures {
         look,
         letters: s.settings.lyrics_size,
         full: lyrics::immersive(s),
+        timing: if lyrics::controls_visible(s) {
+            lyrics::raised(s)
+        } else {
+            0.
+        },
         card,
     })
 }
