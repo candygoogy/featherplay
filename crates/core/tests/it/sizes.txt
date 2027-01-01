@@ -14,9 +14,9 @@ file 3244 apps/featherplay/src/home/shortcuts.rs
 file 2025 apps/featherplay/src/home/shortcuts/recent/tests.rs
 file 1570 apps/featherplay/src/home/shortcuts/sidebar.rs
 file 1704 apps/featherplay/src/imports/tests.rs
-file 2644 apps/featherplay/src/lyrics/lookup.rs
+file 2642 apps/featherplay/src/lyrics/lookup.rs
 file 1744 apps/featherplay/src/lyrics/motion.rs
-file 3401 apps/featherplay/src/lyrics/regressions.rs
+file 3371 apps/featherplay/src/lyrics/regressions.rs
 file 2885 apps/featherplay/src/playlists/tests.rs
 file 3127 apps/featherplay/src/queue/comments/compose.rs
 file 1523 apps/featherplay/src/rooms/page.rs
@@ -124,17 +124,15 @@ fn 114 apps/featherplay/src/launch.rs player
 fn 142 apps/featherplay/src/lyrics.rs sync
 fn 138 apps/featherplay/src/lyrics/lookup.rs tests::translations_and_romanizations_come_and_stay_apart
 fn 106 apps/featherplay/src/lyrics/lookup.rs tests::word_by_word_off_still_uses_a_native_word_file_over_romanized_lines
-fn 260 apps/featherplay/src/lyrics/menu.rs panel
+fn 254 apps/featherplay/src/lyrics/menu.rs panel
 fn 102 apps/featherplay/src/lyrics/motion.rs impl Reveal::prepare
 fn 119 apps/featherplay/src/lyrics/motion.rs track
 fn 155 apps/featherplay/src/lyrics/options.rs choices
 fn 121 apps/featherplay/src/lyrics/page/back.rs impl Back::view
 fn 273 apps/featherplay/src/lyrics/page/mod.rs impl Page::poll
-fn 134 apps/featherplay/src/lyrics/page/place.rs impl Layout::new
 fn 112 apps/featherplay/src/lyrics/page/tests.rs a_reader_goes_ahead_and_comes_back_with_a_line
-fn 103 apps/featherplay/src/lyrics/page/tests.rs original_reading_and_meaning_keep_their_order_and_room_when_wrapped
 fn 122 apps/featherplay/src/lyrics/page/tests.rs reading_ahead_survives_added_rows_and_the_song_catching_up
-fn 190 apps/featherplay/src/lyrics/page/view.rs impl Page::line
+fn 159 apps/featherplay/src/lyrics/page/view.rs impl Page::line
 fn 125 apps/featherplay/src/lyrics/page/view.rs impl Page::set
 fn 102 apps/featherplay/src/lyrics/page/word.rs light
 fn 162 apps/featherplay/src/lyrics/regressions.rs a_better_answer_keeps_the_line_being_read_and_only_fades_the_correction
@@ -205,7 +203,7 @@ fn 170 apps/featherplay/src/song.rs view
 fn 110 apps/featherplay/src/song/ground.rs impl Light::paint
 fn 194 apps/featherplay/src/song/measure.rs impl Measures::new
 fn 112 apps/featherplay/src/song/tests.rs the_next_songs_colours_take_their_time_over_the_last_ones
-fn 154 apps/featherplay/src/song/tests.rs the_song_and_its_controls_stay_clear_of_up_next
+fn 145 apps/featherplay/src/song/tests.rs the_song_and_its_controls_stay_clear_of_up_next
 fn 112 apps/featherplay/src/stage.rs next
 fn 120 apps/featherplay/src/state.rs impl State::new
 fn 253 apps/featherplay/src/state.rs impl State::poll
