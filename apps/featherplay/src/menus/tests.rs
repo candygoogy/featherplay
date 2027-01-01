@@ -3,6 +3,54 @@ use crate::probe::press;
 use rune::{Env, Key, KeyEvent, Mods, Runtime, tooling::HeadlessScopeGuard};
 
 #[test]
+fn removing_the_second_copy_from_its_menu_follows_it_through_a_reorder() {
+    use crate::browse::tests::wait_for;
+    let _scope = HeadlessScopeGuard::enter();
+    let mut s = crate::probe::start("still-playlist", true).unwrap();
+    s.browse
+        .edit_order(|p| {
+            p.tracks[1] = p.tracks[0].clone();
+            Some(())
+        })
+        .unwrap();
+    let mut rt = crate::probe::reduced(s, (1280., 900.));
+    for (editable, owned) in [(false, true), (true, false)] {
+        rt.update(|s, _| {
+            s.browse.edit_order(|p| {
+                (p.editable, p.summary.owned) = (editable, owned);
+                Some(())
+            });
+        });
+        rt.frame(0.);
+        let (x, y) = rt.find("browse-track-0-1").unwrap();
+        rt.secondary_down(x, y);
+        rt.secondary_up(x, y);
+        rt.frame(0.);
+        assert!(rt.find("song-add").is_some());
+        if !editable {
+            assert!(rt.find("song-remove-playlist").is_none());
+            press(&mut rt, Key::Escape);
+        }
+    }
+    assert!(rt.find("song-remove-playlist").is_some());
+    rt.update(|s, _| {
+        s.browse.edit_order(|p| {
+            p.entries.swap(0, 1);
+            Some(())
+        });
+    });
+    rt.frame(0.);
+    let before = browse::playlist(&rt.state).unwrap().entries.clone();
+    rt.click("song-remove-playlist");
+    wait_for(&mut rt, "Undo", |rt| rt.find("notice-act").is_some());
+    assert_eq!(browse::playlist(&rt.state).unwrap().entries, before[1..]);
+    rt.click("notice-act");
+    wait_for(&mut rt, "both copies", |rt| {
+        browse::playlist(&rt.state).unwrap().entries == before
+    });
+}
+
+#[test]
 fn the_title_and_song_menu_copy_the_same_name_and_artists() {
     let _scope = HeadlessScopeGuard::enter();
     let mut state = crate::probe::start("still-now-playing", true).unwrap();

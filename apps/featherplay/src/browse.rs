@@ -2138,6 +2138,9 @@ impl Pick {
             return;
         };
         match action {
+            Action::Menu if matches!(group.rows, Rows::Playlist(_)) => {
+                crate::menus::open_row(s, track.clone(), source, self.index);
+            }
             Action::Menu => s.open_track_menu(track.clone(), source),
             Action::Radio => {
                 let seed = tracks.iter().find(|t| crate::state::radio_seed(t)).cloned();

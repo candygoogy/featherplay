@@ -6,6 +6,11 @@ Notable changes to featherplay, newest first. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Right-click a song in a playlist you can edit or a waiting song in **Up next** to remove just that copy. Both menus offer the same **Undo** as the selection bar.
+- The bars on the playing song keep moving while you use the window and settle when you switch away.
+
 ### Fixed
 
 - The headphone search field and highlighted row stay inside the list as it opens and closes. The list stays still once open.

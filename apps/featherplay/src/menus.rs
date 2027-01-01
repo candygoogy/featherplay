@@ -279,11 +279,28 @@ impl Upcoming {
     }
 }
 
+#[derive(Clone, Default, PartialEq, Eq)]
+enum SongRow {
+    #[default]
+    Other,
+    Upcoming(Upcoming),
+    Playlist(Arc<playlists::Occurrence>),
+}
+
+impl SongRow {
+    fn upcoming(&self) -> Option<Upcoming> {
+        match self {
+            Self::Upcoming(row) => Some(*row),
+            _ => None,
+        }
+    }
+}
+
 struct PickerReturn {
     track: Track,
     source: Arc<Source>,
     anchor: Option<Anchor>,
-    upcoming: Option<Upcoming>,
+    row: SongRow,
 }
 
 pub(crate) fn picked_track(s: &State) -> Option<&Track> {
@@ -297,7 +314,7 @@ pub(crate) fn back_to_song(s: &mut State, tx: &mut Tx) {
     open(s, previous.track, previous.source);
     if song_open(s) {
         s.menus.open.anchor = previous.anchor;
-        s.menus.open.upcoming = previous.upcoming;
+        s.menus.open.row = previous.row;
         if tx.press_point().is_none() {
             s.menus.pop.open(true, false);
         }
@@ -498,9 +515,16 @@ fn again(s: &mut State) {
     }
 }
 
+pub(crate) fn open_row(s: &mut State, track: Track, source: Arc<Source>, index: usize) {
+    open(s, track, source);
+    if let Some(row) = playlists::Occurrence::at(s, index) {
+        s.menus.open.row = SongRow::Playlist(Arc::new(row));
+    }
+}
+
 pub(crate) fn open_upcoming(s: &mut State, track: Track, source: Arc<Source>, id: EntryId) {
     open(s, track, source);
-    s.menus.open.upcoming = Some(Upcoming {
+    s.menus.open.row = SongRow::Upcoming(Upcoming {
         id,
         play_id: s.transport.catalog.play_id(),
     });
@@ -508,7 +532,8 @@ pub(crate) fn open_upcoming(s: &mut State, track: Track, source: Arc<Source>, id
 
 /// The menu of one of the coming songs is open.
 pub(crate) fn of_upcoming(s: &State) -> bool {
-    s.menus.open.upcoming.is_some() || s.menus.picker_return.is_some() && playlists::dialog_open(s)
+    s.menus.open.row.upcoming().is_some()
+        || s.menus.picker_return.is_some() && playlists::dialog_open(s)
 }
 
 pub(crate) fn song_open(s: &State) -> bool {
@@ -985,6 +1010,7 @@ enum Pick {
     Radio,
     Rate(LikeStatus),
     Add,
+    Remove,
     Save,
     Artist(usize),
     Episode,
@@ -1024,21 +1050,14 @@ fn leave(s: &mut State) -> Option<Shown> {
     // A closing menu must not own the next wheel gesture.
     s.wheel.stop();
     aside::gone(s);
-    s.menus.last_position = open.upcoming.and_then(|row| row.position(s));
+    s.menus.last_position = open.row.upcoming().and_then(|row| row.position(s));
     s.menus.last = open.clone();
     Some(open)
 }
 
 fn apply(s: &mut State, tx: &mut Tx, pick: Pick) {
-    let Some(Shown {
-        song: Some((t, origin)),
-        anchor,
-        upcoming,
-        ..
-    }) = leave(s)
-    else {
-        return;
-    };
+    let Some(menu) = leave(s) else { return };
+    let Some((t, origin)) = menu.song else { return };
     if !current(s, &origin) {
         return;
     }
@@ -1058,7 +1077,11 @@ fn apply(s: &mut State, tx: &mut Tx, pick: Pick) {
             copy_link(s, tx, &link);
         }
         Pick::Upcoming(edit) => {
-            if upcoming.is_some_and(|row| row.position(s).is_some()) {
+            if menu
+                .row
+                .upcoming()
+                .is_some_and(|row| row.position(s).is_some())
+            {
                 edit.apply(s, &origin);
             }
         }
@@ -1083,10 +1106,15 @@ fn apply(s: &mut State, tx: &mut Tx, pick: Pick) {
                 s.menus.picker_return = Some(Box::new(PickerReturn {
                     track: t,
                     source: origin,
-                    anchor,
-                    upcoming,
+                    anchor: menu.anchor,
+                    row: menu.row,
                 }));
                 tx.focus("picker-back", tx.focus_visible());
+            }
+        }
+        Pick::Remove => {
+            if let SongRow::Playlist(row) = menu.row {
+                row.remove(s, &t.id);
             }
         }
         Pick::Save => library::toggle(s, origin, t),

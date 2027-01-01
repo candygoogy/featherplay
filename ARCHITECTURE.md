@@ -303,8 +303,9 @@ Under `apps/featherplay/src/`, start with these modules.
   tells it what was pressed, so the ring is there in the next frame, and the edit's number
   (`QueueInfo::answered`) tells it when the controller's state is newer than the press. A
   sign's values are `Live`, so any number of rows draw it and none of them is built again
-  while it moves. `MOVES` is how long the bars move once a song sounds. After that, and while
-  no row shows it, it asks for no frame.
+  while it moves. In the focused window the bars move at 15 frames a second. Losing focus
+  eases them back to rest. A hidden window, a sign outside the viewport or reduced motion
+  puts them at rest immediately. Resting bars ask for no frames.
 - `song.rs` draws the song's page: the cover, the title and the words on the cover's own
   colours. `song/measure.rs` says where each part stands for a window, a look (cover, cover
   and words, words alone) and a text size. `song/ground.rs` makes the ground, an 80 by 50
@@ -641,7 +642,9 @@ Under `apps/featherplay/src/`, start with these modules.
   pointer rests on **Add to playlist**, and keeps the menu while the pointer is on the way to it:
   within the wedge from where it left the row to the two near corners. Both menus are one modal
   without a size of its own, so whatever lies outside the two is outside. The song comes from the
-  menu, not from the list behind it. `Home::own_playlists` puts the playlists in order: added to
+  menu, not from the list behind it. A song's menu keeps its playlist and entry IDs or its
+  queue entry ID. Removal follows that entry through a reorder and uses the same edit and
+  Undo as the selection bar. `Home::own_playlists` puts the playlists in order: added to
   last (`home::filled`), played last, pinned, then as the library has them.
   `ui/parts/glide.rs` lets rows and cards go to their new places when their order changes.
   `frosted.rs` gives the player bar frosted glass, and one blur more to a menu that is open for

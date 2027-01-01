@@ -26,6 +26,7 @@ mod probe {
     pub(crate) struct Desktop {
         pub(crate) window: Option<rune::WindowHandle>,
         pub(crate) hidden: bool,
+        pub(crate) focused: bool,
         pub(crate) has_tray: bool,
     }
 
@@ -34,6 +35,7 @@ mod probe {
             Self {
                 window: None,
                 hidden: false,
+                focused: false,
                 has_tray: true,
             }
         }

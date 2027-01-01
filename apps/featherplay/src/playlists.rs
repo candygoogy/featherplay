@@ -1023,6 +1023,48 @@ pub(crate) enum Bulk {
     Remove,
 }
 
+/// A menu can outlive a reorder or a refresh of the same playlist.
+#[derive(PartialEq, Eq)]
+pub(crate) struct Occurrence {
+    playlist: PlaylistId,
+    entry: featherplay_ytm::EntryId,
+}
+
+impl Occurrence {
+    fn list(s: &State) -> Option<&Playlist> {
+        let p = browse::playlist(s)?;
+        (s.signed_in && s.library_live() && p.editable).then_some(p)
+    }
+
+    pub(crate) fn at(s: &State, index: usize) -> Option<Self> {
+        let p = Self::list(s)?;
+        Some(Self {
+            playlist: p.summary.id.clone(),
+            entry: p.entries.get(index)?.clone()?,
+        })
+    }
+
+    pub(crate) fn position(&self, s: &State, song: &TrackId) -> Option<usize> {
+        let p = Self::list(s)?;
+        if !same(&p.summary.id, &self.playlist) {
+            return None;
+        }
+        let index = p
+            .entries
+            .iter()
+            .position(|id| id.as_ref() == Some(&self.entry))?;
+        (p.tracks.get(index)?.id == *song).then_some(index)
+    }
+
+    pub(crate) fn remove(&self, s: &mut State, song: &TrackId) {
+        if let Some(index) = self.position(s, song)
+            && let Some(source) = browse::playlist_source(s)
+        {
+            remove(s, &source, &[index]);
+        }
+    }
+}
+
 fn removals(p: &Playlist, indices: &[usize]) -> Option<Vec<PlaylistRemove>> {
     if !p.editable || indices.is_empty() {
         return None;
@@ -1067,7 +1109,6 @@ fn apply_bulk(s: &mut State, source: Arc<Source>, action: Bulk, allow_whole: boo
     if places.is_empty() {
         return;
     }
-    let id = p.summary.id.clone();
     match action {
         Bulk::Queue | Bulk::Next => {
             let tracks = places.iter().map(|&i| p.tracks[i].clone()).collect();
@@ -1089,36 +1130,10 @@ fn apply_bulk(s: &mut State, source: Arc<Source>, action: Bulk, allow_whole: boo
             return;
         }
         Bulk::Remove => {
-            if !selected {
-                return;
+            if selected {
+                remove(s, &source, &places);
             }
-            let Some(items) = removals(p, &places) else {
-                s.notice(s.tr("Some of these songs can't be removed here. Nothing was removed."));
-                return;
-            };
-            let from = p.summary.title.clone();
-            let songs = places.iter().map(|&i| p.tracks[i].clone()).collect();
-            if !writable(s, &source) {
-                return;
-            }
-            s.playlists.revision = s.playlists.revision.wrapping_add(1);
-            s.playlists.leaving = Some(Leaving {
-                id: s.playlists.revision,
-                from: from.clone(),
-                songs,
-            });
-            let number = s.playlists.revision;
-            let gone = items.iter().map(|item| item.track.clone()).collect();
-            let request = PlaylistAction::Remove {
-                id: number,
-                playlist: id.clone(),
-                items,
-            };
-            if !s.send(Action::Playlist(request)) {
-                return;
-            }
-            s.playlists.marks.leaves(number, &id, from, gone);
-            s.browse.remove_picked(s.playlists.revision, &places);
+            return;
         }
         Bulk::Up | Bulk::Down => {
             if !p.editable || !selected || !browse::custom_order(s) {
@@ -1134,6 +1149,39 @@ fn apply_bulk(s: &mut State, source: Arc<Source>, action: Bulk, allow_whole: boo
         }
     }
     s.playlists.selection = Selection::default();
+}
+
+fn remove(s: &mut State, source: &Arc<Source>, places: &[usize]) {
+    let Some(p) = active(s, source) else { return };
+    let Some(items) = removals(p, places) else {
+        s.notice(s.tr("Some of these songs can't be removed here. Nothing was removed."));
+        return;
+    };
+    let id = p.summary.id.clone();
+    let from = p.summary.title.clone();
+    let songs = places.iter().map(|&i| p.tracks[i].clone()).collect();
+    if !writable(s, source) {
+        return;
+    }
+    let number = s.playlists.revision.wrapping_add(1);
+    let gone = items.iter().map(|item| item.track.clone()).collect();
+    let request = PlaylistAction::Remove {
+        id: number,
+        playlist: id.clone(),
+        items,
+    };
+    if !s.send(Action::Playlist(request)) {
+        return;
+    }
+    s.playlists.revision = number;
+    s.playlists.leaving = Some(Leaving {
+        id: number,
+        from: from.clone(),
+        songs,
+    });
+    s.playlists.marks.leaves(number, &id, from, gone);
+    s.browse.remove_picked(number, places);
+    clear_selection(s);
 }
 
 #[cfg(all(test, feature = "probe"))]
