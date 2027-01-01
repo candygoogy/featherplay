@@ -1,7 +1,7 @@
 //! `RingSource`, the mixer side of a voice, and its gains.
 
 use std::sync::Arc;
-use std::sync::atomic::{Ordering, fence};
+use std::sync::atomic::{AtomicBool, Ordering, fence};
 use std::sync::mpsc::Sender;
 use std::time::Duration;
 
@@ -12,6 +12,8 @@ use super::{
 };
 use crate::engine::Msg;
 use crate::stretch::Stretch;
+
+mod opening;
 
 impl VoiceShared {
     /// The level a source plays at now: the song's own while "Match song volumes" is on.
@@ -63,6 +65,7 @@ impl VoiceShared {
             phase: f64::from_bits(self.fade_phase.load(Ordering::Relaxed)),
             phase_step: 0.0,
             fade_seen: 0,
+            opening: None,
             click: if mid_song { 0.0 } else { 1.0 },
             click_step: 0.0,
             declick,
@@ -111,6 +114,8 @@ pub(crate) struct RingSource {
     phase_step: f64,
     /// The latest `fade_seq` taken.
     fade_seen: u32,
+    /// The outgoing end flag and silent frames, without holding its ring alive.
+    opening: Option<(Arc<AtomicBool>, u64)>,
     /// The de-click gain, 0..=1, and how far it moves per frame.
     click: f32,
     click_step: f32,
@@ -405,6 +410,8 @@ impl RingSource {
         let read = v.read.load(Ordering::Relaxed);
         let write = v.write.load(Ordering::Acquire);
         let skip_at = v.skip_at.load(Ordering::Acquire);
+        let opening = self.opening_frames(read, seq, skip_at);
+        let read = read + opening * ch;
         let at_end = read == write && v.end.load(Ordering::Acquire) == read;
         // The decoder can be a whole ring ahead. When skipping goes off, play
         // the time it removed as silence at the original rate, before the next
@@ -475,8 +482,8 @@ impl RingSource {
             return Some(Read::Silence);
         }
         v.read.store(read + n, Ordering::Release);
-        let mut front = v.front_frame.load(Ordering::Relaxed);
-        let mut skipped = false;
+        let mut front = v.front_frame.load(Ordering::Relaxed) + opening;
+        let mut skipped = opening != 0;
         if skip_at == read {
             let frames = v.skip_frames.load(Ordering::Relaxed);
             // Fails only if a seek cleared it meanwhile; the next refill moves there.
@@ -489,7 +496,7 @@ impl RingSource {
                 skipped = remaining != 0;
             }
         }
-        if !stretching {
+        if !stretching || opening != 0 {
             v.played_frame.store(front, Ordering::Relaxed);
         }
         v.front_frame.store(front + n / ch, Ordering::Relaxed);
@@ -705,6 +712,53 @@ mod tests {
             rx.try_recv().is_err(),
             "only the decoder reports the failure"
         );
+    }
+
+    #[test]
+    fn a_crossfade_keeps_the_first_hit_and_its_lead_in() {
+        let (tx, _rx) = mpsc::channel();
+        let controls = playing();
+        let old = steady(1.0);
+        let mut out = old.source(controls.clone(), tx.clone()).unwrap();
+        out.next().unwrap();
+        for (case, frame, level, skip) in [
+            ("at zero", 0, 0.9, 0),
+            ("quiet intro", 1, 0.0002, 0),
+            ("short preload", 2205, 0.5, 0),
+            ("cancelled", 22_058, 0.5, 0),
+            ("old song ended", 22_058, 0.5, 0),
+            ("right channel", 22_058, 0.5, 17_640),
+            ("before stretch", 22_058, 0.5, 17_640),
+        ] {
+            let v = voice();
+            let len = if case == "short preload" {
+                5000
+            } else {
+                88_200
+            };
+            let mut input = vec![0.0; len];
+            let channel = usize::from(case != "at zero");
+            input[frame * 2 + channel] = level;
+            v.push(v.slots.get().unwrap(), &input);
+            v.start_silent();
+            v.fade(Fade::In, Duration::from_secs(2));
+            let mut src = v.source(controls.clone(), tx.clone()).unwrap();
+            src.fade_from(Some(&old));
+            if case == "cancelled" {
+                v.fade(Fade::In, DECLICK);
+            } else if case == "old song ended" {
+                old.mark_ended();
+            }
+            // Before the gain ramp (its very first sample always has zero gain).
+            src.take_fade();
+            let hit = frame - skip as usize;
+            let stretch = case == "before stretch";
+            src.read(hit as u64 + 1, stretch).unwrap();
+            assert_eq!(v.played_frame.load(Ordering::Relaxed), skip, "{case}");
+            let samples = if stretch { &src.input } else { &src.local };
+            assert_eq!(samples[hit * 2 + channel], level, "{case}");
+            old.take_ended();
+        }
     }
 
     #[test]

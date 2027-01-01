@@ -556,7 +556,7 @@ impl Engine {
                     }
                 }
                 if self.is_current(voice) {
-                    self.attach_current();
+                    self.attach_current(None);
                 }
             }
             Msg::SeekDone { voice, seq, error } => {
@@ -582,7 +582,7 @@ impl Engine {
                 }
                 // A seek after the end revives the voice; its old source left the mixer.
                 if after_load || v.shared.take_ended() {
-                    self.attach_current();
+                    self.attach_current(None);
                 }
             }
             Msg::VoiceError { voice, msg } => {
@@ -829,6 +829,7 @@ impl Engine {
             self.reset_preload(&[]);
         }
         self.clear_buffering();
+        let mut overlap = None;
         match start {
             Start::At(_) => {
                 if let Some(old) = self.take_current() {
@@ -838,6 +839,7 @@ impl Engine {
             }
             Start::Crossfade(fade) => {
                 if let Some(old) = self.take_current() {
+                    overlap = Some(old.shared.clone());
                     self.fade_away(old, fade);
                 }
                 // A preload waiting for the fade to end may be this very track.
@@ -870,7 +872,7 @@ impl Engine {
             status.current = Some(voice.shared.clone());
         }
         self.current = Some(voice);
-        self.attach_current();
+        self.attach_current(overlap.as_deref());
         self.tell_silences();
     }
 
@@ -940,7 +942,7 @@ impl Engine {
             // a seek still to come, let SeekDone attach it as after a normal end.
             let Some(v) = &self.current else { return };
             if v.shared.seek_seq() != seek_seq {
-                self.attach_current();
+                self.attach_current(None);
                 return;
             }
             v.shared.mark_ended();
@@ -972,7 +974,7 @@ impl Engine {
         // A new output got the outgoing voice while the join was on its way.
         // Only the old mixer followed the join, so give the new one its source.
         if replaced {
-            self.attach_current();
+            self.attach_current(None);
         }
         self.emit(AudioEvent::Joined);
         self.tell_silences();
@@ -1197,7 +1199,7 @@ impl Engine {
             }
         }
         self.publish_active_output(active);
-        self.attach_current();
+        self.attach_current(None);
         Ok(allowed)
     }
 
@@ -1217,14 +1219,13 @@ impl Engine {
     }
 
     /// Adds a source for the current voice to the mixer if it can play, retiring any older one.
-    fn attach_current(&mut self) {
-        let (Some(sink), Some(v)) = (&self.sink, &self.current) else {
-            return;
-        };
-        if !v.ready || v.attach_after.is_some() {
-            return;
-        }
-        if let Some(src) = v.shared.source(self.controls.clone(), self.tx.clone()) {
+    fn attach_current(&self, overlap: Option<&VoiceShared>) {
+        if let (Some(sink), Some(v)) = (&self.sink, &self.current)
+            && v.ready
+            && v.attach_after.is_none()
+            && let Some(mut src) = v.shared.source(self.controls.clone(), self.tx.clone())
+        {
+            src.fade_from(overlap);
             sink.mixer().add(src);
         }
     }

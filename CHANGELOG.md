@@ -13,6 +13,7 @@ Notable changes to featherplay, newest first. The format follows
 ### Changed
 
 - In **More > Playback speed**, use the slider to adjust speed in 1% steps from 0.5× to 2×, or choose **1×** to return to normal.
+- Automatic crossfades now skip buffered silence at the start of the next song, keeping a short lead-in before the first note.
 - Tips fade in and out and pick up a little of the cover colour over the player bar and Up next.
 - Tips in the player bar stand right above their button instead of above the bar.
 - The Windows player is about 300 KiB smaller. Connections to music and artwork services now use HTTP/1.1 throughout.

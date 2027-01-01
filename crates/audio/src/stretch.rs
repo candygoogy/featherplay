@@ -25,9 +25,11 @@ const SEEK_SECONDS: f64 = 0.012;
 mod resample;
 
 /// Source frames for the first two 50 ms ALSA callbacks, including lookahead
-/// for the final sequence. Only used when stretching is active.
-#[cfg(target_os = "linux")]
+/// for the final sequence, or one resampler frame at normal speed.
 pub(crate) fn startup_frames(rate: u32, speed: f32) -> u32 {
+    if speed == 1.0 {
+        return rate.div_ceil(10) + 1;
+    }
     let seconds = 0.1 * f64::from(speed) + SEQUENCE_SECONDS + SEEK_SECONDS;
     (seconds * f64::from(rate)).ceil() as u32
 }

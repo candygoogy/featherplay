@@ -14,8 +14,7 @@
 //! - `Started` once per `load`, when its first audio reaches the device after `play()`.
 //! - `Buffering(true)` when the output has been starved for 150 ms (a stalled download, a
 //!   seek past the downloaded data), then `Buffering(false)` when audio resumes.
-//! - `Skipped` each time playback reaches silence that skip silence dropped: the position
-//!   jumped ahead.
+//! - `Skipped` when Skip silence or an automatic crossfade advances the position past silence.
 //! - `Silences` while skip silence is on, once the scan of the whole downloaded track has
 //!   found where it's silent (`scan.rs`).
 //! - `Ended` when the track played to its end. A seek after that plays again.
@@ -140,8 +139,7 @@ pub struct Playhead {
 pub enum AudioEvent {
     Live(featherplay_core::live::LiveState),
     Started,
-    /// Silence was skipped (`AudioEngine::set_skip_silences`): `position()` jumped ahead,
-    /// as after a seek.
+    /// Skip silence or a crossfade moved `position()` ahead, as after a seek.
     Skipped,
     Ended,
     /// The current track played to its end and the preloaded one `AudioEngine::join_next`
