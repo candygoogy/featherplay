@@ -48,6 +48,7 @@ pub(super) struct Sheet {
     pub plain: Vec<String>,
     copied: Vec<Line>,
     pub words: Vec<Vec<Part>>,
+    pub answers: Vec<bool>,
     /// From the file, never put in the service's per-song answer cache.
     pub companion: Option<Companion>,
     pub credit: String,
@@ -112,24 +113,21 @@ impl Sheet {
     // word can put two distinct lines at the same time. Keep both.
     fn timed(lines: Vec<WordLine>, credit: String) -> Self {
         let timed = featherplay_lyrics::words::has_words(&lines);
-        let (lines, words) = lines
-            .into_iter()
-            .map(|line| {
-                (
-                    Line {
-                        start: line.start,
-                        text: line.text,
-                    },
-                    line.parts,
-                )
-            })
-            .unzip();
-        Self {
-            lines,
-            words: if timed { words } else { Vec::new() },
+        let mut sheet = Self {
             credit,
             ..Self::default()
+        };
+        for line in lines {
+            sheet.answers.push(line.answer);
+            sheet.lines.push(Line {
+                start: line.start,
+                text: line.text,
+            });
+            if timed {
+                sheet.words.push(line.parts);
+            }
         }
+        sheet
     }
 
     fn library(
@@ -1175,7 +1173,7 @@ fn explain_pause(s: &mut State, kind: Language, id: u64) {
 pub(super) fn retry_translation(s: &mut State, kind: Language, id: u64) {
     if progress(s, kind) == Progress::Retry(id) {
         if paused(s) {
-            // Its message comes under an open More.
+            // The language menu would hide the notice.
             super::menu::close(s);
             explain_pause(s, kind, id);
             return;
@@ -1616,7 +1614,7 @@ mod tests {
         assert_eq!(progress(&s, None), Progress::Idle);
         assert!(s.said().is_none());
         let mut rt = crate::probe::mount(s, (1100., 800.));
-        rt.frame(0.5);
+        rt.click("lyrics-language");
         rt.click("lyrics-romanization-toggle");
         rt.frame(0.5);
         assert!(!rt.state.settings.lyrics_romanization);

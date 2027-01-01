@@ -29,6 +29,35 @@ pub(crate) struct Room {
 }
 
 impl Room {
+    fn letters_and_cover(self, free: f32, small: bool, step: f32) -> (f32, f32) {
+        let Self {
+            window: [w, _],
+            full,
+            card,
+            ..
+        } = self;
+        let word = if small {
+            29.
+        } else {
+            let ideal = along(w, &[[800., 28.], [1100., 37.], [1620., 49.], [2560., 71.]]);
+            let size = (ideal * if full { 1.075 } else { 1. })
+                .min(free * 0.068)
+                .max(23.);
+            if card && w >= 1780. {
+                size.min(w * 0.0227)
+            } else {
+                size
+            }
+        };
+        let word = (word * step).round();
+        let mut cover = along(w, &COVER) * if full { 1.08 } else { 1. };
+        if card && w >= 1780. {
+            cover = cover.min(0.30 * w);
+        }
+        cover = cover.min(free * 0.74).round();
+        (word, cover)
+    }
+
     fn bottom(self, foot: f32) -> f32 {
         let bottom = self.window[1] - foot;
         if self.look == Look::Both && self.timing > 0. {
@@ -65,19 +94,10 @@ pub(crate) const ABOVE: f32 = 14.;
 /// Where the words begin and end where no cover stands beside them.
 const CLEAR: [f32; 2] = [52., 92.];
 
-/// The cover's side by the window's width, and the gap beside it.
-const COVER: [[f32; 2]; 9] = [
-    [800., 220.],
-    [860., 240.],
-    [1040., 296.],
-    [1100., 316.],
-    [1400., 340.],
-    [1448., 348.],
-    [1568., 400.],
-    [1920., 448.],
-    [2560., 544.],
-];
-const GAP: [[f32; 2]; 4] = [[800., 40.], [1040., 56.], [1568., 72.], [2560., 104.]];
+/// Cover, gap and margins interpolate independently so the column still
+/// has room for a phrase on a tall, narrow screen.
+const COVER: [[f32; 2]; 4] = [[800., 230.], [1100., 357.], [1620., 582.], [2560., 866.]];
+const GAP: [[f32; 2]; 4] = [[800., 40.], [1100., 64.], [1620., 113.], [2560., 150.]];
 
 /// Straight lines between the widths that are named.
 fn along(w: f32, points: &[[f32; 2]]) -> f32 {
@@ -136,19 +156,8 @@ impl Measures {
             LyricsSize::Medium => [1., 1.],
             LyricsSize::Large => [1.16, 1.12],
         };
-        let base = match class {
-            _ if low => 23.,
-            Class::Narrow => 23.,
-            Class::Medium => 24.,
-            Class::Wide => 26.,
-            Class::ExtraWide => {
-                let more = ((w - 1448.) / 120.).clamp(0., 1.) * ((free - 700.) / 80.).clamp(0., 1.);
-                28. + 2. * more + 6. * grow
-            }
-        };
-        let word = (base * step[0] * if full { 1.14 } else { 1. }).round();
-        let share = free * if low { 0.6 } else { 0.53 };
-        let mut cover = (along(w, &COVER).min(share) * if full { 1.1 } else { 1. }).round();
+        let bottom = room.bottom(foot);
+        let (word, mut cover) = room.letters_and_cover(free, small, step[0]);
         let large = !low && !small && cover >= 370.;
         let huge = grow > 0.5;
         // The title with one line of its name, and what a second one adds.
@@ -160,12 +169,16 @@ impl Measures {
                 (102. + 6. * large + 6. * huge, 28. + 5. * large)
             }
         };
-        let bottom = room.bottom(foot);
         cover = if small {
             68.
         } else {
             let least = if bottom < h - foot { 68. } else { 88. };
-            cover.min(bottom - TOP - info - 12.).max(least)
+            let reserve = if !low && look == Look::Both {
+                BUTTONS + EDGE + second + 4.
+            } else {
+                0.
+            };
+            cover.min(bottom - TOP - info - 12. - reserve).max(least)
         };
         // In a low window the name can be wider than the cover. Measure
         // the gap to the lyrics from the wider of the two.
@@ -175,19 +188,24 @@ impl Measures {
         // their place.
         let card = card && !small;
         let card_x = crate::stage::next_at(w);
-        let beside = w - 2. * pad >= column + 48. + word * 20. + 40. + crate::scene::PANEL;
-        let end = if beside && card {
-            card_x - 40.
+        let beside = card_x >= 2. * pad + column + 48. + word * 13. + 45.;
+        let third = beside && card;
+        let end = if third {
+            card_x - 45.
         } else {
-            w - pad
+            w - along(w, &[[800., 32.], [1100., 45.], [2560., 126.]])
         };
-        let mut wide = (word * 21.5).round().min(w - 2. * pad - column - gap);
-        if beside && card && pad + column + gap + wide > end {
-            gap = 48.;
-            wide = wide.min(end - pad - column - gap);
-        }
-        let left = ((w - column - gap - wide * 0.84) / 2.).round();
-        let mut x = left.min(end - column - gap - wide).max(pad);
+        let margin = if third {
+            gap = gap.min(w * 0.043).round();
+            (w * 0.045).round()
+        } else {
+            along(
+                w,
+                &[[800., 32.], [1100., 66.], [1620., 132.], [2560., 216.]],
+            ) * if full { 0.82 } else { 1. }
+        };
+        let mut x = margin.min(end - column - gap - word * 12.).max(pad).round();
+        let wide = (end - x - column - gap).max(1.);
         let mut y = (TOP + ((bottom - TOP - cover - info) / 2.).max(4.)).round();
         if look == Look::Both && !small && !low {
             // Cover, name and buttons are one group. It stands in the middle
@@ -195,11 +213,12 @@ impl Measures {
             // grows down and moves nothing.
             let group = cover + info + BUTTONS + EDGE;
             let most = bottom - group - EDGE - second;
-            let middle = (h - foot - group) / 2.;
+            let middle = (h - foot - group) / 2. + if third { 0. } else { 18. };
             y = middle.min(most).max(TOP + 4.).round();
         }
         let words_x = x + column + gap;
-        let mut hold = (y + cover / 2. + 4.) / (h - foot);
+        let mut hold = (y + cover * if third { 0.46 } else { 0.495 })
+            / (h - foot + if full { 40. } else { 0. });
         if low {
             hold = 0.46;
         }
@@ -213,14 +232,18 @@ impl Measures {
             (x, y) = (20., TOP);
             title = [104., 60., w - 124.];
             words = [20., 128., w - 40., word];
-            hold = 0.33;
+            hold = ((h - 600.) * 0.0005 + 0.256).clamp(0.256, 0.34);
         }
         // What the card leaves free.
         let across = if card { card_x } else { w };
         match look {
             Look::Both => {}
             Look::Cover => {
-                let most = if small { w - 96. } else { 440. + 80. * grow };
+                let most = if small {
+                    w - 96.
+                } else {
+                    (w * 0.6).min((free * 0.75).max(440.))
+                };
                 // The buttons are in the header in a narrow or low window.
                 // Allow a second line for a long name without moving the cover.
                 let tools = if small || low { 0. } else { ABOVE + BUTTONS };
@@ -246,7 +269,7 @@ impl Measures {
                 let big = (big * step[1]).round();
                 let wide = (big * 19.).min(across - 2. * pad);
                 words = [((across - wide) / 2.).round(), TOP, wide, big];
-                hold = 0.44;
+                hold = 0.39;
             }
         }
         // The title as it is drawn, up to where the buttons begin.

@@ -34,7 +34,7 @@ pub(crate) mod page;
 mod panel;
 #[cfg(all(test, feature = "probe"))]
 pub(crate) use menu::open_song_menu;
-pub(crate) use menu::{Stand, chooser, line_menu, timing, to_clipboard, tools};
+pub(crate) use menu::{Stand, chooser, languages, line_menu, timing, to_clipboard, tools};
 #[cfg(all(test, feature = "probe"))]
 pub(crate) use mount::page_list;
 pub(crate) use mount::{page_opacity, page_place, page_view, poll_page, raised};
@@ -184,6 +184,7 @@ pub(crate) struct Lyrics {
     controls: immersive::Controls,
     karaoke: bool,
     menu: bool,
+    language: bool,
     hangs: Option<menu::Hangs>,
     /// The line whose own menu it is.
     asked: Option<(Of, page::Asked)>,
@@ -233,7 +234,8 @@ impl Lyrics {
     fn turn_over(&mut self) {
         self.of.0 = self.of.0.wrapping_add(1);
         self.fit = false;
-        if self.asked.take().is_some() {
+        if self.asked.take().is_some() || self.language {
+            self.language = false;
             self.menu = false;
         }
     }
@@ -624,7 +626,7 @@ pub(crate) fn reset(s: &mut State) {
     s.lyrics.local.clear();
     s.lyrics.leave_immersive();
     s.lyrics.karaoke = false;
-    s.lyrics.menu = false;
+    menu::close(s);
     s.lyrics.mount.forget();
     s.lyrics.strip.hide();
 }
@@ -744,7 +746,7 @@ pub(crate) fn sync(s: &mut State) {
     if !s.page.is_stage() || !s.settings.lyrics {
         s.lyrics.leave_immersive();
         s.lyrics.karaoke = false;
-        s.lyrics.menu = false;
+        menu::close(s);
         s.lyrics.fit = false;
     }
     end_taps(s);
@@ -1244,7 +1246,7 @@ fn pick(s: &mut State, pick: Option<LyricsPick>) {
         pick,
         ..s.lyrics.choice()
     });
-    s.lyrics.menu = false;
+    menu::close(s);
     reload(s);
 }
 

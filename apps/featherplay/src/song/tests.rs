@@ -413,6 +413,8 @@ fn zooming_a_narrow_window_keeps_more_and_its_help_inside() {
     }
     rt.set_viewport((560., 640.), 2.);
     rt.frame(0.1);
+    rt.click("lyrics-language");
+    rt.frame(0.5);
     let (x, y) = rt.find("lyrics-translation-toggle").unwrap();
     rt.pointer_move(x, y);
     rt.frame(0.);
@@ -459,8 +461,6 @@ fn the_song_and_its_controls_stay_clear_of_up_next() {
             "song-back",
             "song-lyrics",
             "song-room",
-            "lyrics-translation-toggle",
-            "lyrics-romanization-toggle",
             "caption",
             "now-tools",
             "now-cover",
@@ -548,32 +548,25 @@ fn the_song_and_its_controls_stay_clear_of_up_next() {
                 for scale in [1., 1.5, 2.] {
                     rt.set_viewport((480., 400.), scale);
                     rt.step_headless(0.1);
-                    // Both languages fit before the room and More or go into More
-                    // together. Four points after Lyrics, two before the caption.
+                    // One language menu sits before More at every width.
                     let [x, _, width, _] = rt.presented("song-lyrics").unwrap().0;
                     let caption = rt.presented("caption").map_or(0., |(r, _)| r[2]);
-                    let boundary = x + width + 4. + 3. * BUTTONS + 40. + 2. + caption;
+                    let boundary = x + width + 4. + 2. * BUTTONS + 40. + 2. + caption;
                     for w in [480., 420., 360., boundary, boundary - 1.] {
                         rt.set_viewport((w, 400.), scale);
                         rt.step_headless(0.1);
                         check(&rt, (w, 400.), false, &format!("{language} {w} at {scale}"));
-                        let languages = ["lyrics-translation-toggle", "lyrics-romanization-toggle"];
-                        for key in languages {
-                            assert_eq!(
-                                rt.find(key).is_some(),
-                                w >= boundary,
-                                "{key} in header at {w}"
-                            );
+                        let [x, y, width, _] = rt.presented("lyrics-language").unwrap().0;
+                        let more = rt.presented("lyrics-menu").unwrap().0;
+                        assert!(x + width <= more[0] && y == more[1]);
+                        rt.click("lyrics-language");
+                        rt.step_headless(0.1);
+                        for key in ["lyrics-translation-toggle", "lyrics-romanization-toggle"] {
+                            let [x, _, width, _] = rt.presented(key).unwrap().0;
+                            assert!(x >= 0. && x + width <= w, "{key} at {w}");
                         }
-                        if w < boundary {
-                            rt.click("lyrics-menu");
-                            rt.step_headless(0.1);
-                            for key in languages {
-                                assert!(rt.find(key).is_some(), "missing {key} in More at {w}");
-                            }
-                            rt.click("lyrics-menu");
-                            rt.step_headless(0.1);
-                        }
+                        rt.click("lyrics-language");
+                        rt.step_headless(0.1);
                     }
                 }
             }

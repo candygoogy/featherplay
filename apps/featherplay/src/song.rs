@@ -1024,10 +1024,13 @@ fn lyrics_switch(s: &State, name: &str, glyph: Option<Glyph>, pill: bool, width:
     let can = reason.as_deref().map_or(parts::Can::Yes, parts::Can::No);
     let say = Say::new("song-lyrics", name).can(can);
     let base = if pill {
-        // The label and its ground exchange colours. Like a selected tab,
-        // switch both at once so the word never disappears into its ground.
-        button::pill(&s.look, say, on, glyph)
-            .motion(rune::Spring::NONE)
+        let pill = button::pill(&s.look, say, false, glyph);
+        let pill = if on && s.look.edge.is_none() {
+            pill.fill(s.look.ink.alpha(0.14))
+        } else {
+            pill
+        };
+        pill.motion(rune::Spring::NONE)
             .size(width, 36.)
             .radius(18.)
             .checked(on)
@@ -1083,12 +1086,14 @@ fn head(s: &State, f: &Frame, margins: (f32, f32), m: &Measures) -> [Option<El>;
     let right = f.size.0 - margins.1 - 2.;
     let room_width = if s.rooms.view.is_some() { 40. } else { 0. };
     let full = s.settings.lyrics && (!small || lyrics::immersive(s));
+    let reserve = f.lyrics().open() && !crate::browse::listening::episode(s);
+    let language = reserve
+        && lyrics::languages(s)
+        && !(f.card().open() && wanted(s) && under_next(s) == Some(Words::Hidden));
     let fixed = if m.below {
         0.
-    } else if full {
-        2.
     } else {
-        1.
+        (1 + usize::from(full) + usize::from(reserve)) as f32
     };
     let edge = right - fixed * BUTTONS;
     let available = edge - left - 44. - room_width - 4.;
@@ -1099,30 +1104,17 @@ fn head(s: &State, f: &Frame, margins: (f32, f32), m: &Measures) -> [Option<El>;
     };
     let lyrics = lyrics.absolute(left + 44., 8.);
     let end = left + 44. + width;
-    let space = available - width;
     let stand = lyrics::Stand {
         under: m.below,
         full,
-        slots: (space / BUTTONS) as usize,
-        shown: f.lyrics().open()
-            && !(f.card().open() && wanted(s) && under_next(s) == Some(Words::Hidden)),
+        reserve,
+        language,
         resized: s.song.resized.get(),
     };
-    let ([languages, page], menu) = lyrics::tools(s, stand, inks);
-    let span = languages.len() as f32 * BUTTONS;
-    // A 44-point target gives its 36-point circle four points on each side.
-    let gap = (space - span).clamp(0., 4.) + 4.;
+    let (page, menu) = lyrics::tools(s, stand, inks);
     let mut hits = vec![(left, end - left)];
-    if span > 0. {
-        hits.push((end + gap, span));
-    }
-    let languages = languages
-        .into_iter()
-        .enumerate()
-        .map(|(i, el)| el.absolute(end + gap + i as f32 * BUTTONS, 4.));
     let room = s.rooms.view.is_some().then(|| {
-        // Leave the pair's place free on Cover, even before a lookup finishes.
-        let x = end + 4. + space.clamp(0., 2. * BUTTONS + 8.);
+        let x = end + 4.;
         hits.push((x, room_width));
         let name = crate::rooms::label(s);
         button("song-room", &name, "", Glyph::People, On::Tone)
@@ -1146,7 +1138,6 @@ fn head(s: &State, f: &Frame, margins: (f32, f32), m: &Measures) -> [Option<El>;
         .window_drag()
         .child(back)
         .child(lyrics)
-        .children(languages)
         .children(room)
         .children(beside);
     [Some(head), below, menu]

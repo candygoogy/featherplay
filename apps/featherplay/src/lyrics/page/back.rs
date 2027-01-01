@@ -321,7 +321,7 @@ impl Back {
             Glyph::ArrowDown
         };
         let disc = el()
-            .absolute(from(6., 32.), 6.)
+            .absolute(from(6., 32.), (HEIGHT - 32.) / 2.)
             .size(32., 32.)
             .radius(16.)
             .fill(look.tone_hover)
@@ -342,7 +342,7 @@ impl Back {
                 .nowrap(),
         );
         let name = name
-            .absolute(from(LEAD, room), 13.)
+            .absolute(from(LEAD, room), (HEIGHT - 18.) / 2.)
             .size(room, 18.)
             .live_offset(&self.name);
         let line = self.line.as_ref().map(|(_, words, _)| {

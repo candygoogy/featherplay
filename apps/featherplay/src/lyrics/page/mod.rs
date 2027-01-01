@@ -16,6 +16,7 @@ use crate::ui::motion::{Motion, Tick, speed};
 mod back;
 mod breaks;
 mod layer;
+mod phrases;
 mod place;
 mod plan;
 #[cfg(feature = "probe")]
@@ -37,7 +38,11 @@ pub(super) use song::{endings, side_plan};
 pub(super) use travel::Trips;
 
 pub(super) fn addition_pace(reduced: bool) -> f32 {
-    if reduced { speed::MARK } else { speed::MOVE }
+    if reduced {
+        speed::MARK
+    } else {
+        (speed::REVEAL + speed::EXPAND) / 2.
+    }
 }
 
 /// One name per line, in the order the listener sees it.
@@ -749,7 +754,6 @@ impl Page {
         }
         let row = stage.act != Act::Tap && layer.follow_row(now, stage.speed);
 
-        // Where the page stands.
         if let Some(mark) = self.bookmark.take()
             && !stage.pair
             && let Some(words) = layer.body.words()
@@ -787,6 +791,7 @@ impl Page {
             }
         }
         let follows = self.away.is_none();
+        own |= layer.compose(stage, clock, follows, jump || fresh);
         let moved = moved_on || resumed || row;
         layer.stays &= !moved && !jump && !timing;
         if follows && (moved || dirty || own) && !layer.stays {

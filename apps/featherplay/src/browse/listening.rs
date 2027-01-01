@@ -464,7 +464,7 @@ mod tests {
                 for key in [
                     "song-lyrics",
                     "bar-lyrics",
-                    "lyrics-translation-toggle",
+                    "lyrics-language",
                     "queue-tab-lyrics",
                 ] {
                     if !song || key == "queue-tab-lyrics" {
