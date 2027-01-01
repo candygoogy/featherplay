@@ -18,7 +18,8 @@ name: Release
 #                app-tests.yml, as in CI)
 #   build-x64    the x64 exe and installer artwork on windows-2025 after test
 #   test-arm64   the same without the ceilings, on windows-11-arm
-#   build-arm64  the ARM64 exe, built natively on windows-11-arm after test-arm64
+#   build-arm64  the ARM64 exe, built natively on windows-11-arm beside test-arm64, as the
+#                two take longest. package waits for both
 #   test-linux-x64, test-linux-arm64
 #                the Linux suite, on ubuntu-24.04 and ubuntu-24.04-arm. CI tests x64 on
 #                a newer Ubuntu, so this one always runs here
@@ -256,9 +257,9 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # Build natively with the ARM64 MSVC tools. The package job collects both exes.
+  # Build natively with the ARM64 MSVC tools. The package job collects both exes. This one
+  # is an untested build until test-arm64 has passed, which package waits for.
   build-arm64:
-    needs: test-arm64
     runs-on: windows-11-arm
     timeout-minutes: 90
     permissions:
@@ -421,9 +422,10 @@ jobs:
           retention-days: 7
 
   package:
-    needs: [build-x64, build-arm64, build-linux, build-pisi]
+    needs: [test-arm64, build-x64, build-arm64, build-linux, build-pisi]
     if: >-
-      !cancelled() && needs.build-x64.result == 'success' && needs.build-arm64.result == 'success' &&
+      !cancelled() && needs.test-arm64.result == 'success' &&
+      needs.build-x64.result == 'success' && needs.build-arm64.result == 'success' &&
       needs.build-linux.result == 'success' && needs.build-pisi.result == 'success'
     env:
       VERSION: ${{ needs.build-x64.outputs.version }}

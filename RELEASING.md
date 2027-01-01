@@ -141,7 +141,8 @@ from the repository secrets, fails if either exe is over 49 MB, builds both inst
 Inno Setup, runs the Linux tests on Ubuntu 24.04 and builds the Linux files on Ubuntu 22.04,
 each for x86_64 and for aarch64 on GitHub's ARM64 runners (`packaging/linux/build-linux.sh`,
 which fails if the binary is over 50 MB or needs a glibc newer than 2.35), and creates a
-**draft** release with:
+**draft** release. The ARM64 exe is built beside its tests; the installers, the checksums and
+the draft wait until those have passed. The draft has:
 
 - `featherplay.exe` and `featherplay.exe.sha256` (x64)
 - `featherplay-setup-X.Y.Z.exe` and `featherplay-setup-X.Y.Z.exe.sha256` (x64)
