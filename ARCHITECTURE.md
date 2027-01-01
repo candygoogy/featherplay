@@ -914,9 +914,11 @@ A final anonymous refusal at playback gives the signed-in account one try per so
 and session (`Chain::last_try`). Only the player's request for the current or next
 song qualifies. Previews have no session for this step. Hints leave the decision to
 playback (`ResolveError::Deferred`) unless the player already took over. The chain
-records the attempt before sending it. A refusal keeps the anonymous message. A
-failed connection stays a network error, including on retries. Signing in clears
-earlier refusal marks so the queue can try those songs with the account.
+records the attempt before sending it, so cancellation still counts. A dropped
+connection releases the attempt for the player's bounded retries. A refusal keeps
+the anonymous message. A rate limit or unreadable answer is reported once. If the
+anonymous clients refuse again, their answer stands. Signing in clears earlier
+refusal marks so the queue can try those songs with the account.
 
 After a network stop during playback, `controller/recovery.rs` waits up to two minutes
 for one system notice of Internet access (Windows NetworkInformation or NetworkManager
