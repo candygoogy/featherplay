@@ -925,9 +925,7 @@ impl Flight {
         if let Some(rect) = &row.handlers.drawn_rect {
             seat.rect = rect.clone();
         }
-        self.lines
-            .fit(row)
-            .drawn_rect_into(&seat.rect)
+        row.drawn_rect_into(&seat.rect)
             .live_opacity(&seat.ink)
             .live_offset(&self.ride)
     }
