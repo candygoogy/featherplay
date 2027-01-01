@@ -386,7 +386,7 @@ test("Tab reaches every control in the replica and leaves it", async ({ page }) 
   await wake(page);
   const r = replica(page);
   const controls = await r.evaluate((root) =>
-    [...root.querySelectorAll<HTMLElement>("button, a[href], input, [tabindex]")]
+    [...root.querySelectorAll<HTMLElement>("button, summary, a[href], input, [tabindex]")]
       .filter((el) => el.tabIndex >= 0 && el.offsetParent !== null && el.checkVisibility() && !el.closest("[inert]"))
       .map((el) => el.dataset.testKey ?? (el.getAttribute("aria-label") || el.textContent?.trim() || el.tagName)),
   );
