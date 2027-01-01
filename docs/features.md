@@ -690,6 +690,8 @@ All off until you turn them on, except Match song volumes.
 - Skip silence trims the silence at a song's start and end, or also shortens long silences
   inside it (Settings > Playback).
 - **Crossfade** in Settings > Playback blends songs over 2, 5, 8 or 12 seconds.
+  When songs overlap automatically, featherplay skips silence it has already buffered
+  at the start of the next song. It keeps a short lead-in before the first note.
   Songs on the same album play in order without an automatic fade. Turn on **Fade on
   skip** to fade when you change songs yourself. Changing speed during a fade affects
   both songs. The lyrics and seek bar switch songs halfway through.

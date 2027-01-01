@@ -1095,6 +1095,15 @@ In order, from the decoded samples to the device:
 Settings reach the audio thread as atomics. Nothing on that thread waits for a lock (a
 gapless join only tries one), allocates or does I/O.
 
+**Automatic crossfades.** When a song fades straight into a ready preload, the engine
+checks the buffered opening in 10 ms blocks with the Skip silence detector, using a
+lower threshold (−80 dBFS) to protect quiet introductions. It keeps
+100 ms before the first block with sound and enough audio for startup. Only the first
+read of the fade can pass that silence. The ring stays intact until then, and the
+source clock and `AudioEvent::Skipped` follow the same path as a decoder skip.
+Skip silence takes precedence. Manual skips already sent `FadeOut`, so there is no
+current voice to fade from. Episodes and gapless joins keep their openings too.
+
 **Gapless joins.** Once the album's next song is preloaded, the player names it
 (`Effect::JoinNext`, `AudioEngine::join_next`). When the current voice runs out, its
 `RingSource` goes on into the preloaded voice on the next sample, and the engine sends

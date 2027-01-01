@@ -100,13 +100,7 @@ impl VoiceShared {
             return false;
         }
         let room = self.room(slots);
-        // A resampler reads the frame after the one it outputs. At other speeds
-        // the stretcher also needs its next 40 ms sequence and 12 ms search window.
-        let frames = if speed == 1.0 {
-            rate.get().div_ceil(10) + 1
-        } else {
-            crate::stretch::startup_frames(rate.get(), speed)
-        };
+        let frames = crate::stretch::startup_frames(rate.get(), speed);
         let wanted = u64::from(frames) * u64::from(channels.get());
         self.end.load(Ordering::Relaxed) != NO_END
             || room < super::BATCH as u64

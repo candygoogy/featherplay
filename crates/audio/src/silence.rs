@@ -327,29 +327,25 @@ impl Trimmer {
     }
 }
 
-/// Whether any sample in `samples` reaches `THRESHOLD`.
-///
-/// Matches the peak-fold test (`0.0.max(s.abs()) < THRESHOLD`): `NaN` never counts as
-/// sound, while `±inf` and `±THRESHOLD` do. Fixed 16-sample chunks let LLVM vectorise
-/// the quiet path without NaN-preserving `max` fixups while still stopping early on
-/// loud audio.
-fn has_sound(samples: &[Sample]) -> bool {
+/// As in the peak test, NaN is quiet and a sample at the threshold counts as sound.
+/// Fixed chunks let LLVM vectorise the quiet path while still stopping early.
+pub(crate) fn has_sound(samples: &[Sample], threshold: Sample) -> bool {
     let (chunks, tail) = samples.as_chunks::<16>();
     for chunk in chunks {
         let mut hit = false;
         for &s in chunk {
-            hit |= s.abs() >= THRESHOLD;
+            hit |= s.abs() >= threshold;
         }
         if hit {
             return true;
         }
     }
-    tail.iter().any(|s| s.abs() >= THRESHOLD)
+    tail.iter().any(|s| s.abs() >= threshold)
 }
 
 /// A block whose peak is under `THRESHOLD`.
 fn is_silent(block: &[Sample]) -> bool {
-    !has_sound(block)
+    !has_sound(block, THRESHOLD)
 }
 
 /// Where a track is silent, from a scan of all of it (`Scan`): its runs of silent blocks,
@@ -498,7 +494,7 @@ impl Scan {
         let mut rest = samples;
         while !rest.is_empty() {
             let take = (self.block_len - self.filled).min(rest.len());
-            if !self.loud && has_sound(&rest[..take]) {
+            if !self.loud && has_sound(&rest[..take], THRESHOLD) {
                 self.loud = true;
             }
             self.filled += take;

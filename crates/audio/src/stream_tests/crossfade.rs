@@ -72,6 +72,67 @@ fn engine_crossfade_sounds_both_tracks_then_only_the_new_one() {
 }
 
 #[test]
+fn only_an_overlapping_crossfade_passes_the_buffered_opening() {
+    use crate::{AudioEngine, AudioEvent, SkipSilence};
+    use featherplay_core::model::VideoType;
+
+    let wait = Duration::from_secs(3);
+    let fade = Duration::from_secs(2);
+    // Two seconds of silence exceed the ring. Even a full preload must leave
+    // the unbuffered part to play, unless Skip silence already took it out.
+    for (case, expected_ms) in [
+        ("play", 0..500),
+        ("click with fade on skip", 0..500),
+        ("episode", 0..500),
+        ("album join", 0..500),
+        ("skip silence", 1900..2450),
+        ("automatic", 1000..1750),
+    ] {
+        let engine = AudioEngine::new_null(engine_tmp());
+        let events = engine.events();
+        engine.set_crossfade(true);
+        if case == "skip silence" {
+            engine.set_skip_silences(SkipSilence::StartAndEnd);
+        }
+        let next = local("silence-ends.m4a");
+        engine.load(local("tone-10s.m4a"), Duration::from_millis(9400));
+        engine.preload(next.clone());
+        wait_until(wait, || engine.preloaded_ready(), "preload never started");
+        engine.play();
+        wait_event(&events, wait, AudioEvent::Started);
+        match case {
+            "play" => {
+                engine.load(next, Duration::ZERO);
+                engine.play();
+            }
+            "click with fade on skip" => {
+                engine.fade_out(fade);
+                engine.crossfade_to(next, fade);
+            }
+            "episode" => engine.crossfade_to_track(next, fade, VideoType::Episode),
+            "album join" => {
+                engine.join_next(Some(&next.url));
+                wait_event(&events, wait, AudioEvent::Joined);
+            }
+            _ => engine.crossfade_to(next, fade),
+        }
+        wait_event(&events, wait, AudioEvent::Started);
+        let at = engine.position().as_millis();
+        assert!(expected_ms.contains(&at), "{case} started at {at} ms");
+        if case == "automatic" {
+            wait_event(&events, wait, AudioEvent::Skipped);
+            engine.seek(Duration::ZERO);
+            wait_until(
+                wait,
+                || engine.sources() == 1 && !engine.position().is_zero(),
+                "seek did not restart playback",
+            );
+            assert!(engine.position() < Duration::from_millis(500));
+        }
+    }
+}
+
+#[test]
 fn engine_crossfade_holds_no_third_ring() {
     let (engine, events) = playing_with_next(Duration::ZERO);
     engine.crossfade_to(local("tone-10s-frag.m4a"), Duration::from_millis(250));
