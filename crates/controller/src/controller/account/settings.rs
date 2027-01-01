@@ -141,7 +141,7 @@ pub enum Change {
     Crossfade(u8),
     /// With crossfade on, Next, Previous and a click fade too.
     FadeOnSkip(bool),
-    /// The playback speed in percent, one of `Settings::SPEEDS` (100 is normal).
+    /// The playback speed in percent, 50 to 200 (100 is normal).
     PlaybackSpeed(u8),
     PitchFollowsSpeed(bool),
     /// The sleep timer's button and tray submenu; off also turns a running timer off.
@@ -430,9 +430,8 @@ impl Controller {
             // Heard within ~30 ms. Scrobbling counts the song's time from the next tick;
             // the bar, Discord and the media card follow the new rate.
             Change::PlaybackSpeed(_) => {
-                self.audio.set_speed(self.effective_speed());
-                self.input(Input::SetPrefs(self.playback_prefs()));
-                self.push_now_playing();
+                self.preview_speed = None;
+                self.sync_show_speed();
             }
             Change::PitchFollowsSpeed(on) => self.audio.set_pitch_follows_speed(on),
             // At once, without a fade, and the volume comes back.

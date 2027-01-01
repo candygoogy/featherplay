@@ -650,7 +650,7 @@ pub(crate) mod tests {
     #[test]
     fn a_sine_keeps_its_pitch_and_has_no_hard_splices() {
         let input = sine(440.0, 3 * RATE as usize);
-        for speed in [MIN_SPEED, 0.8, 1.25, MAX_SPEED] {
+        for speed in [MIN_SPEED, 0.8, 0.93, 1.07, 1.25, MAX_SPEED] {
             let mut stretch = Stretch::new(2, RATE);
             stretch.set_speed(speed);
             let output = left(&run(&mut stretch, &input, 480));
@@ -665,7 +665,7 @@ pub(crate) mod tests {
     #[test]
     fn pitch_follows_speed_without_changing_song_time() {
         let input = sine(440.0, RATE as usize * 2);
-        for speed in [MIN_SPEED, 0.8, 1.25, MAX_SPEED] {
+        for speed in [MIN_SPEED, 0.8, 0.93, 1.07, 1.25, MAX_SPEED] {
             let mut stretch = Stretch::new(2, RATE);
             stretch.set_speed(speed);
             stretch.set_pitch_follows_speed(true);
@@ -774,8 +774,10 @@ pub(crate) mod tests {
         let mut output = Vec::new();
         let mut buf = vec![0.0; 960];
         for (i, block) in input.chunks(960).enumerate() {
-            // 1x, then 1.5x, then back to 1x, then 0.75x.
-            stretch.set_speed([1.0, 1.5, 1.0, 0.75][i * 4 / (input.len() / 960)]);
+            let speeds = [
+                1., 1.5, 1., 0.75, 1., 0.99, 0.98, 0.97, 0.96, 0.95, 0.94, 0.93,
+            ];
+            stretch.set_speed(speeds[i * speeds.len() / (input.len() / 960)]);
             assert_eq!(stretch.push(block), block.len());
             loop {
                 let n = stretch.pull(&mut buf);
@@ -842,7 +844,7 @@ pub(crate) mod tests {
                 RATE,
                 sine(440.0, 3 * RATE as usize),
                 512,
-                &[1.5, 0.75][..],
+                &[1.5, 0.75, 0.93, 1.07][..],
             ),
             ("2 s mono noise", 1, 44_100, noise(2 * 44_100, 1), 37, all),
             ("2 s 6 ch noise", 6, 8_000, noise(2 * 8_000, 6), 37 * 6, all),

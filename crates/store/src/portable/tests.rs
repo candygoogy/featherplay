@@ -299,6 +299,15 @@ fn undo_recognises_system_contrast_even_after_a_desktop_change() {
 
 #[test]
 fn malformed_numbers_types_and_duplicate_keys_are_rejected() {
+    for speed in [json!(49), json!(201), json!(null)] {
+        let mut raw = document();
+        raw["settings"]["playback_speed"] = json!(100);
+        raw["fine_speed"] = speed;
+        assert!(matches!(
+            File::decode(&serde_json::to_vec(&raw).unwrap()),
+            Err(Error::Broken)
+        ));
+    }
     for (key, value) in [
         ("zoom", json!(99)),
         ("crossfade", json!(3)),
@@ -384,13 +393,34 @@ fn the_offline_controller_never_imports_services_or_credentials() {
     assert_eq!(here.discord_options, DiscordOptions::default());
 }
 
+#[test]
+fn playback_speed_loads_whole_percents_and_exports_a_known_fallback() {
+    for (value, want) in [
+        (49, 100),
+        (50, 50),
+        (93, 93),
+        (107, 107),
+        (200, 200),
+        (201, 100),
+    ] {
+        let s: Settings = toml::from_str(&format!("playback_speed = {value}")).unwrap();
+        assert_eq!(s.playback_speed, want, "{value}");
+        let raw = serde_json::to_value(File::capture(&s).document).unwrap();
+        assert!(
+            Settings::SPEEDS
+                .iter()
+                .any(|&v| raw["settings"]["playback_speed"] == v)
+        );
+    }
+}
+
 proptest! {
     #[test]
     fn portable_choices_round_trip_and_reverse(
         bands in prop::array::uniform5(-12i8..=12),
         balance in -10i8..=10,
         zoom in prop::sample::select(Settings::ZOOMS.to_vec()),
-        speed in prop::sample::select(Settings::SPEEDS.to_vec()),
+        speed in 50u8..=200,
         streaming_quality in prop::sample::select(vec![StreamingQuality::Premium, StreamingQuality::High, StreamingQuality::Standard]),
         rgb in 0..=0xffffffu32,
         private in "private-.{0,40}",

@@ -110,14 +110,19 @@ fn plain(f: &Form<'_>, e: &Entry) -> Row {
             |_, v| Change::Crossfade(v),
         ),
         "Fade on skip" => f.toggle(e, |p| p.fade_on_skip, Change::FadeOnSkip),
-        "Playback speed" => f.pick(
-            e,
-            p.playback_speed,
-            Settings::SPEEDS
+        "Playback speed" => {
+            let mut speeds = Settings::SPEEDS.to_vec();
+            if let Err(i) = speeds.binary_search(&p.playback_speed) {
+                speeds.insert(i, p.playback_speed);
+            }
+            let answers = speeds
                 .into_iter()
-                .zip(["0.5×", "0.75×", "1×", "1.25×", "1.5×", "2×"]),
-            |_, v| Change::PlaybackSpeed(v),
-        ),
+                .map(|v| Answer::new(v, crate::controls::speed_label(v)))
+                .collect();
+            f.answers(e, Some(p.playback_speed), None, answers, |s, v| {
+                save(s, Change::PlaybackSpeed(v));
+            })
+        }
         "Pitch follows speed" => f.toggle(e, |p| p.pitch_follows_speed, Change::PitchFollowsSpeed),
         "Volume step" => f.pick(
             e,

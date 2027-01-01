@@ -259,7 +259,11 @@ impl Aimed for El {
 }
 
 pub(crate) fn meant(s: &State, tx: &Tx) -> bool {
-    tx.press_point().is_none() || s.presses.brought.get() != Some(s.presses.run.get())
+    tx.press_point().is_none() || fresh_press(s)
+}
+
+pub(crate) fn fresh_press(s: &State) -> bool {
+    s.presses.brought.get() != Some(s.presses.run.get())
 }
 
 /// The rectangles it goes between.

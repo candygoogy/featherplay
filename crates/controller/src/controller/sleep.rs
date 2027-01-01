@@ -841,6 +841,16 @@ mod tests {
             radio: false,
         });
         c.sync_episode_owner();
+        let entry = c.player.queue().current_id();
+        for speed in [Some(93), Some(107), None] {
+            c.action(crate::controller::Action::PreviewSpeed(entry, speed));
+            assert_eq!(
+                c.playback_prefs().speed_percent,
+                u16::from(speed.unwrap_or(100))
+            );
+            assert_eq!(c.player.show_speed(), None);
+            assert_eq!(c.settings.playback_speed, 100);
+        }
         assert!(c.player.set_show_speed(&id, Some(200)));
         c.sync_show_speed();
         c.sleep_action(SleepAction::ListEnd);
@@ -861,6 +871,10 @@ mod tests {
         assert_eq!(c.sleep_left(Instant::now()), Some(secs(3720)));
         assert!(c.player.undo_episode(edit));
         assert_eq!(c.sleep_left(Instant::now()), Some(secs(3705)));
+        assert!(c.player.set_show_speed(&id, Some(93)));
+        c.sync_show_speed();
+        let expected = 3600. + 210. / 0.93;
+        assert!((c.sleep_left(Instant::now()).unwrap().as_secs_f64() - expected).abs() < 0.001);
         assert!(c.player.set_show_speed(&id, Some(50)));
         c.sync_show_speed();
         assert_eq!(c.sleep_left(Instant::now()), Some(secs(4020)));

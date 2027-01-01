@@ -432,10 +432,12 @@ mod tests {
     fn the_time_runs_at_the_songs_speed() {
         let s = playing();
         let mut fast = later(&s, 1_000);
-        fast.speed = 1.1;
-        let evs = events(&s, &fast, fast.read_at);
-        assert_eq!(types(&evs), ["POSITION_CHANGED"]);
-        assert_eq!(evs[0]["speed"], 1.1);
+        for rate in [0.93, 1.1] {
+            fast.speed = rate as f32;
+            let evs = events(&s, &fast, fast.read_at);
+            assert_eq!(types(&evs), ["POSITION_CHANGED"]);
+            assert_eq!(evs[0]["speed"], rate);
+        }
 
         fast.speed = 2.0;
         // 11 s in at 1 s, so 30.5 s in 9.75 s after that.

@@ -11,6 +11,7 @@ use super::{Phase, Player, Track, TrackId, VideoType};
 use crate::model::{PlaylistId, saved_part};
 
 pub const PLAYBACK_SPEEDS: [u8; 6] = [50, 75, 100, 125, 150, 200];
+pub const SPEED_RANGE: std::ops::RangeInclusive<u8> = 50..=200;
 const SHOWS: usize = 64;
 
 fn show_id(id: &str) -> bool {
@@ -156,7 +157,7 @@ impl Serialize for EpisodeMarks {
 impl Mark {
     fn speed(&self) -> Option<u8> {
         let speed = u8::try_from(self.show_speed?).ok()?;
-        PLAYBACK_SPEEDS.contains(&speed).then_some(speed)
+        SPEED_RANGE.contains(&speed).then_some(speed)
     }
 }
 
@@ -318,7 +319,7 @@ impl Player {
         };
         if owner.len() > 64
             || self.queue.current().and_then(Track::podcast_id) != Some(id)
-            || speed.is_some_and(|v| !PLAYBACK_SPEEDS.contains(&v))
+            || speed.is_some_and(|v| !SPEED_RANGE.contains(&v))
             || speed == self.show_speed()
         {
             return false;
@@ -671,7 +672,7 @@ mod tests {
                 let id=TrackId(format!("MPSPPL{what}"));
                 let row=Mark { owner, id, position_ms:u64::from(!valid),played:false,
                     show_speed:Some(u64::from(speed)), card:None };
-                if valid && PLAYBACK_SPEEDS.contains(&speed) {
+                if valid && (50..=200).contains(&speed) {
                     wanted.retain(|m:&Mark| m.owner!=row.owner || m.id!=row.id);
                     wanted.push(row.clone());
                 }

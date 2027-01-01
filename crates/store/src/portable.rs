@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 use std::io;
 use std::path::Path;
 
+use featherplay_core::player::SPEED_RANGE;
 use serde::{Deserialize, Serialize};
 
 use crate::folders::{AccountFolders, PortableFolder, validate_portable};
@@ -211,7 +212,7 @@ impl Values {
                 .is_none_or(|keys| key(&keys.play_pause) && key(&keys.next) && key(&keys.previous))
             && Settings::VOLUME_STEPS.contains(&self.volume_step)
             && Settings::ZOOMS.contains(&self.zoom)
-            && Settings::SPEEDS.contains(&self.playback_speed)
+            && SPEED_RANGE.contains(&self.playback_speed)
             && Settings::CROSSFADES.contains(&self.crossfade)
             && Settings::SLEEP_FADES.contains(&self.sleep_fade)
             && self.balance.unsigned_abs() <= Settings::BALANCE_MAX as u8
@@ -228,6 +229,9 @@ struct Document {
     version: u32,
     device_settings_omitted: bool,
     settings: Values,
+    // Older readers reject the whole file for a non-preset in settings.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    fine_speed: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     playlist_folders: Option<Vec<PortableFolder>>,
 }
@@ -283,9 +287,12 @@ impl File {
         if !Settings::ZOOMS.contains(&settings.zoom) {
             settings.zoom = Settings::ZOOM;
         }
-        if !Settings::SPEEDS.contains(&settings.playback_speed) {
-            settings.playback_speed = Settings::NORMAL_SPEED;
-        }
+        let fine_speed = if Settings::SPEEDS.contains(&settings.playback_speed) {
+            None
+        } else {
+            let speed = std::mem::replace(&mut settings.playback_speed, Settings::NORMAL_SPEED);
+            SPEED_RANGE.contains(&speed).then_some(speed)
+        };
         if !Settings::CROSSFADES.contains(&settings.crossfade) {
             settings.crossfade = 0;
         }
@@ -311,6 +318,7 @@ impl File {
                 format: FORMAT.into(),
                 version: VERSION,
                 device_settings_omitted,
+                fine_speed,
                 settings,
                 playlist_folders: None,
             },
@@ -395,6 +403,7 @@ impl File {
             "format",
             "version",
             "device_settings_omitted",
+            "fine_speed",
             "settings",
             "playlist_folders",
         ];
@@ -403,6 +412,14 @@ impl File {
             .is_some_and(|o| o.keys().any(|key| !known_top.contains(&key.as_str())));
         let known = serde_json::to_value(&document.settings).map_err(|_| Error::Broken)?;
         compare(&known, &raw["settings"], "", &mut missing, &mut unknown)?;
+        if raw.get("fine_speed").is_some()
+            && (!document
+                .fine_speed
+                .is_some_and(|v| SPEED_RANGE.contains(&v))
+                || raw["settings"]["playback_speed"] != Settings::NORMAL_SPEED)
+        {
+            return Err(Error::Broken);
+        }
         if let Some(folders) = &document.playlist_folders {
             validate_portable(folders).map_err(|_| Error::Broken)?;
             let known_folders = serde_json::to_value(folders).map_err(|_| Error::Broken)?;
@@ -425,6 +442,9 @@ impl File {
     pub fn edit(self, current: &Settings) -> Option<Edit> {
         let before = Values::from_settings(current);
         let mut after = self.document.settings;
+        if let Some(speed) = self.document.fine_speed {
+            after.playback_speed = speed;
+        }
         after.keep_missing(&before, &self.missing);
         // A custom palette refers to a local file. Never select one by name,
         // or activate an unrelated custom theme on the receiving computer.
