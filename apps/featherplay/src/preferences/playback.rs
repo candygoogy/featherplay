@@ -58,6 +58,7 @@ pub(super) fn quality(f: &Form<'_>, e: &Entry) -> Row {
     .into_iter()
     .map(|(value, label, note)| Answer {
         note: Some(note),
+        stands_in: value == now && now != s.settings.streaming_quality,
         ..Answer::new(value, label)
     })
     .collect();
