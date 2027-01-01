@@ -22,8 +22,10 @@ async fn lookup(
         Box::pin(async move { Some(reply) })
     }));
     r.set_quality(quality);
+    let urgent = tokio::sync::Notify::new();
+    let ahead = (quality == Quality::Premium).then_some((&urgent, crate::Ahead::Later));
     let result = r
-        .resolve_for_play(&TrackId(VIDEO.into()), Some(1), None)
+        .resolve_for_play(&TrackId(VIDEO.into()), Some(1), ahead)
         .await;
     let requests = log.lock().unwrap().len();
     (
@@ -55,10 +57,60 @@ async fn a_premium_rate_limit_stops_before_high() {
 }
 
 #[tokio::test]
-async fn a_premium_reply_with_high_only_is_reused_after_refusal() {
+async fn premium_plays_the_accounts_opus_without_asking_another_client() {
     let (result, signed, ordinary) = lookup(Quality::Premium, Ok(PLAYER)).await;
     assert_eq!(result.unwrap().itag, 251);
-    assert_eq!((signed, ordinary), (1, 2));
+    assert_eq!((signed, ordinary), (1, 0));
+}
+
+#[tokio::test]
+async fn a_refused_signed_opus_file_falls_back_to_the_ordinary_clients_once() {
+    let master = "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/2012345678";
+    for fallback in [true, false] {
+        let ios = if fallback {
+            producer_player(master)
+        } else {
+            VISIONOS_REFUSAL.into()
+        };
+        let (base, asked) = client_server(VISIONOS_REFUSAL.into(), ios, tv_player());
+        let (native, dir) = seeded_asking(
+            "signed-opus",
+            &base,
+            &[&clients::VISIONOS, &clients::IOS_PRODUCER],
+        );
+        let seen = asked.clone();
+        let r = YtDlpResolver::with_native(
+            Sidecars {
+                dir: dir.join("sidecars"),
+            },
+            Some(native),
+        )
+        .with_signed_player(Box::new(move |_, _, _| {
+            seen.lock().unwrap().push("WEB_REMIX".into());
+            Box::pin(async { Some(Ok(PLAYER.replace("WEB_EMBEDDED_PLAYER", "WEB_REMIX"))) })
+        }));
+        r.set_quality(Quality::Premium);
+        let id = TrackId(VIDEO.into());
+        let first = r.resolve_for_play(&id, Some(1), None).await.unwrap();
+        assert_eq!((first.via, first.itag), (Via::NativeSigned, 251));
+        assert_eq!(*asked.lock().unwrap(), ["WEB_REMIX"]);
+        let epoch = r.health_epoch();
+        r.refused(&id, &first.url, 1 << 20);
+        assert_eq!(r.health_epoch(), epoch);
+        let next = r.resolve_for_play(&id, Some(1), None).await;
+        if fallback {
+            assert_eq!(next.unwrap().itag, 140);
+        } else {
+            assert!(
+                matches!(next, Err(crate::ResolveError::Unavailable(_))),
+                "{next:?}"
+            );
+        }
+        assert_eq!(
+            *asked.lock().unwrap(),
+            ["WEB_REMIX", "VISIONOS", "IOS_PRODUCER"]
+        );
+    }
 }
 
 #[tokio::test]

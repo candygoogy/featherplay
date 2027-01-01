@@ -438,11 +438,12 @@ impl Chain {
         let mut ahead = ahead.map(|(urgent, _)| urgent);
         // Left by a resolve of the same song that was cancelled.
         self.take_fallback_reason(id);
-        if listed(&self.age_gated, id) {
+        let anonymous_only = self.premium.high_refused(id);
+        if !anonymous_only && listed(&self.age_gated, id) {
             let anon = "refused for its age check a moment ago".to_string();
             return self.signed_step(s, id, maybe, anon).await;
         }
-        if self.is_bot_checked() {
+        if !anonymous_only && self.is_bot_checked() {
             if maybe {
                 log::info!("resolve {}: bot-checked route, left for a click", id.0);
                 return Err(ResolveError::Deferred);
@@ -1037,7 +1038,7 @@ impl Chain {
         anonymous: ResolveError,
         ahead: Option<&Notify>,
     ) -> Result<ResolvedStream, ResolveError> {
-        if !matches!(anonymous, ResolveError::Unavailable(_)) {
+        if !matches!(anonymous, ResolveError::Unavailable(_)) || self.premium.high_refused(id) {
             return Err(anonymous);
         }
         let Some(session) = s.session() else {
