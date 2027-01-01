@@ -37,6 +37,8 @@ fn the_two_phrases_share_a_slot_and_a_translation() {
         (false, timed, "A reading with uncertain boundaries"),
     ] {
         let mut view = state("quick-both-0-paused-ro-tr", true, [1100., 760.]).unwrap();
+        let line_timed = parts.is_empty();
+        view.reduced = line_timed;
         let song = Words::new(
             "bridge",
             std::slice::from_ref(&line),
@@ -58,6 +60,15 @@ fn the_two_phrases_share_a_slot_and_a_translation() {
             let plate = block.romanized.as_ref().unwrap();
             let tr = block.translated.as_ref().unwrap();
             assert_eq!(block.rolling, matched);
+            if line_timed {
+                // With no glow or sweep the row needs only its own ink.
+                let first = &line.text[block.words.list[0].clone()];
+                let copies = rt
+                    .elements()
+                    .into_iter()
+                    .filter(|e| e.text.as_deref() == Some(first));
+                assert_eq!(copies.count(), 1);
+            }
             let geometry = [
                 drawn(&rt, 0),
                 block.h,
