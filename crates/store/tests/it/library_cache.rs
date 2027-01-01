@@ -73,6 +73,8 @@ fn each_identity_keeps_its_own_lists() {
     assert_eq!(login(1).premium("0"), Some(true));
     assert_eq!(login(1).premium("1"), None);
     assert_eq!(login(2).premium("0"), None);
+    // Google renews a login between two runs.
+    assert_eq!(login(2).last_premium("0"), Some(true));
     login(1).forget_fetched().unwrap();
     assert_eq!(login(1).premium("0"), None);
 }
