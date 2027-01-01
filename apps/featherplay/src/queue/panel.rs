@@ -94,9 +94,8 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>, room: Room) -> El {
     let pane = col().key(key).w_full().grow(1.).min_h(0.).child(contents);
     col()
         .key("queue-content")
-        .on_hover_change(|s: &mut State, over, _| s.controls.queue_tip = over)
-        .on_unmount(|s: &mut State, _| s.controls.queue_tip = false)
         .size(room.width, room.height)
+        .on_hover_change(|s: &mut State, over, _| s.controls.queue_tip.set(over))
         .child(parts(s).name(super::tabs::view(s, room.width)))
         .child(motion::pane(pane, s.wheel.reduced.get()))
         .children(travel::back(s, room.end))

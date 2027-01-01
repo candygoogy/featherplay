@@ -1427,7 +1427,12 @@ fn every_state_keeps_the_places_and_more_holds_the_rest() {
     }
     assert!(shows(&rt, &rt.state.tr("Couldn't play this song.")));
     assert!(shows(&rt, &rt.state.tr("Try again")));
-    for key in ["bar-error", "like", "bar-lyrics"] {
+    // The words belong to the song's whole target, whose tip stands above all of it.
+    for (key, on) in [
+        ("bar-error", "bar-current"),
+        ("like", "like"),
+        ("bar-lyrics", "bar-lyrics"),
+    ] {
         let (x, y) = rt.find(key).unwrap();
         rt.pointer_move(x, y);
         rt.frame(0.);
@@ -1436,7 +1441,8 @@ fn every_state_keeps_the_places_and_more_holds_the_rest() {
         let (_, [left, top, w, h]) = rt
             .help_tooltip()
             .unwrap_or_else(|| panic!("no tip for {key}"));
-        assert!(top + h <= rt.presented("player-bar").unwrap().0[1], "{key}");
+        let gap = rt.presented(on).unwrap().0[1] - top - h;
+        assert!((6. ..=10.).contains(&gap), "{key}: its tip is {gap} away");
         assert!(left <= x && x <= left + w, "{key}");
         rt.pointer_leave();
         rt.frame(0.5);
