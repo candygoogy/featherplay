@@ -4,6 +4,7 @@ use std::time::{Duration, Instant};
 use rune::{Env, Key, Pick, Runtime, tooling::HeadlessScopeGuard};
 
 use crate::State;
+use crate::ui::parts::dropdown::INSET;
 
 type Rt = Runtime<State>;
 
@@ -155,6 +156,7 @@ fn stands(menu: &Menu) -> Vec<String> {
     let _scope = HeadlessScopeGuard::enter();
     let mut wrong = Vec::new();
     let (by, early) = menu.wheel;
+    let dropdown = menu.page == "explore";
     for (rate, early) in [(60, early), (120, 2 * early + 1)] {
         let what = format!("{}, {rate}", menu.keys[1]);
         let (tick, long) = (1. / f64::from(rate), rate / 2);
@@ -171,7 +173,7 @@ fn stands(menu: &Menu) -> Vec<String> {
                 }
                 rt.frame(tick);
                 let (ground, now) = rows(rt, menu);
-                let [_, top, _, high] = ground.unwrap_or_default();
+                let [left, top, wide, high] = ground.unwrap_or_default();
                 for (key, (at, shows, seen)) in &now {
                     let on = (shows[1] + shows[3]).min(top + high) - shows[1].max(top);
                     let most = if on <= 0. {
@@ -186,7 +188,13 @@ fn stands(menu: &Menu) -> Vec<String> {
                         found.push(format!("{how} {frame}: {key} {seen} on {share}"));
                     }
                     let was = last.get(key).filter(|(.., was)| was.min(*seen) > 0.02);
-                    if let Some((was, ..)) = was.filter(|(was, ..)| was != at)
+                    // A row of a dropdown ends at the edge of its ground, which is on its way.
+                    let ends = (at[0] + at[2] + INSET - left - wide).abs() < 0.1;
+                    let stays = |was: &[f32; 4]| {
+                        was == at
+                            || dropdown && ends && [was[0], was[1], was[3]] == [at[0], at[1], at[3]]
+                    };
+                    if let Some((was, ..)) = was.filter(|(was, ..)| !stays(was))
                         && !scrolls
                     {
                         found.push(format!("{how} {frame}: {key} {was:?} to {at:?}"));
