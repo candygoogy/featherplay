@@ -305,7 +305,7 @@ impl Page {
             if blurs {
                 line = bind.unsharp(line, &letters, set.place.blur, inks, &lives.focus);
             }
-            if let Some(run) = run {
+            if let Some(run) = run.filter(|_| !verse.parts.is_empty()) {
                 line = run.paint(line, own, letters, rows.height, [inks.voice, inks.ahead]);
             } else {
                 line = line.child(word::own(
@@ -313,7 +313,7 @@ impl Page {
                     rows.size,
                     size,
                     rtl,
-                    (!bind.fixed).then_some(&lives.rest[r]),
+                    (!bind.fixed && !verse.parts.is_empty()).then_some(&lives.rest[r]),
                 ));
                 if on && words.timed && crate::ui::look::underline_lyrics(inks.voice, inks.ahead) {
                     line = line.child(word::under(size[0], size[1], inks.voice));
