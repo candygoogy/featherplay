@@ -67,16 +67,34 @@ fn chant(lower: &str) -> bool {
     words.all(|word| Some(word) == first)
 }
 
+const ONSET: [&str; 19] = [
+    "g", "kk", "n", "d", "tt", "r", "m", "b", "pp", "s", "ss", "", "j", "jj", "ch", "k", "t", "p",
+    "h",
+];
+const VOWEL: [&str; 21] = [
+    "a", "ae", "ya", "yae", "eo", "e", "yeo", "ye", "o", "wa", "wae", "oe", "yo", "u", "wo", "we",
+    "wi", "yu", "eu", "ui", "i",
+];
+
+/// The line transliterator spells each jamo independently of its neighbours.
+pub(super) fn syllable(c: char) -> Option<[&'static str; 3]> {
+    if !('가'..='힣').contains(&c) {
+        return None;
+    }
+    let i = c as usize - '가' as usize;
+    let end = [
+        "", "g", "kk", "gs", "n", "nj", "nh", "d", "l", "lg", "lm", "lb", "ls", "lt", "lp", "lh",
+        "m", "b", "bs", "s", "ss", "ng", "j", "ch", "k", "t", "p", "h",
+    ];
+    Some([
+        if i / 588 == 5 { "l" } else { ONSET[i / 588] },
+        VOWEL[i / 28 % 21],
+        end[i % 28],
+    ])
+}
+
 /// Each Hangul syllable encodes its onset, vowel and optional final.
 fn korean(source: &str, mut latin: &str) -> bool {
-    let onset = [
-        "g", "kk", "n", "d", "tt", "r", "m", "b", "pp", "s", "ss", "", "j", "jj", "ch", "k", "t",
-        "p", "h",
-    ];
-    let vowel = [
-        "a", "ae", "ya", "yae", "eo", "e", "yeo", "ye", "o", "wa", "wae", "oe", "yo", "u", "wo",
-        "we", "wi", "yu", "eu", "ui", "i",
-    ];
     // A final before a vowel moves to the following syllable, retaining
     // the first consonant of a cluster. ㅇ stays ng and ㅎ falls silent.
     let closed = [
@@ -100,11 +118,11 @@ fn korean(source: &str, mut latin: &str) -> bool {
         }
         count += 1;
         let i = c as usize - '가' as usize;
-        let first = if double_l { "l" } else { onset[i / 588] };
+        let first = if double_l { "l" } else { ONSET[i / 588] };
         let next = syllables
             .peek()
             .filter(|c| ('가'..='힣').contains(*c))
-            .map(|&c| onset[(c as usize - '가' as usize) / 588]);
+            .map(|&c| ONSET[(c as usize - '가' as usize) / 588]);
         let last = closed[i % 28];
         double_l = matches!((last, next), ("l", Some("r" | "n")) | ("n", Some("r")));
         let final_sound = match (last, next) {
@@ -115,7 +133,7 @@ fn korean(source: &str, mut latin: &str) -> bool {
             ("p", Some("n" | "m")) => "m",
             _ => last,
         };
-        for piece in [first, vowel[(i / 28) % 21], final_sound] {
+        for piece in [first, VOWEL[(i / 28) % 21], final_sound] {
             let Some(rest) = latin.strip_prefix(piece) else {
                 return false;
             };

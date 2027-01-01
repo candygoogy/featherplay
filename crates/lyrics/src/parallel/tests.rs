@@ -340,7 +340,63 @@ fn rhyme() -> impl Strategy<Value = (&'static str, String)> {
     ]
 }
 
+#[test]
+fn pronunciation_only_lights_a_piece_with_a_unique_boundary() {
+    for (parts, reading, expected) in [
+        (
+            ["横", "に", "ある"],
+            "Yoko ni aru",
+            Some(["Yoko", "ni", "aru"]),
+        ),
+        (
+            ["遠く", "の", "灯"],
+            "Tōku no hi",
+            Some(["Tōku", "no", "hi"]),
+        ),
+        (["누", "구", "야"], "nuguya", Some(["nu", "gu", "ya"])),
+        (
+            ["小", "明", "天"],
+            "xiǎo míngtiān",
+            Some(["xiǎo", "míng", "tiān"]),
+        ),
+        (["夜", "明け", "の"], "yoake no", Some(["yo", "ake", "no"])),
+        (["毎", "日", "に"], "mainichi ni", None),
+        (["お", "う", "い"], "Ōi", None),
+        (["春", "の", "歌"], "Haru mo uta", None),
+        (["소", "나", "기"], "sonagiyo", None),
+        (["一", "二", "三"], "yī èr", None),
+    ] {
+        let got = pronunciation(&parts, reading).map(|ranges| {
+            ranges
+                .into_iter()
+                .map(|r| reading[r].trim())
+                .collect::<Vec<_>>()
+        });
+        assert_eq!(got, expected.map(Vec::from), "{reading}");
+    }
+}
+
 proptest! {
+    #[test]
+    fn pronunciation_preserves_bytes_across_joined_and_spaced_readings(
+        pieces in prop::collection::vec((0usize..4, any::<bool>()), 2..18),
+    ) {
+        let kana = ["な", "い", "に", "きょ"];
+        let sounds = ["na", "i", "ni", "kyo"];
+        let mut reading = String::new();
+        let mut parts = Vec::new();
+        let mut expect = Vec::new();
+        for (i, gap) in pieces {
+            let from = reading.len();
+            if gap && from > 0 {
+                reading.push(' ');
+            }
+            reading.push_str(sounds[i]);
+            parts.push(kana[i]);
+            expect.push(from..reading.len());
+        }
+        prop_assert_eq!(pronunciation(&parts, &reading), Some(expect));
+    }
     #[test]
     fn one_changed_break_never_shifts_subsequent_readings(
         length in 10usize..70,
