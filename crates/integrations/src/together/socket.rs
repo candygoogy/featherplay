@@ -27,6 +27,8 @@ pub const KEEP_ALIVE: Duration = Duration::from_secs(30);
 pub const SILENCE: Duration = Duration::from_secs(75);
 /// How long the connection and upgrade may take.
 const CONNECT: Duration = Duration::from_secs(10);
+/// How long the relay may take to close after we did.
+const GOODBYE: Duration = Duration::from_secs(1);
 /// The most of a refusal's or a peek's body read: the relay's are a few dozen bytes.
 const MAX_BODY: usize = 16 * 1024;
 
@@ -192,6 +194,19 @@ pub async fn run(
         }
     };
     let _ = wr.shutdown().await;
+    if matches!(end, Event::Closed) {
+        // Closing over what the relay still sends resets the connection, and can take our last
+        // message with it. So what comes is read, and let go, until the relay closes too.
+        let rest = async {
+            loop {
+                tokio::select! {
+                    _ = &mut reader => break,
+                    Some(_) = frames.recv() => {}
+                }
+            }
+        };
+        let _ = tokio::time::timeout(GOODBYE, rest).await;
+    }
     on(end);
 }
 
@@ -590,6 +605,48 @@ mod tests {
         for secret in ["WXYZ", "tok3n", "Ana", "127.0.0.1"] {
             assert!(!why.contains(secret), "{secret} in {why}");
         }
+    }
+
+    /// A host that quits opens a socket just to leave. What the relay greets it with is still
+    /// on its way then, and closing over that must not cost the relay the message.
+    #[tokio::test]
+    async fn the_last_message_arrives_though_the_relay_was_still_talking() {
+        use tokio::io::AsyncReadExt;
+        let relay = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = format!("http://{}", relay.local_addr().unwrap());
+        let (out, outbox) = mpsc::unbounded_channel();
+        out.send(ClientMsg::Leave).unwrap();
+        drop(out);
+        let run = run(address, Target::Create, "Ana".into(), outbox, |_| {});
+        let client = tokio::spawn(run);
+
+        let (mut io, _) = relay.accept().await.unwrap();
+        let mut asked = Vec::new();
+        while !asked.ends_with(b"\r\n\r\n") {
+            asked.push(io.read_u8().await.unwrap());
+        }
+        let asked = String::from_utf8(asked).unwrap();
+        let key = asked.lines().find_map(|line| {
+            let (name, value) = line.split_once(':')?;
+            name.eq_ignore_ascii_case("sec-websocket-key")
+                .then(|| value.trim())
+        });
+        let accept = accept_key(key.unwrap());
+        let mut greeting = format!(
+            "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\
+             Sec-WebSocket-Accept: {accept}\r\n\r\n"
+        )
+        .into_bytes();
+        // More than the client can have read by the time it is through.
+        for _ in 0..400 {
+            greeting.extend(websocket::frame(TEXT, &[b'x'; 20_000]));
+        }
+        io.write_all(&greeting).await.unwrap();
+        let heard = websocket::read_frame(&mut io, Peer::Client, MAX_MESSAGE).await;
+        let heard = heard.expect("the message got lost");
+        assert_eq!(heard.payload, br#"{"type":"leave"}"#);
+        drop(io);
+        client.await.unwrap();
     }
 
     #[test]
