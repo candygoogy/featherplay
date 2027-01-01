@@ -167,6 +167,10 @@ main account or pasting a session from another browser.
 crossfade and playback speed controls. **Play on** sends the music to a DLNA speaker,
 TV or AV receiver with the equalizer still on.
 
+With YouTube Music Premium, choose **Premium** in **Settings > Sound > Streaming quality**
+for about 256 kbps. Some songs aren't available in that quality and play in High instead.
+Hover over the title in Now playing to see what you're hearing.
+
 [Change the look](docs/features.md#make-it-yours)
 with cover colours, a built-in theme or [one of your own](docs/themes.md).
 
