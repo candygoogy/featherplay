@@ -157,8 +157,15 @@ pub(crate) fn watch() -> El {
             crate::preferences::announcement::input(s, tx);
             let now = s.presses.time(tx.input_time(), tx.clock());
             s.presses.down(button, at, now, tx.double_click_interval());
+            // The rest of the double click that opened a list closes it, also on a heading, a
+            // field or an answer that can't be chosen.
+            let list = s.front.dropdown.borrow().as_ref().and_then(|f| f.open());
+            if let Some(close) = list.filter(|_| !fresh_press(s)) {
+                close(s);
+            } else {
+                tx.live_only();
+            }
             s.held.pressed();
-            tx.live_only();
         })
 }
 

@@ -136,6 +136,49 @@ fn a_double_click_on_an_answer_only_chooses_it() {
 }
 
 #[test]
+fn a_slow_double_click_on_the_button_closes_its_list() {
+    let _scope = HeadlessScopeGuard::enter();
+    for name in ["Output device", "Streaming quality"] {
+        let mut rt = moving(Tab::Sound, |s| super::super::plugged(s, &["One", "Two"]));
+        let button = format!("pref-{name}");
+        let at = button.clone();
+        rt.update(move |_, tx| tx.scroll_key_to(&*at, 250.));
+        while rt.frame(FRAME) {}
+        let was = rt.state.settings.clone();
+        let [x, y, w, h] = rt.presented(&button).unwrap().0;
+        let (x, y) = (x + w / 2., y + h / 2.);
+        rt.pointer_move(x, y);
+        for _ in 0..2 {
+            rt.pointer_down(x, y);
+            rt.pointer_up(x, y);
+            for _ in 0..18 {
+                rt.frame(FRAME);
+            }
+        }
+        assert_eq!(rt.state.preferences.dropdown, None, "{name}");
+        assert!(rt.state.settings == was, "{name}");
+    }
+}
+
+#[test]
+fn premium_stays_chosen_while_it_is_not_known() {
+    let _scope = HeadlessScopeGuard::enter();
+    for (premium, says) in [(None, "Premium"), (Some(false), "High")] {
+        let rt = window(|s| {
+            s.preferences.tab = Tab::Sound;
+            s.signed_in = true;
+            s.account.premium = premium;
+            s.settings.streaming_quality = featherplay_store::StreamingQuality::Premium;
+        });
+        let tree = rt.accessibility_tree();
+        let mut nodes = tree.nodes.iter().map(|(_, n)| n);
+        let button = nodes.find(|n| n.author_id() == Some("pref-Streaming quality"));
+        let said = button.and_then(|n| n.value().or(n.label())).unwrap();
+        assert!(said.contains(says), "{premium:?}: {said}");
+    }
+}
+
+#[test]
 fn premium_explains_why_it_cannot_be_chosen_and_keeps_the_saved_choice() {
     use featherplay_store::StreamingQuality::{High, Premium};
     let _scope = HeadlessScopeGuard::enter();

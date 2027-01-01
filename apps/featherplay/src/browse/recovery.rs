@@ -1,10 +1,11 @@
 use std::time::Duration;
 
+use featherplay_controller::controller::UiEvent;
 use featherplay_controller::task;
 use featherplay_ytm::ApiError;
 use tokio::task::JoinHandle;
 
-use super::{Detail, Page, State, Tab};
+use super::{Detail, Page, Request, Source, State, Tab};
 use crate::home;
 
 const PAUSES: [u64; 3] = [5, 15, 45];
@@ -55,6 +56,42 @@ fn read(s: &State) -> Option<(u64, bool)> {
     }
     let pending = b.content.all && (b.web.pending(Tab::Playlists) || b.web.pending(Tab::Podcasts));
     Some((b.generation, b.loading() || pending))
+}
+
+/// One more failed try to connect changes nothing on the page. At the start no page was
+/// asked for yet, and this answer opens the first.
+pub(crate) fn still_lost(s: &State, event: &UiEvent) -> bool {
+    matches!(event, UiEvent::Unreachable)
+        && matches!(&*s.source(), Source::Unreachable)
+        && s.browse.generation != 0
+}
+
+pub(crate) struct Open(Page, Option<Request>);
+
+/// The page that is open and what it asks for, where the event is about the connection and
+/// not about who is signed in.
+pub(crate) fn open_page(s: &State, event: &UiEvent) -> Option<Open> {
+    let connection = matches!(event, UiEvent::Unreachable)
+        || matches!(event, UiEvent::Account { signed_in: true })
+            && matches!(&*s.source(), Source::Unreachable);
+    let page = s.library();
+    (connection && !crate::account::pending(s)).then(|| Open(page, s.browse.request(page)))
+}
+
+/// Put that page back after the account's pages were cleared, to be asked for again.
+pub(crate) fn keep(s: &mut State, open: Option<Open>) {
+    let Some(Open(page, request)) = open else {
+        return;
+    };
+    match request {
+        Some(Request::Search(query, filter)) => s.browse.search = Some((query, filter)),
+        Some(Request::List(detail)) => s.browse.detail = Some(detail),
+        _ => return,
+    }
+    s.scene.forget(page);
+    if !s.page.is_stage() {
+        s.page = page;
+    }
 }
 
 /// A successful catalogue read can bring the next attempt forward only once.
@@ -111,7 +148,7 @@ pub(crate) fn poll(s: &mut State) -> bool {
         return false;
     }
     let source = s.source();
-    if matches!(&*source, super::Source::Unreachable) || !crate::menus::current(s, &source) {
+    if matches!(&*source, Source::Unreachable) || !crate::menus::current(s, &source) {
         return false;
     }
     r.cancel();
@@ -158,7 +195,7 @@ fn wait(s: &State, page: Page, generation: u64, delay: u64) -> JoinHandle<()> {
 
 #[cfg(all(test, feature = "probe"))]
 mod tests {
-    use super::{online, poll};
+    use super::{UiEvent, online, poll};
     use crate::browse::{ApiError, Fill, Page, State, Update, receive, tests::unread};
     use crate::probe;
     use featherplay_controller::catalog::Source;
@@ -221,6 +258,53 @@ mod tests {
                 assert!(!s.browse.content.groups.is_empty(), "{page}");
             }
         }
+    }
+
+    #[test]
+    fn a_start_without_a_connection_opens_home() {
+        let mut s = probe::start("still-home", true).unwrap();
+        s.transport.catalog.set(Source::Unreachable);
+        s.event(UiEvent::Unreachable);
+        *s.browse = Default::default();
+        crate::home::reset(&mut s);
+        s.event(UiEvent::Unreachable);
+        let said = probe::wait(&mut s, crate::home::perf_ready).unwrap_err();
+        assert!(said.contains("failed to load"), "{said}");
+    }
+
+    #[test]
+    fn a_search_outlives_the_loss_and_the_return_of_the_connection() {
+        let mut s = failed(lost());
+        let asked = s.browse.search.clone();
+        let found = s.source();
+        s.transport.catalog.set(Source::Unreachable);
+        s.event(UiEvent::Unreachable);
+        assert!(s.page == Page::Search && s.browse.search == asked, "lost");
+        s.navigate(Page::Library);
+        s.back();
+        let generation = s.browse.generation;
+        s.event(UiEvent::Unreachable);
+        assert!(
+            s.page == Page::Search && s.browse.search == asked,
+            "tried again"
+        );
+        assert_eq!(s.browse.generation, generation, "asked for it twice");
+        s.forward();
+        assert!(
+            s.page == Page::Library,
+            "the way through the pages was cleared"
+        );
+        s.back();
+        let Source::Fixtures(set) = &*found else {
+            unreachable!()
+        };
+        s.transport.catalog.set(Source::Fixtures(set.clone()));
+        s.event(UiEvent::Account { signed_in: true });
+        assert!(s.page == Page::Search && s.browse.search == asked, "back");
+        probe::wait(&mut s, crate::browse::perf_ready).unwrap();
+        // Another account's sign-in still closes it.
+        s.event(UiEvent::Account { signed_in: true });
+        assert!(s.page == Page::Home);
     }
 
     #[test]
