@@ -34,6 +34,8 @@ pub struct Part {
 /// One timed line, with the timing of its words where the lyrics have it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WordLine {
+    /// A different singer from the first voice identified in this file.
+    pub answer: bool,
     pub start: Duration,
     /// The pieces joined as they were sung; empty for a gap.
     pub text: String,
@@ -492,11 +494,18 @@ fn parse_ttml_lines(xml: &str) -> Option<Vec<WordLine>> {
         return None;
     }
     let doc = Document::parse(xml).ok()?;
+    let mut lead = None;
     let mut lines: Vec<WordLine> = Vec::new();
     for p in doc
         .descendants()
         .filter(|n| n.is_element() && n.has_tag_name("p") && !n.ancestors().any(is_non_sung))
     {
+        let agent = p
+            .attributes()
+            .find(|a| a.name() == "agent")
+            .map(|a| a.value().trim())
+            .filter(|s| !s.is_empty());
+        let answer = agent.is_some_and(|id| *lead.get_or_insert(id) != id);
         let begin = p.attribute("begin").and_then(clock);
         let line_end = p.attribute("end").and_then(clock);
         let mut pieces = Pieces::default();
@@ -505,6 +514,7 @@ fn parse_ttml_lines(xml: &str) -> Option<Vec<WordLine>> {
             let text = pieces.joined_plain();
             if let (Some(start), false) = (begin, text.is_empty()) {
                 lines.push(WordLine {
+                    answer,
                     start,
                     text,
                     parts: Vec::new(),
@@ -517,6 +527,7 @@ fn parse_ttml_lines(xml: &str) -> Option<Vec<WordLine>> {
         let start = begin.map_or(first, |b| b.min(first));
         let parts = finish(raw, line_end);
         lines.push(WordLine {
+            answer,
             start,
             text: joined(&parts),
             parts,
@@ -595,6 +606,7 @@ pub(crate) fn parse_enhanced_lrc_lines(text: &str) -> Option<Vec<WordLine>> {
         let start = starts[i];
         if pieces.is_empty() {
             lines.push(WordLine {
+                answer: false,
                 start,
                 text: plain,
                 parts: Vec::new(),
@@ -616,6 +628,7 @@ pub(crate) fn parse_enhanced_lrc_lines(text: &str) -> Option<Vec<WordLine>> {
             .min()
             .map_or(start, |p| p.min(start));
         lines.push(WordLine {
+            answer: false,
             start: first,
             text: joined(&parts),
             parts,
@@ -734,6 +747,7 @@ mod tests {
         assert_eq!(
             lines[0],
             WordLine {
+                answer: false,
                 start: ms(10_000),
                 text: "An untimed line".into(),
                 parts: vec![],
@@ -741,6 +755,17 @@ mod tests {
         );
         assert_eq!(lines[1].start, ms(31_725));
         assert_eq!(lines[1].text, "Our sample song");
+        let duet = parse_ttml(
+            r#"<tt xmlns:ttm="http://www.w3.org/ns/ttml#metadata">
+            <p ttm:agent="lead"><span begin="1s">Hi</span></p>
+            <p ttm:agent="guest"><span begin="2s">Hello</span></p>
+            <p begin="3s">Both</p><p ttm:agent="lead" begin="4s">Again</p></tt>"#,
+        )
+        .unwrap();
+        assert_eq!(
+            duet.iter().map(|l| l.answer).collect::<Vec<_>>(),
+            [false, true, false, false]
+        );
         assert_eq!(
             lines[1].parts,
             vec![
@@ -854,6 +879,7 @@ mod tests {
         assert_eq!(
             lines[1],
             WordLine {
+                answer: false,
                 start: ms(5_000),
                 text: "Merci".into(),
                 parts: vec![],
