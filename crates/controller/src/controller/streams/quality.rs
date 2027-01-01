@@ -83,7 +83,7 @@ impl Controller {
             && let Some(api) = &self.api
             && let Some(cache) = self.ui.catalog.library_cache(&self.ui.catalog.source())
         {
-            self.streams.premium = cache.premium(&api.identity().key()) == Some(true);
+            self.streams.premium = cache.last_premium(&api.identity().key()) == Some(true);
         }
         self.resolver
             .set_quality(self.streams.select(self.settings.streaming_quality));
@@ -140,7 +140,8 @@ impl Controller {
         s.page_waiting.clear();
         s.refused_preloads.clear();
         s.mark_changed();
-        stop_where(&mut s.running, |r| r.hint.is_some());
+        let mut prepared = stop_where(&mut s.running, |r| r.hint.is_some());
+        prepared.extend(gone.iter().cloned());
         let waiting = stop_where(&mut s.running, |_| true);
         if reload {
             self.audio.pause();
@@ -152,6 +153,11 @@ impl Controller {
             if let Some(input) = self.resolve(id) {
                 self.input(input);
             }
+        }
+        // The restored song still waits for its first Play.
+        let first = self.current_id().filter(|id| prepared.contains(id));
+        if first.is_some() && self.streams.loaded.is_none() {
+            self.prepare_restored();
         }
     }
 }
@@ -228,7 +234,7 @@ async fn premium_replaces_preloads_only_while_available() {
     use crate::controller::{
         Msg,
         resolver::{Offline, Resolver},
-        tests::offline,
+        tests::{offline, track},
     };
     use featherplay_audio::AudioEvent;
     use std::sync::Arc;
@@ -240,6 +246,9 @@ async fn premium_replaces_preloads_only_while_available() {
     let now = SystemTime::now();
     let song = id("song");
     let next = id("next");
+    let mut saved = c.player.session();
+    saved.queue = vec![track("song")].into();
+    c.player.handle(Input::Restore(saved));
     c.streams.done(&song, Some(&stream(HOURS)), &[]);
     c.streams.want(&next, now);
     let old = c.streams.resolve_of(&next).unwrap();
@@ -248,6 +257,10 @@ async fn premium_replaces_preloads_only_while_available() {
     c.premium_available(true);
     assert_eq!(c.streams.quality, StreamingQuality::Premium);
     assert!(c.streams.get(&song).is_none());
+    assert!(
+        c.streams.resolve_of(&song).is_some(),
+        "the first Play waits"
+    );
     assert!(c.streams.stale_answer(&next, old, &Ok(stream(HOURS))));
     assert!(c.streams.resolve_of(&next).is_some());
     c.action(crate::controller::Action::Prepare(vec![(id("row"), None)]));

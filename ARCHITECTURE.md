@@ -806,8 +806,10 @@ only the controller loop ever touches the player.
 
 ### 3. The resolver chain finds a stream URL
 
-With **Premium** selected and confirmed for the current identity, the native
-signed-in web player runs first. One player answer supplies 774 (Opus), 141
+With **Premium** selected and last known for the current identity, the native
+signed-in web player runs first. The first song of a run relies on the answer of
+the run before. If YouTube's own answer changes the quality before the first Play,
+that song is prepared again. One player answer supplies 774 (Opus), 141
 (AAC) or, if neither is available, ungated 251 (High Opus), in that order.
 A media 403 on 774 requests 141 once more as the account. A refusal of 141
 or 251 sends the song to the ordinary clients. A refused account 251 also

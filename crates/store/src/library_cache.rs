@@ -217,6 +217,13 @@ impl LibraryCache {
         self.for_current_login(identity, LibraryList::Premium)
     }
 
+    /// The last answer in this identity's place, also from before its login was renewed.
+    /// Good enough to choose the first stream with: YouTube's own answer comes soon after.
+    pub fn last_premium(&self, identity: &str) -> Option<bool> {
+        let (_, premium): ([u8; 32], bool) = self.load(identity, LibraryList::Premium)?;
+        Some(premium)
+    }
+
     pub fn remember_premium(&self, identity: &str, premium: bool) -> io::Result<()> {
         self.remember(identity, LibraryList::Premium, premium)
     }
