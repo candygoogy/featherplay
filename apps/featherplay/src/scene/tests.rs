@@ -370,6 +370,44 @@ fn the_lines_stay_on_the_song_until_it_has_left() {
     }
 }
 
+/// An episode's notes never lie over Home, and Home keeps its own layout
+/// under the page while that comes and goes.
+#[test]
+fn notes_and_home_keep_apart_while_the_song_comes_and_goes() {
+    let _scope = HeadlessScopeGuard::enter();
+    for width in [480., 1100., 1600.] {
+        let mut s = crate::probe::start("still-listening-now-playing", true).unwrap();
+        s.settings.reduce_motion = ReduceMotion::Off;
+        s.settings.queue_open = false;
+        s.settings.nowplaying_side_open = true;
+        s.navigate(Page::Home);
+        let mut rt = shell::app(s).headless_runtime((width, 900.), Env::new(true, 1.));
+        rt.frame(0.);
+        settle(&mut rt);
+        let home = rt.presented("home-now").unwrap().0;
+        for page in [Page::NowPlaying, Page::Home, Page::NowPlaying, Page::Home] {
+            rt.state.post().send(move |s: &mut State| match page {
+                Page::Home => s.back(),
+                _ => s.navigate(page),
+            });
+            for frame in 0..60 {
+                rt.step_headless(FRAME);
+                let rise = song(&rt);
+                let notes = rt.presented("now-episode").map_or(0., |p| p.1);
+                let what = format!("{width}, to {page:?}, frame {frame}, {rise}");
+                assert!(rise > 0.5 || notes < 0.02, "{what}: notes at {notes}");
+                if rise < 1. {
+                    let now = rt.presented("home-now").unwrap().0;
+                    assert_eq!(now, home, "{what}: Home changed");
+                }
+            }
+            if page == Page::NowPlaying {
+                assert_eq!(rt.presented("now-episode").unwrap().1, 1., "{width}");
+            }
+        }
+    }
+}
+
 /// What a replaced account had on the page, and the way back to it, go at
 /// once, also under the song.
 #[test]

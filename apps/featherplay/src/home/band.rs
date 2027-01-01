@@ -56,7 +56,8 @@ pub(super) fn awaits(s: &State) -> bool {
 
 pub(super) fn top(s: &State, width: f32, under: f32) -> Option<El> {
     let beside = width >= 1056. && shortcuts::visible(s);
-    let queue = s.current().is_some() && !s.queue_visible();
+    // Ask for Home's own: it is still seen while Now playing opens with its queue.
+    let queue = s.current().is_some() && !s.queue_visible_on(false);
     let card = if beside {
         (width * 0.62)
             .round()
