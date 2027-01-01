@@ -833,11 +833,8 @@ impl Player {
                 }
             }
         }
-        let undoable = self.queue.undoable();
-        let leaves_undo = self.leaves_undo(&input);
-        if !leaves_undo {
-            self.queue.no_undo();
-        }
+        let undoable = self.queue.offer();
+        let leaves_undo = self.prepare_undo(&input);
         // A restored session is the one on disk. Any other input that did something may
         // have changed it (on the safe side: a spurious save is cheap); a tick changes it
         // only by moving the position.
@@ -1206,7 +1203,7 @@ impl Player {
                 out.push(Effect::SongsSkipped);
             }
         }
-        if self.queue.undoable() != undoable && !out.contains(&Effect::StateChanged) {
+        if self.queue.offer() != undoable && !out.contains(&Effect::StateChanged) {
             out.push(Effect::StateChanged);
         }
         if std::mem::take(&mut self.passed_refused)
@@ -1226,6 +1223,17 @@ impl Player {
             self.checkpoint_episode();
         }
         out
+    }
+
+    fn prepare_undo(&mut self, input: &Input) -> bool {
+        let keep = self.leaves_undo(input);
+        match input {
+            Input::PlayTracks { tracks, .. } if !tracks.is_empty() => self.queue.keep_picks(),
+            Input::PlayRadio(page, _) if !page.tracks.is_empty() => self.queue.keep_picks(),
+            _ if !keep => self.queue.no_undo(),
+            _ => {}
+        }
+        keep
     }
 
     /// Whether the last edit can still be undone after this. An edit by a person takes that

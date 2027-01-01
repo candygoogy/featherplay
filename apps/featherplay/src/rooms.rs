@@ -233,7 +233,8 @@ impl Rooms {
             Action::Queue(edit) | Action::QueueFrom(edit, ..) => match edit {
                 QueueAction::PanelOpen(_)
                 | QueueAction::SidePanelOpen(_)
-                | QueueAction::ForgetUndo(_) => Route::Local,
+                | QueueAction::ForgetUndo(_)
+                | QueueAction::ForgetPicks(_) => Route::Local,
                 QueueAction::Extend { .. } => Route::Ignore,
                 _ => Route::Details,
             },

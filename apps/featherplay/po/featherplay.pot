@@ -10187,3 +10187,21 @@ msgstr ""
 #: src/ui/times.rs:54
 msgid "{} h {} min left"
 msgstr ""
+
+#: src/queue.rs:606
+msgid "{n} song you added"
+msgid_plural "{n} songs you added"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/queue.rs:609
+msgid "Removed from the room queue"
+msgid_plural "Removed from the room queue"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/queue.rs:611
+msgid "Removed from Up next"
+msgid_plural "Removed from Up next"
+msgstr[0] ""
+msgstr[1] ""

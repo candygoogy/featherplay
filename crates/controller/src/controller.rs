@@ -632,7 +632,8 @@ impl Controller {
             Action::Queue(
                 QueueAction::PanelOpen(_)
                 | QueueAction::SidePanelOpen(_)
-                | QueueAction::ForgetUndo(_),
+                | QueueAction::ForgetUndo(_)
+                | QueueAction::ForgetPicks(_),
             ) => None,
             // A background page from a list started before joining is not a new pick.
             Action::Queue(QueueAction::Extend { .. }) => {

@@ -3,7 +3,7 @@
 //! Undo only has to put that one in place. Which input is an edit, and lets that one go, the
 //! player decides (`Player::leaves_undo`).
 
-use super::{EntryId, Queue};
+use super::{Arc, EntryId, Queue, Track};
 
 #[derive(Clone, Debug)]
 pub(super) struct Undo {
@@ -15,9 +15,31 @@ pub(super) struct Undo {
 }
 
 impl Queue {
+    /// A second play while the offer stands transfers it to the new queue.
+    /// No earlier queue or entry keys come back with these songs.
+    pub(crate) fn keep_picks(&mut self) {
+        self.undo = None;
+        if self.displaced.is_none() {
+            let waiting = self.picked_ranges();
+            if !waiting.is_empty() {
+                let songs = waiting.into_iter().flat_map(|r| &self.upcoming()[r]);
+                self.displaced = Some(Arc::new(songs.cloned().collect()));
+            }
+        }
+    }
+
+    pub fn displaced(&self) -> Option<&Arc<Vec<Track>>> {
+        self.displaced.as_ref()
+    }
+
+    pub(crate) fn offer(&self) -> Option<u64> {
+        self.undoable()
+            .or_else(|| self.displaced.as_ref().map(|_| self.station))
+    }
+
     /// Makes an edit that `undo` takes back, if it changes anything.
     pub fn undoably(&mut self, edit: impl FnOnce(&mut Self) -> bool) -> bool {
-        self.undo = None;
+        self.no_undo();
         let without = Box::new(self.clone());
         let done = edit(self);
         self.undo = done.then(|| Undo {
@@ -36,6 +58,7 @@ impl Queue {
     /// The last edit is no longer taken back.
     pub(crate) fn no_undo(&mut self) {
         self.undo = None;
+        self.displaced = None;
     }
 
     /// The same for the queue without the edit. The same new songs get the same keys there.

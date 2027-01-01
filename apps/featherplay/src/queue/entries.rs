@@ -921,6 +921,50 @@ fn songs_that_were_added_can_be_taken_out_again() {
 }
 
 #[test]
+fn another_play_offers_only_the_waiting_picks_once() {
+    let mut d = Desk::new();
+    let tracks = d.rt.state.player.as_ref().unwrap().upcoming[..4].to_vec();
+    let picks = vec![tracks[2].clone(), tracks[3].clone(), tracks[2].clone()];
+    let s = &mut d.rt.state;
+    assert!(s.edit_queue(QueueAction::PlayNextAll(picks.clone()), s.source()));
+    d.answered();
+    let mut previous = None;
+    for start in [0, 1] {
+        let s = &mut d.rt.state;
+        assert!(s.play_tracks(tracks.clone(), start, s.source()));
+        d.answered();
+        if let Some(station) = previous {
+            let s = &mut d.rt.state;
+            assert!(s.edit_queue(QueueAction::RestorePicks(station), s.source()));
+            d.answered();
+            assert_eq!(d.ids().len(), 2);
+        }
+        previous = Some(d.rt.state.player.as_ref().unwrap().queue.station);
+        assert!(
+            d.said()
+                .is_some_and(|text| text.contains("3 songs you added"))
+        );
+    }
+    let before = d.ids();
+    d.rt.click("notice-undo");
+    d.changed(&before);
+    let mut expected = picks.into_iter().map(|t| t.id).collect::<Vec<_>>();
+    expected.extend(before);
+    assert_eq!(d.ids(), expected);
+    assert!(
+        matches!(d.rt.state.player.as_ref().unwrap().queue.added.as_slice(), [r] if *r == (0..3))
+    );
+    assert_eq!(d.said(), None);
+    let s = &mut d.rt.state;
+    assert!(s.edit_queue(QueueAction::Clear, s.source()));
+    d.answered();
+    let s = &mut d.rt.state;
+    assert!(s.play_tracks(tracks, 0, s.source()));
+    d.answered();
+    assert_eq!(d.said(), None);
+}
+
+#[test]
 fn a_part_the_user_added_is_cleared_on_its_own() {
     let mut d = Desk::new();
     let was = d.ids();

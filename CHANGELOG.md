@@ -8,6 +8,7 @@ Notable changes to featherplay, newest first. The format follows
 
 ### Added
 
+- Start something else with songs you added still waiting in **Up next** and choose **Play next** to put them after the new song in order.
 - Search offers **Did you mean…?** when YouTube Music suggests another spelling. Choose it to search with the same filter.
 - **Settings > Sound > Streaming quality** now offers about 256 kbps with YouTube Music Premium. Songs use your account for Premium and fall back to High if needed. **Sound path** shows the quality you hear. High remains the default, and featherplay remembers your Premium choice if your subscription lapses.
 

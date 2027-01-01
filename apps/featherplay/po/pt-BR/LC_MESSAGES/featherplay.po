@@ -13178,3 +13178,18 @@ msgstr "Não foi possível desconectar {}. Tente de novo."
 
 msgid "Did you mean {}?"
 msgstr "Você quis dizer {}?"
+
+msgid "{n} song you added"
+msgid_plural "{n} songs you added"
+msgstr[0] "{n} música adicionada por você"
+msgstr[1] "{n} músicas adicionadas por você"
+
+msgid "Removed from the room queue"
+msgid_plural "Removed from the room queue"
+msgstr[0] "Removida da fila da sala"
+msgstr[1] "Removidas da fila da sala"
+
+msgid "Removed from Up next"
+msgid_plural "Removed from Up next"
+msgstr[0] "Removida de A seguir"
+msgstr[1] "Removidas de A seguir"
