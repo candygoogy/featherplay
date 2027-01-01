@@ -44,6 +44,8 @@ pub(super) fn quality(f: &Form<'_>, e: &Entry) -> Row {
     let premium = match (s.signed_in, s.account.premium) {
         (false, _) => Note::Needs(f.tr("Sign in with Premium")),
         (true, Some(true)) => Note::End(f.tr("256 kbps")),
+        // Not known without a connection: what was chosen stays.
+        (true, None) if s.settings.streaming_quality == Premium => Note::End(f.tr("256 kbps")),
         (true, _) => Note::Needs(f.tr("Needs YouTube Music Premium")),
     };
     let now = match s.settings.streaming_quality {

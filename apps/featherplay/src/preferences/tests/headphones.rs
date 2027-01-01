@@ -857,6 +857,34 @@ fn a_lower_window_leaves_room_for_the_menu_after_turning_a_page() {
 }
 
 #[test]
+fn a_slow_double_click_on_choose_model_closes_the_search() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut rt = menu_at((1100., 700.), 250.);
+    press(&mut rt, Key::Escape);
+    settle(&mut rt);
+    rt.frame(1.);
+    let [x, y, w, h] = rt.presented(MODEL).unwrap().0;
+    let (x, y) = (x + w / 2., y + h / 2.);
+    rt.pointer_move(x, y);
+    for open in [true, false] {
+        rt.pointer_down(x, y);
+        rt.pointer_up(x, y);
+        for _ in 0..18 {
+            rt.frame(1. / 60.);
+        }
+        assert_eq!(
+            rt.state
+                .front
+                .dropdown
+                .borrow()
+                .as_ref()
+                .is_some_and(|f| f.open().is_some()),
+            open
+        );
+    }
+}
+
+#[test]
 fn a_double_click_in_the_menu_only_turns_the_page() {
     let _scope = HeadlessScopeGuard::enter();
     for size in [(1100., 700.), (480., 700.)] {

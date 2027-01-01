@@ -1263,12 +1263,15 @@ impl State {
                 | UiEvent::Unreachable
                 | UiEvent::Identity(_)
                 | UiEvent::AskIdentity
-        );
+        ) && !browse::recovery::still_lost(self, &event);
+        let enters = account_changed && !matches!(event, UiEvent::AskIdentity);
         if let UiEvent::Account { signed_in } = &event {
             self.signed_in = *signed_in;
         }
         if account_changed {
+            let open = browse::recovery::open_page(self, &event);
             self.reset_account();
+            browse::recovery::keep(self, open);
             match (&event, self.origin.as_ref()) {
                 (UiEvent::Identity(identity), _) => {
                     self.settings.identity = (!identity.is_default()).then(|| identity.key())
@@ -1297,6 +1300,10 @@ impl State {
             other => other,
         };
         self.deliver(event);
+        if enters {
+            self.enter(self.page);
+            stats::warm(self);
+        }
         if keep_comments && !self.queue_visible() {
             self.toggle_queue();
         }
@@ -1366,10 +1373,6 @@ impl State {
                 browse::podcasts::next_page(self);
                 crate::playing::follow(self);
                 self.sync_panels();
-            }
-            UiEvent::Account { .. } | UiEvent::Identity(_) | UiEvent::Unreachable => {
-                self.enter(self.page);
-                stats::warm(self);
             }
             UiEvent::AskIdentity => self.navigate(Page::Account),
             UiEvent::Played {

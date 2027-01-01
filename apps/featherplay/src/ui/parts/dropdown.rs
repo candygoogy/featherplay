@@ -515,8 +515,8 @@ impl List {
 }
 
 /// The second press of a double click must not take what came into view
-/// underneath the pointer. On the button it closes the surface again, and on a
-/// row that turned to another page it does nothing.
+/// underneath the pointer. On the button it closed the surface already (`pop::watch`),
+/// and on a row that turned to another page it does nothing.
 pub(crate) fn again(s: &mut State, tx: &mut Tx) -> bool {
     let at = tx.press_point();
     if let (Some(at), Some(spent)) = (at, s.front.spent.get())
@@ -526,9 +526,7 @@ pub(crate) fn again(s: &mut State, tx: &mut Tx) -> bool {
     {
         return true;
     }
-    let close = s.front.dropdown.borrow().as_ref().map(|f| f.close);
-    if let Some(close) = close.filter(|_| !pop::meant(s, tx)) {
-        close(s);
+    if !pop::meant(s, tx) {
         return true;
     }
     if let Some(at) = at {
@@ -568,6 +566,13 @@ fn cover(
         .preserve_focus_on_press(true)
         .wheel_passes_below()
         .a11y_hidden()
+}
+
+impl Flight {
+    /// What closes it, while it is open.
+    pub(crate) fn open(&self) -> Option<fn(&mut State)> {
+        self.present.then_some(self.close)
+    }
 }
 
 /// What the button grows into.
