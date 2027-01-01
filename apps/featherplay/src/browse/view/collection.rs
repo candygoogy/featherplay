@@ -50,7 +50,10 @@ impl Layout {
     }
 
     pub fn new(width: f32, height: f32) -> Self {
-        let stacked = width < 656.;
+        // Leave the title, credits and actions the same room above the player at any zoom.
+        const MIN_SIDE: f32 = 216.;
+        let room = height - 420.;
+        let stacked = width < 656. || room < MIN_SIDE;
         let gap = if width >= 1000. {
             40.
         } else if width >= 760. {
@@ -62,11 +65,11 @@ impl Layout {
             (width * 0.26).clamp(72., 112.)
         } else {
             let ideal = if width < 850. {
-                (width * 0.29).clamp(216., 220.)
+                (width * 0.29).clamp(MIN_SIDE, 220.)
             } else {
                 (width * 0.35).min(440.)
             };
-            ideal.min((height - 420.).max(216.)).floor()
+            ideal.min(room).floor()
         };
         Self {
             side,
@@ -693,4 +696,53 @@ fn save(s: &State, saved: bool) -> El {
                 toggle_saved(s, generation);
             }
         })
+}
+
+#[cfg(all(test, feature = "probe"))]
+#[test]
+fn short_windows_keep_play_above_the_bar() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    for page in ["album", "long-playlist", "podcast"] {
+        let mut s = crate::probe::start(page, true).unwrap();
+        s.browse.content.title = "Music to listen to on the long train ride home".into();
+        s.browse.content.subtitle = "A long description of the music in this collection".into();
+        let mut rt = crate::browse::tests::still(s, (1100., 760.));
+        for (width, height, zoom) in [
+            (1100., 760., 125),
+            (1100., 760., 150),
+            (480., 600., 100),
+            (480., 600., 150),
+        ] {
+            rt.set_viewport((width, height), 1.);
+            rt.update(|s, _| s.settings.zoom = zoom);
+            rt.frame(0.);
+            rt.settle_all();
+            let [_, y, _, h] = rt.presented("browse-play-0").unwrap().0;
+            let bar = rt.presented("player-bar").unwrap().0[1];
+            assert!(
+                y + h <= bar,
+                "{page} at {width} {zoom}%: {} vs {bar}",
+                y + h
+            );
+        }
+    }
+}
+
+#[cfg(all(test, feature = "probe"))]
+#[test]
+fn resizing_a_short_window_keeps_the_song_in_place() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let s = crate::probe::start("still-long-playlist", true).unwrap();
+    let list = crate::scene::list(&s);
+    let mut rt = crate::browse::tests::still(s, (1100., 640.));
+    rt.update(|_, tx| tx.scroll_to_instant(list, 0., 530.));
+    rt.frame(0.);
+    let start = rt.presented("playlist-pick-12").unwrap().0[1];
+    for height in (630..641).rev().chain(630..641) {
+        rt.set_viewport((1100., height as f32), 1.);
+        rt.frame(1. / 60.);
+        assert_eq!(rt.presented("browse-head").is_some(), height >= 636);
+        let y = rt.presented("playlist-pick-12").unwrap().0[1];
+        assert!((y - start).abs() <= 1., "{height}: {start} to {y}");
+    }
 }
