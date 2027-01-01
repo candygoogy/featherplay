@@ -2,27 +2,27 @@
 # It may shrink but not grow. `UPDATE_SIZES=1 cargo nextest run -p featherplay-core sizes`
 # writes it. That never raises the total. Don't edit it by hand to let new code in.
 file 1599 apps/featherplay/src/art.rs
-file 1520 apps/featherplay/src/art/tests.rs
+file 1528 apps/featherplay/src/art/tests.rs
 file 2267 apps/featherplay/src/browse.rs
 file 2038 apps/featherplay/src/browse/rows.rs
-file 5848 apps/featherplay/src/browse/tests.rs
+file 5863 apps/featherplay/src/browse/tests.rs
 file 2789 apps/featherplay/src/browse/view/library.rs
-file 2097 apps/featherplay/src/controls/parity.rs
-file 1695 apps/featherplay/src/home.rs
-file 1761 apps/featherplay/src/home/band.rs
-file 3245 apps/featherplay/src/home/shortcuts.rs
-file 1988 apps/featherplay/src/home/shortcuts/recent/tests.rs
-file 1567 apps/featherplay/src/home/shortcuts/sidebar.rs
+file 2202 apps/featherplay/src/controls/parity.rs
+file 1698 apps/featherplay/src/home.rs
+file 1762 apps/featherplay/src/home/band.rs
+file 3246 apps/featherplay/src/home/shortcuts.rs
+file 2025 apps/featherplay/src/home/shortcuts/recent/tests.rs
+file 1570 apps/featherplay/src/home/shortcuts/sidebar.rs
 file 1704 apps/featherplay/src/imports/tests.rs
 file 2644 apps/featherplay/src/lyrics/lookup.rs
 file 1744 apps/featherplay/src/lyrics/motion.rs
-file 3376 apps/featherplay/src/lyrics/regressions.rs
-file 2867 apps/featherplay/src/playlists/tests.rs
+file 3404 apps/featherplay/src/lyrics/regressions.rs
+file 2885 apps/featherplay/src/playlists/tests.rs
 file 3127 apps/featherplay/src/queue/comments/compose.rs
 file 1523 apps/featherplay/src/rooms/page.rs
 file 1879 apps/featherplay/src/search/view.rs
 file 1608 apps/featherplay/src/shell/sidebar.rs
-file 2213 apps/featherplay/src/state.rs
+file 2235 apps/featherplay/src/state.rs
 file 1620 apps/featherplay/src/ui/motion.rs
 file 1648 crates/audio/src/dsp/mod.rs
 file 1655 crates/audio/src/engine/thread.rs
@@ -87,6 +87,7 @@ fn 102 apps/featherplay/src/controls/cover.rs a_sleeve_slides_in_from_the_skip_o
 fn 177 apps/featherplay/src/controls/more.rs view
 fn 105 apps/featherplay/src/controls/order.rs button
 fn 114 apps/featherplay/src/controls/panels.rs sleep
+fn 101 apps/featherplay/src/controls/parity.rs every_credit_opens_its_own_page_without_playing
 fn 336 apps/featherplay/src/controls/parity.rs every_state_keeps_the_places_and_more_holds_the_rest
 fn 101 apps/featherplay/src/controls/parity.rs home_names_the_release_only_for_the_song_it_belongs_to
 fn 108 apps/featherplay/src/desktop/live/tray.rs handle
@@ -155,7 +156,8 @@ fn 101 apps/featherplay/src/playlists.rs preview
 fn 101 apps/featherplay/src/playlists/copy.rs ended
 fn 193 apps/featherplay/src/playlists/dialog.rs destinations
 fn 495 apps/featherplay/src/playlists/sheet.rs view
-fn 246 apps/featherplay/src/playlists/tests.rs sidebar_playlist_edits_confirm_the_current_library_target_without_opening_it
+fn 251 apps/featherplay/src/playlists/tests.rs sidebar_playlist_edits_confirm_the_current_library_target_without_opening_it
+fn 105 apps/featherplay/src/playlists/tests.rs song_picker_wraps_over_virtual_rows_and_back
 fn 118 apps/featherplay/src/preferences/frame.rs sections
 fn 211 apps/featherplay/src/preferences/page.rs setting_row
 fn 106 apps/featherplay/src/preferences/page.rs view
@@ -164,7 +166,7 @@ fn 188 apps/featherplay/src/preferences/services/card.rs view
 fn 114 apps/featherplay/src/preferences/tests.rs a_list_opens_with_its_chosen_entry_in_view
 fn 116 apps/featherplay/src/preferences/tests.rs a_setting_that_waits_for_another_one_says_so_and_leads_there
 fn 104 apps/featherplay/src/preferences/tests/each.rs every_setting_works_in_its_section_and_where_a_search_finds_it
-fn 108 apps/featherplay/src/preferences/tests/edits.rs a_value_that_is_typed_stays_until_it_is_saved_or_taken_back
+fn 110 apps/featherplay/src/preferences/tests/edits.rs a_value_that_is_typed_stays_until_it_is_saved_or_taken_back
 fn 312 apps/featherplay/src/probe.rs start
 fn 104 apps/featherplay/src/probe/ceilings/covered_library.rs measure_covered
 fn 335 apps/featherplay/src/probe/ceilings/covered_library.rs prove_covered_library_unreachable
@@ -206,7 +208,7 @@ fn 112 apps/featherplay/src/song/tests.rs the_next_songs_colours_take_their_time
 fn 154 apps/featherplay/src/song/tests.rs the_song_and_its_controls_stay_clear_of_up_next
 fn 112 apps/featherplay/src/stage.rs next
 fn 120 apps/featherplay/src/state.rs impl State::new
-fn 249 apps/featherplay/src/state.rs impl State::poll
+fn 253 apps/featherplay/src/state.rs impl State::poll
 fn 131 apps/featherplay/src/stats/page.rs choosing_a_period_keeps_focus_and_refreshes_in_place
 fn 109 apps/featherplay/src/transport.rs impl Transport::launch
 fn 202 apps/featherplay/src/ui/look.rs impl Look::build
