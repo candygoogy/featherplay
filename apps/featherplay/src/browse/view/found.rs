@@ -47,7 +47,7 @@ pub(super) fn tabs(s: &State, width: f32, filter: SearchFilter) -> El {
     );
     let widths = words
         .iter()
-        .map(|name| crate::ui::figures::wide(name, Type::RowTitle) + 24.);
+        .map(|name| crate::ui::figures::wide(name, Type::RowTitle) + 18.);
     let items = words.iter().enumerate().map(|(i, name)| {
         let (kind, _, key) = FILTERS[i];
         let item = crate::ui::parts::target(&s.look, Say::new(key, name), false).on_press(
@@ -59,7 +59,9 @@ pub(super) fn tabs(s: &State, width: f32, filter: SearchFilter) -> El {
         );
         tabs::filter(&s.look, item, name, filter == kind, still)
     });
-    Slots::new(widths, height::TAB, 4., width).row(group, "search-kinds", None, None, still, items)
+    Slots::new(widths, height::TAB, 4., width)
+        .keep_last_pair(4., width)
+        .row(group, "search-kinds", None, None, still, items)
 }
 
 const RETRY_MUSIC: &str = "videos-music-retry";
@@ -367,4 +369,21 @@ pub(super) fn head(s: &State, layout: Layout) -> El {
         info,
         actions.child(more),
     )
+}
+
+#[cfg(all(test, feature = "probe"))]
+#[test]
+fn search_filters_keep_the_last_pair_together() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let s = crate::probe::start("search", true).unwrap();
+    let mut rt = crate::browse::tests::still(s, (1100., 760.));
+    for width in [1100., 1060., 480.] {
+        rt.set_viewport((width, 760.), 1.);
+        rt.frame(0.);
+        let y = |key| rt.presented(key).unwrap().0[1];
+        assert_eq!(y("search-podcasts"), y("search-episodes"), "{width}");
+        if width == 1100. {
+            assert_eq!(y("search-all"), y("search-episodes"));
+        }
+    }
 }

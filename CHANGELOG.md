@@ -13,6 +13,8 @@ Notable changes to featherplay, newest first. The format follows
 
 ### Fixed
 
+- Search filters take less room and keep Podcasts and Episodes together when the last filter would wrap alone.
+- The headings on Home, sidebar labels and buttons beside Play line up with their neighbours.
 - The headphone search field and highlighted row stay inside the list as it opens and closes. The list stays still once open.
 - Double-clicking a dropdown closes it without changing the setting, even with a slower double click.
 - On Windows, a maximised window no longer shrinks and grows again when you leave full screen.
