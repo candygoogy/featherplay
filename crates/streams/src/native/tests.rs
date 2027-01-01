@@ -245,6 +245,17 @@ async fn both_clients_refusing_a_song_is_not_available() {
         assert_eq!(e, NativeError::NotAvailable(format!("UNPLAYABLE: {why}")));
     }
 
+    let members = "This video is only available to Music Premium members";
+    let said = VISIONOS_REFUSAL.replace("This video is not available", members);
+    let (base, log) = refusing_embed(said.leak());
+    let (r, _dir) = seeded_with_visionos("members-only", &base);
+    let e = r.resolve(VIDEO, Quality::High).await.unwrap_err();
+    assert_eq!(
+        e,
+        NativeError::NotAvailable(format!("UNPLAYABLE: {members}"))
+    );
+    assert_eq!(log.lock().unwrap().len(), 1, "no other client plays it");
+
     let (base, _) = refusing_embed(VISIONOS_REFUSAL);
     let (r, _dir) = seeded("not-available-embed", &base);
     let e = r.resolve(VIDEO, Quality::High).await.unwrap_err();

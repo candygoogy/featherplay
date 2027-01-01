@@ -38,12 +38,17 @@ async fn the_account_gets_a_turn_after_the_last_anonymous_refusal() {
     let chain = Chain::default();
     let s = Script::default()
         .native(Err(refused()))
+        .native(Err(refused()))
+        .signed(Ok(signed_stream()))
         .signed(Ok(signed_stream()));
-    assert_eq!(
-        within(chain.resolve(&s, &id())).await.unwrap().via,
-        Via::NativeSigned
-    );
-    assert_eq!(s.calls(), ["native", "signed"]);
+    // The second time is when the first URL has ended.
+    for _ in 0..2 {
+        assert_eq!(
+            within(chain.resolve(&s, &id())).await.unwrap().via,
+            Via::NativeSigned
+        );
+    }
+    assert_eq!(s.calls(), ["native", "signed", "native", "signed"]);
 
     let s = Script::default()
         .native(Err(NativeError::Skip("embedding disabled".into())))

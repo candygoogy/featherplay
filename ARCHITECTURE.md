@@ -930,10 +930,11 @@ play history off, independently of reporting a play. Previews have no session
 for this step. Hints defer it (`ResolveError::Deferred`) until the player takes
 over. The chain records the attempt before sending it, so cancellation still
 counts. A dropped connection releases the attempt for the player's bounded
-retries. The request reads the status and body once, without the account
-reader's renewal retry.
-A refusal keeps the anonymous message. A login or age check on the account
-request is reported separately. A rate limit or unreadable answer is
+retries, and an answer releases it for when its URL has ended. A song for
+Premium members gets here after the first client's answer, without yt-dlp. The
+request reads the status and body once, without the account reader's renewal
+retry. A refusal keeps the anonymous message. A login or age check on the
+account request is reported separately. A rate limit or unreadable answer is
 reported once. If the anonymous clients refuse again, their answer stands.
 Signing in clears earlier refusal marks so the queue can try those songs with
 the account.
