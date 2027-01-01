@@ -32,6 +32,8 @@ impl Layout {
                     }
                 }
             }
+            self.opens |=
+                block.cut.is_some() || block.romanized.is_some() || block.translated.is_some();
             previous = (block.y, block.h);
         }
         self.total += delta;
@@ -44,6 +46,9 @@ impl Layout {
             return;
         }
         self.focus = focus;
+        if !self.opens {
+            return;
+        }
         let mut delta = 0.;
         let mut previous = (0., 0.);
         for b in &mut self.blocks {

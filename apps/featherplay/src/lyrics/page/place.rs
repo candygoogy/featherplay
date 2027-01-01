@@ -216,6 +216,8 @@ pub(super) struct Layout {
     pub blocks: Vec<Block>,
     pub total: f32,
     pub focus: Option<usize>,
+    /// A verse can change height when the voice moves to another line.
+    pub opens: bool,
 }
 
 impl Layout {
@@ -379,6 +381,7 @@ impl Layout {
             total,
             blocks,
             focus: None,
+            opens: false,
         };
         if song.timed && !place.row && !place.middle {
             layout.phrases(song, width);

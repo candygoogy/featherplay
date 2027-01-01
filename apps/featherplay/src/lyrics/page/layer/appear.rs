@@ -14,6 +14,11 @@ impl Layer {
         for set in &mut self.sets {
             let focus = (follow && stage.act != Act::Tap && !set.place.row && !set.place.middle)
                 .then_some(self.lit.lead.unwrap_or(0));
+            if !set.layout.opens {
+                // A late reading will need this anchor even before its first frame.
+                set.layout.focus = focus;
+                continue;
+            }
             if set.layout.focus == focus {
                 continue;
             }
@@ -81,7 +86,7 @@ impl Set {
     }
 
     pub(super) fn roll(&self, stage: &Stage) -> f64 {
-        let Some(i) = self.layout.focus else {
+        let Some(i) = self.layout.focus.filter(|_| self.layout.opens) else {
             return f64::INFINITY;
         };
         let Some(n) = self.layout.find(Kind::Line(i)) else {
