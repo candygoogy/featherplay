@@ -150,7 +150,7 @@ pub(crate) async fn get_range(
 }
 
 /// What `get_range` says of a request from byte `start` the server answered with `status`.
-fn status_error(status: StatusCode, start: u64) -> Failure {
+pub(crate) fn status_error(status: StatusCode, start: u64) -> Failure {
     let kind = match status {
         StatusCode::TOO_MANY_REQUESTS => FailKind::RateLimited,
         StatusCode::REQUEST_TIMEOUT => FailKind::Network,

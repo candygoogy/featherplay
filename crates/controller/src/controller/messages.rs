@@ -614,6 +614,10 @@ impl Controller {
                     (self.ui.events)(UiEvent::ToastError(sound_output_failed()));
                     return;
                 }
+                AudioEvent::SwitchingToHls { url, at_byte } => {
+                    self.switching_to_hls(&url, at_byte);
+                    return;
+                }
                 AudioEvent::RefusedAhead { url, at_byte } => {
                     self.refused_ahead(&url, at_byte);
                     return;

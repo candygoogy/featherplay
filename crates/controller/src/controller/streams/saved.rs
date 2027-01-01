@@ -17,7 +17,7 @@ use featherplay_core::sync::LockExt;
 use featherplay_streams::{ResolvedStream, Via};
 use serde::{Deserialize, Serialize};
 
-use super::{Controller, FRESH_FOR, KEEP, REFUSED_KEPT, REFUSED_KEPT_FOR, Streams, address};
+use super::{Controller, FRESH_FOR, KEEP, REFUSED_KEPT, REFUSED_KEPT_FOR, Streams};
 
 /// The streams kept for the next session, in the cache dir (`Streams::saved`).
 pub(crate) const SAVED_STREAMS: &str = "streams.json";
@@ -60,6 +60,8 @@ struct SavedFileText<'a> {
 #[derive(Serialize)]
 struct SavedStream<'a> {
     id: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    hls: Option<&'a str>,
     url: &'a str,
     mime: &'a str,
     itag: u32,
@@ -92,6 +94,7 @@ struct LoadedFile {
 #[serde(default)]
 struct LoadedStream {
     id: Option<String>,
+    hls: Option<String>,
     url: Option<String>,
     mime: Option<String>,
     itag: Option<u64>,
@@ -190,6 +193,7 @@ impl Streams {
             })
             .map(|(id, s)| SavedStream {
                 id: &id.0,
+                hls: s.hls.as_deref(),
                 url: &s.url,
                 mime: &s.mime,
                 itag: s.itag,
@@ -242,6 +246,7 @@ impl Streams {
                 continue;
             }
             let stream = ResolvedStream {
+                hls: s.hls,
                 url,
                 mime: s.mime.unwrap_or_default(),
                 itag: s.itag.and_then(|i| u32::try_from(i).ok()).unwrap_or(0),
@@ -290,6 +295,22 @@ fn expired(at: SystemTime, now: SystemTime) -> bool {
     now.duration_since(at)
         .ok()
         .is_none_or(|age| age >= REFUSED_KEPT_FOR)
+}
+
+/// The address a stream URL is for (the ip query parameter or playlist path).
+pub(super) fn address(url: &str) -> Option<&str> {
+    if url.starts_with("https://manifest.googlevideo.com/") {
+        return url
+            .split_once("/ip/")?
+            .1
+            .split('/')
+            .next()
+            .filter(|v| !v.is_empty());
+    }
+    url.split_once('?')?
+        .1
+        .split('&')
+        .find_map(|kv| kv.strip_prefix("ip="))
 }
 
 /// Whether a stream URL plays one of YouTube's dubs: its `xtags` (`acont%3Ddubbed-auto%3A...`)
@@ -604,10 +625,11 @@ mod tests {
     }
 
     #[test]
-    fn a_saved_stream_keeps_its_loudness() {
+    fn a_saved_stream_keeps_its_loudness_and_hls_backup() {
         let now = SystemTime::now();
         let mut before = Streams::default();
         let loud = ResolvedStream {
+            hls: Some("https://manifest.googlevideo.com/api/manifest/hls_playlist/".into()),
             loudness_db: Some(7.17),
             ..from("1.2.3.4", HOURS)
         };
@@ -617,6 +639,17 @@ mod tests {
         s.restore(&before.saved(now), now);
         let db = |t: &str| s.get(&id(t)).map(|x| x.loudness_db);
         assert_eq!((db("loud"), db("ytdlp")), (Some(Some(7.17)), Some(None)));
+        assert_eq!(s.get(&id("loud")).unwrap().hls, loud.hls);
+        assert_eq!(s.get(&id("ytdlp")).unwrap().hls, None);
+
+        let mut only = loud.clone();
+        only.hls = Some(
+            "https://manifest.googlevideo.com/api/manifest/hls_playlist/ip/1.2.3.4/id/song".into(),
+        );
+        assert!(only.use_hls());
+        before.done(&id("only"), Some(&only), &[]);
+        s.restore(&before.saved(now), now);
+        assert_eq!(s.get(&id("only")).unwrap().url, only.url);
     }
 
     /// A dub saved by 0.9.2 isn't restored, so the song is resolved again for its original

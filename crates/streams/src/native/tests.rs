@@ -1084,6 +1084,7 @@ async fn a_url_refused_partway_drops_its_visitor_and_checks_the_next_one() {
     *r.inner.check_as.lock().unwrap() = Some(Check::Plays);
     let s = r.resolve(VIDEO, Quality::High).await.unwrap();
     assert_eq!(client(&s), "VISIONOS");
+    assert_eq!(s.itag, 251, "a refusal must not lower the next song");
     assert_eq!(*r.inner.check_as.lock().unwrap(), None, "checked");
     assert!(!r.clients().on_probation(VISIONOS));
     assert!(r.clients().usable(&s.url), "a fresh visitor's URL");

@@ -10,6 +10,9 @@ use serde::{Deserialize, Serialize};
 /// the sums and speeds worked out from a length this long fit a `Duration` with room to spare.
 pub const MAX_LENGTH: Duration = Duration::from_secs(7 * 24 * 3600);
 
+/// A finite song for which only the HLS master playlist is available.
+pub const HLS_MIME: &str = "application/vnd.apple.mpegurl";
+
 /// `length` if a song can be that long. Every length that comes in from outside goes through
 /// here once (a row's text, a stream's answer, a saved file), so nothing past it checks again.
 pub fn known_length(length: Duration) -> Option<Duration> {

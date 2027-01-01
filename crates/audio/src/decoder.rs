@@ -416,6 +416,13 @@ impl Decoder {
         self.rate
     }
 
+    /// Where the next sample belongs, including samples waiting in the voice's ring.
+    pub fn position(&self) -> Duration {
+        Duration::from_secs_f64(
+            self.given as f64 / f64::from(self.channels.get()) / f64::from(self.rate.get()),
+        )
+    }
+
     /// Moves to `to`. With a segment index this reads only the fragment at the target;
     /// without one the reader walks there. Past the end, the next `next()` is `None`.
     pub fn try_seek(&mut self, to: Duration) -> Result<(), String> {

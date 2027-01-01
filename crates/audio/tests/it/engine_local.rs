@@ -18,6 +18,7 @@ fn tone() -> StreamSource {
         .to_string_lossy()
         .replace(std::path::MAIN_SEPARATOR, "/");
     StreamSource {
+        hls: None,
         url: format!("file:///{}", path.trim_start_matches('/')),
         mime: "audio/mp4".into(),
         content_length: None,

@@ -293,6 +293,7 @@ mod crossfade;
 mod devices;
 mod engine;
 mod gapless;
+mod hls;
 mod media;
 mod overs;
 mod silence;
@@ -307,6 +308,7 @@ fn engine_tmp() -> PathBuf {
 
 fn src(url: &str) -> StreamSource {
     StreamSource {
+        hls: None,
         url: url.into(),
         mime: "audio/mp4".into(),
         content_length: None,

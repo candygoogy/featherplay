@@ -36,6 +36,7 @@ use crate::{AudioEngine, AudioEvent, Compressor, SkipSilence, StreamSource};
 fn scan_beside(stop: Arc<AtomicBool>) -> Option<JoinHandle<u32>> {
     let path = std::env::var("UNDER_LOAD_SCAN_FILE").ok()?;
     let src = StreamSource {
+        hls: None,
         url: format!(
             "file:///{}",
             path.replace('\\', "/").trim_start_matches('/')
@@ -88,6 +89,7 @@ fn fixture(name: &str) -> StreamSource {
         .to_string_lossy()
         .replace(std::path::MAIN_SEPARATOR, "/");
     StreamSource {
+        hls: None,
         url: format!("file:///{}", path.trim_start_matches('/')),
         mime: "audio/mp4".into(),
         content_length: None,

@@ -53,6 +53,7 @@ fn tone(dir: &TempDir) -> Result<Tone, String> {
     std::fs::write(&path, AAC).map_err(|e| e.to_string())?;
     let url = reqwest::Url::from_file_path(path).map_err(|_| "Invalid fixture path")?;
     Ok(Tone(ResolvedStream {
+        hls: None,
         url: url.to_string(),
         mime: "audio/mp4".into(),
         content_length: Some(AAC.len() as u64),

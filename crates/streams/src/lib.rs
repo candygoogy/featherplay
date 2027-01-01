@@ -188,9 +188,11 @@ pub fn preprocess_stdio() -> bool {
     }
 }
 
-/// A directly fetchable audio stream. Fetch it with 1 MiB `Range` requests: plain GETs are throttled.
+/// A ranged audio file, or a finite HLS playlist when no file was offered.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ResolvedStream {
+    /// The file's alternative from the same player answer.
+    pub hls: Option<String>,
     pub url: String,
     pub mime: String,
     pub itag: u32,
@@ -212,6 +214,21 @@ pub struct ResolvedStream {
     /// Which step of the resolve gave the URL, for the log and Copy diagnostics. Not kept
     /// in the streams saved for the next session: those come back as `Via::Saved`.
     pub via: Via,
+}
+
+impl ResolvedStream {
+    /// Use the playlist as the only source. It must never be range-probed as a file.
+    pub fn use_hls(&mut self) -> bool {
+        let Some(master) = self.hls.take() else {
+            return false;
+        };
+        self.url = master;
+        self.mime = featherplay_core::model::HLS_MIME.into();
+        self.itag = 234;
+        self.bitrate_kbps = 0;
+        self.content_length = None;
+        true
+    }
 }
 
 /// Where a stream came from (`ResolvedStream::via`).

@@ -67,6 +67,7 @@ fn fixture_stream() -> Option<ResolvedStream> {
         .extension()
         .is_some_and(|ext| ext.eq_ignore_ascii_case("webm"));
     Some(ResolvedStream {
+        hls: None,
         url: url.to_string(),
         mime: if webm { "audio/webm" } else { "audio/mp4" }.into(),
         itag: if webm { 251 } else { 140 },

@@ -131,6 +131,7 @@ pub(crate) enum Msg {
     Refused {
         voice: u64,
         at_byte: u64,
+        backup: bool,
     },
     /// From a head prefetch (`head::prefetch`): its URL was refused.
     HeadRefused(String),
@@ -558,7 +559,7 @@ impl AudioEngine {
     /// and the 8 newest completed heads are kept. A refused URL is told
     /// (`AudioEvent::PreloadRefused`).
     pub fn prefetch(&self, src: &StreamSource) {
-        if src.url.starts_with("https://") || src.url.starts_with("http://") {
+        if src.can_prefetch() {
             self.send(Msg::Prefetch(src.url.clone()));
         }
     }

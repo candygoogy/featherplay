@@ -13,12 +13,8 @@ use rodio::Sample;
 
 use super::{BATCH, Controls, UNKNOWN, VoiceShared};
 use crate::StreamSource;
-use crate::decoder::Decoder;
-use crate::download::OnRefused;
 use crate::engine::{AudioRuntime, Msg};
 use crate::head::HeadCache;
-use crate::http::ErrorSlot;
-use crate::media::{Media, Opened};
 use crate::silence::{Skip, SkipSilence, Trimmer};
 
 pub(crate) enum Source {
@@ -133,50 +129,13 @@ fn decode(
     if src.url.ends_with("#panic") {
         panic!("a decoder panic, for tests");
     }
-    let error = ErrorSlot::default();
-    let Fetch {
-        rt,
-        client,
-        tmp_dir,
-        heads,
-    } = fetch;
-    let refused_tx = tx.clone();
-    let voice = v.id;
-    let on_refused: OnRefused = Box::new(move |at_byte| {
-        // Fails only if the engine thread is gone.
-        let _ = refused_tx.send(Msg::Refused { voice, at_byte });
-    });
-    // A skip can arrive while a cold connection, head claim or retry is pending,
-    // before there is a Download to cancel. Drop that request immediately.
-    let opened = rt.handle().block_on(async {
-        tokio::select! {
-            biased;
-            () = v.opening_stop.notified() => None,
-            result = Media::open(src, client, tmp_dir, heads, error.clone(), Some(on_refused)) => Some(result),
-        }
-    });
-    let Some(opened) = opened else { return Ok(()) };
-    let Opened {
-        media,
-        len,
-        cancel,
-        at_hand,
-    } = opened?;
-    let _ = v.stages.opened.set((Instant::now(), at_hand));
-    // For the tail scan, while crossfade is on; done once the stream is known not to have
-    // one (no length) or after one try with the whole file there.
-    let viewer = media.viewer();
-    let mut scanned = src.duration.is_none();
-    // Skip silence's whole-track scan (`scan`): started once, while the mode is on.
-    let mut silences_started = false;
-    *v.cancel.lock_or_recover() = cancel;
-    if v.stopped.load(Ordering::SeqCst) {
+    let Some(mut dec) = super::song::Song::open(v, src, fetch, tx)? else {
         return Ok(());
-    }
-    let take_error = || error.lock_or_recover().take();
-    let mut dec = Decoder::open(media, len, &src.mime)
-        .map_err(|e| take_error().unwrap_or_else(|| Failure::other(e)))?;
-    let (channels, rate) = (dec.channels(), dec.sample_rate());
+    };
+    let voice = v.id;
+    let mut scanned = src.duration.is_none();
+    let mut silences_started = false;
+    let (channels, rate) = dec.format();
     v.set_format(channels, rate);
     let Some(slots) = v.slots.get() else {
         return Err(Failure::other("decoder: no ring"));
@@ -209,12 +168,13 @@ fn decode(
             && idle
             && controls.crossfade.load(Ordering::Relaxed)
             && v.music_end_ms.load(Ordering::Relaxed) == UNKNOWN
-            && let Some(tail_media) = viewer.open(len)
+            && let Some((viewer, len)) = &dec.viewer
+            && let Some(tail_media) = viewer.open(*len)
         {
             scanned = true;
             let length = src.duration.unwrap_or_default();
             if let Some(end) =
-                crate::tail::music_end(tail_media, len, &src.mime, length, &v.stopped)
+                crate::tail::music_end(tail_media, *len, &src.mime, length, &v.stopped)
             {
                 v.set_music_end(end);
             }
@@ -224,10 +184,11 @@ fn decode(
             && idle
             && controls.skip_silence.load(Ordering::Relaxed) != SkipSilence::Off.to_u8()
             && !v.silences_known.load(Ordering::Relaxed)
-            && let Some(scan_media) = viewer.open(len)
+            && let Some((viewer, len)) = &dec.viewer
+            && let Some(scan_media) = viewer.open(*len)
         {
             silences_started = true;
-            crate::scan::spawn(v.clone(), scan_media, len, src.mime.clone(), tx.clone());
+            crate::scan::spawn(v.clone(), scan_media, *len, src.mime.clone(), tx.clone());
         }
         // Wait for a seek, room in the ring, or stop.
         let seek = {
@@ -249,7 +210,7 @@ fn decode(
             // May block on the network for a cold seek; the ring keeps playing what it has
             // until the audio thread reaches the new position, then the source outputs
             // silence (starved) until the samples arrive.
-            let error = match dec.try_seek(to) {
+            let error = match dec.seek(to) {
                 Ok(()) => {
                     let to_frame = (to.as_secs_f64() * rate.get() as f64).round() as u64;
                     v.publish_seek(to_frame);
@@ -261,9 +222,7 @@ fn decode(
                     trimmer.seeked(to_frame);
                     None
                 }
-                Err(e) => Some(take_error().unwrap_or_else(|| {
-                    Failure::other(format!("seek to {:.1} s failed: {e}", to.as_secs_f64()))
-                })),
+                Err(e) => Some(e),
             };
             // A preload may have sent Ready already. Loading it at a saved position
             // discards that buffer, so now SeekDone is what lets the mixer start.
@@ -286,7 +245,7 @@ fn decode(
         if sent == out.len() {
             let_go_of_room(&mut out);
             batch.clear();
-            at_end = !dec.fill(&mut batch, BATCH);
+            at_end = !dec.fill(&mut batch)?;
             let mode = SkipSilence::from_u8(controls.skip_silence.load(Ordering::Relaxed));
             sent = 0;
             if mode == SkipSilence::Off && trimmer.is_idle() {
@@ -317,7 +276,7 @@ fn decode(
         }
         sent = upto;
         if at_end && sent == out.len() {
-            let error = take_error();
+            let error = dec.take_error();
             v.mark_end(error.is_some());
             if let Some(msg) = error {
                 let _ = tx.send(Msg::VoiceError { voice: v.id, msg });

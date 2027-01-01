@@ -49,7 +49,7 @@ impl<I: Iterator<Item = Sample>> Resampled<I> {
     }
 
     #[inline]
-    fn next(&mut self) -> Option<Frame> {
+    pub(crate) fn next(&mut self) -> Option<Frame> {
         while self.part >= self.to {
             self.part -= self.to;
             self.left = std::mem::replace(&mut self.right, frame(&mut self.input));

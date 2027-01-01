@@ -47,15 +47,7 @@ pub(crate) fn station(body: &str, video: &str) -> Result<Url, LiveState> {
         .min_by_key(|f| f.track_rank())
         .ok_or(Unavailable)?;
     let url = Url::parse(format.url.as_deref().ok_or(Unavailable)?).map_err(|_| Unavailable)?;
-    if url.scheme() != "https"
-        || !url
-            .host_str()
-            .is_some_and(|h| h.ends_with(".googlevideo.com"))
-        || !url.username().is_empty()
-        || url.password().is_some()
-        || url.port().is_some()
-        || url.query_pairs().any(|(key, _)| key == "sq")
-    {
+    if !featherplay_proxy::media_url(&url) || url.query_pairs().any(|(key, _)| key == "sq") {
         return Err(Unavailable);
     }
     Ok(url)

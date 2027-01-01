@@ -617,6 +617,7 @@ async fn fetch_stream_catches_midstream_refusals_and_reports_offset() {
     }
 
     let make_stream = |url: String, content_length: Option<u64>| ResolvedStream {
+        hls: None,
         url,
         mime: "audio/webm".into(),
         itag: 251,

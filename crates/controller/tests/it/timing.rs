@@ -62,6 +62,7 @@ fn read_streams(path: &str) -> Vec<(StreamSource, String)> {
             let f: Vec<&str> = l.split('\t').collect();
             (f.len() >= 3).then(|| {
                 let src = StreamSource {
+                    hls: None,
                     url: f[0].into(),
                     mime: f[1].into(),
                     content_length: f[2].parse().ok(),
@@ -152,6 +153,7 @@ fn timing_engine() {
             .take_fallback_reason(&TrackId(id.clone()))
             .map_or("native".into(), |e| format!("yt-dlp after: {e}"));
         let src = StreamSource {
+            hls: s.hls.clone(),
             url: s.url.clone(),
             mime: s.mime.clone(),
             content_length: s.content_length,
@@ -342,6 +344,7 @@ fn timing_click() {
                 .block_on(resolver.resolve(&TrackId(id.clone())))
                 .map_err(|e| format!("resolve: {e:?}"))?;
             Ok(StreamSource {
+                hls: s.hls,
                 url: s.url,
                 mime: s.mime,
                 content_length: s.content_length,

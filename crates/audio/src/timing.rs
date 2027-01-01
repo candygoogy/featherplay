@@ -159,6 +159,7 @@ fn query(url: &str, key: &str) -> String {
 
 fn source(s: &Resolved) -> StreamSource {
     StreamSource {
+        hls: None,
         url: s.url.clone(),
         mime: s.mime.clone(),
         content_length: s.clen,
@@ -438,6 +439,7 @@ fn read_streams(path: &str) -> Vec<StreamSource> {
         .filter_map(|l| {
             let f: Vec<&str> = l.split('\t').collect();
             (f.len() >= 3).then(|| StreamSource {
+                hls: None,
                 url: f[0].into(),
                 mime: f[1].into(),
                 content_length: f[2].parse().ok(),
