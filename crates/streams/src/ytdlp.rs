@@ -104,6 +104,7 @@ pub fn parse_ytdlp_json(json: &str, now: SystemTime) -> Result<ResolvedStream, R
         .filesize
         .or_else(|| query_param(&url, "clen")?.parse().ok());
     Ok(ResolvedStream {
+        hls: None,
         url,
         mime,
         itag,
@@ -473,6 +474,10 @@ impl YtDlpResolver {
     /// played is no longer handed over for it (`Clients::unverify`).
     pub fn refused(&self, id: &TrackId, url: &str, at_byte: u64) {
         self.clients.unverify(url);
+        if url.starts_with("https://manifest.googlevideo.com/") {
+            self.chain.native_refused(id);
+            return;
+        }
         let Some(client) = query_param(url, "c") else {
             return;
         };
@@ -498,6 +503,13 @@ impl YtDlpResolver {
                 n.refused();
             }
         } else {
+            if client == VISIONOS
+                && self.clients.page_of(url).is_some()
+                && let Some(n) = &self.native
+                && !n.drop_visitor(url)
+            {
+                return;
+            }
             self.clients.refused_at_start(&client);
         }
     }
@@ -821,6 +833,13 @@ impl Steps for Live<'_> {
         let Some(client) = query_param(url, "c") else {
             return;
         };
+        if client == VISIONOS
+            && probed.check == Check::Refused
+            && self.r.clients.page_of(url).is_some()
+            && let Some(n) = &self.r.native
+        {
+            n.drop_visitor(url);
+        }
         match probed.reach {
             Reach::Short | Reach::Far => {
                 let native = self.r.clients.page_of(url).is_some();
@@ -1062,6 +1081,7 @@ mod proptests {
             .filter(|s| !s.is_empty())
             .map(str::to_owned);
         Ok(ResolvedStream {
+            hls: None,
             url,
             mime,
             itag,

@@ -30,8 +30,11 @@ use crate::silence::Silences;
 use crate::stretch::{MAX_SPEED, MIN_SPEED, Stretch};
 
 mod decode;
+mod hls;
 mod live;
 mod ring;
+mod segment;
+mod song;
 mod source;
 
 pub use decode::DECODER_THREAD;
@@ -356,6 +359,33 @@ impl VoiceShared {
         self.cv.notify_all();
     }
 
+    /// One cancellable wait on the decoder thread for file opens, live stations
+    /// and HLS pieces. Erase the future before entering the runtime so all three
+    /// share a single copy of the executor and the stop race.
+    fn until_stop<T>(
+        &self,
+        rt: &tokio::runtime::Handle,
+        work: impl Future<Output = T>,
+    ) -> Option<T> {
+        let mut result = None;
+        self.wait(rt, Box::pin(async { result = Some(work.await) }));
+        result
+    }
+
+    fn wait(
+        &self,
+        rt: &tokio::runtime::Handle,
+        work: std::pin::Pin<Box<dyn Future<Output = ()> + '_>>,
+    ) {
+        rt.block_on(async {
+            tokio::select! {
+                biased;
+                () = self.opening_stop.notified() => {}
+                () = work => {}
+            }
+        });
+    }
+
     /// Ends the voice: the source leaves the mixer, the download is cancelled (waking a
     /// decoder blocked on the network), and the decoder thread exits, deleting the temp file.
     pub fn stop(&self) {
@@ -366,9 +396,8 @@ impl VoiceShared {
         self.cv.notify_one();
         if let Some(cancel) = self.cancel.lock_or_recover().take() {
             cancel.cancel();
-        } else {
-            self.opening_stop.notify_one();
         }
+        self.opening_stop.notify_one();
     }
 
     /// Ramps the voice in or out over `over` (equal power), from where its gain is now.

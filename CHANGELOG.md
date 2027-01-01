@@ -22,6 +22,9 @@ Notable changes to featherplay, newest first. The format follows
 - On Windows, a maximised window no longer shrinks and grows again when you leave full screen.
 - Round buttons on cover art have a thin light edge. The picture dims as the controls appear, including when you reach them by keyboard.
 - The lyrics timing controls line up with Play. The words stop above the controls, even when they take two rows.
+- When YouTube refuses a song's audio file, featherplay can keep playing from the same
+  place using the song's HLS playlist. If playback still fails partway through, press
+  **Play** to try again from where it stopped.
 
 ## [0.14.1] - 2026-12-31
 

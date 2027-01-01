@@ -383,6 +383,7 @@ impl TestResolver for FakeResolver {
                 client: client.into(),
             });
             Ok(ResolvedStream {
+                hls: None,
                 url,
                 mime: "audio/mp4".into(),
                 itag: 140,

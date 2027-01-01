@@ -65,6 +65,7 @@ struct Voice {
     loaded: Option<Instant>,
     /// Its download's refusal was told ahead (`AudioEvent::RefusedAhead`).
     refusal_told: bool,
+    prefetch: bool,
     /// Its failure was told (`AudioEvent::Refused` or `Error`): a later one of the same
     /// voice (a failed seek's, then the decoder's at the end of its bytes) is not.
     failure_told: bool,
@@ -607,7 +608,11 @@ impl Engine {
                     }
                 }
             }
-            Msg::Refused { voice, at_byte } => self.refused(voice, at_byte),
+            Msg::Refused {
+                voice,
+                at_byte,
+                backup,
+            } => self.refused(voice, at_byte, backup),
             Msg::Started { voice } => {
                 if self.is_current(voice) {
                     self.log_first_sound();
@@ -1025,7 +1030,7 @@ impl Engine {
         // Its start is kept in memory, as for any track left (the app's `prefetch` skipped
         // it while it played), so Previous back to it starts at once.
         let url = v.shared.url.clone();
-        if url.starts_with("https://") || url.starts_with("http://") {
+        if v.prefetch {
             self.handle(Msg::Prefetch(url));
         }
         if self.fading.is_empty()
@@ -1043,6 +1048,7 @@ impl Engine {
             .and_then(|s| self.known.iter().find(|(u, _)| *u == s.url));
         let silences_known = known.is_some();
         let music_end = known.and_then(|&(_, end)| end);
+        let prefetch = src.song().is_some_and(StreamSource::can_prefetch);
         let shared = voice::spawn(
             self.next_voice,
             src,
@@ -1063,6 +1069,7 @@ impl Engine {
             attach_after: None,
             loaded: None,
             refusal_told: false,
+            prefetch,
             failure_told: false,
         }
     }
@@ -1308,7 +1315,7 @@ impl Engine {
     /// before: it's dropped and told now, so the app resolves the track again first. The
     /// current one plays on to where its bytes end, then fails as any (`current_failed`);
     /// told ahead too, so the app can resolve it again meanwhile.
-    fn refused(&mut self, voice: u64, at_byte: u64) {
+    fn refused(&mut self, voice: u64, at_byte: u64, backup: bool) {
         if let Some(p) = self.preloaded.take_if(|p| p.shared.id == voice) {
             p.shared.stop();
             self.emit(AudioEvent::PreloadRefused {
@@ -1320,6 +1327,11 @@ impl Engine {
         let Some(v) = self.current.as_mut().filter(|v| v.shared.id == voice) else {
             return;
         };
+        v.prefetch = false;
+        if backup {
+            let url = v.shared.url.clone();
+            return self.emit(AudioEvent::SwitchingToHls { url, at_byte });
+        }
         if std::mem::replace(&mut v.refusal_told, true) {
             return;
         }

@@ -1572,6 +1572,7 @@ fn run_effects(
 
 fn source(s: &ResolvedStream) -> StreamSource {
     StreamSource {
+        hls: s.hls.clone(),
         url: s.url.clone(),
         mime: s.mime.clone(),
         content_length: s.content_length,

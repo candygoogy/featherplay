@@ -1,7 +1,7 @@
 //! A single cancellable reader per live voice. No file, range requests,
 //! background downloads, scans or seekable media. Two fragments before
 //! attaching the mixer, then one per broadcast period into a 12 s ring.
-mod aac;
+pub(super) mod aac;
 #[cfg(test)]
 mod tests;
 
@@ -16,11 +16,11 @@ use std::time::{Duration, SystemTime};
 use tokio::time::{Instant, sleep, sleep_until, timeout};
 
 use super::VoiceShared;
+use super::segment::{self, Error, Fragment, Kind, client};
 use crate::engine::{AudioRuntime, Msg};
 
-const RATE: u32 = 44_100;
+pub(super) const RATE: u32 = 44_100;
 const PERIOD: Duration = Duration::from_secs(5);
-const MAX_FRAGMENT: usize = 512 << 10;
 const SAMPLES: u64 = 2 * RATE as u64;
 
 type Address = (Url, SystemTime);
@@ -86,43 +86,20 @@ enum Fault {
     Stop(LiveState),
 }
 
-struct Fragment {
-    seq: u64,
-    head: u64,
-    bytes: Vec<u8>,
-}
-
 async fn read(http: &Client, url: Url) -> Result<Fragment, Fault> {
-    let mut response = http.get(url).send().await.map_err(|_| Fault::Cut)?;
-    match response.status().as_u16() {
-        200 => {}
-        403 | 404 | 410 | 204 => return Err(Fault::Refresh),
-        429 => return Err(Fault::Stop(LiveState::Offline)),
-        500..=599 => return Err(Fault::Cut),
-        _ => return Err(Fault::Unsupported),
+    match segment::read(http, url, Kind::Live).await {
+        Ok(f) if f.bytes.is_empty() => Err(Fault::Refresh),
+        Ok(f) => Ok(f),
+        Err(Error::Cut) => Err(Fault::Cut),
+        Err(Error::NoSequence) => Err(Fault::Refresh),
+        Err(Error::TooLarge) => Err(Fault::Unsupported),
+        Err(Error::Status(status)) => Err(match status.as_u16() {
+            403 | 404 | 410 | 204 => Fault::Refresh,
+            429 => Fault::Stop(LiveState::Offline),
+            500..=599 => Fault::Cut,
+            _ => Fault::Unsupported,
+        }),
     }
-    let number = |name: &str| {
-        response
-            .headers()
-            .get(name)
-            .and_then(|v| v.to_str().ok()?.parse::<u64>().ok())
-            // Some expired or finished broadcasts answer 200 with no
-            // sequence. Verify the broadcast again before giving up.
-            .ok_or(Fault::Refresh)
-    };
-    let seq = number("X-Sequence-Num")?;
-    let head = number("X-Head-Seqnum")?;
-    let mut bytes = Vec::new();
-    while let Some(chunk) = response.chunk().await.map_err(|_| Fault::Cut)? {
-        if chunk.len() > MAX_FRAGMENT - bytes.len() {
-            return Err(Fault::Unsupported);
-        }
-        bytes.extend_from_slice(&chunk);
-    }
-    if bytes.is_empty() {
-        return Err(Fault::Refresh);
-    }
-    Ok(Fragment { seq, head, bytes })
 }
 
 fn numbered(mut url: Url, seq: u64) -> Url {
@@ -141,30 +118,6 @@ async fn earlier(http: &Client, url: Url, edge: u64) -> Option<[Fragment; 2]> {
     Some([a, b])
 }
 
-fn client() -> reqwest::Result<Client> {
-    featherplay_proxy::client()
-        .http1_only()
-        .retry(reqwest::retry::never())
-        .redirect(reqwest::redirect::Policy::custom(|a| {
-            let url = a.url();
-            if a.previous().len() < 3
-                && url.scheme() == "https"
-                && url.port().is_none()
-                && url.username().is_empty()
-                && url.password().is_none()
-                && url
-                    .host_str()
-                    .is_some_and(|h| h.ends_with(".googlevideo.com"))
-            {
-                a.follow()
-            } else {
-                a.stop()
-            }
-        }))
-        .timeout(Duration::from_secs(8))
-        .build()
-}
-
 pub(super) fn play(
     v: &VoiceShared,
     resolve: LiveSource,
@@ -178,22 +131,24 @@ pub(super) fn play(
     let Ok(http) = client() else {
         return tell(LiveState::Unavailable);
     };
-    rt.handle().block_on(async {
-        tokio::select! {
-            biased;
-            () = v.opening_stop.notified() => {}
-            end = listen(v, tx, resolve, cursor, async |url| read(&http, url).await,
-                async |url, edge| earlier(&http, url, edge).await) => {
-                if end == LiveState::NoLongerLive && v.stages.filled.get().is_some() {
-                    // Drain the last complete fragment. The source's Ended belongs
-                    // to this generation, as for a finite song.
-                    v.mark_end(false);
-                } else {
-                    tell(end);
-                }
-            }
-        }
-    });
+    let request = listen(
+        v,
+        tx,
+        resolve,
+        cursor,
+        async |url| read(&http, url).await,
+        async |url, edge| earlier(&http, url, edge).await,
+    );
+    let Some(end) = v.until_stop(rt.handle(), request) else {
+        return;
+    };
+    if end == LiveState::NoLongerLive && v.stages.filled.get().is_some() {
+        // Drain the last complete fragment. The source's Ended belongs
+        // to this generation, as for a finite song.
+        v.mark_end(false);
+    } else {
+        tell(end);
+    }
 }
 
 async fn listen(

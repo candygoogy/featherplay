@@ -1772,6 +1772,13 @@ fn a_url_refused_midway_resumes_where_the_sound_stopped() {
     run(&mut p, tick(secs(15), t0() + secs(5)));
     let fx = run(&mut p, ok_until("a", t0() + 6 * HOUR));
     assert_eq!(fx, [load_at("a", secs(14)), Effect::Play]);
+    // Both routes failed. Play should try the same song at the last audible position.
+    run(&mut p, Input::StreamExpired);
+    let fx = run(&mut p, err("a"));
+    assert!(stop_of(&fx).is_some(), "{fx:?}");
+    assert_eq!(current(&p).as_deref(), Some("a"));
+    run(&mut p, Input::Toggle);
+    assert!(run(&mut p, ok("a")).contains(&load_at("a", secs(14))));
 }
 
 /// The new stream of a song refused at 14 s is refused too before it sounds (its load

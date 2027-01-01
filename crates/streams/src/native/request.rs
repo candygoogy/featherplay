@@ -58,6 +58,8 @@ struct VideoDetails {
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 struct StreamingData {
+    #[serde(deserialize_with = "lenient::opt_string")]
+    hls_manifest_url: Option<String>,
     #[serde(deserialize_with = "lenient::vec_of_maps")]
     adaptive_formats: Vec<AdaptiveFormat>,
 }
@@ -153,13 +155,15 @@ struct AudioConfig {
 /// it has (and isn't DRM-protected), and the metadata. Of a format a video has once per
 /// audio track, the original track's (`AdaptiveFormat::track_rank`): the answer may list a
 /// dub first, or make one the default, whatever language the request is in (issue #37).
-pub(crate) fn parse_player_response(
+pub(super) fn player_response(
     body: &str,
     video: &str,
     wanted: &[u32],
+    visionos: bool,
 ) -> Result<Pending, NativeError> {
-    let lenient::ObjectOnly(v) = serde_json::from_str::<lenient::ObjectOnly<PlayerResponse>>(body)
-        .map_err(|e| failed(format!("player API JSON: {e}")))?;
+    let lenient::ObjectOnly(mut v) =
+        serde_json::from_str::<lenient::ObjectOnly<PlayerResponse>>(body)
+            .map_err(|e| failed(format!("player API JSON: {e}")))?;
     let status = v
         .playability_status
         .as_ref()
@@ -192,58 +196,22 @@ pub(crate) fn parse_player_response(
         return Err(NativeError::Skip("live broadcast".into()));
     }
     let gate = preroll_gate(&v)?;
+    let master = v
+        .streaming_data
+        .as_mut()
+        .and_then(|sd| sd.hls_manifest_url.take())
+        .filter(|url| {
+            visionos
+                && url.len() <= 8192
+                && reqwest::Url::parse(url).is_ok_and(|u| featherplay_proxy::media_url(&u))
+        });
     let formats = v
         .streaming_data
-        .as_ref()
-        .map_or(&[][..], |s| s.adaptive_formats.as_slice());
-    let there: Vec<(u32, &AdaptiveFormat)> = wanted
-        .iter()
-        .filter_map(|&itag| {
-            let f = formats
-                .iter()
-                .filter(|f| f.itag == Some(u64::from(itag)))
-                .min_by_key(|f| f.track_rank())?;
-            Some((itag, f))
-        })
-        .collect();
-    if there.is_empty() {
-        let names: Vec<String> = wanted.iter().map(u32::to_string).collect();
-        return Err(NativeError::Skip(format!(
-            "no format {}",
-            names.join(" or ")
-        )));
-    }
-    let (itag, f) = there
-        .into_iter()
-        .find(|(_, f)| !f.has_drm_families)
-        .ok_or_else(|| NativeError::Skip("the stream is DRM-protected".into()))?;
-    if f.target_duration_sec.is_some() {
-        return Err(NativeError::Skip("segmented broadcast".into()));
-    }
-    let (url, sig) = match f.url.as_deref() {
-        Some(u) => (u.to_string(), None),
-        None => {
-            let sc = f
-                .signature_cipher
-                .as_deref()
-                .ok_or_else(|| NativeError::NoUrl(format!("format {itag} has no URL")))?;
-            let url = form_value(sc, "url").ok_or_else(|| failed("a cipher without a URL"))?;
-            let s = form_value(sc, "s").ok_or_else(|| failed("a cipher without s"))?;
-            let sp = form_value(sc, "sp").unwrap_or_else(|| "signature".into());
-            (url, Some((sp, s)))
-        }
-    };
-    if !url.starts_with("https://") {
-        return Err(failed(format!("format {itag}'s URL isn't https")));
-    }
-    let mime = query_param(&url, "mime")
-        .filter(|m| m.contains('/'))
-        .or_else(|| {
-            f.mime_type
-                .as_deref()
-                .map(|m| m.split(';').next().unwrap_or(m).trim().to_string())
-        })
-        .unwrap_or_else(|| "audio/mp4".into());
+        .as_mut()
+        .map_or(&mut [][..], |s| s.adaptive_formats.as_mut_slice());
+    let (itag, f) = audio::pick(formats, wanted, master.as_deref())?;
+    let hls = if itag == 234 { None } else { master };
+    let (url, sig, mime) = audio::address(&f, itag)?;
     let kbps = f.average_bitrate.or(f.bitrate).unwrap_or(0);
     let player_loudness = v
         .player_config
@@ -251,6 +219,7 @@ pub(crate) fn parse_player_response(
         .and_then(|c| c.audio_config.as_ref())
         .and_then(|a| a.loudness_db);
     Ok(Pending {
+        hls,
         itag,
         n: query_param(&url, "n").filter(|n| !n.is_empty()),
         url,
@@ -276,7 +245,17 @@ pub(crate) fn parse_player_response(
     })
 }
 
+mod audio;
 mod live;
+
+#[cfg(test)]
+pub(crate) fn parse_player_response(
+    body: &str,
+    video: &str,
+    wanted: &[u32],
+) -> Result<Pending, NativeError> {
+    player_response(body, video, wanted, true)
+}
 pub(super) use live::station;
 
 /// How long the URL of an answer with ads before the song is refused: each ad until it
@@ -404,6 +383,7 @@ pub(crate) fn finish(
         crate::expiry::unix_secs(whole)?.checked_add(gate)
     });
     Ok(ResolvedStream {
+        hls: p.hls,
         expires_at: expires_at_from_url(&url, now),
         url,
         mime: p.mime,
@@ -470,6 +450,16 @@ mod tests {
         assert_eq!((p.n, p.sig, p.gate), (None, None, None));
         assert_eq!(p.loudness_db, Some(7.17));
         assert_eq!(p.video_title.as_deref(), Some("affection"));
+        let mut reply: Value = serde_json::from_str(VISIONOS_PLAYER).unwrap();
+        let master = "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/2012345678";
+        reply["streamingData"]["hlsManifestUrl"] = master.into();
+        let read = |r: &Value| {
+            parse_player_response(&r.to_string(), VIDEO, Quality::High.itags()).unwrap()
+        };
+        assert_eq!(read(&reply).hls.as_deref(), Some(master));
+        reply["streamingData"]["adaptiveFormats"] = Value::Null;
+        let only = read(&reply);
+        assert_eq!((only.itag, only.url.as_str()), (234, master));
     }
 
     #[test]
@@ -936,6 +926,7 @@ mod proptests {
                     .filter(|d| *d <= MAX_LENGTH)
             });
         Ok(Pending {
+            hls: None,
             itag,
             n: query_param(&url, "n").filter(|n| !n.is_empty()),
             url,

@@ -10,6 +10,7 @@ fn probed(check: Check, reach: Reach) -> Probed {
 
 fn stream(url: &str) -> ResolvedStream {
     ResolvedStream {
+        hls: None,
         url: url.into(),
         mime: "audio/webm".into(),
         itag: 251,

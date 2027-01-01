@@ -40,7 +40,7 @@ file 1820 crates/proxy/src/lib.rs
 file 1745 crates/store/src/settings.rs
 file 2214 crates/store/tests/it/store.rs
 file 1802 crates/streams/src/chain/tests.rs
-file 1738 crates/streams/src/native/request.rs
+file 1729 crates/streams/src/native/request.rs
 file 1659 crates/ytm/src/api.rs
 file 2240 crates/ytm/src/convert/playlists.rs
 file 2807 crates/ytm/tests/it/convert.rs
@@ -232,7 +232,7 @@ fn 137 crates/audio/src/stream_tests.rs answer
 fn 123 crates/audio/src/stream_tests/engine.rs engine_starts_a_track_fetched_ahead_without_waiting
 fn 109 crates/audio/src/timing.rs timing
 fn 145 crates/audio/src/timing.rs timing_start
-fn 203 crates/audio/src/voice/decode.rs decode
+fn 166 crates/audio/src/voice/decode.rs decode
 fn 193 crates/audio/src/voice/live.rs listen
 fn 132 crates/audio/src/voice/source.rs impl RingSource::read
 fn 309 crates/controller/src/controller.rs impl Controller::action
@@ -299,7 +299,6 @@ fn 106 crates/store/tests/it/store.rs session_roundtrip
 fn 129 crates/store/tests/it/store.rs settings_defaults_when_missing
 fn 138 crates/streams/src/chain.rs impl Chain::run
 fn 109 crates/streams/src/chain/tests.rs the_steps_run_in_order_until_one_answers
-fn 122 crates/streams/src/native/request.rs parse_player_response
 fn 125 crates/streams/src/native/request.rs proptests::arb_format
 fn 136 crates/streams/src/native/request.rs proptests::oracle_parse_player_response
 fn 105 crates/streams/src/native/request.rs proptests::oracle_preroll_gate

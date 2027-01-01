@@ -929,6 +929,27 @@ the byte the refused request started at. Byte 0 means an expired URL or an ad ga
 yet. A later byte means a URL the server serves only so far (visionOS URLs from byte 262144,
 since 2026-12-14).
 
+A visionOS answer can also supply a finite HLS master URL. It travels with the file
+through the stream cache and saved streams. Only a file refusal or the absence of a
+usable file opens the playlist. A refusal still retires the visitor, so a new resolve
+can ask for Opus again. A refused preload is replaced with the playlist when available.
+
+The decoder thread (`voice/song.rs`) keeps feeding the same voice from the file while
+`voice/hls.rs` fetches the original audio track in group 234 and the piece at the
+decoder's position. Playlist durations locate the piece and its ID3 clock locates the
+samples. Symphonia reads the packed AAC. A rate change is converted to the voice's
+original rate before the ring. Near the join the decoder looks for the last 20 ms of
+the file within 100 ms of the clock to correct for encoder delay. If the overlap is
+silent or ambiguous it trusts the clock. Unlike an MP4 file, packed AAC has no edit
+list. At a clear onset the decoder can recognize one quiet packet of encoder delay.
+The playlist end trims at most the padding in the last packet. The next compressed
+piece loads while this one plays.
+Seeking discards that request. The usual speed, mixer and output paths stay in use.
+Live fragments and HLS share the restricted HTTP client, response limits and
+cancellation. Tail and silence scans need a complete file and do not run on a playlist.
+
+Without a playlist, or if it fails, the usual refusal handling applies.
+
 - A preloaded voice, which doesn't play and so may never reach the gap, is dropped, and
   `PreloadRefused` is told at once, as for a prefetched start refused. The player's preload
   of it goes and the song is resolved again; refused again soon after, it's resolved only
@@ -936,7 +957,8 @@ since 2026-12-14).
 - The current track plays on to the gap. `RefusedAhead` comes first, and the controller
   resolves the song again meanwhile. `Refused` comes once the decoder reaches the gap (its
   ring plays out after). The player then loads the new stream at the playhead, which the
-  engine keeps at a refused seek's position; a voice not sounding yet doesn't move it.
+  engine keeps at a refused seek's position. If the song was heard and recovery fails,
+  Play retries the same song at that position.
 
 The controller tells the resolver (`YtDlpResolver::refused`) once per URL. A refusal that
 comes after a skip counts for the track it belonged to and leaves the new one alone.
@@ -947,7 +969,7 @@ comes after a skip counts for the track it belonged to and leaves the new one al
 download ends. AAC in MP4 uses symphonia. Opus in WebM uses the vendored `opus-decoder`
 behind symphonia's decoder trait (`crates/audio/src/opus.rs`). The decoder thread stays
 about 1.5 s ahead of playback and does all the blocking work, so the audio callback never
-waits on the network. Each track gives exactly its own samples: the codec's delay at the
+waits on the network. For files the decoder trims both ends: the codec's delay at the
 start and the encoder's padding at the end are dropped (an MP4's edit list; a WebM's
 pre-skip and its last block's `DiscardPadding`), so songs that join in the album join here.
 

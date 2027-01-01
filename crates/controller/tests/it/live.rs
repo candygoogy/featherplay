@@ -68,6 +68,7 @@ fn live_stream_starts_fast_and_seeks_cold() {
     let t0 = Instant::now();
     engine.load(
         StreamSource {
+            hls: s.hls,
             url: s.url,
             mime: s.mime,
             content_length: s.content_length,

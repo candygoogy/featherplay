@@ -267,7 +267,7 @@ impl Chain {
         self.embedded.lock_or_recover().doubt_until = Some(Instant::now() + DOUBT_FOR);
     }
 
-    fn native_refused(&self, id: &TrackId) {
+    pub(crate) fn native_refused(&self, id: &TrackId) {
         remember(&self.native_refused, id);
     }
 
@@ -917,15 +917,16 @@ impl Chain {
         &self,
         s: &impl Steps,
         id: &TrackId,
-        stream: ResolvedStream,
+        mut stream: ResolvedStream,
         doubt: bool,
     ) -> One {
         let gated = wait_gate(&stream).await;
-        if !doubt && !gated && !s.on_probation(&stream.url) {
+        if stream.itag == 234 || (!doubt && !gated && !s.on_probation(&stream.url)) {
             return One::Plays(stream);
         }
         match Self::opened(s, &stream.url, gated).await {
             Check::Plays | Check::Unknown => One::Plays(stream),
+            Check::Refused if stream.use_hls() => One::Plays(stream),
             Check::Refused => {
                 if query_param(&stream.url, "c").as_deref() == Some(EMBEDDED_CLIENT) {
                     self.doubt();

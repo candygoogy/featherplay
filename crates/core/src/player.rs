@@ -2245,7 +2245,10 @@ impl Player {
         self.failures.push(failure.kind);
         self.phase = Phase::Empty;
         self.stream = None;
-        if !self.play_intent || failure.kind.immediate_stop().is_some() {
+        if !self.play_intent
+            || failure.kind.immediate_stop().is_some()
+            || (self.expired_retries > 0 && self.announced)
+        {
             // Only skip while playing, and only for a problem with this song.
             // A late failure after Pause or a lost output must keep our place.
             self.stop(failure.detail, out);

@@ -636,6 +636,17 @@ fn system_matcher_with(max_age: Duration, read: impl FnOnce() -> Matcher) -> Arc
     matcher
 }
 
+/// A media origin, including redirect targets for live and segmented audio.
+pub fn media_url(url: &reqwest::Url) -> bool {
+    url.scheme() == "https"
+        && url.port().is_none()
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url
+            .host_str()
+            .is_some_and(|h| h.ends_with(".googlevideo.com"))
+}
+
 /// A client builder that follows the proxy settings; every HTTP client starts from it.
 /// It costs what `reqwest::Client::builder()` costs: nothing is looked up here (but for
 /// the first one off Windows, which reads whether the system has certificates: `roots`).

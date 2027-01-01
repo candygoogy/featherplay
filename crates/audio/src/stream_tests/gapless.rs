@@ -309,8 +309,11 @@ fn gapless_measure_finds_no_gap_at_any_start_phase() {
 /// holds at any machine speed.
 #[test]
 fn gapless_join_plays_the_cut_source_with_no_gap() {
-    for fmt in [Format::Aac, Format::Opus] {
-        let (a, b) = fmt.pair();
+    for (fmt, (a, b)) in [
+        ("AAC", Format::Aac.pair()),
+        ("Opus", Format::Opus.pair()),
+        ("HLS", (super::hls::sweep("a"), super::hls::sweep("b"))),
+    ] {
         let join = measure(&play(a, Duration::ZERO, b, Handover::Join));
         assert!(join.fit.0 > 0.99 && join.fit.1 > 0.99, "{fmt:?}: {join:?}");
         assert!(

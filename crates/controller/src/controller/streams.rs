@@ -45,7 +45,7 @@ use tokio::sync::Notify;
 use tokio::task::AbortHandle;
 
 pub(super) use saved::SAVED_STREAMS;
-use saved::SavedFile;
+use saved::{SavedFile, address};
 
 use super::{Controller, Msg};
 
@@ -86,14 +86,6 @@ const NETWORK_RETRIES: [Duration; 3] = [
 ];
 /// A resolve that takes longer logs its own time (a normal one takes ~0.4 s).
 const SLOW_RESOLVE: Duration = Duration::from_secs(1);
-
-/// The address a stream URL is for (its `ip=`).
-fn address(url: &str) -> Option<&str> {
-    url.split_once('?')?
-        .1
-        .split('&')
-        .find_map(|kv| kv.strip_prefix("ip="))
-}
 
 /// Whether a stream URL may still be handed out (`YtDlpResolver::usable`); all of them
 /// until `Streams::set_usable`.
@@ -800,6 +792,16 @@ impl Controller {
     /// Refused again soon after, it's left for the player to resolve when it's reached
     /// (`Input::StreamRefusedAgain`), so a URL refused every time can't loop.
     pub(super) fn preload_refused(&mut self, url: &str, at_byte: u64) {
+        if let Some((id, stream)) = self.streams.cache.iter_mut().find(|(_, s)| s.url == url)
+            && stream.use_hls()
+        {
+            let id = id.clone();
+            self.streams.mark_changed();
+            self.tell_refused(&id, url, at_byte);
+            self.check_health();
+            self.input(Input::StreamsDropped(vec![id]));
+            return;
+        }
         let Some(id) = self.streams.forget_url(url) else {
             return;
         };
@@ -832,6 +834,14 @@ impl Controller {
     fn tell_refused(&mut self, id: &TrackId, url: &str, at_byte: u64) {
         if !self.streams.is_from_last_session(id) && self.streams.first_refusal(url) {
             self.resolver.refused(id, url, at_byte);
+        }
+    }
+
+    pub(super) fn switching_to_hls(&mut self, url: &str, at_byte: u64) {
+        if let (Some(id), _) = self.streams.whose_refusal(url, self.current_id()) {
+            self.tell_refused(&id, url, at_byte);
+            self.streams.forget_url(url);
+            self.check_health();
         }
     }
 
@@ -1150,6 +1160,7 @@ mod tests {
 
     pub(super) fn stream(expires_in: Duration) -> ResolvedStream {
         ResolvedStream {
+            hls: None,
             url: "https://example.invalid/a".into(),
             mime: "audio/mp4".into(),
             itag: 140,

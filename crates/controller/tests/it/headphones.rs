@@ -30,6 +30,7 @@ impl TestResolver for Resolver {
             .join("../audio/tests/fixtures/silence-ends.m4a");
         Box::pin(async move {
             Ok(ResolvedStream {
+                hls: None,
                 url: format!(
                     "file:///{}",
                     file.to_string_lossy()

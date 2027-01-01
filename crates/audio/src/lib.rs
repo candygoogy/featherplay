@@ -104,6 +104,8 @@ pub use volume::{loudness_gain, perceptual_gain};
 /// What to play: an `https://` stream URL (from the resolver) or a `file://` URL.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct StreamSource {
+    /// Master playlist from the same answer, opened only after a file refusal.
+    pub hls: Option<String>,
     pub url: String,
     /// Picks the demuxer, e.g. `audio/mp4`.
     pub mime: String,
@@ -116,6 +118,13 @@ pub struct StreamSource {
     /// known. While "Match song volumes" is on, a louder song plays turned down by that much
     /// (`loudness_gain`, `AudioEngine::set_match_volumes`).
     pub loudness_db: Option<f32>,
+}
+
+impl StreamSource {
+    fn can_prefetch(&self) -> bool {
+        self.mime != featherplay_core::model::HLS_MIME
+            && (self.url.starts_with("https://") || self.url.starts_with("http://"))
+    }
 }
 
 /// Where playback stands in the current track.
@@ -155,6 +164,11 @@ pub enum AudioEvent {
     OutputFailed(String),
     /// The current track's stream failed for a reason other than a refusal (`Refused`).
     Error(Failure),
+    /// Drop the refused file's visitor. The voice has a playlist to try before a new resolve.
+    SwitchingToHls {
+        url: String,
+        at_byte: u64,
+    },
     /// The current track's stream URL was refused (HTTP 403) on a request from `at_byte`
     /// while the bytes before it still play: the sound goes on to there, and `Refused`
     /// follows. Once per load, as the download stops, so the app can resolve the track

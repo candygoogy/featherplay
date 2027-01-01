@@ -12,6 +12,7 @@ const VISIONOS_URL: &str = "https://r5.example/videoplayback?c=VISIONOS";
 
 fn stream(url: &str) -> ResolvedStream {
     ResolvedStream {
+        hls: None,
         url: url.into(),
         mime: "audio/mp4".into(),
         itag: 140,
@@ -532,6 +533,18 @@ async fn a_visionos_url_refused_at_its_check_leaves_the_song_its_native_step() {
     assert_eq!(chain.embedded.lock().unwrap().doubt_until, doubt);
     assert_eq!(url(within(chain.resolve(&s, &id())).await), NATIVE_URL);
     assert_eq!(s.calls(), ["native", "check"]);
+
+    let master = "https://manifest.googlevideo.com/api/manifest/hls_playlist/";
+    let mut backup = stream(VISIONOS_URL);
+    backup.hls = Some(master.into());
+    let s = Script::default().check(Check::Refused);
+    s.native.lock().unwrap().push_back(Some(Ok(backup.clone())));
+    assert_eq!(url(within(chain.resolve(&s, &id())).await), master);
+    assert_eq!(s.calls(), ["native", "check"]);
+    assert!(backup.use_hls());
+    s.native.lock().unwrap().push_back(Some(Ok(backup)));
+    assert_eq!(url(within(chain.resolve(&s, &id())).await), master);
+    assert_eq!(s.calls(), ["native"], "no Range on a manifest");
 }
 
 /// A URL refused at its first byte came from an answer without ads while the song's

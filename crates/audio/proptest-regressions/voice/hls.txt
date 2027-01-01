@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 441dfb7b79b4039784fcd45b2f2348f7adddcfc596c3010a82e7fd4b7b99631c # shrinks to spans = [1], at = Index(0), bad = "https://notgooglevideo.com/a", noise = ""

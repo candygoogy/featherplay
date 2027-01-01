@@ -118,11 +118,15 @@ impl Aac {
         // `Fault::Unsupported` without corrupting decoder state or unwinding the live loop.
         let mut decoder = self.decoder.take();
         let (decoder, fresh) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
-            let pcm = decode_inner(&mut decoder, bytes)?;
+            let pcm = decode_inner(&mut decoder, bytes, "m4a", 6)?;
             Ok((decoder, pcm))
         }))
         .map_err(|_| Fault::Unsupported)??;
         let frames = fresh.len() / 2;
+        // Boundaries can move by several packets. Still require a full live fragment.
+        if frames < 4 * RATE as usize {
+            return Err(Fault::Unsupported);
+        }
         let next = start.checked_add(frames as u64).ok_or(Fault::Unsupported)?;
         self.decoder = decoder;
         self.start = start;
@@ -131,11 +135,28 @@ impl Aac {
     }
 }
 
-fn decode_inner(decoder: &mut Option<AacDecoder>, bytes: Vec<u8>) -> Result<Vec<f32>, Fault> {
+pub(in crate::voice) fn packed(
+    decoder: &mut Option<AacDecoder>,
+    bytes: Vec<u8>,
+) -> Option<Vec<f32>> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        decode_inner(decoder, bytes, "aac", 17)
+    }))
+    .ok()?
+    .ok()
+    .filter(|pcm| !pcm.is_empty())
+}
+
+fn decode_inner(
+    decoder: &mut Option<AacDecoder>,
+    bytes: Vec<u8>,
+    ext: &str,
+    seconds: usize,
+) -> Result<Vec<f32>, Fault> {
     let source = MediaSourceStream::new(Box::new(Cursor::new(bytes)), Default::default());
     let mut reader = symphonia::default::get_probe()
         .format(
-            Hint::new().with_extension("m4a"),
+            Hint::new().with_extension(ext),
             source,
             &Default::default(),
             &Default::default(),
@@ -170,7 +191,7 @@ fn decode_inner(decoder: &mut Option<AacDecoder>, bytes: Vec<u8>) -> Result<Vec<
             || buf.spec().channels.count() != 2
             || packet.ts() != (fresh.len() / 2) as u64
             || packet.dur() != buf.frames() as u64
-            || fresh.len() / 2 + buf.frames() > 6 * RATE as usize
+            || fresh.len() / 2 + buf.frames() > seconds * RATE as usize
         {
             return Err(Fault::Unsupported);
         }
@@ -180,12 +201,6 @@ fn decode_inner(decoder: &mut Option<AacDecoder>, bytes: Vec<u8>) -> Result<Vec<
             }
             fresh.extend_from_slice(&[l, r]);
         }
-    }
-    let frames = fresh.len() / 2;
-    // Boundaries can move by several packets (212 on Sky News). The
-    // absolute decode time still has to match the preceding fragment.
-    if frames < 4 * RATE as usize {
-        return Err(Fault::Unsupported);
     }
     Ok(fresh)
 }

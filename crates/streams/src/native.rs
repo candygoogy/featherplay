@@ -57,8 +57,10 @@ use clients::{Ads, Client, Sts};
 use embed::parse_embed_page;
 pub(crate) use players::write_atomic;
 use players::{PlayerKey, PreprocessError, install, installed, newest, player_sts, warm};
+pub(crate) use request::Answers;
 use request::finish;
-pub(crate) use request::{Answers, parse_player_response};
+#[cfg(test)]
+pub(crate) use request::parse_player_response;
 
 const ORIGIN: &str = "https://www.youtube.com";
 /// yt-dlp's (2026.10.26), for an embed page that has none.
@@ -196,6 +198,7 @@ struct Ready {
 /// The `n`/`sig` resolve's fields before the challenges are answered.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Pending {
+    pub hls: Option<String>,
     /// The format picked: the first one wanted that the answer has.
     pub itag: u32,
     /// The format's URL, with the `n` challenge in it and no signature yet.
@@ -806,11 +809,13 @@ impl Inner {
             }
             self.clients.answered(client.name, video, &answer, counts);
             match answer {
-                Ok(stream) if self.checked(client, &stream).await => {
-                    self.clients.issued(&stream.url, ready.page);
-                    return (Ok(stream), Some(ready.page));
-                }
-                Ok(_) => {
+                Ok(mut stream) => {
+                    if self.checked(client, &mut stream, &ready).await {
+                        if stream.itag != 234 {
+                            self.clients.issued(&stream.url, ready.page);
+                        }
+                        return (Ok(stream), Some(ready.page));
+                    }
                     log::info!(
                         "resolve {video}: its {} URL was refused at its check",
                         client.name
@@ -889,8 +894,11 @@ impl Inner {
     /// (`Clients::on_probation`), only once a read past its first MiB isn't refused
     /// (`ytdlp::far_check`). A URL with ads before the song can't be read before they
     /// could be skipped: it's handed over, and the chain checks it once open.
-    async fn checked(&self, client: &Client, stream: &ResolvedStream) -> bool {
-        if stream.available_at.is_some() || !self.clients.on_probation(client.name) {
+    async fn checked(&self, client: &Client, stream: &mut ResolvedStream, ready: &Ready) -> bool {
+        if stream.itag == 234
+            || stream.available_at.is_some()
+            || !self.clients.on_probation(client.name)
+        {
             return true;
         }
         #[cfg(test)]
@@ -911,7 +919,15 @@ impl Inner {
             },
         };
         self.clients.checked(client.name, &stream.url, probed, true);
-        probed.check != Check::Refused
+        if probed.check != Check::Refused {
+            return true;
+        }
+        if !stream.use_hls() {
+            return false;
+        }
+        self.clients.drop_page(ready.page);
+        self.drop_page(Some(ready));
+        true
     }
 
     fn next_page(&self) -> u64 {
@@ -969,11 +985,13 @@ impl Inner {
         };
         // A gate counts from the answer, not from the solved challenges.
         let answered = SystemTime::now();
-        let pending = parse_player_response(&body, video, quality.itags()).inspect_err(|e| {
-            if matches!(e, NativeError::Failed(_) | NativeError::NoUrl(_)) {
-                forget();
-            }
-        })?;
+        let pending =
+            request::player_response(&body, video, quality.itags(), client.name == VISIONOS)
+                .inspect_err(|e| {
+                    if matches!(e, NativeError::Failed(_) | NativeError::NoUrl(_)) {
+                        forget();
+                    }
+                })?;
         if let (Some(gate), Ads::Next) = (pending.gate, client.ads) {
             return Err(failed(format!(
                 "ads before the song, {:.1}s",
@@ -1052,7 +1070,7 @@ impl Inner {
         let answered = SystemTime::now();
         Some(
             async {
-                let pending = parse_player_response(&body, video, quality.itags())?;
+                let pending = request::player_response(&body, video, quality.itags(), false)?;
                 let answers = self.solve(&player, solver, &pending).await?;
                 let stream = finish(pending, &answers, answered)?;
                 Ok(ResolvedStream {

@@ -145,6 +145,7 @@ fn source(path: &std::path::Path) -> Result<StreamSource, String> {
     let webm = path.extension().is_some_and(|e| e == "webm");
     let p = path.to_string_lossy().replace('\\', "/");
     Ok(StreamSource {
+        hls: None,
         url: format!("file:///{}", p.trim_start_matches('/')),
         mime: if webm { "audio/webm" } else { "audio/mp4" }.into(),
         content_length: Some(len),
