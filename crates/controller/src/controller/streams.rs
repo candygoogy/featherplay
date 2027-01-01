@@ -120,6 +120,8 @@ struct Running {
     since: Instant,
     /// Started ahead of a click; `None` once the player asks for it.
     hint: Option<Hint>,
+    /// Only a page hint promoted to a hover or queue hint can gain a yt-dlp step.
+    started_on_page: bool,
     /// Told when the player asks for a hint's track while it runs.
     urgent: Arc<Notify>,
     /// Stops a queue hint or superseded player resolve whose track is no longer wanted.
@@ -302,6 +304,7 @@ impl Streams {
             resolve,
             since: Instant::now(),
             hint: None,
+            started_on_page: false,
             urgent: Arc::default(),
             task: None,
             at_gate: false,
@@ -594,11 +597,18 @@ impl Streams {
         self.cache.clear();
         self.restored.clear();
         self.address = None;
-        self.unavailable.clear();
         self.failed.clear();
         self.page_failed.clear();
         self.refused_preloads.clear();
         self.mark_changed();
+        self.forget_refusals()
+    }
+
+    fn forget_refusals(&mut self) -> Vec<TrackId> {
+        self.unavailable.clear();
+        if !self.refused.is_empty() {
+            self.mark_changed();
+        }
         self.refused.drain(..).map(|(id, ..)| id).collect()
     }
 
@@ -977,24 +987,21 @@ impl Controller {
         }
     }
 
-    /// At the start: the refusals restored with the streams go to the player and the lists.
+    /// A signed-in session has its own chance to play songs refused before it.
     pub(super) fn restore_refused(&mut self) {
-        let ids = self.streams.refused();
-        if ids.is_empty() {
-            return;
+        if self.api.is_some() {
+            self.streams.forget_refusals();
+        } else {
+            self.set_refused(self.streams.refused(), true);
         }
-        log!("{} songs refused lately, passed over", ids.len());
-        self.inputs(
-            ids.into_iter()
-                .map(|id| Input::SetRefused(id, true))
-                .collect(),
-        );
-        self.show_refused();
     }
 
-    /// The route to YouTube changed (DoH, proxy): the resolver's per-route state and the
-    /// old route's streams and refusals go, so anonymous native and refused songs are tried
-    /// again.
+    pub(super) fn retry_refused(&mut self) {
+        let ids = self.streams.forget_refusals();
+        self.set_refused(ids, false);
+    }
+
+    /// The route to YouTube changed (DoH, proxy). Streams also belong to the old route.
     pub(super) fn route_changed(&mut self) {
         self.resolver.route_changed();
         let ids = self.streams.route_changed();
@@ -1002,10 +1009,14 @@ impl Controller {
             "route to YouTube changed: streams dropped, {} refused songs tried again",
             ids.len()
         );
+        self.set_refused(ids, false);
+    }
+
+    fn set_refused(&mut self, ids: Vec<TrackId>, refused: bool) {
         if !ids.is_empty() {
             self.inputs(
                 ids.into_iter()
-                    .map(|id| Input::SetRefused(id, false))
+                    .map(|id| Input::SetRefused(id, refused))
                     .collect(),
             );
             self.show_refused();
@@ -1115,12 +1126,13 @@ impl Controller {
         urgent: Option<(Arc<Notify>, Ahead)>,
     ) -> AbortHandle {
         let (resolver, tx) = (self.resolver.clone(), self.tx.clone());
+        let session = self.api.as_ref().map(|api| api.session_number());
         crate::task::spawn_boxed(async move {
             let started = Instant::now();
-            let result = match &urgent {
-                Some((urgent, ahead)) => resolver.resolve_ahead(&id, urgent, *ahead).await,
-                None => resolver.resolve(&id).await,
-            };
+            let ahead = urgent
+                .as_ref()
+                .map(|(notify, when)| (notify.as_ref(), *when));
+            let result = resolver.resolve_for_play(&id, session, ahead).await;
             let took = started.elapsed();
             if let Some(why) = resolver.take_fallback_reason(&id) {
                 log!("resolve {} through yt-dlp, not natively: {why}", id.0);

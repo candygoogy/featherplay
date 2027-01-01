@@ -54,16 +54,19 @@ async fn install_helpers(resolver: &super::resolver::Resolver) -> bool {
     }
 }
 
-/// The signed-in account's `player` answer, for Premium and anonymous refusals.
-/// Only a live session can answer.
+/// Only the live session can answer a signed-in request. A visitor and a session
+/// waiting to reconnect have no account route.
 fn signed_player(catalog: Catalog) -> featherplay_streams::SignedPlayer {
-    Box::new(move |video, sts| {
+    Box::new(move |video, sts, expected| {
         let source = catalog.source();
         let video = video.to_string();
         Box::pin(async move {
             let Source::Live(api) = source else {
                 return None;
             };
+            if expected.is_some_and(|session| session != api.session_number()) {
+                return None;
+            }
             Some(api.stream_player(&video, sts).await.map_err(|e| match e {
                 featherplay_ytm::ApiError::Network(_) => {
                     featherplay_streams::SignedError::Network(e.to_string())
@@ -669,6 +672,14 @@ mod tests {
     use std::cell::RefCell;
 
     use super::*;
+
+    #[tokio::test]
+    async fn a_last_try_cannot_follow_a_change_of_account() {
+        let catalog = Catalog::new(tokio::runtime::Handle::current()).unwrap();
+        // A guest in the live slot fails locally if asked, without using the network.
+        catalog.set(Source::Live(featherplay_ytm::YtMusic::guest().unwrap()));
+        assert!(signed_player(catalog)("song", 1, Some(7)).await.is_none());
+    }
 
     struct CustomReset;
     impl Drop for CustomReset {

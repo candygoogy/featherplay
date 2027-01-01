@@ -635,7 +635,7 @@ async fn resolver_bot_check_falls_back_to_signed_and_resets_on_route_changed() {
         },
         native,
     )
-    .with_signed_player(Box::new(move |video, _sts| {
+    .with_signed_player(Box::new(move |video, _sts, _| {
         sc.lock().unwrap().push(video.to_string());
         let body = PLAYER.replace(VIDEO, video);
         Box::pin(async move { Some(Ok(body)) })
@@ -670,6 +670,7 @@ fn a_checks_verdict_counts_by_the_read_it_made() {
     let r = without_native(home.join("sidecars"));
     let live = Live {
         r: &r,
+        session: None,
         quality: Quality::High,
         aside: false,
     };

@@ -99,7 +99,7 @@ async fn test_account() -> YtMusic {
 }
 
 fn signed(home: &std::path::Path, api: YtMusic) -> YtDlpResolver {
-    resolver(home).with_signed_player(Box::new(move |video, sts| {
+    resolver(home).with_signed_player(Box::new(move |video, sts, _| {
         let (api, video) = (api.clone(), video.to_string());
         Box::pin(async move {
             Some(

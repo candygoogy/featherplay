@@ -664,15 +664,15 @@ impl NativeResolver {
         inner.ask_each(video, quality, ready, false, false).await.0
     }
 
-    /// `video` as the signed-in account's music web player (`Inner::signed`), for Premium or
-    /// when the anonymous clients refused the song.
+    /// `video` as the signed-in account's music web player (`Inner::signed`).
     pub(crate) async fn resolve_signed(
         &self,
         video: &str,
         wanted: &[u32],
         ask: &SignedPlayer,
+        session: Option<u64>,
     ) -> Option<Result<ResolvedStream, NativeError>> {
-        self.inner.signed(video, wanted, ask).await
+        self.inner.signed(video, wanted, ask, session).await
     }
 
     /// Fetches the embed page again in the background once the one in use is old.
@@ -1041,6 +1041,7 @@ impl Inner {
         video: &str,
         wanted: &[u32],
         ask: &SignedPlayer,
+        session: Option<u64>,
     ) -> Option<Result<ResolvedStream, NativeError>> {
         let ready = match self.ready(video, None).await {
             Ok(r) => r,
@@ -1060,7 +1061,7 @@ impl Inner {
             Ok(s) => s,
             Err(e) => return Some(Err(failed(format!("starting the solver: {e}")))),
         };
-        let body = match ask(video, player.sts).await? {
+        let body = match ask(video, player.sts, session).await? {
             Ok(b) => b,
             Err(crate::SignedError::Network(e)) => {
                 return Some(Err(network(format!("signed-in player API: {e}"))));

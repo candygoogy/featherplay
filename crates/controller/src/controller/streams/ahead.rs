@@ -58,8 +58,7 @@ fn url_hash(url: &str) -> u64 {
     h.finish()
 }
 
-/// What a resolve ahead that stopped short of yt-dlp (`ResolveError::Deferred`) leaves
-/// (`Streams::deferred`).
+/// What to do when a hint stops before yt-dlp or the last account request.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Deferred {
     /// The player asked for the song as it stopped: its own resolve starts now.
@@ -235,20 +234,21 @@ impl Streams {
         }
     }
 
-    /// `id`'s resolve ahead stopped where it would have needed yt-dlp (`Ahead::Maybe`).
+    /// A hint stopped before yt-dlp or the last signed-in request.
     pub fn deferred(&mut self, id: &TrackId) -> Deferred {
         let Some(i) = self.running.iter().position(|r| r.id == *id) else {
             return Deferred::Done;
         };
-        match self.running.swap_remove(i).hint {
+        let running = self.running.swap_remove(i);
+        match running.hint {
             None => Deferred::Player,
-            Some(Hint::Page) => {
-                self.give_up(id, Hint::Page);
-                Deferred::Done
-            }
-            Some(hint @ (Hint::Row | Hint::Queue)) => {
+            Some(hint @ (Hint::Row | Hint::Queue)) if running.started_on_page => {
                 self.waiting.push_back((id.clone(), hint));
                 Deferred::Again
+            }
+            Some(hint) => {
+                self.give_up(id, hint);
+                Deferred::Done
             }
         }
     }
@@ -296,6 +296,7 @@ impl Streams {
             resolve,
             since: Instant::now(),
             hint: Some(hint),
+            started_on_page: hint == Hint::Page,
             urgent: urgent.clone(),
             task: None,
             at_gate: false,
@@ -360,7 +361,7 @@ impl Controller {
         }
     }
 
-    /// A resolve ahead stopped short of yt-dlp (`ResolveError::Deferred`).
+    /// The player may have asked for the hint just as it stopped.
     pub(crate) fn deferred(&mut self, id: TrackId) {
         match self.streams.deferred(&id) {
             Deferred::Player => {
@@ -377,7 +378,7 @@ impl Controller {
                 self.start_hints();
             }
             Deferred::Done => {
-                log!("prepare {}: not natively, left for a click", id.0);
+                log!("prepare {}: left for playback", id.0);
                 self.start_hints();
             }
         }
@@ -827,6 +828,10 @@ mod tests {
         // Stopped short of yt-dlp, it's resolved again as a hover's.
         assert_eq!(s.deferred(&id("b")), Deferred::Again);
         assert_eq!(ids(s.start_hints()), [id("b")]);
+        // A hover that reached the account step waits for Play, without requeuing itself.
+        assert_eq!(s.deferred(&id("b")), Deferred::Done);
+        assert!(s.start_hints().is_empty());
+        assert_eq!(s.want(&id("b"), now), Want::Start);
     }
 
     /// A row on screen stopped short of yt-dlp is left for the click; clicked as it

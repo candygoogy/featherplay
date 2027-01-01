@@ -910,6 +910,14 @@ song the player waits on after 2, 8 and 30 s (`NETWORK_RETRIES` in `controller/s
 never keeps it as unavailable, and then stops on it (`FailKind::Network`). Rate limits
 from the native request, yt-dlp or the audio server stop immediately until Play.
 
+A final anonymous refusal at playback gives the signed-in account one try per song
+and session (`Chain::last_try`). Only the player's request for the current or next
+song qualifies. Previews have no session for this step. Hints leave the decision to
+playback (`ResolveError::Deferred`) unless the player already took over. The chain
+records the attempt before sending it. A refusal keeps the anonymous message. A
+failed connection stays a network error, including on retries. Signing in clears
+earlier refusal marks so the queue can try those songs with the account.
+
 After a network stop during playback, `controller/recovery.rs` waits up to two minutes
 for one system notice of Internet access (Windows NetworkInformation or NetworkManager
 on Linux). It drops the old route's streams and tries the same entry once at its saved
