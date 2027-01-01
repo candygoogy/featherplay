@@ -29,6 +29,7 @@ Notable changes to featherplay, newest first. The format follows
 - Round buttons on cover art have a thin light edge. The picture dims as the controls appear, including when you reach them by keyboard.
 - The **...** button on a cover opens its menu at the button. The menu used to open beside whatever had the keyboard focus, often the big cover in Search.
 - A song blocked in your country, or one YouTube is still processing, is passed over in about a second. featherplay used to spend 3 to 7 seconds on it each time.
+- Opening or closing **Now playing** on a podcast episode no longer leaves its notes lying over the page below. Home keeps its **Up next** list while the page opens.
 - The lyrics timing controls line up with Play. The words stop above the controls, even when they take two rows.
 - Songs made for kids can start sooner. When the first player says a song is
   unavailable, featherplay tries an AAC stream at both Standard and High quality.

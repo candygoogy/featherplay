@@ -450,7 +450,7 @@ pub(crate) fn poll(s: &mut State, tx: &mut Tx) -> bool {
     let dirty = Song::colour(s);
     s.song.there = true;
     let from = controls::cover_slot((window[0], window[1]));
-    let open = Spread::new([from[0] + from[2] * 0.5, from[1] + from[2] * 0.5], window);
+    let open = spread(window);
     let (words, card) = (s.scene.words(), s.scene.card());
     let measures = measures(s, window).map(|m| m[usize::from(card.open())]);
     let [x, y, side] = if s.scene.cover_out() {
@@ -614,6 +614,21 @@ fn passing(m: &[[Measures; 2]; 2], slot: [f32; 3], at: &At) -> Over {
         // Little at both ends, where they lie clear of all lines.
         near: 12. + 280. * out * (1. - out),
     }
+}
+
+/// The page's light on its way out of the cover in the bar.
+fn spread(window: [f32; 2]) -> Spread {
+    let [x, y, side] = controls::cover_slot(window.into());
+    Spread::new([x + side * 0.5, y + side * 0.5], window)
+}
+
+/// How much of the light the darkest corner of a place has.
+fn lit_whole(light: Spread, place: &lyrics::page::Place) -> f32 {
+    let [left, top, right, foot] = [place.x, place.y, place.x + place.w, place.y + place.h];
+    [(left, top), (right, top), (left, foot), (right, foot)]
+        .into_iter()
+        .map(|(x, y)| light.at(x, y))
+        .fold(1., f32::min)
 }
 
 /// What the player bar shows of the page.
@@ -1137,6 +1152,34 @@ fn head(s: &State, f: &Frame, margins: (f32, f32), m: &Measures) -> [Option<El>;
     [Some(head), below, menu]
 }
 
+/// An episode's chapters and notes, where a song has its words.
+fn notes(s: &State, f: &Frame, m: [[Measures; 2]; 2], now: &Measures) -> El {
+    let place = now.words;
+    let width = (place.w - place.pads[0] - place.pads[1] + 20.).clamp(0., 560.);
+    let left = place.x + (place.w - width + place.pads[0] - place.pads[1]) * 0.5;
+    // Fade the positioned column. If only its contents fade, they
+    // lose this origin on exit and briefly paint over the next cover.
+    let notes = col()
+        .key("now-episode")
+        .absolute(left, place.y)
+        .size(width, place.h)
+        .child(crate::browse::listening::view(
+            s,
+            false,
+            tool_inks(s).ink,
+            0.,
+        ));
+    let notes = motion::pane(notes, s.wheel.reduced.get());
+    if now.small || !f.lyrics().moving() {
+        return notes;
+    }
+    let slot = controls::cover_slot(f.size);
+    notes.live_offset(&f.follow(move |at| {
+        let [x, _, side] = flown(&m, slot, at);
+        [(x + side + 16. - left).max(0.), 0.]
+    }))
+}
+
 /// Its light, its head, and the cover, the title and the words.
 pub(crate) fn view(
     s: &State,
@@ -1167,31 +1210,7 @@ pub(crate) fn view(
     let words = if !shown {
         el()
     } else if episode {
-        let place = now.words;
-        let width = (place.w - place.pads[0] - place.pads[1] + 20.).clamp(0., 560.);
-        let left = place.x + (place.w - width + place.pads[0] - place.pads[1]) * 0.5;
-        // Fade the positioned column. If only its contents fade, they
-        // lose this origin on exit and briefly paint over the next cover.
-        let notes = col()
-            .key("now-episode")
-            .absolute(left, place.y)
-            .size(width, place.h)
-            .child(crate::browse::listening::view(
-                s,
-                false,
-                tool_inks(s).ink,
-                0.,
-            ));
-        let notes = motion::pane(notes, s.wheel.reduced.get());
-        if !now.small && f.lyrics().moving() {
-            let slot = controls::cover_slot(f.size);
-            notes.live_offset(&f.follow(move |at| {
-                let [x, _, side] = flown(&m, slot, at);
-                [(x + side + 16. - left).max(0.), 0.]
-            }))
-        } else {
-            notes
-        }
+        notes(s, f, m, &now)
     } else {
         lyrics::page_view(s)
     };
@@ -1209,7 +1228,13 @@ pub(crate) fn view(
             let [_, y, side] = flown(&m, slot, at);
             y + side
         };
-        let words = words.live_opacity(&f.follow(move |at| come(at, taken)));
+        // Lyrics are hidden line by line until the light reaches them. The notes wait
+        // until it has reached them all, so they never lie over the library.
+        let light = episode.then(|| spread(f.size.into()));
+        let words = words.live_opacity(&f.follow(move |at| {
+            let lit = light.map_or(1., |light| lit_whole(light.at_way(at.rise), &now.words));
+            come(at, taken) * lit
+        }));
         if !episode
             && f.lyrics().moving()
             && !(compact && f.lyrics().uncovering())

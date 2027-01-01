@@ -731,10 +731,12 @@ impl State {
     }
 
     pub fn queue_visible(&self) -> bool {
-        if let Some(open) = self.compact_queue.get() {
-            return open;
-        }
-        self.queue_open_on(self.page.is_stage())
+        self.queue_visible_on(self.page.is_stage())
+    }
+
+    pub(crate) fn queue_visible_on(&self, stage: bool) -> bool {
+        let open = self.queue_open_on(stage);
+        self.compact_queue.get().unwrap_or(open)
     }
 
     /// Whether a wide window has it open, on the song's page or on the others.
