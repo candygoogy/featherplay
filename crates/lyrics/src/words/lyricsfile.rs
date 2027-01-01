@@ -95,6 +95,7 @@ pub fn parse_lyricsfile(file: &str) -> Option<Vec<WordLine>> {
             }
         }
         lines.push(WordLine {
+            answer: false,
             start,
             text,
             parts: finish(pieces, end),
