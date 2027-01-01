@@ -56,12 +56,16 @@ test("the shortcut appears only over an empty, unfocused field with room for it"
 
 test("language tools follow Lyrics and English has no Romanize action", async ({ page }) => {
   await ready(page);
-  const tools = replica(page).locator(".languages");
-  await expect(tools).toHaveCSS("opacity", "1");
-  await expect(tools.locator("svg").first()).toBeVisible();
-  await expect(tools.locator("svg").last()).toBeHidden();
+  const tools = replica(page).locator(".languages:visible");
+  await expect(tools).toHaveCount(1);
+  await tools.locator("summary").click();
+  await expect(tools.getByRole("checkbox")).toHaveCount(1);
+  await tools.getByRole("checkbox", { name: /Translation/ }).check();
+  await expect(tools.getByText("No different translation to show.")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(tools.locator("summary")).toBeFocused();
   await replica(page).locator(".lyrics-pill").click();
-  await expect(tools).toHaveCSS("opacity", "0");
+  await expect(tools).toHaveCount(0);
 });
 
 test("the play button morphs into a rounded square while playing, the glyph turning", async ({ page }) => {
@@ -110,6 +114,14 @@ test("the bar's menu opens and works by keyboard, and Escape or a press elsewher
   await expect(item).toBeVisible();
   await page.keyboard.press("Tab");
   await expect(item).toBeFocused();
+  const speed = more.getByRole("slider", { name: "Playback speed" });
+  await speed.press("ArrowRight");
+  await expect(speed).toHaveValue("1.01");
+  await expect(bar(page).locator(".bar-artist")).toContainText("1.01×");
+  await speed.press("PageDown");
+  await expect(speed).toHaveValue("0.96");
+  await more.getByRole("button", { name: "1×", exact: true }).click();
+  await expect(speed).toHaveValue("1");
   await page.keyboard.press("Escape");
   await expect(item).toBeHidden();
   await expect(button).toBeFocused();

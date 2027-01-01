@@ -1,3 +1,5 @@
+@import "./song-tools.css";
+
 /* The featherplay replica: the app's look at its own sizes, on the 1440x900 desktop. Colours
    come from tokens.css; the song's colour is --song. The shared controls (IconButton,
    PlayButton, PlayingMark, tooltips) are in app-controls.css.
@@ -1351,41 +1353,6 @@
   &[data-lyrics-on="false"] .lyr {
     display: none;
   }
-  /* The language pair stays with Lyrics. Full screen and More belong to the page. */
-  .languages {
-    display: flex;
-    align-items: center;
-    padding-inline: 12px;
-    gap: 24px;
-    opacity: 0;
-    transition: opacity var(--t-unfold) var(--ease-out);
-  }
-  .lyrics-pill[aria-pressed="true"] + .languages {
-    opacity: 1;
-  }
-  /* Only the songs with a reading in the set have a Romanize button. */
-  .stage:not(:has([data-lines] .ro)) .languages svg + svg {
-    display: none;
-  }
-  .lyr-acts {
-    display: flex;
-    align-items: center;
-    gap: 24px;
-    padding-inline: 16px;
-    width: fit-content;
-    height: 44px;
-    margin-top: 14px;
-    border-radius: 22px;
-    background: var(--tone);
-    color: var(--ink1);
-  }
-  .head-acts {
-    display: none;
-    position: absolute;
-    top: 16px;
-    right: 152px;
-  }
-
   /* The cover and its words: centred (the cover view), or in a column beside the lines (the
      lyrics view). The switch glides them (replica.ts, FLIP). In the cover view the cover is
      440 px, 80 px down, or what the room leaves it. */
@@ -2145,10 +2112,9 @@
     justify-items: center;
     padding-top: 12px;
   }
-  /* Play's tooltip names its shortcut, Space, as Lyrics' names Ctrl+L; both end 8 px above the
-     bar. */
+  /* The tip follows its button, including the shorter Lyrics button. */
   .transport .fp-tip {
-    --tip-gap: 19px;
+    background: color-mix(in srgb, var(--g-popover) 92%, var(--song));
     left: 50%;
     translate: -50% 0;
   }
@@ -2384,65 +2350,6 @@
     writing-mode: vertical-lr;
     direction: rtl;
   }
-  /* The song's menu. */
-  .more {
-    position: relative;
-  }
-  .more summary {
-    list-style: none;
-  }
-  .more summary::-webkit-details-marker {
-    display: none;
-  }
-  .menu {
-    position: absolute;
-    right: 0;
-    bottom: calc(100% + 34px);
-    display: grid;
-    border-radius: 14px;
-    background: var(--g-popover);
-    box-shadow: /* taste-skill-ignore: the app's own menu */
-      inset 0 0 0 1px var(--g-edge),
-      0 4px 16px color-mix(in srgb, #00000026 calc(var(--light) * 100%), #00000080);
-    white-space: nowrap;
-    animation: fade-in var(--t-fast) var(--ease-out);
-  }
-  .more button {
-    display: flex;
-    gap: 12px;
-    align-items: center;
-    min-height: 44px;
-    padding: 12px 16px;
-    border-radius: 14px;
-    text-align: left;
-  }
-  /* The heart is here where the bar has no room for it (below); its words are its name. */
-  .more .like {
-    font-weight: 600;
-  }
-  .more .like::after {
-    content: attr(aria-label);
-  }
-  .more .like,
-  .in-menu {
-    display: none;
-  }
-  .more button:hover {
-    background: color-mix(in srgb, var(--g-popover) 92%, var(--text));
-  }
-  .more button svg {
-    flex: none;
-  }
-  .more :is(b, small) {
-    display: block;
-    font-weight: 600;
-  }
-  .more small {
-    color: var(--th-text2);
-    font-size: 12px;
-    font-weight: 400;
-  }
-
   /* The toast over the bar: up 8 px and in (t-toast); out quicker, down 4 px. */
   .toast {
     position: absolute;

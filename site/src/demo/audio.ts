@@ -24,7 +24,7 @@ export const WAIT_MS = 4000;
 /** The slice of an audio element the binding uses (tests give it a fake). */
 export type AudioLike = Pick<
   HTMLAudioElement,
-  "src" | "currentTime" | "volume" | "muted" | "paused" | "seeking" | "ended" | "readyState" | "error" | "preload" | "play" | "pause" | "canPlayType" | "addEventListener"
+  "src" | "playbackRate" | "preservesPitch" | "currentTime" | "volume" | "muted" | "paused" | "seeking" | "ended" | "readyState" | "error" | "preload" | "play" | "pause" | "canPlayType" | "addEventListener"
 >;
 
 export type AudioOptions = {
@@ -123,6 +123,8 @@ export function bindAudio(player: Player, options: AudioOptions = {}): { render(
       src = want;
       audio.src = want;
     }
+    if (audio.playbackRate !== s.speed) audio.playbackRate = s.speed;
+    audio.preservesPitch = !s.pitch;
     audio.volume = loudness(s);
     audio.muted = silent;
     if (jumped) {

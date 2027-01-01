@@ -2,24 +2,24 @@
 // The playing song's short credit, beside the demo player's controls: "Title" by Artist · the
 // song's own parts (from its song set: the track's site and licence) · Credits (the full
 // credits page, at that song).
-// Rendered for the song every player starts on; src/demo/credit.ts keeps it on the current one.
+// Rendered for the song every player starts on; src/demo/bind-pieces.ts keeps it on the current one.
 // Each separator is a space with its dot painted on it, the only whitespace between the parts: a
 // line breaks there, never inside a link ("CC BY 4.0"), and a space at a line's end is gone, its dot
 // with it. So a dot stands only between two parts on the same line.
 // Screen readers hear a comma there instead of the dot (the parts would run together).
-import { demoStart, songById } from "../data/songs";
+import { demoStart, songById, type Song } from "../data/songs";
 interface Props {
   class?: string;
   /** Next to a line that already names the song and artist: only the song's own parts. */
   compact?: boolean;
+  song?: Song;
 }
-const { class: className, compact = false } = Astro.props;
-const song = songById(demoStart.songId)!;
+const { class: className, compact = false, song = songById(demoStart.songId)! } = Astro.props;
 ---
 
-<p class:list={["credit", className]} data-credit>
+<p class:list={["credit", className]} data-credit={compact ? "short" : "full"}>
   <span class="visually-hidden">Music: </span>
-  {!compact && <><span data-credit-text><b data-credit-title>“{song.title}”</b> by <span data-credit-artist>{song.artist}</span></span><span class="dot" aria-hidden="true">{" "}</span><span class="visually-hidden">, </span></>}{song.credit.map((part) => <><span data-credit-part>{part.map((p) => (typeof p === "string" ? p : p.href ? <a href={p.href}>{p.text}</a> : p.work ? <i>{p.text}</i> : p.text))}</span><span class="dot" aria-hidden="true" data-credit-part>{" "}</span><span class="visually-hidden" data-credit-part>, </span></>)}<a data-credit-all href={`/credits#${song.id}`}>Credits</a>
+  {!compact && <><span data-credit-text><b>“{song.title}”</b> by <span>{song.artist}</span></span><span class="dot" aria-hidden="true">{" "}</span><span class="visually-hidden">, </span></>}{song.credit.map((part) => <><span>{part.map((p) => (typeof p === "string" ? p : p.href ? <a href={p.href}>{p.text}</a> : p.work ? <i>{p.text}</i> : p.text))}</span><span class="dot" aria-hidden="true">{" "}</span><span class="visually-hidden">, </span></>)}<a data-credit-all href={`/credits#${song.id}`}>Credits</a>
 </p>
 
 <style>
@@ -32,7 +32,6 @@ const song = songById(demoStart.songId)!;
   .credit b {
     font-weight: 700;
   }
-  /* (The song's parts are rebuilt by src/demo/credit.ts when the song changes: :global.) */
   .credit :global(a) {
     white-space: nowrap;
     text-decoration: underline;

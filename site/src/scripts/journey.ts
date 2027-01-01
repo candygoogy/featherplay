@@ -127,7 +127,7 @@ export function bindJourney(player: Player): void {
   let line = -2;
   let levels = heights;
   /** The player speaks four times a second: where the song is in between. */
-  const place = (now: number) => clamp((s.positionMs + (moving(s) ? Math.max(0, now - since) : 0)) / song!.durationMs);
+  const place = (now: number) => clamp((s.positionMs + (moving(s) ? Math.max(0, now - since) * s.speed : 0)) / song!.durationMs);
 
   /** The heard part of the peaks and the nine levels. */
   function music(now: number) {

@@ -106,7 +106,7 @@ export const faqGroups: FaqGroup[] = [
         id: "from-pear",
         q: "I use Pear Desktop. What carries over?",
         a: [
-          "Most of Pear’s plugins are settings in featherplay: the scrobbler (Last.fm and ListenBrainz), taskbar media controls, shortcuts and media keys, SponsorBlock, Discord status, synced lyrics, playback speed (with *Pitch follows speed*), a player bar visualizer, Listen together and notifications are built in. Its local API supports Pear’s routes and WebSocket. Tools that rely on Pear’s sign-in prompt won’t connect. They need to accept a token from Settings. featherplay never shows the video, so if you watch the music videos, use YouTube Music itself.",
+          "Most of Pear’s plugins are settings in featherplay: the scrobbler (Last.fm and ListenBrainz), taskbar media controls, shortcuts and media keys, SponsorBlock, Discord status, synced lyrics, a playback speed slider (0.5× to 2× in 1% steps, with *Pitch follows speed*), a player bar visualizer, Listen together and notifications are built in. Its local API supports Pear’s routes and WebSocket. Tools that rely on Pear’s sign-in prompt won’t connect. They need to accept a token from Settings. featherplay never shows the video, so if you watch the music videos, use YouTube Music itself.",
         ],
         link: { href: links.pearPlugins, text: "Compare the plugins" },
       },
