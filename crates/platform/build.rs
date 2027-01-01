@@ -28,7 +28,9 @@ const SIZES: [(u32, &str); 7] = [
 ];
 
 fn main() {
-    let logo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/featherplay/ui/logo");
+    // Read at run time: a compiler cache shares this program between checkouts.
+    let here = std::env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR");
+    let logo = Path::new(&here).join("../../apps/featherplay/ui/logo");
     let out = std::env::var("OUT_DIR").expect("OUT_DIR");
     for (theme, name) in [("dark", "tri-vane"), ("light", "tri-vane-light")] {
         let mut all = Vec::new();
