@@ -1,4 +1,4 @@
-//! Finite HLS, as supplied with a visionOS answer. Only packed AAC is supported.
+//! Finite HLS from visionOS or IOS_PRODUCER. Only packed AAC is supported.
 
 use std::sync::Arc;
 use std::time::Duration;

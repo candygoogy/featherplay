@@ -828,10 +828,12 @@ for page and hover hints.
 1. **The native step** (`crates/streams/src/native.rs`), one InnerTube request per client
    made from Rust. The clients are data (`crates/streams/src/native/clients.rs`: name,
    version, user agent, device fields, which timestamp, what ads mean), asked in
-   `clients::ORDER` while each is on: the visionOS client first (answers without ads before
-   the song, URLs without challenges), then a TV (`TVHTML5`, as yt-dlp's `tv_samsung`:
-   URLs that play to the end, mostly after ~5 s of ads, which a resolve ahead waits out
-   before the click), then the embedded player's client (`WEB_EMBEDDED_PLAYER`, SABR only
+   `clients::ORDER` while each is on. The visionOS client goes first. Only its bare
+   `UNPLAYABLE: This video is not available` answer, common for songs made for kids,
+   adds `IOS_PRODUCER` (client 92). It offers AAC 140 at both Standard and High. Both
+   clients give direct URLs without an ad gate. If neither plays, the TV client
+   (`TVHTML5`, as yt-dlp's `tv_samsung`) usually waits for ads before the song.
+   The embedded player comes last (`WEB_EMBEDDED_PLAYER`, SABR only
    since 2026-12-14, so off most of the time). The TV and embedded clients' URLs need
    YouTube's `n` and `sig` challenges solved. They're solved in QuickJS, a JavaScript engine built into
    the exe (`crates/streams/src/js.rs`), with yt-dlp's EJS solver scripts. Each new
@@ -965,10 +967,10 @@ the byte the refused request started at. Byte 0 means an expired URL or an ad ga
 yet. A later byte means a URL the server serves only so far (visionOS URLs from byte 262144,
 since 2026-12-14).
 
-A visionOS answer can also supply a finite HLS master URL. It travels with the file
+A visionOS or `IOS_PRODUCER` answer can also supply a finite HLS master URL. It travels with the file
 through the stream cache and saved streams. Only a file refusal or the absence of a
 usable file opens the playlist. A refusal still retires the visitor, so a new resolve
-can ask for Opus again. A refused preload is replaced with the playlist when available.
+can ask for a fresh file. A refused preload is replaced with the playlist when available.
 
 The decoder thread (`voice/song.rs`) keeps feeding the same voice from the file while
 `voice/hls.rs` fetches the original audio track in group 234 and the piece at the

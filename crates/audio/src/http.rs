@@ -93,10 +93,9 @@ const GATE_RETRIES: [Duration; 3] = [
     Duration::from_millis(1000),
 ];
 
-/// The `c=` of the embedded player's and the visionOS app's URLs: a 403 there is final.
-/// The resolver hands one over at once, or, when it had an ad gate, once a check found it
-/// open (a visionOS one with a gate isn't handed over at all).
-const UNGATED_CLIENTS: [&str; 2] = ["c=WEB_EMBEDDED_PLAYER", "c=VISIONOS"];
+/// The resolver hands these URLs over without a gate or after a check found them
+/// open. A 403 at the first byte can go straight to the backup.
+const UNGATED_CLIENTS: [&str; 3] = ["c=WEB_EMBEDDED_PLAYER", "c=VISIONOS", "c=IOS_PRODUCER"];
 
 /// The first chunk of a stream. A 403 is tried again a few times (see `GATE_RETRIES`)
 /// before it counts as an expired URL, except on a URL without an ad gate.

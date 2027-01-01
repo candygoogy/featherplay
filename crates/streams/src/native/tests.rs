@@ -121,7 +121,7 @@ fn client(s: &ResolvedStream) -> String {
 #[tokio::test]
 async fn a_resolve_asks_as_visionos_first() {
     let (base, log) = two_clients(VISIONOS_PLAYER.to_string());
-    let (r, _dir) = seeded_with_visionos("visionos", &base);
+    let (r, _dir) = seeded_asking("visionos", &base, clients::ORDER);
     let s = r.resolve(VIDEO, Quality::High).await.unwrap();
     assert_eq!(log.lock().unwrap().len(), 1, "one request");
     assert_eq!((client(&s).as_str(), s.itag), ("VISIONOS", 251));
@@ -1034,9 +1034,8 @@ fn tv_player() -> String {
     PLAYER.replace("c%3DWEB_EMBEDDED_PLAYER", "c%3DTVHTML5")
 }
 
-/// A server for the three clients, each answering by its `clientName`: `visionos` and
-/// `tv` for those, the recorded embedded answer for the embed. Logs each client asked.
-fn three_clients(visionos: String, tv: String) -> (String, Arc<Mutex<Vec<String>>>) {
+/// Each client answers by its `clientName`. Logs each client asked.
+fn client_server(visionos: String, ios: String, tv: String) -> (String, Arc<Mutex<Vec<String>>>) {
     let asked = Arc::new(Mutex::new(Vec::new()));
     let seen = asked.clone();
     let (base, _log) = test_server::serve(move |method, path, body| {
@@ -1051,6 +1050,7 @@ fn three_clients(visionos: String, tv: String) -> (String, Arc<Mutex<Vec<String>
                 seen.lock().unwrap().push(name.clone());
                 match name.as_str() {
                     "VISIONOS" => (200, visionos.clone()),
+                    "IOS_PRODUCER" => (200, ios.clone()),
                     "TVHTML5" => (200, tv.clone()),
                     _ => (200, PLAYER.to_string()),
                 }
@@ -1063,11 +1063,65 @@ fn three_clients(visionos: String, tv: String) -> (String, Arc<Mutex<Vec<String>
 
 const BOT: &str = r#"{"playabilityStatus":{"status":"LOGIN_REQUIRED","reason":"Sign in to confirm you're not a bot"}}"#;
 
+#[tokio::test]
+async fn a_song_visionos_calls_unavailable_gets_ungated_aac_and_its_playlist() {
+    let master = "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/2012345678";
+    let mut ios: Value =
+        serde_json::from_str(&VISIONOS_PLAYER.replace("c=VISIONOS", "c=IOS_PRODUCER")).unwrap();
+    let data = &mut ios["streamingData"];
+    data["hlsManifestUrl"] = master.into();
+    data["adaptiveFormats"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|f| f["itag"] == 140);
+    let (base, asked) = client_server(VISIONOS_REFUSAL.into(), ios.to_string(), tv_player());
+    let (r, _dir) = seeded_asking("kids", &base, clients::ORDER);
+    for quality in [Quality::High, Quality::Standard] {
+        let s = r.resolve(VIDEO, quality).await.unwrap();
+        assert_eq!(*asked.lock().unwrap(), ["VISIONOS", "IOS_PRODUCER"]);
+        assert_eq!((client(&s).as_str(), s.itag), ("IOS_PRODUCER", 140));
+        assert_eq!(s.via.label(), "native IOS_PRODUCER");
+        assert_eq!(s.hls.as_deref(), Some(master));
+        assert_eq!(s.available_at, None);
+        asked.lock().unwrap().clear();
+    }
+}
+
+#[tokio::test]
+async fn after_a_producer_refusal_the_tv_still_gets_its_turn() {
+    let (base, asked) = client_server(
+        VISIONOS_REFUSAL.into(),
+        VISIONOS_REFUSAL.into(),
+        tv_player(),
+    );
+    let (r, _dir) = seeded_asking("kids-refused", &base, clients::ORDER);
+    let s = r.resolve(VIDEO, Quality::High).await.unwrap();
+    assert_eq!(
+        *asked.lock().unwrap(),
+        ["VISIONOS", "IOS_PRODUCER", "TVHTML5"]
+    );
+    assert_eq!(s.via, Via::NativeTv);
+    asked.lock().unwrap().clear();
+    r.clients().set_off("IOS_PRODUCER", Duration::from_secs(60));
+    r.resolve(VIDEO, Quality::High).await.unwrap();
+    assert_eq!(*asked.lock().unwrap(), ["VISIONOS", "TVHTML5"]);
+}
+
+#[tokio::test]
+async fn a_region_restriction_goes_straight_to_the_tv() {
+    let region = VISIONOS_REFUSAL.replace("not available", "not available in your country");
+    let (base, asked) = client_server(region, VISIONOS_PLAYER.into(), tv_player());
+    let (r, _dir) = seeded_asking("region", &base, clients::ORDER);
+    let s = r.resolve(VIDEO, Quality::High).await.unwrap();
+    assert_eq!(*asked.lock().unwrap(), ["VISIONOS", "TVHTML5"]);
+    assert_eq!(s.via, Via::NativeTv);
+}
+
 /// A resolve asks visionOS, then the TV client, then the embed, skipping each one that's
 /// off: with visionOS off the TV client is the first asked, with both off the embed.
 #[tokio::test]
 async fn a_resolve_asks_visionos_then_the_tv_then_the_embed_while_each_is_on() {
-    let (base, asked) = three_clients(BOT.into(), tv_player());
+    let (base, asked) = client_server(BOT.into(), BOT.into(), tv_player());
     let (r, _dir) = seeded_asking("three-clients", &base, clients::ORDER);
     let s = r.resolve(VIDEO, Quality::High).await.unwrap();
     assert_eq!((client(&s).as_str(), s.via), ("TVHTML5", Via::NativeTv));
@@ -1100,7 +1154,7 @@ async fn a_resolve_asks_visionos_then_the_tv_then_the_embed_while_each_is_on() {
 #[tokio::test]
 async fn a_tv_answer_with_ads_is_handed_over_with_its_gate() {
     let gated = tv_player().replacen('{', &format!("{{{AD_SLOT},"), 1);
-    let (base, asked) = three_clients(BOT.into(), gated);
+    let (base, asked) = client_server(BOT.into(), BOT.into(), gated);
     let (r, _dir) = seeded_asking("tv-ads", &base, clients::ORDER);
     let s = r.resolve(VIDEO, Quality::High).await.unwrap();
     assert_eq!(client(&s), "TVHTML5");

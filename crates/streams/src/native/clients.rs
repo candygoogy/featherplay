@@ -99,6 +99,22 @@ pub(crate) const VISIONOS: Client = Client {
     via: Via::NativeVisionOs,
 };
 
+/// A direct AAC stream for songs visionOS calls unavailable, including kids' songs.
+pub(crate) const IOS_PRODUCER: Client = Client {
+    name: "IOS_PRODUCER",
+    id: "92",
+    version: Version::Fixed("0.147.945"),
+    user_agent: "com.google.ios.youtubeproducer/0.147.945 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+    device: &[
+        ("deviceMake", "Apple"),
+        ("deviceModel", "iPhone16,2"),
+        ("osName", "iPhone"),
+        ("osVersion", "18.3.2.22D82"),
+    ],
+    via: Via::NativeIosProducer,
+    ..VISIONOS
+};
+
 /// yt-dlp's `tv_samsung` (2026.12.12), its first default client without cookies: full
 /// HTTPS streams without a PO token, and URLs that played to their end fresh and 8 min
 /// old on 2026-12-14. Most answers have ads before the song (~5 s), which a resolve ahead
@@ -163,7 +179,7 @@ pub(crate) const EMBEDDED: Client = Client {
 };
 
 /// The clients a resolve asks, in order, while each is on (`crate::health`).
-pub(crate) const ORDER: &[&Client] = &[&VISIONOS, &TV_SAMSUNG, &EMBEDDED];
+pub(crate) const ORDER: &[&Client] = &[&VISIONOS, &IOS_PRODUCER, &TV_SAMSUNG, &EMBEDDED];
 
 impl Client {
     fn version<'a>(&'a self, page: &'a EmbedConfig) -> &'a str {
@@ -347,8 +363,11 @@ mod tests {
 
     /// Every client of the order is asked under the name its URLs carry.
     #[test]
-    fn the_order_asks_visionos_then_the_tv_then_the_embed() {
+    fn the_client_order_leaves_the_embed_for_last() {
         let names: Vec<&str> = ORDER.iter().map(|c| c.name).collect();
-        assert_eq!(names, ["VISIONOS", "TVHTML5", "WEB_EMBEDDED_PLAYER"]);
+        assert_eq!(
+            names,
+            ["VISIONOS", "IOS_PRODUCER", "TVHTML5", "WEB_EMBEDDED_PLAYER"]
+        );
     }
 }

@@ -244,13 +244,14 @@ fn a_short_gate_is_waited_out() {
     assert!(dec.next().is_some());
 }
 
-/// None of these formats uses an ad gate. A 403 must reach the app on the first attempt.
+/// None of these has an ad gate. A 403 must reach the app on the first attempt.
 #[test]
 fn a_refused_url_without_an_ad_gate_fails_at_once() {
     let env = env();
     for query in [
         "c=WEB_EMBEDDED_PLAYER&n=x",
         "n=x&c=VISIONOS",
+        "c=IOS_PRODUCER",
         "c=WEB_REMIX&itag=774",
         "itag=141&c=WEB_REMIX",
     ] {
