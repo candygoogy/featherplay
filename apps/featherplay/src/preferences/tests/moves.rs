@@ -136,6 +136,54 @@ fn a_double_click_on_an_answer_only_chooses_it() {
 }
 
 #[test]
+fn premium_explains_why_it_cannot_be_chosen_and_keeps_the_saved_choice() {
+    use featherplay_store::StreamingQuality::{High, Premium};
+    let _scope = HeadlessScopeGuard::enter();
+    let mut rt = window(|s| {
+        s.preferences.tab = Tab::Sound;
+        s.signed_in = false;
+    });
+    let key = "pref-Streaming quality";
+    let first = "pref-Streaming quality-0";
+    rt.update(|_, tx| tx.focus(key, true));
+    settle(&mut rt);
+    press(&mut rt, Key::Enter);
+    assert_eq!(rt.state.preferences.dropdown, Some("Streaming quality"));
+    press(&mut rt, Key::Home);
+    assert_eq!(rt.presented_focus_key(), Some(first));
+    let nodes = rt.accessibility_tree().nodes;
+    let (_, option) = nodes
+        .iter()
+        .find(|(_, n)| n.author_id() == Some(first))
+        .unwrap();
+    assert!(option.is_disabled());
+    assert_eq!(option.description(), Some("Sign in with Premium"));
+    press(&mut rt, Key::Enter);
+    assert_eq!(rt.state.preferences.dropdown, Some("Streaming quality"));
+    rt.click(first);
+    assert_eq!(rt.state.settings.streaming_quality, High);
+    assert_eq!(rt.state.preferences.dropdown, Some("Streaming quality"));
+    rt.update(|s, _| {
+        s.signed_in = true;
+        s.account.premium = Some(true);
+    });
+    settle(&mut rt);
+    press(&mut rt, Key::Enter);
+    assert_eq!(rt.state.settings.streaming_quality, Premium);
+    for (available, value) in [(false, "High"), (true, "Premium")] {
+        rt.update(|s, _| s.account.premium = Some(available));
+        settle(&mut rt);
+        assert_eq!(rt.state.settings.streaming_quality, Premium);
+        let nodes = rt.accessibility_tree().nodes;
+        let (_, button) = nodes
+            .iter()
+            .find(|(_, n)| n.author_id() == Some(key))
+            .unwrap();
+        assert_eq!(button.value(), Some(value));
+    }
+}
+
+#[test]
 fn dropdown_keys_move_the_focus_until_enter_commits() {
     let _scope = HeadlessScopeGuard::enter();
     let mut rt = window(|s| s.preferences.tab = Tab::General);

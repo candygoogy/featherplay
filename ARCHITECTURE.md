@@ -509,6 +509,13 @@ Under `apps/featherplay/src/`, start with these modules.
   (`account/live/frame.rs`): its address comes only from WebView2, and closing it by hand lets
   the page read the session first. The question before a sign-out stands over any page, and
   `State::asking` is true while it or the one before closing does.
+  The existing account switcher supplies each identity's Music Premium badge
+  (`accountItem.unlimitedStatus`, read by `ytm::convert::accounts`). A complete row
+  without a badge means free. A partial reply, an unknown plan or an offline start
+  keeps the last answer in `premium.json` in the identity's Library cache, bound
+  to the same login fingerprint as the folder lookup. Only the quality preference
+  travels in settings exports. When Premium is unavailable, the setting shows High
+  and keeps the saved Premium choice. Older versions read that choice as High.
   Settings are listed once, in `preferences/table.rs`, with the section, the words people search
   for and the setting each hangs under. The page, its search, the suggestions in the music search
   and the tests go through that list. What a setting needs is checked there too, by
@@ -544,6 +551,8 @@ Under `apps/featherplay/src/`, start with these modules.
   `ui/parts/dropdown.rs` draws every choice that opens a list, from Settings to
   sign-in. A choice among the commands of a menu is a `menu::item`, which marks the chosen
   row the same way (`dropdown::badge`).
+  An answer can have a second line or a hint at the end. `Can::No` replaces
+  the hint with the reason, keeps keyboard focus and omits the press handler.
   The page keeps the control and its focus target. What opens (`Sheet`) is laid out once,
   at its final size, anchored to the button's layout so its press animation cannot move the list.
   While it opens and closes, `Flight::paint`

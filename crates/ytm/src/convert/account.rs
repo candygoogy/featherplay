@@ -152,7 +152,9 @@ pub fn accounts(raw: &str, current: &crate::Identity) -> Result<Vec<AccountIdent
                 let (Some(identity), datasync) = switcher_identity(item, is_selected) else {
                     continue;
                 };
+                let premium = premium(item);
                 if let Some(seen) = out.iter().position(|a| a.identity == identity) {
+                    out[seen].premium = out[seen].premium.max(premium);
                     if is_selected {
                         selected.push(seen);
                     }
@@ -170,6 +172,7 @@ pub fn accounts(raw: &str, current: &crate::Identity) -> Result<Vec<AccountIdent
                     handle: text(item.get("channelHandle")).and_then(non_empty),
                     byline: text(item.get("accountByline")).and_then(non_empty),
                     has_channel: flag("hasChannel"),
+                    premium,
                     photo: best_raw(item.pointer("/accountPhoto/thumbnails")),
                     account: email.clone(),
                     active: false,
@@ -233,6 +236,30 @@ pub fn accounts(raw: &str, current: &crate::Identity) -> Result<Vec<AccountIdent
         }
     }
     Ok(out)
+}
+
+/// Free accounts have no badge on an otherwise complete switcher row. An
+/// incomplete row or an unfamiliar plan must not erase a previous answer.
+fn premium(item: &Value) -> Option<bool> {
+    let Some(status) = item.get("unlimitedStatus") else {
+        return ["isSelected", "isDisabled", "hasChannel"]
+            .iter()
+            .all(|key| item[*key].is_boolean())
+            .then_some(false);
+    };
+    let badges = status.as_array()?;
+    if badges.is_empty() {
+        return Some(false);
+    }
+    badges
+        .iter()
+        .any(|badge| {
+            matches!(
+                text(Some(badge)).as_deref(),
+                Some("YouTube Premium" | "YouTube Music Premium" | "Music Premium")
+            )
+        })
+        .then_some(true)
 }
 
 /// An item's identity and `datasyncIdToken`: `authuser` from its sign-in URL, the page id

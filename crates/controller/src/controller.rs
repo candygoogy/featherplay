@@ -1620,7 +1620,7 @@ fn playback_speed(s: &Settings) -> f32 {
 /// The resolver's format choice for the Streaming quality setting.
 fn stream_quality(q: StreamingQuality) -> Quality {
     match q {
-        StreamingQuality::High => Quality::High,
+        StreamingQuality::High | StreamingQuality::Premium => Quality::High,
         StreamingQuality::Standard => Quality::Standard,
     }
 }

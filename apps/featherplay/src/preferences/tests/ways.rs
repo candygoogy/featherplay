@@ -16,6 +16,7 @@ fn search_words_can_span_headings_help_and_choices() {
     for (query, name) in [
         ("discord timing delay", "Lyrics offset"),
         ("sound balance", "Balance"),
+        ("premium 256", "Streaming quality"),
         ("between songs", "Skip silence"),
         ("adjust vocal", "Equalizer"),
         ("lyrics english", "Translation language"),

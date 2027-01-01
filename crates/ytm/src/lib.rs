@@ -607,6 +607,8 @@ pub struct AccountIdentity {
     pub handle: Option<String>,
     pub byline: Option<String>,
     pub has_channel: bool,
+    /// None when the switcher couldn't establish Music Premium either way.
+    pub premium: Option<bool>,
     pub photo: Option<String>,
     pub account: Option<String>,
     /// The identity requests act as (the requested one when listed, else the session's own).

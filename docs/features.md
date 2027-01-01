@@ -603,8 +603,10 @@ rest** again to continue with that visibility.
   the button is disabled and the timer keeps the end you chose.
   The pause time follows your system's 12-hour or 24-hour clock, as do Stats and the
   times shown when an import or update check has to wait.
-- In Settings > Sound > **Streaming quality**, **High** prefers Opus and **Standard**
-  prefers AAC. A video YouTube dubs into other languages plays its original audio.
+- In Settings > Sound > **Streaming quality**, **High** (the default) prefers Opus
+  and **Standard** prefers AAC. **Premium** requires a YouTube Music Premium
+  subscription. If it ends, the setting shows High and remembers your Premium choice.
+  A video YouTube dubs into other languages plays its original audio.
 - In Settings > Playback, **Prefer song versions** plays the song in place of its music
   video when available. **Skip non-music in radio** leaves uploads and podcast episodes
   out of radio and Autoplay. **SponsorBlock** skips intros and outros that listeners

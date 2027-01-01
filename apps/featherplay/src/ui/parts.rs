@@ -93,7 +93,7 @@ pub(crate) fn revealed(s: &State, base: El, key: &str) -> El {
 pub(crate) struct Say<'a> {
     pub key: &'a str,
     pub name: &'a str,
-    /// The keys that do the same, as the tip shows them.
+    /// A shortcut in a tip, or a detail at the end of a dropdown row.
     pub hint: &'a str,
     pub can: Can<'a>,
 }

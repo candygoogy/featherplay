@@ -508,10 +508,12 @@ pub enum Loudness {
 }
 
 /// The Streaming quality setting. `High` asks for Opus (format 251) when a track has it and
-/// AAC (140) otherwise; `Standard` always asks for AAC.
+/// AAC (140) otherwise. `Standard` always asks for AAC. Keep a Premium choice
+/// while the account is unavailable.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum StreamingQuality {
+    Premium,
     #[default]
     High,
     Standard,

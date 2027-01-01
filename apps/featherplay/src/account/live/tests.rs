@@ -11,6 +11,7 @@ fn item(identity: Identity, active: bool) -> AccountIdentity {
         name: "Listener".into(),
         handle: None,
         has_channel: true,
+        premium: None,
         byline: None,
         account: None,
         photo: None,
@@ -504,6 +505,21 @@ fn the_account_that_the_session_acts_as_is_marked() {
     let raw = include_str!("../../../../../crates/ytm/tests/fixtures/account_switcher.json");
     let current = Identity::default();
     let answer = featherplay_ytm::convert::accounts(raw, &current).unwrap();
+    let mut account = Account::default();
+    account.listed(answer.clone(), &current);
+    assert_eq!(account.premium, Some(false));
+    account.switched(&answer[1].identity);
+    assert_eq!(account.premium, Some(true));
+    let mut unknown = answer.clone();
+    unknown[1].premium = None;
+    unknown[1].active = true;
+    unknown[0].active = false;
+    account.listed(unknown, &answer[1].identity);
+    assert_eq!(account.premium, Some(true));
+    account.switched(&answer[3].identity);
+    assert_eq!(account.premium, Some(false));
+    account.gate(&UiEvent::AskIdentity);
+    assert_eq!(account.premium, None);
     let marked = |list: Vec<AccountIdentity>, current: &Identity| {
         let mut account = Account::default();
         assert!(!account.listed(list, current));

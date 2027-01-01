@@ -997,6 +997,7 @@ fn each_choice_is_spelled_the_same_in_the_file() {
         cases.push((format!("theme = \"{name}\""), Settings { theme, ..d() }));
     }
     for (name, streaming_quality) in [
+        ("premium", StreamingQuality::Premium),
         ("high", StreamingQuality::High),
         ("standard", StreamingQuality::Standard),
     ] {

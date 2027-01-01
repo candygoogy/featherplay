@@ -7027,6 +7027,27 @@ msgstr "Forte"
 msgid "Mono"
 msgstr "Mono"
 
+msgid "Sign in with Premium"
+msgstr "Entre com uma conta Premium"
+
+msgid "Needs YouTube Music Premium"
+msgstr "Requer o YouTube Music Premium"
+
+msgid "Premium"
+msgstr "Premium"
+
+msgid "256 kbps"
+msgstr "256 kbps"
+
+msgid "up to 160 kbps"
+msgstr "até 160 kbps"
+
+msgid "128 kbps"
+msgstr "128 kbps"
+
+msgid "Songs are requested with your account. If that fails, they play in High."
+msgstr "As músicas são solicitadas com a sua conta. Se isso falhar, elas tocam em qualidade Alta."
+
 #: src/preferences/rows.rs:166 src/preferences/table.rs:351
 #: src/preferences/tests/each.rs:114
 msgid "Streaming quality"

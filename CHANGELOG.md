@@ -6,6 +6,10 @@ Notable changes to featherplay, newest first. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Settings > Sound > Streaming quality** lists Premium, High and Standard with their bitrates. Premium shows why it’s unavailable and becomes selected again when your subscription returns. High remains the default.
+
 ### Changed
 
 - The Windows player is about 300 KiB smaller. Connections to music and artwork services now use HTTP/1.1 throughout.

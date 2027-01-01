@@ -1076,6 +1076,10 @@ fn accounts_lists_every_identity_once_in_switcher_order() {
     let keys: Vec<String> = list.iter().map(|a| a.identity.key()).collect();
     // The active account's own section first, then each Google account's identities.
     assert_eq!(keys, ["2", "0", "0/100000000000000000002", "1"]);
+    assert_eq!(
+        list.iter().map(|a| a.premium).collect::<Vec<_>>(),
+        [Some(false), Some(true), Some(true), Some(false)]
+    );
     let names: Vec<&str> = list.iter().map(|a| a.name.as_str()).collect();
     assert_eq!(
         names,
@@ -1171,10 +1175,23 @@ fn accounts_without_saved_identity_marks_the_google_account_the_session_acts_as(
 fn accounts_skips_disabled_items_and_reads_signed_out() {
     use featherplay_ytm::{ApiError, Identity};
     let mut v = fixture_json("account_switcher");
-    let item = v
-        .pointer_mut("/data/actions/0/getMultiPageMenuAction/menu/multiPageMenuRenderer/sections/2/accountSectionListRenderer/contents/0/accountItemSectionRenderer/contents/0/accountItem")
-        .unwrap();
-    item["isDisabled"] = json!(true);
+    let path = "/data/actions/0/getMultiPageMenuAction/menu/multiPageMenuRenderer/sections/2/accountSectionListRenderer/contents/0/accountItemSectionRenderer/contents/0/accountItem";
+    for (badge, expected) in [
+        (json!([{"simpleText": "YouTube Music Premium"}]), Some(true)),
+        (json!([]), Some(false)),
+        (json!(null), None),
+        (json!([{"simpleText": "Unrecognized plan"}]), None),
+    ] {
+        v.pointer_mut(path).unwrap()["unlimitedStatus"] = badge;
+        let list = convert::accounts(&v.to_string(), &Identity::default()).unwrap();
+        assert_eq!(list.last().unwrap().premium, expected);
+    }
+    let item = v.pointer_mut(path).unwrap().as_object_mut().unwrap();
+    item.remove("unlimitedStatus");
+    item.remove("hasChannel");
+    let list = convert::accounts(&v.to_string(), &Identity::default()).unwrap();
+    assert_eq!(list.last().unwrap().premium, None);
+    v.pointer_mut(path).unwrap()["isDisabled"] = json!(true);
     let list = convert::accounts(&v.to_string(), &Identity::default()).expect("parse");
     assert_eq!(list.len(), 3);
     assert!(list.iter().all(|a| a.identity.key() != "1"));

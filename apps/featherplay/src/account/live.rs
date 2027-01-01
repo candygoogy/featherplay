@@ -63,6 +63,7 @@ pub(crate) struct Account {
     unsaved: bool,
     expired: bool,
     identities: Vec<AccountIdentity>,
+    pub(crate) premium: Option<bool>,
     loading: Option<AbortHandle>,
     offers: Option<Offers>,
     show_paste: bool,
@@ -84,7 +85,7 @@ impl Account {
             UiEvent::AskIdentity => {
                 self.cancel();
                 self.transition(Step::Checking);
-                self.identities.clear();
+                self.forget();
                 self.ask = true;
                 self.unsaved = false;
                 self.expired = false;
@@ -115,11 +116,16 @@ impl Account {
             UiEvent::Account { signed_in: false } | UiEvent::Unreachable if self.ask => {
                 self.ask = false;
                 self.transition(Step::Manage);
-                self.identities.clear();
+                self.forget();
                 Gate::Pass
             }
             _ => Gate::Pass,
         }
+    }
+
+    fn forget(&mut self) {
+        self.identities.clear();
+        self.premium = None;
     }
 
     fn accept(&mut self) {
@@ -192,6 +198,16 @@ impl Account {
                 list[i].active = true;
             }
         }
+        for item in list.iter_mut().filter(|a| a.premium.is_none()) {
+            let old = self.identities.iter().find(|a| a.identity == item.identity);
+            item.premium = old.and_then(|a| a.premium);
+        }
+        if let Some(active) = list.iter_mut().find(|a| a.active)
+            && (current.is_default() || active.identity == *current)
+        {
+            active.premium = active.premium.or(self.premium);
+            self.premium = active.premium;
+        }
         self.identities = list;
         if self.identities.is_empty() {
             self.message = Some(featherplay_core::tr!("Couldn't list accounts. Try again.").into());
@@ -215,8 +231,10 @@ impl Account {
         for item in &mut self.identities {
             item.active = &item.identity == identity;
         }
-        if !self.identities.iter().any(|a| a.active) {
-            self.identities.clear();
+        if let Some(active) = self.identities.iter().find(|a| a.active) {
+            self.premium = active.premium;
+        } else {
+            self.forget();
         }
         true
     }
@@ -391,6 +409,32 @@ pub(crate) fn event(s: &mut State, event: &UiEvent) {
         return;
     }
     follow(s, event);
+    if matches!(
+        event,
+        UiEvent::Account { .. } | UiEvent::Identity(_) | UiEvent::Unreachable
+    ) {
+        cache_premium(s);
+    }
+}
+
+fn cache_premium(s: &State) {
+    let source = s.source();
+    let Some((cache, key)) = crate::home::reading(s, &source) else {
+        return;
+    };
+    let known = s.account.premium;
+    let post = s.post();
+    task::write_in_order(move || {
+        if let Some(known) = known {
+            let _ = cache.remember_premium(&key, known);
+        } else if let Some(saved) = cache.premium(&key) {
+            post.send(move |s| {
+                if Arc::ptr_eq(&source, &s.source()) && cache.active() {
+                    s.account.premium.get_or_insert(saved);
+                }
+            });
+        }
+    });
 }
 
 fn follow(s: &mut State, event: &UiEvent) {
@@ -412,7 +456,7 @@ fn follow(s: &mut State, event: &UiEvent) {
             s.account.source = Some(s.source());
             // A saved channel can fall back while another sign-in is being checked.
             if matches!(s.account.step, Step::Checking | Step::SigningOut) {
-                s.account.identities.clear();
+                s.account.forget();
                 return;
             }
             s.account.cancel();
@@ -453,7 +497,7 @@ fn follow(s: &mut State, event: &UiEvent) {
             a.source = Some(source.clone());
             a.transition(Step::Manage);
             if !accepted && !same {
-                a.identities.clear();
+                a.forget();
             }
             a.show_paste = false;
             a.offers = None;
@@ -588,6 +632,8 @@ fn read(s: &mut State, after: std::time::Duration) {
             }
             if s.account.listed(list, &identity) {
                 s.event(UiEvent::Account { signed_in: true });
+            } else if !s.account.ask && s.account.premium.is_some() {
+                cache_premium(s);
             }
         });
     });
@@ -604,7 +650,7 @@ fn lookup_failed(s: &mut State, error: ApiError) {
         _ => {
             if pending(s) && error == ApiError::AuthExpired {
                 s.account.expired = true;
-                s.account.identities.clear();
+                s.account.forget();
             }
             s.account.message = Some(title);
         }

@@ -5,11 +5,11 @@ use featherplay_controller::controller::{Action, Change};
 use featherplay_controller::task;
 use featherplay_core::model::ArtistRef;
 use featherplay_core::{tr, trn};
-use featherplay_store::{Equalizer, Settings};
+use featherplay_store::{Equalizer, Settings, StreamingQuality};
 use rune::{El, GrowthSpec, Tx, col, el, row};
 
 use super::equalizer;
-use super::form::{Answer, Form, Row};
+use super::form::{Answer, Form, Note, Row};
 use super::table::Entry;
 use super::{Open, State, save};
 use crate::controls;
@@ -35,6 +35,44 @@ pub(super) fn scan(s: &mut State) {
             s.preferences.scanning = false;
         });
     });
+}
+
+pub(super) fn quality(f: &Form<'_>, e: &Entry) -> Row {
+    use StreamingQuality::{High, Premium, Standard};
+
+    let s = f.s;
+    let premium = match (s.signed_in, s.account.premium) {
+        (false, _) => Note::Needs(f.tr("Sign in with Premium")),
+        (true, Some(true)) => Note::End(f.tr("256 kbps")),
+        (true, _) => Note::Needs(f.tr("Needs YouTube Music Premium")),
+    };
+    let now = match s.settings.streaming_quality {
+        Premium if matches!(premium, Note::Needs(_)) => High,
+        quality => quality,
+    };
+    let answers = [
+        (Premium, f.tr("Premium"), premium),
+        (High, f.tr("High"), Note::End(f.tr("up to 160 kbps"))),
+        (Standard, f.tr("Standard"), Note::End(f.tr("128 kbps"))),
+    ]
+    .into_iter()
+    .map(|(value, label, note)| Answer {
+        note: Some(note),
+        ..Answer::new(value, label)
+    })
+    .collect();
+    let mut row = f
+        .answers(e, Some(now), None, answers, |s, value| {
+            if value != Premium || s.signed_in && s.account.premium == Some(true) {
+                save(s, Change::StreamingQuality(value));
+            }
+        })
+        .turns();
+    if now == Premium {
+        row.text =
+            Some(f.tr("Songs are requested with your account. If that fails, they play in High."));
+    }
+    row
 }
 
 #[derive(Clone, PartialEq)]
@@ -63,7 +101,7 @@ pub(super) fn output(f: &Form<'_>, e: &Entry) -> Row {
     if let Some(id) = gone {
         answers.push(Answer {
             id: Some(format!("pc-{id}")),
-            small: f.tr("Not connected"),
+            note: Some(Note::Below(f.tr("Not connected"))),
             ..Answer::new(Output::Pc(Some(id.to_owned())), id.to_owned())
         });
     }

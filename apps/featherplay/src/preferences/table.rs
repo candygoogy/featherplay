@@ -243,7 +243,7 @@ pub(super) static SECTIONS: [Section; COUNT] = [
                         .words("unplug disconnect bluetooth headphones speakers default device pause"),
                 row("Streaming quality")
                     .text("High can sound better with similar data use. It tries Opus, then AAC. Standard uses AAC. Loaded songs keep their quality.")
-                    .words("format formato"),
+                    .words("format formato premium bitrate kbps 256 160 128"),
                 row("Find speakers on the network")
                     .text("Scans for DLNA speakers and TVs only while Play on is open. Experimental.")
                         .words("dlna tv cast play on scanning procurando busca"),
