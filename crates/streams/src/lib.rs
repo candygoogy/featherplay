@@ -40,10 +40,15 @@ pub fn js_engine() -> String {
 
 /// The signed-in account's own `player` request, as the music web player makes it
 /// (`YtDlpResolver::with_signed_player`): the raw answer for the video, asked with the
-/// player's `signatureTimestamp`. `None` while nobody is signed in. Used for Premium
-/// and for songs refused anonymously for an age check or a network bot check.
+/// player's `signatureTimestamp`. Used for Premium, for age and bot checks and for one
+/// last try after an anonymous refusal. The third argument pins a request to the session
+/// that started it. Return `None` when that session is gone.
 pub type SignedPlayer = Box<
-    dyn Fn(&str, u64) -> Pin<Box<dyn Future<Output = Option<Result<String, SignedError>>> + Send>>
+    dyn Fn(
+            &str,
+            u64,
+            Option<u64>,
+        ) -> Pin<Box<dyn Future<Output = Option<Result<String, SignedError>>> + Send>>
         + Send
         + Sync,
 >;
@@ -248,7 +253,7 @@ pub enum Via {
     NativeEmbedded,
     /// The native request as a TV (`TVHTML5`), its challenges solved in QuickJS.
     NativeTv,
-    /// The native request as the signed-in account's music web player.
+    /// The signed-in music web player, its challenges solved in QuickJS.
     NativeSigned,
     /// yt-dlp with the embedded client (step 2).
     YtDlpEmbedded,
@@ -282,7 +287,7 @@ impl Via {
     }
 }
 
-/// How soon the player may ask for a song resolved ahead (`YtDlpResolver::resolve_ahead`).
+/// How soon the player may ask for a song resolved ahead (`YtDlpResolver::resolve_for_play`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Ahead {
     /// A row or card under the pointer, a page's first row, Home's featured song, the
@@ -355,8 +360,7 @@ pub enum ResolveError {
     ToolFailed { code: i32, stderr_tail: String },
     /// Downloading or verifying a sidecar failed (network, checksum mismatch, bad archive).
     Sidecar(SidecarError),
-    /// A resolve ahead of a click that may not come (`Ahead::Maybe`) stopped where it
-    /// would have needed yt-dlp: the click resolves the song.
+    /// A hint stopped before yt-dlp or the last signed-in request. Playback takes over.
     Deferred,
 }
 

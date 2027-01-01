@@ -866,13 +866,13 @@ async fn an_age_restricted_song_is_asked_as_the_account() {
     let asked = Arc::new(Mutex::new(Vec::new()));
     let ask = |body: &'static str| -> SignedPlayer {
         let asked = asked.clone();
-        Box::new(move |video: &str, sts: u64| {
+        Box::new(move |video: &str, sts: u64, _| {
             asked.lock().unwrap().push((video.to_string(), sts));
             Box::pin(async move { Some(Ok(body.to_string())) })
         })
     };
     let s = r
-        .resolve_signed(VIDEO, Quality::High.itags(), &ask(PLAYER))
+        .resolve_signed(VIDEO, Quality::High.itags(), &ask(PLAYER), None)
         .await;
     let s = s.unwrap().unwrap();
     assert_eq!(s.via, Via::NativeSigned);
@@ -882,7 +882,12 @@ async fn an_age_restricted_song_is_asked_as_the_account() {
     );
     // Not age-verified: the account's answer is an age check too.
     let e = r
-        .resolve_signed("TxEHAQ7-bms", Quality::High.itags(), &ask(AGE_GATED_PLAYER))
+        .resolve_signed(
+            "TxEHAQ7-bms",
+            Quality::High.itags(),
+            &ask(AGE_GATED_PLAYER),
+            None,
+        )
         .await;
     assert!(matches!(e, Some(Err(NativeError::Skip(_)))), "{e:?}");
     assert_eq!(
@@ -892,9 +897,9 @@ async fn an_age_restricted_song_is_asked_as_the_account() {
             ("TxEHAQ7-bms".to_string(), 20752)
         ]
     );
-    let signed_out: SignedPlayer = Box::new(|_, _| Box::pin(async { None }));
+    let signed_out: SignedPlayer = Box::new(|_, _, _| Box::pin(async { None }));
     assert!(
-        r.resolve_signed(VIDEO, Quality::High.itags(), &signed_out)
+        r.resolve_signed(VIDEO, Quality::High.itags(), &signed_out, None)
             .await
             .is_none()
     );
@@ -923,7 +928,7 @@ async fn premium_falls_back_through_both_formats_then_high() {
         },
         Some(native),
     )
-    .with_signed_player(Box::new(move |_, _| {
+    .with_signed_player(Box::new(move |_, _, _| {
         let url = signed.clone();
         Box::pin(async move { Some(Ok(reqwest::get(url).await.unwrap().text().await.unwrap())) })
     }));
@@ -961,7 +966,11 @@ async fn premium_falls_back_through_both_formats_then_high() {
         r.set_quality(Quality::Premium);
         *reply.lock().unwrap() = answer;
         let s = r
-            .resolve_ahead(&id, &tokio::sync::Notify::new(), crate::Ahead::Later)
+            .resolve_for_play(
+                &id,
+                None,
+                Some((&tokio::sync::Notify::new(), crate::Ahead::Later)),
+            )
             .await
             .unwrap();
         assert_eq!(s.itag, expected);

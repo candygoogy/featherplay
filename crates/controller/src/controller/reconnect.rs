@@ -258,6 +258,7 @@ impl Controller {
                 self.ui
                     .catalog
                     .restore_library(header.map(|h| crate::catalog::login_cache(&self.paths, h)));
+                let first = state.previous_session.is_none();
                 let changed = state
                     .previous_session
                     .is_some_and(|previous| previous != api.session_number());
@@ -280,6 +281,9 @@ impl Controller {
                 if changed {
                     self.plays_asked += 1;
                     self.clear_ratings();
+                }
+                if first || changed {
+                    self.retry_refused();
                 }
                 self.song_versions.clear_missing();
                 self.together_fill_again();

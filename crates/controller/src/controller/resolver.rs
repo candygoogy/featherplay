@@ -66,16 +66,19 @@ impl Resolver {
         }
     }
 
-    pub(super) async fn resolve_ahead(
+    pub(super) async fn resolve_for_play(
         &self,
         id: &TrackId,
-        urgent: &Notify,
-        ahead: Ahead,
+        session: Option<u64>,
+        ahead: Option<(&Notify, Ahead)>,
     ) -> Result<ResolvedStream, ResolveError> {
         match self {
-            Self::Live(r) => r.resolve_ahead(id, urgent, ahead).await,
+            Self::Live(r) => r.resolve_for_play(id, session, ahead).await,
             #[cfg(feature = "test-support")]
-            Self::Fake(f) => f.resolve_ahead(id, urgent, ahead).await,
+            Self::Fake(f) => match ahead {
+                Some((urgent, ahead)) => f.resolve_ahead(id, urgent, ahead).await,
+                None => f.resolve(id).await,
+            },
         }
     }
 

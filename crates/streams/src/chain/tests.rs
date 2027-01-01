@@ -4,6 +4,8 @@ use tokio::time::timeout;
 
 use super::*;
 
+mod last;
+
 const NATIVE_URL: &str = "https://r1.example/videoplayback?c=WEB_EMBEDDED_PLAYER&n=1";
 const EMBEDDED_URL: &str = "https://r2.example/videoplayback?c=WEB_EMBEDDED_PLAYER&n=2";
 const TV_URL: &str = "https://r3.example/videoplayback?c=TVHTML5&n=3";
@@ -45,6 +47,7 @@ struct Script {
     fresh: Mutex<VecDeque<Result<ResolvedStream, NativeError>>>,
     embedded: Mutex<VecDeque<Option<Result<ResolvedStream, ResolveError>>>>,
     default: Mutex<VecDeque<Result<ResolvedStream, ResolveError>>>,
+    session: u64,
     /// The signed-in account's answers; none scripted, nobody is signed in.
     signed: Mutex<VecDeque<Result<ResolvedStream, NativeError>>>,
     checks: Mutex<VecDeque<Check>>,
@@ -128,6 +131,9 @@ impl Script {
 }
 
 impl Steps for Script {
+    fn session(&self) -> Option<u64> {
+        (!self.signed.lock().unwrap().is_empty()).then_some(self.session)
+    }
     async fn signed(&self, _: &TrackId) -> Option<Result<ResolvedStream, NativeError>> {
         if self.signed.lock().unwrap().is_empty() {
             return None;
@@ -305,7 +311,9 @@ async fn the_steps_run_in_order_until_one_answers() {
     let cases: [Case; 7] = [
         (
             "a native stream is the answer",
-            Script::default().native(Ok(NATIVE_URL)),
+            Script::default()
+                .native(Ok(NATIVE_URL))
+                .signed(Ok(signed_stream())),
             Ok((NATIVE_URL, Via::NativeEmbedded)),
             &["native"],
             None,
@@ -1259,7 +1267,8 @@ async fn a_native_step_is_tried_again_three_times_at_most() {
         .default_clients(Err(ResolveError::Unavailable("Video unavailable".into())))
         .native(no_answer())
         .native(no_answer())
-        .native(no_answer());
+        .native(no_answer())
+        .signed(Ok(signed_stream()));
     let r = within_gates(chain.resolve(&s, &id())).await;
     assert!(matches!(r, Err(ResolveError::Unavailable(_))), "{r:?}");
     assert_eq!(

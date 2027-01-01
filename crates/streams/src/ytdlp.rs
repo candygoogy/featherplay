@@ -194,8 +194,11 @@ type Told = Box<dyn Fn(&TrackId) + Send + Sync>;
 /// ~2.5 s in all instead of ~4 s plus the ~5 s gate of the TV clients.
 const EMBEDDED_ARGS: &str =
     "youtube:player_client=web_embedded;player_skip=webpage,initial_data;skip=hls";
-/// Premium first asks the signed-in web player. On failure it uses the usual
-/// High routes. Only native requests can use the account. The ordinary steps:
+/// Premium first asks the signed-in web player and uses the High routes if that fails.
+/// The account also answers age and bot checks and a final refusal at playback, always
+/// natively: yt-dlp never gets its cookies. The ordinary steps, in the order and with the
+/// rules of `Chain::resolve`:
+///
 /// 1. The native step, asked from Rust (`native`: one request per client, ~0.3 s once the
 ///    player is cached): visionOS, then a TV, then the embedded player, each while it's on
 ///    (`crate::health`). It needs no helper: the player's challenges run in the QuickJS
@@ -212,7 +215,7 @@ pub struct YtDlpResolver {
     sidecars: Sidecars,
     chain: Chain,
     native: Option<NativeResolver>,
-    /// The signed-in account's `player` request, for Premium and anonymous refusals.
+    /// The signed-in account's `player` request.
     signed: Option<SignedPlayer>,
     /// The songs whose resolve waits for the helpers' download now.
     waiting: Mutex<Vec<TrackId>>,
@@ -318,8 +321,7 @@ impl YtDlpResolver {
         self
     }
 
-    /// How a Premium song or an anonymous refusal is asked as the signed-in
-    /// account: `ask(video, sts)`, the account's own `player` answer (`SignedPlayer`).
+    /// `ask(video, sts, session)` gives the account's own `player` answer (`SignedPlayer`).
     pub fn with_signed_player(mut self, ask: SignedPlayer) -> Self {
         self.signed = Some(ask);
         self
@@ -541,18 +543,6 @@ impl YtDlpResolver {
         }
     }
 
-    /// `resolve`, ahead of a click: its yt-dlp steps wait for those of other resolves
-    /// ahead, so one yt-dlp runs ahead at a time. Notify `urgent` when the player asks for
-    /// `id` meanwhile: the resolve then stops waiting. `ahead`: how soon that may be.
-    pub async fn resolve_ahead(
-        &self,
-        id: &TrackId,
-        urgent: &Notify,
-        ahead: Ahead,
-    ) -> Result<ResolvedStream, ResolveError> {
-        self.run_chain(id, Some((urgent, ahead))).await
-    }
-
     /// One step of `resolve` on its own, without cookies: no fallback, no `yt-dlp -U`, no
     /// wait for `available_at`. For the play probe (`crates/controller/tests/it/play_probe.rs`),
     /// which measures which steps get through from where. The error is the step's own text
@@ -662,14 +652,17 @@ impl YtDlpResolver {
 
 impl StreamResolver for YtDlpResolver {
     async fn resolve(&self, id: &TrackId) -> Result<ResolvedStream, ResolveError> {
-        self.run_chain(id, None).await
+        self.resolve_for_play(id, None, None).await
     }
 }
 
 impl YtDlpResolver {
-    async fn run_chain(
+    /// Only playback can spend a login's last try. A preview has no session here.
+    /// A hint leaves this try to the player unless the player already took over.
+    pub async fn resolve_for_play(
         &self,
         id: &TrackId,
+        session: Option<u64>,
         ahead: Option<(&Notify, Ahead)>,
     ) -> Result<ResolvedStream, ResolveError> {
         if id.0.is_empty()
@@ -692,7 +685,7 @@ impl YtDlpResolver {
             if !wanted.is_empty()
                 && let Some(Ok(stream)) = crate::js::for_player(
                     ahead.is_none(),
-                    native.resolve_signed(&id.0, wanted, ask),
+                    native.resolve_signed(&id.0, wanted, ask, session),
                 )
                 .await
                 && stream.available_at.is_none()
@@ -702,6 +695,7 @@ impl YtDlpResolver {
         }
         let steps = Live {
             r: self,
+            session,
             quality,
             aside: matches!(ahead, Some((_, Ahead::Maybe))),
         };
@@ -748,6 +742,7 @@ impl Drop for Waiting<'_> {
 /// The steps as `resolve` runs them, for `Chain::resolve`.
 struct Live<'a> {
     r: &'a YtDlpResolver,
+    session: Option<u64>,
     /// Read once when the resolve starts.
     quality: Quality,
     /// A song prepared in case it's clicked (`Ahead::Maybe`): its native failure doesn't
@@ -756,6 +751,10 @@ struct Live<'a> {
 }
 
 impl Steps for Live<'_> {
+    fn session(&self) -> Option<u64> {
+        self.session
+    }
+
     async fn native(&self, id: &TrackId) -> Option<Result<ResolvedStream, NativeError>> {
         let native = self.r.native.as_ref()?;
         Some(if self.aside {
@@ -790,7 +789,7 @@ impl Steps for Live<'_> {
         self.r
             .native
             .as_ref()?
-            .resolve_signed(&id.0, self.quality.itags(), ask)
+            .resolve_signed(&id.0, self.quality.itags(), ask, self.session)
             .await
     }
 
