@@ -387,3 +387,26 @@ fn search_filters_keep_the_last_pair_together() {
         }
     }
 }
+
+#[cfg(all(test, feature = "probe"))]
+#[test]
+fn shelf_ends_leave_focus_on_the_other_arrow() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    let s = crate::probe::start("search", true).unwrap();
+    let mut rt = crate::browse::tests::still(s, (1100., 960.));
+    let key = format!("shelf-{}-1", rt.state.browse.generation);
+    let (left, right) = (format!("{key}--1"), format!("{key}-1"));
+    for (from, to) in [(&right, &left), (&left, &right)] {
+        rt.update(|_, tx| tx.focus(from.clone(), true));
+        rt.frame(0.);
+        crate::browse::tests::type_key(&mut rt, rune::Key::Enter, rune::Mods::NONE);
+        rt.frame(0.25);
+        rt.frame(0.25);
+        assert_eq!(rt.presented_focus_key(), Some(to.as_str()));
+        assert!(
+            !rt.elements()
+                .iter()
+                .any(|e| e.key.as_deref() == Some(from.as_str()) && e.focusable)
+        );
+    }
+}

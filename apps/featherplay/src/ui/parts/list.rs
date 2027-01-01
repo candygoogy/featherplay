@@ -9,6 +9,45 @@ use super::*;
 use crate::playing::Seen;
 use crate::ui::tokens::{height, radius, space, width};
 
+pub(crate) fn shelf_arrow(
+    s: &State,
+    key: &str,
+    forward: bool,
+    enabled: bool,
+    press: impl Fn(&mut State, &mut rune::Tx) + 'static,
+) -> El {
+    use crate::ui::Icon;
+    let (label, icon) = if forward {
+        ("Scroll right", Icon::Forward)
+    } else {
+        (/* tr */ "Scroll left", Icon::Back)
+    };
+    let t = &s.theme;
+    let button = keeps(crate::ui::target(t, key, &s.tr(label)), key)
+        .size(40., 40.)
+        .center()
+        .radius(20.)
+        .disabled(!enabled)
+        .focusable(enabled);
+    let icon = icon.element(18., t.text);
+    // Keep the circle in place while its fill fades at the end of a turn.
+    let face = row().size(32., 32.).radius(16.).center();
+    if !enabled {
+        return button.child(face.child(icon.opacity(0.42)));
+    }
+    // Only the inner circle lights up. Keep all 40 points clickable.
+    let face = face
+        .fill(t.hover)
+        .group_press()
+        .press_fill(t.pressed())
+        .child(icon);
+    let button = button.press_group().on_press(press);
+    if t.hover_held {
+        return motion::press(button.child(face), 0.96);
+    }
+    felt(button.child(face.group_fill(t.selected())), 0.96)
+}
+
 /// The room outside the first and last whole cards of a shelf. A page
 /// still turns by whole cards. Only the window onto them is wider.
 #[derive(Default)]

@@ -6,7 +6,7 @@ use std::time::Duration;
 use rune::{El, Live, Tx, WakeKey, WheelEvent, row};
 
 use crate::State;
-use crate::ui::{Icon, motion, parts, target};
+use crate::ui::{motion, parts};
 
 const EPS: f32 = 0.001;
 const REST: WakeKey = WakeKey::new(u64::from_be_bytes(*b"railrest"));
@@ -364,40 +364,11 @@ impl Rail {
     }
 
     fn arrow(self, s: &State, forward: bool, enabled: bool) -> El {
-        let (id, label, icon) = if forward {
-            ("next", "Scroll right", Icon::Forward)
-        } else {
-            ("prev", /* tr */ "Scroll left", Icon::Back)
-        };
-        let t = &s.theme;
+        let id = if forward { "next" } else { "prev" };
         let key = format!("shelf-{id}-{}", self.index);
-        let button = parts::keeps(target(t, &key, &s.tr(label)), &key)
-            .size(40., 40.)
-            .center()
-            .radius(20.)
-            .disabled(!enabled)
-            .focusable(enabled);
-        let icon = icon.element(18., t.text);
-        // Keep the circle in place while its fill fades at the end of a turn.
-        let face = row().size(32., 32.).radius(16.).center();
-        if !enabled {
-            return button.child(face.child(icon.opacity(0.42)));
-        }
-        // Only the inner circle lights up. Keep all 40 points clickable.
-        let face = face
-            .fill(t.hover)
-            .group_press()
-            .press_fill(t.pressed())
-            .child(icon);
-        let button = button
-            .press_group()
-            .on_press(move |s: &mut State, tx: &mut Tx| {
-                self.slide(s, Move::Page(forward), motion::PAGE_TURN, tx.clock(), tx)
-            });
-        if t.hover_held {
-            return motion::press(button.child(face), 0.96);
-        }
-        parts::felt(button.child(face.group_fill(t.selected())), 0.96)
+        parts::list::shelf_arrow(s, &key, forward, enabled, move |s, tx| {
+            self.slide(s, Move::Page(forward), motion::PAGE_TURN, tx.clock(), tx)
+        })
     }
 
     /// Mount the path to the destination on input. A partial column at

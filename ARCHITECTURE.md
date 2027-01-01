@@ -105,6 +105,7 @@ Under `apps/featherplay/src/`, start with these modules.
   `stage::next` draws Up next as one surface, whatever its shape. The shell passes the
   width the page regains when the panel closes, so `home::shelves` can keep songs on
   their rows. `home::rail` and `browse::rows` count whole columns for a page turn.
+  Both use `ui::parts::list::shelf_arrow` to take unavailable directions out of keyboard navigation.
   `ui::parts::list::ShelfEdges` lets the next and previous columns show through the
   page padding. A single clip fades the strip into the surface beneath it. The padding
   falls outside the first and last cards, so the fade leaves both ends clear.
