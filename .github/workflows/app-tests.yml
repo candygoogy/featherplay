@@ -30,6 +30,7 @@ env:
 jobs:
   checks:
     runs-on: ${{ fromJSON('{"windows-x64":"windows-2025","windows-arm64":"windows-11-arm","linux-x64":"ubuntu-26.04","linux-x64-24.04":"ubuntu-24.04","linux-arm64":"ubuntu-24.04-arm","macos":"macos-15"}')[inputs.system] }}
+    # 38 minutes on Windows when it builds everything for the cache.
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -118,7 +119,8 @@ jobs:
         # in turn, so each gets its share of the slow ones.
         part: ${{ fromJSON('{"windows-x64":[1,2,3],"windows-arm64":[1,2,3],"linux-x64":[1,2],"linux-x64-24.04":[1,2],"linux-arm64":[1,2],"macos":[1,2]}')[inputs.system] }}
     runs-on: ${{ fromJSON('{"windows-x64":"windows-2025","windows-arm64":"windows-11-arm","linux-x64":"ubuntu-26.04","linux-x64-24.04":"ubuntu-24.04","linux-arm64":"ubuntu-24.04-arm","macos":"macos-15"}')[inputs.system] }}
-    timeout-minutes: 60
+    # The slowest took 27 minutes, without a build cache. With one it's about 10.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
