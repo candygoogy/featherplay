@@ -817,10 +817,11 @@ remembers refused formats per song for 30 minutes or until the route or
 quality changes. These two format changes leave the usual expiry retries
 available and resume from the playhead or seek target.
 
-The controller saves the requested quality for the active account with the
-stream cache. The actual format stays with each song. A change
-drops prepared tracks and supersedes pending lookups while the current voice
-keeps playing. Sound path reads the loaded format and bitrate, including a
+The controller saves the effective quality with anonymous streams. Signed
+streams stay in memory for the active identity only. The actual format stays
+with each song. Changing accounts or channels retires signed streams and
+supersedes pending lookups. A quality change drops all prepared tracks.
+The playing voice can finish. Sound path reads the loaded format and bitrate, including a
 fallback. Now playing uses the same reading in the title’s tooltip and
 accessible description. Premium prepares the queue and skips stream lookups
 for page and hover hints.
@@ -1375,7 +1376,7 @@ drawing choice and the merged folders each on its own, and names those it couldn
 | `{state}/logs/` | One log per run, named by its start (`featherplay-2026-12-18_18-09-42.log`), the last 5 runs kept; a run's file trims itself at 2 MiB to its first 256 KiB and newest 1 MiB; crash files | `crates/controller/src/diagnostics/logfile.rs`, `crates/controller/src/diagnostics/crash.rs` |
 | `{cache}/covers/` | Cover art, an LRU disk cache. Each file carries its length and a checksum (`write_sealed`). For a bad seal or undecodable image, the reader checks that the file is unchanged, removes just that entry and allows one replacement download per run, shared by both crops. It remembers up to 256 such filenames and leaves further damaged files alone. Ordinary network failures log the host and reason and retry after 3 seconds, then less often (`RETRY` in `art.rs`). The allowed addresses in `art/load/url.rs` include the rooms' picture hosts, account photos, mixes, radios, generated lists and Recaps. One redirect to an allowed address is followed. Both crops limit the source to 8 MiB, 8192 pixels per side, 4096² pixels overall and 32 MiB of decoded output before resizing. | `apps/featherplay/src/art/load/live.rs`, `art/load/live/cache.rs`, `art/load.rs` |
 | `{cache}/library/` | The catalog revokes the old login's cache access before replacement. Unsaved logins keep library results in memory. Each saved identity has its own lists (`liked.json`, `songs.json`, `playlists.json`, `albums.json`, `podcasts.json` and `subscriptions.json`, which falls back to the old `artists.json`). It also has Home's feed (`home.json`), visits and plays (`recent.json`, `played.json`), hidden and pinned shortcuts (`hidden.json`, `pinned.json`), what was removed from the sidebar's Recent (`dismissed.json`), artist page IDs (`artist-pages.json`), the last five Quick search picks (`picked.json`), playlists last added to (`filled.json`) and counts for Liked songs (`liked-counts.json`). Only lists that can't be fetched again are forced to disk (`LibraryList::only_here`). | `crates/store/src/library_cache.rs`, `crates/controller/src/catalog.rs` |
-| `{cache}/streams.json` | Resolved streams kept for the next start. Periodic writes coalesce for 5 minutes (`Streams::take_due`), while client-health sweeps and quit flush immediately. Not forced to the disk: damaged by a power loss, it reads as none and the songs are resolved again | `crates/controller/src/controller/streams.rs`, `crates/controller/src/controller/streams/saved.rs` |
+| `{cache}/streams.json` | Anonymous streams kept for the next start. Older files without an anonymous-only marker supply refusal records alone. Periodic writes coalesce for 5 minutes (`Streams::take_due`), while client-health sweeps and quit flush immediately. A file damaged by a power loss reads as empty and the songs are resolved again | `crates/controller/src/controller/streams.rs`, `crates/controller/src/controller/streams/saved.rs` |
 | `{cache}/silences.json` | Silences found by skip silence. Not forced to the disk either: they are found again | `crates/store/src/silence_cache.rs` |
 | `{cache}/client-version.txt` | The client version of the last session | `crates/store/src/session.rs` |
 | `{cache}/sidecars/` | yt-dlp and Deno, and `yt-dlp.version.json`: the version yt-dlp said, with the hash of the file that said it, so it is only started to ask once per file (`FEATHERPLAY_SIDECARS_DIR` overrides this in every build, release builds included) | `crates/streams/src/sidecars.rs` |

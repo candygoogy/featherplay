@@ -59,10 +59,15 @@ can differ from the one you use in featherplay.
   for age-restricted songs or if YouTube asks you to sign in to confirm you're human.
   If that check succeeds, the player keeps using your account on that route for 30
   minutes or until you change your proxy or DNS setting.
+  At **High** or **Standard**, if YouTube refuses the anonymous requests for
+  the current song or the next song in your queue, featherplay can send that
+  song ID with your account. It asks once per song and sign-in, and can retry
+  if it gets no answer. Browsing or hovering alone doesn't trigger this last try.
   If you choose **Premium** in Settings > Sound > Streaming quality, featherplay
   asks YouTube for each song with your account, including songs prepared from
-  your queue before you play them. YouTube can associate these requests with
-  your account even when you turn off play history.
+  your queue before you play them. At any quality, YouTube can associate these
+  requests with your account even when you turn off play history. Looking up
+  a stream doesn't add the song to your history.
   Signed in, a song you play for more
   than a few seconds goes in your account's History, as it does from the web player, with
   **Add what I play to my history** on (Settings > Account, on by default). Off or signed
@@ -354,9 +359,10 @@ ends, as it does when you quit featherplay (or at the next start, if featherplay
 meanwhile); featherplay keeps only its
 YouTube Music cookies. YouTube gives featherplay an anonymous visitor ID when it looks a song up
 without your account. That ID is kept in the cache folder too (`resolver/state.json`), renewed
-when it's more than 12 hours old, and never sent with your account. The song links looked up in the last session are kept
-there until they expire (a few hours), so songs start sooner after a restart; like every
-YouTube stream link, each one contains your public IP address.
+when it's more than 12 hours old, and never sent with your account. To start songs
+sooner after a restart, featherplay saves anonymous stream links there until they
+expire (a few hours). Each contains your public IP address. Links obtained with
+your account stay in memory and can't be reused after you switch accounts or channels.
 
 Under **Settings > General**, **Start when you sign in to Windows** or **Start when you log
 in** adds an entry your system runs at sign-in. Windows uses a `featherplay` value under

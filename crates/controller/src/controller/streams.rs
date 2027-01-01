@@ -45,7 +45,7 @@ use featherplay_streams::{Ahead, ResolveError, ResolvedStream};
 use tokio::sync::Notify;
 use tokio::task::AbortHandle;
 
-use quality::premium_url;
+use featherplay_streams::premium_format;
 pub(super) use saved::SAVED_STREAMS;
 use saved::{SavedFile, address};
 
@@ -180,6 +180,7 @@ pub(super) struct Streams {
     loaded: Option<(TrackId, StreamSource)>,
     /// Whether `loaded` actually started producing sound (`AudioEvent::Started` or `Joined`).
     loaded_heard: bool,
+    loaded_signed: bool,
     /// The tracks whose refused preload was resolved again lately (`again_after_refusal`).
     refused_preloads: VecDeque<TrackId>,
     /// Streams of the last session (`restore`) not resolved again since.
@@ -357,10 +358,11 @@ impl Streams {
         src: StreamSource,
         heard: bool,
     ) -> Option<(StreamSource, bool)> {
-        self.loaded_format = self
-            .get(&id)
-            .filter(|s| s.url == src.url)
-            .map(|s| super::SoundPathFormat::new(self.quality, s.itag, s.bitrate_kbps));
+        let stream = self.get(&id).filter(|s| s.url == src.url);
+        let signed = stream.is_some_and(|s| s.via == featherplay_streams::Via::NativeSigned);
+        self.loaded_format =
+            stream.map(|s| super::SoundPathFormat::new(self.quality, s.itag, s.bitrate_kbps));
+        self.loaded_signed = signed;
         let was_heard = std::mem::replace(&mut self.loaded_heard, heard);
         let (_, prev) = self.loaded.replace((id, src))?;
         if self.is_loaded(&prev.url) {
@@ -393,7 +395,13 @@ impl Streams {
         result: &Result<ResolvedStream, ResolveError>,
     ) -> bool {
         match self.answer(id, resolve) {
-            Answer::Running => false,
+            Answer::Running => result.as_ref().is_ok_and(|s| {
+                s.via == featherplay_streams::Via::NativeSigned
+                    && self
+                        .running
+                        .iter()
+                        .any(|r| r.resolve == resolve && r.since_sign_out != self.signed_out)
+            }),
             Answer::Untracked if resolve == 0 => {
                 result.as_ref().is_ok_and(|s| !self.usable(&s.url))
             }
@@ -681,6 +689,7 @@ impl Streams {
     /// fetching its head for Previous would hit the same server again.
     pub(super) fn forget_loaded(&mut self) {
         self.loaded_heard = false;
+        self.loaded_signed = false;
         if let Some((_, stream)) = self.loaded.take() {
             self.forget_url(&stream.url);
         }
@@ -820,7 +829,7 @@ impl Controller {
             return;
         };
         // Before anything resolves ahead again: a repeat is given up on first.
-        let again = premium_url(url) || self.streams.again_after_refusal(&id);
+        let again = premium_format(url).is_some() || self.streams.again_after_refusal(&id);
         self.tell_refused(&id, url, at_byte);
         // What a client turned off by it issued goes before anything is resolved again.
         self.check_health();
@@ -842,12 +851,9 @@ impl Controller {
         }
     }
 
-    /// A saved URL can have expired. Its refusal counts only for a Premium
-    /// format change, never against anonymous client health.
+    /// A saved URL can have expired. Its refusal says nothing about client health.
     fn tell_refused(&mut self, id: &TrackId, url: &str, at_byte: u64) {
-        if (premium_url(url) || !self.streams.is_from_last_session(id))
-            && self.streams.first_refusal(url)
-        {
+        if !self.streams.is_from_last_session(id) && self.streams.first_refusal(url) {
             self.resolver.refused(id, url, at_byte);
         }
     }
@@ -889,6 +895,7 @@ impl Controller {
     pub(super) fn clear_loaded(&mut self) {
         self.streams.loaded = None;
         self.streams.loaded_heard = false;
+        self.streams.loaded_signed = false;
         self.streams.again_while_playing = None;
     }
 
@@ -1122,7 +1129,11 @@ impl Controller {
         urgent: Option<(Arc<Notify>, Ahead)>,
     ) -> AbortHandle {
         let (resolver, tx) = (self.resolver.clone(), self.tx.clone());
-        let session = self.api.as_ref().map(|api| api.session_number());
+        let session = self
+            .ui
+            .catalog
+            .stream_account()
+            .map(|(generation, _)| generation);
         crate::task::spawn_boxed(async move {
             let started = Instant::now();
             let ahead = urgent

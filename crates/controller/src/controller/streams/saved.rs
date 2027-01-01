@@ -54,6 +54,7 @@ impl SavedFile {
 /// key by key, leniently.
 #[derive(Serialize)]
 struct SavedFileText<'a> {
+    anonymous_only: bool,
     quality: StreamingQuality,
     streams: Vec<SavedStream<'a>>,
     refused: Vec<SavedRefusal<'a>>,
@@ -88,6 +89,7 @@ struct SavedRefusal<'a> {
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct LoadedFile {
+    anonymous_only: bool,
     quality: StreamingQuality,
     streams: Vec<LoadedStream>,
     refused: Vec<LoadedRefusal>,
@@ -157,22 +159,24 @@ impl Streams {
         (self.file.clone(), self.writes)
     }
 
-    /// Signing out: drops every stream kept; returns the write that removes the file.
+    /// Signing out removes the file. Anonymous streams may finish their
+    /// time in memory without putting old listening choices back on disk.
     pub fn forget_all(&mut self) -> (SavedFile, u64) {
         self.signed_out += 1;
-        self.cache.clear();
-        self.restored.clear();
-        self.unsaved.clear();
+        self.cache
+            .retain(|(_, stream)| stream.via != Via::NativeSigned);
+        self.unsaved = self.cache.iter().map(|(id, _)| id.clone()).collect();
         self.save_due = None;
         self.next_write()
     }
 
     /// Whether any stream kept is one to save (`saved`), or a refusal.
     pub fn keeps_any(&self) -> bool {
-        self.cache
-            .iter()
-            .any(|(id, s)| !self.unsaved.contains(id) && self.usable(&s.url))
-            || !self.refused.is_empty()
+        self.cache.iter().any(|(id, s)| self.can_save(id, s)) || !self.refused.is_empty()
+    }
+
+    fn can_save(&self, id: &TrackId, stream: &ResolvedStream) -> bool {
+        stream.via != Via::NativeSigned && !self.unsaved.contains(id) && self.usable(&stream.url)
     }
 
     /// The streams that stay valid for `FRESH_FOR` from `now`, for `restore` in the next
@@ -186,9 +190,8 @@ impl Streams {
             .cache
             .iter()
             .filter(|(id, s)| {
-                !self.unsaved.contains(id)
+                self.can_save(id, s)
                     && s.expires_at > now + FRESH_FOR
-                    && self.usable(&s.url)
                     && self
                         .address
                         .as_deref()
@@ -221,6 +224,7 @@ impl Streams {
             })
             .collect();
         serde_json::to_string(&SavedFileText {
+            anonymous_only: true,
             quality: self.quality,
             streams,
             refused,
@@ -240,7 +244,7 @@ impl Streams {
         for s in file
             .streams
             .into_iter()
-            .filter(|_| file.quality == self.quality)
+            .filter(|_| file.quality == self.quality && file.anonymous_only)
         {
             let (Some(id), Some(url), Some(expires_at)) = (
                 s.id,
@@ -409,7 +413,7 @@ impl Controller {
         }
     }
 
-    /// Signing out: the kept streams go, and their file with them.
+    /// Signing out removes the shared file even if a save was already in flight.
     pub(crate) fn forget_saved_streams(&mut self) {
         let (file, n) = self.streams.forget_all();
         let path = self.paths.cache.join(SAVED_STREAMS);
@@ -512,6 +516,34 @@ mod tests {
         );
     }
 
+    #[test]
+    fn signed_files_never_go_to_disk_or_return_from_older_builds() {
+        let now = SystemTime::now();
+        let expires = (now + HOURS).duration_since(UNIX_EPOCH).unwrap().as_secs();
+        for itag in [251, 774, 141] {
+            let mut s = Streams::default();
+            let mut signed = from("1.2.3.4", HOURS);
+            signed.via = Via::NativeSigned;
+            signed.itag = itag;
+            signed.url = format!("https://example.invalid/file?ip=1.2.3.4&c=WEB_REMIX&itag={itag}");
+            s.done(&id("song"), Some(&signed), &[]);
+            let saved = s.saved(now);
+            let old = serde_json::json!({"streams": [
+                {"id": "song", "url": signed.url, "itag": itag, "expires": expires}
+            ]});
+            let mut after = Streams::default();
+            after.restore(&old.to_string(), now);
+            assert_eq!(
+                (
+                    saved.contains(&signed.url),
+                    s.keeps_any(),
+                    after.fresh(&id("song"), now).is_some()
+                ),
+                (false, false, false)
+            );
+        }
+    }
+
     /// The saved file is written again only when the kept streams changed.
     #[test]
     fn the_kept_streams_count_as_changed_when_one_comes_or_goes() {
@@ -576,14 +608,19 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
-    /// Signing out drops the file and the streams with it; a write that was on its way
+    /// Signing out drops the file; a write that was on its way
     /// doesn't bring the file back.
     #[test]
     fn signing_out_removes_the_saved_streams() {
         let dir = crate::test_home("saved-streams");
         let path = dir.join(SAVED_STREAMS);
         let mut s = Streams::default();
-        s.done(&id("a"), Some(&stream(HOURS)), &[]);
+        let signed = ResolvedStream {
+            via: Via::NativeSigned,
+            ..stream(HOURS)
+        };
+        s.done(&id("a"), Some(&signed), &[]);
+        s.done(&id("ordinary"), Some(&stream(HOURS)), &[]);
         let (file, older) = s.next_write();
         let text = s.saved(SystemTime::now());
         file.write(&path, older, Some(&text)).unwrap();
@@ -592,6 +629,8 @@ mod tests {
         file.write(&path, older, Some(&text)).unwrap();
         assert!(!path.exists());
         assert!(s.get(&id("a")).is_none());
+        assert!(s.fresh(&id("ordinary"), SystemTime::now()).is_some());
+        assert!(!s.keeps_any());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -607,7 +646,11 @@ mod tests {
         };
         let mut s = Streams::default();
         assert_eq!(s.want(&id("before"), now), Want::Start);
+        let old = s.resolve_of(&id("before")).unwrap();
         let _ = s.forget_all();
+        let mut signed = at("before");
+        signed.via = Via::NativeSigned;
+        assert!(s.stale_answer(&id("before"), old, &Ok(signed)));
         s.done(&id("before"), Some(&at("before")), &[]);
         assert!(s.get(&id("before")).is_some(), "it plays");
         assert!(!s.take_changed(), "nothing to save");
@@ -711,7 +754,7 @@ mod tests {
         let now = SystemTime::now();
         let url = "https://rr1.example.invalid/videoplayback?ip=1.2.3.4";
         let soon = (now + HOURS).duration_since(UNIX_EPOCH).unwrap().as_secs();
-        let text = serde_json::json!({ "streams": [
+        let text = serde_json::json!({ "anonymous_only": true, "streams": [
             { "id": "far", "url": url, "expires": u64::MAX },
             { "id": "gate", "url": url, "expires": soon, "available_at": u64::MAX },
         ] })

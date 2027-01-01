@@ -511,11 +511,7 @@ impl Engine {
                     v.shared.offer_stretch();
                 }
             }
-            Msg::ResetPreload => {
-                if let Some(old) = self.preloaded.take() {
-                    old.shared.stop();
-                }
-            }
+            Msg::ResetPreload(keep) => self.reset_preload(&keep),
             Msg::Paused => {
                 if let Some(v) = self.current.take_if(|v| v.shared.station) {
                     v.shared.stop();
@@ -830,10 +826,7 @@ impl Engine {
         self.load_seq = seq;
         self.position_seq = seq;
         if src.song().is_none() {
-            self.deferred_preload = None;
-            if let Some(p) = self.preloaded.take() {
-                p.shared.stop();
-            }
+            self.reset_preload(&[]);
         }
         self.clear_buffering();
         match start {
@@ -879,6 +872,14 @@ impl Engine {
         self.current = Some(voice);
         self.attach_current();
         self.tell_silences();
+    }
+
+    fn reset_preload(&mut self, keep: &[String]) {
+        self.deferred_preload
+            .take_if(|(src, _)| !keep.contains(&src.url));
+        if let Some(old) = self.preloaded.take_if(|v| !keep.contains(&v.shared.url)) {
+            old.shared.stop();
+        }
     }
 
     fn preload(&mut self, src: StreamSource, episode: bool) {
@@ -1539,8 +1540,9 @@ mod carries_on_tests {
     #[tokio::test]
     async fn preparing_output_keeps_the_restored_preload_and_opens_only_once() {
         let mut engine = test_engine(Arc::new(Controls::new()));
+        let src = crate::stream_tests::local("tone-10s.m4a");
         engine.handle(Msg::Preload {
-            src: crate::stream_tests::local("tone-10s.m4a"),
+            src: src.clone(),
             episode: false,
         });
         let before = engine.preloaded.as_ref().unwrap().shared.id;
@@ -1550,9 +1552,11 @@ mod carries_on_tests {
         let opened = engine.sink_gen;
         engine.handle(Msg::PrepareOutput);
         assert_eq!(engine.sink_gen, opened);
-        let preload = engine.preloaded.take().unwrap();
-        preload.shared.stop();
-        assert_eq!(preload.shared.id, before);
+        engine.handle(Msg::ResetPreload(vec![src.url.clone()]));
+        assert_eq!(engine.preloaded.as_ref().unwrap().shared.id, before);
+        engine.deferred_preload = Some((src, false));
+        engine.handle(Msg::ResetPreload(Vec::new()));
+        assert!(engine.preloaded.is_none() && engine.deferred_preload.is_none());
     }
 
     /// The mixer has just switched to B. The headphones go away before the

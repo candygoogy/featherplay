@@ -99,7 +99,7 @@ impl Controller {
         self.unreachable = None;
         self.resumed = false;
         self.ui.catalog.sign_out();
-        self.premium_available(false);
+        self.stream_account_changed();
         self.session_file.set_owner(None);
         self.clear_ratings();
         // Before the window hears of it, so it can't show the feed again.
@@ -207,7 +207,7 @@ impl Controller {
         self.api = Some(next.clone());
         self.ui.catalog.set(Source::Live(next));
         if changed {
-            self.premium_available(false);
+            self.stream_account_changed();
         }
         self.song_versions.clear_missing();
         self.together_fill_again();
@@ -263,7 +263,7 @@ impl Controller {
             self.save_settings_now();
         }
         self.ui.catalog.sign_out();
-        self.premium_available(false);
+        self.stream_account_changed();
         self.session_file.set_owner(None);
         self.clear_ratings();
         if let Err(e) = LibraryCache::new(&self.paths).clear() {
@@ -381,6 +381,7 @@ impl Controller {
                 self.api = Some(api.clone());
                 self.sync_episode_owner();
                 self.ui.catalog.set(Source::Live(api));
+                self.stream_account_changed();
                 self.plays_asked += 1;
                 self.song_versions.clear_missing();
                 self.together_fill_again();
