@@ -15,8 +15,9 @@ use featherplay_ytm::convert::{bare_playlist_id, podcast_playlist};
 use featherplay_ytm::{
     AccountIdentity, AccountInfo, Added, Album, AlbumSummary, ApiError, Artist, ArtistSummary,
     BrowseRef, Charts, EntryId, HistoryDay, HomeFeed, HomeShelf, MoodPage, MoodSection, Playlist,
-    PlaylistMove, PlaylistPart, PlaylistPrivacy, PlaylistRemove, PlaylistRest, PlaylistSummary,
-    Releases, SearchFilter, SearchResults, SearchSuggestions, SongLyrics, YtMusic,
+    PlaylistChange, PlaylistDetails, PlaylistMove, PlaylistPart, PlaylistPrivacy, PlaylistRemove,
+    PlaylistRest, PlaylistSummary, Releases, SearchFilter, SearchResults, SearchSuggestions,
+    SongLyrics, YtMusic,
 };
 use sha2::{Digest, Sha256};
 use tokio::runtime::Handle;
@@ -629,13 +630,25 @@ impl Source {
         }
     }
 
-    /// A live write. Fixtures accept it and change nothing.
-    pub async fn rename_playlist(&self, id: &PlaylistId, title: &str) -> Result<(), ApiError> {
+    pub async fn playlist_details(&self, id: &PlaylistId) -> Result<PlaylistDetails, ApiError> {
+        match self {
+            Source::Unreachable => Err(unreachable()),
+            Source::SignedOut(_) => Err(ApiError::SignInRequired),
+            Source::Live(api) => api.playlist_details(id).await,
+            Source::Fixtures(f) => f.playlist_details(id),
+        }
+    }
+
+    pub async fn update_playlist(
+        &self,
+        id: &PlaylistId,
+        change: &PlaylistChange,
+    ) -> Result<(), ApiError> {
         match self {
             Source::SignedOut(_) => Err(ApiError::SignInRequired),
             Source::Unreachable => Err(unreachable()),
-            Source::Live(api) => api.rename_playlist(id, title).await,
-            Source::Fixtures(_) => Ok(()),
+            Source::Live(api) => api.update_playlist(id, change).await,
+            Source::Fixtures(f) => f.update_playlist(id, change),
         }
     }
 
@@ -1197,11 +1210,18 @@ mod tests {
     }
 
     #[test]
-    fn playlist_writes_on_fixtures_succeed_and_change_nothing() {
+    fn playlist_edits_change_the_fixture_editor_but_leave_recordings_intact() {
         let source = fixtures();
-        let id = PlaylistId("fixture".into());
         let before = block_on(source.library_playlists()).expect("playlists");
-        block_on(source.rename_playlist(&id, "New name")).expect("rename");
+        let id = before.rows[0].id.clone();
+        let change = PlaylistChange {
+            title: Some("New name".into()),
+            description: Some("Second line".into()),
+        };
+        block_on(source.update_playlist(&id, &change)).expect("edit");
+        let details = block_on(source.playlist_details(&id)).unwrap();
+        assert_eq!(details.summary.title, "New name");
+        assert_eq!(details.description, "Second line");
         let made = block_on(source.create_playlist(
             "New",
             &[TrackId("t".into())],
@@ -1245,7 +1265,7 @@ mod tests {
             Err(ApiError::SignInRequired)
         ));
         assert!(matches!(
-            block_on(Source::Unreachable.rename_playlist(&id, "x")),
+            block_on(Source::Unreachable.update_playlist(&id, &PlaylistChange::default())),
             Err(ApiError::Network(_))
         ));
         assert!(matches!(

@@ -494,6 +494,46 @@ async fn automatic_playlists_require_the_account_on_every_page() {
     );
 }
 
+#[test]
+fn a_playlist_edit_sends_each_change_only_once() {
+    use serde_json::json;
+    let id = PlaylistId("VLPLmine".into());
+    let name = json!({"action": "ACTION_SET_PLAYLIST_NAME", "playlistName": "Piano"});
+    let desc = json!({"action": "ACTION_SET_PLAYLIST_DESCRIPTION", "playlistDescription": "1\n2"});
+    let clear = json!({"action": "ACTION_SET_PLAYLIST_DESCRIPTION", "playlistDescription": ""});
+    assert!(PlaylistChange::default().query(&id).is_none());
+    for (title, text, actions) in [
+        (Some("Piano"), None, json!([name])),
+        (None, Some(""), json!([clear])),
+        (None, Some("1\n2"), json!([desc])),
+        (Some("Piano"), Some("1\n2"), json!([name, desc])),
+    ] {
+        let change = PlaylistChange {
+            title: title.map(String::from),
+            description: text.map(String::from),
+        };
+        let query = change.query(&id).unwrap();
+        let post = Post::of(&query);
+        assert_eq!(post.path(), "browse/edit_playlist");
+        assert_eq!(
+            serde_json::Value::Object(post.header()),
+            json!({"playlistId":"PLmine","actions":actions})
+        );
+    }
+
+    let query = EditPlaylistQuery::new_privacy_status(
+        PlaylistID::from_raw("PLmine"),
+        PrivacyStatus::Private,
+    );
+    assert_eq!(
+        serde_json::Value::Object(Post::of(&query).header()),
+        serde_json::json!({
+            "playlistId": "PLmine",
+            "actions": [{"action": "ACTION_SET_PLAYLIST_PRIVACY", "playlistPrivacy": "PRIVATE"}]
+        })
+    );
+}
+
 /// A move goes as the web player sends a dragged song: `ACTION_MOVE_VIDEO_BEFORE` with the
 /// entry and the one it now comes before, or no successor for the end of the list; several
 /// moves are that many actions, in order, in one request, to the bare playlist id.

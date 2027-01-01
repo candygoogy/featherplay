@@ -9,7 +9,7 @@ use featherplay_ytm::PlaylistPrivacy;
 use rune::{El, Tx, col, el, row};
 
 use super::copy::{self, ORDERS, Order, Ready};
-use super::{Mode, PlaylistId, State, browse};
+use super::{Mode, PlaylistId, State, browse, editor};
 use crate::chrome;
 use crate::ui::motion::{self, Followers};
 use crate::ui::parts::opening::Opening;
@@ -48,6 +48,7 @@ struct Said {
     /// Of a copy.
     order: Order,
     note: Option<(Glyph, String)>,
+    status: Option<String>,
     /// Of an import, and its covers.
     making: Option<(crate::imports::Making, Vec<String>)>,
     /// Whether it leads to the import, too.
@@ -58,7 +59,8 @@ struct Said {
 pub(crate) struct Sheet {
     open: bool,
     initial: String,
-    rename: bool,
+    edit: bool,
+    pub(super) description: rune::TextEdit,
     copy: bool,
     /// What an import asks takes so much.
     asks: f32,
@@ -108,7 +110,7 @@ impl Sheet {
         }
         self.initial = draft.to_owned();
         self.art = None;
-        self.rename = matches!(mode, Mode::Rename(_));
+        self.edit = matches!(mode, Mode::Edit(_));
         self.copy = matches!(mode, Mode::Copy(_));
         self.asks = match mode {
             Mode::Import(of) => of.high() + ASKS,
@@ -194,7 +196,7 @@ pub(crate) fn asked(s: &State) -> bool {
     dialog.is_some_and(|d| {
         matches!(
             d.mode,
-            Mode::Create(_) | Mode::Copy(_) | Mode::Import(_) | Mode::SaveQueue | Mode::Rename(_)
+            Mode::Create(_) | Mode::Copy(_) | Mode::Import(_) | Mode::SaveQueue | Mode::Edit(_)
         ) && crate::menus::current(s, &d.source)
     })
 }
@@ -271,6 +273,165 @@ fn room(now: f32, from: f32, to: f32) -> f32 {
     ((now - from) / (to - from)).clamp(0., 1.)
 }
 
+fn heading(s: &State, mode: Option<&Mode>, action: String, import_wait: Option<&str>) -> Said {
+    let sheet = &s.playlists.sheet;
+    let (art, detail) = match mode {
+        Some(Mode::Edit(edit)) => {
+            let target = &edit.target;
+            let (art, _) = super::dialog::edit_head(s, target);
+            (art, Some(target.title.clone()))
+        }
+        Some(Mode::Copy(copy)) => {
+            let (art, line) = copy.head();
+            (art, Some(line))
+        }
+        Some(Mode::Import(_)) if import_wait.is_some() => (None, import_wait.map(str::to_owned)),
+        Some(Mode::Import(of)) => {
+            let n = of.starts();
+            let said = featherplay_core::trn!(
+                "Starts with {} song" | "Starts with {} songs" % n,
+                crate::stats::count(n as u64)
+            );
+            (None, Some(said))
+        }
+        _ => {
+            let saving = matches!(mode, Some(Mode::SaveQueue));
+            let detail = match mode {
+                Some(Mode::SaveQueue) => {
+                    s.player.as_deref().filter(|p| p.queue_savable()).map(|p| {
+                        crate::queue::track_count(p.current.iter().chain(p.upcoming.iter()), true)
+                    })
+                }
+                Some(Mode::Create(songs)) if !songs.is_empty() => {
+                    Some(crate::queue::track_count(songs.iter(), true))
+                }
+                _ => (sheet.count > 0)
+                    .then(|| trn!("Starts with {n} song" | "Starts with {n} songs" % sheet.count)),
+            };
+            let playing = s.current().filter(|_| saving);
+            let art = playing.and_then(crate::art::track_url);
+            let art = art.map(|url| url.into_owned());
+            (art.or_else(|| sheet.art.clone()), detail)
+        }
+    };
+    Said {
+        art,
+        list: match mode {
+            Some(Mode::Edit(edit)) => Some(edit.target.id.clone()),
+            _ => None,
+        },
+        detail,
+        action,
+        order: copy::asked(s).map(|copy| copy.order).unwrap_or_default(),
+        status: editor::asked(s).and_then(|e| e.status(s)),
+        note: copy::asked(s).map(copy::Copy::note),
+        making: match mode {
+            Some(Mode::Import(of)) => Some((of.clone(), of.covers(s))),
+            _ => None,
+        },
+        leads: matches!(mode, Some(Mode::Create(songs)) if songs.is_empty()),
+    }
+}
+
+fn description(
+    s: &State,
+    inside: f32,
+    locked: bool,
+    status: Option<El>,
+    submit: impl Fn(&mut State, &mut Tx) + 'static,
+) -> El {
+    let label = s.tr("Description");
+    let draft = if asked(s) {
+        &s.playlists.description
+    } else {
+        &s.playlists.sheet.description
+    };
+    let revision = s.playlists.revision;
+    const KEY: &str = "playlist-description";
+    let field = rune::text_input(draft, Type::SecondLine.style())
+        .key(KEY)
+        .label(label.as_str())
+        .w_full()
+        .min_h(72.)
+        .px(10.)
+        .color(s.look.ink)
+        .selection_style(s.look.selection())
+        .reveal_caret_on_focus(true)
+        .read_only(locked)
+        .wrap_anywhere()
+        .return_inserts_newline(true)
+        .on_edit_opt(move |s: &mut State| {
+            (revision == s.playlists.revision
+                && editor::asked(s).is_some_and(|e| e.locked() == locked))
+            .then_some(&mut s.playlists.description)
+        })
+        .on_submit(submit);
+    // Keep the frame still while the lines follow the caret.
+    let frame = col()
+        .w(inside)
+        .py(9.)
+        .radius(crate::ui::tokens::radius::FIELD)
+        .fill(s.look.field)
+        .border(1., s.look.edge.unwrap_or(s.look.field_edge))
+        .focus_ring_for(KEY, 2., 2., s.look.ink)
+        .focus_ring_always()
+        .child(rune::auto_grow(field, 4, 4).key("playlist-description-scroll"));
+    col()
+        .w(inside)
+        .gap(8.)
+        .child(say(&label, Type::Button, s.look.ink))
+        .child(frame)
+        .children(status)
+}
+
+// A failed read or save needs an explanation even when the fields scroll.
+fn scrolled(
+    asks: impl Iterator<Item = El>,
+    (w, h): (f32, f32),
+    long: f32,
+    footer: f32,
+    status: Option<El>,
+) -> Vec<El> {
+    let extra = if status.is_some() { 60. } else { 0. };
+    let inside = el().size(w, long - footer).shrink_by(0.).children(asks);
+    let list = crate::ui::scroll("playlist-questions")
+        .scroll_fade(rune::ScrollFade::strength(24.))
+        .absolute(0., 0.)
+        .size(w, (h - footer - 12. - extra).max(1.))
+        .child(inside);
+    let mut parts = vec![crate::ui::parts::menu::guarded(list)];
+    if let Some(status) = status {
+        parts.push(status.absolute(PAD, h - footer - extra).w(w - 2. * PAD));
+    }
+    parts
+}
+
+fn privacy_question(s: &State, inside: f32) -> El {
+    let revision = s.playlists.revision;
+    let names = WHO.map(|(_, name)| s.tr(name));
+    let privacy = if asked(s) {
+        s.playlists.privacy
+    } else {
+        s.playlists.sheet.left.1
+    };
+    let question = Question {
+        key: "playlist-privacy",
+        prompt: s.tr("Who can see it"),
+        detail: match privacy {
+            PlaylistPrivacy::Private => s.tr("Only you."),
+            PlaylistPrivacy::Unlisted => s.tr("Anyone with the link."),
+            PlaylistPrivacy::Public => s.tr("Everyone."),
+        },
+        chosen: WHO.iter().position(|(who, _)| *who == privacy),
+    };
+    let pick = move |s: &mut State, i: usize| {
+        if s.playlists.revision == revision {
+            s.playlists.privacy = WHO[i].0;
+        }
+    };
+    question.view(s, &names, inside, pick)
+}
+
 /// Over the whole window, which it dims.
 pub(crate) fn view(s: &State, window: (f32, f32), bar_top: f32) -> Option<El> {
     let look = &s.look;
@@ -284,14 +445,13 @@ pub(crate) fn view(s: &State, window: (f32, f32), bar_top: f32) -> Option<El> {
     }
     let w = dialog::wide(window.0);
     let inside = w - 2. * PAD;
-    let names = WHO.map(|(_, name)| s.tr(name));
     let mode = s.playlists.dialog.as_ref().map(|d| &d.mode);
     let action = match mode {
         Some(Mode::SaveQueue) => s.tr("Save"),
         Some(Mode::Copy(copy)) if copy.ready() == Ready::Again => s.tr("Try again"),
         Some(Mode::Copy(_)) => s.tr("Copy"),
         None => sheet.said.borrow().action.clone(),
-        _ if sheet.rename => s.tr("Rename"),
+        Some(Mode::Edit(edit)) => edit.action(s),
         _ => s.tr("Create"),
     };
     let cancel = s.tr("Cancel");
@@ -304,7 +464,7 @@ pub(crate) fn view(s: &State, window: (f32, f32), bar_top: f32) -> Option<El> {
     };
     let footer = FOOT + extra;
     let copies = if sheet.copy { NEXT + NOTE } else { sheet.asks };
-    let whole = if sheet.rename { 254. } else { 358. } + copies + extra;
+    let whole = if sheet.edit { 418. } else { 358. } + copies + extra;
     // Less air between its parts where the window is too low for all of it.
     let room_for = window.1 - chrome::BELOW - 8.;
     let less = (whole - room_for).clamp(0., AIR);
@@ -362,70 +522,17 @@ pub(crate) fn view(s: &State, window: (f32, f32), bar_top: f32) -> Option<El> {
     };
 
     let import_wait = super::dialog::import_wait(s);
-    let name = if sheet.rename {
-        s.tr("Rename playlist")
+    let name = if sheet.edit {
+        s.tr("Edit playlist")
     } else if sheet.copy {
         s.tr("Copy to a new playlist")
     } else {
         s.tr("New playlist")
     };
-    let (art, detail) = match mode {
-        Some(Mode::Rename(target)) => {
-            let (art, count) = super::dialog::edit_head(s, target);
-            let current = (sheet.initial != target.title).then(|| target.title.clone());
-            (art, current.or(count))
-        }
-        Some(Mode::Copy(copy)) => {
-            let (art, line) = copy.head();
-            (art, Some(line))
-        }
-        Some(Mode::Import(_)) if import_wait.is_some() => (None, import_wait.clone()),
-        Some(Mode::Import(of)) => {
-            let n = of.starts();
-            let said = featherplay_core::trn!(
-                "Starts with {} song" | "Starts with {} songs" % n,
-                crate::stats::count(n as u64)
-            );
-            (None, Some(said))
-        }
-        _ => {
-            let saving = matches!(mode, Some(Mode::SaveQueue));
-            let detail = match mode {
-                Some(Mode::SaveQueue) => {
-                    s.player.as_deref().filter(|p| p.queue_savable()).map(|p| {
-                        crate::queue::track_count(p.current.iter().chain(p.upcoming.iter()), true)
-                    })
-                }
-                Some(Mode::Create(songs)) if !songs.is_empty() => {
-                    Some(crate::queue::track_count(songs.iter(), true))
-                }
-                _ => (sheet.count > 0)
-                    .then(|| trn!("Starts with {n} song" | "Starts with {n} songs" % sheet.count)),
-            };
-            let playing = s.current().filter(|_| saving);
-            let art = playing.and_then(crate::art::track_url);
-            let art = art.map(|url| url.into_owned());
-            (art.or_else(|| sheet.art.clone()), detail)
-        }
-    };
     if mode.is_some() {
-        let said = Said {
-            art,
-            list: match mode {
-                Some(Mode::Rename(target)) => Some(target.id.clone()),
-                _ => None,
-            },
-            detail,
-            action,
-            order: copy::asked(s).map(|copy| copy.order).unwrap_or_default(),
-            note: copy::asked(s).map(copy::Copy::note),
-            making: match mode {
-                Some(Mode::Import(of)) => Some((of.clone(), of.covers(s))),
-                _ => None,
-            },
-            leads: matches!(mode, Some(Mode::Create(songs)) if songs.is_empty()),
-        };
-        sheet.said.replace(said);
+        sheet
+            .said
+            .replace(heading(s, mode, action, import_wait.as_deref()));
     }
     let Said {
         art,
@@ -434,6 +541,7 @@ pub(crate) fn view(s: &State, window: (f32, f32), bar_top: f32) -> Option<El> {
         action,
         order,
         note,
+        status,
         making,
         leads,
     } = sheet.said.borrow().clone();
@@ -473,11 +581,13 @@ pub(crate) fn view(s: &State, window: (f32, f32), bar_top: f32) -> Option<El> {
     };
     let revision = s.playlists.revision;
     let submit = move |s: &mut State, tx: &mut Tx| {
-        if s.playlists.revision == revision {
+        if s.playlists.revision == revision && !tx.key_repeat() && tx.press_clicks() <= 1 {
             s.playlists.sheet.pressed(tx);
             super::dialog::submit(s);
         }
     };
+    let editor = editor::asked(s);
+    let locked = editor.is_some_and(editor::Editor::locked);
     let bad = playlist_write::bad_name(&draft.text).map(|bad| match bad {
         BadName::Long => tr!("At most {} characters", playlist_write::NAME).to_owned(),
         BadName::Brackets => s.tr("Don't put > after <"),
@@ -497,7 +607,13 @@ pub(crate) fn view(s: &State, window: (f32, f32), bar_top: f32) -> Option<El> {
     .select_all_on_focus(true)
     // Also after a press: it is where the letters go.
     .focus_ring_always()
-    .on_edit(|s: &mut State| &mut s.playlists.draft)
+    .read_only(locked)
+    .on_edit_opt(move |s: &mut State| {
+        (revision == s.playlists.revision
+            && asked(s)
+            && locked == editor::asked(s).is_some_and(editor::Editor::locked))
+        .then_some(&mut s.playlists.draft)
+    })
     .on_submit(submit);
     let across = sheet
         .followers
@@ -534,11 +650,6 @@ pub(crate) fn view(s: &State, window: (f32, f32), bar_top: f32) -> Option<El> {
     });
     let field = field.live_opacity(&field_ink);
 
-    let privacy = if asked(s) {
-        s.playlists.privacy
-    } else {
-        sheet.left.1
-    };
     let reduced = s.wheel.reduced.get();
     // A question shows once there is room for it above the buttons.
     let shows = |part: El, foot: f32| {
@@ -568,27 +679,27 @@ pub(crate) fn view(s: &State, window: (f32, f32), bar_top: f32) -> Option<El> {
         let order = question.view(s, &names, inside, pick);
         shows(order.absolute(PAD, top).w(inside), top + 84.)
     });
-    let who = (!sheet.rename).then(|| {
-        let question = Question {
-            key: "playlist-privacy",
-            prompt: s.tr("Who can see it"),
-            detail: match privacy {
-                PlaylistPrivacy::Private => s.tr("Only you."),
-                PlaylistPrivacy::Unlisted => s.tr("Anyone with the link."),
-                PlaylistPrivacy::Public => s.tr("Everyone."),
-            },
-            chosen: WHO.iter().position(|(who, _)| *who == privacy),
+    let mut status_line = status.as_ref().map(|line| {
+        parts::words(line, Type::SecondLine, look.ink2)
+            .role("status")
+            .max_lines(3)
+            .help_when_truncated(line)
+    });
+    let details = if sheet.edit {
+        let top = CHOICE - less * 0.7;
+        let inline = if scrolls && locked {
+            None
+        } else {
+            status_line.take()
         };
-        let pick = move |s: &mut State, i: usize| {
-            if s.playlists.revision == revision {
-                s.playlists.privacy = WHO[i].0;
-            }
-        };
+        let part = description(s, inside, locked, inline, submit);
+        shows(part.absolute(PAD, top), top + 110.)
+    } else {
         let next = if sheet.copy { NEXT } else { 0. };
         let top = CHOICE + next - less * 0.7;
-        let who = question.view(s, &names, inside, pick);
+        let who = privacy_question(s, inside);
         shows(who.absolute(PAD, top).w(inside), top + 84.)
-    });
+    };
     let note = note.filter(|_| sheet.copy).map(|(glyph, line)| {
         let top = long - footer - NOTE - 10. + less * 0.3;
         let line = say(&line, Type::SecondLine, look.ink)
@@ -627,18 +738,26 @@ pub(crate) fn view(s: &State, window: (f32, f32), bar_top: f32) -> Option<El> {
         _ if empty => s.tr("Enter a playlist name."),
         (Some(bad), _) => bad,
         (None, Some(note)) => note.clone(),
+        _ if editor.is_some() => status.unwrap_or_else(|| s.tr("No changes to save.")),
         _ => import_wait.unwrap_or_default(),
     };
-    let stuck = empty || wrong_name || waits;
+    let stuck =
+        editor.is_some_and(|e| e.disabled(s)) || (!locked && (empty || wrong_name || waits));
     if stuck {
-        submit_label = submit_label.can(parts::Can::No(&why));
+        submit_label = submit_label.can(if editor.is_some_and(editor::Editor::busy) {
+            parts::Can::Busy
+        } else {
+            parts::Can::No(&why)
+        });
     }
-    let back = dialog::answer(s, "playlist-cancel", &cancel, false).on_entry(move |s, tx| {
-        if s.playlists.revision == revision {
-            s.playlists.sheet.pressed(tx);
-            crate::menus::close(s);
-        }
-    });
+    let back = dialog::answer(s, "playlist-cancel", &cancel, false)
+        .disabled(editor.is_some_and(editor::Editor::saving))
+        .on_entry(move |s, tx| {
+            if s.playlists.revision == revision {
+                s.playlists.sheet.pressed(tx);
+                crate::menus::close(s);
+            }
+        });
     let main = dialog::submit(s, submit_label, true)
         .disabled(stuck)
         .on_entry(submit);
@@ -682,17 +801,17 @@ pub(crate) fn view(s: &State, window: (f32, f32), bar_top: f32) -> Option<El> {
             .a11y_hidden()
     });
     let all = |el: El| el.absolute(0., 0.).size(w, h);
-    let asks = [Some(title), Some(field), in_order, who, note, import];
+    let asks = [
+        Some(title),
+        Some(field),
+        in_order,
+        Some(details),
+        note,
+        import,
+    ];
     let asks = asks.into_iter().flatten();
-    let asks: Vec<_> = if scrolls {
-        let inside = el().size(w, long - footer).shrink_by(0.).children(asks);
-        let list = crate::ui::scroll("playlist-questions");
-        let list = list.scroll_fade(rune::ScrollFade::strength(24.));
-        let list = list
-            .absolute(0., 0.)
-            .size(w, h - footer - 12.)
-            .child(inside);
-        vec![crate::ui::parts::menu::guarded(list)]
+    let asks = if scrolls {
+        scrolled(asks, (w, h), long, footer, status_line)
     } else {
         asks.collect()
     };
@@ -752,7 +871,10 @@ pub(crate) fn view(s: &State, window: (f32, f32), bar_top: f32) -> Option<El> {
         // Not with the second click on the button it came out of.
         .child(shade.hit().on_entry(move |s, tx| {
             if s.playlists.revision == revision
-                && s.playlists.draft.text == s.playlists.sheet.initial
+                && editor::asked(s).map_or_else(
+                    || s.playlists.draft.text == s.playlists.sheet.initial,
+                    |e| !e.dirty(&s.playlists) && !e.saving(),
+                )
             {
                 s.playlists.sheet.pressed(tx);
                 crate::menus::close(s);
@@ -761,7 +883,11 @@ pub(crate) fn view(s: &State, window: (f32, f32), bar_top: f32) -> Option<El> {
         // Or a press beside its buttons would reach the scrim.
         .on_mount(|s: &mut State, _| s.presses.opened())
         .child(surface.hit().on_press(|_: &mut State| ()))
-        .modal(true, |s: &mut State| _ = crate::menus::close(s));
+        .modal(true, |s: &mut State| {
+            if !editor::asked(s).is_some_and(editor::Editor::saving) {
+                crate::menus::close(s);
+            }
+        });
     Some(match &sheet.back {
         Some(back) => layer.focus_return(back),
         None => layer,

@@ -21,8 +21,8 @@ use featherplay_core::sync::LockExt;
 use featherplay_ytm::{
     AccountIdentity, AccountInfo, Added, Album, AlbumSummary, ApiError, Artist, ArtistSummary,
     Charts, EntryId, HistoryDay, HomeFeed, HomeShelf, Identity, MoodPage, MoodSection, Playlist,
-    PlaylistPart, PlaylistRemove, PlaylistRest, PlaylistSummary, Release, Releases, SearchFilter,
-    SearchResults, SearchSuggestions, convert,
+    PlaylistChange, PlaylistDetails, PlaylistPart, PlaylistRemove, PlaylistRest, PlaylistSummary,
+    Release, Releases, SearchFilter, SearchResults, SearchSuggestions, convert,
 };
 use serde_json::Value;
 use sha1::{Digest, Sha1};
@@ -87,6 +87,8 @@ pub struct Fixtures {
     /// Override for signed-out YouTube video search (`answer_youtube_videos`).
     youtube_videos: Mutex<Option<Result<Vec<Track>, ApiError>>>,
     head: Mutex<Option<Result<PlaylistSummary, ApiError>>>,
+    edits: Mutex<HashMap<String, PlaylistChange>>,
+    pub refuse_next_description: Mutex<bool>,
 }
 
 #[derive(Default)]
@@ -156,6 +158,8 @@ impl Fixtures {
             music_videos: Mutex::default(),
             youtube_videos: Mutex::default(),
             head: Mutex::default(),
+            edits: Mutex::default(),
+            refuse_next_description: Mutex::default(),
         })
     }
 
@@ -310,6 +314,7 @@ impl Fixtures {
 
     /// The service may already have a different name from the one in Library.
     pub fn answer_playlist_head(&self, answer: Result<PlaylistSummary, ApiError>) {
+        self.edits.lock_or_recover().clear();
         *self.head.lock_or_recover() = Some(answer);
     }
 
@@ -326,6 +331,49 @@ impl Fixtures {
             .into_iter()
             .find(|row| convert::bare_playlist_id(&row.id.0) == convert::bare_playlist_id(&id.0))
             .ok_or(ApiError::NotFound)
+    }
+
+    pub(crate) fn playlist_details(&self, id: &PlaylistId) -> Result<PlaylistDetails, ApiError> {
+        let mut summary = self.playlist_head(id)?;
+        let changes = self.edits.lock_or_recover();
+        let change = changes.get(convert::bare_playlist_id(&id.0));
+        if let Some(title) = change.and_then(|c| c.title.as_ref()) {
+            summary.title.clone_from(title);
+        }
+        let description = change
+            .and_then(|c| c.description.clone())
+            .unwrap_or_default();
+        Ok(PlaylistDetails {
+            summary,
+            description,
+            privacy: None,
+        })
+    }
+
+    pub(crate) fn update_playlist(
+        &self,
+        id: &PlaylistId,
+        change: &PlaylistChange,
+    ) -> Result<(), ApiError> {
+        *self
+            .reads
+            .lock_or_recover()
+            .entry("update_playlist".into())
+            .or_default() += 1;
+        let mut edits = self.edits.lock_or_recover();
+        let saved = edits
+            .entry(convert::bare_playlist_id(&id.0).to_owned())
+            .or_default();
+        if change.title.is_some() {
+            saved.title.clone_from(&change.title);
+        }
+        if change.description.is_some() {
+            if std::mem::take(&mut *self.refuse_next_description.lock_or_recover()) {
+                return Err(ApiError::Parse("description refused".into()));
+            }
+            saved.description.clone_from(&change.description);
+        }
+        Ok(())
     }
 
     /// The recorded playlist, standing for one of the account's own, then the searched ones,

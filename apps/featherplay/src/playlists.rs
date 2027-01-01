@@ -24,6 +24,7 @@ use crate::{Page, State, browse, home, menus};
 mod bar;
 pub(crate) mod copy;
 mod dialog;
+mod editor;
 pub(crate) mod marks;
 pub(crate) use bar::{TOOLS, selection_bar};
 mod reorder;
@@ -41,6 +42,7 @@ pub(crate) struct Playlists {
     selection: Selection,
     dialog: Option<Dialog>,
     draft: TextEdit,
+    description: TextEdit,
     privacy: PlaylistPrivacy,
     revision: u64,
     created: VecDeque<PlaylistId>,
@@ -180,7 +182,7 @@ enum Mode {
     Copy(Box<copy::Copy>),
     Import(crate::imports::Making),
     SaveQueue,
-    Rename(EditTarget),
+    Edit(Box<editor::Editor>),
     Delete(EditTarget),
 }
 
@@ -197,6 +199,7 @@ pub(crate) fn close(s: &mut State) -> bool {
     lists
         .sheet
         .leave(&draft.text, std::mem::take(&mut lists.privacy));
+    lists.sheet.description = std::mem::take(&mut lists.description);
     true
 }
 
@@ -369,7 +372,8 @@ pub(crate) fn making(s: &mut State) -> Option<&mut crate::imports::Making> {
 
 pub(crate) fn editing(s: &State, id: &str) -> bool {
     let id = bare_playlist_id(id);
-    matches!(s.playlists.edits.get(id), Some(Edit::Pending))
+    editor::asked(s).is_some_and(|e| e.busy() && bare_playlist_id(&e.target.id.0) == id)
+        || matches!(s.playlists.edits.get(id), Some(Edit::Pending))
         || matches!(&s.playlists.dialog, Some(Dialog { mode: Mode::Delete(target), refreshing: true, .. })
             if bare_playlist_id(&target.id.0) == id)
 }
@@ -499,16 +503,13 @@ pub(crate) fn preview(s: &mut State, what: &str, name: &str) -> Result<(), Strin
     }
     let songs = fixtures.radio().map_err(|e| e.to_string())?;
     let some = songs[..songs.len().min(5)].to_vec();
-    let (title, target) = (
-        list.title.clone(),
-        EditTarget {
-            id: list.id,
-            title: list.title,
-        },
-    );
+    let target = EditTarget {
+        id: list.id,
+        title: list.title,
+    };
     match what {
         "delete" => show(s, source, Mode::Delete(target), ""),
-        "rename" => show(s, source, Mode::Rename(target), &title),
+        "rename" | "edit" => editor::preview(s, source, target, name),
         "add" => match name.parse() {
             // As if this many had come.
             Ok(n) => {

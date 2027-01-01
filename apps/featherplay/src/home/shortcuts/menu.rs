@@ -501,7 +501,7 @@ fn view(s: &State, menu: &Menu) -> Option<El> {
     }
     match ends {
         Some(Has::Own) => {
-            last.push(edit(Rename, "rename", tr("Rename…"), Icon::Rename));
+            last.push(edit(Rename, "rename", tr("Edit playlist…"), Icon::Rename));
             last.push(edit(Delete, "delete", tr("Delete…"), Icon::Delete));
         }
         Some(Has::Saved) => {

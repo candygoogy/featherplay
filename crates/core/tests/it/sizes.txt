@@ -17,7 +17,7 @@ file 1704 apps/featherplay/src/imports/tests.rs
 file 2642 apps/featherplay/src/lyrics/lookup.rs
 file 1744 apps/featherplay/src/lyrics/motion.rs
 file 3371 apps/featherplay/src/lyrics/regressions.rs
-file 2885 apps/featherplay/src/playlists/tests.rs
+file 2855 apps/featherplay/src/playlists/tests.rs
 file 3127 apps/featherplay/src/queue/comments/compose.rs
 file 1523 apps/featherplay/src/rooms/page.rs
 file 1879 apps/featherplay/src/search/view.rs
@@ -41,7 +41,7 @@ file 1745 crates/store/src/settings.rs
 file 2214 crates/store/tests/it/store.rs
 file 1802 crates/streams/src/chain/tests.rs
 file 1729 crates/streams/src/native/request.rs
-file 1648 crates/ytm/src/api.rs
+file 1638 crates/ytm/src/api.rs
 file 2240 crates/ytm/src/convert/playlists.rs
 file 2807 crates/ytm/tests/it/convert.rs
 fn 107 apps/featherplay/src/account/live.rs follow
@@ -150,10 +150,9 @@ fn 112 apps/featherplay/src/mini/live.rs tick
 fn 149 apps/featherplay/src/mini/view.rs impl Frame::buttons
 fn 104 apps/featherplay/src/mini/view.rs impl Frame::tools
 fn 132 apps/featherplay/src/mini/volume.rs impl Frame::volume
-fn 101 apps/featherplay/src/playlists.rs preview
 fn 101 apps/featherplay/src/playlists/copy.rs ended
 fn 193 apps/featherplay/src/playlists/dialog.rs destinations
-fn 495 apps/featherplay/src/playlists/sheet.rs view
+fn 460 apps/featherplay/src/playlists/sheet.rs view
 fn 251 apps/featherplay/src/playlists/tests.rs sidebar_playlist_edits_confirm_the_current_library_target_without_opening_it
 fn 105 apps/featherplay/src/playlists/tests.rs song_picker_wraps_over_virtual_rows_and_back
 fn 118 apps/featherplay/src/preferences/frame.rs sections

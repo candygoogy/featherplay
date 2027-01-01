@@ -2899,10 +2899,6 @@ msgstr "[Waiting for your library to refresh.]"
 msgid "Reopen the menu to see the current options."
 msgstr "[Reopen the menu to see the current options.]"
 
-#: src/home/shortcuts/menu.rs:504 src/playlists/dialog.rs:939
-msgid "Rename…"
-msgstr "[Rename…]"
-
 #: src/home/shortcuts/menu.rs:505 src/home/shortcuts/menu/tests.rs:106 src/imports/tests.rs:74 src/imports/tests.rs:613 src/imports/tests.rs:1100 src/imports/tests.rs:1700 src/playlists/copy.rs:398 src/playlists/copy/tests.rs:120 src/playlists/copy/tests.rs:188 src/playlists/copy/tests.rs:484
 msgid "Delete…"
 msgstr "[Delete…]"
@@ -5487,6 +5483,90 @@ msgstr "[Play on…]"
 msgid "Listen together…"
 msgstr "[Listen together…]"
 
+#: src/home/shortcuts/menu.rs:504 src/playlists/dialog.rs:971
+msgid "Edit playlist…"
+msgstr "[Edit playlist…]"
+
+#: src/playlists/dialog.rs:753
+msgid "Playlist saved"
+msgstr "[Playlist saved]"
+
+#: src/playlists/editor.rs:79 src/playlists/tests/edit.rs:13
+msgid "Check details"
+msgstr "[Check details]"
+
+#: src/playlists/editor.rs:80
+msgid "Back to draft"
+msgstr "[Back to draft]"
+
+#: src/playlists/editor.rs:81
+msgid "Saving…"
+msgstr "[Saving…]"
+
+#: src/playlists/editor.rs:96
+msgid "Changed elsewhere. These are the saved details."
+msgstr "[Changed elsewhere. These are the saved details.]"
+
+#: src/playlists/editor.rs:108
+msgid "Name and description changed"
+msgstr "[Name and description changed]"
+
+#: src/playlists/editor.rs:109
+msgid "Name changed"
+msgstr "[Name changed]"
+
+#: src/playlists/editor.rs:110
+msgid "Description changed"
+msgstr "[Description changed]"
+
+#: src/playlists/editor.rs:305
+msgid "Playlist settings changed. Close and reopen to edit."
+msgstr "[Playlist settings changed. Close and reopen to edit.]"
+
+#: src/playlists/editor.rs:310
+msgid "Couldn't confirm what was saved. Check details."
+msgstr "[Couldn't confirm what was saved. Check details.]"
+
+#: src/playlists/editor.rs:312 src/playlists/editor.rs:445
+msgid "Can't read this playlist yet. Try again."
+msgstr "[Can't read this playlist yet. Try again.]"
+
+#: src/playlists/editor.rs:314
+msgid "Check your connection. Nothing was sent."
+msgstr "[Check your connection. Nothing was sent.]"
+
+#: src/playlists/editor.rs:316
+msgid "Couldn't check the playlist. Nothing was sent."
+msgstr "[Couldn't check the playlist. Nothing was sent.]"
+
+#: src/playlists/editor.rs:410 src/playlists/editor.rs:449 src/playlists/tests/edit.rs:145
+msgid "Name saved. Description not saved."
+msgstr "[Name saved. Description not saved.]"
+
+#: src/playlists/editor.rs:413
+msgid "Description saved. Name not saved."
+msgstr "[Description saved. Name not saved.]"
+
+#: src/playlists/editor.rs:415
+msgid "Couldn't save changes. Check details."
+msgstr "[Couldn't save changes. Check details.]"
+
+#: src/playlists/editor.rs:417
+msgid "Changes not confirmed. Check details."
+msgstr "[Changes not confirmed. Check details.]"
+
+#: src/playlists/sheet.rs:343
+msgid "Description"
+msgstr "[Description]"
+
+#: src/playlists/sheet.rs:474
+msgid "Edit playlist"
+msgstr "[Edit playlist]"
+
+#: src/playlists/sheet.rs:700
+msgid "No changes to save."
+msgstr "[No changes to save.]"
+
 #: src/messages/tests.rs:77 src/playlists/dialog.rs:719 src/playlists/tests.rs:2322
 msgid "Playlist renamed"
 msgstr "[Playlist renamed]"
@@ -5761,17 +5841,9 @@ msgstr "[Unlisted]"
 msgid "Public"
 msgstr "[Public]"
 
-#: src/playlists/sheet.rs:294
-msgid "Rename"
-msgstr "[Rename]"
-
 #: src/playlists/sheet.rs:295
 msgid "Create"
 msgstr "[Create]"
-
-#: src/playlists/sheet.rs:366
-msgid "Rename playlist"
-msgstr "[Rename playlist]"
 
 #: src/playlists/sheet.rs:368
 msgid "Copy to a new playlist"

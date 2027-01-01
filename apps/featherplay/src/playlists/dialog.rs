@@ -64,7 +64,7 @@ pub(crate) fn panel(s: &State, window: (f32, f32)) -> Option<El> {
             );
             frame_parts::question(s, "actions-panel", &heading, width, says, answers)
         }
-        Mode::SaveQueue | Mode::Rename(_) | Mode::Create(_) | Mode::Copy(_) | Mode::Import(_) => {
+        Mode::SaveQueue | Mode::Edit(_) | Mode::Create(_) | Mode::Copy(_) | Mode::Import(_) => {
             return None;
         }
     })
@@ -580,6 +580,9 @@ pub(super) fn import_wait(s: &State) -> Option<String> {
 }
 
 pub(super) fn submit(s: &mut State) {
+    if editor::asked(s).is_some() {
+        return editor::submit(s);
+    }
     let title = s.playlists.draft.text.trim().to_owned();
     if title.is_empty() {
         s.tell(s.tr("Enter a playlist name."));
@@ -632,9 +635,6 @@ pub(super) fn submit(s: &mut State) {
         }
         Mode::Copy(copy) => copy::begin(s, d.source, *copy, title, privacy),
         Mode::Import(of) => crate::imports::made(s, &of, title, privacy),
-        Mode::Rename(target) if target.title != title => {
-            check(s, d.source, target, Change::Rename(title, true));
-        }
         Mode::SaveQueue if s.player.as_deref().is_some_and(|p| p.queue_savable()) => {
             s.send(Action::Playlist(PlaylistAction::SaveQueueAsPlaylist {
                 title: Some(title),
@@ -699,42 +699,75 @@ fn latest(s: &State, id: &PlaylistId) -> bool {
         if messages::aim(s) == Some(messages::Id::Own(*n)))
 }
 
-fn rename(s: &mut State, source: Arc<Source>, target: EditTarget, name: String, undoable: bool) {
+fn undo(s: &mut State, source: Arc<Source>, target: EditTarget, name: String) {
     let (id, title) = (target.id.clone(), name.clone());
     let owner = crate::imports::rename_owner(s, &id);
-    let work = move |src: Arc<Source>| async move {
-        src.rename_playlist(&id, &title).await?;
+    let service = copy::Service::new(s, &source);
+    let work = move |_| async move {
+        let change = featherplay_ytm::PlaylistChange {
+            title: Some(title),
+            description: None,
+        };
+        service.update(&id, &change).await?;
         Ok(owner.await)
     };
     request(s, source.clone(), work, move |s, result| {
         let owner = match result {
             Ok(owner) => owner,
-            Err(e) => return failed(s, source, target, Change::Rename(name, undoable), e),
+            Err(e) => return failed(s, source, target, Change::Undo(name), e),
         };
-        let id = &target.id;
-        playlist_changed(s, id, Some((&target.title, &name)));
-        if let Some(owner) = owner {
-            crate::imports::renamed(s, id, &name, &owner);
-        }
-        let message = Message::of(&name, tr!("Playlist renamed"))
-            .done()
-            .playlist(s, id, None);
-        s.tell(if undoable {
-            let from = EditTarget {
-                id: id.clone(),
-                title: name,
-            };
-            let undo = Change::Rename(target.title, false);
-            message.act(s.tr("Undo"), move |s| {
-                if latest(s, &from.id) {
-                    check(s, source.clone(), from.clone(), undo.clone());
-                }
-            })
-        } else {
-            message
-        });
-        told(s, id);
+        renamed(s, &target.id, &target.title, &name, owner.as_deref());
+        s.tell(
+            Message::of(&name, tr!("Playlist renamed"))
+                .done()
+                .playlist(s, &target.id, None),
+        );
+        told(s, &target.id);
     });
+}
+
+pub(super) fn renamed(
+    s: &mut State,
+    id: &PlaylistId,
+    before: &str,
+    name: &str,
+    owner: Option<&str>,
+) {
+    playlist_changed(s, id, Some((before, name)));
+    if let Some(owner) = owner {
+        crate::imports::renamed(s, id, name, owner);
+    }
+}
+
+pub(super) fn saved(
+    s: &mut State,
+    source: Arc<Source>,
+    before: &PlaylistSummary,
+    name: &str,
+    name_only: bool,
+) {
+    let id = &before.id;
+    let line = if name_only {
+        tr!("Playlist renamed")
+    } else {
+        tr!("Playlist saved")
+    };
+    let message = Message::of(name, line).done().playlist(s, id, None);
+    s.tell(if name_only {
+        let from = EditTarget {
+            id: id.clone(),
+            title: name.into(),
+        };
+        let undo = Change::Undo(before.title.clone());
+        message.act(s.tr("Undo"), move |s| {
+            if latest(s, &from.id) {
+                check(s, source.clone(), from.clone(), undo.clone());
+            }
+        })
+    } else {
+        message
+    });
+    told(s, id);
 }
 
 fn playlist_changed(s: &mut State, id: &PlaylistId, change: Option<(&str, &str)>) {
@@ -797,8 +830,7 @@ fn confirm(s: &mut State, source: Arc<Source>, id: PlaylistId, delete: bool, dra
     if delete {
         show(s, source, Mode::Delete(target), "");
     } else {
-        let draft = draft.unwrap_or(&target.title).to_owned();
-        show(s, source, Mode::Rename(target), &draft);
+        editor::open(s, source, target, draft);
     }
 }
 
@@ -819,7 +851,7 @@ fn delete(s: &mut State, tx: &mut Tx) {
 #[derive(Clone)]
 pub(super) enum Change {
     Delete,
-    Rename(String, bool),
+    Undo(String),
 }
 
 fn told(s: &mut State, id: &PlaylistId) {
@@ -845,7 +877,7 @@ fn reopen(source: Arc<Source>, id: PlaylistId, draft: Option<String>) -> impl Fn
 
 fn failed(s: &mut State, source: Arc<Source>, target: EditTarget, change: Change, error: ApiError) {
     let what = match &change {
-        Change::Rename(name, _) => tr!("Couldn't rename it to “{}”.", name),
+        Change::Undo(name) => tr!("Couldn't rename it to “{}”.", name),
         Change::Delete => s.tr("Couldn't delete the playlist."),
     };
     let message = if matches!(error, ApiError::Parse(_)) && !error.refused() {
@@ -854,7 +886,7 @@ fn failed(s: &mut State, source: Arc<Source>, target: EditTarget, change: Change
         menus::failed(s, &target.title, &what, &error)
     };
     let draft = match change {
-        Change::Rename(name, _) => Some(name),
+        Change::Undo(name) => Some(name),
         Change::Delete => None,
     };
     let again = reopen(source, target.id.clone(), draft);
@@ -903,7 +935,7 @@ pub(super) fn check(s: &mut State, source: Arc<Source>, target: EditTarget, chan
             return;
         }
         let denied = |s: &mut State, title: &str, mut line: String| {
-            if let Change::Rename(name, _) = &change {
+            if let Change::Undo(name) = &change {
                 line = format!("{} {line}", tr!("Couldn't rename it to “{}”.", name));
             }
             s.tell(Message::of(title, line).failed());
@@ -930,13 +962,13 @@ pub(super) fn check(s: &mut State, source: Arc<Source>, target: EditTarget, chan
             return denied(s, &row.title, line);
         }
         if row.title != target.title {
-            if let Change::Rename(name, _) = change
+            if let Change::Undo(name) = change
                 && (menus::visible(s) || s.asking())
             {
                 let what = tr!("Couldn't rename it to “{}”.", name);
                 let message = Message::of(row.title, what).failed();
                 let again = reopen(source, target.id.clone(), Some(name));
-                s.tell(message.act(s.tr("Rename…"), again));
+                s.tell(message.act(s.tr("Edit playlist…"), again));
                 return told(s, &target.id);
             }
             s.presses.opened();
@@ -945,7 +977,7 @@ pub(super) fn check(s: &mut State, source: Arc<Source>, target: EditTarget, chan
         s.playlists.edits.insert(key, Edit::Pending);
         match change {
             Change::Delete => remove_playlist(s, source, target),
-            Change::Rename(name, undoable) => rename(s, source, target, name, undoable),
+            Change::Undo(name) => undo(s, source, target, name),
         }
     });
 }

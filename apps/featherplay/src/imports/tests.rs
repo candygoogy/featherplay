@@ -216,6 +216,7 @@ fn library(book: Book, folder: &Path) -> (Runtime<State>, Shared) {
     (rt, book)
 }
 
+#[track_caller]
 fn until(rt: &mut Runtime<State>, done: impl Fn(&State) -> bool) {
     let deadline = Instant::now() + Duration::from_secs(20);
     while !done(&rt.state) {
@@ -551,6 +552,8 @@ fn renaming_a_playlist_and_undoing_it_keep_the_import_in_step() {
     rt.secondary_up(x, y);
     rt.frame(0.1);
     press(&mut rt, "sidebar-rename");
+    until(&mut rt, |s| !crate::playlists::editing(s, "PLcopy1"));
+    rt.frame(0.);
     // A rename can precede the lookup of the current account.
     rt.update(|s, _| s.imports.whose = None);
     rt.key(rune::Key::Text("After hours".into()).into());
@@ -1218,6 +1221,8 @@ fn listening_shows_in_the_bar_and_ends_with_the_page() {
     rt.click("like");
     assert!(actions.try_recv().is_err());
     rt.click("play");
+    // Pointing at Play wakes the sound device first.
+    assert!(matches!(actions.try_recv(), Ok(Action::WakeOutput)));
     assert!(matches!(actions.try_recv(), Ok(Action::ListenedEnough)));
     rt.update(|s, _| s.navigate(Page::Library));
     assert!(matches!(actions.try_recv(), Ok(Action::ListenedEnough)));

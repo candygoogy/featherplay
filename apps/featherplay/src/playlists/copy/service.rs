@@ -5,6 +5,7 @@ use featherplay_controller::catalog::Catalog;
 use featherplay_controller::playlist_write::{Account, Listed};
 
 use super::*;
+use featherplay_ytm::{PlaylistChange, PlaylistDetails};
 
 pub(crate) struct Service {
     source: Arc<Source>,
@@ -65,6 +66,37 @@ impl Service {
             });
         }
         self.source.playlist_head(id).await
+    }
+
+    pub(crate) async fn details(&self, id: &PlaylistId) -> Result<PlaylistDetails, ApiError> {
+        #[cfg(feature = "probe")]
+        if self.book.is_some() && Book::at(id).is_some() {
+            return Ok(PlaylistDetails {
+                summary: self.head(id).await?,
+                description: String::new(),
+                privacy: None,
+            });
+        }
+        self.source.playlist_details(id).await
+    }
+
+    pub(crate) async fn update(
+        &self,
+        id: &PlaylistId,
+        change: &PlaylistChange,
+    ) -> Result<(), ApiError> {
+        #[cfg(feature = "probe")]
+        if let Some(book) = &self.book
+            && let Some(index) = Book::at(id)
+        {
+            let mut book = book.lock().unwrap();
+            let (title, ..) = book.made.get_mut(index).ok_or(ApiError::NotFound)?;
+            if let Some(name) = &change.title {
+                title.clone_from(name);
+            }
+            return Ok(());
+        }
+        self.source.update_playlist(id, change).await
     }
 
     /// Whose sign-in it writes with, as `Source::whose` says it.

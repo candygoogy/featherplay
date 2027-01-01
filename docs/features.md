@@ -272,16 +272,17 @@ If YouTube asks you to wait, **Post** becomes available again when the wait ends
   it's ready, unless you opened another form. A playlist made from selected songs
   keeps repeated songs. When you start with songs or save
   **Up next**, choose **Open** in the message to see the new playlist.
-  **Playlist menu** lets you rename or delete your own playlists. When you confirm,
-  featherplay checks the name and owner with YouTube Music. If the name changed,
-  featherplay asks again with the new name. If the playlist is gone, belongs to
-  someone else or can't be checked, featherplay tells you and leaves it alone.
-  After a failed rename, **Try again** shows the current name and the one you
-  typed. You can edit it before you confirm. If the playlist has since left
-  your library, the message tells you. For a failed deletion, **Try again**
-  reopens the question. While **Delete** says **Checking…**, choose **Keep it** or
-  press `Esc` to cancel. Deleting a playlist is permanent.
-  You can undo the latest rename from the message over the player bar. If the
+  **Playlist menu** lets you edit or delete your own playlists. **Edit playlist…**
+  reads the current name and full description. Press `Enter` in the description
+  for a new line. **Save** sends only what you changed and checks what was saved.
+  If another device changed the playlist, compare the saved details with your
+  draft before saving again. **Check details** only reads the playlist.
+  **Cancel** or `Esc` discards your draft.
+  If the playlist is gone, belongs to someone else or can't be checked, featherplay
+  leaves it alone. For a failed deletion, **Try again** reopens the question.
+  While **Delete** says **Checking…**, choose **Keep it** or press `Esc` to cancel.
+  Deleting a playlist is permanent.
+  When you change just the name, the message over the player bar offers **Undo**. If the
   playlist is playing, its name changes in **Up next** and on Home too. Its radio
   keeps its name.
 - **Copy to a new playlist…** in the menu of a playlist, also of someone else's and of **Liked

@@ -13,5 +13,8 @@ The crate's lockfile and changelog are omitted.
 2. In `src/parse/search.rs`, a spelling hint only marks a filtered answer empty
    if no result shelf accompanies it. Keep the shelf for exact-match searches.
 
+3. In `src/query/playlist/edit.rs`, emit each privacy change once in the same uppercase
+   form as creation. The player's text edits do not set privacy.
+
 When upstream makes HTTP/2 optional, remove the first patch and check the player's dependency
 tree for h2 before comparing release sizes.

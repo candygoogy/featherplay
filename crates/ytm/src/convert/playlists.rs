@@ -25,6 +25,9 @@ use crate::{
     PlaylistSummary,
 };
 
+mod details;
+pub use details::playlist_details;
+
 const GRID_CONTINUATION: &str = "/continuationContents/gridContinuation";
 const SHELF_CONTINUATION: &[&str] = &["continuationContents", "musicShelfContinuation"];
 const PLAYLIST_HEADER_ITEM: &str = "/contents/twoColumnBrowseResultsRenderer/tabs/0/tabRenderer/content/sectionListRenderer/contents/0";
@@ -619,12 +622,7 @@ pub(crate) fn saved_by_account(raw: &str, id: &PlaylistId) -> Result<Option<bool
 }
 
 fn privacy(page: &Value, id: &PlaylistId) -> Option<crate::PlaylistPrivacy> {
-    let edit = page.pointer(PLAYLIST_HEADER_ITEM)?.pointer(
-        "/musicEditablePlaylistDetailHeaderRenderer/editHeader/musicPlaylistEditHeaderRenderer",
-    )?;
-    if edit.get("playlistId")?.as_str()? != id.0 {
-        return None;
-    }
+    let edit = details::editor(page, id)?;
     match edit.get("privacy")?.as_str()? {
         "PRIVATE" => Some(crate::PlaylistPrivacy::Private),
         "PUBLIC" => Some(crate::PlaylistPrivacy::Public),
@@ -1139,6 +1137,10 @@ fn episode_list_header(
 /// A fresh check before changing a playlist. An editable header also appears
 /// for collaborators. Only a Delete command for this very ID proves ownership.
 pub fn playlist_head(raw: &str, id: &PlaylistId) -> Result<PlaylistSummary, ApiError> {
+    checked_head(raw, id).map(|(row, _)| row)
+}
+
+fn checked_head(raw: &str, id: &PlaylistId) -> Result<(PlaylistSummary, Value), ApiError> {
     let v = json(raw)?;
     check_error(&v)?;
     if super::signed_out_of(&v) {
@@ -1152,7 +1154,7 @@ pub fn playlist_head(raw: &str, id: &PlaylistId) -> Result<PlaylistSummary, ApiE
     let item = v.pointer(PLAYLIST_HEADER_ITEM).ok_or_else(unknown)?;
     let row = raw_playlist_header(&v, id).ok_or_else(unknown)?;
     if row.owned || (!editable(&v) && find_first(item, "deletePlaylistEndpoint").is_none()) {
-        Ok(row)
+        Ok((row, v))
     } else {
         Err(unknown())
     }
@@ -1175,16 +1177,7 @@ fn raw_playlist_header(v: &Value, id: PlaylistId) -> Option<PlaylistSummary> {
         (edit.pointer("/header/musicResponsiveHeaderRenderer")?, ours)
     };
     // A name used for confirmation must be complete, including spaces and styled text.
-    let name = h.get("title")?;
-    let title = if let Some(text) = name.get("simpleText") {
-        text.as_str()?.to_owned()
-    } else {
-        name.get("runs")?
-            .as_array()?
-            .iter()
-            .map(|run| run.get("text")?.as_str())
-            .collect::<Option<String>>()?
-    };
+    let title = details::complete(h.get("title")?)?;
     if title.trim().is_empty() {
         return None;
     }
@@ -2101,6 +2094,7 @@ mod tests {
         #[test]
         fn only_the_delete_command_for_this_playlist_counts(
             suffix in "[a-zA-Z0-9_-]{1,24}", title in "[A-Z][a-z ]{0,30}[a-z]",
+            text in ".{0,80}",
         ) {
             let title = format!(" {title} 𝙍𝙤𝙖𝙙 ");
             let id = format!("PL{suffix}");
@@ -2116,6 +2110,10 @@ mod tests {
                 if own {
                     item["actions"] = command.clone();
                 }
+                item["editHeader"] = json!({"musicPlaylistEditHeaderRenderer": {
+                    "playlistId":id, "title":{"simpleText":title},
+                    "description":{"runs":[{"text":text},{"text":"\nend"}]}
+                }});
                 let mut page = json!({"musicEditablePlaylistDetailHeaderRenderer": item});
                 for key in super::PLAYLIST_HEADER_ITEM.rsplit('/').filter(|key| !key.is_empty()) {
                     page = if key == "0" { json!([page]) } else { json!({ (key): page }) };
@@ -2124,6 +2122,11 @@ mod tests {
                 let result = super::playlist_head(&page.to_string(), &key);
                 let expected = (own && !malformed).then(|| (true, title.clone()));
                 prop_assert_eq!(result.map(|row| (row.owned, row.title)).ok(), expected);
+                let details = super::playlist_details(&page.to_string(), &key);
+                prop_assert_eq!(details.ok().map(|d| d.description), (own && !malformed).then(|| format!("{text}\nend")));
+                let item = page.pointer_mut(super::PLAYLIST_HEADER_ITEM).unwrap();
+                item["musicEditablePlaylistDetailHeaderRenderer"]["editHeader"]["musicPlaylistEditHeaderRenderer"]["description"]["runs"][1]["text"] = Value::Null;
+                prop_assert!(super::playlist_details(&page.to_string(), &key).is_err());
             }
         }
 
