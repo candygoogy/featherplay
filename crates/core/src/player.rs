@@ -10,7 +10,7 @@ mod episodes;
 mod live;
 use crate::live::LiveState;
 use crate::radio::RadioPage;
-pub use episodes::{EpisodeMarks, EpisodeProgress, PLAYBACK_SPEEDS, SIGNED_OUT};
+pub use episodes::{EpisodeMarks, EpisodeProgress, PLAYBACK_SPEEDS, SIGNED_OUT, SPEED_RANGE};
 
 use std::cell::Cell;
 use std::collections::{HashMap, HashSet};

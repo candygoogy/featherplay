@@ -114,6 +114,7 @@ fn local(action: &mut Action) -> bool {
         | Action::Radio { .. }
         | Action::SeekTo(_)
         | Action::SetVolume { .. }
+        | Action::PreviewSpeed(..)
         | Action::Rate(..)
         | Action::RateFrom(..)
         | Action::EpisodeCards(..)

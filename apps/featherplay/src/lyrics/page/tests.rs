@@ -572,6 +572,8 @@ fn a_last_word_without_an_end_leaves_the_break_its_dots() {
         assert_eq!(found, gaps);
         let leaves = words.plan(1.)[0].leave;
         assert_eq!(leaves < 10_000., held == 31, "{leaves}");
+        let delay = words.plan(0.93)[0].enter - words.plan(1.)[0].enter;
+        assert!((delay - (1000. / 0.93 - 1000.)).abs() < 0.001);
     }
 }
 

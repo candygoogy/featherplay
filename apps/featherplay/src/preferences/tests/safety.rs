@@ -507,7 +507,7 @@ fn crossfade_and_speed_are_off_while_someone_listens_along() {
         s.settings.skip_silence = SkipSilence::Everywhere;
         s.settings.crossfade = 5;
         s.settings.fade_on_skip = true;
-        s.settings.playback_speed = 125;
+        s.settings.playback_speed = 93;
         s.settings.pitch_follows_speed = true;
     });
     let mut actions = rt.state.transport.capture_actions();
@@ -564,6 +564,13 @@ fn crossfade_and_speed_are_off_while_someone_listens_along() {
                 .filter(|(_, n)| n.label() == Some(why) || n.value() == Some(why))
                 .count();
             assert_eq!(seen, if off { paced.len() } else { 0 }, "{name}, {room:?}");
+            if room.is_none() && name == "Playback speed" {
+                rt.click(&key);
+                settle(&mut rt);
+                assert_eq!(rt.presented_focus_key(), Some("pref-Playback speed-2"));
+                assert!(is_there(&rt, "pref-Playback speed-6"));
+                press(&mut rt, Key::Escape);
+            }
             if off {
                 rt.click(&key);
                 settle(&mut rt);

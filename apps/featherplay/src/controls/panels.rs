@@ -22,6 +22,7 @@ use crate::ui::{
 };
 use crate::{State, chrome};
 
+pub(super) mod fine;
 mod speakers;
 pub(crate) use speakers::{SpeakerUi, active_speaker, network_speakers, pick_device, pick_speaker};
 
@@ -78,6 +79,9 @@ fn choice(s: &State, panel: Panel) -> Option<String> {
         Panel::More => None,
         Panel::Speed if show(s).is_some() && override_speed(s).is_none() => {
             Some("speed-default".into())
+        }
+        Panel::Speed if !featherplay_store::Settings::SPEEDS.contains(&speed_now(s)) => {
+            Some(fine::KEY.into())
         }
         Panel::Speed => Some(format!("speed-{}", speed_now(s))),
         Panel::Sleep => {
@@ -156,6 +160,7 @@ pub(crate) fn toggle_more(s: &mut State) {
 }
 
 fn set(s: &mut State, open: Option<Open>) {
+    fine::cancel(s);
     if let Some(next) = open {
         let last = s
             .controls
@@ -402,9 +407,10 @@ fn contents(s: &State, cx: &Cx<State>, open: Open, live: bool) -> (El, f32) {
     // actions in sight even with a two-line countdown and three end choices.
     let p = &Places::new(window.0);
     let compact = open.panel == Panel::Sleep && room < 306.;
+    let speed_width = bar_w.min(348.);
     let (label, wide, rows) = match open.panel {
         Panel::More => ("More", menu::WIDTH, more::view(s, p)),
-        Panel::Speed => ("Playback speed", 348., speed(s)),
+        Panel::Speed => ("Playback speed", speed_width, speed(s, speed_width)),
         Panel::Sleep => ("Sleep timer", menu::PANEL, sleep(s, compact)),
         Panel::PlayOn => ("Play on", menu::PANEL, speakers::view(s)),
     };
@@ -467,6 +473,7 @@ fn contents(s: &State, cx: &Cx<State>, open: Open, live: bool) -> (El, f32) {
         let head = if matches!(open.panel, Panel::Speed | Panel::Sleep) {
             menu::head(look, &label, None)
                 .pr(4.)
+                .children((open.panel == Panel::Speed).then(|| fine::readout(s)))
                 .child(el().grow(1.))
                 .children(back)
         } else {
@@ -490,7 +497,7 @@ fn contents(s: &State, cx: &Cx<State>, open: Open, live: bool) -> (El, f32) {
     (base, wide)
 }
 
-pub(super) fn speed_label(value: u8) -> String {
+pub(crate) fn speed_label(value: u8) -> String {
     format!("{}×", f32::from(value) / 100.)
 }
 
@@ -538,35 +545,25 @@ fn override_speed(s: &State) -> Option<u8> {
 }
 
 pub(super) fn speed_now(s: &State) -> u8 {
-    override_speed(s).unwrap_or(s.settings.playback_speed)
+    fine::held(s)
+        .or_else(|| override_speed(s))
+        .unwrap_or(s.settings.playback_speed)
 }
 
-fn speed(s: &State) -> Vec<El> {
-    let target = show(s)
-        .cloned()
-        .zip(s.player.as_ref().and_then(|p| p.queue.current));
+fn speed(s: &State, wide: f32) -> Vec<El> {
+    let target = fine::target(s);
     let rate = if target.is_some() {
-        override_speed(s)
+        fine::held(s).or_else(|| override_speed(s))
     } else {
-        Some(s.settings.playback_speed)
+        Some(speed_now(s))
     };
     let choose = |value| {
         let show = target.clone();
-        let source = s.source();
         move |s: &mut State, tx: &mut Tx| {
             if !pop::meant(s, tx) {
                 return;
             }
-            if let Some((id, entry)) = &show {
-                s.send(Action::ShowSpeed(*entry, id.clone(), value, source.clone()));
-            } else if let Some(value) = value
-                && !crate::rooms::paced(s)
-                && s.send(Action::Account(AccountAction::Set(Change::PlaybackSpeed(
-                    value,
-                ))))
-            {
-                s.settings.playback_speed = value;
-            }
+            fine::choose(s, show.clone(), value);
             close(s);
         }
     };
@@ -593,6 +590,7 @@ fn speed(s: &State) -> Vec<El> {
         out.push(menu::sub(&s.look, &s.tr("This show")).pt(0.).pb(2.));
     }
     out.push(side_by_side(choices));
+    out.push(fine::view(s, wide));
     if target.is_some() {
         let label = tr!(
             "Use default speed ({})",
@@ -854,6 +852,18 @@ fn episode_choices_name_the_current_show_and_chapter_without_changing_music() {
                 choice(&rt.state, Panel::Speed).as_deref(),
                 Some("speed-default")
             );
+            let (x, y) = rt.find(fine::KEY).unwrap();
+            let wheel = rune::WheelEvent::new(0., -60.).notch(true).ticks(Some(-1.));
+            for _ in 0..7 {
+                rt.wheel_event(wheel.at(x, y));
+                rt.frame(0.);
+            }
+            assert_eq!(override_speed(&rt.state), Some(93));
+            assert!(rt.accessibility_tree().nodes.iter().any(|(_, n)| {
+                n.author_id() == Some(fine::KEY)
+                    && n.label() == Some("Playback speed")
+                    && n.value() == Some("0.93×")
+            }));
         }
         rt.click(key);
         rt.frame(0.);
@@ -863,11 +873,7 @@ fn episode_choices_name_the_current_show_and_chapter_without_changing_music() {
                 matches!(a, Action::ShowSpeed(EntryId(1), id, Some(150), _) if id.0 == "MPSPPLSoundings")
             });
             assert!(picked, "{requests:?}");
-            rt.update(|s, _| {
-                let show = show(s).unwrap().clone();
-                s.browse.episodes.speeds.insert(show, 150);
-                open(s, Panel::Speed, "more");
-            });
+            rt.update(|s, _| open(s, Panel::Speed, "more"));
             rt.frame(0.25);
             assert_eq!(
                 choice(&rt.state, Panel::Speed).as_deref(),
@@ -944,6 +950,35 @@ fn all_panels_from_more_fit_above_the_bar_at_full_zoom() {
             assert_eq!(rt.presented_focus_key(), Some("speed-200"));
             assert!(rt.find("speed-200").is_some());
             press(&mut rt, Key::Down);
+            assert_eq!(rt.presented_focus_key(), Some("speed-fine"));
+            for (key, value) in [
+                (Key::Left, 99),
+                (Key::Right, 100),
+                (Key::Up, 101),
+                (Key::Down, 100),
+                (Key::PageDown, 95),
+                (Key::PageUp, 100),
+                (Key::End, 200),
+                (Key::Home, 50),
+            ] {
+                press(&mut rt, key);
+                assert_eq!(rt.state.settings.playback_speed, value);
+            }
+            let [x, y, w, h] = rt.presented("speed-fine").unwrap().0;
+            let (x, y) = (x + w / 2., y + h / 2.);
+            rt.pointer_down(x, y);
+            for (offset, value) in [(0., 100), (-0.007, 99), (0.007, 101), (0., 100)] {
+                rt.pointer_move(x + w * offset, y);
+                rt.frame(0.);
+                assert_eq!(rt.state.settings.playback_speed, 50);
+                assert_eq!(speed_now(&rt.state), value);
+            }
+            rt.pointer_up(x, y);
+            rt.frame(0.);
+            assert_eq!(rt.state.settings.playback_speed, 100);
+            rt.update(|_, tx| tx.focus("speed-fine", true));
+            rt.frame(0.);
+            press(&mut rt, Key::Tab);
             assert_eq!(rt.presented_focus_key(), Some("speed-pitch"));
             press(&mut rt, Key::Enter);
             assert!(rt.state.settings.pitch_follows_speed);

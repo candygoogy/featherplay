@@ -458,6 +458,8 @@ mod tests {
         // (seconds, speed, stalled from, heard, a play)
         for (secs, speed, stall, heard, play) in [
             (20, 200, 99, 20, true),
+            (31, 93, 99, 31, false),
+            (33, 93, 99, 33, true),
             (40, 50, 99, 40, false),
             (60, 100, 10, 10, false),
         ] {

@@ -103,6 +103,8 @@ pub enum Action {
         save: bool,
         asked: u64,
     },
+    /// While dragging, only for this entry. None restores the saved speed.
+    PreviewSpeed(Option<EntryId>, Option<u8>),
     /// Like or unlike: one write to the account.
     Rate(TrackId, LikeStatus),
     /// Local bookmark edits are scoped like the menu that offered them.

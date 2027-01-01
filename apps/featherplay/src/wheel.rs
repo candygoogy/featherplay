@@ -9,7 +9,7 @@ use rune::{App, DragAutoScroll, El, Tx, WheelEvent, WindowPointerKind};
 
 use crate::State;
 
-const LINE: f32 = 60.;
+pub(crate) const LINE: f32 = 60.;
 const NOTCH: f64 = 0.180;
 const FINE: f64 = 0.060;
 const FINE_HOLD: f64 = 0.500;

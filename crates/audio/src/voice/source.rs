@@ -974,7 +974,7 @@ mod tests {
                     .fold(0., f32::max)
             };
             let normal = step(&tone);
-            for speed in [0.5, 0.75, 0.8, 1.25, 1.5, 2.] {
+            for speed in [0.5, 0.75, 0.8, 0.93, 1.07, 1.25, 1.5, 2.] {
                 let controls = playing();
                 let (tx, _rx) = mpsc::channel();
                 let source = |id, way| {

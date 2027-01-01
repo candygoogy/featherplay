@@ -693,12 +693,15 @@ All off until you turn them on, except Match song volumes.
   Songs on the same album play in order without an automatic fade. Turn on **Fade on
   skip** to fade when you change songs yourself. Changing speed during a fade affects
   both songs. The lyrics and seek bar switch songs halfway through.
-- Choose **Playback speed** from 0.5× to 2× in **More** on the player bar or Settings > Playback.
+- In **More > Playback speed**, drag the slider from 0.5× to 2× in 1% steps. Choose **1×**
+  or double-click the slider to return to normal. Settings > Playback also lists the
+  six presets and your current speed.
   Songs keep their pitch by default. Turn on **Pitch follows speed** to hear a lower pitch
   at 0.75× or a higher one at 1.25×. The choice is saved. Podcasts and import previews
   always keep their pitch. In a Listen together room, speed, crossfade and skip silence are off
   for everyone while someone listens along. Your own come back afterwards.
-  In the speed menu, use the arrow keys to reach **2×** and press `Enter` to choose it.
+  Use the arrow keys to reach a preset and press `Enter` to choose it. On the slider,
+  arrows adjust speed by 1%, Page Up and Page Down by 5%, and Home and End go to the limits.
 - **Mono** plays both channels in each ear, for one earbud or hearing on one side.
   **Balance** moves the sound toward the left or right. Both are in Settings > Sound.
   **Volume step** (1%, 2%, 5% or 10%) is in Settings > Playback.

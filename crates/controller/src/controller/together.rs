@@ -2102,6 +2102,7 @@ impl Controller {
     /// Speed, crossfade and skip silence as the room has them (`Together::at_room_pace`), else
     /// the settings'. Heard at once; a fade that's on ends as it began.
     fn together_pace(&mut self) {
+        self.preview_speed = None;
         self.audio.set_speed(self.effective_speed());
         self.audio.set_crossfade(self.crossfades());
         self.audio.set_skip_silences(self.effective_skip_silences());
@@ -2126,8 +2127,8 @@ impl Controller {
         if self.player.live().is_some() || self.together.at_room_pace() {
             100
         } else {
-            self.player
-                .show_speed()
+            self.preview_speed
+                .or_else(|| self.player.show_speed())
                 .unwrap_or(self.settings.playback_speed)
         }
     }

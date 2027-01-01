@@ -24,6 +24,7 @@ pub(crate) mod order;
 pub(crate) use now_playing::metadata_ready;
 pub(crate) use now_playing::{artist_photo, release};
 mod panels;
+pub(crate) use panels::speed_label;
 #[cfg(feature = "probe")]
 pub(crate) fn listening_panel(s: &mut State, speed: bool) {
     let choice = if speed {
@@ -113,6 +114,7 @@ pub(crate) struct Controls {
     taken: Swell,
     volume_popup: volume::Popup,
     more_volume: Slide,
+    fine: panels::fine::Fine,
     silences: Vec<featherplay_controller::controller::Mark>,
     volume_hint: sliders::VolumeHint,
     /// The level a drag began at, and whether it was off by Mute.
@@ -222,6 +224,7 @@ pub(crate) fn poll(s: &mut State, tx: &mut rune::Tx, clock_due: Option<f64>) -> 
     now_playing::poll(s);
     words::poll(s, tx);
     sliders::poll(s, tx, clock_due);
+    panels::fine::preview(s);
     let dirty = visualizer::poll(s, tx) | sliders::poll_hint(s, tx) | volume::poll(s, tx);
     let dirty = dirty | beside::poll(s, tx);
     let shuffled = order::poll(s, tx);
@@ -264,6 +267,9 @@ pub(crate) fn event(s: &mut State, event: &UiEvent) {
     match event {
         UiEvent::Player(p) => {
             cover::change(s, p);
+            if p.queue.current != s.player.as_ref().and_then(|p| p.queue.current) {
+                panels::fine::cancel(s);
+            }
             if p.live().is_some() {
                 panels::close_speed(s);
             }
@@ -298,10 +304,16 @@ pub(crate) fn event(s: &mut State, event: &UiEvent) {
         UiEvent::Sleep(timer) => panels::sleep_changed(s, *timer),
         UiEvent::Speakers(state) => panels::speakers_changed(s, state),
         UiEvent::Together(_) => panels::room_changed(s),
+        UiEvent::EpisodeProgress(progress, _)
+            if progress.available != s.browse.episodes.available =>
+        {
+            panels::fine::cancel(s);
+        }
         UiEvent::Account { .. }
         | UiEvent::Identity(_)
         | UiEvent::AskIdentity
         | UiEvent::Unreachable => {
+            panels::fine::cancel(s);
             s.controls.releases = Default::default();
             s.controls.cover.drop_all();
         }

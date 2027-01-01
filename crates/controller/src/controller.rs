@@ -141,6 +141,7 @@ pub struct Controller {
     volume: Option<f32>,
     /// The last one the window asked for (`Action::SetVolume`).
     volume_asked: u64,
+    preview_speed: Option<u8>,
     /// The performance harness's stand-in stream (`Options::fixture_stream`).
     fixture_stream: Option<fn() -> Option<ResolvedStream>>,
     /// Inputs to feed once the loop runs: the restored session or the `--play` radio.
@@ -721,19 +722,22 @@ impl Controller {
                 self.volume_asked = asked;
                 self.set_volume(value, save);
             }
+            Action::PreviewSpeed(entry, speed) => {
+                if self.player.queue().current_id() == entry && !self.together.at_room_pace() {
+                    self.preview_speed = speed;
+                    self.sync_show_speed();
+                }
+            }
             Action::ShowSpeed(entry, id, value, source) => {
+                self.preview_speed = None;
                 if self.ui.catalog.accepts_write(&source)
                     && !self.together.in_room()
                     && self.player.queue().current_id() == Some(entry)
+                    && self.player.set_show_speed(&id, value)
                 {
-                    self.catch_up();
-                    if self.player.queue().current_id() == Some(entry)
-                        && self.player.set_show_speed(&id, value)
-                    {
-                        self.save_episode_marks();
-                        self.sync_show_speed();
-                    }
+                    self.save_episode_marks();
                 }
+                self.sync_show_speed();
             }
             Action::EpisodeCards(tracks, source) => {
                 if self.ui.catalog.accepts_write(&source) && !self.together.in_room() {
@@ -1182,6 +1186,7 @@ impl Controller {
                 self.sleep_after_seek();
             }
             if moved {
+                self.preview_speed = None;
                 self.sync_show_speed();
             }
             if before.is_some_and(|t| t.as_ref() != self.player.queue().tuning()) {
