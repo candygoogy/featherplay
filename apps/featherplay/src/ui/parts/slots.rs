@@ -61,6 +61,21 @@ impl Slots {
         }
     }
 
+    /// If one name wraps alone, bring its neighbour along when that leaves a pair above.
+    pub(crate) fn keep_last_pair(mut self, gap: f32, room: f32) -> Self {
+        if let [.., third, _, prev, last] = self.at.as_mut_slice()
+            && last[0] == 0.
+            && third[1] == prev[1]
+            && prev[2] + gap + last[2] <= room
+        {
+            prev[0] = 0.;
+            prev[1] = last[1];
+            last[0] = prev[2] + gap;
+            self.size[0] = self.at.iter().map(|[x, _, w]| x + w).fold(0., f32::max);
+        }
+        self
+    }
+
     /// All on one line. Where that has too little room, each gives up its share.
     pub(crate) fn line(widths: &[f32], high: f32, gap: f32, room: f32) -> Self {
         let all: f32 = widths.iter().sum();
