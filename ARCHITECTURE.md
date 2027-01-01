@@ -342,6 +342,9 @@ Under `apps/featherplay/src/`, start with these modules.
   `lyrics/page/back.rs` is the way back to the line that is sung, once someone has read ahead.
   `lyrics/mount.rs` hands it the song, the clock and the inks. `lyrics/menu.rs` holds what can
   be done with the words, and `lyrics/immersive.rs` full screen and the page's keys.
+  On Windows, `crates/platform/src/windows/window/fullscreen.rs` intercepts the move to the
+  restore size that Windows requests before maximising. It saves those bounds for
+  Restore and lets a normal window go straight to its old size.
   A line of the page at rest is drawn from fixed values. It follows its `Live` values only while
   something moves, as Rune paints what follows one again in every frame.
   `song::words` is the one answer to whether the lines can be seen on that page. Tapping,

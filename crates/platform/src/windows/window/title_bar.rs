@@ -30,13 +30,13 @@ use windows::Win32::UI::Shell::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     EnableMenuItem, GWL_STYLE, GetClientRect, GetForegroundWindow, GetSystemMenu,
-    GetWindowLongPtrW, GetWindowPlacement, HTCAPTION, HTCLIENT, HTCLOSE, HTMAXBUTTON, HTMINBUTTON,
-    HTTOP, IsIconic, IsWindowVisible, IsZoomed, MF_BYCOMMAND, MF_ENABLED, MF_GRAYED, MINMAXINFO,
-    NCCALCSIZE_PARAMS, PostMessageW, RegisterWindowMessageW, SC_CLOSE, SC_MAXIMIZE, SC_MINIMIZE,
-    SC_MOVE, SC_RESTORE, SC_SIZE, SET_WINDOW_POS_FLAGS, SIZE_MAXIMIZED, SIZE_MINIMIZED, SW_HIDE,
-    SW_SHOWMINNOACTIVE, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
-    SendMessageW, SetWindowPlacement, SetWindowPos, TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenu,
-    WA_INACTIVE, WINDOWPLACEMENT, WINDOWPOS, WM_ACTIVATE, WM_DPICHANGED, WM_DWMNCRENDERINGCHANGED,
+    GetWindowLongPtrW, HTCAPTION, HTCLIENT, HTCLOSE, HTMAXBUTTON, HTMINBUTTON, HTTOP, IsIconic,
+    IsWindowVisible, IsZoomed, MF_BYCOMMAND, MF_ENABLED, MF_GRAYED, MINMAXINFO, NCCALCSIZE_PARAMS,
+    PostMessageW, RegisterWindowMessageW, SC_CLOSE, SC_MAXIMIZE, SC_MINIMIZE, SC_MOVE, SC_RESTORE,
+    SC_SIZE, SET_WINDOW_POS_FLAGS, SIZE_MAXIMIZED, SIZE_MINIMIZED, SW_HIDE, SW_SHOWMINNOACTIVE,
+    SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SendMessageW,
+    SetWindowPlacement, SetWindowPos, TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenu, WA_INACTIVE,
+    WINDOWPLACEMENT, WINDOWPOS, WM_ACTIVATE, WM_DPICHANGED, WM_DWMNCRENDERINGCHANGED,
     WM_GETDPISCALEDSIZE, WM_GETMINMAXINFO, WM_MOUSEMOVE, WM_NCCALCSIZE, WM_NCDESTROY, WM_NCHITTEST,
     WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN, WM_NCLBUTTONUP, WM_NCMOUSELEAVE, WM_NCMOUSEMOVE,
     WM_NCPAINT, WM_NCRBUTTONUP, WM_SETTINGCHANGE, WM_SIZE, WM_SYSCOLORCHANGE, WM_SYSCOMMAND,
@@ -340,12 +340,7 @@ fn scaled_placement(
     if from == 0 || to == 0 {
         return None;
     }
-    let mut p = WINDOWPLACEMENT {
-        length: size_of::<WINDOWPLACEMENT>() as u32,
-        ..Default::default()
-    };
-    // SAFETY: a live window and an initialised placement buffer.
-    unsafe { GetWindowPlacement(hwnd, &mut p) }.ok()?;
+    let p = super::placement(hwnd).ok()?;
     let r = p.rcNormalPosition;
     let (width, height) = frame_size(from, own_bar);
     let client = RECT {
@@ -903,7 +898,7 @@ mod tests {
             |_| {},
         )
         .expect("subclass");
-        // A maximised window enters borderless full screen without losing its maximised state.
+        // A borderless window should be all client area even with WS_MAXIMIZE set.
         // SAFETY: a live window of this thread; the frame is worked out again after it.
         unsafe {
             let style = GetWindowLongPtrW(h, GWL_STYLE) as u32;
@@ -924,6 +919,33 @@ mod tests {
             hit.0 as u32, HTCLIENT,
             "the bar's place doesn't drag the window"
         );
+
+        // A normal exit changes the frame in the same move. On the placement
+        // path Windows first asks for the restore size without changing the frame.
+        let handle = Handle::from_hwnd(h);
+        let flags = SWP_NOACTIVATE | SWP_NOZORDER;
+        // SAFETY: resize this never-shown test window without activating it.
+        let resize = |x, extra| unsafe {
+            SetWindowPos(h, None, x, 120, 640, 480, flags | extra).unwrap();
+        };
+        // SAFETY: restore the style of this never-shown test window.
+        unsafe { SetWindowLongPtrW(h, GWL_STYLE, WS_OVERLAPPEDWINDOW.0 as isize) };
+        super::super::leave_full_screen(handle, || {
+            resize(130, SET_WINDOW_POS_FLAGS(0));
+            assert_eq!(
+                rects(h).0,
+                outer,
+                "visited the restore size before maximise"
+            );
+        });
+        let restored = rects(h).0;
+        assert_eq!((restored.left, restored.right), (130, 770));
+        super::super::leave_full_screen(handle, || {
+            resize(150, SWP_FRAMECHANGED);
+            assert_eq!(rects(h).0.left, 150);
+        });
+        resize(170, SET_WINDOW_POS_FLAGS(0));
+        assert_eq!(rects(h).0.left, 170, "still holding back ordinary resizes");
 
         // SAFETY: the window made above, on this thread.
         unsafe { DestroyWindow(h) }.expect("destroy");
