@@ -930,10 +930,19 @@ over. The chain records the attempt before sending it, so cancellation still
 counts. A dropped connection releases the attempt for the player's bounded
 retries. The request reads the status and body once, without the account
 reader's renewal retry.
-A refusal keeps the anonymous message. A rate limit or unreadable answer is
+A refusal keeps the anonymous message. A login or age check on the account
+request is reported separately. A rate limit or unreadable answer is
 reported once. If the anonymous clients refuse again, their answer stands.
 Signing in clears earlier refusal marks so the queue can try those songs with
 the account.
+
+At Premium a queue hint can already have an account answer. When the ordinary
+clients also refuse a song, the hint uses that answer without waiting for the
+player. Only a final `Unavailable` enters the controller's five-minute cache.
+Next, Previous and automatic playback use it as well as preloads. Choosing a
+song or retrying it asks again. A guest follows the host and can still look
+for another copy. Network failures, rate limits and login checks stay out of
+this cache.
 
 After a network stop during playback, `controller/recovery.rs` waits up to two minutes
 for one system notice of Internet access (Windows NetworkInformation or NetworkManager

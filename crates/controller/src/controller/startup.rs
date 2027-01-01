@@ -72,8 +72,14 @@ fn signed_player(catalog: Catalog) -> featherplay_streams::SignedPlayer {
 
 fn signed_error(e: featherplay_ytm::ApiError) -> featherplay_streams::SignedError {
     use featherplay_streams::SignedError;
+    use featherplay_ytm::ApiError;
     if e.too_many() {
         SignedError::RateLimited
+    } else if matches!(
+        e,
+        ApiError::AuthExpired | ApiError::ConsentRequired | ApiError::SignInRequired
+    ) {
+        SignedError::SignInRequired
     } else if e.refused() {
         SignedError::Refused
     } else if e.unanswered() {
@@ -682,11 +688,19 @@ mod tests {
     #[test]
     fn only_a_missing_answer_can_release_a_signed_attempt() {
         use featherplay_streams::SignedError::*;
+        use featherplay_ytm::ApiError;
         let map = |why: &str| signed_error(featherplay_ytm::ApiError::Network(why.into()));
         assert_eq!(map("YouTube Music refused the request"), Refused);
         assert_eq!(map("API error code 429"), RateLimited);
         assert!(matches!(map("API error code 500"), Other(_)));
         assert!(matches!(map("error sending request"), Network(_)));
+        for error in [
+            ApiError::AuthExpired,
+            ApiError::ConsentRequired,
+            ApiError::SignInRequired,
+        ] {
+            assert_eq!(signed_error(error), SignInRequired);
+        }
     }
 
     #[tokio::test]

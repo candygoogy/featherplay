@@ -57,6 +57,57 @@ async fn a_premium_rate_limit_stops_before_high() {
 }
 
 #[tokio::test]
+async fn when_the_account_also_refused_a_premium_hint_the_answer_is_final() {
+    let (result, signed, ordinary) = lookup(Quality::Premium, Ok(VISIONOS_REFUSAL)).await;
+    assert_eq!((signed, ordinary), (1, 2));
+    assert!(
+        matches!(result, Err(crate::ResolveError::Unavailable(_))),
+        "{result:?}"
+    );
+    for transient in [
+        Err(SignedError::Refused),
+        Err(SignedError::Network("offline".into())),
+        Ok(BOT),
+    ] {
+        let (result, signed, ordinary) = lookup(Quality::Premium, transient).await;
+        assert_eq!((signed, ordinary), (1, 2));
+        assert_eq!(result.unwrap_err(), crate::ResolveError::Deferred);
+    }
+}
+
+#[tokio::test]
+async fn a_sign_in_check_on_the_last_request_is_not_a_song_refusal() {
+    use crate::ResolveError;
+    for (answer, age) in [
+        (Ok(BOT), false),
+        (Ok(AGE_GATED_PLAYER), true),
+        (Err(SignedError::SignInRequired), false),
+    ] {
+        let expired = answer.is_err();
+        let (result, signed, ordinary) = lookup(Quality::High, answer).await;
+        assert_eq!((signed, ordinary), (1, 2));
+        let error = result.unwrap_err();
+        if age {
+            assert!(
+                matches!(
+                    error,
+                    ResolveError::AgeRestricted {
+                        signed_in: true,
+                        ..
+                    }
+                ),
+                "{error:?}"
+            );
+        } else {
+            assert!(
+                matches!(error, ResolveError::BotCheck { signed_in, .. } if signed_in != expired),
+                "{error:?}"
+            );
+        }
+    }
+}
+
+#[tokio::test]
 async fn premium_plays_the_accounts_opus_without_asking_another_client() {
     let (result, signed, ordinary) = lookup(Quality::Premium, Ok(PLAYER)).await;
     assert_eq!(result.unwrap().itag, 251);
