@@ -157,6 +157,11 @@ Below the opening the app's window is pinned for 1,080 px (`src/components/Stage
 It starts on the first screen, then appears whole, narrow beside its words, and finally in the tray.
 `src/scripts/story-math.ts` picks the picture and times the move.
 
+The window and its copy in Make it yours share `src/demo/replica.ts` and `src/styles/replica.css`.
+Home and Explore use the same shelf. At either end, focus follows the arrow that can still
+scroll. Hover or keyboard focus reveals the controls over the cover. The playing bars in the
+lists and on the shelves rest when the browser loses focus or motion is reduced.
+
 - One wheel flick moves the page straight to the next picture's place, 360 px between pictures.
   A waiting turn gets its place once the picture arrives. With native scrolling, crossing the halfway
   mark by 18 px changes the picture, so small movements around the mark leave it alone.

@@ -42,7 +42,8 @@ export const faqGroups: FaqGroup[] = [
       {
         q: "What does it sound like?",
         a: [
-          "High uses YouTube Music’s Opus stream when available. Choose Standard in *Settings > Sound > Streaming quality* for AAC at 128 kbps. Songs already loaded keep their original quality.",
+          "High is the default. It uses Opus when available, at up to 160 kbps. In *Settings > Sound > Streaming quality*, you can choose *Standard* for AAC at about 128 kbps. A change takes effect on the next song.",
+          "With YouTube Music Premium, choose *Premium* for about 256 kbps. featherplay requests songs with your account and falls back to High if needed. *Sound path* shows the quality you’re hearing.",
         ],
       },
     ],
@@ -70,7 +71,8 @@ export const faqGroups: FaqGroup[] = [
             "**With any other browser,** choose *Paste from any browser*: sign in at music.youtube.com in a private window, press F12, open the Network tab, type browse in its filter and reload, then right-click the browse request, pick Copy and then Copy as cURL, and paste it into featherplay.",
             "**With another browser on your computer,** choose *Paste from any browser*. Sign in at music.youtube.com in a private window and open the browser’s developer tools. In Network, filter for *browse* and reload. From the browse request’s menu, choose Copy, then Copy as cURL. Paste it into featherplay.",
           ],
-          "**The session is kept** in *Windows Credential Manager*, or on Linux in your desktop’s keyring (the Secret Service, such as GNOME Keyring or KWallet). yt-dlp never receives your session cookies. Stream lookups normally run without an account. For age restrictions or a bot check, featherplay can retry with your session. After a bot check it can keep using your session for lookups on that route for 30 minutes. The session gives the same access to your account as a signed-in browser, so treat it like a password; *Sign out* from your account menu in the sidebar or in *Settings > Account* removes it.",
+          "**The session is kept** in *Windows Credential Manager*, or on Linux in your desktop’s keyring (the Secret Service, such as GNOME Keyring or KWallet). yt-dlp never receives your session cookies. The session gives the same access to your account as a signed-in browser, so treat it like a password. *Sign out* from your account menu in the sidebar or in *Settings > Account* removes it.",
+          "At *Premium* quality, featherplay uses your account to request songs. At *High* and *Standard*, it usually asks without signing in. It can retry with your session for an age restriction, a bot check or a song that YouTube says is unavailable to visitors. After a bot check it can keep using your session on that route for 30 minutes.",
         ],
       },
       {
@@ -143,7 +145,8 @@ export const faqGroups: FaqGroup[] = [
         id: "cant-play",
         q: "Some songs won’t play. Why?",
         a: [
-          "Some songs aren’t licensed in the country YouTube thinks you’re in. featherplay dims them, skips them in the queue and says so once per queue.",
+          "If YouTube says a song is unavailable to visitors and you’re signed in, featherplay tries once with your account before skipping it. Some songs aren’t licensed in the country YouTube thinks you’re in. featherplay dims those songs and skips them in the queue.",
+          "If YouTube refuses the audio file partway through a song, featherplay tries to keep playing from the same spot using another stream. If playback stops, press *Play* to try again from there.",
           "If many songs fail but play in a browser, the usual cause is a DNS service or filter that sends YouTube to its own servers in another country, as NextDNS’s YouTube option and some smart-DNS services do. featherplay may then say “Songs can’t play: DNS reroutes YouTube.” Turn that option off in your DNS service, or turn on *Look up YouTube directly* in *Settings > Network*: featherplay then asks Google’s or Cloudflare’s DNS over HTTPS for YouTube’s servers only.",
           "On a VPN or proxy, YouTube sometimes asks to confirm you aren’t a bot. If you’re signed in, featherplay falls back to a signed-in lookup automatically; if you’re signed out or YouTube still blocks that network, playback stops with a notice so you can sign in, switch servers, or set a custom *Proxy* (HTTP, HTTPS, SOCKS4 or SOCKS5) in *Settings > Network*.",
         ],

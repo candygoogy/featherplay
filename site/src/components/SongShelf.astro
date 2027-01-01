@@ -23,7 +23,11 @@ const { heading, tracks, years } = Astro.props;
         <button class="card" type="button" data-play={s.id} aria-label={`Play ${s.title}`}>
           <span class="card-cover">
             <img src={s.cover} width="170" height="170" alt="" loading="lazy" decoding="async" />
-            <span class="card-play" aria-hidden="true"><Icon name="play" size={20} /></span>
+            <span class="card-play" aria-hidden="true">
+              <Icon name="play" size={20} class="i-play" />
+              <Icon name="pause" size={20} class="i-pause" />
+              <span class="bars"><i></i><i></i><i></i></span>
+            </span>
           </span>
           <span class="t">{s.title}</span>
           <span class="a">{years && s.album ? `${s.artist}, ${s.album.year}` : s.artist}</span>

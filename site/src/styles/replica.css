@@ -360,7 +360,8 @@
   }
   .side-item > svg {
     flex: none;
-    margin-right: 5px;
+    margin-left: -2px;
+    margin-right: 7px;
     transition: translate var(--t-panel) var(--ease-drawer);
   }
   button.side-item:hover::before {
@@ -409,10 +410,10 @@
   .chips {
     display: flex;
     align-items: center;
-    gap: 16px;
+    gap: 14px;
     flex: none;
-    height: 40px;
-    margin: 6px 20px 3px 22px;
+    height: 32px;
+    margin: 9px 22px 5px;
   }
   .chip {
     height: 100%;
@@ -475,6 +476,13 @@
     inset: auto 0 var(--bar-clear);
     padding-bottom: 8px;
     background: var(--side);
+  }
+  .side-foot::before {
+    content: "";
+    position: absolute;
+    inset: -20px 0 100%;
+    background: linear-gradient(transparent, var(--side));
+    pointer-events: none;
   }
   /* The name, and the gear at the end of its row. */
   .account {
@@ -693,6 +701,7 @@
   /* Home's card: the art edge to edge at its left end, then the song's own colour from the art
      to the card's end. Its height, the art's too, goes by the window's. */
   .band {
+    --band-inset: 18px;
     --art: 264px;
     --w-band: color-mix(in srgb, var(--fl-lead) calc(var(--light) * 100%), var(--fd-lead));
     --w-low: color-mix(in srgb, var(--fl-tail) calc(var(--light) * 100%), var(--fd-tail));
@@ -723,23 +732,26 @@
     pointer-events: none;
   }
   .band-art {
+    position: relative;
+    display: grid;
+    place-items: center;
     flex: none;
     width: var(--art);
     height: var(--art);
     border-right: 1px solid var(--b-edge);
+    outline-offset: -4px;
   }
   .band-cover {
     width: 100%;
     height: 100%;
   }
-  /* Where it plays from, the title, the artist with the album and year, how much is left, and
-     the actions at the foot, 18 px from the card's top and foot. */
+  /* The source and Up next start on the same line, even in a short window. */
   .band-text {
     display: flex;
     flex-direction: column;
     flex: 1 1 0;
     min-width: 0;
-    padding: 18px 0;
+    padding: var(--band-inset) 0;
     font-size: 13px;
     line-height: 20px;
   }
@@ -832,7 +844,7 @@
     display: none;
     flex: none;
     width: 31.4cqw;
-    padding-top: 28px;
+    padding-top: var(--band-inset);
     font-size: 13px;
   }
   .band-next p {
@@ -926,10 +938,22 @@
     background: var(--pressed);
   }
   .sc-art {
+    position: relative;
     flex: none;
     width: var(--sc);
     height: var(--sc);
     border-radius: 10px;
+  }
+  .sc-art img {
+    width: 100%;
+    height: 100%;
+    border-radius: inherit;
+  }
+  .sc-art .cover-play {
+    border-radius: inherit;
+  }
+  .sc-tile:active .cover-play {
+    background: rgb(0 0 0 / 88%);
   }
   .sc-text {
     display: grid;
@@ -1048,8 +1072,7 @@
     font-size: 12px;
   }
 
-  /* Cards: whole covers, 20 px apart, as many as the row holds; the cover darkens a little on
-     hover, a round play button rises in on it. */
+  /* Cards: whole covers, 20 px apart, as many as the row holds. */
   .cards {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(152px, 50% - 10px), 1fr));
@@ -1074,7 +1097,7 @@
     border-radius: 50%;
     background: var(--hover) content-box;
     padding: 4px;
-    transition: background-color var(--t-hover), opacity var(--t-hover);
+    transition: background-color var(--t-hover), opacity var(--t-hover), transform var(--t-release) var(--spring-release);
   }
   .rail-head button:disabled {
     background: none;
@@ -1082,7 +1105,11 @@
     cursor: default;
   }
   .rail-head button:enabled:hover {
+    background-color: var(--tone);
+  }
+  .rail-head button:enabled:active {
     background-color: var(--pressed);
+    transform: scale(var(--press-scale));
   }
   .rail-head:has(button:first-of-type:disabled + button:disabled) button {
     visibility: hidden;
@@ -1128,29 +1155,30 @@
     gap: 2px;
     width: 100%;
     border-radius: 10px;
-    transition: transform var(--t-release) var(--spring-release);
-  }
-  .card:active {
-    transform: scale(var(--press-scale));
-    transition: transform var(--t-press) var(--ease-out);
   }
   .card-cover {
+    container-type: inline-size;
     position: relative;
     display: block;
     margin-bottom: 8px;
     border-radius: 10px;
     overflow: hidden;
   }
-  .card-cover::after {
+  :is(.band-art, .card-cover)::after {
     content: "";
     position: absolute;
     inset: 0;
-    background: #0000002e;
+    background: black;
     opacity: 0;
     transition: opacity var(--t-hover) ease;
   }
-  .card:is(:hover, :focus-visible) .card-cover::after {
-    opacity: 1;
+  :is(.card, .band-art):is(:hover, :focus-visible, :active) {
+    & .card-play { opacity: 1; }
+    &.band-art::after, & .card-cover::after { opacity: .35; }
+  }
+  :is(.card, .band-art):active {
+    &.band-art::after, & .card-cover::after { opacity: .48; }
+    & .card-play { background: rgb(0 0 0 / 88%); }
   }
   .card-cover img {
     width: 100%;
@@ -1160,31 +1188,37 @@
   .card-play {
     position: absolute;
     z-index: 1;
-    right: 10px;
-    bottom: 10px;
     display: grid;
     place-items: center;
     width: 40px;
     height: 40px;
+    border: 1px solid rgb(255 255 255 / 36%);
     border-radius: 50%;
     background: var(--cover-button);
     color: #fff;
     opacity: 0;
-    transform: translateY(4px);
-    transition:
-      opacity var(--t-fast) ease,
-      transform var(--t-fast) var(--ease-out),
-      background-color var(--t-hover) ease;
+    transition: opacity var(--t-hover) ease, background-color var(--t-hover) ease;
   }
-  .card-play svg {
-    fill: currentColor;
+  .card .card-play {
+    right: 8px;
+    bottom: 8px;
   }
-  .card:is(:hover, :focus-visible) .card-play {
+  @container (width < 152px) {
+    .song-shelf .card-play {
+      width: 34px;
+      height: 34px;
+      & svg { width: 17px; height: 17px; }
+    }
+  }
+  .library .card .card-play {
+    background: white;
+    color: #111112;
+    border: none;
+  }
+  .card[aria-current="true"]:not(:hover, :focus-visible, :active) .card-play {
     opacity: 1;
-    transform: none;
-  }
-  .card-play:hover {
-    background: #000000cc;
+    background: rgb(17 17 18 / 90%);
+    border-color: transparent;
   }
 
   /* Search results */
@@ -1880,14 +1914,16 @@
     grid-area: 1 / 1;
     fill: currentColor;
   }
-  .row:is(:hover, :focus-visible) .cover-play {
+  :is(.row, .sc-tile):is(:hover, :focus-visible, :active) .cover-play {
     opacity: 1;
   }
-  .cover-play .i-pause,
+  .verb-pause,
+  &[data-playing="true"] .row[aria-current="true"] .verb-play,
+  :is(.cover-play, .card-play) .i-pause,
   &[data-playing="true"] .row[aria-current="true"] .cover-play .i-play {
     display: none;
   }
-  &[data-playing="true"] .row[aria-current="true"] .cover-play .i-pause {
+  &[data-playing="true"] .row[aria-current="true"] :is(.verb-pause, .cover-play .i-pause) {
     display: block;
   }
   /* The song playing keeps its cover under the veil: three moving bars, or the pause it is on;
@@ -1900,31 +1936,31 @@
     grid-area: 1 / 1;
     gap: 2px;
     align-items: center;
-    height: 18px;
+    height: 19px;
     & i {
       width: 3.5px;
       height: 100%;
       border-radius: 2px;
       background: currentColor;
-      transform: scaleY(0.45);
+      transform: scaleY(calc(8 / 19));
     }
     & i:nth-child(2) {
       transform: none;
     }
     & i:nth-child(3) {
-      transform: scaleY(0.7);
+      transform: scaleY(calc(13 / 19));
     }
   }
-  .row[aria-current="true"]:not(:hover, :focus-visible) {
-    & .cover-play .i-play {
+  :is(.row, .card)[aria-current="true"]:not(:hover, :focus-visible, :active) {
+    & .i-play {
       display: none;
     }
-    & .cover-play .i-pause {
+    & .i-pause {
       display: block;
     }
   }
-  &[data-playing="true"] .row[aria-current="true"]:not(:hover, :focus-visible) {
-    & .cover-play .i-pause {
+  &[data-playing="true"] :is(.row, .card)[aria-current="true"]:not(:hover, :focus-visible, :active) {
+    & .i-pause {
       display: none;
     }
     & .bars {
@@ -1932,16 +1968,17 @@
     }
   }
   @media (prefers-reduced-motion: no-preference) {
-    &[data-playing="true"] .bars:not([data-away] *) i {
-      animation: bar-dance 0.52s ease-in-out infinite alternate;
+    /* Each bar takes half a turn of playing::swing to reach the other end. */
+    &[data-playing="true"] .bars:not([data-away] *, [data-minimised] *, [data-inactive] *) i {
+      animation: bar-dance var(--beat, .39s) ease-in-out var(--phase, 0s) infinite alternate;
     }
     .bars i:nth-child(2) {
-      animation-duration: 0.67s;
-      animation-delay: -0.3s;
+      --beat: .305s;
+      --phase: -.3s;
     }
     .bars i:nth-child(3) {
-      animation-duration: 0.59s;
-      animation-delay: -0.45s;
+      --beat: .455s;
+      --phase: -.45s;
     }
   }
   .row-text {
@@ -2486,9 +2523,7 @@
 @container app (height < 760px) {
   .replica .band {
     --art: 208px;
-  }
-  .replica .band-next {
-    padding-top: 16px;
+    --band-inset: 14px;
   }
   .replica .band-next .row {
     height: 52px;
@@ -2518,10 +2553,10 @@
     & .chips {
       display: none;
     }
-    & :is(.side-item > svg, .tb-brand) {
+    & .tb-brand {
       translate: 4px 0;
     }
-    & .account img {
+    & :is(.side-item > svg, .account img) {
       translate: 6px 0;
     }
     & .rail-gear {
@@ -2558,14 +2593,14 @@
       opacity: 0;
       visibility: hidden;
     }
-    & :is(.side-item > svg, .tb-brand) {
+    & .tb-brand {
       translate: 4px 0;
     }
-    & .account img {
+    & :is(.side-item > svg, .account img) {
       translate: 6px 0;
     }
     & .side-list {
-      translate: 0 -49px;
+      translate: 0 -46px;
     }
     & .rail-gear {
       height: 40px;
@@ -2700,11 +2735,9 @@
 @container home (width < 500px) {
   .replica .band {
     --art: 176px;
+    --band-inset: 12px;
     gap: 16px;
     padding-right: 16px;
-  }
-  .replica .band-text {
-    padding-block: 12px;
   }
   .replica .band-title {
     margin: 0;
@@ -2900,7 +2933,7 @@
     border: 2px solid ButtonText;
   }
   /* White on the cover's dark veil, as ever; and the search's edge says it has the keys. */
-  .replica .cover-play {
+  .replica :is(.cover-play, .card-play) {
     forced-color-adjust: none;
   }
   .replica .field:focus-within {
@@ -2956,7 +2989,7 @@
 }
 @keyframes bar-dance {
   from {
-    transform: scaleY(0.3);
+    transform: scaleY(calc(7 / 19));
   }
   to {
     transform: none;

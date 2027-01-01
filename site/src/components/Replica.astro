@@ -300,9 +300,10 @@ const pages: { page: View; icon: "home" | "library" | "explore" | "history" | "s
       <section class="page home" data-pane="home" aria-label="Home" hidden={view !== "home"}>
         <div class="home-top">
           <div class="band">
-            <span class="band-art">
+            <button class="band-art" type="button" data-act="nowplaying" aria-label="Open Now playing">
               <img class="band-cover" data-resume-cover src={song.cover} width="264" height="264" alt="" loading="lazy" decoding="async" />
-            </span>
+              <span class="card-play"><Icon name="chevronUp" size={20} /></span>
+            </button>
             <div class="band-text">
               <button class="band-from" type="button" data-act="source">Playing from {source}</button>
               <p class="band-title" data-resume-title>{song.title}</p>
@@ -335,7 +336,10 @@ const pages: { page: View; icon: "home" | "library" | "explore" | "history" | "s
                 shortcuts.map((t) => (
                   <li>
                     <button class="sc-tile" type="button" data-play={t.id} aria-label={`Play ${t.title}`}>
-                      <img class="sc-art" src={t.cover} width="54" height="54" alt="" loading="lazy" decoding="async" />
+                      <span class="sc-art">
+                        <img src={t.cover} width="54" height="54" alt="" loading="lazy" decoding="async" />
+                        <span class="cover-play"><Icon name="play" size={18} /></span>
+                      </span>
                       <span class="sc-text"><span class="t">{t.title}</span><span class="a">{t.line}</span></span>
                     </button>
                   </li>
@@ -507,7 +511,7 @@ const pages: { page: View; icon: "home" | "library" | "explore" | "history" | "s
                     </span>
                   </span>
                   <span class="row-text">
-                    <span class="visually-hidden" data-row-verb>Play </span>
+                    <span class="visually-hidden"><span class="verb-play">Play </span><span class="verb-pause">Pause </span></span>
                     <span class="t">{s.title}</span>
                     <span class="a">{s.artist}</span>
                   </span>

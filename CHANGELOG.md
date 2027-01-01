@@ -15,6 +15,7 @@ Notable changes to featherplay, newest first. The format follows
 - The Windows player is about 300 KiB smaller. Connections to music and artwork services now use HTTP/1.1 throughout.
 - Right-click a song in a playlist you can edit or a waiting song in **Up next** to remove just that copy. Both menus offer the same **Undo** as the selection bar.
 - The bars on the playing song keep moving while you use the window and settle when you switch away.
+- The website demo shows the same cover controls and playing bars. On Home and Explore, keyboard focus moves to the other arrow at the end of a shelf.
 
 ### Fixed
 
