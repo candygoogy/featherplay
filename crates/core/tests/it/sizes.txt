@@ -297,7 +297,7 @@ fn 155 crates/store/tests/it/store.rs every_setting_changed
 fn 114 crates/store/tests/it/store.rs files_another_program_holds_are_waited_for_then_left_alone
 fn 106 crates/store/tests/it/store.rs session_roundtrip
 fn 129 crates/store/tests/it/store.rs settings_defaults_when_missing
-fn 138 crates/streams/src/chain.rs impl Chain::run
+fn 133 crates/streams/src/chain.rs impl Chain::run
 fn 109 crates/streams/src/chain/tests.rs the_steps_run_in_order_until_one_answers
 fn 125 crates/streams/src/native/request.rs proptests::arb_format
 fn 136 crates/streams/src/native/request.rs proptests::oracle_parse_player_response
