@@ -27,9 +27,9 @@ const BUFFERING_DELAY: Duration = Duration::from_millis(150);
 const STOP_AFTER: Duration = Duration::from_secs(1);
 #[cfg(test)]
 const STOP_AFTER: Duration = Duration::from_millis(200);
-/// An output stopped this long may have let its device go idle (it did after 8-15 s,
-/// 2026-11-10), so `wake()` starts it ahead of a play. Stopped for less, a play starts it
-/// at once anyway.
+/// How long `wake()` keeps a paused output running: from pointing at Play to the press.
+const AWAKE: Duration = STOP_AFTER.saturating_mul(3);
+/// An output stopped this long may have let its device go idle (`REOPEN_IDLE`).
 #[cfg(not(test))]
 const WAKE_AFTER: Duration = Duration::from_secs(5);
 #[cfg(test)]
@@ -528,19 +528,18 @@ impl Engine {
                 if self.remote.is_some() {
                     return;
                 }
-                let idle = self.stopped_long();
-                let paused = self.controls.paused.load(Ordering::SeqCst);
+                if !self.controls.paused.load(Ordering::SeqCst) {
+                    return;
+                }
                 if REOPEN_IDLE {
                     // A new stream, stopped while paused, starts at once on the play.
-                    if idle && paused {
+                    if self.stopped_long() {
                         let _ = self.open_output(self.device.clone());
                     }
-                } else if paused
-                    && let Some(sink) = &mut self.sink
-                    && (idle || sink.unused())
+                } else if let Some(sink) = &mut self.sink
                     && sink.set_playing(true).is_ok()
                 {
-                    self.stop_at = Some(Instant::now() + STOP_AFTER);
+                    self.stop_at = Some(Instant::now() + AWAKE);
                 }
             }
             Msg::Subscribe(tx) => self.subscribers.push(tx),

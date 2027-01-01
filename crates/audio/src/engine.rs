@@ -8,8 +8,8 @@
 //!
 //! A running output wakes its device thread every few milliseconds even when it only plays
 //! silence, so `STOP_AFTER` into a pause the engine stops the output stream; `play()` starts
-//! it again. The device stays open, so resuming is as quick as from a short pause, unless
-//! Windows has let the device go idle meanwhile: then `wake()` starts it ahead of a play.
+//! it again. The device stays open, but Windows takes ~85 ms to start it however short the
+//! pause was, so `wake()` starts it ahead of a play.
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -610,9 +610,8 @@ impl AudioEngine {
     }
 
     /// A play may come in a moment (the window opens, the pointer rests on a song): while
-    /// paused, an output that is new or stopped `WAKE_AFTER` or more starts now, playing silence, so the play doesn't wait
-    /// ~85 ms for the device to wake. It stops again `STOP_AFTER` later unless something
-    /// plays. Paused or stopped a short while, it does nothing.
+    /// paused, the output starts now, playing silence, so the play doesn't wait ~85 ms for the
+    /// device. It stops again `AWAKE` later unless something plays.
     pub fn wake(&self) {
         self.send(Msg::Wake);
     }
