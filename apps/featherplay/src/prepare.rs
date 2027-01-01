@@ -164,6 +164,7 @@ impl Row {
         };
         if let Some(t) = track.filter(|t| worth_it(s, t)) {
             let t = t.into_owned();
+            s.send(Action::WakeOutput);
             fetch(s, t);
         }
     }
@@ -173,6 +174,23 @@ impl Row {
 fn worth_it(s: &State, t: &Track) -> bool {
     let current = s.current();
     eligible(s, t) && !current.is_some_and(|now| now.ids().any(|id| id == &t.id))
+}
+
+/// Windows lets an idle sound device sleep, and a press on Play would wait for it.
+pub(crate) fn wake(s: &mut State) {
+    if !s.player.as_ref().is_some_and(|p| p.playing) {
+        s.send(Action::WakeOutput);
+    }
+}
+
+/// The bar's Play.
+pub(crate) fn play(button: El) -> El {
+    button.on_hover_change(|s: &mut State, inside, tx| {
+        tx.live_only();
+        if inside {
+            wake(s);
+        }
+    })
 }
 
 fn fetch(s: &mut State, t: Track) {
@@ -469,6 +487,27 @@ mod tests {
     }
 
     #[test]
+    fn the_pointer_on_play_wakes_an_idle_output_only() {
+        let _scope = HeadlessScopeGuard::enter();
+        let mut s = crate::probe::start("still-album", true).unwrap();
+        let mut actions = s.transport.capture_actions();
+        let mut rt = crate::shell::app(s).headless_runtime((1440., 900.), Env::new(true, 1.));
+        settle(&mut rt);
+        for playing in [false, true] {
+            rt.pointer_leave();
+            rt.state.player.as_mut().unwrap().playing = playing;
+            settle(&mut rt);
+            let (x, y) = rt.find("play").unwrap();
+            while actions.try_recv().is_ok() {}
+            rt.pointer_move(x, y);
+            settle(&mut rt);
+            let sent = std::iter::from_fn(|| actions.try_recv().ok());
+            let wakes = sent.filter(|a| matches!(a, Action::WakeOutput)).count();
+            assert_eq!(wakes, usize::from(!playing));
+        }
+    }
+
+    #[test]
     fn a_guest_or_a_replaced_catalog_cannot_hint_a_liked_song() {
         let _scope = HeadlessScopeGuard::enter();
         let s = crate::probe::start("library", true).unwrap();
@@ -490,7 +529,8 @@ mod tests {
             sent.filter(|a| !none(a)).collect::<Vec<_>>()
         };
         let hint = asked();
-        assert!(matches!(hint[..], [Action::Prefetch { .. }]), "{hint:?}");
+        let both = matches!(hint[..], [Action::WakeOutput, Action::Prefetch { .. }]);
+        assert!(both, "{hint:?}");
 
         rt.pointer_leave();
         rt.frame(0.);

@@ -42,14 +42,17 @@ fn engine_wake_starts_an_output_stopped_a_while_and_it_stops_again() {
         }
         engine.output_starts()
     };
-    // Opened, never started: woken once it's been stopped `WAKE_AFTER` (120 ms in tests).
+    // Opened, never started: its device may be asleep.
     engine.wake();
-    std::thread::sleep(Duration::from_millis(40));
-    assert_eq!(engine.output_starts(), 0, "woken while just stopped");
-    std::thread::sleep(Duration::from_millis(90));
-    assert_eq!(wake_to(1), 1, "not woken");
-    // It stops `STOP_AFTER` (200 ms in tests) later, as in a pause; then idle again, it wakes again.
-    std::thread::sleep(Duration::from_millis(320));
+    std::thread::sleep(Duration::from_millis(60));
+    assert_eq!(engine.output_starts(), 1, "a new one not woken");
+    // It stops `STOP_AFTER` (200 ms in tests) later, as in a pause, and its device is awake
+    // for `WAKE_AFTER` (120 ms) more.
+    std::thread::sleep(Duration::from_millis(190));
+    engine.wake();
+    std::thread::sleep(Duration::from_millis(20));
+    assert_eq!(engine.output_starts(), 1, "woken while just stopped");
+    std::thread::sleep(Duration::from_millis(100));
     assert_eq!(wake_to(2), 2, "it didn't stop, or didn't wake again");
 }
 

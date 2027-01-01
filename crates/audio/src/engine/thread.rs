@@ -535,9 +535,9 @@ impl Engine {
                     if idle && paused {
                         let _ = self.open_output(self.device.clone());
                     }
-                } else if idle
-                    && paused
+                } else if paused
                     && let Some(sink) = &mut self.sink
+                    && (idle || sink.unused())
                     && sink.set_playing(true).is_ok()
                 {
                     self.stop_at = Some(Instant::now() + STOP_AFTER);
