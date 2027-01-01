@@ -784,10 +784,21 @@ async fn live_playlist_create_remove_then_delete() {
         }
         _ => None,
     };
-    let after = match &removed {
-        Some(Ok(_)) => Some(yt.playlist(&id).await),
-        _ => None,
-    };
+    // A read right after the edit can still be the old list.
+    let edited = std::time::Instant::now();
+    let mut after = None;
+    if let Some(Ok(_)) = &removed {
+        for wait in [0, 1000, 2000, 4000] {
+            tokio::time::sleep(std::time::Duration::from_millis(wait)).await;
+            let read = yt.playlist(&id).await;
+            let gone = read.as_ref().is_ok_and(|p| p.tracks.len() < 2);
+            println!("{:?} after the edit: gone {gone}", edited.elapsed());
+            after = Some(read);
+            if gone {
+                break;
+            }
+        }
+    }
     let deleted = yt.delete_playlist(&id).await;
 
     deleted.expect("delete: remove the test playlist by hand");
