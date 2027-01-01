@@ -209,6 +209,52 @@ fn the_credit_stays_below_the_curves_as_the_picker_changes_height() {
 }
 
 #[test]
+fn the_search_field_stays_inside_the_moving_panel() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut rt = sized(1100., |s| s.settings.reduce_motion = ReduceMotion::Off);
+    let (_rx, _events) = scripted_output(&mut rt.state);
+    rt.update(|s, _| {
+        page::go(s, Tab::Sound);
+        s.event(local(None));
+    });
+    for size in [(1100., 760.), (480., 440.)] {
+        rt.set_viewport(size, 1.);
+        settle(&mut rt);
+        rt.click(MODEL);
+        let width = rt.presented("headphone-picker").unwrap().0[2];
+        for suffix in ["", "-leaves"] {
+            if !suffix.is_empty() {
+                crate::probe::tap(&mut rt, Key::Escape);
+            }
+            let surface = format!("headphone-picker-ground{suffix}");
+            let field = format!("headphone-field{suffix}");
+            let rows = format!("headphone-matches{suffix}");
+            let mut moving = 0;
+            for frame in 0..30 {
+                rt.frame(1. / 60.);
+                let Some((panel, _)) = rt.presented(&surface) else {
+                    break;
+                };
+                let (field, _) = rt.presented(&field).unwrap();
+                let [x, y, w, h] = panel;
+                let [left, top, wide, high] = field;
+                let first = rt.presented(&rows).unwrap().0[1];
+                assert!(
+                    high == 0. || top + high <= first,
+                    "{field:?} over rows at {first}"
+                );
+                assert!(
+                    left >= x && top >= y && left + wide <= x + w && top + high <= y + h,
+                    "field{suffix} {field:?} outside {panel:?} on frame {frame}"
+                );
+                moving += usize::from(w < width);
+            }
+            assert!(moving > 1, "missed the movement of the field{suffix}");
+        }
+    }
+}
+
+#[test]
 fn the_headphones_open_from_their_button_and_stay_there() {
     let _scope = HeadlessScopeGuard::enter();
     let mut rt = sized(1100., |s| s.settings.reduce_motion = ReduceMotion::Off);

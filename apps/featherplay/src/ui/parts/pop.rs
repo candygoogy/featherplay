@@ -102,6 +102,15 @@ impl Presses {
         self.before.borrow_mut().clear();
     }
 
+    /// A keyboard opening has no press to consume.
+    pub(crate) fn brought_by(&self, pointer: bool) {
+        if pointer {
+            self.opened();
+        } else {
+            self.closed();
+        }
+    }
+
     /// The rest of the double click that opened a dialog is not an answer.
     pub(crate) fn opened(&self) {
         self.brought.set(Some(self.run.get()));
@@ -468,7 +477,7 @@ impl Pop {
 
     fn brought(&self, presses: &Presses) {
         if let Some(by_pointer) = self.news.take() {
-            presses.brought.set(by_pointer.then(|| presses.run.get()));
+            presses.brought_by(by_pointer);
         }
     }
 

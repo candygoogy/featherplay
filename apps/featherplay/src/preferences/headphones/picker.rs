@@ -314,7 +314,7 @@ impl Picker {
             hint: label,
             open: false,
         };
-        let field = search_box(f.s, wide - 2. * INSET, &self.edit, keys, clear, |input| {
+        let mut field = search_box(f.s, wide - 2. * INSET, &self.edit, keys, clear, |input| {
             input
                 .label(label)
                 .autofocus()
@@ -378,8 +378,17 @@ impl Picker {
             }
             rows = rows.child(item);
         }
-        let field = col().key("headphone-find").mb(INSET).child(field);
-        ("search", vec![field, rows], Lines::default())
+        let mut lines = Lines::default();
+        for child in &mut field.children {
+            if child.key_ref() == Some("search-rim") {
+                *child = lines.fit(std::mem::replace(child, el()));
+            }
+        }
+        let field = col()
+            .key("headphone-find")
+            .mb(INSET)
+            .child(lines.field(field.clip_rounded(11.)));
+        ("search", vec![field, rows], lines)
     }
 
     fn saved(&self, f: &Form<'_>, choice: &super::HeadphoneSelection) -> Held {
