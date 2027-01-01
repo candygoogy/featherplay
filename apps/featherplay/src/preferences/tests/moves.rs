@@ -181,6 +181,14 @@ fn premium_explains_why_it_cannot_be_chosen_and_keeps_the_saved_choice() {
             .unwrap();
         assert_eq!(button.value(), Some(value));
     }
+    // High is shown in its place, and choosing it is a choice.
+    rt.update(|s, _| s.account.premium = Some(false));
+    settle(&mut rt);
+    for key in [Key::Enter, Key::Home, Key::Down, Key::Enter] {
+        press(&mut rt, key);
+    }
+    assert_eq!(rt.state.preferences.dropdown, None);
+    assert_eq!(rt.state.settings.streaming_quality, High);
 }
 
 #[test]

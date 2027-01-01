@@ -121,6 +121,8 @@ pub(super) struct Answer<T> {
     /// The name of the group that starts here.
     pub head: Option<String>,
     pub note: Option<Note>,
+    /// Shown while the saved one can't be had, so choosing it is a change.
+    pub stands_in: bool,
 }
 
 pub(super) enum Note {
@@ -137,6 +139,7 @@ impl<T> Answer<T> {
             label,
             head: None,
             note: None,
+            stands_in: false,
         }
     }
 }
@@ -169,6 +172,7 @@ impl Answers {
                     label: a.label,
                     head: a.head,
                     note: a.note,
+                    stands_in: a.stands_in,
                 };
                 (a.value, named)
             })
@@ -482,6 +486,7 @@ impl<'a> Form<'a> {
             let chosen = at == Some(i);
             let key = format!("pref-{name}-{i}");
             let act = act.clone();
+            let changes = !chosen || answer.stands_in;
             let say = Say::new(&key, &answer.label);
             let (say, below) = match &answer.note {
                 Some(Note::Below(text)) => (say, text.as_str()),
@@ -498,7 +503,7 @@ impl<'a> Form<'a> {
                 move |s, _| {
                     if s.preferences.dropdown == Some(name) {
                         close_list(s);
-                        if !chosen && table::usable(s, name) {
+                        if changes && table::usable(s, name) {
                             act(s, i);
                         }
                     }
