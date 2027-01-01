@@ -3951,7 +3951,12 @@ fn playing_the_second_filtered_row_queues_only_the_visible_sorted_songs() {
     rt.click("browse-track-0-3");
     // Pressing a cover can prefetch the song before it asks to play.
     let edits = std::iter::from_fn(|| actions.try_recv().ok())
-        .filter(|a| !matches!(a, Sent::Prefetch { .. } | Sent::Prepare(_)))
+        .filter(|a| {
+            !matches!(
+                a,
+                Sent::Prefetch { .. } | Sent::Prepare(_) | Sent::WakeOutput
+            )
+        })
         .collect::<Vec<_>>();
     let [Sent::QueueFrom(QueueAction::PlayFrom { tracks, start, .. }, _, asked)] = &edits[..]
     else {

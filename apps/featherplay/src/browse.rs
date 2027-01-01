@@ -16,6 +16,7 @@ pub(crate) mod rows;
 mod saves;
 #[cfg(test)]
 pub(crate) mod tests;
+mod videos;
 mod view;
 
 use std::borrow::Cow;
@@ -1732,40 +1733,7 @@ fn receive(s: &mut State, generation: u64, origin: Arc<Source>, update: Update) 
     let playing = s.player.as_ref().and_then(|p| p.current.as_ref());
     match update {
         Update::Videos(part, result, spelling) if active => {
-            match part {
-                VideoSource::Music => {
-                    b.task = None;
-                    b.content.spelling = spelling;
-                }
-                VideoSource::YouTube => b.videos_task = None,
-            }
-            if part == VideoSource::Music
-                && let Err(error @ (ApiError::AuthExpired | ApiError::SignInRequired)) = result
-            {
-                if let Some(task) = b.videos_task.take() {
-                    task.abort();
-                }
-                b.tried = None;
-                b.error = Some(error);
-                b.content = Content::default();
-                return;
-            }
-            if let Ok(ref tracks) = result {
-                s.menus.received(tracks, b.asked, playing);
-            }
-            let had_rows = !b.content.groups.is_empty();
-            let settled = !b.loading();
-            if let Some(videos) = b.content.videos.as_mut() {
-                b.content.groups = videos.answer(part, result);
-                if !had_rows && !b.content.groups.is_empty() {
-                    b.shelf.coming.here(0, b.tried.is_some() && !still);
-                }
-                if settled {
-                    b.tried = None;
-                    b.error = videos.both_failed();
-                }
-                b.reorder();
-            }
+            videos::receive(s, part, result, spelling);
         }
         Update::ShowRest(rest) if active && b.content.podcast => {
             b.content.show_rest = Some(rest);

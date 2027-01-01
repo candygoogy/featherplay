@@ -96,7 +96,7 @@ fn the_two_phrases_share_a_slot_and_a_translation() {
             let pixels = rt.capture_subtree_pixels(&key).unwrap();
             let stride = pixels.size().0 as usize * 4;
             let above = &pixels.rgba()[(top - 5) * stride..(top - 2) * stride];
-            let glow = above.chunks_exact(4).map(|p| p[3]).max().unwrap();
+            let glow = above.as_chunks::<4>().0.iter().map(|p| p[3]).max().unwrap();
             assert!((1..80).contains(&glow), "above the lyric: {glow}");
         }
     }

@@ -3,7 +3,7 @@
 # writes it. That never raises the total. Don't edit it by hand to let new code in.
 file 1599 apps/featherplay/src/art.rs
 file 1528 apps/featherplay/src/art/tests.rs
-file 2267 apps/featherplay/src/browse.rs
+file 2254 apps/featherplay/src/browse.rs
 file 2034 apps/featherplay/src/browse/rows.rs
 file 5863 apps/featherplay/src/browse/tests.rs
 file 2789 apps/featherplay/src/browse/view/library.rs
@@ -41,7 +41,7 @@ file 1745 crates/store/src/settings.rs
 file 2214 crates/store/tests/it/store.rs
 file 1802 crates/streams/src/chain/tests.rs
 file 1729 crates/streams/src/native/request.rs
-file 1659 crates/ytm/src/api.rs
+file 1648 crates/ytm/src/api.rs
 file 2240 crates/ytm/src/convert/playlists.rs
 file 2807 crates/ytm/tests/it/convert.rs
 fn 107 apps/featherplay/src/account/live.rs follow
@@ -50,7 +50,7 @@ fn 103 apps/featherplay/src/account/live/frame.rs window
 fn 128 apps/featherplay/src/art.rs impl State::cropped_image
 fn 187 apps/featherplay/src/art/load/live.rs tests::repair_only_counts_when_a_downloaded_cover_fails_to_decode
 fn 127 apps/featherplay/src/browse.rs impl Pick::activate
-fn 387 apps/featherplay/src/browse.rs receive
+fn 362 apps/featherplay/src/browse.rs receive
 fn 109 apps/featherplay/src/browse.rs start
 fn 135 apps/featherplay/src/browse/listening.rs view
 fn 382 apps/featherplay/src/browse/podcasts.rs hidden_show_pages_continue_up_to_five_in_a_row
@@ -64,7 +64,7 @@ fn 126 apps/featherplay/src/browse/rows.rs tests::playlist_hover_reveals_tools_a
 fn 101 apps/featherplay/src/browse/rows.rs tests::song_gestures
 fn 101 apps/featherplay/src/browse/saves.rs tests::an_album_that_is_taken_out_stays_out_of_every_list
 fn 175 apps/featherplay/src/browse/tests.rs find_marks_in_every_list_what_made_a_row_stay
-fn 106 apps/featherplay/src/browse/tests.rs videos_tab_fetches_youtube_only_when_open_dedups_and_drops_late_answers
+fn 103 apps/featherplay/src/browse/tests.rs videos_tab_fetches_youtube_only_when_open_dedups_and_drops_late_answers
 fn 110 apps/featherplay/src/browse/view.rs find
 fn 222 apps/featherplay/src/browse/view.rs groups
 fn 210 apps/featherplay/src/browse/view.rs results
@@ -233,11 +233,11 @@ fn 145 crates/audio/src/timing.rs timing_start
 fn 166 crates/audio/src/voice/decode.rs decode
 fn 193 crates/audio/src/voice/live.rs listen
 fn 132 crates/audio/src/voice/source.rs impl RingSource::read
-fn 309 crates/controller/src/controller.rs impl Controller::action
+fn 306 crates/controller/src/controller.rs impl Controller::action
 fn 198 crates/controller/src/controller.rs impl Controller::run_here
 fn 282 crates/controller/src/controller/account.rs impl Controller::account_msg
 fn 117 crates/controller/src/controller/account/settings.rs impl Change::apply
-fn 137 crates/controller/src/controller/account/settings.rs impl Controller::changed
+fn 136 crates/controller/src/controller/account/settings.rs impl Controller::changed
 fn 104 crates/controller/src/controller/account/settings.rs tests::proxy_credentials_stay_with_their_host_when_either_save_fails
 fn 176 crates/controller/src/controller/account/sign_in.rs tests::account_ratings_survive_reconnect_but_not_an_identity_or_login_change
 fn 182 crates/controller/src/controller/effects.rs impl Controller::effect
@@ -266,7 +266,7 @@ fn 173 crates/controller/tests/it/together.rs a_guest_follows_the_host_through_a
 fn 205 crates/controller/tests/it/together.rs a_hosts_skip_silence_rests_while_someone_listens_along
 fn 137 crates/controller/tests/it/together.rs a_hosts_speed_and_crossfade_rest_while_someone_listens_along
 fn 129 crates/controller/tests/it/together.rs session
-fn 408 crates/core/src/player.rs impl Player::handle
+fn 407 crates/core/src/player.rs impl Player::handle
 fn 147 crates/core/tests/it/crossfade.rs the_end_of_a_song_fades_into_the_next_one
 fn 143 crates/core/tests/it/player.rs next_and_the_end_pass_over_disliked_tracks
 fn 142 crates/core/tests/it/player.rs repeat_all_waits_for_a_loading_show_page_before_wrapping

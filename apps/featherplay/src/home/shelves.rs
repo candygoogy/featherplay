@@ -1164,15 +1164,17 @@ mod tests {
         rt.frame(0.4);
         let mut hints = vec![];
         let mut screens = vec![];
+        let mut wakes = 0;
         while let Ok(action) = actions.try_recv() {
             match action {
                 Action::Prefetch { id, track } => hints.push((id, track)),
                 Action::Prepare(rows) => screens.push(rows),
+                Action::WakeOutput => wakes += 1,
                 _ => panic!("unexpected action"),
             }
         }
         assert_eq!(hints, [(song.id.clone(), Some(song))]);
-        assert_eq!(screens.len(), 1);
+        assert_eq!((screens.len(), wakes), (1, 1));
         assert!(!screens[0].is_empty());
         for (i, (id, track)) in screens[0].iter().enumerate() {
             assert_eq!(track.as_ref(), rt.state.home_song(1, i));
