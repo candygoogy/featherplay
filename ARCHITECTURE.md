@@ -594,20 +594,21 @@ Under `apps/featherplay/src/`, start with these modules.
   `ui/parts/dialog.rs` sets the frame, heading, artwork and actions for questions. In a low
   window what a question says scrolls (`dialog::question`). Its answers stay in view, and so
   does what has the focus.
-  `playlists/sheet.rs` animates the playlist name and visibility form for new playlists,
-  renames, copies and Save Up next. The modal owns the keyboard and restores the previous focus.
-  The sidebar, Library, playlist pages and picker share names and ownership by
-  playlist ID for menus and initial questions. On confirmation, Rename, Undo and
-  Delete read the playlist header once. A missing or unowned playlist loses
-  its local creation record so an empty Library reply cannot restore it.
-  Only a Delete command for that ID in the editable header proves ownership.
-  A failed check or a change of login cancels the write. Rename and Delete ask
-  again if the title differs, except when the service still returns the exact
-  name replaced by a recent local rename to the title in the question.
-  The Delete question owns its check. Closing it invalidates the reply and
-  frees the playlist immediately. Each edit retires the previous notice for
-  that ID. A retry reopens the question with the current name and any proposed
-  rename. Only the latest rename can offer Undo.
+  `playlists/sheet.rs` animates the form for new playlists, edits, copies and Save
+  Up next. The modal owns the keyboard and restores the previous focus. The sidebar,
+  Library, playlist pages and picker share names and ownership by playlist ID.
+  `playlists/editor.rs` reads a fresh editable header on opening and before saving.
+  Only a Delete command for that ID proves ownership. The editor uses the full
+  description in the edit form. A changed header stops the save and keeps the draft.
+  `PlaylistChange` carries only changed text. An edit is sent once, then read back
+  even if the answer was lost. **Check details** never repeats the write.
+  Only a confirmed name-only change offers Undo. Undo and Delete check the current
+  name and ownership, allowing the exact previous name during local rename lag.
+  A first read may be too early for a newly created playlist. Check details lets
+  the listener read again without losing the creation record. A change of login
+  invalidates the question and its replies. Closing a Delete question cancels its
+  check and frees the playlist immediately. Each edit retires the previous notice
+  for that ID. A retry of a failed Undo or Delete reopens the question.
   Later playlist pages join the queue by play request and playlist ID, even if the
   title has changed since the first page. `Saves::mend_source` uses the same rule as
   playlist pages for play requests, later pages and player snapshots. A local rename

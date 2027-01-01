@@ -154,7 +154,7 @@ impl PostQuery for EditPlaylistQuery<'_> {
         if let Some(new_privacy_status) = &self.new_privacy_status {
             actions.push(json!({
                 "action" : "ACTION_SET_PLAYLIST_PRIVACY",
-                "playlistPrivacy" : new_privacy_status
+                "playlistPrivacy" : new_privacy_status.to_string()
             }))
         };
         if let Some((video_1, video_2)) = &self.swap_videos_order {
@@ -178,12 +178,6 @@ impl PostQuery for EditPlaylistQuery<'_> {
             actions.push(json!({
                 "action" : "ACTION_SET_ADD_TO_TOP",
                 "addToTop" : add_to_top
-            }))
-        };
-        if let Some(new_privacy_status) = &self.new_privacy_status {
-            actions.push(json!({
-                "action" : "ACTION_SET_PLAYLIST_PRIVACY",
-                "playlistPrivacy" : new_privacy_status
             }))
         };
         // TODO: Confirm if VL needs to be stripped / added from playlistId

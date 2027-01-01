@@ -28,6 +28,8 @@ mod http;
 mod liked_videos;
 pub use liked_videos::{SongIds, song_ids};
 mod page;
+mod playlist_text;
+pub use playlist_text::PlaylistChange;
 pub(crate) mod plays;
 mod podcasts;
 pub use podcasts::WebLists;
@@ -1035,18 +1037,6 @@ impl YtMusic {
     pub async fn playlist_head(&self, id: &PlaylistId) -> Result<PlaylistSummary, ApiError> {
         let raw = self.send_once(&playlist_query(id)).await?;
         convert::playlist_head(&raw, id)
-    }
-
-    /// Renames one of the account's own playlists. One write.
-    pub async fn rename_playlist(&self, p: &PlaylistId, title: &str) -> Result<(), ApiError> {
-        let query = EditPlaylistQuery::new_title(
-            PlaylistID::from_raw(convert::bare_playlist_id(&p.0)),
-            title,
-        );
-        match self.write(query).await? {
-            ApiOutcome::Success => Ok(()),
-            ApiOutcome::Failure => Err(ApiError::Parse("the rename was refused".into())),
-        }
     }
 
     /// Deletes one of the account's own playlists. One write; it can't be undone.

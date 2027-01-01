@@ -290,7 +290,7 @@ async fn live_like_then_revert() {
 }
 
 /// The sidebar menu's writes on a throwaway playlist, never on one of the user's: creates
-/// it, renames it, then deletes it (three writes), with a library read after each step.
+/// it privately, changes its text and deletes it. Always attempt cleanup before assertions.
 /// `FEATHERPLAY_IDENTITY` (`authuser/pageid`, as settings.toml has it) acts as that
 /// identity; without it, the cookie's default one. Prints counts and outcomes only.
 #[tokio::test]
@@ -312,13 +312,55 @@ async fn live_playlist_rename_then_delete() {
         .await
         .expect("create");
     // From here on, delete exactly once whatever happens in between.
-    let renamed = yt.rename_playlist(&id, RENAMED).await;
+    let description = "First line\nSecond line".to_string();
+    // A brand new playlist can take a moment to appear.
+    let mut before = yt.playlist_details(&id).await;
+    for wait in [500, 1000, 1500] {
+        if !matches!(before, Err(featherplay_ytm::ApiError::NotFound)) {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(wait)).await;
+        before = yt.playlist_details(&id).await;
+    }
+    let change = featherplay_ytm::PlaylistChange {
+        title: Some(RENAMED.into()),
+        description: Some(description.clone()),
+    };
+    let confirmed = before.as_ref().is_ok_and(|d| {
+        d.summary.owned
+            && d.summary.id == id
+            && d.summary.title == NAME
+            && d.description.is_empty()
+            && d.privacy == Some(PlaylistPrivacy::Private)
+    });
+    let renamed = if confirmed {
+        Some(yt.update_playlist(&id, &change).await)
+    } else {
+        None
+    };
+    let after = yt.playlist_details(&id).await;
     let after_rename = yt.library_playlists().await;
     let deleted = yt.delete_playlist(&id).await;
     let after_delete = yt.library_playlists().await;
 
-    renamed.expect("rename");
     deleted.expect("delete: remove the test playlist by hand");
+    let gone = !after_delete
+        .expect("library after the delete")
+        .rows
+        .iter()
+        .any(|p| p.id == id);
+    assert!(gone, "the deleted playlist is still listed: check by hand");
+    println!("Deleted the throwaway playlist and checked that it is gone.");
+    println!("Confirmed private and sent one edit: {confirmed}");
+    before.expect("fresh details");
+    renamed.expect("fresh, private and owned").expect("edit");
+    let details = after.expect("read back");
+    assert_eq!(details.privacy, Some(PlaylistPrivacy::Private));
+    assert!(details.summary.title == RENAMED, "name did not match");
+    assert!(
+        details.description == description,
+        "description did not match"
+    );
     let listed = after_rename.expect("library after the rename").rows;
     let mine = listed.iter().find(|p| p.id == id);
     assert_eq!(
@@ -330,12 +372,6 @@ async fn live_playlist_rename_then_delete() {
         mine.is_some_and(|p| p.owned),
         "the account's own playlist reads as saved"
     );
-    let gone = !after_delete
-        .expect("library after the delete")
-        .rows
-        .iter()
-        .any(|p| p.id == id);
-    assert!(gone, "the deleted playlist is still listed: check by hand");
     let saved = listed.iter().filter(|p| !p.owned).count();
     println!(
         "playlist: created, renamed, deleted; library had {} playlists, {saved} saved",

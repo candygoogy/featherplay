@@ -1,6 +1,6 @@
-#[cfg(feature = "probe")]
-use super::marks::Holds;
 use super::*;
+#[cfg(feature = "probe")]
+use super::{editor::wait_editor, marks::Holds};
 use featherplay_core::model::{LikeStatus, Track, VideoType};
 use featherplay_ytm::EntryId;
 
@@ -114,6 +114,7 @@ fn a_delete_check_ends_with_the_question_or_the_login() {
             assert!(rt.find("playlist-rename").is_some());
             assert!(rt.find("playlist-delete").is_some());
             rt.click("playlist-rename");
+            wait_editor(&mut rt.state);
             rt.state.playlists.draft = TextEdit::new("After");
             let next = rt.state.hold_reply(dialog::submit);
             reply(&mut rt.state);
@@ -195,53 +196,7 @@ fn a_library_change_reaches_the_open_delete_question() {
 }
 
 #[cfg(feature = "probe")]
-#[test]
-fn rename_asks_again_for_a_new_name_and_stops_for_a_missing_playlist() {
-    let _scope = rune::tooling::HeadlessScopeGuard::enter();
-    let mut s = crate::probe::start("playlist", true).unwrap();
-    let mut row = browse::playlist(&s).unwrap().summary.clone();
-    sidebar_edit(&mut s, bare_playlist_id(&row.id.0), false);
-    row.title = "Phone".into();
-    row.owned = true;
-    let service = s.transport.catalog.fixtures().unwrap();
-    for answer in [&[row.clone()][..], &[][..]] {
-        assert!(dialog_open(&s));
-        s.playlists.draft = TextEdit::new("Laptop");
-        s.home.playlist_answers(answer.iter());
-        let head = answer
-            .first()
-            .cloned()
-            .ok_or(featherplay_ytm::ApiError::NotFound);
-        service.answer_playlist_head(head);
-        dialog::submit(&mut s);
-        crate::probe::wait(&mut s, |s| Ok(!editing(s, &row.id.0))).unwrap();
-        if !answer.is_empty() {
-            assert_eq!(s.playlists.draft.text.trim(), "Phone");
-        } else {
-            assert!(s.said().unwrap().contains("Couldn't rename it to “Laptop”"));
-        }
-    }
-    assert!(!dialog_open(&s));
-}
-
-#[cfg(feature = "probe")]
-#[test]
-fn a_late_rename_question_leaves_the_next_draft_alone() {
-    let mut s = crate::probe::start("playlist", true).unwrap();
-    let mut row = browse::playlist(&s).unwrap().summary.clone();
-    let source = s.source();
-    sidebar_edit(&mut s, &row.id.0, false);
-    s.playlists.draft = TextEdit::new("Laptop");
-    row.title = "Phone".into();
-    let service = s.transport.catalog.fixtures().unwrap();
-    service.answer_playlist_head(Ok(row.clone()));
-    let reply = s.hold_reply(dialog::submit);
-    show(&mut s, source, Mode::Create(vec![]), "Still typing");
-    reply(&mut s);
-    assert_eq!(s.playlists.draft.text.trim(), "Still typing");
-    assert_eq!(s.home.sidebar_playlist(&row.id.0), Some(("Phone", true)));
-    assert!(s.said().unwrap().contains("Phone"));
-}
+mod edit;
 
 #[cfg(feature = "probe")]
 #[test]
@@ -918,9 +873,17 @@ fn failed_rename() -> (rune::Runtime<State>, PlaylistSummary) {
     let row = browse::playlist(&s).unwrap().summary.clone();
     let service = s.transport.catalog.fixtures().unwrap();
     service.answer_playlist_head(Err(featherplay_ytm::ApiError::Network("offline".into())));
-    sidebar_edit(&mut s, &row.id.0, false);
-    s.playlists.draft = TextEdit::new("Withdrawn proposal");
-    dialog::submit(&mut s);
+    let target = EditTarget {
+        id: row.id.clone(),
+        title: row.title.clone(),
+    };
+    let source = s.source();
+    dialog::check(
+        &mut s,
+        source,
+        target,
+        dialog::Change::Undo("Withdrawn proposal".into()),
+    );
     // The library's own answer would bring the playlist back.
     let ready = |s: &State| Ok(!editing(s, &row.id.0) && crate::home::settled(s));
     crate::probe::wait(&mut s, ready).unwrap();
@@ -938,6 +901,7 @@ fn an_old_retry_cannot_overwrite_a_later_rename() {
     service.answer_playlist_head(Ok(row));
     rt.click("playlist-tools");
     rt.click("playlist-rename");
+    wait_editor(&mut rt.state);
     rt.update(|s, _| s.playlists.draft = TextEdit::new("Chosen instead"));
     rt.click("playlist-submit");
     probe_wait(&mut rt, |s| !editing(s, &id));
@@ -953,7 +917,7 @@ fn an_old_retry_cannot_overwrite_a_later_rename() {
     }
     assert!(!offered, "the old retry came back");
     assert_eq!(owned(&rt.state, &id), Some("Chosen instead"));
-    assert_eq!(service.reads("playlist_head"), 2);
+    assert_eq!(service.reads("playlist_head"), 4);
 }
 
 #[cfg(feature = "probe")]
@@ -968,8 +932,9 @@ fn retrying_a_rename_shows_both_names_before_sending() {
     service.answer_playlist_head(Ok(row.clone()));
     rt.click("notice-act");
     rt.frame(0.);
+    wait_editor(&mut rt.state);
     rt.settle_all();
-    assert_eq!(service.reads("playlist_head"), 1);
+    assert_eq!(service.reads("playlist_head"), 2);
     assert!(said.contains("Couldn't rename it to “Withdrawn proposal”"));
     assert!(
         rt.elements()
@@ -981,7 +946,7 @@ fn retrying_a_rename_shows_both_names_before_sending() {
     probe_wait(&mut rt, |s| {
         owned(s, &row.id.0) == Some("Withdrawn proposal")
     });
-    assert_eq!(service.reads("playlist_head"), 2);
+    assert_eq!(service.reads("playlist_head"), 4);
 }
 
 #[cfg(feature = "probe")]
@@ -1004,15 +969,18 @@ fn playlist_change_waits_for_the_previous_name_before_undo() {
             .unwrap()
             .answer_playlist_head(Ok(head));
         sidebar_edit(s, "PLmine", false);
+        wait_editor(s);
         assert!(dialog_open(s));
         s.playlists.draft = TextEdit::new(name);
         dialog::submit(s);
     };
     rename(&mut s, "Middle");
     // Neither action may get ahead of the acknowledgement still in the mailbox.
+    let revision = s.playlists.revision;
     for delete in [false, true] {
         sidebar_edit(&mut s, "PLmine", delete);
-        assert!(!dialog_open(&s), "another edit started");
+        assert_eq!(s.playlists.revision, revision, "another edit started");
+        assert!(editor::asked(&s).unwrap().saving());
     }
     let mut rt = browse::tests::still(s, (1100., 760.));
     let named = |s: &State, title| s.home.sidebar_playlist("PLmine") == Some((title, true));
@@ -1116,6 +1084,7 @@ fn renaming_keeps_the_rows_and_the_new_name_through_a_late_read() {
     probe_wait(&mut rt, |s| playing(s, &before.summary.title));
     rt.click("playlist-tools");
     rt.click("playlist-rename");
+    wait_editor(&mut rt.state);
     rt.update(|s, _| s.playlists.draft = TextEdit::new("After hours"));
     rt.click("playlist-submit");
     probe_wait(&mut rt, |s| s.said().is_some());
@@ -2322,6 +2291,7 @@ fn sidebar_playlist_edits_confirm_the_current_library_target_without_opening_it(
     open(&mut rt, first);
     assert!(rt.find("sidebar-unpin").is_some());
     rt.click("sidebar-rename");
+    wait_editor(&mut rt.state);
     assert_eq!(rt.state.playlists.draft.text.trim(), "𝙍𝙤𝙖𝙙 𝙩𝙧𝙞𝙥");
     rt.update(|s, _| s.playlists.draft = TextEdit::new("   "));
     rt.click("playlist-submit");
