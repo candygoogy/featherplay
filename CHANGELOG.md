@@ -27,6 +27,7 @@ Notable changes to featherplay, newest first. The format follows
 
 - At **Standard** and **High**, a song that only Premium members can play starts about three seconds sooner if your account has Premium. It also plays again when you come back to it hours later.
 - **Back to the next song** in **Up next** rises from the player bar and fades as the list glides back.
+- In **Up next**, a radio's choices fade out before the arrow instead of showing through behind it.
 - Menus keep their words and cover in view as they open and close.
 - On Search and artist pages the arrows dim at the ends of a shelf. Keyboard focus stays on the available arrow.
 - Short windows put the cover above the list so Play stays visible when you zoom in.
