@@ -118,7 +118,9 @@ pub(crate) enum NativeError {
 impl NativeError {
     pub(crate) fn rate_limit(&self) -> Option<&str> {
         match self {
-            Self::Failed(m) if crate::rate_limited(&m.to_ascii_lowercase()) => Some(m),
+            Self::Failed(m) | Self::Network(m) if crate::rate_limited(&m.to_ascii_lowercase()) => {
+                Some(m)
+            }
             _ => None,
         }
     }
@@ -1083,6 +1085,12 @@ impl Inner {
         };
         let body = match ask(video, player.sts, session).await? {
             Ok(b) => b,
+            Err(crate::SignedError::RateLimited) => {
+                return Some(Err(failed("player API answered 429")));
+            }
+            Err(crate::SignedError::Refused) => {
+                return Some(Err(NativeError::Skip("account request refused".into())));
+            }
             Err(crate::SignedError::Network(e)) => {
                 return Some(Err(network(format!("signed-in player API: {e}"))));
             }
@@ -1091,9 +1099,15 @@ impl Inner {
         let answered = SystemTime::now();
         Some(
             async {
-                let pending = match request::player_response(&body, video, wanted, false) {
+                let selected = match request::player_response(&body, video, wanted, false) {
                     Err(NativeError::NoUrl(_)) if wanted == [774, 141] => {
-                        request::player_response(&body, video, &[141], false)?
+                        request::player_response(&body, video, &[141], false)
+                    }
+                    result => result,
+                };
+                let pending = match selected {
+                    Err(NativeError::Skip(_) | NativeError::NoUrl(_)) if wanted.contains(&141) => {
+                        request::player_response(&body, video, Quality::High.itags(), false)?
                     }
                     result => result?,
                 };

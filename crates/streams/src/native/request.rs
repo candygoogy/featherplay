@@ -14,6 +14,7 @@ use serde_json::{Map, Value};
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 struct PlayerResponse {
+    error: Value,
     #[serde(deserialize_with = "lenient::opt_map")]
     playability_status: Option<PlayabilityStatus>,
     #[serde(deserialize_with = "lenient::opt_map")]
@@ -164,6 +165,9 @@ pub(super) fn player_response(
     let lenient::ObjectOnly(mut v) =
         serde_json::from_str::<lenient::ObjectOnly<PlayerResponse>>(body)
             .map_err(|e| failed(format!("player API JSON: {e}")))?;
+    if v.error.get("code").and_then(Value::as_u64) == Some(429) {
+        return Err(failed("player API answered 429"));
+    }
     let status = v
         .playability_status
         .as_ref()

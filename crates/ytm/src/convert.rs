@@ -312,7 +312,7 @@ fn map_kind(kind: ErrorKind) -> ApiError {
     }
 }
 
-fn code_error(code: u64) -> ApiError {
+pub(crate) fn code_error(code: u64) -> ApiError {
     match code {
         401 | 403 => ApiError::AuthExpired,
         404 => ApiError::NotFound,

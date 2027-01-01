@@ -671,6 +671,7 @@ fn a_checks_verdict_counts_by_the_read_it_made() {
     let live = Live {
         r: &r,
         session: None,
+        signed: None,
         quality: Quality::High,
         aside: false,
     };

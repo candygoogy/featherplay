@@ -718,6 +718,25 @@ const REFUSED: &str = r#"{"error":{"code":403}}"#;
 const LOGGED_OUT: &str = r#"{"responseContext":{"serviceTrackingParams":[{"params":[{"key":"logged_in","value":"0"}]}]}}"#;
 
 #[tokio::test]
+async fn a_denied_player_request_is_not_replayed() {
+    let api = YtMusic::resume("SAPISID=a", &Identity::default(), "1.2").unwrap();
+    for (status, body, limited) in [
+        (403, "", false),
+        (200, REFUSED, false),
+        (200, LOGGED_OUT, false),
+        (429, "", true),
+        (200, r#"{"error":{"code":429}}"#, true),
+    ] {
+        let (url, served) = serve_once(reply(body).replacen("200", &status.to_string(), 1));
+        let error = api.stream_player_at(&url, "song", 123).await.unwrap_err();
+        let request = served.join().unwrap();
+        assert!(request.starts_with("post ") && request.contains("cookie: sapisid=a"));
+        assert!(error.refused() && !error.unanswered(), "{error}");
+        assert_eq!(error.too_many(), limited);
+    }
+}
+
+#[tokio::test]
 async fn a_refused_read_retries_with_the_renewed_header_and_saves_it_once() {
     let old = "SAPISID=a; __Secure-1PSIDTS=old; PREF=x";
     let next = "SAPISID=a; __Secure-1PSIDTS=new==; PREF=x; SIDCC=next";

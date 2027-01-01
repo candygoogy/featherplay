@@ -1,16 +1,75 @@
 use super::*;
+use crate::{Sidecars, SignedError, YtDlpResolver};
+use featherplay_core::model::TrackId;
+
+async fn lookup(
+    quality: Quality,
+    answer: Result<&'static str, SignedError>,
+) -> (Result<ResolvedStream, crate::ResolveError>, usize, usize) {
+    let (base, log) = test_server::serve(|_, _, _| (200, VISIONOS_REFUSAL.to_string()));
+    let (native, dir) = seeded_with_visionos("account", &base);
+    let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let count = calls.clone();
+    let r = YtDlpResolver::with_native(
+        Sidecars {
+            dir: dir.join("sidecars"),
+        },
+        Some(native),
+    )
+    .with_signed_player(Box::new(move |_, _, _| {
+        count.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let reply = answer.clone().map(str::to_string);
+        Box::pin(async move { Some(reply) })
+    }));
+    r.set_quality(quality);
+    let result = r
+        .resolve_for_play(&TrackId(VIDEO.into()), Some(1), None)
+        .await;
+    let requests = log.lock().unwrap().len();
+    (
+        result,
+        calls.load(std::sync::atomic::Ordering::Relaxed),
+        requests,
+    )
+}
+
+#[tokio::test]
+async fn a_player_error_body_can_rate_limit_the_last_try() {
+    let (result, signed, ordinary) = lookup(Quality::High, Ok(r#"{"error":{"code":429}}"#)).await;
+    assert_eq!((signed, ordinary), (1, 2));
+    let error = result.unwrap_err();
+    assert!(error.is_rate_limit(), "{error:?}");
+}
+
+#[tokio::test]
+async fn a_premium_rate_limit_stops_before_high() {
+    for answer in [
+        Err(SignedError::Network("HTTP 429".into())),
+        Err(SignedError::RateLimited),
+        Ok(r#"{"error":{"code":429}}"#),
+    ] {
+        let (result, signed, ordinary) = lookup(Quality::Premium, answer).await;
+        assert_eq!((signed, ordinary), (1, 0));
+        assert!(result.unwrap_err().is_rate_limit());
+    }
+}
+
+#[tokio::test]
+async fn a_premium_reply_with_high_only_is_reused_after_refusal() {
+    let (result, signed, ordinary) = lookup(Quality::Premium, Ok(PLAYER)).await;
+    assert_eq!(result.unwrap().itag, 251);
+    assert_eq!((signed, ordinary), (1, 2));
+}
 
 #[tokio::test]
 async fn premium_falls_back_through_both_formats_then_high() {
-    use crate::{Sidecars, StreamResolver, YtDlpResolver};
-    use featherplay_core::model::TrackId;
+    use crate::StreamResolver;
 
     let premium = PLAYER.replace("251", "774").replace("140", "141");
     let reply = Arc::new(Mutex::new(premium.clone()));
     let body = reply.clone();
     let (base, log) = test_server::serve(move |method, path, _| match (method, path) {
         ("GET", "/signed") => (200, body.lock().unwrap().clone()),
-        ("GET", "/774" | "/141") => (403, String::new()),
         ("POST", _) => (200, VISIONOS_PLAYER.to_string()),
         _ => (404, String::new()),
     });
@@ -33,8 +92,6 @@ async fn premium_falls_back_through_both_formats_then_high() {
         assert_eq!(s.itag, itag);
         assert_eq!(s.via, Via::NativeSigned);
         assert!(s.hls.is_none());
-        let reply = reqwest::get(format!("{base}/{itag}")).await.unwrap();
-        assert_eq!(reply.status(), 403);
         assert_eq!(crate::premium_format(&s.url), Some(itag));
         r.refused(&id, &s.url, 1_048_576);
     }
@@ -44,9 +101,7 @@ async fn premium_falls_back_through_both_formats_then_high() {
         *log.lock().unwrap(),
         [
             "GET /signed",
-            "GET /774",
             "GET /signed",
-            "GET /141",
             "POST /youtubei/v1/player?prettyPrint=false"
         ]
     );
