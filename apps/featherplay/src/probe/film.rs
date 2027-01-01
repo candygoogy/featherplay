@@ -378,6 +378,8 @@ impl Film {
                 songs.rotate_left(1);
                 p.upcoming = songs.into();
             }),
+            // More songs than fit.
+            "queue-long" => self.player(|p| p.upcoming = [&p.upcoming[..]; 8].concat().into()),
             "queue-over" => self.player(|p| p.upcoming = Vec::new().into()),
             "stopped" => {
                 self.player(|p| p.playing = false);

@@ -619,7 +619,7 @@ pub(crate) fn unfold(el: El, effect: Transition, reduced: bool) -> El {
     shown("unfold", el, effect.fade_last(0.01), enter, exit).enter_in_instant()
 }
 
-/// The commands for the picked songs, above the bar.
+/// What comes up over the bar: the commands for picked songs, the way back to the next one.
 pub(crate) fn selection(mut el: El, reduced: bool) -> El {
     if reduced {
         return el;

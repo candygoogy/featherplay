@@ -752,3 +752,42 @@ fn disabled_queue_header_buttons_are_not_marked_busy() {
         );
     }
 }
+
+#[cfg(feature = "probe")]
+#[test]
+fn the_way_back_rises_when_the_next_song_is_out_of_sight_and_sinks_on_a_press() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut s = crate::probe::start("still-queue", true).unwrap();
+    s.settings.reduce_motion = featherplay_store::ReduceMotion::Off;
+    let mut player = s.player.clone().unwrap();
+    player.upcoming = [&player.upcoming[..]; 8].concat().into();
+    s.event(UiEvent::Player(player));
+    let mut rt = crate::shell::app(s).headless_runtime((1440., 900.), rune::Env::new(true, 1.));
+    rt.frame(0.);
+    rt.settle_all();
+    assert!(rt.presented("queue-back").is_none());
+    let [x, y, w, h] = rt.presented("queue-scroll").unwrap().0;
+    let wheel = rune::WheelEvent::new(0., -900.)
+        .notch(true)
+        .ticks(Some(-15.));
+    rt.wheel_event(wheel.at(x + w / 2., y + h / 2.));
+    let between = |rt: &mut rune::Runtime<State>| {
+        (0..40).any(|_| {
+            rt.frame(1. / 60.);
+            let line = rt.elements().into_iter();
+            line.filter(|e| e.key.as_deref() == Some("queue-back-line"))
+                .any(|e| e.opacity > 0.05 && e.opacity < 0.95)
+        })
+    };
+    assert!(between(&mut rt), "the way back came in one step");
+    rt.settle_all();
+    let far = rt.state.queue.travel.offset();
+    rt.click("queue-back");
+    rt.frame(1. / 60.);
+    let near = rt.state.queue.travel.offset();
+    assert!(near > 0. && near < far, "the list jumped: {far} to {near}");
+    assert!(between(&mut rt), "the way back left in one step");
+    rt.settle_all();
+    assert_eq!(rt.state.queue.travel.offset(), 0.);
+    assert!(rt.presented("queue-back").is_none());
+}
