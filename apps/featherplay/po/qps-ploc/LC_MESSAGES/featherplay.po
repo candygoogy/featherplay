@@ -1380,6 +1380,10 @@ msgstr "[Up next]"
 msgid "Station menu"
 msgstr "[Station menu]"
 
+#: src/browse/view/found.rs:47
+msgid "Did you mean {}?"
+msgstr "[Did you mean {}?]"
+
 #: src/browse/tests.rs:2726 src/browse/view/found.rs:41 src/preferences/frame.rs:127
 msgid "Search results"
 msgstr "[Search results]"

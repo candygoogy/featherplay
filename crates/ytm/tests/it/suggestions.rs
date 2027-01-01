@@ -2,7 +2,8 @@
 //! the recorded, scrubbed reply for "daft pu" and from small hand-made replies.
 
 use featherplay_core::model::{AlbumId, ArtistId, PlaylistId, TrackId, VideoType};
-use featherplay_ytm::{HomeItem, QuerySuggestion, SearchSuggestions, convert};
+use featherplay_ytm::convert::search_results as search;
+use featherplay_ytm::{HomeItem, QuerySuggestion, SearchFilter, SearchSuggestions, convert};
 use serde_json::{Value, json};
 
 use crate::convert::fixture;
@@ -228,7 +229,7 @@ fn a_reply_without_sections_has_no_suggestions() {
 
 #[test]
 fn unfiltered_search_takes_the_top_target_from_its_endpoint() {
-    let mixed = convert::search_all(&fixture("search_all_sections")).unwrap();
+    let mixed = search(&fixture("search_all_sections"), SearchFilter::All).unwrap();
     assert!(
         matches!(mixed.top, Some(HomeItem::Playlist(p)) if p.title == "I Wanna Know What Love Is")
     );
@@ -239,7 +240,7 @@ fn unfiltered_search_takes_the_top_target_from_its_endpoint() {
     assert_eq!(mixed.videos[0].title, "Sweet Love in Every Moment");
     assert_eq!(mixed.albums[0].title, "LOVEDREAMERS/Seisyunoaizu");
     let raw = fixture("search_all");
-    let results = convert::search_all(&raw).unwrap();
+    let results = search(&raw, SearchFilter::All).unwrap();
     let Some(HomeItem::Artist(a)) = results.top else {
         panic!()
     };
@@ -255,7 +256,7 @@ fn unfiltered_search_takes_the_top_target_from_its_endpoint() {
         let card=reply.pointer_mut("/contents/tabbedSearchResultsRenderer/tabs/0/tabRenderer/content/sectionListRenderer/contents/0/musicCardShelfRenderer").unwrap();
         card["title"]["runs"][0]["navigationEndpoint"] = json!({"watchEndpoint":{"videoId":"track","watchEndpointMusicSupportedConfigs":{"watchEndpointMusicConfig":{"musicVideoType":format!("MUSIC_VIDEO_TYPE_{kind}")}}}});
         assert!(
-            matches!(convert::search_all(&reply.to_string()).unwrap().top,Some(HomeItem::Track(t)) if t.id.0=="track" && t.video_type==expected)
+            matches!(search(&reply.to_string(), SearchFilter::All).unwrap().top,Some(HomeItem::Track(t)) if t.id.0=="track" && t.video_type==expected)
         );
     }
     for (page, id) in [
@@ -266,7 +267,7 @@ fn unfiltered_search_takes_the_top_target_from_its_endpoint() {
         let raw = raw
             .replace("MUSIC_PAGE_TYPE_ARTIST", &format!("MUSIC_PAGE_TYPE_{page}"))
             .replace(&a.id.0, id);
-        let got = convert::search_all(&raw).unwrap();
+        let got = search(&raw, SearchFilter::All).unwrap();
         match got.top {
             Some(HomeItem::Album(album)) => assert_eq!(album.id.0, "MPREone"),
             Some(HomeItem::Playlist(list)) => assert_eq!(list.id.0, "PLone"),
@@ -291,7 +292,7 @@ proptest::proptest! {
             _=>card["title"]["runs"][0]["navigationEndpoint"]=json!({other: {}}),
         }
         items.as_array_mut().unwrap().push(json!({"itemSectionRenderer":{"contents":[null,{"musicShelfRenderer":{"contents":songs}}]}}));
-        let got=convert::search_all(&reply.to_string()).unwrap();
+        let got=search(&reply.to_string(), SearchFilter::All).unwrap();
         assert!(got.top.is_none());
         assert_eq!(got.songs.len(),3);
     }
@@ -299,8 +300,25 @@ proptest::proptest! {
 
 #[test]
 fn unfiltered_search_distinguishes_empty_sections_from_an_unreadable_reply() {
-    let mut reply: Value = serde_json::from_str(&fixture("search_all")).unwrap();
+    let raw = fixture("search_spelling");
+    for filter in [SearchFilter::All, SearchFilter::Songs] {
+        let hint = search(&raw, filter).unwrap();
+        assert_eq!(hint.spelling.as_deref(), Some("radiohead"));
+        assert!(hint.songs.is_empty());
+    }
     let sections = "/contents/tabbedSearchResultsRenderer/tabs/0/tabRenderer/content/sectionListRenderer/contents";
+    let mut hint: Value = serde_json::from_str(&raw).unwrap();
+    let mut songs = crate::convert::fixture_json("search_songs");
+    let list = songs.pointer_mut(sections).unwrap().as_array_mut().unwrap();
+    list.insert(0, hint.pointer_mut(sections).unwrap()[1].take());
+    let found = search(&songs.to_string(), SearchFilter::Songs).unwrap();
+    assert_eq!(found.spelling.as_deref(), Some("radiohead"));
+    assert!(!found.songs.is_empty());
+    for bad in ["坂".repeat(257), "a\nb".into(), " ".into()] {
+        let raw = raw.replace(r#""radiohead""#, &serde_json::to_string(&bad).unwrap());
+        assert!(search(&raw, SearchFilter::All).unwrap().spelling.is_none());
+    }
+    let mut reply: Value = serde_json::from_str(&fixture("search_all")).unwrap();
     for contents in [
         json!([]),
         json!([{"itemSectionRenderer":{"contents":[]}}]),
@@ -309,7 +327,7 @@ fn unfiltered_search_distinguishes_empty_sections_from_an_unreadable_reply() {
     ] {
         *reply.pointer_mut(sections).unwrap() = contents;
         assert_eq!(
-            convert::search_all(&reply.to_string()).unwrap(),
+            search(&reply.to_string(), SearchFilter::All).unwrap(),
             featherplay_ytm::SearchResults::default()
         );
     }
@@ -318,7 +336,7 @@ fn unfiltered_search_distinguishes_empty_sections_from_an_unreadable_reply() {
         reply
     }] {
         assert!(matches!(
-            convert::search_all(&raw.to_string()),
+            search(&raw.to_string(), SearchFilter::All),
             Err(featherplay_ytm::ApiError::Parse(_))
         ));
     }
@@ -351,7 +369,7 @@ proptest::proptest! {
         for _ in 0..copies {
             items.push(json!({"musicShelfRenderer":{"contents":rows}}));
         }
-        let got = convert::search_all(&reply.to_string()).unwrap();
+        let got = search(&reply.to_string(), SearchFilter::All).unwrap();
         assert!(matches!(got.top, Some(HomeItem::Track(t)) if t.id.0 == id));
         let ids = got.songs.iter().map(|t| t.id.0.as_str()).collect::<Vec<_>>();
         assert_eq!(ids.len(), 3);

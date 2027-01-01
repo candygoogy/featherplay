@@ -337,7 +337,7 @@ impl Fixtures {
         let mut own = self.playlist(&PlaylistId(OWN_PLAYLIST.into()))?.summary;
         own.owned = true;
         let mut out = vec![own];
-        for p in convert::search_playlists(&self.raw("search_playlists")?)? {
+        for p in self.search(SearchFilter::Playlists)?.playlists {
             if !out.iter().any(|o| o.title == p.title) {
                 out.push(p);
             }
@@ -717,16 +717,13 @@ impl Fixtures {
             }
             return Ok(d.search(filter));
         }
+        let read = |name| convert::search_results(&self.raw(name)?, filter);
         let mut out = SearchResults::default();
         match filter {
-            SearchFilter::All => return convert::search_all(&self.raw("search_all")?),
-            SearchFilter::Songs => out.songs = convert::search_songs(&self.raw("search_songs")?)?,
-            SearchFilter::Videos => {
-                out.songs = convert::search_videos(&self.raw("search_videos")?)?
-            }
-            SearchFilter::Playlists => {
-                out.playlists = convert::search_playlists(&self.raw("search_playlists")?)?
-            }
+            SearchFilter::All => return read("search_all"),
+            SearchFilter::Songs => return read("search_songs"),
+            SearchFilter::Videos => return read("search_videos"),
+            SearchFilter::Playlists => return read("search_playlists"),
             SearchFilter::Podcasts => out.podcasts = self.library_podcasts()?,
             SearchFilter::Episodes => {
                 out.episodes = self.playlist(&PlaylistId("MPSPPLtest".into()))?.tracks

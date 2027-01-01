@@ -257,6 +257,9 @@ pub(crate) fn view(
             }
         }
     };
+    if search {
+        page = page.children(found::spelling(s, width));
+    }
     page = page.child(if search || choice.is_some() {
         content
     } else {

@@ -422,18 +422,7 @@ impl YtMusic {
     /// cannot parse the current card layout.
     pub async fn search(&self, q: &str, f: SearchFilter) -> Result<SearchResults, ApiError> {
         let raw = self.search_raw(q, f).await?;
-        let mut out = SearchResults::default();
-        match f {
-            SearchFilter::All => return convert::search_all(&raw),
-            SearchFilter::Songs => out.songs = convert::search_songs(&raw)?,
-            SearchFilter::Videos => out.songs = convert::search_videos(&raw)?,
-            SearchFilter::Albums => out.albums = convert::search_albums(&raw)?,
-            SearchFilter::Artists => out.artists = convert::search_artists(&raw)?,
-            SearchFilter::Podcasts => out.podcasts = convert::search_all(&raw)?.podcasts,
-            SearchFilter::Episodes => out.episodes = convert::search_all(&raw)?.episodes,
-            SearchFilter::Playlists => out.playlists = convert::search_playlists(&raw)?,
-        }
-        Ok(out)
+        convert::search_results(&raw, f)
     }
 
     /// Signed-out YouTube video search (`www.youtube.com`). Never sends account

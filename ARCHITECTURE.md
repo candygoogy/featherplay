@@ -173,7 +173,9 @@ Under `apps/featherplay/src/`, start with these modules.
   library, lists and search results. For Back and Forward, `browse/ahead.rs` keeps
   completed answers for up to six recent searches, for five minutes. Each visit has
   its own answers for All and the filters. All supplies the top result. A new search
-  for the same words gets its own answer.
+  for the same words gets its own answer. Each answer carries its own spelling hint
+  from `didYouMeanRenderer`. Only the Music reply supplies it in Videos. The
+  suggestion starts a new visit under the active filter when pressed.
   A show keeps its next shelf with the visit. `browse/podcasts.rs` requests one
   page on Load more or starts a new order from a matching service menu. The
   queue keeps the order at Play. Only the small `Track.episode` reference goes
@@ -1330,7 +1332,8 @@ featherplay (app) ─┬─ controller ─┬─ lastfm ────── proxy
 
 The vendored crates are
 `vendor/ytmapi-rs` (its reqwest dependency no longer enables HTTP/2, so every reqwest
-client uses HTTP/1.1 and the player leaves out h2),
+client uses HTTP/1.1 and the player leaves out h2, and filtered searches keep result
+shelves alongside a spelling suggestion),
 `vendor/opus-decoder` (rustfft in place of a naive DFT, a table for its pulses, no logging),
 `vendor/symphonia-core` (its FFT tables built on first use, not stored in the binary, and
 memory for a packet that follows the bytes the stream really has),

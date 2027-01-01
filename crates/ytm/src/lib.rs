@@ -51,6 +51,7 @@ pub enum SearchFilter {
 /// All keeps the service's top card and separate song and video groups.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct SearchResults {
+    pub spelling: Option<String>,
     #[serde(default)]
     pub podcasts: Vec<PlaylistSummary>,
     #[serde(default)]

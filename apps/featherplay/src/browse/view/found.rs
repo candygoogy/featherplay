@@ -34,6 +34,55 @@ pub(in crate::browse) fn search_side(from: SearchFilter, to: SearchFilter) -> f3
     if slot(from) < slot(to) { 1. } else { -1. }
 }
 
+pub(super) fn spelling(s: &State, width: f32) -> Option<El> {
+    use crate::search::query::{Query, classify};
+    use featherplay_core::{text::plain, tr};
+    let b = &s.browse;
+    let (typed, filter) = b.search.as_ref()?;
+    let query = b.content.spelling.as_deref()?;
+    if b.task.is_some() || b.error.is_some() || query == typed || classify(query) != Query::Music {
+        return None;
+    }
+    let words = format!("\u{2068}{}\u{2069}", plain(query));
+    let label = tr!("Did you mean {}?", words);
+    let at = label.find(&words)?;
+    let line = parts::say(&label, Type::Text, s.look.ink2)
+        .spans(vec![
+            rune::Span::new(at, at + words.len())
+                .bold()
+                .color(s.look.ink),
+        ])
+        .group_color(s.look.ink)
+        .min_w(0.)
+        .shrink()
+        .help_when_truncated(&label);
+    let generation = b.generation;
+    let filter = *filter;
+    let key = format!("search-spelling-{generation}");
+    let target = parts::target(&s.look, Say::new(&key, &label), false)
+        .self_start()
+        .max_w(width)
+        .h(height::TAB)
+        .mt(10.)
+        .radius(4.)
+        .live_region(LiveRegion::Polite)
+        .child(line)
+        .on_press(move |s: &mut State, tx: &mut Tx| {
+            if s.browse.generation == generation
+                && let Some(query) = s.browse.content.spelling.clone()
+            {
+                crate::search::submit_query(s, query, filter);
+                if let Some(i) = slot(filter) {
+                    tx.focus_when_shown(FILTERS[i].2, tx.focus_visible());
+                }
+            }
+        });
+    Some(motion::answers(
+        parts::felt(target, 0.98),
+        s.wheel.reduced.get(),
+    ))
+}
+
 pub(super) fn tabs(s: &State, width: f32, filter: SearchFilter) -> El {
     let words = FILTERS.map(|(_, word, _)| s.tr(word));
     let still = s.wheel.reduced.get();

@@ -13175,3 +13175,6 @@ msgstr "Uma versão mais recente salvou os ajustes dos seus fones de ouvido. Nã
 #: ../../crates/controller/src/controller/account.rs:1017
 msgid "Couldn't disconnect {}. Try again."
 msgstr "Não foi possível desconectar {}. Tente de novo."
+
+msgid "Did you mean {}?"
+msgstr "Você quis dizer {}?"

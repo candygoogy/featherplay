@@ -4,6 +4,8 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use featherplay_core::model::{AlbumId, AlbumRef, ArtistId, PlaylistId, TrackId, VideoType};
+use featherplay_ytm::SearchFilter::{Albums, All, Artists, Playlists, Songs, Videos};
+use featherplay_ytm::convert::search_results as search;
 use featherplay_ytm::{ApiError, EntryId, HomeItem, HomeShelf, Trend, convert};
 use serde_json::{Value, json};
 
@@ -27,7 +29,7 @@ pub(crate) fn fixture_json(name: &str) -> Value {
 
 #[test]
 fn search_song_has_atv_and_duration() {
-    let songs = convert::search_songs(&fixture("search_songs")).expect("parse");
+    let songs = search(&fixture("search_songs"), Songs).unwrap().songs;
     assert_eq!(songs.len(), 20);
     assert_eq!(tokens(&songs), (20, 0));
     let song = songs
@@ -57,7 +59,7 @@ fn search_song_has_atv_and_duration() {
 /// songs; each keeps its own type, and the byline gives the channel and the length.
 #[test]
 fn search_videos_keep_their_type() {
-    let videos = convert::search_videos(&fixture("search_videos")).expect("parse");
+    let videos = search(&fixture("search_videos"), Videos).unwrap().songs;
     let ids: Vec<&str> = videos.iter().map(|t| t.id.0.as_str()).collect();
     assert_eq!(
         ids,
@@ -1787,7 +1789,9 @@ fn a_playlists_radio_is_its_bare_id_after_rdampl() {
 
 #[test]
 fn search_results_are_never_owned() {
-    let found = convert::search_playlists(&fixture("search_playlists")).expect("parse");
+    let found = search(&fixture("search_playlists"), Playlists)
+        .expect("parse")
+        .playlists;
     assert!(found.iter().all(|p| !p.owned));
 }
 
@@ -1796,8 +1800,8 @@ fn search_results_are_never_owned() {
 #[test]
 fn a_search_with_no_results_is_empty() {
     let raw = fixture("search_no_results");
-    assert_eq!(convert::search_artists(&raw), Ok(Vec::new()));
-    assert_eq!(convert::search_songs(&raw), Ok(Vec::new()));
+    assert!(search(&raw, Artists).unwrap().artists.is_empty());
+    assert!(search(&raw, Songs).unwrap().songs.is_empty());
 }
 
 // ---------------------------------------------------------------------------
@@ -2524,7 +2528,7 @@ fn search_songs_prefers_explicit_over_clean_duplicate() {
     explicit_row["musicResponsiveListItemRenderer"]["badges"] = json!([explicit_badge()]);
     rows.insert(2, explicit_row);
 
-    let songs = convert::search_songs(&v.to_string()).expect("parse");
+    let songs = search(&v.to_string(), Songs).expect("parse").songs;
     assert_eq!(songs.len(), 21, "no row is dropped");
     assert_eq!(songs[0].id.0, exp_id, "explicit moved to slot 0");
     assert_eq!(
@@ -2559,7 +2563,7 @@ fn insert_explicit_album(cards: &mut Vec<Value>, explicit_id: &str) -> String {
 fn search_albums_and_artist_prefer_explicit_over_clean_duplicate() {
     // Search albums: clean at 0, explicit twin at 2.
     let raw = fixture("search_albums");
-    let before = convert::search_albums(&raw).expect("parse").len();
+    let before = search(&raw, Albums).expect("parse").albums.len();
     let mut v: Value = serde_json::from_str(&raw).expect("search_albums");
     let rows = search_rows(&mut v);
     let clean = rows[0].get_mut("musicResponsiveListItemRenderer").unwrap();
@@ -2578,7 +2582,7 @@ fn search_albums_and_artist_prefer_explicit_over_clean_duplicate() {
     r["badges"] = json!([explicit_badge()]);
     rows.insert(2, explicit_row);
 
-    let albums = convert::search_albums(&v.to_string()).expect("parse");
+    let albums = search(&v.to_string(), Albums).expect("parse").albums;
     assert_eq!(albums.len(), before + 1, "no album row is dropped");
     assert_eq!(albums[0].id.0, exp_id, "explicit album moved to slot 0");
     assert_eq!(
@@ -2670,7 +2674,7 @@ fn search_songs_leaves_music_video_rows_untouched() {
     rows[0]["musicResponsiveListItemRenderer"]["badges"] = json!([explicit_badge()]);
     rows.insert(0, omv_row);
 
-    let songs = convert::search_songs(&v.to_string()).expect("parse");
+    let songs = search(&v.to_string(), Songs).expect("parse").songs;
     assert_eq!(songs.len(), 21, "neither video nor song dropped");
     assert_eq!(songs[0].id.0, omv_id, "video stays where YouTube listed it");
     assert_eq!(songs[0].video_type, VideoType::MusicVideo);
@@ -2796,7 +2800,7 @@ fn podcast_search_keeps_the_episode_in_one_group_and_the_date_out_of_the_credit(
         vec![show.clone(), episode.clone(), episode.clone()],
     ] {
         let page = json!({"contents":{"tabbedSearchResultsRenderer":{"tabs":[{"tabRenderer":{"content":{"sectionListRenderer":{"contents":[{"musicShelfRenderer":{"contents":rows}}]}}}}]}}});
-        let found = convert::search_all(&page.to_string()).unwrap();
+        let found = search(&page.to_string(), All).unwrap();
         assert!(found.songs.is_empty());
         assert_eq!(found.podcasts.len(), usize::from(rows.contains(&show)));
         assert_eq!(found.episodes.len(), usize::from(rows.contains(&episode)));

@@ -9,7 +9,8 @@
 use std::time::Duration;
 
 use featherplay_core::model::{ArtistId, PlaylistId, TrackId, VideoType};
-use featherplay_ytm::{Artist, BrowseRef, convert};
+use featherplay_ytm::convert::search_results as search;
+use featherplay_ytm::{Artist, BrowseRef, SearchFilter, convert};
 use serde_json::{Value, json};
 
 use crate::convert::{fixture, fixture_json};
@@ -65,7 +66,7 @@ fn row_ids(v: &Value, rows: &str) -> Vec<String> {
 #[test]
 fn a_song_search_with_music_videos_keeps_every_row_in_order() {
     let raw = fixture("search_songs_videos");
-    let songs = convert::search_songs(&raw).expect("parse");
+    let songs = search(&raw, SearchFilter::Songs).expect("parse").songs;
     let ids: Vec<String> = songs.iter().map(|t| t.id.0.clone()).collect();
     let page = serde_json::from_str(&raw).expect("search_songs_videos");
     assert_eq!(ids, row_ids(&page, SEARCH_ROWS));
@@ -115,7 +116,9 @@ fn rows_around_and_between_unreadable_ones_keep_their_places() {
         .as_array_mut()
         .expect("columns")
         .truncate(2);
-    let songs = convert::search_songs(&v.to_string()).expect("parse");
+    let songs = search(&v.to_string(), SearchFilter::Songs)
+        .expect("parse")
+        .songs;
     want.drain(4..6);
     let ids: Vec<String> = songs.iter().map(|t| t.id.0.clone()).collect();
     assert_eq!(ids, want);
@@ -136,9 +139,15 @@ fn a_huge_page_of_unreadable_rows_is_given_up() {
             .expect("columns");
     }
     assert!(broken > 9, "{broken}");
-    assert_eq!(convert::search_songs(&page.to_string()).unwrap().len(), 1);
+    assert_eq!(
+        search(&page.to_string(), SearchFilter::Songs)
+            .unwrap()
+            .songs
+            .len(),
+        1
+    );
     page["padding"] = "x".repeat(7 * 1024 * 1024).into();
-    assert!(convert::search_songs(&page.to_string()).is_err());
+    assert!(search(&page.to_string(), SearchFilter::Songs).is_err());
 }
 
 fn search_with_unreadable_row(name: &str, index: usize) -> (String, Vec<String>) {
@@ -156,7 +165,7 @@ fn search_with_unreadable_row(name: &str, index: usize) -> (String, Vec<String>)
 #[test]
 fn an_album_row_that_cant_be_read_is_left_out_and_the_rest_kept() {
     let (raw, want) = search_with_unreadable_row("search_albums", 2);
-    let albums = convert::search_albums(&raw).expect("parse");
+    let albums = search(&raw, SearchFilter::Albums).expect("parse").albums;
     let ids: Vec<String> = albums.iter().map(|a| a.id.0.clone()).collect();
     assert_eq!(ids, want);
 }
@@ -164,7 +173,7 @@ fn an_album_row_that_cant_be_read_is_left_out_and_the_rest_kept() {
 #[test]
 fn an_artist_row_that_cant_be_read_is_left_out_and_the_rest_kept() {
     let (raw, want) = search_with_unreadable_row("search_artists", 1);
-    let artists = convert::search_artists(&raw).expect("parse");
+    let artists = search(&raw, SearchFilter::Artists).expect("parse").artists;
     let ids: Vec<String> = artists.iter().map(|a| a.id.0.clone()).collect();
     assert_eq!(ids, want);
 }
@@ -172,7 +181,9 @@ fn an_artist_row_that_cant_be_read_is_left_out_and_the_rest_kept() {
 #[test]
 fn a_playlist_row_that_cant_be_read_is_left_out_and_the_rest_kept() {
     let (raw, want) = search_with_unreadable_row("search_playlists", 3);
-    let playlists = convert::search_playlists(&raw).expect("parse");
+    let playlists = search(&raw, SearchFilter::Playlists)
+        .expect("parse")
+        .playlists;
     let want: Vec<_> = want
         .iter()
         .map(|id| convert::bare_playlist_id(id))
@@ -184,7 +195,7 @@ fn a_playlist_row_that_cant_be_read_is_left_out_and_the_rest_kept() {
 #[test]
 fn a_search_page_that_isnt_a_list_still_fails() {
     let raw = json!({ "contents": { "tabbedSearchResultsRenderer": {} } }).to_string();
-    assert!(convert::search_songs(&raw).is_err());
+    assert!(search(&raw, SearchFilter::Songs).is_err());
 }
 
 // ---------------------------------------------------------------------------

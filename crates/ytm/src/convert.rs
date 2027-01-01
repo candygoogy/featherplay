@@ -65,10 +65,7 @@ pub(crate) use playlists::{
     library_songs_page, library_subscriptions_page, saved_by_account, saved_show,
 };
 pub use radio::{radio, radio_page, seed_track};
-pub use search::{
-    search_albums, search_all, search_artists, search_playlists, search_songs, search_suggestions,
-    search_videos,
-};
+pub use search::{search_results, search_suggestions};
 
 use std::collections::HashMap;
 use std::time::Duration;
