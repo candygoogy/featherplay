@@ -20,12 +20,8 @@ use crate::ui::motion::{Swell, Tick, speed};
 use crate::ui::parts::{self, list::Now};
 use crate::ui::tokens::Type;
 
-/// How long the bars move once a song sounds, before they come to rest. With
-/// `f64::INFINITY` they would move for as long as it plays, 30 frames a second.
-const MOVES: f64 = 1.6;
-const SETTLES: f64 = 0.5;
 /// Between two frames of the bars, and of the ring.
-const BARS: f64 = 1. / 30.;
+const BARS: f64 = 1. / 15.;
 const RING: f64 = 1. / 60.;
 /// A frame can come this much before its time.
 const EARLY: f64 = 0.004;
@@ -75,6 +71,8 @@ struct Sign {
     on: Swell,
     ring: Swell,
     bars: Swell,
+    /// Only the bars' own clock drives this spring, even while it settles.
+    swing: Swell,
     pause: Swell,
     bang: Swell,
     words: Swell,
@@ -438,6 +436,7 @@ impl Sign {
             on: Swell::default(),
             ring: Swell::default(),
             bars: Swell::default(),
+            swing: Swell::default(),
             pause: Swell::default(),
             bang: Swell::default(),
             words: Swell::default(),
@@ -498,19 +497,13 @@ impl Sign {
             .any(|swell| swell.moving())
     }
 
-    /// How much the bars move by themselves, from 1 to nothing.
-    fn lively(&self, clock: f64) -> f32 {
-        let Some(since) = self.sounded else { return 0. };
-        let left = 1. - ((clock - since - MOVES) / SETTLES).clamp(0., 1.) as f32;
-        left * left * (3. - 2. * left)
-    }
-
     fn at(&self, clock: f64, moves: bool) -> Drawn {
-        let lively = if moves { self.lively(clock) } else { 0. };
-        let since = (clock - self.sounded.unwrap_or(clock)) as f32;
         let mut bars = REST;
-        for (i, bar) in bars.iter_mut().enumerate() {
-            *bar += (swing(i, since) - *bar) * lively;
+        if let Some(start) = self.sounded.filter(|_| self.swing.value() > 0.) {
+            let since = (clock - start) as f32;
+            for (i, bar) in bars.iter_mut().enumerate() {
+                *bar += (swing(i, since) - *bar) * self.swing.value();
+            }
         }
         let turn = match self.began.filter(|_| moves) {
             Some(began) => ((clock - began) * TURNS).fract() as f32,
@@ -642,13 +635,16 @@ pub(crate) fn poll(s: &mut State, tx: &mut Tx) -> bool {
             _ => {}
         }
         sign.step(tick, seen && moves);
+        let playing = sign.seen.now == Now::Playing && seen && moves;
+        sign.swing
+            .step(playing && s.desktop.focused, speed::EXPAND, tick, playing);
         if !sign.late && sign.seen.says.is_some() && !sign.words.moving() {
             sign.seen.says = None;
             dirty |= seen;
         }
         let every = match sign.seen.now {
             Now::Starting => Some(RING),
-            Now::Playing if sign.lively(clock) > 0. => Some(BARS),
+            Now::Playing if sign.swing.open() || sign.swing.moving() => Some(BARS),
             _ => None,
         };
         let mut drawn = sign.at(clock, moves);
@@ -897,18 +893,28 @@ mod tests {
         assert_eq!(says(&rt, 1), Now::Starting);
         assert!(tells(&rt, "Loading…"));
 
-        // The bars move when it sounds, and then nothing does. Under the pointer a press's
-        // own sign stands there instead.
+        // The bars move as long as this is the window in use.
+        rt.window_focus(true);
         rt.pointer_move(4., 400.);
         player(&mut rt, 1, |_| {});
-        frames(&mut rt, 0.7);
+        rt.frame(0.);
+        rt.frame(10.);
+        frames(&mut rt, 0.3);
         assert_eq!(says(&rt, 1), Now::Playing);
+        let bars = drawn(&rt, 1).bars;
+        frames(&mut rt, 0.1);
+        assert_ne!(drawn(&rt, 1).bars, bars);
+        rt.window_focus(false);
+        frames(&mut rt, 0.1);
         assert_ne!(drawn(&rt, 1).bars, REST);
-        frames(&mut rt, MOVES + SETTLES);
+        frames(&mut rt, 0.8);
         assert_eq!(drawn(&rt, 1).bars, REST);
         let sign = sign_of(&rt, 1).unwrap();
         assert!(!sign.shown.is_empty(), "no row counts it");
         assert!(sign.next.is_none() && !sign.moving());
+        rt.window_focus(true);
+        frames(&mut rt, 0.3);
+        assert_ne!(drawn(&rt, 1).bars, REST);
 
         // Waiting in the middle of it is not another start.
         player(&mut rt, 1, |p| p.loading = true);

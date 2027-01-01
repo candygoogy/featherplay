@@ -729,6 +729,17 @@ fn a_key_opens_up_next_at_once_after_the_pointer_too() {
 fn what_was_removed_comes_back_with_undo() {
     let mut d = Desk::new();
     let was = d.ids();
+    d.focus(1);
+    d.press(Key::ContextMenu, Mods::NONE);
+    assert!(d.rt.find("song-remove-queue").is_some());
+    d.rt.click("song-remove-queue");
+    d.changed(&was);
+    let left = d.ids();
+    assert_eq!(left, [&was[..1], &was[2..]].concat());
+    d.rt.click("notice-act");
+    d.changed(&left);
+    assert_eq!(d.ids(), was);
+
     d.pick(&[1, 3]);
     d.press(Key::Delete, Mods::NONE);
     d.changed(&was);

@@ -5,7 +5,7 @@ use featherplay_controller::catalog::Source;
 use featherplay_core::model::Track;
 use rune::{El, KeyEvent, PointerPress, Tx, col, el, row};
 
-use super::{Upcoming, card::Card};
+use super::{SongRow, card::Card};
 use crate::ui::parts::{menu, pop};
 use crate::ui::{Icon, body, hit, meta, muted, scroll, title};
 use crate::{State, chrome, frosted};
@@ -28,7 +28,7 @@ pub(super) struct Shown {
     pub comment: Option<(u64, String)>,
     pub question: Option<Box<super::Question>>,
     pub anchor: Option<Anchor>,
-    pub upcoming: Option<Upcoming>,
+    pub row: SongRow,
 }
 
 impl Shown {
@@ -219,7 +219,7 @@ pub(super) fn panel(
         .on_key_preview(move |s: &mut State, event, tx| step(s, event, tx, &keys));
     let back = if let Some(Anchor::Button { back, .. }) = anchor {
         // A coming song can be in another row by now.
-        let row = s.menus.shown().upcoming;
+        let row = s.menus.shown().row.upcoming();
         let row = row.and_then(|row| crate::queue::focus_key(s, row.id));
         Some(row.unwrap_or_else(|| back.clone()))
     } else {

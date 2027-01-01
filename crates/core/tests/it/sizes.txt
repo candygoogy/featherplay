@@ -120,7 +120,7 @@ fn 115 apps/featherplay/src/imports/row.rs answer
 fn 117 apps/featherplay/src/imports/row.rs view
 fn 134 apps/featherplay/src/imports/start.rs place
 fn 122 apps/featherplay/src/imports/write.rs ended
-fn 118 apps/featherplay/src/launch.rs player
+fn 114 apps/featherplay/src/launch.rs player
 fn 142 apps/featherplay/src/lyrics.rs sync
 fn 138 apps/featherplay/src/lyrics/lookup.rs tests::translations_and_romanizations_come_and_stay_apart
 fn 106 apps/featherplay/src/lyrics/lookup.rs tests::word_by_word_off_still_uses_a_native_word_file_over_romanized_lines
@@ -145,7 +145,7 @@ fn 144 apps/featherplay/src/lyrics/sweep.rs impl Sweep::highlight
 fn 107 apps/featherplay/src/lyrics/view.rs content
 fn 146 apps/featherplay/src/menus/card.rs panel
 fn 111 apps/featherplay/src/menus/popup.rs panel
-fn 240 apps/featherplay/src/menus/song.rs actions
+fn 195 apps/featherplay/src/menus/song.rs actions
 fn 124 apps/featherplay/src/menus/tests.rs a_double_click_out_of_a_song_menu_or_back_into_it_acts_once
 fn 140 apps/featherplay/src/messages/card.rs impl Lay::new
 fn 112 apps/featherplay/src/mini/live.rs tick

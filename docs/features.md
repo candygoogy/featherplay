@@ -305,6 +305,8 @@ If YouTube asks you to wait, **Post** becomes available again when the wait ends
   and **Add to queue**. In **Custom order**, use **Move up** or **Move down**, or press
   `Alt+↑` or `Alt+↓`. `Alt+Home` and `Alt+End` move the selection to the top or bottom.
   Keyboard focus follows the song you move, including its play, add, like and menu buttons.
+- In a playlist you can edit, right-click a song and choose **Remove from playlist**.
+  If the song appears twice, only the copy you clicked goes. Choose **Undo** to put it back.
 - Drag songs, albums or artists onto a playlist in the sidebar to add the songs, or
   onto **New playlist** to start a playlist with them. If only some songs were added,
   the message tells you how many. Choose **Undo** to take them out again.
@@ -408,7 +410,8 @@ rest** again to continue with that visibility.
   and **Related**. **Lyrics** steps aside when turned off or already on the song's page.
   For an episode, **Chapters** or **Notes** takes its place when available.
   **Related** shows similar songs.
-- Drag songs into order, remove them or clear the queue. **Save** makes the
+- Drag songs into order, right-click a waiting song and choose **Remove from queue**,
+  or clear the queue. **Save** makes the
   queue a new playlist (Private, Unlisted or Public).
 - Press **Next** several times to skip ahead. The player stops looking up songs
   you passed over and keeps the next playable song ready.

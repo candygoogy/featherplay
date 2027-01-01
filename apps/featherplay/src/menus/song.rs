@@ -5,17 +5,17 @@ use featherplay_core::filters::Filtered;
 use featherplay_core::model::{LikeStatus, Track};
 use rune::{El, Tx};
 
-use super::{Edit, Pick, apply, aside, popup};
+use super::{Edit, Pick, SongRow, apply, aside, popup};
 use crate::queue::Act;
 use crate::ui::Icon;
 use crate::ui::parts::pop::{self, Entry as _};
 use crate::{State, browse, stats};
 
 fn action(s: &State, key: &str, label: &str, icon: Icon, pick: Pick) -> El {
-    let upcoming = s.menus.open.upcoming;
+    let row = s.menus.open.row.clone();
     let button = popup::action(s, key, label, icon);
     let act = move |s: &mut State, tx: &mut Tx| {
-        if s.menus.open.upcoming == upcoming {
+        if s.menus.open.row == row {
             apply(s, tx, pick);
         }
     };
@@ -36,32 +36,12 @@ fn action(s: &State, key: &str, label: &str, icon: Icon, pick: Pick) -> El {
     })
 }
 
-// Each gap is one divider, including when a release has no page links.
-fn actions(s: &State, track: &Track) -> Vec<Option<El>> {
+fn queue_actions(s: &State, track: &Track) -> Vec<Option<El>> {
     let item =
         |key: &str, label: &'static str, icon, pick| Some(action(s, key, &s.tr(label), icon, pick));
-    let copy_name = super::song_name(track).map(|_| {
-        item(
-            "menu-copy-name",
-            /* tr */ "Copy name and artist",
-            Icon::Copy,
-            Pick::CopyName,
-        )
-    });
     let mut items = Vec::new();
-    if track.id.0.starts_with(NAMED) {
-        items.push(item(
-            "song-search",
-            "Search for this song",
-            Icon::Search,
-            Pick::Search,
-        ));
-        items.extend(copy_name);
-        return items;
-    }
-
     if !s.following() {
-        let asked = s.menus.shown().upcoming;
+        let asked = s.menus.shown().row.upcoming();
         // A move or skip can finish before the closing menu has disappeared.
         let upcoming = asked.and_then(|row| {
             let position = if s.menus.open.song.is_some() {
@@ -111,12 +91,45 @@ fn actions(s: &State, track: &Track) -> Vec<Option<El>> {
                     one(id, Act::Down),
                 ));
             }
+            items.push(item(
+                "song-remove-queue",
+                "Remove from queue",
+                Icon::Delete,
+                one(id, Act::Remove),
+            ));
         } else if asked.is_none() && s.current().is_none_or(|current| current.id != track.id) {
             items.push(item("song-play", "Play", Icon::Play, Pick::Play));
         }
         items.push(None);
     }
 
+    items
+}
+
+// Each gap is one divider, including when a release has no page links.
+fn actions(s: &State, track: &Track) -> Vec<Option<El>> {
+    let item =
+        |key: &str, label: &'static str, icon, pick| Some(action(s, key, &s.tr(label), icon, pick));
+    let copy_name = super::song_name(track).map(|_| {
+        item(
+            "menu-copy-name",
+            /* tr */ "Copy name and artist",
+            Icon::Copy,
+            Pick::CopyName,
+        )
+    });
+    if track.id.0.starts_with(NAMED) {
+        let mut items = vec![item(
+            "song-search",
+            "Search for this song",
+            Icon::Search,
+            Pick::Search,
+        )];
+        items.extend(copy_name);
+        return items;
+    }
+
+    let mut items = queue_actions(s, track);
     let rating = super::rating(s, track);
     let liked = rating == LikeStatus::Like;
     let disliked = rating == LikeStatus::Dislike;
@@ -233,9 +246,21 @@ fn actions(s: &State, track: &Track) -> Vec<Option<El>> {
             Icon::PlaylistAdd,
             Pick::Add,
         ));
-        if !s.following() && crate::state::radio_seed(track) {
-            items.push(item("song-radio", "Start radio", Icon::Radio, Pick::Radio));
-        }
+    }
+    let remove = matches!(&s.menus.shown().row, SongRow::Playlist(row)
+        if s.menus.open.song.is_none() || row.position(s, &track.id).is_some());
+    if remove {
+        items.push(item(
+            "song-remove-playlist",
+            "Remove from playlist",
+            Icon::Remove,
+            Pick::Remove,
+        ));
+    }
+    if !track.is_live() && !s.following() && crate::state::radio_seed(track) {
+        items.push(item("song-radio", "Start radio", Icon::Radio, Pick::Radio));
+    }
+    if !track.is_live() || remove {
         items.push(None);
     }
     items.push(item(

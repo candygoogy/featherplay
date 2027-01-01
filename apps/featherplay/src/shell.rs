@@ -38,6 +38,11 @@ pub(crate) fn app(state: State) -> App<State> {
     #[cfg(target_os = "linux")]
     let integrated = !state.settings.system_title_bar;
     let app = crate::wheel::configure(App::new(spec), state)
+        .on_focus(|s, focused, tx| {
+            s.desktop.focused = focused;
+            tx.live_only();
+            tx.request_poll();
+        })
         .on_key_capture(|s, _, tx| {
             s.scene.touched.set(true);
             preferences::announcement::input(s, tx);

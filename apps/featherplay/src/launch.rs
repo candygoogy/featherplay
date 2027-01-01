@@ -193,10 +193,6 @@ fn player(launch: Launch) -> Result<(), String> {
     #[cfg(windows)]
     let release = desktop::release_window(&mut state);
     let mut app = crate::shell::app(state).args([]);
-    app = app.on_focus(|s, focused, tx| {
-        s.desktop.focused = focused;
-        tx.live_only();
-    });
     #[cfg(windows)]
     {
         app = app.on_window_released(release).on_window(move |w| {
