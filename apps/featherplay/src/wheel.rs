@@ -520,6 +520,11 @@ fn clear_of_bar(s: &mut State, tx: &mut Tx) -> bool {
         "related-scroll",
     ];
     let Some(list) = lists.into_iter().find(|list| keys.contains(list)) else {
+        if !stays && keys.contains(&crate::home::RECENT_ROWS) {
+            // With a view built in the frame of the key, Rune leaves the row
+            // under the heading.
+            tx.scroll_into_view(keys.join("/"));
+        }
         return s.wheel.card_room != had;
     };
     if stays && list != page && rise == 0. {

@@ -335,7 +335,7 @@ pub(super) fn follow(s: &State, tx: &mut Tx, place: &Place) {
         let key = row_key(list, entry);
         // Of a long list only the pins in sight are built, and Recent as a whole.
         let far = !pin && s.home.shortcuts.sidebar_pins[list] > MANY;
-        tx.scroll_into_view(if far { SECTION } else { &key });
+        tx.scroll_into_view(if far { RECENT_ROWS } else { &key });
         tx.focus_when_shown(key, true);
     }
 }
@@ -622,7 +622,7 @@ fn heading(s: &State, drawn: &SidebarRows) -> El {
     base.sticky_top(0.)
 }
 
-const SECTION: &str = "sidebar-recent-rows";
+pub(crate) const RECENT_ROWS: &str = "sidebar-recent-rows";
 
 /// All that is recent. The heading that stays leads it, or its rows would show through.
 fn section(s: &State, drawn: &SidebarRows, recent: std::ops::Range<usize>, scope: &str) -> El {
@@ -630,7 +630,10 @@ fn section(s: &State, drawn: &SidebarRows, recent: std::ops::Range<usize>, scope
         let key = sidebar_key(s, SHORT, i);
         gliding_item(s, SHORT, i, drawn, &key, scope)
     });
-    col().key(SECTION).child(heading(s, drawn)).children(rows)
+    col()
+        .key(RECENT_ROWS)
+        .child(heading(s, drawn))
+        .children(rows)
 }
 
 fn create(source: &Arc<Source>) -> impl Fn(&mut State, &mut Tx) + 'static {
@@ -898,7 +901,7 @@ pub(crate) fn sidebar(s: &State, drawn: SidebarRows, room: Option<f32>) -> El {
                     ROW,
                     move |s: &State, row| match nth(row) {
                         Some(i) => sidebar_key(s, slot, i).into(),
-                        None if slot == SHORT => SECTION.into(),
+                        None if slot == SHORT => RECENT_ROWS.into(),
                         None => "sidebar-gap".into(),
                     },
                     move |s: &State, row| match nth(row) {

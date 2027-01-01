@@ -620,6 +620,43 @@ fn recent_keeps_its_name_and_clear_over_its_rows_when_scrolled() {
     }
 }
 
+/// Something builds a view in the frame of the key, such as a cover.
+#[test]
+fn a_row_that_the_keyboard_reaches_with_news_is_not_left_under_the_heading() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut s = state();
+    for i in 1..45 {
+        let pin = entry(Kind::Album, &format!("pin{i}"));
+        change(&mut s, pin, Command::Pin);
+    }
+    for i in 0..6 {
+        opened(&mut s, &entry(Kind::Album, &format!("more{i}")).item());
+    }
+    visit(&mut s);
+    let mut rt = still(s, (1100., 760.));
+    wait_for(&mut rt, "Home and its covers", |rt| {
+        crate::home::settled(&rt.state) && crate::art::perf_ready(&rt.state)
+    });
+    rt.frame(0.25);
+    let first = sidebar_key(&rt.state, SHORT, 0);
+    rt.update(|_, tx| tx.focus(first, true));
+    rt.frame(0.);
+    press(&mut rt, Key::End);
+    rt.frame(0.25);
+    for i in (45..45 + sidebar::RECENT - 1).rev() {
+        if i == 45 {
+            rt.state.post().send(|_| ());
+        }
+        press(&mut rt, Key::Up);
+        rt.frame(0.5);
+    }
+    let there = sidebar_key(&rt.state, SHORT, 45);
+    assert_eq!(rt.presented_focus_key(), Some(&*there));
+    let row = rt.presented(&there).unwrap().0[1];
+    let [_, over, _, high] = rt.presented("clear-recent").unwrap().0;
+    assert!(row >= over + high, "{row} is under {}", over + high);
+}
+
 #[test]
 fn the_keyboard_goes_on_from_the_pins_into_recent_and_a_pinned_row_keeps_it() {
     let _scope = HeadlessScopeGuard::enter();

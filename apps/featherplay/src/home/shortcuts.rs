@@ -1480,7 +1480,7 @@ use said::has;
 pub(crate) use said::{Has, has_list, page_says};
 #[cfg(all(test, feature = "probe"))]
 pub(crate) use sidebar::sidebar_key;
-pub(crate) use sidebar::{playlist_changed, scrolls_pages, sidebar, sidebar_head};
+pub(crate) use sidebar::{RECENT_ROWS, playlist_changed, scrolls_pages, sidebar, sidebar_head};
 use slide::Reach;
 
 pub(super) fn close_popup(s: &mut State) {
