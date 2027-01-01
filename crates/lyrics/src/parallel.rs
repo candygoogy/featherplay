@@ -8,6 +8,8 @@ use std::time::Duration;
 use crate::enrich::{has_non_latin, is_kana, is_latin};
 use crate::lrc::{Line, MAX_LINES};
 
+mod align;
+pub use align::pronunciation;
 mod japanese;
 pub(crate) mod reading;
 

@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use super::is_latin;
 
-fn han(c: char) -> bool {
+pub(super) fn han(c: char) -> bool {
     ('\u{3400}'..='\u{9fff}').contains(&c)
 }
 
@@ -46,7 +46,7 @@ fn contracted(base: &str, small: char) -> Option<String> {
     Some(format!("{stem}{}{vowel}", if glide { "y" } else { "" }))
 }
 
-fn morae(text: &str) -> Option<Vec<&str>> {
+pub(super) fn morae(text: &str) -> Option<Vec<&str>> {
     const ONSETS: &[&str] = &[
         "", "k", "g", "s", "z", "sh", "j", "t", "d", "ch", "ts", "n", "h", "f", "b", "p", "m", "y",
         "r", "w", "v", "ky", "gy", "ny", "hy", "by", "py", "my", "ry",
@@ -214,7 +214,7 @@ impl Readings {
     }
 }
 
-fn match_kana<'a>(
+pub(super) fn match_kana<'a>(
     mut text: &[char],
     mut rest: &'a [&'a str],
     budget: &mut usize,
