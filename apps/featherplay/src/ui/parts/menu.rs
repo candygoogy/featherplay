@@ -104,8 +104,8 @@ pub(crate) fn when_visible(
 /// A row acts once it has been drawn in view: focus can move and rebuild the
 /// view before the scroll it requested has been drawn. Rune looks up what was
 /// drawn by the place in the tree, which is another element's when the page
-/// changed earlier in this turn. If either the list or player bar has moved
-/// since layout, use layout for all three rectangles.
+/// changed earlier in this turn, so the row has to be in view in the layout
+/// too. If either the list or player bar has moved since layout, only that counts.
 fn guard(
     tx: &mut rune::Tx,
     scope: String,
@@ -149,31 +149,37 @@ fn guard(
             (Some(_), None) => true,
             _ => false,
         };
-        let (mut list, bar, row) = if changed(at, was) || changed(bar, drawn_bar) {
-            (at, bar, laid)
-        } else {
-            (was, drawn_bar, row.map(|(rect, _)| rect))
-        };
-        let mut centre = None;
-        if let Some([x, top, width, high]) = &mut list
-            && let Some([left, edge, wide, tall]) = bar
-            && left < *x + *width
-            && *x < left + wide
-            && edge < *top + *high
-            && edge + tall > *top
-        {
-            *high = (edge - *top).max(0.);
-            centre = Some(*high / 2.);
-        }
-        let visible = match (list, row) {
-            (Some([_, top, _, high]), Some([_, y, _, h])) => {
-                // A row taller than the viewport can only fill it.
-                let shown = (y + h).min(top + high) - y.max(top);
-                shown > 0. && shown + 0.5 >= h.min(high)
+        // Whether the row is in view, and the middle of a list that the bar covers.
+        let look = |mut list: Option<Rect>, bar: Option<Rect>, row: Option<Rect>| {
+            let mut centre = None;
+            if let Some([x, top, width, high]) = &mut list
+                && let Some([left, edge, wide, tall]) = bar
+                && left < *x + *width
+                && *x < left + wide
+                && edge < *top + *high
+                && edge + tall > *top
+            {
+                *high = (edge - *top).max(0.);
+                centre = Some(*high / 2.);
             }
-            (None, _) => opening,
-            _ => false,
+            let visible = match (list, row) {
+                (Some([_, top, _, high]), Some([_, y, _, h])) => {
+                    // A row taller than the viewport can only fill it.
+                    let shown = (y + h).min(top + high) - y.max(top);
+                    shown > 0. && shown + 0.5 >= h.min(high)
+                }
+                (None, _) => opening,
+                _ => false,
+            };
+            (visible, centre)
         };
+        let (mut visible, centre) = look(at, bar, laid);
+        let mut row = row.map(|(rect, _)| rect);
+        if changed(at, was) || changed(bar, drawn_bar) {
+            row = laid;
+        } else {
+            visible &= look(was, drawn_bar, row).0;
+        }
         if visible {
             press(s, tx, row);
         } else {

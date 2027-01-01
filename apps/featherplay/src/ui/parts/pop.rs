@@ -2,9 +2,10 @@
 //! surface: a list that opens from a row of it takes its place, and it goes to
 //! that one's size.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant};
 
 use rune::{BoolHandler, El, PointerButton, PointerEvent, Tx, el};
@@ -52,9 +53,55 @@ pub(crate) struct Presses {
     brought: Cell<Option<u64>>,
     /// What the button was for that the last one went down on.
     aimed: Cell<Option<u64>>,
+    /// Input waits for the news of this frame to be taken.
+    waits: Cell<bool>,
+    /// The buttons as that news found them. It is for the input of this frame only.
+    before: RefCell<HashMap<Rc<str>, Before>>,
+}
+
+/// What a button is for, as a hash.
+type What = dyn Fn(&State) -> u64;
+
+/// A button that was on screen before the news of a frame.
+struct Before {
+    what: Rc<What>,
+    was: u64,
+    /// The news made it something else.
+    changed: bool,
+}
+
+impl Before {
+    /// What a press on it was made for: what was there, if the news has put something else
+    /// there since. It changed what the button is for, or drew another one in its place. What
+    /// a person did earlier in the same frame is no news.
+    fn pressed(&self, s: &State, now: u64) -> u64 {
+        if self.changed || (self.what)(s) != now {
+            self.was
+        } else {
+            now
+        }
+    }
+}
+
+/// What the buttons of the last views are for, the latest view last.
+#[derive(Default)]
+struct Aims {
+    all: Vec<(Rc<str>, Weak<What>)>,
+    /// How many to hold before those of dropped views go.
+    most: usize,
+}
+
+thread_local! {
+    static AIMS: RefCell<Aims> = RefCell::default();
 }
 
 impl Presses {
+    /// Before the news of a frame is taken.
+    pub(crate) fn poll(&self, tx: &Tx) {
+        self.waits.set(tx.input_waiting());
+        self.before.borrow_mut().clear();
+    }
+
     /// The rest of the double click that opened a dialog is not an answer.
     pub(crate) fn opened(&self) {
         self.brought.set(Some(self.run.get()));
@@ -123,6 +170,31 @@ impl Entry for El {
     }
 }
 
+/// Rune draws the news of a frame before it gives out that frame's input. A press that
+/// waited was made on what was on screen until now, so that is kept for it.
+pub(crate) fn before_news(s: &State) {
+    if !s.presses.waits.take() {
+        return;
+    }
+    let all: Vec<_> = AIMS.with_borrow(|aims| {
+        let held = aims.all.iter();
+        held.filter_map(|(key, what)| Some((key.clone(), what.upgrade()?)))
+            .collect()
+    });
+    let as_it_was = |(key, what): (Rc<str>, Rc<What>)| {
+        let (was, changed) = (what(s), false);
+        (key, Before { what, was, changed })
+    };
+    *s.presses.before.borrow_mut() = all.into_iter().map(as_it_was).collect();
+}
+
+/// All of the news is taken, and no input has been given out yet.
+pub(crate) fn after_news(s: &State) {
+    for button in s.presses.before.borrow_mut().values_mut() {
+        button.changed = (button.what)(s) != button.was;
+    }
+}
+
 /// A button or a row that can come to be for something else while the pointer is down on it,
 /// such as the place of the next song. The press is for what it was for when it began, or for
 /// nothing. A key acts at once, and the focus stays on the place.
@@ -140,23 +212,37 @@ impl Aimed for El {
         what: impl Fn(&State) -> T + 'static,
         act: impl Fn(&mut State, &mut Tx) + 'static,
     ) -> El {
-        let what = Rc::new(move |s: &State| {
+        let what: Rc<What> = Rc::new(move |s| {
             let mut hash = DefaultHasher::new();
             what(s).hash(&mut hash);
-            Some(hash.finish())
+            hash.finish()
         });
+        let key = self.key_ref().map(Rc::<str>::from);
+        if let Some(key) = &key {
+            AIMS.with_borrow_mut(|aims| {
+                if aims.all.len() >= aims.most {
+                    aims.all.retain(|(_, what)| what.strong_count() > 0);
+                    aims.most = aims.all.len() * 2 + 64;
+                }
+                aims.all.push((key.clone(), Rc::downgrade(&what)));
+            });
+        }
         let begins = what.clone();
         // Others may want to know of the same press, such as what reads a page ahead.
         self.chain_on_pressing_change_handler(BoolHandler::new(
             move |s: &mut State, pressed, tx: &mut Tx| {
                 tx.live_only();
                 if pressed {
-                    s.presses.aimed.set(begins(s));
+                    let now = begins(s);
+                    let before = s.presses.before.borrow();
+                    let before = key.as_ref().and_then(|key| before.get(key));
+                    let aimed = before.map_or(now, |button| button.pressed(s, now));
+                    s.presses.aimed.set(Some(aimed));
                 }
             },
         ))
         .on_press(move |s: &mut State, tx: &mut Tx| {
-            if tx.press_point().is_none() || s.presses.aimed.get() == what(s) {
+            if tx.press_point().is_none() || s.presses.aimed.get() == Some(what(s)) {
                 act(s, tx);
             }
         })

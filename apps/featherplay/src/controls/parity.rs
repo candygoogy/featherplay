@@ -1940,8 +1940,13 @@ fn the_focus_stays_above_the_card_in_a_short_window() {
         let top = rt.presented(&list).unwrap().0[1];
         let card = rt.presented("player-bar").unwrap().0[1];
         let mut seen = 0;
-        for mods in [rune::Mods::default(), rune::Mods::SHIFT] {
+        let (on, back) = (rune::Mods::default(), rune::Mods::SHIFT);
+        for (mods, news) in [(on, false), (back, false), (on, true), (back, true)] {
             for _ in 0..20 {
+                if news {
+                    // A reply comes in the frame of the key.
+                    rt.state.post().send(|_| ());
+                }
                 rt.key(rune::KeyEvent {
                     key: Key::Tab,
                     mods,
@@ -2095,5 +2100,103 @@ fn a_press_held_into_the_next_song_does_nothing_to_it() {
         assert!(done.is_empty(), "{key} sent {done:?}");
         rt.click(key);
         assert!(!sent(&mut actions).is_empty(), "{key} is dead");
+    }
+}
+
+/// News can come in the frame of a press or a key. It goes first, so that one is for what it tells.
+#[test]
+fn news_in_the_frame_of_input_goes_before_it() {
+    let _scope = HeadlessScopeGuard::enter();
+    let opened = || {
+        let mut rt = window(1100.);
+        let (send, events) = std::sync::mpsc::channel();
+        rt.state.transport.events = events;
+        let actions = rt.state.transport.capture_actions();
+        (rt, send, actions)
+    };
+
+    // The next song begins as Next is let go: it is not skipped.
+    let (mut rt, send, mut actions) = opened();
+    let (x, y) = rt.find("next").unwrap();
+    rt.pointer_move(x, y);
+    rt.pointer_down(x, y);
+    rt.frame(0.);
+    let mut player = rt.state.player.clone().unwrap();
+    player.current = Some(player.upcoming[0].clone());
+    player.queue.current = Some(featherplay_core::queue::EntryId(1 << 40));
+    send.send(UiEvent::Player(player)).unwrap();
+    rt.pointer_up(x, y);
+    rt.frame(0.);
+    assert!(sent(&mut actions).is_empty());
+
+    // Where the song is now doesn't undo what was just asked for.
+    let (mut rt, send, mut actions) = opened();
+    let (x, y) = rt.find("repeat").unwrap();
+    let mut player = rt.state.player.clone().unwrap();
+    player.position += Duration::from_secs(1);
+    send.send(UiEvent::Player(player)).unwrap();
+    for _ in 0..2 {
+        rt.pointer_down(x, y);
+        rt.pointer_up(x, y);
+        rt.frame(0.04);
+    }
+    let asked = sent(&mut actions);
+    assert!(
+        matches!(
+            asked[..],
+            [
+                Action::SetRepeat(RepeatMode::All),
+                Action::SetRepeat(RepeatMode::One)
+            ]
+        ),
+        "{asked:?}"
+    );
+
+    let (mut rt, send, mut actions) = opened();
+    rt.update(|_, tx| tx.focus("seek", true));
+    rt.frame(0.);
+    let mut player = rt.state.player.clone().unwrap();
+    player.position = Duration::from_secs(1);
+    player.current.as_mut().unwrap().duration = Some(Duration::from_secs(200));
+    report(&mut rt, UiEvent::Player(player.clone()));
+    send.send(UiEvent::Player(player)).unwrap();
+    press(&mut rt, Key::Right);
+    press(&mut rt, Key::Right);
+    let asked = sent(&mut actions);
+    assert!(
+        matches!(asked[..], [Action::SeekTo(a), Action::SeekTo(b)] if b == a + Duration::from_secs(5)),
+        "{asked:?}"
+    );
+}
+
+/// The like that came with the news is not taken back by a press meant to give it, also when
+/// another button acted before it.
+#[test]
+fn a_like_that_comes_with_the_press_on_it_stays() {
+    use featherplay_core::model::LikeStatus::{Indifferent, Like};
+    let _scope = HeadlessScopeGuard::enter();
+    for first in [None, Some("next"), Some("repeat")] {
+        let mut rt = window(1100.);
+        let mut player = rt.state.player.clone().unwrap();
+        player.current.as_mut().unwrap().like = Indifferent;
+        report(&mut rt, UiEvent::Player(player));
+        let mut actions = rt.state.transport.capture_actions();
+        let likes = |s: &mut State| {
+            s.player.as_mut().unwrap().current.as_mut().unwrap().like = Like;
+        };
+        rt.state.post().send(likes);
+        for key in first.into_iter().chain(["like"]) {
+            let (x, y) = rt.find(key).unwrap();
+            rt.pointer_down(x, y);
+            rt.pointer_up(x, y);
+        }
+        rt.frame(0.);
+        let done = sent(&mut actions);
+        assert_eq!(
+            done.len(),
+            usize::from(first.is_some()),
+            "{first:?}: {done:?}"
+        );
+        assert!(!done.iter().any(|a| matches!(a, Action::RateFrom(..))));
     }
 }

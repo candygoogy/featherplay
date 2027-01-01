@@ -1413,6 +1413,7 @@ impl State {
                     break;
                 }
                 Ok(event) => {
+                    ui::parts::pop::before_news(self);
                     changed |= !preferences::quiet_sound_update(self, &event);
                     self.event(event);
                     if i == 63 {
@@ -1431,6 +1432,7 @@ impl State {
             let Ok(run) = self.inbox.try_recv() else {
                 break;
             };
+            ui::parts::pop::before_news(self);
             run(self);
             // An update that stays in place needs no new view.
             let in_place = self.art.landed_in_place()
@@ -1444,6 +1446,7 @@ impl State {
                 (self.post.wake)();
             }
         }
+        ui::parts::pop::after_news(self);
         #[cfg(not(feature = "probe"))]
         if starting {
             preferences::startup(self);
@@ -1496,6 +1499,7 @@ impl State {
         self.clock = tx.clock();
         self.art.unseen = self.hidden || !tx.window_visible();
         self.art.begin_poll();
+        self.presses.poll(tx);
         let news = self.drain() | art::after_drop(self, tx);
         let mut dirty = news;
         if news {

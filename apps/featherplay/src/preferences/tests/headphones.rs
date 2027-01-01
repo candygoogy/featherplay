@@ -492,7 +492,7 @@ fn choose_by_keyboard_and_drop_the_list_when_the_output_changes() {
 fn a_comparison_press_belongs_to_one_output_and_curve() {
     let _scope = HeadlessScopeGuard::enter();
     let mut rt = window(|_| {});
-    let (mut rx, _events) = scripted_output(&mut rt.state);
+    let (mut rx, events) = scripted_output(&mut rt.state);
     rt.update(|s, _| {
         page::go(s, Tab::Sound);
         s.event(local(Some(remembered())));
@@ -502,12 +502,14 @@ fn a_comparison_press_belongs_to_one_output_and_curve() {
     settle(&mut rt);
     actions(&mut rx);
     for (choice, wait) in [
-        (remembered(), false),
-        (profile("Sennheiser", "HD 600"), true),
+        (remembered(), Some(false)),
+        (profile("Sennheiser", "HD 600"), Some(true)),
+        // The new output comes in the very frame of the press.
+        (remembered(), None),
     ] {
         let (x, y) = rt.find("pref-compare").unwrap();
         rt.pointer_down(x, y);
-        if wait {
+        if wait == Some(true) {
             settle(&mut rt);
         }
         let UiEvent::Headphones(mut next) = local(Some(choice)) else {
@@ -516,18 +518,23 @@ fn a_comparison_press_belongs_to_one_output_and_curve() {
         let ActiveOutput::Local { key, .. } = &mut next.output else {
             unreachable!()
         };
-        *key = "next".into();
-        rt.update(|s, _| s.event(UiEvent::Headphones(next)));
+        *key = if wait.is_some() { "next" } else { "last" }.into();
+        let next = UiEvent::Headphones(next);
+        if wait.is_some() {
+            rt.update(|s, _| s.event(next));
+        } else {
+            events.send(next).unwrap();
+        }
         settle(&mut rt);
         rt.pointer_up(x, y);
         settle(&mut rt);
-        assert_eq!(actions(&mut rx), []);
+        assert_eq!(actions(&mut rx), [], "{wait:?}");
     }
     rt.click("pref-compare");
     assert_eq!(
         actions(&mut rx),
         [HeadphoneAction::Edit {
-            output: "next".into(),
+            output: "last".into(),
             edit: Edit::SetCompare(true),
         }]
     );

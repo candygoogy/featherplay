@@ -1204,3 +1204,83 @@ fn no_panel_and_no_dialog_lies_under_the_windows_buttons() {
         }
     }
 }
+
+/// A song's row and the player each have a heart. What the first one does is no news to the
+/// other, also when the player's position comes in the same frame.
+#[test]
+fn both_hearts_of_a_song_answer_in_the_frame_of_news() {
+    use LikeStatus::{Indifferent, Like};
+    let _scope = HeadlessScopeGuard::enter();
+    for hearts in [["browse-like-0-0", "like"], ["like", "browse-like-0-0"]] {
+        let s = crate::probe::start("still-album", true).unwrap();
+        let mut rt = crate::probe::reduced(s, (1280., 900.));
+        rt.update(|s, _| {
+            let id = s.current().unwrap().id.clone();
+            assert_eq!(s.browse.album().unwrap().tracks[0].id, id);
+            confirm_rating(s, &id, Indifferent);
+        });
+        rest(&mut rt);
+        let mut actions = rt.state.transport.capture_actions();
+        rt.state.post().send(|s| {
+            s.player.as_mut().unwrap().position += std::time::Duration::from_secs(1);
+        });
+        for key in hearts {
+            let (x, y) = rt.find(key).unwrap();
+            rt.pointer_down(x, y);
+            rt.pointer_up(x, y);
+        }
+        rt.frame(0.);
+        let asked: Vec<_> = std::iter::from_fn(|| actions.try_recv().ok())
+            .filter_map(|action| match action {
+                Action::RateFrom(_, to, _) => Some(to),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(asked, [Like, Indifferent], "{hearts:?}");
+    }
+}
+
+/// Undo by the keyboard gives a song its old rating back. That is no news either, so the
+/// heart pressed after it is for what undo left there.
+#[test]
+fn a_heart_pressed_after_undo_answers_in_the_frame_of_news() {
+    use LikeStatus::{Dislike, Indifferent, Like};
+    let _scope = HeadlessScopeGuard::enter();
+    let s = crate::probe::start("still-album", true).unwrap();
+    let mut rt = crate::probe::reduced(s, (1280., 900.));
+    let song = rt.state.browse.album().unwrap().tracks[0].id.clone();
+    rt.update(|s, _| confirm_rating(s, &song, Indifferent));
+    rest(&mut rt);
+    let mut actions = rt.state.transport.capture_actions();
+    for key in ["more", "more-dislike"] {
+        rt.click(key);
+        rest(&mut rt);
+    }
+    // Playback goes on with another song, and the dislike is confirmed.
+    rt.update(|s, _| {
+        s.player.as_mut().unwrap().current.as_mut().unwrap().id = TrackId("another".into());
+        confirm_rating(s, &song, Dislike);
+    });
+    rest(&mut rt);
+    let (x, y) = rt.find("browse-like-0-0").unwrap();
+    rt.state.post().send(|s| {
+        s.player.as_mut().unwrap().position += std::time::Duration::from_secs(1);
+    });
+    crate::probe::tap(
+        &mut rt,
+        KeyEvent {
+            key: Key::Command('z'),
+            mods: Mods::CMD,
+        },
+    );
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(0.);
+    let asked: Vec<_> = std::iter::from_fn(|| actions.try_recv().ok())
+        .filter_map(|action| match action {
+            Action::RateFrom(id, to, _) if id == song => Some(to),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(asked, [Dislike, Indifferent, Like]);
+}

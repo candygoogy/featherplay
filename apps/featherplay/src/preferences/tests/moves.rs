@@ -178,16 +178,46 @@ fn dropdown_press_is_for_the_device_where_it_began() {
     settle(&mut rt);
     let (x, y) = rt.find("pref-Output device-1").unwrap();
     rt.pointer_move(x, y);
-    rt.pointer_down(x, y);
-    rt.update(|s, _| s.preferences.devices.swap(0, 1));
-    settle(&mut rt);
-    rt.pointer_up(x, y);
-    settle(&mut rt);
-    assert_eq!(rt.state.preferences.dropdown, Some("Output device"));
-    assert_eq!(rt.state.settings.output_device, None);
-    rt.click("pref-Output device-1");
+    for with_press in [false, true] {
+        rt.pointer_down(x, y);
+        if with_press {
+            let swap = |s: &mut State| s.preferences.devices.swap(0, 1);
+            rt.state.post().send(swap);
+        } else {
+            rt.update(|s, _| s.preferences.devices.swap(0, 1));
+        }
+        settle(&mut rt);
+        rt.pointer_up(x, y);
+        settle(&mut rt);
+        assert_eq!(rt.state.preferences.dropdown, Some("Output device"));
+        assert_eq!(rt.state.settings.output_device, None, "{with_press}");
+    }
+    rt.click("pref-Output device-2");
     settle(&mut rt);
     assert_eq!(rt.state.settings.output_device.as_deref(), Some("Monitor"));
+}
+
+#[test]
+fn dropdown_takes_enter_on_a_row_in_view_as_the_page_changes() {
+    let _scope = HeadlessScopeGuard::enter();
+    for loading in [true, false] {
+        let loads = move |s: &mut State, on| s.player.as_mut().unwrap().loading = on;
+        let mut rt = window(|s| {
+            s.preferences.tab = Tab::Sound;
+            s.settings.output_device = None;
+            plugged(s, &["Studio", "Monitor"]);
+            loads(s, !loading);
+        });
+        rt.update(|_, tx| tx.focus("pref-Output device", true));
+        settle(&mut rt);
+        press(&mut rt, Key::Enter);
+        rt.state.post().send(move |s| loads(s, loading));
+        crate::probe::tap(&mut rt, Key::Down);
+        crate::probe::tap(&mut rt, Key::Enter);
+        settle(&mut rt);
+        assert_eq!(rt.state.settings.output_device.as_deref(), Some("Studio"));
+        assert_eq!(rt.state.preferences.dropdown, None);
+    }
 }
 
 #[test]

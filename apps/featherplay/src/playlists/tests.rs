@@ -2003,15 +2003,24 @@ fn song_picker_wraps_over_virtual_rows_and_back() {
     assert_eq!(rt.scroll_offset_f64("playlist-destinations").unwrap().1, 0.);
 
     crate::probe::press(&mut rt, Key::Down);
-    rt.wheel(x, y, -110.);
-    rt.frame(0.);
-    rt.settle_all();
+    browse::tests::wait_for(&mut rt, "covers", |rt| crate::art::perf_ready(&rt.state));
     let top = rt.presented("playlist-destinations").unwrap().0[1];
-    assert!(rt.presented(first).unwrap().0[1] < top);
-    crate::probe::press(&mut rt, Key::Enter);
-    rt.settle_all();
-    assert_eq!(rt.presented_focus_key(), Some(first));
-    assert!(rt.presented(first).unwrap().0[1] >= top);
+    let loads = |s: &mut State, on| s.player.as_mut().unwrap().loading = on;
+    for with_key in [false, true] {
+        rt.update(|s, _| loads(s, with_key));
+        rt.wheel(x, y, -110.);
+        rt.frame(0.);
+        rt.settle_all();
+        assert!(rt.presented(first).unwrap().0[1] < top);
+        if with_key {
+            // The song is there in the frame of the key, and its spinner goes.
+            rt.state.post().send(move |s| loads(s, false));
+        }
+        crate::probe::press(&mut rt, Key::Enter);
+        rt.settle_all();
+        assert_eq!(rt.presented_focus_key(), Some(first), "{with_key}");
+        assert!(rt.presented(first).unwrap().0[1] >= top);
+    }
     rt.wheel(x, y, -1500.);
     rt.frame(0.);
     rt.settle_all();
@@ -2292,7 +2301,11 @@ fn sidebar_playlist_edits_confirm_the_current_library_target_without_opening_it(
     rt.settle_all();
     assert!(visible(&rt, "sidebar-play"));
     assert!(rt.presented("sidebar-delete").unwrap().0[1] > y + h);
-    // End and Enter arrive before the first frame showing Delete.
+    // End and Enter arrive before the first frame showing Delete. Home no longer changes, which
+    // would move the places where Rune looks up what was drawn.
+    browse::tests::wait_for(&mut rt, "Home", |rt| {
+        crate::home::settled(&rt.state) && crate::art::perf_ready(&rt.state)
+    });
     rt.key(Key::End.into());
     rt.key_up(Key::End.into());
     crate::probe::press(&mut rt, Key::Enter);
