@@ -780,14 +780,17 @@ fn the_way_back_rises_when_the_next_song_is_out_of_sight_and_sinks_on_a_press() 
         })
     };
     assert!(between(&mut rt), "the way back came in one step");
-    rt.settle_all();
+    // `settle_all` leaves a list that glides where it is.
+    let rest = |rt: &mut rune::Runtime<State>| (0..120).for_each(|_| _ = rt.frame(1. / 60.));
+    rest(&mut rt);
     let far = rt.state.queue.travel.offset();
     rt.click("queue-back");
+    rt.frame(1. / 60.);
     rt.frame(1. / 60.);
     let near = rt.state.queue.travel.offset();
     assert!(near > 0. && near < far, "the list jumped: {far} to {near}");
     assert!(between(&mut rt), "the way back left in one step");
-    rt.settle_all();
+    rest(&mut rt);
     assert_eq!(rt.state.queue.travel.offset(), 0.);
     assert!(rt.presented("queue-back").is_none());
 }
