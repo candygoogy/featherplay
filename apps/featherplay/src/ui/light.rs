@@ -7,7 +7,7 @@ use super::theme::contrast;
 
 pub(crate) const SIDE: usize = 24;
 /// Below this chroma a patch casts no colour.
-const GREY: f32 = 0.008;
+pub(super) const GREY: f32 = 0.008;
 
 /// Fixed noise for rounding a smooth field to bytes. Both arguments of the
 /// fractional parts are non-negative and well below 2^24.

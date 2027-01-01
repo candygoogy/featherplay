@@ -1126,7 +1126,12 @@ pub(crate) fn bar(s: &State, cx: &mut Cx<State>, lit: Option<Lit>) -> El {
     let p = Places::new(window.0).timed(&end);
     s.controls.window.set(window.0);
     let still = cx.is_reduced_motion();
-    cx.help_look(float::tips(look, window.0));
+    let tips = if s.controls.bar_tip || s.controls.queue_tip {
+        look.tip(light::tone(s))
+    } else {
+        *look
+    };
+    cx.help_look(float::tips(&tips, window.0));
     let inks = Inks::lit(look);
     let b = Tools { s, inks };
     let whys = Whys::new(s);
@@ -1202,16 +1207,21 @@ pub(crate) fn bar(s: &State, cx: &mut Cx<State>, lit: Option<Lit>) -> El {
     } else {
         bar
     };
-    // A hit rectangle alone lets primary presses through to the page. Catch
-    // them in the gaps too, without making the whole bar a button.
+    around(s, window.0, [x, y], p.class, bar)
+}
+
+/// Catch presses in the gaps too, without making the whole bar a button.
+fn around(s: &State, width: f32, [x, y]: [f32; 2], class: Class, bar: El) -> El {
     let around = el()
         .key("bar-around")
         .absolute(0., y)
-        .size(window.0, p.class.foot())
+        .size(width, class.foot())
         .on_press(|_: &mut State, tx: &mut Tx| tx.live_only())
         .role("group");
     // A row held over it scrolls the list it came from, and the wheel does not.
     around
+        .on_hover_change(|s: &mut State, over, _| s.controls.bar_tip = over)
+        .on_unmount(|s: &mut State, _| s.controls.bar_tip = false)
         .hit()
         .wheel_scrolls(crate::wheel::dragged(s))
         .on_wheel(|_: &mut State, _, _| true)

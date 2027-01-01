@@ -292,8 +292,9 @@ pub(super) fn seek(s: &State, inks: Inks, p: &Places, whys: &Whys, still: bool) 
     } else {
         featherplay_core::tr!("{} of {}", moment(ms), length_ms(end))
     };
+    let look = tip.as_ref().map(|_| s.look.tip(super::tone(s)));
     slide::slide(
-        &s.look,
+        look.as_ref().unwrap_or(&s.look),
         inks,
         kind,
         Say::new("seek", &s.tr("Seek")).can(can),

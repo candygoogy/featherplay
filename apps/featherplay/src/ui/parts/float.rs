@@ -64,7 +64,7 @@ pub(crate) fn stamp(look: &Look, what: &str, more: &str) -> El {
 /// How Rune draws the tip of a control: its name, then its keys in the second
 /// ink, or under it the reason it cannot be used.
 pub(crate) fn tips(look: &Look, room: f32) -> HelpLook {
-    let mut tip = HelpLook::system(true);
+    let mut tip = HelpLook::system(true).fade(0.12, 0.08, 1.).skip_delay(0.12);
     let depth = look.low();
     let shadows = depth.shadows;
     tip.fill = look.float;
@@ -90,6 +90,46 @@ pub(crate) fn tips(look: &Look, room: f32) -> HelpLook {
     tip.key.lead = 9.;
     tip.key.upper = false;
     tip
+}
+
+#[cfg(all(test, feature = "probe"))]
+#[test]
+fn bar_tips_fade_without_another_wait_between_buttons() {
+    let _scope = rune::tooling::HeadlessScopeGuard::enter();
+    for reduced in [false, true] {
+        let mut s = crate::probe::start("still-queue", true).unwrap();
+        s.settings.reduce_motion = featherplay_store::ReduceMotion::System;
+        s.settings.tooltips = true;
+        let mut rt = crate::shell::app(s).headless_runtime((1100., 760.), rune::Env::new(true, 1.));
+        rt.set_system_reduced_motion(reduced);
+        rt.frame(0.);
+        crate::probe::ceilings::settle(&mut rt);
+        for key in ["like", "more"] {
+            let (x, y) = rt.find(key).unwrap();
+            rt.pointer_move(x, y);
+            rt.frame(0.);
+            if key == "like" {
+                rt.frame(rt.core().help_delay + 0.01);
+            }
+            rt.frame(0.02);
+            assert!(rt.help_tooltip().is_some(), "{key}");
+            let tip = rt.core().help_look();
+            let look = rt.state.look;
+            assert_ne!(tip.fill, look.float);
+            assert!(
+                crate::ui::contrast(tip.ink, tip.fill) >= crate::ui::contrast(look.ink, look.float)
+            );
+            assert_eq!(rt.core().tooltip_fading(), !reduced, "{key}");
+            rt.frame(0.15);
+            assert!(!rt.core().tooltip_fading());
+        }
+        rt.pointer_leave();
+        rt.frame(0.01);
+        assert_eq!(rt.core().tooltip_fading(), !reduced);
+        rt.frame(0.1);
+        assert!(!rt.core().tooltip_fading());
+        assert_eq!(rt.core().help_look().fill, rt.state.look.float);
+    }
 }
 
 /// A message over the bar: a line with at most one thing to do about it.
