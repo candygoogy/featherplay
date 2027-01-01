@@ -101,6 +101,9 @@ fn queue_rows_wait_for_real_pointer_movement_after_scrolling() {
     let mut actions = rt.state.transport.capture_actions();
     // 240 px are five of its rows.
     hover_and_click(&mut rt, "upcoming-", 11);
+    for _ in 0..120 {
+        rt.frame(1. / 60.); // the list glides back to the top
+    }
     assert_eq!(rt.scroll_offset_f64(QUEUE).unwrap().1, 0.);
     let rows = &rt.state.player.as_ref().unwrap().upcoming;
     let skips: Vec<_> = std::iter::from_fn(|| actions.try_recv().ok())
