@@ -925,6 +925,10 @@ fn another_play_offers_only_the_waiting_picks_once() {
     let mut d = Desk::new();
     let tracks = d.rt.state.player.as_ref().unwrap().upcoming[..4].to_vec();
     let picks = vec![tracks[2].clone(), tracks[3].clone(), tracks[2].clone()];
+    let mut mixed = picks.clone();
+    mixed[0].video_type = featherplay_core::model::VideoType::Episode;
+    assert_eq!(super::added(&mixed[..1]), "1 episode you added");
+    assert_eq!(super::added(&mixed), "3 items you added");
     let s = &mut d.rt.state;
     assert!(s.edit_queue(QueueAction::PlayNextAll(picks.clone()), s.source()));
     d.answered();

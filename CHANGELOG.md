@@ -32,7 +32,7 @@ Notable changes to featherplay, newest first. The format follows
 - At **Standard** and **High**, a song that only Premium members can play starts about three seconds sooner if your account has Premium. It also plays again when you come back to it hours later.
 - The seek bar and synced lyrics no longer slip back up to a quarter of a second as a song starts or featherplay fetches the next one.
 - On the song page, lyrics and **Up next** fit beside the cover in more window sizes instead of taking turns.
-- **Back to the next song** in **Up next** rises from the player bar and fades as the list glides back.
+- The button that takes you back to what's next in **Up next** rises from the player bar and fades as the list glides back.
 - In **Up next**, a radio's choices fade out before the arrow instead of showing through behind it.
 - Menus keep their words and cover in view as they open and close.
 - On Search and artist pages the arrows dim at the ends of a shelf. Keyboard focus stays on the available arrow.
