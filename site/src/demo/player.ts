@@ -24,6 +24,8 @@ export type PlayerState = {
   song: Song | null;
   playing: boolean;
   positionMs: number;
+  speed: number;
+  pitch: boolean;
   view: View;
   minimised: boolean;
   lyricsOn: boolean;
@@ -66,8 +68,7 @@ export type PlayerState = {
    * progress from the clock starts again.
    */
   jumps: number;
-  /** Counts the times the clock was set back to the sound, or stopped or started waiting for
-   *  it: what draws progress from the clock starts again from the new place. */
+  /** Speed changes, drift corrections and buffering restart the progress animations. */
   retimes: number;
   /** Playing, but waiting for the clip to sound (loading, buffering): the clock holds where it
    *  is, and what draws progress holds with it. */
@@ -95,6 +96,7 @@ export type Player = {
   show(view: View): void;
   /** Back from Now playing to the page it was opened from. */
   back(): void;
+  setSpeed(rate: number, pitch: boolean): void;
   setLyrics(on: boolean): void;
   /** The playing song's lines moved to `ms` (later when positive), as the lyrics menu's Timing. */
   setNudge(ms: number): void;
@@ -168,7 +170,7 @@ export function createPlayer(songs: Song[], options: PlayerOptions = {}): Player
   // thumb) runs on the compositor, so the page rests between steps. Tests give it frames.
   const raf =
     options.raf ??
-    ((cb) => window.setTimeout(() => cb(now()), state.song ? nextEventDelay(state.song, clockNow(), nudgeOf(state)) : 250));
+    ((cb) => window.setTimeout(() => cb(now()), state.song ? nextEventDelay(state.song, clockNow(), nudgeOf(state), state.speed) : 250));
   const caf = options.caf ?? ((id) => clearTimeout(id));
   const visible = options.visible ?? (() => !hasDom || document.visibilityState === "visible");
   const random = options.random ?? Math.random;
@@ -182,6 +184,8 @@ export function createPlayer(songs: Song[], options: PlayerOptions = {}): Player
     view: init.view ?? "home",
     minimised: false,
     lyricsOn: true,
+    speed: 1,
+    pitch: false,
     nudges: {},
     theme: "dark",
     themeSet: false,
@@ -214,7 +218,7 @@ export function createPlayer(songs: Song[], options: PlayerOptions = {}): Player
     for (const fn of listeners) fn(state);
   };
 
-  // The clock: while running, position = base + (now - since).
+  // The clock starts a new interval on a seek, a speed change or a resync.
   let frame: number | null = null;
   let since = 0;
   let base = 0;
@@ -227,7 +231,7 @@ export function createPlayer(songs: Song[], options: PlayerOptions = {}): Player
   const running = () => state.playing && state.song !== null && visible();
 
   /** Where the clock is now (it stands still while it waits for the sound). */
-  const clockNow = () => (state.waiting ? base : base + (now() - since));
+  const clockNow = (t = now()) => (state.waiting ? base : base + (t - since) * state.speed);
 
   const stopClock = () => {
     if (frame !== null) caf(frame);
@@ -249,7 +253,7 @@ export function createPlayer(songs: Song[], options: PlayerOptions = {}): Player
     if (heard === "wait") {
       // The clip isn't sounding yet (loading, buffering): the clock holds where it is.
       if (!state.waiting) {
-        base = Math.min(base + (t - since), state.song.durationMs - 1);
+        base = Math.min(clockNow(t), state.song.durationMs - 1);
         state.waiting = true;
         state.retimes++;
       }
@@ -265,7 +269,7 @@ export function createPlayer(songs: Song[], options: PlayerOptions = {}): Player
       state.retimes++;
       since = t;
     }
-    state.positionMs = base + (t - since);
+    state.positionMs = clockNow(t);
     if (heard === "ended") {
       // The clip ran out a moment before the clock: the song ends here.
       state.positionMs = state.song.durationMs;
@@ -428,6 +432,24 @@ export function createPlayer(songs: Song[], options: PlayerOptions = {}): Player
     },
     back() {
       player.show(isNowView(state.view) ? browseView : "home");
+    },
+    setSpeed(rate, pitch) {
+      // Finish the old interval before changing its slope. The audio never seeks here.
+      if (state.speed !== rate) {
+        if (frame !== null) {
+          const t = now();
+          base = state.positionMs = Math.min(clockNow(t), state.song!.durationMs - 1);
+          since = t;
+        }
+        state.speed = rate;
+        state.retimes++;
+        if (frame !== null) {
+          caf(frame);
+          frame = raf(step);
+        }
+      }
+      state.pitch = pitch;
+      emit();
     },
     setLyrics(on) {
       state.lyricsOn = on;
@@ -635,8 +657,8 @@ const liftMs = (index: number) => index ? 200 : 440;
 
 /** Wake for the next lift, sung line, whole second or song end, and at least
  *  every 250 ms to keep to the sound. */
-export function nextEventDelay(song: Song, ms: number, nudgeMs = 0): number {
-  let d = Math.min(250, 1000 - (Math.floor(ms) % 1000), song.durationMs - ms);
+export function nextEventDelay(song: Song, ms: number, nudgeMs = 0, speed = 1): number {
+  let d = Math.min(250 * speed, 1000 - (Math.floor(ms) % 1000), song.durationMs - ms);
   for (let i = 0; i < song.lyrics.length; i++) {
     const until = song.lyrics[i].atMs + nudgeMs - ms;
     if (until > 0) {
@@ -645,7 +667,7 @@ export function nextEventDelay(song: Song, ms: number, nudgeMs = 0): number {
       break;
     }
   }
-  return Math.max(1, Math.ceil(d));
+  return Math.max(1, Math.ceil(d / speed));
 }
 
 /** The line being sung at `ms`, or -1 before the first (and for songs without lyrics). */

@@ -1,5 +1,5 @@
 // Lyrics and its tools use the player's 20-unit grid.
-export const iconViewBox = (name: string) => ["lyrics", "translate", "roman", "immersive"].includes(name) ? "0 0 20 20" : "0 0 24 24";
+export const iconViewBox = (name: string) => ["lyrics", "translate", "immersive"].includes(name) ? "0 0 20 20" : "0 0 24 24";
 
 export const icons = {
   search: "M10.5 4.5 a6 6 0 1 0 0.01 0 Z M15 15 L19.5 19.5",
@@ -28,7 +28,6 @@ export const icons = {
   // Now playing's Translate and Immersive mode (four corners pointing out, lyrics_menu.slint
   // LyricsIcons), left of the ⋯ while the lyrics show (now_playing.slint).
   translate: "M3 5.2h8M7 3.2v2M9.3 5.2c-.6 3-2.8 5.4-5.8 6.5M4.8 7.8c1 1.9 2.7 3.2 4.9 3.9M10 17l3.5-8 3.5 8M11.2 14.3h4.6",
-  roman: "M3.2 15.5 7 5l3.8 10.5M4.5 12h5M13.5 8.2c1.6-.9 3.6-.2 3.6 1.8v5.5M17.1 11.8c-2.4 0-4 .5-4 2.1 0 2.3 3.2 2.1 4 .1",
   immersive: "M3.5 7.5v-4h4M12.5 3.5h4v4M16.5 12.5v4h-4M7.5 16.5h-4v-4",
   play: "M8 5.2 V18.8 C8 19.4 8.7 19.8 9.2 19.4 L19.2 12.7 C19.7 12.4 19.7 11.6 19.2 11.3 L9.2 4.6 C8.7 4.2 8 4.6 8 5.2 Z",
   pause:

@@ -1,0 +1,260 @@
+.replica {
+  .lyr-acts, .head-acts {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    color: var(--ink1);
+  }
+  .lyr-acts {
+    width: fit-content;
+    height: 44px;
+    margin-top: 14px;
+    padding-inline: 16px;
+    border-radius: 22px;
+    background: var(--tone);
+  }
+  .head-acts {
+    display: none;
+    position: absolute;
+    z-index: 2;
+    top: 8px;
+    right: 152px;
+    height: 36px;
+  }
+  .languages {
+    margin-inline: -8px;
+    display: none;
+  }
+  &[data-view="lyrics"][data-has-lyrics="true"] .languages {
+    display: block;
+    animation: fade-in var(--t-unfold) var(--ease-out);
+  }
+  .languages summary {
+    color: inherit;
+    width: max(36px, var(--tgt, 0px));
+    height: max(36px, var(--tgt, 0px));
+  }
+  .languages:is([open], :has(:checked)) summary {
+    background: var(--tonal);
+  }
+  .languages .menu {
+    width: 252px;
+    padding: 6px;
+  }
+  .lyr-acts .menu {
+    left: 0;
+    bottom: calc(100% + 8px);
+  }
+  .head-acts .menu {
+    right: 36px;
+    top: calc(100% + 8px);
+  }
+  .languages label {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 6px 10px;
+    border-radius: 9px;
+    white-space: normal;
+    cursor: pointer;
+  }
+  .languages label:hover {
+    background: var(--tone);
+  }
+  .languages input {
+    appearance: none;
+    flex: none;
+    width: 18px;
+    height: 18px;
+    margin: 0 0 0 auto;
+    cursor: inherit;
+  }
+  .languages input:checked::after {
+    content: "";
+    display: block;
+    width: 6px;
+    height: 11px;
+    margin: 2px 6px;
+    border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0;
+    rotate: 45deg;
+  }
+  .languages:has(:checked) small:first-child,
+  .languages:not(:has(:checked)) small:last-child {
+    display: none;
+  }
+
+  /* The song's menu. */
+  .more {
+    position: relative;
+  }
+  details summary {
+    list-style: none;
+  }
+  details summary::-webkit-details-marker {
+    display: none;
+  }
+  .menu {
+    position: absolute;
+    color: var(--th-text);
+    display: grid;
+    border-radius: 14px;
+    background: var(--g-popover);
+    box-shadow: /* taste-skill-ignore: the app's own menu */
+      inset 0 0 0 1px var(--g-edge),
+      0 4px 16px color-mix(in srgb, #00000026 calc(var(--light) * 100%), #00000080);
+    white-space: nowrap;
+    animation: fade-in var(--t-fast) var(--ease-out);
+  }
+  .more .menu {
+    right: 0;
+    bottom: calc(100% + 34px);
+    width: 348px;
+  }
+  .more button {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    min-height: 44px;
+    padding: 12px 16px;
+    border-radius: 14px;
+    text-align: left;
+  }
+  /* The heart is here where the bar has no room for it (below); its words are its name. */
+  .more .like {
+    font-weight: 600;
+  }
+  .more .like::after {
+    content: attr(aria-label);
+  }
+  .more .like,
+  .in-menu {
+    display: none;
+  }
+  .more button:hover {
+    background: color-mix(in srgb, var(--g-popover) 92%, var(--text));
+  }
+  .more button svg {
+    flex: none;
+  }
+  .menu :is(b, small) {
+    display: block;
+    font-weight: 600;
+  }
+  .menu small {
+    color: var(--th-text2);
+    font-size: 12px;
+    font-weight: 400;
+  }
+
+  .bar-artist {
+    display: flex;
+  }
+  .bar-artist [data-bar-artist] {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .bar-artist [data-rate] {
+    flex: none;
+    color: var(--text);
+  }
+  .bar-artist [data-rate]::before {
+    content: " · ";
+    white-space: pre;
+  }
+  .bar-artist [data-rate]:empty,
+  &[data-normal] .bar-artist [data-rate] {
+    display: none;
+  }
+  .speed {
+    display: grid;
+    gap: 10px;
+    border-top: 1px solid var(--g-edge);
+    padding: 14px 18px;
+    font-variant-numeric: tabular-nums;
+  }
+  .speed b {
+    font-size: 15px;
+    font-weight: 750;
+  }
+  .speed [data-rate] {
+    color: var(--th-text2);
+    font-size: 13px;
+  }
+  .rates {
+    display: flex;
+    gap: 6px;
+  }
+  .rates button {
+    flex: 1;
+    justify-content: center;
+    padding: 0;
+    min-height: max(32px, var(--tgt, 0px));
+    font-size: 13px;
+    font-weight: 650;
+    border-radius: 999px;
+    background: var(--tone);
+    transition: background-color var(--t-hover) ease, transform var(--t-release) var(--spring-release);
+  }
+  .rates button:hover {
+    background: var(--f-pressed);
+  }
+  .rates button[aria-pressed="true"] {
+    background: var(--solid);
+    color: var(--on-solid);
+  }
+  .rates button:active { transform: scale(var(--press-scale)); }
+  .speed input {
+    margin: 0;
+    appearance: none;
+    cursor: pointer;
+  }
+  .speed [type="range"] {
+    width: 100%;
+    height: 24px;
+    background:
+      linear-gradient(currentColor 0 0) calc(33.333% + 3px) center / 1px 10px no-repeat,
+      linear-gradient(var(--f-pressed) 0 0) center / calc(100% - 16px) 4px no-repeat;
+  }
+  .speed input::-webkit-slider-thumb {
+    appearance: none;
+    width: 16px;
+    height: 16px;
+    background: currentColor;
+    border-radius: 50%;
+  }
+  .speed input::-moz-range-thumb {
+    border: none;
+    background: currentColor;
+    border-radius: 50%;
+  }
+  .speed label {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    cursor: pointer;
+  }
+  .speed [type="checkbox"] {
+    width: 42px;
+    height: 24px;
+    border-radius: 12px;
+    background: var(--tone);
+    border: 1px solid var(--th-text2);
+  }
+  .speed [type="checkbox"]::before {
+    content: "";
+    display: block;
+    margin: 2px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: currentColor;
+    transition: translate var(--t-unfold) var(--ease-out);
+  }
+  .speed :checked {
+    background: var(--solid);
+    color: var(--on-solid);
+  }
+  .speed :checked::before { translate: 18px; }
+}

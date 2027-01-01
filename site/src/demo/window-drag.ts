@@ -21,7 +21,7 @@ export function bindDrag(win: WindowController): void {
   const replica = el.querySelector<HTMLElement>("[data-replica]")!;
   const snapEl = el.parentElement!.querySelector<HTMLElement>("[data-win-snap]");
   const inRow = (e: MouseEvent) => {
-    if ((e.target as Element).closest("button, input, label, a, [role='tab']")) return false;
+    if ((e.target as Element).closest("button, summary, input, label, a, [role='tab']")) return false;
     const r = replica.getBoundingClientRect();
     const k = r.height / (replica.offsetHeight || 1);
     return e.clientY - r.top < TOP_ROW * k;

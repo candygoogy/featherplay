@@ -7,6 +7,7 @@ import "../styles/app-controls.css";
 import "../styles/replica.css";
 import "../sets/free/fields.css";
 import Icon from "./Icon.astro";
+import LanguageMenu from "./LanguageMenu.astro";
 import SongShelf from "./SongShelf.astro";
 import { demoStart, releases, set, songById, songs, spaced, type Song } from "../data/songs";
 import { albumLine, currentLineIndex, formatTime, lyricsSource, songsLeft, type View } from "../demo/player";
@@ -133,7 +134,7 @@ const pages: { page: View; icon: "home" | "library" | "explore" | "history" | "s
   <p class="visually-hidden" id={summaryId}>
     A working demo of featherplay's window, playing {set.playing}. You can play and pause, skip, like a
     song or mark it not for you, open the lyrics and click a line to jump to it, scroll the lyrics, search, browse the
-    sidebar's pages, fold the sidebar to its icons and back, open Up next, Lyrics, Comments and Related beside the song, clear Up next, set the volume, and minimise the window.
+    sidebar's pages, fold the sidebar to its icons and back, open Up next, Lyrics, Comments and Related beside the song, clear Up next, adjust playback speed and volume, and minimise the window.
   </p>
 
   <!-- featherplay's own top row, 48 px over the sidebar and the page: on the browse pages the
@@ -429,10 +430,11 @@ const pages: { page: View; icon: "home" | "library" | "explore" | "history" | "s
           <button class="lyrics-pill" type="button" data-act="lyrics" aria-pressed={view === "lyrics" ? "true" : "false"} data-lyrics-toggle>
             <Icon name="lyrics" size={18} /><span class="pill-has">Lyrics</span><span class="pill-none">No lyrics</span>
           </button>
-          <!-- Only drawn. The demo has no translation service. A reading accompanies non-Latin lyrics. -->
-          <span class="languages" aria-hidden="true"><Icon name="translate" size={20} /><Icon name="roman" size={20} /></span>
         </div>
-        <span class="head-acts" aria-hidden="true"><Icon name="more" size={20} /></span>
+        <div class="head-acts">
+          <LanguageMenu />
+          <Icon name="more" size={20} />
+        </div>
         <div class="np">
           <img class="np-cover" data-np-cover src={song.cover} width="440" height="440" alt="" decoding="sync" />
           <div class="np-text">
@@ -444,7 +446,11 @@ const pages: { page: View; icon: "home" | "library" | "explore" | "history" | "s
             </p>
             <!-- Filled only when the visitor presses "No lyrics", so a screen reader hears it. -->
             <p class="np-note" data-no-lyrics role="status"></p>
-            <span class="lyr-acts" aria-hidden="true"><Icon name="immersive" size={20} /><Icon name="more" size={20} /></span>
+            <div class="lyr-acts">
+              <Icon name="immersive" size={20} />
+              <LanguageMenu />
+              <Icon name="more" size={20} />
+            </div>
           </div>
         </div>
         <div class="lyrics" data-lyrics role="toolbar" aria-orientation="vertical" aria-label="Seek to a line">
@@ -587,7 +593,7 @@ const pages: { page: View; icon: "home" | "library" | "explore" | "history" | "s
         <span class="bar-text">
           <span class="visually-hidden">Now playing: </span>
           <span class="bar-title" data-bar-title>{song.title}</span>
-          <span class="bar-artist" data-bar-artist>{song.artist}</span>
+          <span class="bar-artist"><span data-bar-artist>{song.artist}</span><b data-rate></b></span>
         </span>
       </button>
       <div class="bar-mid">
@@ -667,6 +673,16 @@ const pages: { page: View; icon: "home" | "library" | "explore" | "history" | "s
           <div class="menu">
             <button class="like" type="button" data-act="like" aria-label="Like" aria-pressed="false"><Icon name="heart" size={20} /></button>
             <button type="button" data-act="notforme"><Icon name="notForMe" size={20} /><span><b>Not for me</b><small>Skips the song and marks it as one you dislike</small></span></button>
+            <div class="speed">
+              <b>Playback speed <span data-rate>1×</span></b>
+              <div class="rates">
+                {[0.5, 0.75, 1, 1.25, 1.5, 2].map((rate) => (
+                  <button type="button" value={rate} aria-pressed={String(rate === 1)}>{rate}×</button>
+                ))}
+              </div>
+              <input type="range" min="0.5" max="2" step="0.01" value="1" aria-label="Playback speed" />
+              <label>Pitch follows speed<input type="checkbox" role="switch" /></label>
+            </div>
           </div>
         </details>
       </div>

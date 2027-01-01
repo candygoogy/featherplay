@@ -20,7 +20,6 @@ import { setGlow } from "./glow";
 import { runLine } from "./lines";
 import { followLyrics } from "./follow";
 import { bindAudio } from "./audio";
-import { bindCredits } from "./credit";
 import { lineItems, markLines } from "./lyric-lines";
 
 let shared: Player | null = null;
@@ -246,7 +245,33 @@ function bindReplica(root: HTMLElement, player: Player) {
   const sleeve = $$(root, ".np-cover, .np-text");
   const box = (el: HTMLElement) => el.getBoundingClientRect();
   let turn: (() => number[] | undefined) | undefined;
-  const menu = $<HTMLDetailsElement>(root, ".more")!;
+  const menus = $$<HTMLDetailsElement>(root, ".more, .languages");
+  const speed = $<HTMLInputElement>(root, ".speed [type=range]")!;
+  const pitch = $<HTMLInputElement>(root, ".speed [type=checkbox]")!;
+  const rates = $$<HTMLButtonElement>(root, ".rates button");
+  speed.oninput = pitch.onchange = () => player.setSpeed(speed.valueAsNumber, pitch.checked);
+  speed.ondblclick = () => player.setSpeed(1, pitch.checked);
+  speed.onkeydown = (e) => {
+    if (e.key !== "PageUp" && e.key !== "PageDown") return;
+    e.preventDefault();
+    speed.stepUp(e.key === "PageUp" ? 5 : -5);
+    player.setSpeed(speed.valueAsNumber, pitch.checked);
+  };
+  for (const b of rates) {
+    b.onclick = () => player.setSpeed(+b.value, pitch.checked);
+    b.onkeydown = (e) => {
+      if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+        e.preventDefault();
+        rates[rates.indexOf(b) + (e.key === "ArrowLeft" ? -1 : 1)]?.focus();
+      }
+    };
+  }
+  for (const box of $$<HTMLInputElement>(root, ".languages input")) {
+    box.checked = !!$(document, ".languages :checked");
+    box.onchange = () => {
+      for (const other of $$<HTMLInputElement>(document, ".languages input")) other.checked = box.checked;
+    };
+  }
 
   let last: {
     view?: View;
@@ -262,6 +287,7 @@ function bindReplica(root: HTMLElement, player: Player) {
     liked?: boolean;
     shuffle?: boolean;
     repeat?: string;
+    speed?: number;
     volume?: number;
     muted?: boolean;
     queueOpen?: boolean;
@@ -326,14 +352,14 @@ function bindReplica(root: HTMLElement, player: Player) {
   }
 
   // --- What the visitor does ---------------------------------------------------------
-  // The bar's menu closes on a pick, on Escape, and on a press or the keys going anywhere else.
+  // Escape returns to the opener. A press or the keys moving outside dismisses either menu.
   // (Not by the focus: a press on a button moves that to what is round it in WebKit.)
   // Firefox leaves what gets the keys as it is while some of it shows.
   root.addEventListener("focusin", ({ target }) => {
     const el = target as Element;
     if (el.matches(".page :focus-visible")) el.scrollIntoView({ block: "nearest" });
   });
-  const closeMenu = () => {
+  const closeMenu = (menu: HTMLDetailsElement) => {
     menu.open = false;
     $(menu, "summary")!.focus();
   };
@@ -341,10 +367,11 @@ function bindReplica(root: HTMLElement, player: Player) {
     document.addEventListener(
       type,
       (e) => {
-        if (!menu.open) return;
+        const menu = menus.find((m) => m.open);
+        if (!menu) return;
         if ((e as KeyboardEvent).key === "Escape") {
           e.preventDefault();
-          closeMenu();
+          closeMenu(menu);
         } else if (type !== "keydown" && !menu.contains(e.target as Node)) menu.open = false;
       },
       true,
@@ -383,8 +410,9 @@ function bindReplica(root: HTMLElement, player: Player) {
   root.addEventListener("click", (e) => {
     const target = (e.target as Element).closest<HTMLElement>("[data-play], [data-act], [data-page], [data-tab], [data-chip], .line");
     if (!(e.target as Element).closest('.sidebar, [data-act="sidebar"]')) closeOver();
-    if ((e.target as Element).closest(".menu")) closeMenu();
     if (!target || !root.contains(target)) return;
+    const menu = target.closest("details");
+    if (menu) closeMenu(menu);
     // A click on a control with a tooltip hides the tooltip until the pointer leaves.
     const tipped = target.closest<HTMLElement>(".fp-tipped");
     // One listener however often it is pressed (a key repeats and never leaves).
@@ -636,6 +664,7 @@ function bindReplica(root: HTMLElement, player: Player) {
     const hasLyrics = !!song?.lyrics.length;
     if (view !== last.view || songChanged) {
       const showing = view === "lyrics" && hasLyrics;
+      if (!showing) for (const m of menus) if (m.matches(".languages")) m.open = false;
       setAll(root, "[data-lyrics-toggle]", (el) => el.setAttribute("aria-pressed", String(showing)));
       setAll(root, "[data-lyrics-tip]", (el) => (el.textContent = !hasLyrics ? "No lyrics" : showing ? "Hide lyrics" : "Lyrics"));
     }
@@ -697,6 +726,15 @@ function bindReplica(root: HTMLElement, player: Player) {
       setGlow(song.colour);
     }
 
+    if (pitch.checked !== s.pitch) pitch.checked = s.pitch;
+    if (last.speed !== s.speed) {
+      speed.valueAsNumber = last.speed = s.speed;
+      speed.setAttribute("aria-valuetext", `${s.speed}×`);
+      setAll(root, "[data-rate]", (el) => (el.textContent = `${s.speed}×`));
+      root.toggleAttribute("data-normal", s.speed === 1);
+      for (const b of rates) b.setAttribute("aria-pressed", String(+b.value === s.speed));
+    }
+
     if (s.playing !== last.playing) {
       root.dataset.playing = String(s.playing);
       const label = s.playing ? "Pause" : "Play";
@@ -714,7 +752,7 @@ function bindReplica(root: HTMLElement, player: Player) {
       const runKey = `${song.id}|${run}|${s.jumps}|${s.retimes}|${view}`;
       if (runKey !== last.run) {
         const fraction = Math.min(1, s.positionMs / song.durationMs);
-        const left = Math.max(0, song.durationMs - s.positionMs);
+        const left = (song.durationMs - s.positionMs) / s.speed;
         // Restarted on the next frame with every other line, reads before writes (lines.ts).
         setAll(root, "[data-progress]", (el) => runLine({ el, prop: "transform", ends: () => [`scaleX(${fraction})`, "scaleX(1)"], ms: left, run }));
         // The thumb shows only while the line is pointed at or focused, and runs only then: an
@@ -986,6 +1024,5 @@ export function bindReplicas(): Player | null {
     }
   });
   bindAudio(player);
-  bindCredits(player);
   return player;
 }

@@ -14,6 +14,7 @@ import DownloadSection from "../components/sections/DownloadSection.astro";
 import Detail from "../components/Detail.astro";
 import Note from "../components/Note.astro";
 import SiteFooter from "../components/SiteFooter.astro";
+import PlayerCredit from "../components/PlayerCredit.astro";
 import { songs } from "../data/songs";
 // Below-the-fold phone rules follow the below-the-fold stylesheet after the opening section so
 // phones keep their cascade order without blocking first paint.
@@ -38,6 +39,12 @@ import phoneBelowUrl from "../styles/phone-below.css?url&no-inline";
     <Numbers />
     <LeavesOut />
     <template data-songs>{JSON.stringify(songs)}</template>
+    {songs.map((song) => (
+      <template id={`credit-${song.id}`}>
+        <PlayerCredit song={song} />
+        <PlayerCredit song={song} compact />
+      </template>
+    ))}
     <Lyrics />
     <Yours />
     <Kept />

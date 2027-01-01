@@ -1,0 +1,15 @@
+---
+import Icon from "./Icon.astro";
+---
+
+<!-- The set only has English lyrics. The app offers Pronunciation for other scripts. -->
+<details class="languages">
+  <summary class="fp-ib" aria-label="Pronunciation and translation"><Icon name="translate" size={20} /></summary>
+  <div class="menu">
+    <label>
+      <Icon name="translate" size={20} />
+      <span>Translation<small>English</small><small>No different translation to show.</small></span>
+      <input type="checkbox" />
+    </label>
+  </div>
+</details>

@@ -8,6 +8,7 @@ import Icon from "./Icon.astro";
 import MediaFlyout from "./pieces/MediaFlyout.astro";
 import { songs, demoStart, songById } from "../data/songs";
 import { iconViewBox } from "../demo/icons";
+import { moves } from "../data/moves";
 import { sections } from "../data/sections";
 import { formatTime } from "../demo/player";
 import { release, sizeLabel } from "../data/release";
@@ -30,6 +31,7 @@ const stops = [["#journey-tray", "In the tray"], ["#journey-memory", "Memory"], 
 const arrow = "M12 4.5 V15 M7.5 10.5 L12 15 L16.5 10.5 M5 19.5 H19";
 ---
 
+<template data-moves>{JSON.stringify(moves)}</template>
 <span class="bar-sentinel" data-bar-sentinel aria-hidden="true"></span>
 <header class="bar" data-site-bar data-state="docked" data-song={home ? song.id : undefined}>
   <div class="row" data-row>

@@ -94,6 +94,8 @@ describe("the clock keeps to the sound", () => {
 /** An audio element's slice, as a test can drive it. */
 class FakeAudio {
   src = "";
+  playbackRate = 1;
+  preservesPitch = true;
   volume = 1;
   muted = false;
   paused = true;
@@ -153,6 +155,27 @@ function setup(options: { hidden?: () => boolean; refuse?: boolean } = {}) {
 }
 
 describe("the sound (src/demo/audio.ts)", () => {
+  it("changing speed keeps the sound and lyrics together without seeking or skipping a wait", () => {
+    const { p, made } = setup();
+    p.resume();
+    const a = made[0];
+    const seeks = a.seeks;
+    vi.advanceTimersByTime(100);
+    p.setSpeed(1.37, true);
+    expect(p.state.waiting).toBe(true);
+    expect(a.playbackRate).toBe(1.37);
+    expect(a.preservesPitch).toBe(false);
+    p.followSound(() => null);
+    vi.advanceTimersByTime(16);
+    const from = p.state.positionMs;
+    vi.advanceTimersByTime(500);
+    p.setSpeed(0.5, false);
+    vi.advanceTimersByTime(500);
+    p.pause();
+    expect(p.state.positionMs - from).toBeCloseTo(935);
+    expect(a.seeks).toBe(seeks);
+  });
+
   it("nothing is made before play; play loads the song's Opus clip at the clock's place", () => {
     const { p, made } = setup();
     p.seek(30_000);

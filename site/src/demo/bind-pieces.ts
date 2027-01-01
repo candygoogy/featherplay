@@ -277,6 +277,15 @@ export function bindPieces(player: Player): void {
     if (s.playing) started = true;
 
     if (songChanged) {
+      const credits = document.querySelector<HTMLTemplateElement>(`#credit-${song.id}`)!.content;
+      for (const el of $$("[data-credit]")) {
+        const source = credits.querySelector(`[data-credit=${el.dataset.credit}]`)!;
+        // Preserve the Credits link if it has keyboard focus when a song ends.
+        const link = el.querySelector<HTMLAnchorElement>("[data-credit-all]")!;
+        link.href = `/credits#${song.id}`;
+        while (link.previousSibling) link.previousSibling.remove();
+        link.before(...Array.from(source.children).slice(0, -1).map((n) => n.cloneNode(true)));
+      }
       for (const el of $$("[data-piece] [data-bind='title']")) el.textContent = song.title;
       for (const el of $$("[data-piece] [data-bind='artist']")) el.textContent = song.artist;
       for (const el of $$("[data-piece] [data-bind='album']")) el.textContent = song.album?.title ?? "";
@@ -324,7 +333,7 @@ export function bindPieces(player: Player): void {
     if (songChanged || playChanged || jumped || resync) {
       resync = false;
       const f = Math.min(1, s.positionMs / song.durationMs);
-      const left = Math.max(0, song.durationMs - s.positionMs);
+      const left = (song.durationMs - s.positionMs) / s.speed;
       for (const el of $$("[data-piece] [data-fill]")) pieceLine(el, () => [`scaleX(${f})`, "scaleX(1)"], left, moving(s));
       // SponsorBlock's head in pixels of its rail (an animation in container units can't run on
       // the compositor), the rail read at the frame; the rail changing width starts it again.
@@ -341,7 +350,7 @@ export function bindPieces(player: Player): void {
       }
     }
 
-    if (songChanged || secondChanged || playChanged || resynced) {
+    if (songChanged || secondChanged || playChanged || jumped || resynced) {
       const at = formatTime(s.positionMs);
       // A piece out of view keeps its time until it is back (again(), which comes here).
       for (const el of $$("[data-piece] [data-bind='at']")) if (!away.has(el.closest("[data-piece]")!)) el.textContent = at;
@@ -356,7 +365,7 @@ export function bindPieces(player: Player): void {
       if (songChanged) for (const el of $$("[data-tray-size]")) el.textContent = trayWidest(song);
       if (ms?.setPositionState) {
         try {
-          ms.setPositionState({ duration: song.durationMs / 1000, position: Math.min(s.positionMs, song.durationMs) / 1000, playbackRate: 1 });
+          ms.setPositionState({ duration: song.durationMs / 1000, position: Math.min(s.positionMs, song.durationMs) / 1000, playbackRate: s.speed });
         } catch {
           // A position a moment past the end.
         }
@@ -387,7 +396,7 @@ export function bindPieces(player: Player): void {
         if (hs && hs.textContent !== heard) hs.textContent = heard;
         if (songChanged) sc.style.setProperty("--half", `${((scrobbleAfterMs(song.durationMs) / song.durationMs) * 100).toFixed(2)}%`);
         const fill = sc.querySelector<HTMLElement>("[data-sc-fill]");
-        if (fill && restart) pieceLine(fill, () => [`scaleX(${h})`, "scaleX(1)"], Math.max(0, song.durationMs - l.heardMs), moving(s));
+        if (fill && restart) pieceLine(fill, () => [`scaleX(${h})`, "scaleX(1)"], Math.max(0, song.durationMs - l.heardMs) / s.speed, moving(s));
       }
     }
 
