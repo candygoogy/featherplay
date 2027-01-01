@@ -30,6 +30,36 @@ fn the_cover_keeps_moving_when_up_next_crosses_halfway() {
     }
 }
 
+#[test]
+fn up_next_opens_beside_the_words_in_every_extra_wide_window() {
+    use featherplay_store::LyricsSize::{Large, Medium, Small};
+    for w in [1400., 1448., 1568., 1707., 1779., 1780., 2560.] {
+        for (h, letters, full) in [700., 900., 1440.]
+            .into_iter()
+            .flat_map(|h| [Small, Medium, Large].map(|l| (h, l)))
+            .flat_map(|(h, l)| [(h, l, false), (h, l, true)])
+        {
+            let what = format!("{w}x{h}, {letters:?}, full {full}");
+            let m = Measures::new(Room {
+                window: [w, h],
+                look: Look::Both,
+                letters,
+                full,
+                timing: 0.,
+                card: true,
+            });
+            let words = m.words.x + m.words.pads[0];
+            let end = m.words.x + m.words.w - m.words.pads[1];
+            assert!(!m.hidden, "no words: {what}");
+            assert!(
+                words >= m.cover[0] + m.cover[2] + 20.,
+                "on the cover: {what}"
+            );
+            assert!(end <= crate::stage::next_at(w), "under Up next: {what}");
+        }
+    }
+}
+
 /// The inks on a white, a black, a grey and a very colourful cover.
 #[test]
 fn every_ink_can_be_read_on_every_cover() {

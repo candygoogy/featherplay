@@ -36,6 +36,7 @@ impl Room {
             card,
             ..
         } = self;
+        let three = card && Class::of(w) == Class::ExtraWide;
         let word = if small {
             29.
         } else {
@@ -43,16 +44,14 @@ impl Room {
             let size = (ideal * if full { 1.075 } else { 1. })
                 .min(free * 0.068)
                 .max(23.);
-            if card && w >= 1780. {
-                size.min(w * 0.0227)
-            } else {
-                size
-            }
+            if three { size.min(w * 0.0227) } else { size }
         };
         let word = (word * step).round();
         let mut cover = along(w, &COVER) * if full { 1.08 } else { 1. };
-        if card && w >= 1780. {
-            cover = cover.min(0.30 * w);
+        if three {
+            // The cover gives way, so Up next never takes the words' place here.
+            let left = crate::stage::next_at(w) - 2. * 40. - 48. - word * 13. - 45.;
+            cover = cover.min(0.30 * w).min(left.floor());
         }
         cover = cover.min(free * 0.74).round();
         (word, cover)
