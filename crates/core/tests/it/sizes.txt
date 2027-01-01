@@ -4,7 +4,7 @@
 file 1599 apps/featherplay/src/art.rs
 file 1528 apps/featherplay/src/art/tests.rs
 file 2267 apps/featherplay/src/browse.rs
-file 2038 apps/featherplay/src/browse/rows.rs
+file 2034 apps/featherplay/src/browse/rows.rs
 file 5863 apps/featherplay/src/browse/tests.rs
 file 2789 apps/featherplay/src/browse/view/library.rs
 file 2202 apps/featherplay/src/controls/parity.rs
@@ -59,7 +59,7 @@ fn 107 apps/featherplay/src/browse/rows.rs card
 fn 240 apps/featherplay/src/browse/rows.rs impl Song::view
 fn 120 apps/featherplay/src/browse/rows.rs list
 fn 217 apps/featherplay/src/browse/rows.rs page_song
-fn 141 apps/featherplay/src/browse/rows.rs shelf
+fn 137 apps/featherplay/src/browse/rows.rs shelf
 fn 126 apps/featherplay/src/browse/rows.rs tests::playlist_hover_reveals_tools_and_only_a_cover_hover_veils_the_art
 fn 101 apps/featherplay/src/browse/rows.rs tests::song_gestures
 fn 101 apps/featherplay/src/browse/saves.rs tests::an_album_that_is_taken_out_stays_out_of_every_list
