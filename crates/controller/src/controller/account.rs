@@ -437,7 +437,7 @@ impl Controller {
                 }
                 self.api = Some(api);
                 self.clear_ratings();
-                self.retry_refused();
+                self.stream_account_changed();
                 self.song_versions.clear_missing();
                 // No identity is saved now: the window asks which one when there are several,
                 // holding the sign-in until it's chosen (`account_picker`).

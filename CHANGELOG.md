@@ -36,8 +36,11 @@ Notable changes to featherplay, newest first. The format follows
 - The lyrics timing controls line up with Play. The words stop above the controls, even when they take two rows.
 - Songs made for kids can start sooner. When the first player says a song is
   unavailable, featherplay tries an AAC stream at both Standard and High quality.
-- When you're signed in, featherplay gives your account one chance to play a song
-  YouTube refused to visitors before it skips the song or greys it out.
+- At High or Standard, if YouTube refuses anonymous playback of the current
+  or next song, featherplay can send its ID with your account once per sign-in.
+  This also works with play history off and doesn't add a play to your history.
+- Changing accounts or channels drops streams prepared with the previous account.
+  Only anonymous streams are saved for the next start.
 - When YouTube refuses a song's audio file, featherplay can keep playing from the same
   place using the song's HLS playlist. If playback still fails partway through, press
   **Play** to try again from where it stopped.

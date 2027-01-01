@@ -106,10 +106,7 @@ pub(crate) enum Msg {
     Wake,
     /// Sent by `set_speed` off 1.0: each voice gets a stretcher (`VoiceShared::offer_stretch`).
     Stretch,
-    /// Sent by `set_skip_silences` when turning skip silence on or off: a preloaded track has
-    /// already decoded its intro under the old setting, so drop it before it can be loaded or
-    /// joined.
-    ResetPreload,
+    ResetPreload(Vec<String>),
     Subscribe(Sender<AudioEvent>),
     Shutdown,
     // From decoder threads.
@@ -751,8 +748,13 @@ impl AudioEngine {
             .skip_silence
             .swap(mode.to_u8(), Ordering::Relaxed);
         if (prev == 0) != (mode == SkipSilence::Off) {
-            self.send(Msg::ResetPreload);
+            self.retain_preloads(Vec::new());
         }
+    }
+
+    /// Drop any prepared voice no longer eligible for a load or gapless join.
+    pub fn retain_preloads(&self, urls: Vec<String>) {
+        self.send(Msg::ResetPreload(urls));
     }
 
     /// The app keeps the silences of the stream at `url` (from an earlier

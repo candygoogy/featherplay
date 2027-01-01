@@ -4,11 +4,7 @@
 use super::{Controller, Streams, stop_where};
 use featherplay_core::player::Input;
 use featherplay_store::StreamingQuality;
-use featherplay_streams::Quality;
-
-pub(super) fn premium_url(url: &str) -> bool {
-    featherplay_streams::premium_format(url).is_some()
-}
+use featherplay_streams::{Quality, Via, premium_format};
 
 impl Streams {
     pub(in crate::controller) fn using_premium(&self) -> bool {
@@ -75,7 +71,7 @@ impl Controller {
         self.streams.loaded_format = None;
         // Use the exact position at the refusal, retaining any unfinished seek.
         self.tick();
-        Some(if premium_url(url) {
+        Some(if premium_format(url).is_some() {
             Input::FormatRefused
         } else {
             Input::StreamExpired
@@ -99,16 +95,44 @@ impl Controller {
     }
 
     pub(in crate::controller) fn apply_quality(&mut self) {
+        self.update_streams(false);
+    }
+
+    pub(in crate::controller) fn stream_account_changed(&mut self) {
+        self.streams.premium = false;
+        self.aside_over();
+        self.update_streams(true);
+        if self.api.is_some() {
+            self.retry_refused();
+        }
+    }
+
+    fn update_streams(&mut self, account_changed: bool) {
         let s = &mut self.streams;
         let old = s.quality;
         let next = s.select(self.settings.streaming_quality);
-        if s.quality == old {
+        if !account_changed && s.quality == old {
             return;
         }
         self.resolver.set_quality(next);
-        let gone = s.cache.drain(..).map(|(id, _)| id).collect();
-        s.restored.clear();
-        s.unsaved.clear();
+        let mut gone = Vec::new();
+        s.cache.retain(|(id, stream)| {
+            if account_changed && stream.via != Via::NativeSigned {
+                return true;
+            }
+            gone.push(id.clone());
+            false
+        });
+        s.restored.retain(|id| !gone.contains(id));
+        s.unsaved.retain(|id| !gone.contains(id));
+        let reload =
+            account_changed && s.loaded_signed && (!s.loaded_heard || !self.player.wants_play());
+        self.audio.retain_preloads(
+            s.cache
+                .iter()
+                .map(|(_, stream)| stream.url.clone())
+                .collect(),
+        );
         s.failed.clear();
         s.page_failed.clear();
         s.page.clear();
@@ -118,6 +142,11 @@ impl Controller {
         s.mark_changed();
         stop_where(&mut s.running, |r| r.hint.is_some());
         let waiting = stop_where(&mut s.running, |_| true);
+        if reload {
+            self.audio.pause();
+            self.clear_loaded();
+            self.input(Input::StreamExpired);
+        }
         self.streams_dropped(gone);
         for id in waiting {
             if let Some(input) = self.resolve(id) {
@@ -125,6 +154,43 @@ impl Controller {
             }
         }
     }
+}
+
+#[cfg(all(test, feature = "test-support"))]
+#[tokio::test]
+async fn switching_identity_at_high_retires_signed_streams_and_late_answers() {
+    use super::tests::{HOURS, id, stream};
+    use crate::catalog::Source;
+    use crate::controller::{AccountAction, tests::offline};
+    use featherplay_ytm::{Identity, YtMusic};
+    use std::time::SystemTime;
+
+    let home = crate::test_home("switch-streams");
+    let mut c = offline(featherplay_store::Paths::from_home(&home)).await;
+    let api = YtMusic::resume("SAPISID=a", &Identity::default(), "1.2").unwrap();
+    c.api = Some(api.clone());
+    c.ui.catalog.set(Source::Live(api));
+    let generation = c.ui.catalog.stream_account().unwrap().0;
+    let now = SystemTime::now();
+    let mut signed = stream(HOURS);
+    signed.via = featherplay_streams::Via::NativeSigned;
+    signed.url.push_str("?c=WEB_REMIX");
+    c.streams.done(&id("signed"), Some(&signed), &[]);
+    c.streams.done(&id("ordinary"), Some(&stream(HOURS)), &[]);
+    c.streams.want(&id("late"), now);
+    let old = c.streams.resolve_of(&id("late")).unwrap();
+    let next = Identity::new(2, None).unwrap();
+    c.account_action(AccountAction::SwitchIdentity(next.clone()));
+    assert_eq!(c.api.as_ref().unwrap().identity(), &next);
+    assert!(c.ui.catalog.stream_account().unwrap().0 > generation);
+    assert!(c.streams.fresh(&id("ordinary"), now).is_some());
+    assert_eq!(
+        (
+            c.streams.fresh(&id("signed"), now).is_some(),
+            c.streams.stale_answer(&id("late"), old, &Ok(signed))
+        ),
+        (false, true)
+    );
 }
 
 #[cfg(all(test, feature = "test-support"))]
@@ -159,7 +225,13 @@ async fn an_abandoned_file_is_not_fetched_for_previous() {
 #[tokio::test]
 async fn premium_replaces_preloads_only_while_available() {
     use super::tests::{HOURS, id, stream};
-    use crate::controller::tests::offline;
+    use crate::controller::{
+        Msg,
+        resolver::{Offline, Resolver},
+        tests::offline,
+    };
+    use featherplay_audio::AudioEvent;
+    use std::sync::Arc;
     use std::time::SystemTime;
 
     let home = crate::test_home("quality");
@@ -186,6 +258,25 @@ async fn premium_replaces_preloads_only_while_available() {
     assert!(c.streams.resolve_of(&id("hover")).is_none());
     c.streams.prepare_while(true, now);
     assert!(c.streams.start_hints().is_empty());
+    let resolver = Arc::new(Offline::default());
+    c.resolver = Resolver::Fake(resolver.clone());
+    for itag in [774, 141] {
+        let mut premium = stream(HOURS);
+        premium.via = Via::NativeSigned;
+        premium.itag = itag;
+        premium.url.push_str(&format!("?itag={itag}&c=WEB_REMIX"));
+        c.streams.done(&next, Some(&premium), &[]);
+        let url = premium.url;
+        let event = AudioEvent::PreloadRefused {
+            url: url.clone(),
+            at_byte: 1 << 20,
+        };
+        c.message(Msg::Audio(0, event));
+        assert_eq!(
+            resolver.refusals.lock().unwrap().pop(),
+            Some((next.clone(), url, 1 << 20))
+        );
+    }
     c.streams.done(&next, Some(&stream(HOURS)), &[]);
     c.premium_available(false);
     assert_eq!(c.streams.quality, StreamingQuality::High);

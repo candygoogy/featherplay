@@ -58,13 +58,11 @@ async fn install_helpers(resolver: &super::resolver::Resolver) -> bool {
 /// waiting to reconnect have no account route.
 fn signed_player(catalog: Catalog) -> featherplay_streams::SignedPlayer {
     Box::new(move |video, sts, expected| {
-        let source = catalog.source();
+        let account = catalog.stream_account();
         let video = video.to_string();
         Box::pin(async move {
-            let Source::Live(api) = source else {
-                return None;
-            };
-            if expected.is_some_and(|session| session != api.session_number()) {
+            let (generation, api) = account?;
+            if expected.is_some_and(|session| session != generation) {
                 return None;
             }
             Some(api.stream_player(&video, sts).await.map_err(signed_error))

@@ -1659,20 +1659,6 @@ mod tests {
 
     #[cfg(feature = "test-support")]
     pub(super) async fn offline(paths: Paths) -> Controller {
-        struct Offline;
-        impl TestResolver for Offline {
-            fn resolve(&self, _: &TrackId) -> ResolveFuture<'_> {
-                Box::pin(std::future::pending())
-            }
-            fn refused(&self, _: &TrackId, _: &str, _: u64) {}
-            fn usable(&self, _: &str) -> bool {
-                true
-            }
-            fn health_epoch(&self) -> u64 {
-                0
-            }
-        }
-
         let (tx, commands) = mpsc::unbounded_channel();
         let ui = UiLink {
             commands,
@@ -1686,7 +1672,8 @@ mod tests {
             autoplay: false,
             ..Settings::default()
         };
-        Controller::start_with_test_resolver(paths, ui, settings, std::sync::Arc::new(Offline))
+        let resolver = std::sync::Arc::new(resolver::Offline::default());
+        Controller::start_with_test_resolver(paths, ui, settings, resolver)
             .await
             .unwrap()
     }

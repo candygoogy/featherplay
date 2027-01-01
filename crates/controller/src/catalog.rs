@@ -729,6 +729,10 @@ pub(crate) fn login_cache(paths: &featherplay_store::Paths, header: &str) -> Lib
 struct Session {
     /// None means signed out. The visitor client is built on demand.
     source: Option<Source>,
+    /// A reconnect can restore the same identity. A new login or channel
+    /// needs its own playback attempts, even if it shares the cookies.
+    stream_owner: Option<(u64, featherplay_ytm::Identity)>,
+    stream_generation: u64,
     /// Only a persisted login may use the per-identity files.
     cache: Option<LibraryCache>,
     /// Credentials are being replaced. The UI cannot use this handle until
@@ -737,6 +741,19 @@ struct Session {
 }
 
 impl Session {
+    fn set_source(&mut self, source: Source) {
+        if let Source::Live(api) = &source {
+            let owner = (api.session_number(), api.identity().clone());
+            if self.stream_owner.as_ref() != Some(&owner) {
+                self.stream_generation += 1;
+                self.stream_owner = Some(owner);
+            }
+        } else if !matches!(source, Source::Unreachable) {
+            self.stream_owner = None;
+        }
+        self.source = Some(source);
+    }
+
     fn matches(&self, source: &Source) -> bool {
         match (source, &self.source) {
             (Source::Live(a), Some(Source::Live(b))) => {
@@ -857,6 +874,7 @@ impl Catalog {
             let mut session = self.session.write_or_recover();
             if pending.is_none() {
                 session.source = None;
+                session.stream_owner = None;
             }
             session.pending = pending;
             session.cache.take()
@@ -877,7 +895,8 @@ impl Catalog {
             return false;
         }
         session.cache = session.pending.take().filter(|_| kept);
-        session.source = Some(source);
+        session.stream_owner = None;
+        session.set_source(source);
         true
     }
 
@@ -944,7 +963,15 @@ impl Catalog {
     }
 
     pub fn set(&self, source: Source) {
-        self.session.write_or_recover().source = Some(source);
+        self.session.write_or_recover().set_source(source);
+    }
+
+    pub(crate) fn stream_account(&self) -> Option<(u64, YtMusic)> {
+        let session = self.session.read_or_recover();
+        let Source::Live(api) = session.source.as_ref()? else {
+            return None;
+        };
+        Some((session.stream_generation, api.clone()))
     }
 
     pub fn runtime(&self) -> &Handle {

@@ -177,7 +177,7 @@ impl Controller {
                 self.unreachable = Some(reconnect);
                 self.end_rating_session();
                 self.ui.catalog.set(Source::Unreachable);
-                self.premium_available(false);
+                self.stream_account_changed();
                 (self.ui.events)(UiEvent::Unreachable);
             }
         }
@@ -258,7 +258,6 @@ impl Controller {
                 self.ui
                     .catalog
                     .restore_library(header.map(|h| crate::catalog::login_cache(&self.paths, h)));
-                let first = state.previous_session.is_none();
                 let changed = state
                     .previous_session
                     .is_some_and(|previous| previous != api.session_number());
@@ -278,12 +277,10 @@ impl Controller {
                 self.api = Some(api.clone());
                 self.sync_episode_owner();
                 self.ui.catalog.set(Source::Live(api));
+                self.stream_account_changed();
                 if changed {
                     self.plays_asked += 1;
                     self.clear_ratings();
-                }
-                if first || changed {
-                    self.retry_refused();
                 }
                 self.song_versions.clear_missing();
                 self.together_fill_again();
@@ -298,6 +295,7 @@ impl Controller {
                 log!("no cookies: signed out");
                 self.unreachable = None;
                 self.ui.catalog.sign_out();
+                self.stream_account_changed();
                 self.plays_asked += 1;
                 self.session_file.set_owner(None);
                 self.clear_ratings();

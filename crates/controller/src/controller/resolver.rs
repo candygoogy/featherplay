@@ -36,6 +36,34 @@ pub trait TestResolver: Send + Sync {
     fn health_epoch(&self) -> u64;
 }
 
+#[cfg(all(test, feature = "test-support"))]
+#[derive(Default)]
+pub(super) struct Offline {
+    pub(super) refusals: std::sync::Mutex<Vec<(TrackId, String, u64)>>,
+}
+
+#[cfg(all(test, feature = "test-support"))]
+impl TestResolver for Offline {
+    fn resolve(&self, _: &TrackId) -> ResolveFuture<'_> {
+        Box::pin(std::future::pending())
+    }
+
+    fn refused(&self, id: &TrackId, url: &str, at_byte: u64) {
+        self.refusals
+            .lock()
+            .unwrap()
+            .push((id.clone(), url.to_owned(), at_byte));
+    }
+
+    fn usable(&self, _: &str) -> bool {
+        true
+    }
+
+    fn health_epoch(&self) -> u64 {
+        0
+    }
+}
+
 #[derive(Clone)]
 pub(super) enum Resolver {
     Live(Arc<YtDlpResolver>),
