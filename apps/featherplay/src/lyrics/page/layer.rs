@@ -957,7 +957,13 @@ impl Layer {
                         rest.set(1.);
                     }
                     if let Some(run) = run {
-                        run.shine(now, held, sung * glow);
+                        let visible = if block.rolling {
+                            let shift = lives.roll[0].get()[1] / block.words.height;
+                            1. - (row as f32 + shift).abs()
+                        } else {
+                            1.
+                        };
+                        run.shine(now, held, sung * glow * visible);
                     }
                 }
                 for (row, ink) in lives.reading.iter().enumerate() {

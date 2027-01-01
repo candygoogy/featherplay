@@ -274,6 +274,7 @@ impl Page {
         let blurs = glows && set.place.blur != [0.; 2];
         let rows = &block.words;
         let style = song::face(rows.size, words.timed, verse.script);
+        let mut halos = Vec::new();
         let mut original = if block.rolling {
             el().absolute(0., -rows.y)
                 .size(width, rows.end())
@@ -300,7 +301,17 @@ impl Page {
             }
             let run = set.runs.iter().find(|x| x.line == i && x.row == r);
             if glows && let Some((run, halo)) = run.zip(inks.halo) {
-                line = line.child(run.halo(letters.clone(), rows.height, halo));
+                let light = run.halo(letters.clone(), rows.height, halo);
+                if block.rolling {
+                    // Only the letters pass through the one-row window.
+                    let y = rows.y + rows.height * r as f32;
+                    let spill = el()
+                        .absolute(left(size[0], right), y)
+                        .size(size[0], size[1]);
+                    halos.push(spill.live_offset(&lives.roll[0]).child(light));
+                } else {
+                    line = line.child(light);
+                }
             }
             if blurs {
                 line = bind.unsharp(line, &letters, set.place.blur, inks, &lives.focus);
@@ -324,7 +335,7 @@ impl Page {
             original = layer.wording.draw(original, line, (i, r), self.reduced);
         }
         let mut group = if block.rolling {
-            group().child(
+            group().children(halos).child(
                 el().absolute(0., rows.y)
                     .size(width, rows.height)
                     .clip_y()
@@ -360,6 +371,19 @@ impl Page {
         if !words.timed {
             return el().role("text").label(label).child(group);
         }
+        self.line_target(look, host, layer, set, i, &label)
+            .child(group)
+    }
+
+    fn line_target<S: 'static>(
+        &self,
+        look: &Look,
+        host: Host<S>,
+        layer: &Layer,
+        set: &Set,
+        i: usize,
+        label: &str,
+    ) -> El {
         // Tab reaches one line, the arrows the others.
         let stop = self.stop.or(layer.lit.lead).unwrap_or(0);
         let shown = |i| {
@@ -375,7 +399,7 @@ impl Page {
             });
         let stop = if shown(stop) { Some(stop) } else { first };
         let line = self
-            .target(look, host, Kind::Line(i), &label)
+            .target(look, host, Kind::Line(i), label)
             .tab_index(if stop == Some(i) { 0 } else { -1 })
             .hover_group()
             .on_secondary_press(move |s: &mut S, at: PointerPress, _: &mut Tx| {
@@ -383,8 +407,7 @@ impl Page {
                     (host.menu)(s, asked);
                 }
             });
-        let line = line.child(group);
-        if on {
+        if layer.lit.lines.contains(&i) {
             line.current(rune::Current::True)
         } else {
             line

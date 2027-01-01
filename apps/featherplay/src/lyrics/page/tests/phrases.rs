@@ -88,5 +88,16 @@ fn the_two_phrases_share_a_slot_and_a_translation() {
                 assert!(block.words.list.len() > 1);
             }
         }
+        if matched {
+            let set = &rt.state.page.layer.as_ref().unwrap().sets[0];
+            let key = format!("lyrics-page-{}-line-0", set.id);
+            let block = &set.layout.blocks[set.layout.find(Kind::Line(0)).unwrap()];
+            let top = block.words.y as usize;
+            let pixels = rt.capture_subtree_pixels(&key).unwrap();
+            let stride = pixels.size().0 as usize * 4;
+            let above = &pixels.rgba()[(top - 5) * stride..(top - 2) * stride];
+            let glow = above.chunks_exact(4).map(|p| p[3]).max().unwrap();
+            assert!((1..80).contains(&glow), "above the lyric: {glow}");
+        }
     }
 }
