@@ -10,7 +10,7 @@ use super::{Place, each};
 use crate::State;
 use crate::ui::motion::{self, Arrival, Glides, Swell, Tick, speed};
 use crate::ui::parts::opening::{there, uncovered};
-use crate::ui::parts::rows::Rows;
+use crate::ui::parts::rows::{self, ALONE, Rows};
 
 /// Where a picture goes that did not lie in the window itself.
 const LAYER: &str = "home-popup";
@@ -55,6 +55,9 @@ pub(super) struct Soft {
     offset: Live<[f32; 2]>,
     /// As much of it as has a ground, seen from the surface.
     ground: Live<[f32; 4]>,
+    /// What lies on a growing one, and whether its edge still cuts that.
+    inside: Live<f32>,
+    cut: Live<f32>,
     rows: Rows,
 }
 
@@ -77,12 +80,14 @@ impl Soft {
             words: (glides == Glides::Info).then(|| Live::new(0.)),
             offset: Live::new([0.; 2]),
             ground: Live::new([0.; 4]),
+            inside: Live::new(Arrival::LEAST),
+            cut: Live::new(0.),
             rows: Rows::default(),
         }
     }
 
     fn moving(&self) -> bool {
-        self.there.moving() || self.way.moving() || (self.open && self.rows.moving())
+        self.there.moving() || self.way.moving()
     }
 
     pub(super) fn leaves(&self) -> bool {
@@ -117,7 +122,7 @@ impl Soft {
         let fade = !(self.glides == Glides::Dialog && new);
         self.there.step(self.open, there, tick, seen && fade);
         self.way.step(self.open, way, tick, seen);
-        self.draw_step(tick.now, seen);
+        self.draw();
         self.gone() || self.at_rest()
     }
 
@@ -152,37 +157,23 @@ impl Soft {
         }
     }
 
-    fn draw_step(&self, clock: f64, travel: bool) {
-        let k = self.there.value();
-        if let (Some(from), Some(full)) = (self.from, self.rect) {
-            let at = uncovered(from, full, k);
-            self.ink.set(there(k));
-            self.ground
-                .set([at[0] - full[0], at[1] - full[1], at[2], at[3]]);
-            self.rows.step(at, full, there(k), clock, self.open, travel);
-            return;
-        }
-        self.fade(k);
-        self.rows
-            .step([0.; 4], [0.; 4], k, clock, self.open, travel);
-        let left = 1. - self.way.value();
-        self.offset.set([0., self.glides.from() * left]);
-    }
-
     fn draw(&self) {
         let k = self.there.value();
-        if let (Some(from), Some(full)) = (self.from, self.rect) {
+        let grows = if let (Some(from), Some(full)) = (self.from, self.rect) {
             let at = uncovered(from, full, k);
             self.ink.set(there(k));
             self.ground
                 .set([at[0] - full[0], at[1] - full[1], at[2], at[3]]);
-            self.rows.reach(at, full, there(k), self.at_rest());
-            return;
-        }
-        self.fade(k);
-        self.rows.reach([0.; 4], [0.; 4], k, self.at_rest());
-        let left = 1. - self.way.value();
-        self.offset.set([0., self.glides.from() * left]);
+            !self.at_rest()
+        } else {
+            self.fade(k);
+            let left = 1. - self.way.value();
+            self.offset.set([0., self.glides.from() * left]);
+            false
+        };
+        self.cut.set(f32::from(grows));
+        let ink = self.ink.get();
+        self.inside.set(if grows { ink.min(ALONE) } else { ink });
     }
 
     /// Draw it as far as it is there.
@@ -209,9 +200,27 @@ impl Soft {
         };
     }
 
-    /// Its look is on a ground of its own under it, which grows and shrinks.
+    /// Its look is on a ground of its own under it, which grows and shrinks. What it holds
+    /// has a layer of its own too: the ground's edge cuts that, and not the shadow.
     fn grow(&self, mut el: El) -> El {
-        self.rows.show(&mut el, self.open, false);
+        self.rows.show(&mut el, self.open);
+        let corner = el.vis.radius;
+        let mut inside = rune::col()
+            .key("menu-inside")
+            .w_full()
+            .min_h(0.)
+            .shrink()
+            .instant_changes()
+            .transition(Transition::none())
+            .live_opacity(&self.inside)
+            .children(std::mem::take(&mut el.children));
+        inside.style.set_gap_size(el.style.gap());
+        let pad = el.style.padding();
+        inside.style.set_pad_left(pad.left.value());
+        inside.style.set_pad_right(pad.right.value());
+        inside.style.set_pad_top(pad.top.value());
+        inside.style.set_pad_bottom(pad.bottom.value());
+        el.style.set_padding_all(0.);
         let end = if self.open { "" } else { "-leaves" };
         let mut ground = rune::el().key(format!("{}-ground{end}", self.surface)).pin(
             Some(0.),
@@ -245,6 +254,7 @@ impl Soft {
         }
         el.frame_motion(Anim::INSTANT)
             .child(ground.inert().a11y_hidden())
+            .child(inside.child(rows::cut(&self.ground, &self.cut, corner)))
     }
 
     /// What is left in the view once it is closed: nobody can press it, and
