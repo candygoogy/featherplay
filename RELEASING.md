@@ -348,6 +348,9 @@ files and show their sizes.
 Install the release on your own PC and play a few songs on a home connection. GitHub's
 runners can't check playback, because YouTube asks them to prove they aren't bots.
 
+Look at the last app run. If the required checks took over 20 minutes, or a system has no
+saved build on `main`, find out why before adding machines.
+
 ## When playback breaks
 
 Nothing plays songs on a schedule. Instead, `.github/workflows/ytdlp-watch.yml` reads
