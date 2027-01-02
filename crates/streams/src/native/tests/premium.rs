@@ -44,6 +44,39 @@ async fn a_player_error_body_can_rate_limit_the_last_try() {
 }
 
 #[tokio::test]
+async fn skipping_a_song_while_the_account_is_asked_gives_its_turn_back() {
+    let (base, _) = test_server::serve(|_, _, _| (200, VISIONOS_REFUSAL.to_string()));
+    let (native, dir) = seeded_with_visionos("skipped", &base);
+    let waits = Arc::new(tokio::sync::Notify::new());
+    let asked = waits.clone();
+    let first = std::sync::atomic::AtomicBool::new(true);
+    let r = YtDlpResolver::with_native(
+        Sidecars {
+            dir: dir.join("sidecars"),
+        },
+        Some(native),
+    )
+    .with_signed_player(Box::new(move |_, _, _| {
+        let hangs = first.swap(false, std::sync::atomic::Ordering::Relaxed);
+        let asked = asked.clone();
+        Box::pin(async move {
+            if hangs {
+                asked.notify_one();
+                std::future::pending::<()>().await;
+            }
+            Some(Ok(PLAYER.replace("WEB_EMBEDDED_PLAYER", "WEB_REMIX")))
+        })
+    }));
+    let id = TrackId(VIDEO.into());
+    tokio::select! {
+        answer = r.resolve_for_play(&id, Some(1), None) => panic!("{answer:?}"),
+        () = waits.notified() => {}
+    }
+    let again = r.resolve_for_play(&id, Some(1), None).await;
+    assert_eq!(again.unwrap().via, Via::NativeSigned);
+}
+
+#[tokio::test]
 async fn a_premium_rate_limit_stops_before_high() {
     for answer in [
         Err(SignedError::Network("HTTP 429".into())),

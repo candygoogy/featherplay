@@ -2,8 +2,9 @@
 //! the steps themselves (`Steps`), so that each rule is tested without a network or yt-dlp.
 
 mod premium;
+mod turn;
 use premium::Premium;
-use std::collections::{HashSet, VecDeque};
+use std::collections::VecDeque;
 use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime};
 
@@ -14,6 +15,7 @@ use tokio::sync::{Notify, Semaphore, SemaphorePermit};
 use crate::expiry::query_param;
 use crate::native::NativeError;
 use crate::{Ahead, ResolveError, ResolvedStream, Via};
+use turn::{LastTries, Turn};
 
 /// The `c=` of the embedded client's stream URLs.
 const EMBEDDED_CLIENT: &str = "WEB_EMBEDDED_PLAYER";
@@ -172,7 +174,7 @@ pub(crate) struct Chain {
     /// this route's IP hit a bot-check `LOGIN_REQUIRED` and the signed-in fallback worked.
     bot_checked_until: Mutex<Option<Instant>>,
     /// Account attempts already made for this login and song, including in-flight ones.
-    last: Mutex<(u64, HashSet<TrackId>)>,
+    last: Mutex<LastTries>,
     /// Held by a resolve ahead while it runs yt-dlp, so they run one at a time.
     ahead: Semaphore,
 }
@@ -1054,20 +1056,14 @@ impl Chain {
         {
             return Err(ResolveError::Deferred);
         }
-        // Reserve before awaiting so a cancelled request still counts.
-        {
-            let mut last = self.last.lock_or_recover();
-            if session > last.0 {
-                *last = (session, HashSet::new());
-            }
-            if session != last.0 || !last.1.insert(id.clone()) {
-                return Err(anonymous);
-            }
-        }
-        match s.signed(id).await {
+        let Some(mut turn) = Turn::take(&self.last, session, id) else {
+            return Err(anonymous);
+        };
+        let answer = s.signed(id).await;
+        // Only a refusal stands. A URL ends in a few hours, and the song plays on.
+        turn.spent = !matches!(answer, Some(Ok(_)));
+        match answer {
             Some(Ok(stream)) => {
-                // Only a refusal stands: this URL ends in a few hours, and the song plays on.
-                self.release_last(session, id);
                 self.take_fallback_reason(id);
                 wait_gate(&stream).await;
                 Ok(stream)
@@ -1077,18 +1073,9 @@ impl Chain {
             Some(Err(e)) => {
                 let error = signed_failed("last signed-in request", e);
                 // Only a dropped connection gets another turn on the player's bounded retries.
-                if matches!(error, ResolveError::Network(_)) && !error.is_rate_limit() {
-                    self.release_last(session, id);
-                }
+                turn.spent = !matches!(error, ResolveError::Network(_)) || error.is_rate_limit();
                 Err(error)
             }
-        }
-    }
-
-    fn release_last(&self, session: u64, id: &TrackId) {
-        let mut last = self.last.lock_or_recover();
-        if session == last.0 {
-            last.1.remove(id);
         }
     }
 
