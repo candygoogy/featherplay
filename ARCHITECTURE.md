@@ -175,8 +175,8 @@ Under `apps/featherplay/src/`, start with these modules.
   5, 15 or 45 seconds. A network notice or a successful catalogue read can
   bring it forward. Leaving the page or changing accounts drops the wait.
   Hiding the window cancels it and showing it allows one more try.
-  When the connection drops or returns, `same_login` asks `Catalog::login` whether the same
-  login is still there. Only then does `State::event` put the page and its history back.
+  When the connection drops or returns (`connection`), `State::event` puts the page and its
+  history back only if `Catalog::login` still names the same login.
   Library keeps eligibility on each failed shelf and reuses the website
   grid when only Music needs another read. The saved login's reconnect
   schedule, split video search and later podcast pages are separate.
