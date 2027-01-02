@@ -34,6 +34,19 @@ impl Placement {
     }
 }
 
+/// Have Windows animate the first window. Whether that maximises it in Rune's place.
+#[cfg(windows)]
+fn first_show(settings: &Settings) -> bool {
+    use window::Show;
+    let show = match settings.main_window {
+        _ if settings.reduce_motion == featherplay_store::ReduceMotion::On => Show::Still,
+        Some(saved) if saved.maximised => Show::Maximised,
+        _ => Show::Animated,
+    };
+    window::first_show(show);
+    show == Show::Maximised
+}
+
 pub(crate) fn configure(mut app: App<State>, settings: &Settings) -> App<State> {
     if cfg!(feature = "probe") {
         return app;
@@ -49,6 +62,8 @@ pub(crate) fn configure(mut app: App<State>, settings: &Settings) -> App<State> 
         }
         crate::wheel::anchor::event(s, event, tx)
     });
+    #[cfg(windows)]
+    let here = first_show(settings);
     let Some(saved) = settings.main_window else {
         return app;
     };
@@ -76,18 +91,21 @@ pub(crate) fn configure(mut app: App<State>, settings: &Settings) -> App<State> 
         open
     };
     app.spec.size = open.logical;
+    let maximized = saved.maximised;
+    #[cfg(windows)]
+    let maximized = maximized && !here;
     if let Some(position) = open.position {
         app.window_placement(WindowPlacement {
             position,
             content_size: open.pixels,
             scale: open.scale,
-            maximized: saved.maximised,
+            maximized,
             ..Default::default()
         })
     } else {
         // Wayland negotiates logical size with the compositor. Don't invent
         // a top-left corner for it, or for desktops with no known displays.
-        app.maximized(saved.maximised)
+        app.maximized(maximized)
     }
 }
 

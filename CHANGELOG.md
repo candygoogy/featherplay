@@ -18,6 +18,7 @@ Notable changes to featherplay, newest first. The format follows
 - In **More > Playback speed**, use the slider to adjust speed in 1% steps from 0.5× to 2×, or choose **1×** to return to normal.
 - Automatic crossfades now skip buffered silence at the start of the next song, keeping a short lead-in before the first note.
 - If a page gets no answer while you're offline, featherplay tries to load it again up to three times, sooner when the connection returns. You can still choose **Try again**.
+- On Windows, the player opens with Windows' own animation, and rises from the taskbar when it returns from the tray. Reduce motion leaves both out.
 - Tips fade in and out and pick up a little of the cover colour over the player bar and Up next.
 - Tips in the player bar stand right above their button instead of above the bar.
 - Choose **Pronunciation** and **Translation** from one menu beside **More**. The pronunciation lights up with the voice. Long lines can turn a phrase at a time while the translation stays in place.

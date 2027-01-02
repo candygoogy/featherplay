@@ -330,6 +330,13 @@ pub(crate) fn show(s: &mut State) {
         s.desktop.waiting_for_tray = None;
     }
     if let Some(window) = &s.desktop.window {
+        #[cfg(windows)]
+        if s.desktop.hidden && !s.wheel.reduced.get() {
+            let _ = window.with_raw_handle(|raw| {
+                featherplay_platform::window::Handle::from_raw(raw.as_raw())
+                    .map(featherplay_platform::window::animate_return)
+            });
+        }
         window.open();
         if std::mem::take(&mut s.desktop.hidden) {
             crate::prepare::wake(s);

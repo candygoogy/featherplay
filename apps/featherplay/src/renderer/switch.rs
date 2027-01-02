@@ -842,7 +842,11 @@ fn native(w: &rune::WindowHandle) -> Option<window::Handle> {
 /// For each native window, before it shows.
 #[cfg(windows)]
 pub(crate) fn opened(w: &rune::WindowHandle) {
-    if let (Some(h), Some(above)) = (native(w), ABOVE.get()) {
+    let Some(h) = native(w) else { return };
+    if let Err(e) = window::animate_opening(h) {
+        featherplay_controller::log!("opening: {e}");
+    }
+    if let Some(above) = ABOVE.get() {
         let _ = window::show_under(h, above);
     }
 }
