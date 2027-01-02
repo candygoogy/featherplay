@@ -61,8 +61,11 @@ can differ from the one you use in featherplay.
   minutes or until you change your proxy or DNS setting.
   At **High** or **Standard**, if YouTube refuses the anonymous requests for
   the current song or the next song in your queue, featherplay can send that
-  song ID with your account. It asks once per song and sign-in, and can retry
-  if it gets no answer. Browsing or hovering alone doesn't trigger this last try.
+  song ID with your account. If YouTube refuses that too, featherplay doesn't ask
+  for the song with your account again until you restart it, sign in again or
+  switch account. It can ask again if it got no answer, if you skipped the song
+  before the answer came, or if you play the song later and its address has
+  expired. Browsing or hovering alone doesn't trigger this last try.
   If you choose **Premium** in Settings > Sound > Streaming quality, featherplay
   asks YouTube for each song with your account, including songs prepared from
   your queue before you play them. At any quality, YouTube can associate these

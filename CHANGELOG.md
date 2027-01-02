@@ -17,7 +17,7 @@ Notable changes to featherplay, newest first. The format follows
 
 - In **More > Playback speed**, use the slider to adjust speed in 1% steps from 0.5× to 2×, or choose **1×** to return to normal.
 - Automatic crossfades now skip buffered silence at the start of the next song, keeping a short lead-in before the first note.
-- If a page gets no answer while you're offline, featherplay tries to load it again when the connection returns. You can still choose **Try again**.
+- If a page gets no answer while you're offline, featherplay tries to load it again up to three times, sooner when the connection returns. You can still choose **Try again**.
 - Tips fade in and out and pick up a little of the cover colour over the player bar and Up next.
 - Tips in the player bar stand right above their button instead of above the bar.
 - Choose **Pronunciation** and **Translation** from one menu beside **More**. The pronunciation lights up with the voice. Long lines can turn a phrase at a time while the translation stays in place.
@@ -54,7 +54,8 @@ Notable changes to featherplay, newest first. The format follows
 - Songs made for kids can start sooner. When the first player says a song is
   unavailable, featherplay tries an AAC stream at both Standard and High quality.
 - At High or Standard, if YouTube refuses anonymous playback of the current
-  or next song, featherplay can send its ID with your account once per sign-in.
+  or next song, featherplay can send its ID with your account. If that is refused
+  too, it doesn't ask for the song with your account again in that session.
   This also works with play history off and doesn't add a play to your history.
 - Changing accounts or channels drops streams prepared with the previous account.
   Only anonymous streams are saved for the next start.

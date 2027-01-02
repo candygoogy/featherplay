@@ -855,8 +855,10 @@ accessible description. Premium prepares the queue and skips stream lookups
 for page and hover hints.
 
 Windows lets a sound device sleep after a few idle seconds, and the next play waits
-for it. `Action::WakeOutput` starts it early with a second of silence: when the window
-opens, and while paused when the pointer rests on a song or reaches Play.
+for it. `Action::WakeOutput` starts it early with three seconds of silence (`AWAKE`): when
+the window opens, and while paused when the pointer rests on a song or reaches Play. Each
+new pointing starts the three seconds over. It does nothing while the engine finds out
+whether a lost output was unplugged.
 
 `Effect::Resolve(id)` starts a resolve on tokio (`spawn_resolve` in
 `crates/controller/src/controller/streams.rs`). It calls `YtDlpResolver`
@@ -957,9 +959,10 @@ try per song and identity in the session (`Chain::last_try`). Only the player's
 request for the current or next song qualifies. It sends the song ID even with
 play history off, independently of reporting a play. Previews have no session
 for this step. Hints defer it (`ResolveError::Deferred`) until the player takes
-over. The chain records the attempt before sending it, so cancellation still
-counts. A dropped connection releases the attempt for the player's bounded
-retries, and an answer releases it for when its URL has ended. A song for
+over. The chain records the attempt before sending it (`chain/turn.rs`), so two
+lookups never ask at once. A cancelled lookup, a dropped connection and a playable
+answer give the turn back. Only a refusal, a rate limit or an unreadable answer
+keeps it for the session. A song for
 Premium members gets here after the first client's answer, without yt-dlp. The
 request reads the status and body once, without the account reader's renewal
 retry. A refusal keeps the anonymous message. A login or age check on the
