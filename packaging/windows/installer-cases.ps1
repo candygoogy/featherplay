@@ -218,7 +218,8 @@ function Get-StartTarget {
 }
 
 function Assert-ShellOwner {
-    Assert-That ((Get-StartTarget) -eq $exe) 'installed player owns Start'
+    # The player takes it back in the background.
+    Wait-Until { (Get-StartTarget) -eq $exe } 'the installed player to own Start'
     Assert-That ([Linq.Enumerable]::SequenceEqual[byte](
         (Get-ItemPropertyValue -LiteralPath $approved -Name featherplay), $approval)) 'startup approval unchanged'
     Assert-That (Test-Path -LiteralPath $identity) 'installed app identity remains registered'
