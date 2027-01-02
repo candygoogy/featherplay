@@ -396,7 +396,7 @@ impl Pop {
         let ink = self
             .followers
             .live(&now, |at| (1. - at.turn) * there(at.open[0]));
-        rows.show(&mut old, false, true);
+        rows.show(&mut old, false);
         crate::frosted::plain(&mut old);
         el().size(window.0, window.1)
             .absolute(0., 0.)
@@ -512,7 +512,7 @@ impl Pop {
         places.from = from.unwrap_or(places.from);
         self.places.set(places);
         self.followers.clear();
-        self.rows.show(&mut inside, open, true);
+        self.rows.show(&mut inside, open);
         let (now, held) = (self.at(), self.places.clone());
         let shape = self.followers.live(&now, move |at| held.get().at(at));
         // The button may lie outside the menu, even behind the player bar. The words come

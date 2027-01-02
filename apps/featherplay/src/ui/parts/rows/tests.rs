@@ -38,7 +38,7 @@ fn press(rt: &mut Rt, key: &str) {
     click(rt, at);
 }
 
-const MENUS: [Menu; 4] = [
+const MENUS: [Menu; 5] = [
     Menu {
         page: "still-queue",
         size: (1100., 760.),
@@ -73,6 +73,13 @@ const MENUS: [Menu; 4] = [
             "chart-country",
         ],
         wheel: (-144., 3),
+    },
+    Menu {
+        page: "still-lyrics",
+        size: (480., 600.),
+        open: |rt| press(rt, "lyrics-menu"),
+        keys: ["lyrics-settings", "lyrics-settings-ground", "lyrics-menu"],
+        wheel: (0., 5),
     },
 ];
 
@@ -470,23 +477,34 @@ fn only_the_words_fade_with_reduced_motion_and_nothing_waits_while_hidden() {
 }
 
 #[test]
-fn more_never_shows_an_empty_ground() {
+fn more_and_the_lyrics_menus_never_show_an_empty_ground() {
     let _scope = HeadlessScopeGuard::enter();
-    let menu = &MENUS[0];
-    let mut rt = window(menu.page, menu.size);
-    press(&mut rt, "more");
-    for frame in 0..120 {
-        if frame == 60 {
-            crate::probe::press(&mut rt, Key::Escape);
-        }
-        rt.frame(1. / 120.);
-        let (ground, items) = rows(&rt, menu);
-        let [_, y, _, h] = ground.unwrap_or_default();
-        if h > 60. {
-            let ink = items
-                .values()
-                .any(|(_, [_, top, _, high], seen)| *seen > 0.1 && top + high > y && *top < y + h);
-            assert!(ink, "empty at frame {frame}, ground {ground:?}");
+    let languages = Menu {
+        open: |rt| {
+            rt.update(|s, _| crate::lyrics::preview_words(s, "original"));
+            crate::probe::ceilings::settle(rt);
+            press(rt, "lyrics-language");
+        },
+        keys: ["lyrics-languages", "lyrics-languages-ground", ""],
+        ..MENUS[4]
+    };
+    for menu in [&MENUS[0], &MENUS[4], &languages] {
+        let what = menu.keys[0];
+        let mut rt = window(menu.page, menu.size);
+        (menu.open)(&mut rt);
+        for frame in 0..120 {
+            if frame == 60 {
+                crate::probe::press(&mut rt, Key::Escape);
+            }
+            rt.frame(1. / 120.);
+            let (ground, items) = rows(&rt, menu);
+            let [_, y, _, h] = ground.unwrap_or_default();
+            if h > 60. {
+                let ink = items.values().any(|(_, [_, top, _, high], seen)| {
+                    *seen > 0.1 && top + high > y && *top < y + h
+                });
+                assert!(ink, "{what} is empty at frame {frame}, ground {ground:?}");
+            }
         }
     }
 }
