@@ -302,70 +302,69 @@ test("the built site ships only the free set's web clips: no raw downloads, no u
   expect(readdirSync(new URL("music/", dist)).sort()).toEqual(songs.flatMap((s) => [`${s.id}.m4a`, `${s.id}.webm`]).sort());
 });
 
-for (const theme of ["dark", "light"]) {
-  test(`every credit line's separators show, with the same gap either side, and only between two parts of one line (${theme})`, async ({ page }) => {
+// One page size a test: each loads the page and plays every song on it.
+for (const theme of ["dark", "light"]) for (const width of [320, 360, 390, 1560]) {
+  test(`every credit line's separators show, with the same gap either side, and only between two parts of one line (${theme}, ${width})`, async ({ page }) => {
     await page.addInitScript((t) => localStorage.setItem("fp-theme", t), theme);
     let ends = 0;
-    for (const width of [320, 360, 390, 1560]) {
-      await page.setViewportSize({ width, height: 900 });
-      await page.goto("/");
-      // On a phone the opening's sheet of credits too, which gives the song a line of its own.
-      const phone = width < 761;
-      if (phone) {
-        await page.locator(".dock").getByRole("button", { name: /^Open player/ }).click();
-        await page.getByRole("button", { name: "Song credits" }).click();
-      }
-      for (const song of songs) {
-        await page.locator(`.crate [data-song="${song.id}"]`).first().evaluate((e: HTMLElement) => e.click());
-        await expect(page.locator(".deck-foot [data-credit-all]")).toHaveAttribute("href", `/credits#${song.id}`);
-        // The opening's line, and the app's or on a phone the sheet's. (Laid out, if not in view: the opening's
-        // comes at its last stop.) All in one question to the page: over the scene each takes its time.
-        const lines = await page.evaluate(() => {
-          // The words' own boxes, by line.
-          const words = (e: Element) => {
-            const range = document.createRange();
-            range.selectNodeContents(e);
-            return [...range.getClientRects()].filter((r) => r.width);
-          };
-          const middle = (r: DOMRect) => r.top + r.height / 2;
-          return [...document.querySelectorAll<HTMLElement>("[data-credit]")].filter((el) => el.getClientRects().length).map((el) => ({
-            sheet: !!el.closest("dialog"),
-            dots: [...el.querySelectorAll<HTMLElement>(".dot")].filter((dot) => getComputedStyle(dot).display !== "none").map((dot) => {
-              // The part before's last line and the next visible part's first (past the comma for screen readers).
-              let next = dot.nextElementSibling!;
-              while (next.classList.contains("visually-hidden") || !words(next).length) next = next.nextElementSibling!;
-              const [before, after, box, style] = [words(dot.previousElementSibling!).at(-1)!, words(next)[0], dot.getBoundingClientRect(), getComputedStyle(dot)];
-              return {
-                together: Math.abs(middle(before) - middle(after)) < 6,
-                width: box.width,
-                size: parseFloat(style.fontSize),
-                // Painted in the middle of its own box, so the gaps are the box's sides.
-                painted: style.backgroundImage.includes("radial-gradient") && style.backgroundPosition === "50% 50%",
-                opacity: Number(style.opacity),
-                colour: style.color === getComputedStyle(el).color,
-                gaps: [box.left - before.right, after.left - box.right],
-              };
-            }),
-          }));
-        });
-        for (const { sheet, dots } of lines) {
-          expect(dots.length).toBeGreaterThanOrEqual(sheet ? 1 : 2);
-          for (const dot of dots) {
-            // At a line's end there is nothing to see, nor at the next one's start.
-            if (!dot.together) {
-              ends++;
-              expect(dot.width, `${width}, ${song.title}`).toBe(0);
-              continue;
-            }
-            expect(dot.painted).toBe(true);
-            expect(dot.colour).toBe(true);
-            expect(dot.opacity).toBeGreaterThan(0.6);
-            expect(dot.width, `${width}, ${song.title}`).toBeGreaterThan(dot.size);
-            for (const gap of dot.gaps) expect(Math.abs(gap)).toBeLessThan(1);
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/");
+    // On a phone the opening's sheet of credits too, which gives the song a line of its own.
+    const phone = width < 761;
+    if (phone) {
+      await page.locator(".dock").getByRole("button", { name: /^Open player/ }).click();
+      await page.getByRole("button", { name: "Song credits" }).click();
+    }
+    for (const song of songs) {
+      await page.locator(`.crate [data-song="${song.id}"]`).first().evaluate((e: HTMLElement) => e.click());
+      await expect(page.locator(".deck-foot [data-credit-all]")).toHaveAttribute("href", `/credits#${song.id}`);
+      // The opening's line, and the app's or on a phone the sheet's. (Laid out, if not in view: the opening's
+      // comes at its last stop.) All in one question to the page: over the scene each takes its time.
+      const lines = await page.evaluate(() => {
+        // The words' own boxes, by line.
+        const words = (e: Element) => {
+          const range = document.createRange();
+          range.selectNodeContents(e);
+          return [...range.getClientRects()].filter((r) => r.width);
+        };
+        const middle = (r: DOMRect) => r.top + r.height / 2;
+        return [...document.querySelectorAll<HTMLElement>("[data-credit]")].filter((el) => el.getClientRects().length).map((el) => ({
+          sheet: !!el.closest("dialog"),
+          dots: [...el.querySelectorAll<HTMLElement>(".dot")].filter((dot) => getComputedStyle(dot).display !== "none").map((dot) => {
+            // The part before's last line and the next visible part's first (past the comma for screen readers).
+            let next = dot.nextElementSibling!;
+            while (next.classList.contains("visually-hidden") || !words(next).length) next = next.nextElementSibling!;
+            const [before, after, box, style] = [words(dot.previousElementSibling!).at(-1)!, words(next)[0], dot.getBoundingClientRect(), getComputedStyle(dot)];
+            return {
+              together: Math.abs(middle(before) - middle(after)) < 6,
+              width: box.width,
+              size: parseFloat(style.fontSize),
+              // Painted in the middle of its own box, so the gaps are the box's sides.
+              painted: style.backgroundImage.includes("radial-gradient") && style.backgroundPosition === "50% 50%",
+              opacity: Number(style.opacity),
+              colour: style.color === getComputedStyle(el).color,
+              gaps: [box.left - before.right, after.left - box.right],
+            };
+          }),
+        }));
+      });
+      for (const { sheet, dots } of lines) {
+        expect(dots.length).toBeGreaterThanOrEqual(sheet ? 1 : 2);
+        for (const dot of dots) {
+          // At a line's end there is nothing to see, nor at the next one's start.
+          if (!dot.together) {
+            ends++;
+            expect(dot.width, `${width}, ${song.title}`).toBe(0);
+            continue;
           }
+          expect(dot.painted).toBe(true);
+          expect(dot.colour).toBe(true);
+          expect(dot.opacity).toBeGreaterThan(0.6);
+          expect(dot.width, `${width}, ${song.title}`).toBeGreaterThan(dot.size);
+          for (const gap of dot.gaps) expect(Math.abs(gap)).toBeLessThan(1);
         }
-        expect(lines).toHaveLength(2);
       }
+      expect(lines).toHaveLength(2);
     }
     expect(ends, "lines that end between two parts").toBeGreaterThan(0);
   });
