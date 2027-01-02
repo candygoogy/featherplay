@@ -828,7 +828,7 @@ fn what_undo_needs_goes_with_its_message() {
 #[test]
 fn undo_does_not_wait_for_a_crossfade() {
     let mut d = Desk::new();
-    let mut sent = d.rt.state.transport.capture_actions();
+    let (mut sent, _news) = d.rt.state.transport.scripted();
     let mut next = d.rt.state.player.clone().unwrap();
     let remove = |d: &mut Desk| {
         d.focus(1);
