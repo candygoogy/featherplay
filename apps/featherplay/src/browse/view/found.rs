@@ -426,13 +426,13 @@ fn search_filters_keep_the_last_pair_together() {
     let _scope = rune::tooling::HeadlessScopeGuard::enter();
     let s = crate::probe::start("search", true).unwrap();
     let mut rt = crate::browse::tests::still(s, (1200., 760.));
-    for width in [1200., 1100., 1060., 480.] {
+    for width in [1280., 1200., 1100., 1060., 480.] {
         rt.set_viewport((width, 760.), 1.);
         rt.frame(0.);
         let y = |key| rt.presented(key).unwrap().0[1];
         assert_eq!(y("search-podcasts"), y("search-episodes"), "{width}");
         // The letters of Linux are wider.
-        if width == 1200. || width == 1100. && cfg!(windows) {
+        if width == 1280. || width >= 1100. && cfg!(windows) {
             assert_eq!(y("search-all"), y("search-episodes"), "{width}");
         }
     }
