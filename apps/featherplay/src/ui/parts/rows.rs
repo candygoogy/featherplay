@@ -3,7 +3,6 @@
 //! along its edge.
 
 use std::cell::{Cell, RefCell};
-use std::rc::Rc;
 
 use rune::{Color, El, Live, el};
 
@@ -27,22 +26,19 @@ pub(crate) fn cut(ground: &Live<[f32; 4]>, active: &Live<f32>, corner: f32) -> E
         )
 }
 
+/// The lists of one menu, in the order they are written. Its closing picture starts where
+/// each was scrolled to.
 #[derive(Default)]
-struct All {
+pub(crate) struct Rows {
     /// How far what is in each list lies from its top.
     lists: RefCell<Vec<Live<[f32; 2]>>>,
     /// It was on its way out.
     left: Cell<bool>,
 }
 
-/// The lists of one menu, in the order they are written. Its closing picture starts where
-/// each was scrolled to.
-#[derive(Clone, Default)]
-pub(crate) struct Rows(Rc<All>);
-
 impl Rows {
     pub(crate) fn show(&self, on: &mut El, open: bool) {
-        let back = self.0.left.replace(!open) && open;
+        let back = self.left.replace(!open) && open;
         self.walk(on, (open, back), &mut 0);
     }
 
@@ -57,7 +53,7 @@ impl Rows {
     }
 
     fn list(&self, list: &mut El, i: usize, (open, back): (bool, bool)) {
-        let mut all = self.0.lists.borrow_mut();
+        let mut all = self.lists.borrow_mut();
         if all.len() == i {
             all.push(Live::new([0.; 2]));
         }
