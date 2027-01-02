@@ -498,7 +498,7 @@ fn contents(s: &State, cx: &Cx<State>, open: Open, live: bool) -> (El, f32) {
 }
 
 pub(crate) fn speed_label(value: u8) -> String {
-    format!("{}×", f32::from(value) / 100.)
+    crate::ui::figures::decimal(&format!("{}×", f32::from(value) / 100.))
 }
 
 /// Short choices side by side.
@@ -913,6 +913,7 @@ fn all_panels_from_more_fit_above_the_bar_at_full_zoom() {
     let _scope = rune::tooling::HeadlessScopeGuard::enter();
     let mut s = crate::probe::start("still-home", true).unwrap();
     assert!(featherplay_core::i18n::select("pt-BR"));
+    assert_eq!([75, 200].map(speed_label), ["0,75×", "2×"]);
     s.settings.sleep_timer = true;
     s.settings.output_device = None;
     s.settings.zoom = 150;

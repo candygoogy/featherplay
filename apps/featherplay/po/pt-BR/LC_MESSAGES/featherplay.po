@@ -5028,11 +5028,11 @@ msgstr "Mostra a pronúncia em letras latinas. O Google Tradutor pode receber ve
 
 #: src/lyrics/menu.rs:139
 msgid "Retry translation"
-msgstr "Tentar traduzir de novo"
+msgstr "Tentar de novo"
 
 #: src/lyrics/menu.rs:139
 msgid "Retry pronunciation"
-msgstr "Buscar a pronúncia de novo"
+msgstr "Tentar de novo"
 
 #: src/lyrics/menu.rs:64
 msgid "Pronunciation and translation"
@@ -7045,26 +7045,6 @@ msgstr "Crossfade"
 #: src/preferences/tests/safety.rs:470
 msgid "Fade on skip"
 msgstr "Fade ao pular"
-
-#: src/preferences/rows.rs:111
-msgid "0.5×"
-msgstr "0,5×"
-
-#: src/preferences/rows.rs:111
-msgid "0.75×"
-msgstr "0,75×"
-
-#: src/preferences/rows.rs:111
-msgid "1.25×"
-msgstr "1,25×"
-
-#: src/preferences/rows.rs:111
-msgid "1.5×"
-msgstr "1,5×"
-
-#: src/preferences/rows.rs:111
-msgid "2×"
-msgstr "2×"
 
 #: src/preferences/rows.rs:114 src/preferences/table.rs:247
 #: src/preferences/tests/each.rs:108
@@ -13268,10 +13248,10 @@ msgstr[1] "{n} músicas adicionadas por você"
 
 msgid "Removed from the room queue"
 msgid_plural "Removed from the room queue"
-msgstr[0] "Removida da fila da sala"
-msgstr[1] "Removidas da fila da sala"
+msgstr[0] "Saiu da fila da sala"
+msgstr[1] "Saíram da fila da sala"
 
 msgid "Removed from Up next"
 msgid_plural "Removed from Up next"
-msgstr[0] "Removida de A seguir"
-msgstr[1] "Removidas de A seguir"
+msgstr[0] "Saiu de A seguir"
+msgstr[1] "Saíram de A seguir"
