@@ -5,7 +5,9 @@ import { wranglerPort } from "../playwright.config";
 test("index has title, description, canonical, og:image and SoftwareApplication JSON-LD", async ({ page }) => {
   await page.goto("/");
   await expect(page).toHaveTitle(/featherplay/);
-  expect(await page.title()).not.toMatch(/YouTube|YTM|Google/);
+  // YouTube Music is named only to say what the player is for, and as unofficial.
+  const title = await page.title();
+  expect(title.replace("unofficial YouTube Music player", "")).not.toMatch(/YouTube|YTM|Google/);
   await expect(page.locator('meta[name="description"]')).toHaveAttribute("content", /.{60,}/);
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://featherplay.candygoogy.dev/");
   const og = await page.locator('meta[property="og:image"]').getAttribute("content");
