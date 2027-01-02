@@ -110,8 +110,12 @@ pub(crate) fn poll_page(
     tx: &mut Tx,
     at: Option<(&Measures, Motion, Option<Spread>, Option<Over>)>,
 ) -> bool {
-    // The window's size decides about both, which asks for no lookup.
-    let ended = super::end_taps(s);
+    // The window's size decides about these, which asks for no lookup.
+    let mut ended = super::end_taps(s);
+    if s.lyrics.language && matches!(crate::song::words(s), crate::song::Words::Hidden) {
+        super::menu::close(s);
+        ended = true;
+    }
     let added = super::added_visible(s);
     if std::mem::replace(&mut s.lyrics.mount.added, added) != added {
         lookup::decorate(s);

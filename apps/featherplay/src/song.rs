@@ -966,15 +966,10 @@ fn tool_inks(s: &State) -> parts::Inks {
     )
 }
 
-/// Page controls keep their places while the language controls come and go.
 fn tools(s: &State, page: Vec<El>, below: bool) -> El {
-    let count = page.len();
     let pad = if below { 4. } else { 0. };
-    let mut group = row()
-        .key("now-tools")
-        .size(count as f32 * BUTTONS + 2. * pad, BUTTONS)
-        .px(pad)
-        .children(page);
+    let width = page.len() as f32 * BUTTONS + 2. * pad;
+    let mut group = row().key("now-tools").size(width, BUTTONS).px(pad);
     if below {
         let t = &s.theme;
         let tone = match t.dark {
@@ -982,12 +977,22 @@ fn tools(s: &State, page: Vec<El>, below: bool) -> El {
             true => Color::WHITE.alpha(0.07),
             false => Color::WHITE.alpha(0.42),
         };
-        group = group.radius(BUTTONS * 0.5).fill(tone).mt(ABOVE);
+        let mut ground = el()
+            .key("now-tools-ground")
+            .absolute(0., 0.)
+            .size(width, BUTTONS)
+            .radius(BUTTONS * 0.5)
+            .fill(tone)
+            .inert();
         if let Some(edge) = s.look.edge {
-            group = group.border(1., edge);
+            ground = ground.border(1., edge);
         }
+        let (resized, reduced) = (s.song.resized.get(), s.wheel.reduced.get());
+        group = group
+            .mt(ABOVE)
+            .child(motion::seat(ground, resized, reduced));
     }
-    group
+    group.children(page)
 }
 
 /// The cover and even the row of tools travel when the words open. Keep the
@@ -1086,17 +1091,15 @@ fn head(s: &State, f: &Frame, margins: (f32, f32), m: &Measures) -> [Option<El>;
     let right = f.size.0 - margins.1 - 2.;
     let room_width = if s.rooms.view.is_some() { 40. } else { 0. };
     let full = s.settings.lyrics && (!small || lyrics::immersive(s));
-    let reserve = f.lyrics().open() && !crate::browse::listening::episode(s);
-    let language = reserve
-        && lyrics::languages(s)
-        && !(f.card().open() && wanted(s) && under_next(s) == Some(Words::Hidden));
+    let open = f.lyrics().open() && !crate::browse::listening::episode(s);
+    let covered = f.card().open() && wanted(s) && under_next(s) == Some(Words::Hidden);
+    let reserve = open && !covered;
     let fixed = if m.below {
         0.
     } else {
-        (1 + usize::from(full) + usize::from(reserve)) as f32
+        (1 + usize::from(full) + usize::from(open)) as f32
     };
-    let edge = right - fixed * BUTTONS;
-    let available = edge - left - 44. - room_width - 4.;
+    let available = right - fixed * BUTTONS - left - 44. - room_width - 4.;
     let (lyrics, width) = if crate::browse::listening::episode(s) {
         (el(), 0.)
     } else {
@@ -1108,10 +1111,10 @@ fn head(s: &State, f: &Frame, margins: (f32, f32), m: &Measures) -> [Option<El>;
         under: m.below,
         full,
         reserve,
-        language,
+        language: reserve && lyrics::languages(s),
         resized: s.song.resized.get(),
     };
-    let (page, menu) = lyrics::tools(s, stand, inks);
+    let (mut page, menu) = lyrics::tools(s, stand, inks);
     let mut hits = vec![(left, end - left)];
     let room = s.rooms.view.is_some().then(|| {
         let x = end + 4.;
@@ -1121,12 +1124,16 @@ fn head(s: &State, f: &Frame, margins: (f32, f32), m: &Measures) -> [Option<El>;
             .absolute(x, 8.)
             .on_press(crate::rooms::details)
     });
+    let edge = right - page.len() as f32 * BUTTONS;
+    // In the header the languages come and go on their own, and the rest stands.
+    let apart = (stand.language && !m.below).then(|| page.remove(0).absolute(edge, 4.));
+    let end = right - page.len() as f32 * BUTTONS;
     let page = tools(s, page, m.below);
     let (beside, below) = if m.below {
         (None, Some(page))
     } else {
         hits.push((edge, right - edge));
-        (Some(page.absolute(edge, 4.)), None)
+        (Some(page.absolute(end, 4.)), None)
     };
     if s.page.is_stage() {
         chrome::hits(s, &hits);
@@ -1139,6 +1146,7 @@ fn head(s: &State, f: &Frame, margins: (f32, f32), m: &Measures) -> [Option<El>;
         .child(back)
         .child(lyrics)
         .children(room)
+        .children(apart)
         .children(beside);
     [Some(head), below, menu]
 }

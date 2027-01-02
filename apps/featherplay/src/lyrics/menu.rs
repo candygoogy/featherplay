@@ -36,6 +36,7 @@ pub(crate) struct Stand {
     /// Under the song's title, not beside Back.
     pub under: bool,
     pub full: bool,
+    /// Keep a place for the languages until the words arrive.
     pub reserve: bool,
     pub language: bool,
     pub resized: bool,
@@ -63,7 +64,8 @@ pub(crate) fn languages(s: &State) -> bool {
 pub(crate) fn tools(s: &State, stand: Stand, inks: Inks) -> (Vec<El>, Option<El>) {
     let button = |key: &str, name: &str, hint: &str, glyph, on| {
         let say = Say::new(key, name).hint(hint);
-        round(&s.look, inks, Spot::Song, say, glyph, on).help_side(Side::Bottom)
+        let button = round(&s.look, inks, Spot::Song, say, glyph, on).help_side(Side::Bottom);
+        motion::seat(button, stand.resized || !stand.under, s.wheel.reduced.get())
     };
     let l = &s.lyrics;
     let mut out = Vec::new();
@@ -97,8 +99,11 @@ pub(crate) fn tools(s: &State, stand: Stand, inks: Inks) -> (Vec<El>, Option<El>
             s.lyrics.menu = !s.lyrics.menu || !s.lyrics.language;
             s.lyrics.language = s.lyrics.menu;
         });
-        out.push(motion::seat(button, true, stand.resized).enter_delay(0.));
-    } else if stand.reserve {
+        // In the header it is the first, so that the others keep their places.
+        let at = if stand.under { out.len() } else { 0 };
+        // A delayed entrance that is called off would flash.
+        out.insert(at, button.enter_delay(0.));
+    } else if stand.reserve && stand.under {
         out.push(el().size(44., 44.));
     }
     let open = l.menu && !language && l.asked.is_none();
