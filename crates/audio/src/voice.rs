@@ -255,6 +255,13 @@ impl Drop for VoiceShared {
 }
 
 impl VoiceShared {
+    #[cfg(test)]
+    pub(crate) fn nearly_full(&self) -> bool {
+        let held = self.write.load(Ordering::Acquire) - self.read.load(Ordering::Acquire);
+        let room = self.slots.get().map_or(u64::MAX, |slots| slots.len());
+        held >= room / 8 * 7
+    }
+
     fn new(id: u64, url: String) -> Self {
         Self {
             id,
