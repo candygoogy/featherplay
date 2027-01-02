@@ -308,6 +308,20 @@ impl Transport {
         received
     }
 
+    /// Takes over what the controller says as well: its own news can come late, over what a
+    /// test tells in its place. Keep the sender, or the window closes.
+    #[cfg(all(test, feature = "probe"))]
+    pub(crate) fn scripted(
+        &mut self,
+    ) -> (
+        tokio::sync::mpsc::UnboundedReceiver<Action>,
+        mpsc::Sender<UiEvent>,
+    ) {
+        let (send, events) = mpsc::channel();
+        self.events = events;
+        (self.capture_actions(), send)
+    }
+
     #[cfg(all(test, feature = "probe"))]
     pub(crate) fn restore_actions(&mut self) {
         self.actions.clone_from(&self.controller_actions);
