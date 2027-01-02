@@ -946,6 +946,9 @@ mod tests {
         let shown = Arc::get_mut(rt.state.shown.as_mut().unwrap()).unwrap();
         shown.at -= Duration::from_secs(79);
         rt.frame(79.);
+        // Its clock is the real one, which goes on during the test.
+        let seconds = |panel: &Panel| panel.shown.as_ref().unwrap().position() as u64 / 1000;
+        let from = seconds(&rt.state);
         let mut link = rune::AccessibilityLink::new();
         link.activate();
         link.service(&mut rt, "mini");
@@ -953,7 +956,9 @@ mod tests {
         let tree = rt.accessibility_tree();
         let key = Some("mini-seek");
         let seek = tree.nodes.iter().find(|(_, n)| n.author_id() == key);
-        assert_eq!(seek.unwrap().1.value(), Some("2:12"));
+        let told = seek.unwrap().1.value().unwrap();
+        let mut times = (from..=seconds(&rt.state)).map(|s| crate::ui::times::length_ms(s * 1000));
+        assert!(times.any(|time| time == told), "{told}, and not {from} s");
     }
 
     /// Two screens, and a window that lies where it is put or carried to.
