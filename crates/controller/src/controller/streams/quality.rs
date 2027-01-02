@@ -199,6 +199,32 @@ async fn switching_identity_at_high_retires_signed_streams_and_late_answers() {
     );
 }
 
+/// Pages and streams of one login must not go on for another that answers first.
+#[cfg(all(test, feature = "test-support"))]
+#[tokio::test]
+async fn a_start_without_a_connection_remembers_whose_login_it_was() {
+    use crate::catalog::Source;
+    use featherplay_ytm::{Identity, YtMusic};
+
+    let home = crate::test_home("unreachable-login");
+    let paths = featherplay_store::Paths::from_home(&home);
+    let c = crate::controller::tests::offline(paths).await;
+    let catalog = &c.ui.catalog;
+    let (main, brand) = (Identity::default(), Identity::new(2, None).unwrap());
+    catalog.set_unreachable("SAPISID=a", main.clone());
+    for (cookies, identity, same) in [
+        ("SAPISID=a", &main, true),
+        ("SAPISID=a", &brand, false),
+        ("SAPISID=b", &brand, false),
+    ] {
+        let before = catalog.login();
+        let api = YtMusic::resume(cookies, identity, "1.2").unwrap();
+        catalog.set(Source::Live(api));
+        assert_eq!(catalog.login() == before, same, "{cookies} {identity:?}");
+        catalog.set(Source::Unreachable);
+    }
+}
+
 #[cfg(all(test, feature = "test-support"))]
 #[tokio::test]
 async fn an_abandoned_file_is_not_fetched_for_previous() {

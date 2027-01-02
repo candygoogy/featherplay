@@ -5,7 +5,7 @@ use featherplay_controller::task;
 use featherplay_ytm::ApiError;
 use tokio::task::JoinHandle;
 
-use super::{Detail, Page, Request, Source, State, Tab};
+use super::{Detail, Page, Source, State, Tab};
 use crate::home;
 
 const PAUSES: [u64; 3] = [5, 15, 45];
@@ -66,32 +66,15 @@ pub(crate) fn still_lost(s: &State, event: &UiEvent) -> bool {
         && s.browse.generation != 0
 }
 
-pub(crate) struct Open(Page, Option<Request>);
-
-/// The page that is open and what it asks for, where the event is about the connection and
-/// not about who is signed in.
-pub(crate) fn open_page(s: &State, event: &UiEvent) -> Option<Open> {
-    let connection = matches!(event, UiEvent::Unreachable)
-        || matches!(event, UiEvent::Account { signed_in: true })
-            && matches!(&*s.source(), Source::Unreachable);
-    let page = s.library();
-    (connection && !crate::account::pending(s)).then(|| Open(page, s.browse.request(page)))
-}
-
-/// Put that page back after the account's pages were cleared, to be asked for again.
-pub(crate) fn keep(s: &mut State, open: Option<Open>) {
-    let Some(Open(page, request)) = open else {
-        return;
+/// Whether the same login only lost its connection or got it back (`before`: whose pages
+/// these are). Another login's own pages are never asked for again.
+pub(crate) fn same_login(s: &State, event: &UiEvent, before: u64) -> bool {
+    let connection = match event {
+        UiEvent::Unreachable => true,
+        UiEvent::Account { signed_in } => *signed_in && matches!(&*s.source(), Source::Unreachable),
+        _ => false,
     };
-    match request {
-        Some(Request::Search(query, filter)) => s.browse.search = Some((query, filter)),
-        Some(Request::List(detail)) => s.browse.detail = Some(detail),
-        _ => return,
-    }
-    s.scene.forget(page);
-    if !s.page.is_stage() {
-        s.page = page;
-    }
+    connection && before == s.transport.catalog.login() && !crate::account::pending(s)
 }
 
 /// A successful catalogue read can bring the next attempt forward only once.
@@ -196,8 +179,10 @@ fn wait(s: &State, page: Page, generation: u64, delay: u64) -> JoinHandle<()> {
 #[cfg(all(test, feature = "probe"))]
 mod tests {
     use super::{UiEvent, online, poll};
-    use crate::browse::{ApiError, Fill, Page, State, Update, receive, tests::unread};
-    use crate::probe;
+    use crate::browse::{
+        ApiError, Fill, Page, SearchFilter, State, Tab, Update, receive, tests::unread,
+    };
+    use crate::{home, probe};
     use featherplay_controller::catalog::Source;
     use featherplay_controller::fixtures::{FixtureSet, Fixtures};
     use std::sync::Arc;
@@ -302,9 +287,67 @@ mod tests {
         s.event(UiEvent::Account { signed_in: true });
         assert!(s.page == Page::Search && s.browse.search == asked, "back");
         probe::wait(&mut s, crate::browse::perf_ready).unwrap();
-        // Another account's sign-in still closes it.
+        s.transport.catalog.set(Source::Unreachable);
+        s.event(UiEvent::Unreachable);
+        let other = Fixtures::load_set(FixtureSet::Demo).unwrap();
+        s.transport.catalog.set(Source::Fixtures(Arc::new(other)));
         s.event(UiEvent::Account { signed_in: true });
-        assert!(s.page == Page::Home);
+        assert!(
+            s.page == Page::Home && s.browse.search.is_none() && !s.can_back(),
+            "another login got the search"
+        );
+    }
+
+    #[test]
+    fn every_page_and_the_way_back_outlive_a_lost_connection() {
+        let search = |s: &mut State| {
+            crate::browse::search_filtered(s, "music".into(), SearchFilter::Albums);
+        };
+        type Go = fn(&mut State);
+        let pages: [(Page, Go); 5] = [
+            (Page::Library, |s| {
+                crate::browse::library(s);
+                crate::browse::select_library(s, Tab::Albums);
+            }),
+            (Page::Explore, |s| {
+                s.navigate(Page::Explore);
+                home::enter(s, Page::Explore, Some(home::Tab::Charts));
+            }),
+            (Page::History, |s| s.navigate(Page::History)),
+            (Page::Stats, |s| s.navigate(Page::Stats)),
+            (Page::NowPlaying, |s| s.navigate(Page::NowPlaying)),
+        ];
+        for (page, go) in pages {
+            let mut s = probe::start("still-home", true).unwrap();
+            s.event(UiEvent::Account { signed_in: true });
+            let source = s.transport.catalog.source();
+            search(&mut s);
+            go(&mut s);
+            let open = (s.browse.tab, s.home.tab.clone());
+            for event in [UiEvent::Unreachable, UiEvent::Account { signed_in: true }] {
+                let lost = matches!(event, UiEvent::Unreachable);
+                let next = if lost {
+                    Source::Unreachable
+                } else {
+                    source.clone()
+                };
+                s.transport.catalog.set(next);
+                s.event(event);
+                assert!(s.page == page, "page {} closed", page as u8);
+                assert!(
+                    open == (s.browse.tab, s.home.tab.clone()),
+                    "page {}",
+                    page as u8
+                );
+            }
+            s.back();
+            let asked = s.browse.search.clone();
+            assert!(
+                s.page == Page::Search && asked == Some(("music".into(), SearchFilter::Albums)),
+                "no way back from page {}",
+                page as u8
+            );
+        }
     }
 
     #[test]

@@ -744,8 +744,8 @@ struct Session {
     source: Option<Source>,
     /// A reconnect can restore the same identity. A new login or channel
     /// needs its own playback attempts, even if it shares the cookies.
-    stream_owner: Option<(u64, featherplay_ytm::Identity)>,
-    stream_generation: u64,
+    owner: Option<(u64, featherplay_ytm::Identity)>,
+    generation: u64,
     /// Only a persisted login may use the per-identity files.
     cache: Option<LibraryCache>,
     /// Credentials are being replaced. The UI cannot use this handle until
@@ -755,16 +755,22 @@ struct Session {
 
 impl Session {
     fn set_source(&mut self, source: Source) {
-        if let Source::Live(api) = &source {
-            let owner = (api.session_number(), api.identity().clone());
-            if self.stream_owner.as_ref() != Some(&owner) {
-                self.stream_generation += 1;
-                self.stream_owner = Some(owner);
+        match &source {
+            Source::Live(api) => self.set_owner((api.session_number(), api.identity().clone())),
+            Source::Fixtures(set) => {
+                self.set_owner((Arc::as_ptr(set) as usize as u64, Default::default()));
             }
-        } else if !matches!(source, Source::Unreachable) {
-            self.stream_owner = None;
+            Source::Unreachable => {}
+            Source::SignedOut(_) => self.owner = None,
         }
         self.source = Some(source);
+    }
+
+    fn set_owner(&mut self, owner: (u64, featherplay_ytm::Identity)) {
+        if self.owner.as_ref() != Some(&owner) {
+            self.generation += 1;
+            self.owner = Some(owner);
+        }
     }
 
     fn matches(&self, source: &Source) -> bool {
@@ -887,7 +893,7 @@ impl Catalog {
             let mut session = self.session.write_or_recover();
             if pending.is_none() {
                 session.source = None;
-                session.stream_owner = None;
+                session.owner = None;
             }
             session.pending = pending;
             session.cache.take()
@@ -908,7 +914,7 @@ impl Catalog {
             return false;
         }
         session.cache = session.pending.take().filter(|_| kept);
-        session.stream_owner = None;
+        session.owner = None;
         session.set_source(source);
         true
     }
@@ -979,12 +985,27 @@ impl Catalog {
         self.session.write_or_recover().set_source(source);
     }
 
+    /// Whose login couldn't connect at the start, by its cookies.
+    pub(crate) fn set_unreachable(&self, header: &str, identity: featherplay_ytm::Identity) {
+        let mut session = self.session.write_or_recover();
+        if let Some(number) = YtMusic::login_number(header) {
+            session.set_owner((number, identity));
+        }
+        session.set_source(Source::Unreachable);
+    }
+
+    /// Another number once another login or channel has answered. A lost connection to the
+    /// same one keeps it.
+    pub fn login(&self) -> u64 {
+        self.session.read_or_recover().generation
+    }
+
     pub(crate) fn stream_account(&self) -> Option<(u64, YtMusic)> {
         let session = self.session.read_or_recover();
         let Source::Live(api) = session.source.as_ref()? else {
             return None;
         };
-        Some((session.stream_generation, api.clone()))
+        Some((session.generation, api.clone()))
     }
 
     pub fn runtime(&self) -> &Handle {

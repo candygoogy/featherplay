@@ -224,6 +224,7 @@ impl Controller {
                     }
                     reconnect::Outcome::Unreachable => {
                         unreachable = Some(reconnect::Reconnect::after_failure(Instant::now()));
+                        ui.catalog.set_unreachable(&cookies, identity);
                         None
                     }
                 }
@@ -232,8 +233,6 @@ impl Controller {
 
         if let Some(api) = &api {
             ui.catalog.set(Source::Live(api.clone()));
-        } else if unreachable.is_some() {
-            ui.catalog.set(Source::Unreachable);
         }
         // Unreachable keeps the signed-in look: the session is likely fine, and signed out
         // would send the window to Sign in. The performance harness's fixtures stand for an
