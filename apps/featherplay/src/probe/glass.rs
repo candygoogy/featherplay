@@ -133,11 +133,14 @@ impl Rig {
         self.rt().presented("player-bar").expect("no player bar").0
     }
 
-    /// The brightness inside the bar, clear of its border and round corners.
+    /// The brightness inside the bar, clear of its border, its round corners and
+    /// the cover, whose picture comes from another thread.
     fn under_bar(&mut self, frame: &RgbaFrame) -> Patch {
         let [x, y, w, h] = self.bar();
         let scale = self.stepper.scale();
-        Patch::cut(frame, [x + 20., y + 2., w - 40., h - 4.], scale)
+        let [cover, _, side] = crate::controls::cover_slot((w + 2. * x, 0.));
+        let left = cover + side + 12. - x;
+        Patch::cut(frame, [x + left, y + 2., w - left - 20., h - 4.], scale)
     }
 
     /// Where the keyed layers were painted in the last frame, bottom first.
