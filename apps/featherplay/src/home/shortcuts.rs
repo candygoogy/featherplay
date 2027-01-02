@@ -1,6 +1,7 @@
 //! Home shortcuts come from the current identity's library and counted plays.
 //! A play changes the order on the next visit, never under the pointer.
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -270,7 +271,7 @@ pub(super) struct Shortcuts {
     /// How many of each are pins, which come first.
     sidebar_pins: [usize; 4],
     /// How far each is scrolled.
-    tops: [std::rc::Rc<std::cell::Cell<f32>>; 4],
+    tops: [Rc<std::cell::Cell<f32>>; 4],
     /// Which one is shown, where it has its rows, and how they get there.
     placed: (usize, Places),
     glide: Glide,
@@ -1791,16 +1792,16 @@ fn open_item(s: &mut State, i: usize, place: Place) {
     }
 }
 
-fn context(s: &State, base: El, i: usize, place: &Place) -> El {
+fn context(s: &State, base: El, i: usize, place: &Rc<Place>) -> El {
     let place = place.clone();
     let source = s.source();
     let open = move |s: &mut State, at| {
         if active(s, &source)
             && (i > 0 || !s.following())
-            && place_at(s, i).as_ref() == Some(&place)
+            && place_at(s, i).as_ref() == Some(&*place)
         {
             menu::dismiss(s);
-            s.home.shortcuts.popup = Some((place.clone(), at));
+            s.home.shortcuts.popup = Some((Place::clone(&place), at));
         }
     };
     base.on_secondary_press({
@@ -1822,18 +1823,18 @@ fn context(s: &State, base: El, i: usize, place: &Place) -> El {
 
 /// One that is not on the page that shows takes no focus.
 fn tile(s: &State, i: usize, cell: f32, size: f32, shows: bool) -> El {
-    let Some(place) = place_at(s, i) else {
+    let Some(place) = place_at(s, i).map(Rc::new) else {
         return el();
     };
     let key = format!("home-shortcut-{i}");
     let (name, subtitle, pinned) = details(s, i);
     let t = &s.theme;
-    let is_menu = matches!(&s.home.shortcuts.popup, Some((p, _)) if p == &place);
+    let is_menu = matches!(&s.home.shortcuts.popup, Some((p, _)) if *p == *place);
     let mut base = ground(s, &key, &name, cell, size, is_menu).focusable(shows);
     let current = s
         .player
         .as_ref()
-        .is_some_and(|p| p.queue.playing_from.page.as_ref() == Some(&place));
+        .is_some_and(|p| p.queue.playing_from.page.as_ref() == Some(&*place));
     let pause = current && s.player.as_ref().is_some_and(|p| p.playing);
     let label = if pause {
         s.tr("Pause {}").replace("{}", &name)
@@ -1842,7 +1843,7 @@ fn tile(s: &State, i: usize, cell: f32, size: f32, shows: bool) -> El {
     } else {
         s.tr("Play {}").replace("{}", &name)
     };
-    let inset = if matches!(place, Place::Artist(_)) {
+    let inset = if matches!(*place, Place::Artist(_)) {
         (size / 8.).round()
     } else {
         0.
@@ -1889,19 +1890,19 @@ fn tile(s: &State, i: usize, cell: f32, size: f32, shows: bool) -> El {
             .child(art::veil(s, icon, &key, (size, d), round));
         let [what, item] = [place.clone(), place.clone()];
         let act = move |s: &mut State, _: &mut rune::Tx| {
-            if active(s, &source) && place_at(s, i).as_ref() == Some(&item) {
+            if active(s, &source) && place_at(s, i).as_ref() == Some(&*item) {
                 if s.player
                     .as_ref()
-                    .is_some_and(|p| p.queue.playing_from.page.as_ref() == Some(&item))
+                    .is_some_and(|p| p.queue.playing_from.page.as_ref() == Some(&*item))
                 {
                     s.send(Action::Toggle);
                 } else {
-                    play(s, item.clone(), i == 0);
+                    play(s, Place::clone(&item), i == 0);
                 }
             }
         };
         let button = context(s, button, i, &place);
-        art = art.child(button.on_aimed_press(move |_| what.clone(), act));
+        art = art.child(button.on_aimed_press(move |_| Place::clone(&what), act));
     }
     base = base
         .child(art)
@@ -1910,10 +1911,10 @@ fn tile(s: &State, i: usize, cell: f32, size: f32, shows: bool) -> El {
     let tile = crate::browse::watch_place(s, context(s, base, i, &place), &place);
     let what = place.clone();
     tile.on_aimed_press(
-        move |_| what.clone(),
+        move |_| Place::clone(&what),
         move |s: &mut State, _| {
-            if active(s, &source) && place_at(s, i).as_ref() == Some(&place) {
-                open_item(s, i, place.clone());
+            if active(s, &source) && place_at(s, i).as_ref() == Some(&*place) {
+                open_item(s, i, Place::clone(&place));
             }
         },
     )

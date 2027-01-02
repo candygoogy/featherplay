@@ -1243,7 +1243,7 @@ fn sidebar_item(
     };
     let look = &s.look;
     let source = s.source();
-    let place = entry.place();
+    let place = Rc::new(entry.place());
     let active = browse::showing_place(s, &place);
     let marked = super::menu::marks(s, &place);
     let name = plain(&entry.title);
@@ -1278,7 +1278,7 @@ fn sidebar_item(
                 && !crate::account::pending(s)
                 && sidebar_row(s, &place).is_some()
             {
-                super::menu::open_row(s, place.clone(), at);
+                super::menu::open_row(s, Place::clone(&place), at);
             }
         }
     };
@@ -1337,12 +1337,12 @@ fn sidebar_item(
             move |s: &mut State, tx: &mut Tx| {
                 // A key that is held was for the one that had the focus then.
                 if !tx.key_repeat() && same_login(s, &source) && sidebar_row(s, &place).is_some() {
-                    browse::open_place(s, place.clone());
+                    browse::open_place(s, Place::clone(&place));
                 }
             }
         });
     if same_login(s, &source) {
-        item = drops::on_row(s, item, list, entry, menu.clone());
+        item = drops::on_row(s, item, (list, entry, &place), menu.clone());
     }
     let scope = scope.to_owned();
     // The pins take another order with Alt and the arrows.
@@ -1357,7 +1357,7 @@ fn sidebar_item(
             }
             return true;
         }
-        if inside && let Place::Playlist(id) = &place {
+        if inside && let Place::Playlist(id) = &*place {
             if event.key == Key::Left
                 && event.mods.is_empty()
                 && let Some(folder) = folders::folder_of(s, &id.0)
