@@ -597,6 +597,9 @@ pub(crate) fn stop(s: &mut State) {
 }
 
 #[cfg(test)]
+pub(crate) use tests::menu_player;
+
+#[cfg(test)]
 mod tests {
     use super::Desktop;
 
@@ -652,7 +655,7 @@ mod tests {
         }
     }
 
-    fn menu_player() -> Box<super::PlayerState> {
+    pub(crate) fn menu_player() -> Box<super::PlayerState> {
         use super::PlayerState;
         use featherplay_core::model::{LikeStatus, RepeatMode, Track, TrackId, VideoType};
 

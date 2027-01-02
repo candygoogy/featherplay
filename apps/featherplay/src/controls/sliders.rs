@@ -835,6 +835,49 @@ mod tests {
         assert!(rt.wake_deadline().is_none());
     }
 
+    /// The line moves without a view, so its value is the last view's until one is built.
+    #[cfg(feature = "probe")]
+    #[test]
+    fn a_screen_reader_that_connects_hears_the_time_that_shows() {
+        use rune::{AccessibilityLink, App, AppSpec, Env, tooling::HeadlessScopeGuard};
+
+        let _scope = HeadlessScopeGuard::enter();
+        let mut s = crate::probe::start("now-playing", true).unwrap();
+        let p = s.player.as_mut().unwrap();
+        (p.playing, p.audible, p.loading) = (true, true, false);
+        p.current.as_mut().unwrap().duration = Some(std::time::Duration::from_secs(181));
+        let size = (1100., 104.);
+        let mut spec =
+            AppSpec::without_init("test", size, |s, cx| crate::controls::bar(s, cx, None));
+        spec.poll = Some(|s, _, tx| {
+            s.position_ms = 53_000 + (tx.clock() * 1000.) as u64;
+            poll(s, tx, None);
+            false
+        });
+        let mut rt = App::new(spec)
+            .with_state(s)
+            .headless_runtime(size, Env::new(true, 1.));
+        rt.frame(0.);
+        rt.frame(79.);
+        let mut link = AccessibilityLink::new();
+        link.activate();
+        // A window takes the request, draws and then answers.
+        link.service(&mut rt, "test");
+        rt.frame(0.);
+        let tree = rt.accessibility_tree();
+        let seek = tree
+            .nodes
+            .iter()
+            .find(|(_, n)| n.author_id() == Some("seek"));
+        let seek = &seek.unwrap().1;
+        assert_eq!(seek.numeric_value(), Some(132.));
+        assert!(
+            seek.value().unwrap().starts_with("2:12"),
+            "{:?}",
+            seek.value()
+        );
+    }
+
     #[test]
     fn volume_steps_to_the_next_grid_line_in_either_direction() {
         for (start, grid, delta, expected) in [

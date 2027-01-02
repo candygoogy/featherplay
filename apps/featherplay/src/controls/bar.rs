@@ -1117,6 +1117,9 @@ pub(crate) fn foot(s: &State, cx: &Cx<State>) -> Option<El> {
 }
 
 pub(crate) fn bar(s: &State, cx: &mut Cx<State>, lit: Option<Lit>) -> El {
+    // The seek line moves without a view, and its value would be old for the first question
+    // of a screen reader. Reading this builds one as it connects.
+    cx.a11y_active();
     let look = &s.look;
     let window = cx.window_size();
     let [x, y, ..] = outer(window);
