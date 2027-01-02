@@ -21,7 +21,7 @@ Notable changes to featherplay, newest first. The format follows
 - Tips fade in and out and pick up a little of the cover colour over the player bar and Up next.
 - Tips in the player bar stand right above their button instead of above the bar.
 - Choose **Pronunciation** and **Translation** from one menu beside **More**. The pronunciation lights up with the voice. Long lines can turn a phrase at a time while the translation stays in place.
-- The Windows player is about 300 KiB smaller. Connections to music and artwork services now use HTTP/1.1 throughout.
+- Connections to music and artwork services now use HTTP/1.1 throughout.
 - Right-click a song in a playlist you can edit or a waiting song in **Up next** to remove just that copy. Both menus offer the same **Undo** as the selection bar.
 - The bars on the playing song keep moving while you use the window and settle when you switch away.
 - With **Premium** selected, the song featherplay opens with is ready at Premium when you press Play. Songs that top out at High can start sooner too. The sound device wakes as the window opens, and again as you point at Play or rest on a song, so the press is heard without a wait. If your account offers High quality Opus, featherplay plays it straight away.
