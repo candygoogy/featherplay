@@ -1595,88 +1595,113 @@ fn a_miss_gives_the_page_to_the_cover_and_a_press_looks_again() {
 }
 
 #[test]
-fn up_next_takes_the_language_controls_away_without_moving_more() {
+fn the_buttons_close_up_calmly_where_the_language_menu_was() {
+    const KEYS: [&str; 3] = ["lyrics-immersive", "lyrics-language", "lyrics-menu"];
+    let _scope = HeadlessScopeGuard::enter();
+    for (size, turn) in [
+        ((1100., 760.), "queue"),
+        ((1100., 760.), "song-lyrics"),
+        ((820., 480.), "queue"),
+        ((820., 480.), "song-lyrics"),
+    ] {
+        let mut s = crate::probe::start("still-lyrics", true).unwrap();
+        s.settings.nowplaying_side_open = false;
+        s.settings.reduce_motion = featherplay_store::ReduceMotion::Off;
+        let mut rt = with_lines(s, size);
+        arrive(&mut rt);
+        // Under the title the whole row travels with the cover. In the header it stands.
+        let below = rt.find("now-tools-ground").is_some();
+        let row = |rt: &Runtime<State>| {
+            let from = if below {
+                rt.presented("now-tools").unwrap().0[0]
+            } else {
+                0.
+            };
+            KEYS.map(|key| {
+                let [x, ..] = rt.presented(key)?.0;
+                let mut all = rt.elements().into_iter();
+                let ink = all.find(|e| e.key.as_deref() == Some(key))?.opacity;
+                Some((x - from, ink))
+            })
+        };
+        let apart = |row: [Option<(f32, f32)>; 3]| row[2].unwrap().0 - row[0].unwrap().0;
+        let before = row(&rt);
+        assert_eq!(apart(before), if below { 88. } else { 44. });
+        let mut last = before;
+        let mut follow = |rt: &Runtime<State>, n: usize| {
+            let now = row(rt);
+            for (was, now) in last.iter().zip(&now) {
+                let (was, now) = (was.unwrap_or_default(), now.unwrap_or_default());
+                let hidden = was.1 == 0. || now.1 == 0.;
+                let (moved, faded) = ((now.0 - was.0).abs(), (now.1 - was.1).abs());
+                assert!(hidden || moved < 16., "{size:?} {turn} {n}: {moved}");
+                assert!(faded < 0.6, "{size:?} {turn} {n}: {faded}");
+            }
+            last = now;
+        };
+        // Away, and then back with two turns while it moves.
+        for n in 0..130 {
+            if n == 60 {
+                let closed = row(&rt);
+                assert!(closed[1].is_none(), "{size:?} {turn}");
+                assert_eq!(apart(closed), 44., "{size:?} {turn}: a gap");
+            }
+            if [0, 60, 63, 66].contains(&n) {
+                rt.click(turn);
+            }
+            if !below {
+                let now = row(&rt);
+                assert_eq!((now[0], now[2]), (before[0], before[2]), "{turn} {n}");
+            }
+            follow(&rt, n);
+            rt.frame(1. / 60.);
+        }
+        arrive(&mut rt);
+        assert_eq!(row(&rt), before, "{size:?} {turn}");
+        let views = rt.stats.commits;
+        arrive(&mut rt);
+        assert_eq!(rt.stats.commits, views, "it goes on drawing");
+    }
+}
+
+#[test]
+fn a_smaller_window_closes_the_language_menu_that_up_next_covers() {
+    let _scope = HeadlessScopeGuard::enter();
+    let mut s = crate::probe::start("still-lyrics", true).unwrap();
+    s.settings.nowplaying_side_open = true;
+    let mut rt = with_lines(s, (2560., 900.));
+    arrive(&mut rt);
+    rt.click("lyrics-language");
+    arrive(&mut rt);
+    assert!(rt.find("lyrics-languages").is_some());
+    rt.set_viewport((1100., 760.), 1.);
+    arrive(&mut rt);
+    assert!(rt.find("lyrics-languages").is_none());
+    assert!(!rt.state.lyrics.menu && !rt.state.lyrics.language);
+}
+
+#[test]
+fn a_late_language_menu_finds_its_place_kept() {
     let _scope = HeadlessScopeGuard::enter();
     let mut s = crate::probe::start("still-lyrics", true).unwrap();
     s.settings.nowplaying_side_open = false;
-    s.settings.reduce_motion = featherplay_store::ReduceMotion::Off;
     let mut rt = with_lines(s, (1100., 760.));
     arrive(&mut rt);
-    let button = "lyrics-language";
-    let at = rt.presented(button).unwrap().0;
-    let group = |rt: &Runtime<State>| {
-        let [x, y, w, h] = rt.presented("now-tools").unwrap().0;
-        ["lyrics-immersive", "lyrics-menu"].map(|key| {
-            let [a, b, ..] = rt.presented(key).unwrap().0;
-            [a - x, b - y, w, h]
-        })
+    let places = |rt: &Runtime<State>| {
+        ["lyrics-immersive", "lyrics-menu", "now-tools"].map(|key| rt.presented(key).unwrap().0)
     };
-    let before = group(&rt);
-    let turn = |rt: &mut Runtime<State>| {
-        let [x, y, w, h] = rt.presented("queue").unwrap().0;
-        let (x, y) = (x + w * 0.5, y + h * 0.5);
-        rt.pointer_move(x, y);
-        rt.pointer_down(x, y);
-        rt.pointer_up(x, y);
-    };
-    let ink = |rt: &Runtime<State>| {
-        let node = rt
-            .elements()
-            .into_iter()
-            .find(|e| e.key.as_deref() == Some(button))?;
-        // The whole pill travels with the cover. Its slots stay fixed.
-        let [x, y, ..] = rt.presented("now-tools").unwrap().0;
-        assert_eq!(node.rect, [x + 48., y, at[2], at[3]]);
-        Some(node.opacity)
-    };
-    turn(&mut rt);
-    rt.frame(0.);
-    let mut last = ink(&rt).unwrap();
-    assert!(last > 0.9);
-    for _ in 0..40 {
-        rt.frame(1. / 60.);
-        assert_eq!(group(&rt), before);
-        let now = ink(&rt).unwrap_or_default();
-        assert!(now <= last && last - now < 0.6, "exit {last} to {now}");
-        last = now;
-    }
-    assert!(ink(&rt).is_none());
-    assert!(rt.find(button).is_none());
-
-    // Turn the card twice while it is moving, and let it go back.
-    for n in 0..60 {
-        if [0, 3, 6].contains(&n) {
-            turn(&mut rt);
-        }
-        rt.frame(1. / 60.);
-        assert_eq!(group(&rt), before, "at {n}");
-        let now = ink(&rt).unwrap_or_default();
-        assert!((now - last).abs() < 0.6, "at {n}: {last} to {now}");
-        last = now;
-    }
-    assert_eq!((last, rt.state.scene.card().value()), (1., 0.));
-
-    // An answer while the card leaves comes to the very same place.
-    let sheet = rt.state.lyrics.sheet.clone().unwrap();
-    rt.state.post().send(|s: &mut State| s.lyrics.sheet = None);
-    rt.click("queue");
+    let before = places(&rt);
+    let sheet = rt.state.lyrics.sheet.take().unwrap();
+    rt.update(|_, tx| tx.request_poll());
     arrive(&mut rt);
-    turn(&mut rt);
-    for n in 0..60 {
-        if n == 3 {
-            let sheet = sheet.clone();
-            rt.state
-                .post()
-                .send(move |s: &mut State| s.lyrics.show(sheet, true));
-        }
-        rt.frame(1. / 60.);
-        assert_eq!(group(&rt), before);
-        let _ = ink(&rt);
-    }
-    assert_eq!(ink(&rt), Some(1.));
-    let views = rt.stats.commits;
+    assert!(rt.find("lyrics-language").is_none());
+    assert_eq!(places(&rt), before);
+    rt.state
+        .post()
+        .send(move |s: &mut State| s.lyrics.show(sheet, true));
     arrive(&mut rt);
-    assert_eq!(rt.stats.commits, views, "it goes on drawing");
+    assert!(rt.find("lyrics-language").is_some());
+    assert_eq!(places(&rt), before);
 }
 
 #[test]
