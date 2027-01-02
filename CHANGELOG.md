@@ -6,6 +6,10 @@ Notable changes to featherplay, newest first. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- A screen reader that has just started hears the right time from the seek bar, not the time of an earlier moment.
+
 ## [0.14.2] - 2027-01-02
 
 ### Added

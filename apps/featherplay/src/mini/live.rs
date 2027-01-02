@@ -502,6 +502,8 @@ impl Panel {
 }
 
 fn overlay(panel: &Panel, cx: &mut Cx<Panel>) -> El {
+    // A view as a screen reader connects, or its first answer is the time of the last one.
+    cx.a11y_active();
     let Some(shown) = &panel.shown else {
         return el();
     };
@@ -798,6 +800,7 @@ pub(crate) fn tick(s: &mut State) {
 mod tests {
     use super::*;
     use crate::{state, transport::Transport};
+    use featherplay_controller::controller::UiEvent;
 
     fn runtime(s: &State) -> rune::Runtime<Panel> {
         let app = rune::AppSpec::without_init("test", COMPACT, |_: &State, _: &mut _| el());
@@ -915,6 +918,42 @@ mod tests {
                 assert_eq!(hang, Hang::new(ScreenEdge::Bottom), "at {step}");
             }
         }
+    }
+
+    /// Its clock runs on without a view, as the player bar's does.
+    #[test]
+    fn a_screen_reader_that_connects_hears_the_time_that_shows() {
+        let mut s = State::new(Transport::stalled(), state::bridge().1);
+        let mut player = crate::desktop::menu_player();
+        player.current.as_mut().unwrap().duration = Some(Duration::from_secs(181));
+        player.position = Duration::from_secs(53);
+        (player.playing, player.audible) = (true, true);
+        s.event(UiEvent::Player(player));
+        (s.mini.open, s.mini.pinned) = (true, true);
+        let (window, handle) = OverlayHandle::pending();
+        *window.core.surface.lock().unwrap() = Some("DX12".into());
+        s.mini.host.handle = Some(handle);
+        let mut rt = runtime(&s);
+        tick(&mut s);
+        let updates = window.updates.lock().unwrap().take();
+        rt.update(|panel, tx| {
+            for update in updates {
+                update(panel, tx);
+            }
+        });
+        rt.frame(0.);
+        s.mini.host.shown = None;
+        let shown = Arc::get_mut(rt.state.shown.as_mut().unwrap()).unwrap();
+        shown.at -= Duration::from_secs(79);
+        rt.frame(79.);
+        let mut link = rune::AccessibilityLink::new();
+        link.activate();
+        link.service(&mut rt, "mini");
+        rt.frame(0.);
+        let tree = rt.accessibility_tree();
+        let key = Some("mini-seek");
+        let seek = tree.nodes.iter().find(|(_, n)| n.author_id() == key);
+        assert_eq!(seek.unwrap().1.value(), Some("2:12"));
     }
 
     /// Two screens, and a window that lies where it is put or carried to.
