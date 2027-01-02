@@ -1253,13 +1253,10 @@ impl State {
         if account::hold(self, &event) {
             return;
         }
-        // Re-entering the library dismisses its sheets. Keep an open discussion
+        // Re-entering the library dismisses its sheets. Keep Up next and its comments
         // through a lost connection and the account's reply to Try again.
-        let keep_comments = self.queue_sheet_open()
-            && queue::comments::visible(self)
-            && (matches!(event, UiEvent::Unreachable)
-                || matches!(event, UiEvent::Account { signed_in: true })
-                    && matches!(&*self.origin, Source::Unreachable));
+        let connection = browse::recovery::connection(self, &event);
+        let keep_queue = connection && self.queue_sheet_open();
         let account_changed = matches!(
             event,
             UiEvent::Account { .. }
@@ -1273,12 +1270,15 @@ impl State {
         }
         let mut kept = None;
         if account_changed {
-            let before = std::mem::replace(&mut self.login, self.transport.catalog.login());
-            if browse::recovery::same_login(self, &event, before) {
+            let open = connection.then(|| {
                 let way = [&mut self.history, &mut self.forward].map(std::mem::take);
-                kept = Some((way, browse::Visit::capture(self)));
-            }
+                (way, browse::Visit::capture(self))
+            });
             self.reset_account();
+            // Asked after `reset_account` took the source: it can change at any moment.
+            let login = self.transport.catalog.login();
+            let before = std::mem::replace(&mut self.login, login);
+            kept = open.filter(|_| before == login);
             match (&event, self.origin.as_ref()) {
                 (UiEvent::Identity(identity), _) => {
                     self.settings.identity = (!identity.is_default()).then(|| identity.key())
@@ -1317,7 +1317,7 @@ impl State {
             }
             stats::warm(self);
         }
-        if keep_comments && !self.queue_visible() {
+        if keep_queue && !self.queue_visible() {
             self.toggle_queue();
         }
     }

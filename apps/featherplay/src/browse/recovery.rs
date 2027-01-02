@@ -66,15 +66,15 @@ pub(crate) fn still_lost(s: &State, event: &UiEvent) -> bool {
         && s.browse.generation != 0
 }
 
-/// Whether the same login only lost its connection or got it back (`before`: whose pages
-/// these are). Another login's own pages are never asked for again.
-pub(crate) fn same_login(s: &State, event: &UiEvent, before: u64) -> bool {
+/// Whether this is about the connection and not about who is signed in. The pages that were
+/// open come back only if the login is still the same one.
+pub(crate) fn connection(s: &State, event: &UiEvent) -> bool {
     let connection = match event {
         UiEvent::Unreachable => true,
         UiEvent::Account { signed_in } => *signed_in && matches!(&*s.source(), Source::Unreachable),
         _ => false,
     };
-    connection && before == s.transport.catalog.login() && !crate::account::pending(s)
+    connection && !crate::account::pending(s)
 }
 
 /// A successful catalogue read can bring the next attempt forward only once.
@@ -296,6 +296,31 @@ mod tests {
             s.page == Page::Home && s.browse.search.is_none() && !s.can_back(),
             "another login got the search"
         );
+    }
+
+    #[test]
+    fn up_next_stays_open_over_the_page_through_a_lost_connection() {
+        let _scope = rune::tooling::HeadlessScopeGuard::enter();
+        let s = probe::start("still-queue", true).unwrap();
+        let source = s.transport.catalog.source();
+        let mut rt = probe::reduced(s, (480., 600.));
+        rt.update(|s, _| {
+            if !s.queue_visible() {
+                s.toggle_queue();
+            }
+        });
+        for (next, event) in [
+            (Source::Unreachable, UiEvent::Unreachable),
+            (source, UiEvent::Account { signed_in: true }),
+        ] {
+            rt.step_headless(0.1);
+            assert!(rt.state.queue_sheet_open());
+            rt.update(|s, _| {
+                s.transport.catalog.set(next);
+                s.event(event);
+            });
+            assert!(rt.state.queue_visible(), "Up next closed");
+        }
     }
 
     #[test]
