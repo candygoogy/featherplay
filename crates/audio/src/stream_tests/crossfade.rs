@@ -180,6 +180,34 @@ fn engine_crossfade_to_the_waiting_preload_downloads_it_once() {
     assert_eq!(crate::voice::rings(), 1, "a second ring for the same track");
 }
 
+/// An address the app has retired (an account left) is never requested again.
+#[test]
+fn a_song_faded_out_is_fetched_for_previous_only_while_the_app_keeps_it() {
+    for (asks, keeps) in [(true, true), (true, false), (false, true)] {
+        let old = serve(fixture("tone-10s-frag.m4a"), 1 << 20, Duration::ZERO);
+        let engine = crate::AudioEngine::new_null(engine_tmp());
+        let events = engine.events();
+        engine.load(src(&old.url), Duration::ZERO);
+        engine.play();
+        wait_event(&events, Duration::from_secs(3), crate::AudioEvent::Started);
+        engine.crossfade_to(local("tone-10s.m4a"), Duration::from_millis(250));
+        if asks {
+            engine.prefetch(&src(&old.url));
+        }
+        engine.retain_preloads(if keeps {
+            vec![old.url.clone()]
+        } else {
+            Vec::new()
+        });
+        wait_event(&events, Duration::from_secs(3), crate::AudioEvent::Started);
+        wait_until(Duration::from_secs(3), || engine.sources() == 1, "the fade");
+        std::thread::sleep(Duration::from_millis(150));
+        let starts = old.log.starts.lock().unwrap().clone();
+        let again = starts.iter().filter(|at| **at == 0).count() - 1;
+        assert_eq!(again == 1, asks && keeps, "{asks} {keeps}: {starts:?}");
+    }
+}
+
 #[test]
 fn engine_device_change_during_a_crossfade_drops_the_old_track() {
     let (engine, events) = playing_with_next(Duration::ZERO);
