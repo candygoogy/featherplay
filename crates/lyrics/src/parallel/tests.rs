@@ -359,6 +359,7 @@ fn pronunciation_only_lights_a_piece_with_a_unique_boundary() {
             "xiǎo míngtiān",
             Some(["xiǎo", "míng", "tiān"]),
         ),
+        (["你", "是", "我"], "NǏSHÌWǑ", Some(["NǏ", "SHÌ", "WǑ"])),
         (["夜", "明け", "の"], "yoake no", Some(["yo", "ake", "no"])),
         (["毎", "日", "に"], "mainichi ni", None),
         (["お", "う", "い"], "Ōi", None),
