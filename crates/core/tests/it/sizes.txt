@@ -220,7 +220,7 @@ fn 130 crates/audio/src/decoder.rs impl Decoder::open
 fn 189 crates/audio/src/download.rs run
 fn 111 crates/audio/src/download.rs tests::a_stream_must_deliver_more_than_the_first_byte_in_time
 fn 118 crates/audio/src/dsp/mod.rs tests::bass_switch_compare_to_on_and_off_to_on_stay_under_minus_50_db_error
-fn 384 crates/audio/src/engine/thread.rs impl Engine::handle
+fn 344 crates/audio/src/engine/thread.rs impl Engine::handle
 fn 120 crates/audio/src/engine/thread.rs seek_before_end
 fn 105 crates/audio/src/scope.rs tests::a_bar_rises_at_once_and_falls_at_its_pace_to_rest
 fn 107 crates/audio/src/silence.rs tests::scan_matches_reference_across_partial_feeds_and_rates
