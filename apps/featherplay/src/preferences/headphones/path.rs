@@ -181,14 +181,8 @@ fn link(s: &State, width: f32, text: &str) -> El {
         .portal("home-popup", body.child(list))
 }
 
-fn decimal(number: String) -> String {
-    number
-        .replace('.', tr!("decimal separator" => "."))
-        .replace('-', "−")
-}
-
 pub(super) fn db(gain: f32) -> String {
-    decimal(format!("{gain:.1}\u{a0}dB"))
+    figures::decimal(&format!("{gain:.1}\u{a0}dB"))
 }
 
 fn detail(name: &str, value: &str, room: f32) -> String {
@@ -207,7 +201,10 @@ fn rate(name: &str, hz: Option<u32>, room: f32) -> String {
     match hz.filter(|&hz| hz > 0) {
         Some(hz) => detail(
             name,
-            &format!("{}\u{a0}kHz", decimal((hz as f64 / 1000.).to_string())),
+            &format!(
+                "{}\u{a0}kHz",
+                figures::decimal(&(hz as f64 / 1000.).to_string())
+            ),
             room,
         ),
         None => detail(name, tr!("Not known yet"), room),

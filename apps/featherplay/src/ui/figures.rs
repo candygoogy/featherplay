@@ -36,6 +36,13 @@ fn spans(value: &str) -> Vec<SpanStyle> {
     spans
 }
 
+/// A number as the interface's language writes it.
+pub(crate) fn decimal(number: &str) -> String {
+    number
+        .replace('.', featherplay_core::tr!("decimal separator" => "."))
+        .replace('-', "−")
+}
+
 pub(crate) fn label(value: &str, role: Type, ink: Color) -> El {
     text(value)
         .font(role.style())
