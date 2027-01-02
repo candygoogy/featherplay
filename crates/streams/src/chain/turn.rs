@@ -1,4 +1,5 @@
-//! One account request per song and sign-in after the anonymous refusals.
+//! The last try for a song with the account, after the anonymous refusals. One the account
+//! refuses isn't repeated for that sign-in.
 
 use std::collections::HashSet;
 use std::sync::Mutex;

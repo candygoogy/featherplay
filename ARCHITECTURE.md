@@ -175,6 +175,8 @@ Under `apps/featherplay/src/`, start with these modules.
   5, 15 or 45 seconds. A network notice or a successful catalogue read can
   bring it forward. Leaving the page or changing accounts drops the wait.
   Hiding the window cancels it and showing it allows one more try.
+  When the connection drops or returns, `same_login` asks `Catalog::login` whether the same
+  login is still there. Only then does `State::event` put the page and its history back.
   Library keeps eligibility on each failed shelf and reuses the website
   grid when only Music needs another read. The saved login's reconnect
   schedule, split video search and later podcast pages are separate.
@@ -491,8 +493,8 @@ Under `apps/featherplay/src/`, start with these modules.
   keys do. `ui/parts/opening.rs` is the movement of what opens out of a button: the volume, Up
   next and every menu of the bar, of a song and of a card. What Up next holds rides with the
   corner that leads, and its `Parts` show names and what ends a row once there is room for
-  them. A menu lies in its last place from its first frame to its last. Menus and dropdowns
-  share a rounded mask (`ui/parts/rows.rs`) that cuts the paint at the edge of the moving
+  them. A menu lies in its last place from its first frame to its last. Menus, dropdowns and
+  what `frosted/soft.rs` opens from a button share a rounded mask (`ui/parts/rows.rs`) that cuts the paint at the edge of the moving
   ground. The rows follow its width in both directions. Once it settles the mask and its
   separate layer go away. Focus, presses and scrolling work across the whole list from the
   start, even where the edge has yet to reach. The ground takes no presses:
@@ -960,7 +962,8 @@ request for the current or next song qualifies. It sends the song ID even with
 play history off, independently of reporting a play. Previews have no session
 for this step. Hints defer it (`ResolveError::Deferred`) until the player takes
 over. The chain records the attempt before sending it (`chain/turn.rs`), so two
-lookups never ask at once. A cancelled lookup, a dropped connection and a playable
+last tries for a song never run at once. A route past a bot check asks with the
+account directly and doesn't count here. A cancelled lookup, a dropped connection and a playable
 answer give the turn back. Only a refusal, a rate limit or an unreadable answer
 keeps it for the session. A song for
 Premium members gets here after the first client's answer, without yt-dlp. The

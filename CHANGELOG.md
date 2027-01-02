@@ -34,14 +34,14 @@ Notable changes to featherplay, newest first. The format follows
 - On the song page, lyrics and **Up next** fit beside the cover in more window sizes instead of taking turns.
 - The button that takes you back to what's next in **Up next** rises from the player bar and fades as the list glides back.
 - In **Up next**, a radio's choices fade out before the arrow instead of showing through behind it.
-- Menus keep their words and cover in view as they open and close.
+- Menus, including the ones on **Lyrics**, keep their words and cover in view as they open and close.
 - On Search and artist pages the arrows dim at the ends of a shelf. Keyboard focus stays on the available arrow.
 - Short windows put the cover above the list so Play stays visible when you zoom in.
 - Search filters take less room and keep Podcasts and Episodes together when the last filter would wrap alone.
 - The headings on Home, sidebar labels and buttons beside Play line up with their neighbours.
 - The headphone search field and highlighted row stay inside the list as it opens and closes. The list stays still once open.
 - Double-clicking a dropdown closes it without changing the setting, even with a slower double click.
-- **Try again** keeps your search, its filter and the page you were on while you're offline. featherplay used to go back to Home.
+- When you lose the connection and get it back, featherplay stays on the page you were on, with your search, its filter and the way back. It used to go to Home.
 - **Streaming quality** keeps showing Premium when featherplay opens without a connection.
 - On the Liked songs shortcut, the heart fades out as the Shuffle button appears over it.
 - On Windows, a maximised window no longer shrinks and grows again when you leave full screen.
@@ -55,7 +55,7 @@ Notable changes to featherplay, newest first. The format follows
   unavailable, featherplay tries an AAC stream at both Standard and High quality.
 - At High or Standard, if YouTube refuses anonymous playback of the current
   or next song, featherplay can send its ID with your account. If that is refused
-  too, it doesn't ask for the song with your account again in that session.
+  too, it doesn't repeat this last try for the song in that session.
   This also works with play history off and doesn't add a play to your history.
 - Changing accounts or channels drops streams prepared with the previous account.
   Only anonymous streams are saved for the next start.
