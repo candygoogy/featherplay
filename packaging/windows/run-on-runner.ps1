@@ -347,9 +347,13 @@ function Assert-Kept {
 function Wait-Player($Player, $Version, $Mode) {
     # Old versions used featherplay.log. Newer versions name it after startup time.
     Wait-Until {
-        if ($Player.HasExited) { throw "Player exited early ($($Player.ExitCode))" }
         $log = Get-ChildItem -LiteralPath "$cache\logs" -Filter '*.log' -ErrorAction SilentlyContinue |
             Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
+        if ($Player.HasExited) {
+            Write-Host "Started $($Player.StartTime.ToString('o')), exited $($Player.ExitTime.ToString('o')). Last log: $($log.FullName)"
+            if ($log) { Get-Content -LiteralPath $log.FullName -Tail 40 | Write-Host }
+            throw "Player exited early ($($Player.ExitCode))"
+        }
         # A reinstall can have the same version. Ignore the previous run's log.
         if (-not $log -or $log.LastWriteTimeUtc -lt $Player.StartTime.ToUniversalTime()) { return $false }
         $content = Get-Content -LiteralPath $log.FullName -Raw
