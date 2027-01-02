@@ -1,5 +1,6 @@
 ---
 // Search and sharing. The card is drawn by scripts/og.mjs.
+import { links } from "../data/links";
 import { release } from "../data/release";
 
 interface Props {
@@ -34,6 +35,14 @@ const ld = app
       isAccessibleForFree: true,
       offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
       image,
+      // The same person as on candygoogy.dev, so search engines join the two.
+      author: {
+        "@type": "Person",
+        "@id": "https://candygoogy.dev/#candygoogy",
+        name: "candygoogy",
+        url: "https://candygoogy.dev/",
+        sameAs: [links.author, "https://x.com/candygoogy", "https://t.me/candygoogy"],
+      },
     }
   : null;
 ---

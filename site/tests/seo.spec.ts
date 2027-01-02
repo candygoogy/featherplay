@@ -32,6 +32,7 @@ test("index has title, description, canonical, og:image and SoftwareApplication 
   expect(ld.fileSize).toBe(sizeLabel(release.installer!));
   expect(ld.downloadUrl).toBe(release.installer!.url);
   expect(ld.aggregateRating).toBeUndefined();
+  expect(ld.author["@id"]).toBe("https://candygoogy.dev/#candygoogy");
 });
 
 test.describe("link previews without JavaScript", () => {
