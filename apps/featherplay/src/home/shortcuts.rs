@@ -1461,12 +1461,14 @@ fn same_source(s: &State, source: &Arc<Source>) -> bool {
     Arc::ptr_eq(&s.source(), source) && s.transport.catalog.accepts_write(source)
 }
 
+mod art;
 mod drops;
 mod menu;
 mod recent;
 mod said;
 mod sidebar;
 mod slide;
+pub(crate) use art::liked_art;
 pub(crate) use drops::{folder_target, opened_by_drag, opens_sidebar};
 #[cfg(all(test, feature = "probe"))]
 pub(crate) use menu::is_open as menu_open;
@@ -1747,41 +1749,6 @@ fn hint_tile(s: &State, width: f32, size: f32) -> El {
         ))
 }
 
-pub(crate) fn liked_art(s: &State, size: f32) -> El {
-    artwork(s, 0, size, 0.)
-}
-
-fn artwork(s: &State, i: usize, size: f32, radius: f32) -> El {
-    let t = &s.theme;
-    if i == 0 {
-        let tile = row().size(size, size).center();
-        let (base, ink) = if t.high_contrast {
-            (tile.fill(t.solid), t.on_solid)
-        } else {
-            (
-                tile.linear_gradient(
-                    135f32.to_radians(),
-                    [
-                        (0., Color::srgb(if t.dark { 0xff3b55 } else { 0xcc1036 })),
-                        (1., Color::srgb(0x7a0e20)),
-                    ],
-                ),
-                Color::WHITE,
-            )
-        };
-        return base.child(
-            Icon::Unlike.element((size * if size < 32. { 0.5 } else { 0.31 }).round(), ink),
-        );
-    }
-    let entry = &s.home.shortcuts.tiles[i - 1].0;
-    let radius = if entry.kind == Kind::Artist {
-        size / 2.
-    } else {
-        radius
-    };
-    entry_art(s, entry, size, radius).border(1., t.overlay(0.078, 0.102))
-}
-
 fn ground(s: &State, key: &str, name: &str, cell: f32, size: f32, open: bool) -> El {
     let t = &s.theme;
     let response = motion::fade(motion::HOVER);
@@ -1884,20 +1851,23 @@ fn tile(s: &State, i: usize, cell: f32, size: f32, shows: bool) -> El {
     // The tile is as round as its picture, and leaves the ring of what is on it whole.
     let shape = [10., 6., 6., 10.];
     let picture = row().size(size, size).center().clip_corners(shape);
-    let mut art = row().size(size, size);
-    art = art.child(picture.child(artwork(s, i, d, 6.)));
+    let over = format!("home-shortcut-art-{i}");
+    let mut art = row().key(over.clone()).size(size, size);
     let play_key = format!("home-shortcut-play-{i}");
+    let plays = current || !s.following();
+    let under = plays.then(|| (over.as_str(), s.holds(&play_key)));
+    art = art.child(picture.child(art::work(s, i, d, 6., under)));
     if current {
         let (diam, at) = if size >= 104. { (24., 6.) } else { (20., 4.) };
         art = art.child(
             parts::cover::disc(row(), diam)
                 .absolute(at, size - at - diam)
                 .group_opacity(1., 0.)
-                .group_focus_within(play_key.as_str())
+                .group_focus_within(over.as_str())
                 .child(Icon::NowPlaying.element(diam - 6., Color::WHITE)),
         );
     }
-    if current || !s.following() {
+    if plays {
         let icon = if pause {
             Icon::Pause
         } else if i == 0 && !current {
@@ -1909,19 +1879,6 @@ fn tile(s: &State, i: usize, cell: f32, size: f32, shows: bool) -> El {
         let key = play_key;
         // As the picture is, with an artist's own circle.
         let round = if inset > 0. { [size / 2.; 4] } else { shape };
-        let veil = row()
-            .size(d, d)
-            .corners(round)
-            .center()
-            .fill(Color::BLACK.alpha(0.65))
-            .group_press()
-            .press_fill(Color::BLACK.alpha(0.88))
-            .child(icon.element((size * 0.25 + 4.).round(), Color::WHITE));
-        let veil = if s.holds(&key) {
-            veil
-        } else {
-            veil.group_opacity(0., 1.).group_focus_within(key.as_str())
-        };
         let button = parts::keeps(target(t, &key, &label), &key)
             .absolute(0., 0.)
             .size(size, size)
@@ -1929,7 +1886,7 @@ fn tile(s: &State, i: usize, cell: f32, size: f32, shows: bool) -> El {
             .center()
             .focusable(shows)
             .press_group()
-            .child(veil);
+            .child(art::veil(s, icon, &key, (size, d), round));
         let [what, item] = [place.clone(), place.clone()];
         let act = move |s: &mut State, _: &mut rune::Tx| {
             if active(s, &source) && place_at(s, i).as_ref() == Some(&item) {

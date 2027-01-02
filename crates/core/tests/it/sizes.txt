@@ -10,7 +10,7 @@ file 2789 apps/featherplay/src/browse/view/library.rs
 file 2202 apps/featherplay/src/controls/parity.rs
 file 1698 apps/featherplay/src/home.rs
 file 1752 apps/featherplay/src/home/band.rs
-file 3244 apps/featherplay/src/home/shortcuts.rs
+file 3201 apps/featherplay/src/home/shortcuts.rs
 file 2025 apps/featherplay/src/home/shortcuts/recent/tests.rs
 file 1570 apps/featherplay/src/home/shortcuts/sidebar.rs
 file 1704 apps/featherplay/src/imports/tests.rs
@@ -103,7 +103,6 @@ fn 243 apps/featherplay/src/home/shelves.rs card
 fn 106 apps/featherplay/src/home/shelves.rs heading
 fn 113 apps/featherplay/src/home/shelves.rs shelf
 fn 110 apps/featherplay/src/home/shortcuts.rs change_all
-fn 107 apps/featherplay/src/home/shortcuts.rs tile
 fn 115 apps/featherplay/src/home/shortcuts/menu.rs playlist_action
 fn 251 apps/featherplay/src/home/shortcuts/menu.rs view
 fn 106 apps/featherplay/src/home/shortcuts/recent/tests.rs told
