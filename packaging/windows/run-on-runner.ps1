@@ -551,8 +551,10 @@ function Remove-Player([switch]$Reference) {
             # after Inno encounters the sharing violation at this exact path.
             $attempt = 'Deleting file: ' + [regex]::Escape($desktopLink) + '\r?\n[^\r\n]*Failed to delete the file;[^\r\n]*\(32\)'
             Wait-Until {
-                if ($first.HasExited) { throw 'Uninstall ended before the desktop lock was observed' }
-                (Get-Content -Raw -LiteralPath "$logs\uninstall.log" -ErrorAction SilentlyContinue) -match $attempt
+                # It can end right after the attempt. Look at it first, then at the log.
+                $ended = $first.HasExited
+                if ((Get-Content -Raw -LiteralPath "$logs\uninstall.log" -ErrorAction SilentlyContinue) -match $attempt) { return $true }
+                if ($ended) { throw 'Uninstall ended before the desktop lock was observed' }
             } 'a blocked desktop shortcut deletion' 45 25
             Start-Sleep -Milliseconds 1000
             $held.Dispose()
