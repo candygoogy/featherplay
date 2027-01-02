@@ -912,6 +912,13 @@ impl AudioEngine {
             .is_some_and(|v| v.stages.filled.get().is_some())
     }
 
+    /// Whether its ring holds about as much as it can. For tests.
+    #[cfg(test)]
+    pub(crate) fn preloaded_full(&self) -> bool {
+        let status = self.status.lock_or_recover();
+        status.preloaded.as_ref().is_some_and(|v| v.nearly_full())
+    }
+
     /// From now on the null output keeps what it plays (stereo, 44.1 kHz); `take_capture`
     /// hands it over. For tests.
     #[cfg(test)]

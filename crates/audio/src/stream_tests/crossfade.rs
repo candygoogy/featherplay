@@ -97,7 +97,7 @@ fn only_an_overlapping_crossfade_passes_the_buffered_opening() {
         let next = local("silence-ends.m4a");
         engine.load(local("tone-10s.m4a"), Duration::from_millis(9400));
         engine.preload(next.clone());
-        wait_until(wait, || engine.preloaded_ready(), "preload never started");
+        wait_until(wait, || engine.preloaded_full(), "preload never filled");
         engine.play();
         wait_event(&events, wait, AudioEvent::Started);
         match case {
@@ -203,8 +203,9 @@ fn a_song_faded_out_is_fetched_for_previous_only_while_the_app_keeps_it() {
         wait_until(Duration::from_secs(3), || engine.sources() == 1, "the fade");
         std::thread::sleep(Duration::from_millis(150));
         let starts = old.log.starts.lock().unwrap().clone();
-        let again = starts.iter().filter(|at| **at == 0).count() - 1;
-        assert_eq!(again == 1, asks && keeps, "{asks} {keeps}: {starts:?}");
+        let heads = starts.iter().filter(|at| **at == 0).count();
+        let most = 1 + usize::from(asks && keeps);
+        assert_eq!(heads, most, "{asks} {keeps}: {starts:?}");
     }
 }
 
