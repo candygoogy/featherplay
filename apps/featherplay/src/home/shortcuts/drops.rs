@@ -106,7 +106,7 @@ fn takes(
     drop: impl Fn(&mut State, &Carry, On) + 'static,
     rests: impl Fn(&mut State, PointerPress, &mut Tx) + 'static,
 ) -> El {
-    let on = std::rc::Rc::new(on);
+    let on = Rc::new(on);
     let (hovers, took, id) = (on.clone(), owner.clone(), owner.clone());
     // A list has a copy of its own of the login it was read with.
     let accepts =
@@ -267,12 +267,11 @@ fn over_row(s: &State, held: &Carry, list: usize, place: &Place, y: f32) -> Opti
 pub(super) fn on_row(
     s: &State,
     item: El,
-    list: usize,
-    entry: &Entry,
+    (list, entry, place): (usize, &Entry, &Rc<Place>),
     menu: impl Fn(&mut State, PointerPress, &mut Tx) + 'static,
 ) -> El {
     let owner = row_key(list, entry);
-    let [place, over, near, held] = std::array::from_fn(|_| entry.place());
+    let [place, over, near, held] = std::array::from_fn(|_| place.clone());
     let into = On::Into(entry.id.clone());
     let item = marked(s, lit(s, item, &owner, &into), &owner, None);
     let what = move |s: &State| {
@@ -281,7 +280,7 @@ pub(super) fn on_row(
         Some(Carry::new(vec![card], s.source(), Lifted::Elsewhere))
     };
     let item = carry::shows(carry::lifts(item, &owner, what, |_, _, _| ()));
-    let item = if matches!(place, Place::Playlist(_)) && folders::ready(s) {
+    let item = if matches!(*place, Place::Playlist(_)) && folders::ready(s) {
         folders::above_pointer(item)
     } else {
         item
