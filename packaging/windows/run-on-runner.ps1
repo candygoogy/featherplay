@@ -320,9 +320,9 @@ find_speakers = false
 '@ | Set-Content -LiteralPath "$settings\session.json"
     $null = New-Item -ItemType Directory -Force -Path "$settings\stats"
     [IO.File]::WriteAllBytes($history, $historyBytes)
-    # A new machine may still be starting its sign-in entries. It would start this one too,
-    # and the test's own start would hand over to that player and end. The ARM64 machines
-    # never start any, and the standard account has no desktop that could.
+    # A new machine may still be starting its sign-in entries, and would start this one too:
+    # the test's own start would hand over to it and end. ARM64 machines never start any,
+    # and the standard account has no desktop.
     if ($arch -eq 'X64' -and $Suite -ne 'standard') {
         Wait-Until {
             $explorer = Get-Process -Name explorer -ErrorAction SilentlyContinue | Select-Object -First 1
