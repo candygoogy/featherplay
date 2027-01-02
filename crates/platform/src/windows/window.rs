@@ -42,10 +42,12 @@ pub use crate::common::window::*;
 mod cover;
 mod fullscreen;
 mod jump;
+mod opening;
 mod title_bar;
 pub use cover::{CoverWatch, watch_cover};
 pub use fullscreen::leave_full_screen;
 pub use jump::{prepare_jumps, proposed_size};
+pub use opening::{Show, animate_opening, animate_return, first_show};
 pub use title_bar::{CaptionState, caption_button, contrast, own_title_bar, set_own_title_bar};
 
 /// A window, as the window functions take it: here its HWND. Made from the windowing

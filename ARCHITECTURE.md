@@ -748,6 +748,11 @@ Under `apps/featherplay/src/`, start with these modules.
   setting is changed; a place that someone has just given the lyrics is still saved. On
   Windows a start without a card takes the same way, as soon as Rune has found none. It counts
   as one loss and uses one of the three tries.
+- On Windows, Windows itself animates the main window as it opens and as it returns from the
+  tray (`windows/window/opening.rs`). It animates neither a cloaked window nor the second
+  show of one, and Rune shows its windows cloaked. So the cloak is lifted as the first show
+  begins, a maximised start is maximised while still hidden, and the tray brings the window
+  back minimised for one refresh before Rune restores it.
 - On Windows `appearance/live.rs` asks for the background and `renderer/switch.rs` gives it to
   the open window. The first Mica of a run makes that window see-through: its surface on the
   card is made anew with alpha, and the old picture stays until the first new one is drawn.
