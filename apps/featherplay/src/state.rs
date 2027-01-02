@@ -202,6 +202,8 @@ pub(crate) struct State {
     #[cfg(feature = "probe")]
     pub gallery: Option<Box<crate::probe::gallery::Gallery>>,
     origin: Arc<Source>,
+    /// Whose pages these are (`Catalog::login`).
+    login: u64,
     language: i18n::Language,
     history: Vec<browse::Visit>,
     forward: Vec<browse::Visit>,
@@ -259,6 +261,7 @@ impl State {
             post,
             inbox,
             sampled: Instant::now(),
+            login: 0,
             history: Vec::new(),
             forward: Vec::new(),
             initialized: false,
@@ -1268,10 +1271,14 @@ impl State {
         if let UiEvent::Account { signed_in } = &event {
             self.signed_in = *signed_in;
         }
+        let mut kept = None;
         if account_changed {
-            let open = browse::recovery::open_page(self, &event);
+            let before = std::mem::replace(&mut self.login, self.transport.catalog.login());
+            if browse::recovery::same_login(self, &event, before) {
+                let way = [&mut self.history, &mut self.forward].map(std::mem::take);
+                kept = Some((way, browse::Visit::capture(self)));
+            }
             self.reset_account();
-            browse::recovery::keep(self, open);
             match (&event, self.origin.as_ref()) {
                 (UiEvent::Identity(identity), _) => {
                     self.settings.identity = (!identity.is_default()).then(|| identity.key())
@@ -1301,7 +1308,13 @@ impl State {
         };
         self.deliver(event);
         if enters {
-            self.enter(self.page);
+            if let Some(([history, forward], open)) = kept {
+                (self.history, self.forward) = (history, forward);
+                self.page = open.page;
+                self.revisit(open);
+            } else {
+                self.enter(self.page);
+            }
             stats::warm(self);
         }
         if keep_comments && !self.queue_visible() {

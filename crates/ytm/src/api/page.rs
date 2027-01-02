@@ -88,6 +88,13 @@ pub(super) fn sapisid(cookies: &str) -> Option<&str> {
         })
 }
 
+impl super::YtMusic {
+    /// The `session_number` a client of these cookies would have.
+    pub fn login_number(cookies: &str) -> Option<u64> {
+        sapisid(cookies).map(super::session_of)
+    }
+}
+
 /// A `BrowserToken` from its parts. ytmapi-rs 0.3.3 builds one only from the page's
 /// request; its fields are private, but the type is `Deserialize`.
 pub(super) fn token(cookies: &str, sapisid: &str, version: &str) -> Result<BrowserToken, ApiError> {
