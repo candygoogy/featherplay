@@ -196,7 +196,7 @@ fn pinyin(parts: &[&str], latin: &str) -> Option<Vec<Range<usize>>> {
                 tone = true;
                 consonant = None;
             } else if c.is_ascii_alphabetic() && !"aeiou".contains(c) {
-                if c != 'h' || !word[..i].ends_with(['z', 'c', 's']) {
+                if c != 'h' || !word[..i].ends_with(['z', 'c', 's', 'Z', 'C', 'S']) {
                     consonant = Some(i)
                 }
             } else if !"aeiouü".contains(c) {
