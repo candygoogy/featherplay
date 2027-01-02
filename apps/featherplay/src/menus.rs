@@ -617,7 +617,7 @@ pub(crate) fn event(s: &mut State, ev: &UiEvent) {
         | UiEvent::AskIdentity
         | UiEvent::Identity(_)
         | UiEvent::Unreachable => {
-            s.menus = Menus::default();
+            *s.menus = Menus::default();
         }
         _ => {}
     }
