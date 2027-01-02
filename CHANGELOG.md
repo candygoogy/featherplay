@@ -41,6 +41,9 @@ Notable changes to featherplay, newest first. The format follows
 - The headings on Home, sidebar labels and buttons beside Play line up with their neighbours.
 - The headphone search field and highlighted row stay inside the list as it opens and closes. The list stays still once open.
 - Double-clicking a dropdown closes it without changing the setting, even with a slower double click.
+- **Try again** keeps your search, its filter and the page you were on while you're offline. featherplay used to go back to Home.
+- **Streaming quality** keeps showing Premium when featherplay opens without a connection.
+- On the Liked songs shortcut, the heart fades out as the Shuffle button appears over it.
 - On Windows, a maximised window no longer shrinks and grows again when you leave full screen.
 - Round buttons on cover art have a thin light edge. The picture dims as the controls appear, including when you reach them by keyboard.
 - The **...** button on a cover opens its menu at the button. The menu used to open beside whatever had the keyboard focus, often the big cover in Search.
